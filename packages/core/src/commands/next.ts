@@ -8,7 +8,7 @@ import {
   baseContainment,
   baseRefName,
   fetchBaseOnce,
-  remoteTip,
+  reviewTip,
   shortRefName,
   type BaseFetch,
 } from "../git/facts.js";
@@ -158,9 +158,9 @@ export interface StageFacts {
   implementStep: string;
   /** 手直しの step（もう一度の claim が開く） */
   fixStep: string;
-  /** 作業ブランチのリモートの先端のコミットの時刻。分からなければ undefined */
+  /** 作業ブランチのリモートの先端（コードのリモートがなければローカルの先端。reviewTip）のコミットの時刻。分からなければ undefined */
   pushedAt: string | undefined;
-  /** 作業ブランチのリモートの先端の SHA。見直した SHA を持つ見直しの新しさをこれと比べる（t763）。分からなければ undefined */
+  /** pushedAt と同じ先端の SHA。見直した SHA を持つ見直しの新しさをこれと比べる（t763）。分からなければ undefined */
   pushedSha?: string | undefined;
   /**
    * 先端がマージコミットのときの事実。base を取り込んだだけの先端なら、取り込む前の先端の見直しを数える（RN-10。
@@ -335,9 +335,10 @@ export async function stageFactsOf(
         ticket.id
       ] ?? [])
     : [];
+  // 見直しの新しさを比べる先端。コードのリモートがなければローカルの先端（dg gate と同じ関数。reviewTip。t1239）
   const tip =
     ticket.branch && ticket.pr !== undefined
-      ? await remoteTip(ctx.repo, ticket.branch, { fetch: opts.fetch ?? false }).catch(
+      ? await reviewTip(ctx.repo, ticket.branch, { fetch: opts.fetch ?? false }).catch(
           () => undefined,
         )
       : undefined;

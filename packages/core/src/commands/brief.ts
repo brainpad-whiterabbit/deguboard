@@ -42,7 +42,8 @@ export interface BriefFacts {
   acceptance: AcceptanceItem[];
   step: string;
   plan: { id: string; scope: string | null; approach: string | null } | null;
-  remote: string;
+  /** コードのリモートの名前。リモートがなければ null（見直しの差分は手元の base と比べる） */
+  remote: string | null;
   baseBranch: string;
   guideText: string;
 }
@@ -137,7 +138,10 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       where,
       item(
         "Diff",
-        `After \`git fetch ${f.remote}\`, look at \`git diff ${f.remote}/${f.baseBranch}...${f.branch ?? "<branch>"}\`.`,
+        // コードのリモートがなければ取り込む先がないので、手元の base と作業ブランチの差分を読ませる（t1239）
+        f.remote
+          ? `After \`git fetch ${f.remote}\`, look at \`git diff ${f.remote}/${f.baseBranch}...${f.branch ?? "<branch>"}\`.`
+          : `The code has no remote, so do not fetch; look at \`git diff ${f.baseBranch}...${f.branch ?? "<branch>"}\`.`,
       ),
       item(
         "Ticket body",
@@ -259,7 +263,8 @@ export async function briefOf(
     plan: plan
       ? { id: plan.id, scope: details?.scope ?? null, approach: details?.approach ?? null }
       : null,
-    remote: ctx.config.git.remote,
+    // このクローンにある config の git.remote（なければ null）
+    remote: ctx.repo.codeRemote,
     baseBranch: ctx.config.git.base_branch,
     // 節の見出しは区切りの行に書くので外す（本文だけを入れる）
     guideText: note.text.replace(/^[^\n]*\n*/, ""),

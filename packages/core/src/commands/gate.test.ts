@@ -390,7 +390,7 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     const actor = { kind: "agent" as const, user: "eiki" };
     const calls = await countingGh(f.root);
     const first = await openContext({ cwd: f.cloneA, actor });
-    // 見直しの新しさはリモートの先端で判定するので、見直しを判定しない low で見る
+    // 見直しを判定しない low で、base と check だけを見る（見直しの新しさは次のテスト）
     await runCommand(ticketUpdate, asHuman(first), { ticket: "t1", gate: "low" });
     const ctx = await asLocal(f.cloneA, first);
     expect(ctx.repo.codeRemote).toBeNull();
@@ -405,6 +405,40 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     await git(f.cloneA, ["checkout", "-q", "t1"]);
     expect(failed(await judge(ctx))).toEqual(["base", "check"]);
     expect(await calls()).toBe(0);
+  });
+
+  it("コードのリモートがないリポジトリでは、dg gate の review と dg next の段階が、見直した SHA を作業ブランチのローカルの先端と比べる（t1239）", async () => {
+    const f = await createFixtureFrom("local-mode-no-remote", async (layout) => {
+      await prepareRepo(layout);
+      await removeRemotes(layout.cloneA);
+    });
+    cleanups.push(f.cleanup);
+    const actor = { kind: "agent" as const, user: "eiki" };
+    const ctx = await asLocal(f.cloneA, await openContext({ cwd: f.cloneA, actor }));
+    expect(ctx.repo.codeRemote).toBeNull();
+    await review(ctx, 1, 0);
+    const reviewed = (await git(f.cloneA, ["rev-parse", "refs/heads/t1"])).stdout.trim();
+    const run = [...ctx.store.runs.values()].find((d) => d.data.step === "review")!.data;
+    expect(run.head).toBe(reviewed);
+    const view = await judge(ctx, "ready");
+    expect(view.passed).toBe(true);
+    expect(view.conditions.find((c) => c.id === "review")!.detail).toBe(
+      `Review ${run.id} of the latest commit passed`,
+    );
+    // dg next の段階も同じ先端と比べる。PR のない形の next は PR の前で止まるので、PR の番号を持つチケットとして事実を読む
+    const ticket = { ...ctx.store.require("ticket", "t1").data, pr: 7 };
+    const facts = await stageFactsOf(ctx, ticket);
+    expect(facts.pushedSha).toBe(reviewed);
+    expect(stageOf(facts)).toMatchObject({ name: "reviewed", review_passed: true });
+    // 見直しの後のコミットはローカルの先端を進めるので、push がなくても review を満たさない
+    await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "見直しの後"]);
+    const stale = await judge(ctx, "ready");
+    // 検査はほかの条件を満たさないので回さない（not_run で満たさない）
+    expect(failed(stale)).toEqual(["review", "check"]);
+    expect(stale.conditions.find((c) => c.id === "review")!.detail).toContain(
+      "No review of the latest commit (local tip",
+    );
+    expect(stageOf(await stageFactsOf(ctx, ticket)).name).toBe("fixed");
   });
 });
 

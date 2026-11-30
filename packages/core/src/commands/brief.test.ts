@@ -110,6 +110,14 @@ describe("サブエージェントに渡す文の形（brief）", () => {
     expect(composeBrief("fix", facts({ step: "fix" }))).not.toContain("ticket claim");
   });
 
+  it("コードのリモートがなければ、見直しの文は fetch をさせず、手元の base と作業ブランチの差分を読ませる（t1239）", () => {
+    const text = composeBrief("review", facts({ step: "review", remote: null }));
+    expect(text).toContain(
+      "- Diff: The code has no remote, so do not fetch; look at `git diff main...feat/t12`.",
+    );
+    expect(text).not.toContain("git fetch");
+  });
+
   it("Plan の範囲と方針がなければ、その行は出さない。受け入れ条件がなければ親に聞く旨を出す", () => {
     const text = composeBrief("implement", facts({ plan: null, acceptance: [] }));
     expect(text).not.toContain("Plan p3");
@@ -150,6 +158,10 @@ describe("dg brief と dg next の文（EX-3）", () => {
     expect(implement.text).toContain("1. 一覧が出る");
     const review = (await runCommand(brief, ctx, { ticket: "t1", role: "review" })).data;
     expect(review.text.split("\n")[0]).toBe("deguboard: ticket=t1 step=review");
+    // この雛形はコードのリモートがないので、差分は手元の base と比べさせる（t1239）
+    expect(review.text).toContain(
+      "The code has no remote, so do not fetch; look at `git diff main",
+    );
     const fix = (
       await runCommand(brief, ctx, { ticket: "t1", role: "fix", findings: "1. 直す指摘" })
     ).data;

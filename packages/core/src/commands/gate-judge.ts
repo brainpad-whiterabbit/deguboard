@@ -85,10 +85,14 @@ export type ReviewRun = Pick<
   "id" | "step" | "head" | "started_at" | "finished_at" | "result" | "review"
 >;
 
-/** 見直しの事実。tip は作業ブランチのリモートの先端（読めなければ null）、runs はチケットの見直しの Run を開始の順に */
+/**
+ * 見直しの事実。tip は作業ブランチのリモートの先端（読めなければ null）、runs はチケットの見直しの Run を開始の順に。
+ * local はコードのリモートがなく、tip がローカルの先端であること（git/facts.ts の reviewTip。条件の文の言い方だけを変える）
+ */
 export interface ReviewFacts {
   tip: BranchTip | null;
   runs: readonly ReviewRun[];
+  local?: boolean;
 }
 
 /**
@@ -207,21 +211,23 @@ function acceptanceCondition(items: GateFacts["acceptance"]): GateCondition {
   };
 }
 
-/** 見直しの条件（review）：リモートの先端を見直した最後の見直しが、閉じていて通っている */
-function reviewCondition({ tip, runs }: ReviewFacts): GateCondition {
+/**
+ * 見直しの条件（review）：リモートの先端を見直した最後の見直しが、閉じていて通っている。
+ * コードのリモートがない（local）ときはローカルの先端と比べ、文は push の代わりに最新のコミットと言う
+ */
+function reviewCondition({ tip, runs, local = false }: ReviewFacts): GateCondition {
   const unmet = (detail: string): GateCondition => ({ id: "review", ok: false, detail });
-  if (tip === null) return unmet("Cannot read the remote tip of the work branch (the last push)");
-  // リモートの先端と比べる（見直した SHA があれば SHA、なければ先端のコミットの時刻。base を取り込んだだけの先端なら
+  const what = local ? "the latest commit" : "the last push";
+  const tipName = local ? "local tip" : "remote tip";
+  if (tip === null) return unmet(`Cannot read the ${tipName} of the work branch (${what})`);
+  // 先端と比べる（見直した SHA があれば SHA、なければ先端のコミットの時刻。base を取り込んだだけの先端なら
   // 取り込む前の先端の見直しも。reviewedTip）
   const latest = runs.filter((r) => reviewedTip(r, tip)).at(-1);
   if (!latest)
-    return unmet(
-      `No review of the last push (remote tip ${short(tip.sha)}, committed at ${tip.at})`,
-    );
-  if (latest.finished_at === null)
-    return unmet(`Review ${latest.id} of the last push has not finished`);
+    return unmet(`No review of ${what} (${tipName} ${short(tip.sha)}, committed at ${tip.at})`);
+  if (latest.finished_at === null) return unmet(`Review ${latest.id} of ${what} has not finished`);
   if (latest.result !== "success")
-    return unmet(`Review ${latest.id} of the last push closed as ${latest.result}`);
+    return unmet(`Review ${latest.id} of ${what} closed as ${latest.result}`);
   if (latest.review === null)
     return unmet(`The result of review ${latest.id} is not recorded (dg run review-result)`);
   if (!latest.review.passed)
@@ -233,8 +239,8 @@ function reviewCondition({ tip, runs }: ReviewFacts): GateCondition {
     ok: true,
     detail:
       head !== undefined && head !== tip.sha
-        ? `Review ${latest.id} of ${short(head)} passed, and the last push (remote tip ${short(tip.sha)}) only merged base into it`
-        : `Review ${latest.id} of the last push passed`,
+        ? `Review ${latest.id} of ${short(head)} passed, and ${what} (${tipName} ${short(tip.sha)}) only merged base into it`
+        : `Review ${latest.id} of ${what} passed`,
   };
 }
 

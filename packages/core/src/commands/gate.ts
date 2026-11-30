@@ -10,7 +10,7 @@ import {
   baseContainment,
   fetchBaseOnce,
   fetchPrGateFacts,
-  remoteTip,
+  reviewTip,
   type BaseFetch,
 } from "../git/facts.js";
 import { withTipMerge } from "../git/tip-merge.js";
@@ -90,6 +90,7 @@ async function readSettledPrFact(
 
 /**
  * 見直しの事実（見直しの Run とリモートの先端）を読む。見直しの Run と push の時刻（fetch を含む）はここでだけ読む。
+ * コードのリモートがなければ、リモートの先端の代わりにローカルの先端を読む（reviewTip。t1239）。
  * fetchBase は base の取り込み（base の今の先端を読む readBaseFact と 1 回にまとめる）
  */
 async function readReviewFacts(
@@ -100,7 +101,7 @@ async function readReviewFacts(
 ): Promise<ReviewFacts> {
   const running = (await readRunningRuns(ctx.repo)).runs.map((r) => r.data);
   const tip = ticket.branch
-    ? await remoteTip(ctx.repo, ticket.branch, { fetch: true }).catch(() => undefined)
+    ? await reviewTip(ctx.repo, ticket.branch, { fetch: true }).catch(() => undefined)
     : undefined;
   // フックが記録しなかった見直し（持ち主のない保留）も数える（dg next と同じ関数。orphan-review.ts）。コミットの時刻を読むので fetch の後
   const runs = reviewRuns(ctx, ticket, [
@@ -110,7 +111,11 @@ async function readReviewFacts(
   const unlinked = unlinkedReviewWarning(ctx.env ?? process.env, ticket.id, runs, ticket.branch_at);
   if (unlinked) warnings.push(unlinked);
   // 先端が base を取り込んだだけのマージコミットかを決める事実を足す（dg next と同じ関数。tip-merge.ts）
-  return { tip: tip ? await withTipMerge(ctx.repo, tip, runs, { fetch: fetchBase }) : null, runs };
+  return {
+    tip: tip ? await withTipMerge(ctx.repo, tip, runs, { fetch: fetchBase }) : null,
+    runs,
+    ...(ctx.repo.codeRemote ? {} : { local: true }),
+  };
 }
 
 /**
@@ -207,7 +212,7 @@ export const gate = defineCommand({
   summary:
     "Judge the quality gate from records and the Git and PR facts, and return the result of each condition (conditions) and the reasons for any unmet one. The conditions are " +
     "pr (the PR is open; with --for merge, not a draft) · acceptance (with --for merge, every acceptance criterion is checked) · " +
-    "review (the latest review of the work branch's remote tip has closed with success, and the run review-result result passed. A review counts for the tip when the SHA it recorded (the local tip of the work branch when the review Run was opened, or when a held result was written) is the remote tip's SHA. It also counts when the remote tip only brought base into the reviewed SHA, once or several times in a row: from the tip back to that SHA there are only merge commits, each with two parents, one a commit of base and the other the previous commit of the work branch, and the tip's tree is the result of merging the base commit that the tip brought in into the reviewed SHA automatically (dg makes that result once, however many merges there are: with git merge-tree --write-tree on git 2.38 or later, and in a temporary worktree that it removes on older git). A merge whose conflicts were resolved by hand or that carries other changes (anywhere in that row), a commit added after a merge, and a rebase do not count, so review again; neither does a row of merges whose tree differs from that one automatic merge. A review with no recorded SHA (an earlier version's Run) counts when it started after the time of the remote tip's commit) · " +
+    "review (the latest review of the work branch's remote tip has closed with success, and the run review-result result passed. A review counts for the tip when the SHA it recorded (the local tip of the work branch when the review Run was opened, or when a held result was written) is the remote tip's SHA. It also counts when the remote tip only brought base into the reviewed SHA, once or several times in a row: from the tip back to that SHA there are only merge commits, each with two parents, one a commit of base and the other the previous commit of the work branch, and the tip's tree is the result of merging the base commit that the tip brought in into the reviewed SHA automatically (dg makes that result once, however many merges there are: with git merge-tree --write-tree on git 2.38 or later, and in a temporary worktree that it removes on older git). A merge whose conflicts were resolved by hand or that carries other changes (anywhere in that row), a commit added after a merge, and a rebase do not count, so review again; neither does a row of merges whose tree differs from that one automatic merge. A review with no recorded SHA (an earlier version's Run) counts when it started after the time of the remote tip's commit. When the code has no remote, the local tip of the work branch takes the place of the remote tip, and nothing is fetched for it) · " +
     "(a review result held with no review Run, while the ticket has no open review Run and no running sub-agent, counts as a review closed when the result was written; when several are held after the same push, only the latest counts) · " +
     `fix_rounds (reviews that raised heavy findings on this branch are at most ${FIX_ROUNDS_LIMIT} times) · mergeable (with --for merge, gh's mergeable is MERGEABLE. While gh returns UNKNOWN for an open PR that is not a draft (GitHub is still computing it, as just after a push), dg waits and reads the PR again, up to ${MERGEABLE_REREAD_DELAYS_MS.length} times over ${MERGEABLE_REREAD_DELAYS_MS.reduce((a, b) => a + b, 0) / 1000} s in all, and judges the value it settles on; if it is still UNKNOWN after that, mergeable is unmet, and detail says how long dg waited) · ` +
     "head (with --for merge at high and low, the PR's head commit (sha in the output, which dg pr merge pins with --match-head-commit) is the latest commit of the work branch, the commit that review and check judge) · " +

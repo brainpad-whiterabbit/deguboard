@@ -455,6 +455,22 @@ describe("見直し（review）", () => {
     expect(detail(review([run()]), "review")).toBe("Review r1 of the last push passed");
   });
 
+  it("コードのリモートがない（local）ときは、同じ比べ方でローカルの先端と比べ、文は push の代わりに最新のコミットと言う（t1239）", () => {
+    const local = (runs: ReviewRun[], tip: BranchTip | null = TIP) =>
+      judge({ for: "ready", review: { tip, runs, local: true } });
+    expect(detail(local([run()], null), "review")).toBe(
+      "Cannot read the local tip of the work branch (the latest commit)",
+    );
+    expect(detail(local([run({ head: OTHER })]), "review")).toBe(
+      `No review of the latest commit (local tip aaaaaaaa, committed at ${TIP.at})`,
+    );
+    expect(detail(local([run({ finished_at: null, result: null })]), "review")).toBe(
+      "Review r1 of the latest commit has not finished",
+    );
+    expect(failed(local([run()]))).toEqual([]);
+    expect(detail(local([run()]), "review")).toBe("Review r1 of the latest commit passed");
+  });
+
   describe("base を取り込んだだけの先端（RN-10）", () => {
     const MAIN = "c".repeat(40);
     const TREE = "e".repeat(40);
