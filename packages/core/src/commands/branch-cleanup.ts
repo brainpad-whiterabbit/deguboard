@@ -1,5 +1,6 @@
 // マージの後の片付け（作業ブランチの worktree・ローカルとリモートのブランチを消す）。
-// dg pr merge（pr.ts。gh の --delete-branch の前後）と、照合がチケットを done にしたとき（setup.ts の sync）が使う。
+// dg pr merge（pr.ts。gh の --delete-branch の前後）と、dg merge（merge.ts。手元の squash の後）と、
+// 照合がチケットを done にしたとき（setup.ts の sync）が使う。
 // エージェントが git を直接呼んで片付けないように、消すのも、消せない理由と消し方を伝えるのも dg が行う（t849）
 
 import path from "node:path";
@@ -22,7 +23,10 @@ export interface RemovedWork {
 export interface MergedWork {
   id: string;
   branch: string;
-  /** マージされた PR の先端のコミット（gh の headRefOid）。PR がない・読めないときは undefined（base に入っているかだけで判定する） */
+  /**
+   * マージされた先端のコミット：マージされた PR の先端（gh の headRefOid）か、dg merge が手元で squash した作業ブランチの先端
+   * （チケットの merged.head）。どちらもない・読めないときは undefined（base に入っているかだけで判定する）
+   */
   mergedHead?: string | undefined;
 }
 
@@ -155,7 +159,7 @@ export async function removeMergedWork(
   };
   const unmerged = (where: string, tip: string) =>
     work.mergedHead !== undefined
-      ? `the tip of the ${where} branch (${tip.slice(0, 7)}) differs from the head of the merged PR (${work.mergedHead.slice(0, 7)})`
+      ? `the tip of the ${where} branch (${tip.slice(0, 7)}) differs from the commit that was merged (${work.mergedHead.slice(0, 7)})`
       : `the tip of the ${where} branch (${tip.slice(0, 7)}) is not in ${ctx.repo.baseBranch}`;
 
   const reasons: string[] = [];

@@ -47,7 +47,7 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 段はチケット詳細か `dg ticket update <id> --gate <段>` で付ける。`/dgall`・`/dgwork` に `--gate-high`・`--gate-low`・`--gate-free` を付けると、対象のチケットの段を指定する（付けなければ各チケットの段のまま）。段を上げるのはその場で反映する。段を下げる（high → low → free）のは人だけができる。エージェントの呼び出しを dg が拒否するので、流れはチケットごとに `dg ticket update <id> --gate <段>` を打つよう人に頼んで待つ。条件の細部は `dg gate --help`。
 
-上の表は、GitHub の PR を使うカンバン（config の `review.mode: pr`。既定）のもの。`review.mode: local` では PR を使わない。`dg gate` は PR の条件（PR が開いていること・衝突しないこと・PR の先端）なしで作業ブランチの最新のコミットを判定するので、`free` は何も判定せず、`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進める。`local` の形は今は土台だけで、作業ブランチをマージしてチケットを done に進めるコマンドがまだないので、試すとき以外は `pr` のままにする。
+上の表は、GitHub の PR を使うカンバン（config の `review.mode: pr`。既定）のもの。`review.mode: local` では PR を使わない。`dg gate` は PR の条件（PR が開いていること・PR の先端）なしで作業ブランチの最新のコミットを判定し、マージの前は、そのコミットが base のブランチに衝突なしでマージできることを手元で確かめる（`free` が判定するのはこれだけ）。`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進め、`dg merge <id>` が同じゲートと `dg pr merge` と同じ承認で判定して、作業ブランチを手元で base のブランチに squash でマージし、マージの記録（squash のコミット・承認者・承認で越えた条件）をチケットに残して、コードのリモートがあれば base のブランチを push する。その後の `dg sync` がチケットを done に進める。Skill の手順はまだ PR の流れを書いているので、`local` を試すとき以外は `pr` のままにする。
 
 ## Workflow
 
@@ -84,7 +84,7 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 ### Core の固定
 
-次の操作は Core が固定し、`workflow.yaml` では緩められない：Workflow 自体の変更（`dg workflow set`）にはいつも人の承認が要る。フックを外す・このクローンから deguboard を外す（`dg uninstall`）・チケットの段を下げる操作は人だけが行える。品質ゲートを満たさない PR のマージにはいつも人の承認が要る。作業中（`in_progress`・`review`）のチケットは active な Iteration に入っていなければならない。`claim` と `ticket move` は、チケットの Iteration が planned でほかに active がなければ、その Iteration を開始して通る。ほかの Iteration が active のとき、またはチケットの Iteration が閉じているときは拒まれ（`REJECTED`）、作業中のチケットを active でない Iteration に入れる `iteration add`・`ticket update --iteration` も拒まれる。`--override` でも越えられない。出口は `dg ticket claim --help` と `dg ticket move --help` にある。
+次の操作は Core が固定し、`workflow.yaml` では緩められない：Workflow 自体の変更（`dg workflow set`）にはいつも人の承認が要る。フックを外す・このクローンから deguboard を外す（`dg uninstall`）・チケットの段を下げる操作は人だけが行える。品質ゲートを満たさないマージ（PR のマージと、PR を使わない形（`review.mode: local`）での `dg merge` による作業ブランチのマージ）にはいつも人の承認が要る。作業中（`in_progress`・`review`）のチケットは active な Iteration に入っていなければならない。`claim` と `ticket move` は、チケットの Iteration が planned でほかに active がなければ、その Iteration を開始して通る。ほかの Iteration が active のとき、またはチケットの Iteration が閉じているときは拒まれ（`REJECTED`）、作業中のチケットを active でない Iteration に入れる `iteration add`・`ticket update --iteration` も拒まれる。`--override` でも越えられない。出口は `dg ticket claim --help` と `dg ticket move --help` にある。
 
 ### 見る・変える
 

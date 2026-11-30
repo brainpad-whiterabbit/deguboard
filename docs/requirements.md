@@ -118,6 +118,7 @@ updated_at: 2026-10-31T05:10:00Z
 - TK-11 `lines`（`additions`・`deletions`）はマージされた `pr` の追加・削除の行数で、照合と `dg metrics lines` が記録する（MT-6）。`pr` を消すか変えると消え、PR の要らない作業とマージ前のチケットにはない
 - TK-12 不具合を直すチケットは、`origin`（不具合を生んだ変更のチケット ID の配列）と `origin_cause`（見直しの指摘と同じ原因の種類）を持てる。`create`・`import`・`update` で付け、ないチケットと自身の ID、`origin` のない `origin_cause` は拒む（細部は `dg ticket update --help`、理由は [ADR-036](adr/ADR-036-rework-causes-and-origin.md)）
 - TK-13 `labels` は文字列の配列。`dg label merge` はラベルを統合先にまとめ、元の名前のチケットも 1 回の書き込みで書き換える。`create`・`import`・`update` が書くときと `ticket list --label` と画面で絞るときは、名前を小文字にそろえ、統合済みの名前を統合先へ読み替えて警告する（細部は `dg label merge --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）
+- TK-14 `merged` は `dg merge`（EX-12）が手元でマージした記録で、squash のコミット・マージした先端・時刻・主体と、あれば承認者・承認で越えた条件を持つ。照合は、このコミットが base にあればマージ済みとして done に進める（ST-4）。`branch` を変えるか消すと消える（項目は `packages/core/src/model/ticket.ts`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 
 ### 5.5 Epic（`epics/e3.md`）
 
@@ -216,7 +217,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - ST-4 照合は `dg sync` と画面の同期で、`branch` のあるチケットを固定のきっかけで進める。越える境目の `requires` と `decide` はエージェント側で判定する（PR がないか読めないチケットに `pr_*` は当てず、終端には触れない）。先端が起点（TK-10）のままのブランチはマージ済みにしない。`merge.delete_branch` が true なら done にしたチケットの worktree とブランチを消す（作業が残れば消さず警告する）
 - ST-5 後退を指す事実（消えたブランチ・マージされずに閉じた PR）は書き換えず警告する。取れなかった事実は不明とし、前進の判定では偽と読む。結果（`reconciled`）には根拠の条件（`when`）を含める。細部は `packages/core/src/git/facts.ts`・`workflow/reconcile.ts`、理由は [ADR-028](adr/ADR-028-agents-and-state.md)
 - ST-6 PR の事実は、PR を使う形（5.10 の `review.mode`）で `gh` が使えるときだけ取る（なくても照合は Git の事実で成り立つ）。ブランチ名で見つけた PR の番号を `pr` に記録し（記録済みは書き換えない）、実装の Run を閉じる（RN-6）。`branch_at` より前に作られた、開いていない（マージ済みか閉じた）PR は前の作業のものとして使わず警告する（細部は `packages/core/src/git/facts-judge.ts`）
-- ST-7 `unclaim` は in_progress のチケットの、自分（同じユーザの人と AI）の claim か記録のない claim だけを外して todo に戻し、`assignee`・`branch`・`branch_at`・`branch_base`・`pr` を消す（前の作業の PR を次の claim に残さない。実装・手直しの Run は RN-6）。ほかの claim は強制の指定で外す（判定は WF-7）。生存監視はしない
+- ST-7 `unclaim` は in_progress のチケットの、自分（同じユーザの人と AI）の claim か記録のない claim だけを外して todo に戻し、`assignee`・`branch`・`branch_at`・`branch_base`・`merged`・`pr` を消す（前の作業の PR を次の claim に残さない。実装・手直しの Run は RN-6）。ほかの claim は強制の指定で外す（判定は WF-7）。生存監視はしない
 - ST-8 `abandoned` にすると claim を外し、Iteration の完了件数と Epic の進捗には数えない。todo に戻すときも claim と `pr` を外す（`abandoned` は `pr` を残す）。誰が行えるかは Workflow の `exceptions` の値で決まる（ST-2）
 - ST-9 自分（同じユーザの人と AI）が claim 済みで `pr` のある in_progress・review のチケットのもう一度の claim は手直しの開始とみなし、チケットを変えずに手直しの Run だけ開く（RN-5、細部は `ticket claim --help`）
 - ST-10 ブランチなしで着手したチケット（`claim --without-branch`）には、境目の `requires` のうちブランチと PR の事実の条件を当てない。PR の要らない作業は `decide` の値だけで done に進む（ST-2、細部は `dg ticket move --help`）
@@ -284,12 +285,13 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - EX-3 段階に進める既定の手続きは Core が持つ。チケットは `dg next`・`dg gate`・`dg brief`、Iteration の流れは `dg flow next` が返す（EX-8）。段階は保存せず都度求め、`ticket show` の `stage` も同じ。ゲートは他条件が未達で検査を省いたとき `not_run: true` を返す（理由は ADR-011 と [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - EX-4 Workflow が人に限った（`human_only`）Status の動きは、エージェントからは行えない。人の承認が要る動きは、エージェントが承認者を `--approved-by` で渡して行い、承認者は履歴に残る（ST-2）
 - EX-5 `dg next` はデータを書かず、次の 1 手・開く step・呼ぶコマンド・人に聞くことを返す。委ねる手は頼む文（brief）を、implement・fix は `model` も返す。low・free の段（TK-9）は見直しを飛ばし、人の判断は人を待つ。ready の前に base を取り込む手も返す（EX-11）。PR を使わない形（5.10）は実装の Run の終わりで見直しに進む。着手順は PL-6 と `ticket list --ready` に従う（EX-3）
-- EX-6 `dg pr ready`・`dg pr merge` は段（TK-9）の条件を満たすときだけ gh を呼び、ほかは `GATE_FAILED` で返す。ready は残した軽い指摘を本文に足す。PR のない形（5.10）は `dg ready` が同じ判定で review に進める。通すコミットは EX-11、条件の外は EX-10 と人（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
+- EX-6 `dg pr ready`・`dg pr merge` は段（TK-9）の条件を満たすときだけ gh を呼び、ほかは `GATE_FAILED` で返す。ready は残した軽い指摘を本文に足す。PR のない形（5.10）は EX-12。通すコミットは EX-11、条件の外は EX-10 と人（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-7 `--auto` は、Workflow の値が `ask_unless_auto` の場面だけを聞かずに進める。操作のコマンドが `--auto` を受け、その場面でだけ通して承認者に agent を記録し、ほかの場面の `--auto` は拒否する。`always_ask`・`human_only`・Core の固定は越えない（細部は `dg guide all`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - EX-8 `dg flow next` は流れの段階と、その手のやり方の節・呼ぶコマンド・関所・承認の要否を返す。割り当て・点検・見直しを終えたかは、`dg checkpoint` が段階の値で判定して Iteration に足した記録と根拠で決め、根拠が変わった記録と再開より前の記録は数えない。`flow` の `skip` の段階は返さず、同じ段階が事実も変わらずに続けば止まる手を返す（規則は `dg flow next --help`、EX-3）
-- EX-9 `dg gate <id> --only check` は、作業ブランチの worktree の HEAD（push の前のコミットも）を検査し、`actions.pre_review_test` があれば `actions.test` の代わりにそれを回す。`dg pr ready`・`dg pr merge` は、同じコミットの結果が自分の回す検査のものであるときだけ、回し直さずに使う（細部は `dg gate --help`）
+- EX-9 `dg gate <id> --only check` は、作業ブランチの worktree の HEAD（push の前のコミットも）を検査し、`actions.pre_review_test` があれば `actions.test` の代わりにそれを回す。ready と merge のコマンド（EX-6・EX-12）は、同じコミットの結果が自分の回す検査のものであるときだけ、回し直さずに使う（細部は `dg gate --help`）
 - EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg pr merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg pr merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし、マージの後の検査はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
+- EX-12 PR のない形（5.10）は、同じ条件と承認（EX-10・EX-11。衝突は手元で判定する）を満たすときだけ、`dg ready` が review に進め、`dg merge` が判定したコミットを手元で base に squash し、記録（TK-14）を残して base を push する。push を拒まれてもマージと記録は残る（細部は `dg merge --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 
 ## 7. 非機能要件
 

@@ -73,6 +73,27 @@ export const BRANCH_VALUE_FORM = `in lowercase letters, digits, and hyphens, up 
  */
 export const RETIRED_TICKET_KEYS = [...RETIRED_PROJECT_KEYS, "workflow"] as const;
 
+const commitSha = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/, "a commit SHA");
+
+/** dg merge が手元でマージした記録（チケットの `merged`）。前の版が足しうる項目は looseObject で残す */
+const mergeRecordSchema = z.looseObject({
+  /** base に入れた squash のコミット */
+  commit: commitSha,
+  /** マージした作業ブランチの先端（品質ゲートが判定したコミット）。片付けが、消すブランチの先端と比べる */
+  head: commitSha,
+  /** マージした時刻 */
+  at: isoDateTime,
+  /** マージした主体の ID */
+  by: z.string(),
+  /** 承認者（--approved-by の人。--auto のときは進めたエージェント）。承認の要らない値でマージしたときはない */
+  approved_by: z.string().optional(),
+  /** --auto で聞かずにマージしたか（承認者がエージェントであることを、人の承認と読み違えないため） */
+  auto: z.literal(true).optional(),
+  /** 人の承認で越えた、満たさない品質ゲートの条件。越えなければない */
+  overridden: z.array(z.string()).optional(),
+});
+export type MergeRecord = z.output<typeof mergeRecordSchema>;
+
 // スキーマにないキーは looseObject で残す（DT-2）。前の版の任意フィールドの値も、スキーマにないキーとして残る
 const ticketFrontmatter = z.looseObject({
   id: ticketIdSchema,
@@ -102,6 +123,12 @@ const ticketFrontmatter = z.looseObject({
     .string()
     .regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/, "branch_base is a commit SHA")
     .optional(),
+  /**
+   * dg merge（PR を使わない形。commands/merge.ts）が手元で squash マージした記録（TK-14）。照合はこの記録のコミットが base に
+   * 入っていれば done にする（ST-4）：squash のコミットは作業ブランチの先端を親に持たず、祖先かどうかではマージを取れないため。
+   * PR を使う形で PR のコメントに残す承認者と越えた条件も、PR がないのでここに置く。`branch` を変えるか消す操作が消す
+   */
+  merged: mergeRecordSchema.optional(),
   pr: z.number().int().positive().optional(),
   /**
    * マージされた `pr` の追加・削除の行数（MT-6）。照合がマージを見たときと `dg metrics lines` が記録し、`pr` を消す・変える操作が消す。

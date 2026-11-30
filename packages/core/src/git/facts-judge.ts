@@ -26,6 +26,11 @@ export interface BranchMergeFacts extends BranchMergeInput {
    * 読んだが git が答えなかったときも undefined
    */
   ancestor: boolean | undefined;
+  /**
+   * dg merge が記録した squash のコミット（チケットの `merged.commit`）が base に入っているか。記録がない・読めない
+   * （コミットがこの clone にまだない など）ときは undefined
+   */
+  recorded?: boolean | undefined;
 }
 
 /**
@@ -58,10 +63,14 @@ export function branchAncestryNeeded(input: BranchMergeInput): boolean {
 /**
  * branch_merged の値。決められなければ undefined（事実を置かない＝不明。ST-5）。
  * base がなければ不明、ブランチがなければマージ済みとは言えないので偽（消えたブランチは照合が警告する）。
- * 作業がないとみなす形は偽、ほかは祖先かどうかで決める
+ * 作業がないとみなす形は偽、ほかは祖先かどうかで決める。
+ * dg merge が記録した squash のコミットが base に入っていれば、ブランチの形によらず真（recorded）：squash のコミットは
+ * 作業ブランチの先端を親に持たないので先端は base の祖先にならず、マージの後にブランチを消していれば先端もない。
+ * 記録のコミットが base にまだない（base への push を拒まれた・ほかの clone にまだ届いていない）ときは、ほかの事実で決める
  */
 export function judgeBranchMerged(facts: BranchMergeFacts): boolean | undefined {
   if (facts.base === undefined) return undefined;
+  if (facts.recorded === true) return true;
   if (facts.tip === undefined) return false;
   if (unworked({ ...facts, tip: facts.tip, base: facts.base })) return false;
   return facts.ancestor;

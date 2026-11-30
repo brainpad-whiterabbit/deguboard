@@ -19,7 +19,10 @@ export interface ReconcileTrigger {
  * review へのきっかけ（PR が開いて draft でない）は、PR を使わない形（config の review.mode が local）では PR を読まないので当たらない。
  * その形で review に進めるのは、同じ品質ゲートと境目の decide で判定する dg ready（commands/pr.ts）で、照合は review の代わりの
  * きっかけを持たない：ブランチの事実だけでは見直しが済んだかを決められず、ゲートを通さずに review に進めてしまうため。
- * dg ready が review にしたチケットは、branch_exists のきっかけが後ろを指すので照合が in_progress に戻さず、branch_merged で done になる
+ * dg ready が review にしたチケットは、branch_exists のきっかけが後ろを指すので照合が in_progress に戻さず、branch_merged で done になる。
+ * その形のマージ（dg merge。commands/merge.ts）は手元の squash で、作業ブランチの先端が base の祖先にならない。done へのきっかけは
+ * 足さず、dg merge がチケットに残した squash のコミット（merged）が base に入っていることを branch_merged の事実にする
+ * （git/facts-judge.ts の judgeBranchMerged）：境目の requires に書ける事実の名前と、きっかけの表を変えずに済む
  */
 export const RECONCILE_TRIGGERS: readonly ReconcileTrigger[] = [
   { when: ["pr_merged"], status: "done" },

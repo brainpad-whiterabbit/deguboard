@@ -1,6 +1,7 @@
 // PR を進めるコマンド（EX-6・AG-10、ADR-026）。品質ゲート（gate.ts の judgeGate と gate-judge.ts の gatePassage）を満たすときだけ gh を呼ぶ。
 // エージェントが PR を ready にする・マージする正しい道で、フックは dg を経由しない gh pr ready・merge を拒む（hook.ts）。
-// PR を使わない形（review.mode が local）の ready は dg ready で、同じゲートと境目の decide で判定し、gh の代わりにチケットを review に進める
+// PR を使わない形（review.mode が local）の ready は dg ready で、同じゲートと境目の decide で判定し、gh の代わりにチケットを review に進める。
+// その形のマージは dg merge（merge.ts）で、ここのゲートの通し方（passGate）と境目の方針（advancePolicy）を使う
 
 import { NEVER_OVERRIDDEN } from "./pr-approval.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -97,8 +98,8 @@ function requirePrPermission(
   return requirePermission(ctx, advancePolicy(ctx, ticket, stage, `pr.${stage}`), input, what);
 }
 
-/** PR・作業ブランチを進める操作が越える境目の方針（requirePrPermission と dg ready が同じ規則で引く） */
-function advancePolicy(
+/** PR・作業ブランチを進める操作が越える境目の方針（requirePrPermission と dg ready・dg merge が同じ規則で引く） */
+export function advancePolicy(
   ctx: CommandContext,
   ticket: Ticket,
   stage: GateStage,
@@ -177,7 +178,7 @@ function rejectLocalMode(ctx: CommandContext, action: "ready" | "merge"): void {
   const instead =
     action === "ready"
       ? " On this board, dg ready <ticket> moves a ticket to review after the same quality gate."
-      : "";
+      : " On this board, dg merge <ticket> merges the work branch into the base branch on this machine after the same quality gate.";
   throw new OperationError(
     "REJECTED",
     `config's review.mode is local, so no pull request is used and dg pr ${action} does not call gh`,
@@ -186,11 +187,18 @@ function rejectLocalMode(ctx: CommandContext, action: "ready" | "merge"): void {
 }
 
 /**
- * PR を使う形（config の review.mode が pr）では、dg ready を最初に拒んで dg pr ready へ案内する。
- * この形で review に進めるのは、PR を ready にした事実を見た照合で、dg ready がチケットを先に進めると、draft の PR のまま review になる
+ * PR を使う形（config の review.mode が pr）では、dg ready・dg merge を最初に拒んで dg pr ready・dg pr merge へ案内する。
+ * この形で review に進めるのは、PR を ready にした事実を見た照合で、dg ready がチケットを先に進めると、draft の PR のまま review になる。
+ * dg merge が手元でマージすると、PR の条件（開いていること・PR の先端）を判定しないまま base に入り、PR は開いたまま残る
  */
-function rejectPrMode(ctx: CommandContext, ticketId: string): void {
+export function rejectPrMode(ctx: CommandContext, ticketId: string, action: GateStage): void {
   if (prUnused(ctx.repo)) return;
+  if (action === "merge")
+    throw new OperationError(
+      "REJECTED",
+      `config's review.mode is pr, so dg merge does not merge a work branch on this machine: use dg pr merge ${ticketId}`,
+      "dg pr merge judges the same quality gate and merges the pull request with gh, and dg sync then moves the ticket to done. dg merge is for a board whose review.mode is local (no pull request is used)",
+    );
   throw new OperationError(
     "REJECTED",
     `config's review.mode is pr, so dg ready does not move a ticket to review: use dg pr ready ${ticketId}`,
@@ -202,9 +210,10 @@ function rejectPrMode(ctx: CommandContext, ticketId: string): void {
  * ゲートを判定し、満たさなければ満たさない条件と理由を GATE_FAILED で返す（gh を呼ばない）。
  * 品質ゲートを満たさない PR のマージは Core に固定で、主体によらずいつも人の承認が要る（workflow/resolve.ts の CORE_FIXED の
  * merge_over_gate。人が呼ぶときも承認者を渡し、PR に残す）。承認者（approver。merge だけ）があれば越える条件（waivedBy）を
- * 満たさなくても通し、越えた条件を overridden に返す。越えた条件と止める条件を決めるのは gate-judge.ts の gatePassage（読まない関数）
+ * 満たさなくても通し、越えた条件を overridden に返す。越えた条件と止める条件を決めるのは gate-judge.ts の gatePassage（読まない関数）。
+ * PR を使わない形の dg ready・dg merge（merge.ts）も同じ通し方をする（止めるときの文だけが gh の代わりに dg の名前になる）
  */
-async function passGate(
+export async function passGate(
   ctx: CommandContext,
   ticketId: string,
   stage: GateStage,
@@ -385,7 +394,7 @@ export const prMerge = defineCommand({
   summary:
     "Merge a ticket's PR with gh pr merge (squash by default), only when it meets the quality gate (dg gate <ticket> --for merge). It pins the merge to the commit the gate judged (sha in the gate's output, passed as --match-head-commit), so a commit pushed after the judgment is not merged. At high and low, that commit must contain the current tip of base (the gate's base condition): when base has moved on, merge base into the work branch, push, and run it again, and the check runs on the new tip (a check that passed on this commit, at dg pr ready, is reused). Nothing is checked after the merge. The conditions follow the ticket's gate level (a ticket with no gate is high; see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not call gh. This is the right way for an agent to merge. After the gate passes, the decide value of the Workflow's review → done boundary judges the call (dg workflow show gives its value; see dg ticket move --help for the values; the boundary's requires are not judged here, because the merge makes the fact and reconcile moves the ticket): when it asks for a person's approval, an agent merges after a person approved the merge, with --approved-by, which records the approver as a comment on the PR after the merge (data.approved_by; if the comment cannot be written, the merge stands and warnings say so), and without --approved-by the call returns TRANSITION_REJECTED and does not call gh. An agent merges without asking only with --auto, in a flow that a person started with --auto, when the value is ask_unless_auto (data.approved_by is the agent, and the comment on the PR says it was merged without asking; --auto on any other value is rejected), or, with neither flag, when the value is anyone or agent_only (data.approved_by is null and nothing is recorded). A value of human_only rejects an agent, and a person passes a value of agent_only with --override (the reason is recorded in the comment). gh pr merge run outside dg is rejected by the hook. Merging outside the conditions of the level is a person's decision, fixed in Core (neither the config nor workflow.yaml changes it): it always needs --approved-by, from a person's call too, and --auto does not skip it (with --auto an unmet gate stays GATE_FAILED). Ask a person, and only when approved, pass --approved-by, which lets the merge go ahead with unmet check, review, fix_rounds, and acceptance (data.overridden gives the ones overridden, and the comment on the PR records them with the approver). " +
     NEVER_OVERRIDDEN +
-    ", so they stay GATE_FAILED even with --approved-by (the merge is always pinned to the judged commit). Without --approved-by nothing is overridden. When the other unmet conditions are all overridden, the check still runs, so that its result is a fact. When it also deletes the work branch, data.removed shows what was deleted (worktree, local_branch, remote_branch; null for what was not deleted or did not exist), so do not delete them again. It does not write ticket data (moving to done happens at the next sync, which also deletes what remains when merge.delete_branch is true). When config's review.mode is local, it is refused with REJECTED before anything is judged",
+    ", so they stay GATE_FAILED even with --approved-by (the merge is always pinned to the judged commit). Without --approved-by nothing is overridden. When the other unmet conditions are all overridden, the check still runs, so that its result is a fact. When it also deletes the work branch, data.removed shows what was deleted (worktree, local_branch, remote_branch; null for what was not deleted or did not exist), so do not delete them again. It does not write ticket data (moving to done happens at the next sync, which also deletes what remains when merge.delete_branch is true). When config's review.mode is local, it is refused with REJECTED before anything is judged: use dg merge",
   input: z.object({
     ticket: ticketRef,
     method: z
@@ -493,7 +502,7 @@ export interface ReadyView {
 }
 
 /**
- * PR を使わない形（local）の ready（EX-6）。PR を使う形の dg pr ready と同じゲートと境目の decide で判定し、gh の代わりにチケットを
+ * PR を使わない形（local）の ready（EX-12）。PR を使う形の dg pr ready と同じゲートと境目の decide で判定し、gh の代わりにチケットを
  * review に進める。この形の照合は PR の事実を読まないので review へのきっかけ（pr_open）が当たらず、review に進めるのはこのコマンドだけ
  * （workflow/reconcile.ts の RECONCILE_TRIGGERS）。
  * 越える条件（requires）は、PR の事実（pr_*）を除いて判定する：PR を使う形では照合が review に進めるときに requires を当てるが、
@@ -510,7 +519,7 @@ export const ready = defineCommand({
   needs: "store",
   async run(ctx, input) {
     const ticketId = ctx.store.require("ticket", input.ticket).id;
-    rejectPrMode(ctx, ticketId);
+    rejectPrMode(ctx, ticketId, "ready");
     // ゲート（検査は時間がかかる）を判定する前に、引数の誤りと Status を確かめる
     rejectAgentOverride(ctx, input);
     autoOf(ctx, input);

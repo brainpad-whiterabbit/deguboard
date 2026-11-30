@@ -159,9 +159,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "dg pr merge が --delete-branch を省いたとき、リモートとローカルの作業ブランチも消すか。dg sync がチケットを done にしたとき、残った worktree と作業ブランチを消すか",
     },
   // review.mode
-  "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused, and dg has no command yet that takes a ticket through review to done in local, so keep pr unless you are trying local out. dg does not switch to local by itself when gh fails":
+  "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused: in their place, dg ready moves a ticket to review and dg merge squashes its work branch into the base branch on this machine, after the same quality gate (dg merge --help). dg does not switch to local by itself when gh fails":
     {
-      ja: "pr：見直し・品質ゲート・マージを GitHub の PR で進め、dg が gh で PR を読んで進める / local：PR を使わない。リモートのないリポジトリや GitHub 以外のリモート向け。dg は gh を呼ばず、照合は Git の事実だけで動き、dg gate は PR の代わりに作業ブランチの先端を判定する（dg gate --help）。dg pr ready と dg pr merge は拒み、local でチケットを見直しから done まで進めるコマンドはまだないので、local を試すとき以外は pr のままにする。gh が失敗しても、dg が自分で local に切り替えることはない",
+      ja: "pr：見直し・品質ゲート・マージを GitHub の PR で進め、dg が gh で PR を読んで進める / local：PR を使わない。リモートのないリポジトリや GitHub 以外のリモート向け。dg は gh を呼ばず、照合は Git の事実だけで動き、dg gate は PR の代わりに作業ブランチの先端を判定する（dg gate --help）。dg pr ready と dg pr merge は拒み、代わりに、同じ品質ゲートを判定して、dg ready がチケットを review に進め、dg merge が作業ブランチを手元で base のブランチに squash でマージする（dg merge --help）。gh が失敗しても、dg が自分で local に切り替えることはない",
     },
   // review.heavy_categories
   "Review finding categories (run review-result --findings-file) treated as heavy regardless of severity. Empty by default, so the reviewer's severity is kept":

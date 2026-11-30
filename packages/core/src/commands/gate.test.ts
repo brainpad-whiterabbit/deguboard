@@ -346,15 +346,19 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
     const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
     const view = await judge(ctx);
-    // PR の条件（pr・mergeable・head）は出ず、sha は作業ブランチの最新のコミット
+    // pr と head は出ず、mergeable は手元のマージで判定する（t1242）。sha は作業ブランチの最新のコミット
     expect(view).toMatchObject({ pr: null, sha: tip, passed: true });
     expect(view.conditions.map((c) => c.id)).toEqual([
       "acceptance",
       "review",
       "fix_rounds",
+      "mergeable",
       "base",
       "check",
     ]);
+    expect(view.conditions.find((c) => c.id === "mergeable")!.detail).toContain(
+      `The latest commit of the work branch (${tip.slice(0, 8)}) merges into the current tip of base`,
+    );
     expect(view.conditions.find((c) => c.id === "base")!.detail).toContain(
       `The latest commit of the work branch (${tip.slice(0, 8)}) contains the current tip of base`,
     );
@@ -398,7 +402,7 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     const tip = (await git(f.cloneA, ["rev-parse", "refs/heads/t1"])).stdout.trim();
     const view = await judge(ctx);
     expect(view).toMatchObject({ pr: null, sha: tip, passed: true });
-    expect(view.conditions.map((c) => c.id)).toEqual(["acceptance", "base", "check"]);
+    expect(view.conditions.map((c) => c.id)).toEqual(["acceptance", "mergeable", "base", "check"]);
     // ローカルの base が進めば base で落ちる
     await git(f.cloneA, ["checkout", "-q", "main"]);
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);

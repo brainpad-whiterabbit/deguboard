@@ -25,6 +25,8 @@ export interface BranchFactsOptions {
   since?: string | undefined;
   /** claim が記録した作業ブランチの起点の SHA（`branch_base`）。branch_merged の判定が見る（judgeBranchMerged。ST-4） */
   start?: string | undefined;
+  /** dg merge が記録した squash のコミット（チケットの `merged.commit`）。base に入っていれば branch_merged を真にする（ST-4） */
+  merged?: string | undefined;
 }
 
 export interface BranchFacts {
@@ -250,7 +252,15 @@ export async function collectBranchFacts(
     });
     ancestor = r.code === 0 ? true : r.code === 1 ? false : undefined;
   }
-  const merged = judgeBranchMerged({ ...input, ancestor });
+  // dg merge の記録のコミットが base に入っているか。コミットがこの clone にない（128）ときは不明のまま
+  let recorded: boolean | undefined;
+  if (opts.merged && base) {
+    const r = await runGit(repo.dataDir, ["merge-base", "--is-ancestor", opts.merged, base], {
+      allowFailure: true,
+    });
+    recorded = r.code === 0 ? true : r.code === 1 ? false : undefined;
+  }
+  const merged = judgeBranchMerged({ ...input, ancestor, recorded });
   if (merged !== undefined) facts.branch_merged = merged;
 
   if (!opts.needPr) return { facts };

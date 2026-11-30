@@ -28,7 +28,7 @@ import { defineCommand, ok, type CommandContext } from "./define.js";
 import { FIX_ROUNDS_LIMIT, gateReads, heavyReviewRounds, reviewedTip } from "./gate-judge.js";
 import { agentDg as dg, openPlanOf, ticketRef } from "./helpers.js";
 import { planReadiness } from "./plan.js";
-import { APPROVAL_OVERRIDES, NEVER_OVERRIDDEN } from "./pr-approval.js";
+import { APPROVAL_OVERRIDES, NEVER_OVERRIDDEN, NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
 import { hooksReachSession, takeHookWarnings, unlinkedReviewWarning } from "./hook-sessions.js";
 import { staleSkillWarningsOf } from "./skill-files.js";
 import { orphanReviewRuns } from "./orphan-review.js";
@@ -145,7 +145,7 @@ const WAITABLE: readonly NextKind[] = ["implement", "review", "fix", "merge_base
 
 /** 段階を求める材料（事実）。テストは事実を直に渡して求め方を確かめる */
 export interface StageFacts {
-  ticket: Pick<Ticket, "id" | "status" | "pr" | "branch" | "branch_at" | "gate">;
+  ticket: Pick<Ticket, "id" | "status" | "pr" | "branch" | "branch_at" | "gate" | "merged">;
   /** Plan の待ち（after）と依存先の終わっていないもの */
   waiting: readonly string[];
   /**
@@ -637,6 +637,13 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
           `Always ask a sub-agent to ${what} with the brief, even when model is null (the parent's model) and the change is small. dg hooks reach this session, so do not do it yourself`,
         ]
       : [];
+  // dg merge がマージを記録した、まだ終わっていないチケットは、段によらず（ready を飛ばしたマージも）もう人に聞かない：
+  // 残りは base の push（拒まれていたとき）と片付けと照合だけ
+  if (local && facts.ticket.merged && !isTerminal(facts.ticket.status))
+    return make("wait_merge", null, [
+      `The work branch of ${id} is already merged into the base branch on this machine (merged of ${dg(`ticket show ${id}`)}), so do not merge it again and do not ask a person. ${dg(`merge ${id}`)} only finishes it (it pushes the base branch when that was refused, and cleans up; nothing is judged or merged again)`,
+      dg("sync"),
+    ]);
   switch (st.name) {
     case "merged":
     case "closed":
@@ -747,7 +754,8 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
     // マージは人に聞く手にする。承認されたら agent が承認者を渡してマージする。聞かずにマージするのは、
     // 人が --auto で始めた流れで、review → done の境目の値が ask_unless_auto のときの、品質ゲートを通った PR だけ（EX-7）。
     // dg next は流れが --auto かを知らないので、いつも同じ問いを返し、聞かない場合は dg flow next（approval）が決める。
-    // local は PR がないので、作業ブランチを dg merge でマージする（承認者は dg merge がチケットに記録する）
+    // local は PR がないので、作業ブランチを dg merge でマージする（承認者は dg merge がチケットに記録する）。
+    // 承認があっても越えられない条件は、その形のゲートが判定するもの（head は判定しない。NEVER_OVERRIDDEN_LOCAL）
     {
       const merge = local ? `merge ${id}` : `pr merge ${id}`;
       const item = local ? "a work branch" : "a PR";
@@ -757,8 +765,10 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
         [
           dg(`gate ${id} --for merge`),
           `Only after a person approves the merge: ${dg(`${merge} --approved-by human`)}`,
+          // local のマージは dg merge がチケットに記録するだけで、done にするのは照合
+          ...(local ? [`After the merge: ${dg("sync")}`] : []),
         ],
-        `${local ? `The work branch of ${id}` : `PR #${facts.ticket.pr}`} waits for its merge. If it meets dg gate ${id} --for merge, ask a person whether to merge it (choices: merge it, or not yet). Only when the person approves, run dg ${merge} --approved-by human (it records the approver on the ${local ? "ticket" : "PR"}). When declined or not answered, do not merge, and wait. If it does not meet the gate, show the unmet conditions and ask whether to merge it anyway: a person's approval overrides ${APPROVAL_OVERRIDES.join(", ")} (fixed in Core), and ${NEVER_OVERRIDDEN}, so do not ask while one of those is unmet (resolve it first), and never ask a person to ${local ? "merge it with git outside dg" : "run gh pr merge"}. Only in a flow that a person started with --auto, and only when approval.auto_ok of dg flow next is true for the work stage (the value of the review → done boundary is ask_unless_auto), ${item} that meets the gate is merged without asking, with dg ${merge} --auto`,
+        `${local ? `The work branch of ${id}` : `PR #${facts.ticket.pr}`} waits for its merge. If it meets dg gate ${id} --for merge, ask a person whether to merge it (choices: merge it, or not yet). Only when the person approves, run dg ${merge} --approved-by human (it records the approver on the ${local ? "ticket" : "PR"}). When declined or not answered, do not merge, and wait. If it does not meet the gate, show the unmet conditions and ask whether to merge it anyway: a person's approval overrides ${APPROVAL_OVERRIDES.join(", ")} (fixed in Core), and ${local ? NEVER_OVERRIDDEN_LOCAL : NEVER_OVERRIDDEN}, so do not ask while one of those is unmet (resolve it first), and never ask a person to ${local ? "merge it with git outside dg" : "run gh pr merge"}. Only in a flow that a person started with --auto, and only when approval.auto_ok of dg flow next is true for the work stage (the value of the review → done boundary is ask_unless_auto), ${item} that meets the gate is merged without asking, with dg ${merge} --auto`,
       );
     }
   }
@@ -793,7 +803,9 @@ export const next = defineCommand({
     "fixed (a push after the last review, or the last review has no result), ready (the review passed and a PR was opened), merged (done), closed (abandoned), " +
     `waiting_human (a Run is waiting for a person, the fix after the last review closed with failure or interrupted, or reviews that raised heavy findings went past ${FIX_ROUNDS_LIMIT} times). Whether the PR is a draft is seen in status (a PR with in_progress is a draft). ` +
     "For a ticket whose gate level is low or free, a PR skips the review: a draft is reviewed with review_passed (the ready step), otherwise ready (wait_merge). " +
-    "When config's review.mode is local (no PR is used), the stages after claimed are judged the same way, with these differences: a ticket leaves claimed when the last implementation Run on its work branch closed with success (instead of when a PR exists), a ticket in progress counts as a draft and one in review as marked ready, the review compares with the tip of the work branch (the local tip when the code has no remote), the ready step gives dg ready <id>, and wait_merge gives dg merge <id> instead of dg pr ready and dg pr merge. " +
+    "When config's review.mode is local (no PR is used), the stages after claimed are judged the same way, with these differences: a ticket leaves claimed when the last implementation Run on its work branch closed with success (instead of when a PR exists), a ticket in progress counts as a draft and one in review as marked ready, the review compares with the tip of the work branch (the local tip when the code has no remote), the ready step gives dg ready <id>, and wait_merge gives dg merge <id> instead of dg pr ready and dg pr merge, followed by dg sync, which moves the merged ticket to done (there, " +
+    NEVER_OVERRIDDEN_LOCAL +
+    "). For a ticket whose merge dg merge has already recorded (merged of dg ticket show) and that is not done yet, wait_merge asks nothing (ask_human is null): commands give dg merge <id>, which only finishes the recorded merge, and dg sync. " +
     "The stage is derived from the facts of Runs (implementation, review, and fix Runs and their results, and the mark of waiting for a person), the PR, the work branch, and Plan waits. " +
     "A review result held with no review Run counts as a review the same way as in dg gate. " +
     "It returns the kind of step (kind: implement, review, fix, merge_base, ready, wait_merge, wait_deps, wait_human, wait_session, done),the step to open, the Run in progress, the Plan's tier, scope, and approach, the commands to call (commands; delegate to a sub-agent. In a session that dg hooks have reached, implement and fix are always delegated, even when the model is the parent's and the fix is small, and the commands say so first. Only when no dg hook reaches the session (the mark opens no Run), the parent may proceed on its own: the implement claim drops --no-run and does not use the mark. The implement claim follows the decide value of the Workflow's todo → in_progress boundary (dg workflow show gives its value): when it asks for a person's approval, the claim carries --approved-by human, with a sentence that says when to pass it and when to pass --auto instead; when only a person may start a ticket, it is a sentence asking a person to claim. For implement, review, fix, merge_base, and ready steps, if that step's Run is already running, or an implementation Run or a fix Run on this branch that has no push since it started is running (for the merge_base and ready steps, also a review Run on this branch, such as one left open when the gate level was lowered), it waits for that to end instead of starting another. For implement, review, and fix steps it does not wait for a Run left over from a crashed session: a Run opened by a sub-agent of a different session whose record has not been written for 30 minutes. It returns the steps to ask again with the mark, and says that asking again closes that Run as interrupted. A newer record, an unknown session, and a Run the parent opened itself are still waited for), and the questions to ask a person (ask_human). " +

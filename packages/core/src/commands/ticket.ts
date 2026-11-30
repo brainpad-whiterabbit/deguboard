@@ -714,6 +714,8 @@ export const ticketUpdate = defineCommand({
           patch["branch_at"] = branch === null ? undefined : patch["updated_at"];
           // 付け替えたブランチの起点は分からないので、前のブランチの起点を残さない（照合は祖先かだけで判定する。ST-4）
           patch["branch_base"] = undefined;
+          // dg merge の記録は前のブランチのマージのもの。残すと、付け替えたブランチを照合がマージ済みにする（TK-14）
+          patch["merged"] = undefined;
         }
         if (input.assignee !== undefined) {
           const next =
@@ -909,6 +911,7 @@ export async function factsFor(
       status: doc.data.status,
       since: doc.data.branch_at ?? doc.data.created_at,
       start: doc.data.branch_base,
+      merged: doc.data.merged?.commit,
     });
     Object.assign(facts, collected.facts);
   }
@@ -953,6 +956,7 @@ function transitionSideEffects(to: Status): Record<string, unknown> {
       branch: undefined,
       branch_at: undefined,
       branch_base: undefined,
+      merged: undefined,
       pr: undefined,
       lines: undefined,
     };
@@ -963,6 +967,7 @@ function transitionSideEffects(to: Status): Record<string, unknown> {
       branch: undefined,
       branch_at: undefined,
       branch_base: undefined,
+      merged: undefined,
     };
   return {};
 }
@@ -1432,6 +1437,7 @@ export const ticketClaim = defineCommand({
           branch,
           branch_at: branch ? now : undefined,
           branch_base: start,
+          merged: undefined,
           updated_at: now,
         });
       },
@@ -1520,7 +1526,7 @@ export const ticketUnclaim = defineCommand({
   positionals: ["ticket"],
   group: "ticket",
   summary:
-    "Remove the claim and return to todo. Also removes branch, branch_at, branch_base, and pr (the PR record of the earlier work). Only your own claim (same user, human or AI) or a claim with no record; others' claims need force, and the Workflow's governance.reassign also judges removing them (when the value asks for a person's approval, an agent passes --approved-by after a person approved it). It is a move back, so the Workflow's exceptions.back judges it as for ticket move (see dg ticket move --help). dg workflow show gives both values. Implementation and fix Runs running on this machine are closed with failure (to keep a reason, close them first with run finish --result failure --error). An agent cannot unclaim a ticket that another live session of the same user claimed on this machine (REJECTED; --take-over passes it; see dg ticket claim --help). The record of the session that claimed the ticket and the reservation of the ticket are removed. As for ticket move to todo, a ticket whose Iteration is closed is taken out of that Iteration, and the warnings say how to add it to another Iteration",
+    "Remove the claim and return to todo. Also removes branch, branch_at, branch_base, merged, and pr (the PR record of the earlier work). Only your own claim (same user, human or AI) or a claim with no record; others' claims need force, and the Workflow's governance.reassign also judges removing them (when the value asks for a person's approval, an agent passes --approved-by after a person approved it). It is a move back, so the Workflow's exceptions.back judges it as for ticket move (see dg ticket move --help). dg workflow show gives both values. Implementation and fix Runs running on this machine are closed with failure (to keep a reason, close them first with run finish --result failure --error). An agent cannot unclaim a ticket that another live session of the same user claimed on this machine (REJECTED; --take-over passes it; see dg ticket claim --help). The record of the session that claimed the ticket and the reservation of the ticket are removed. As for ticket move to todo, a ticket whose Iteration is closed is taken out of that Iteration, and the warnings say how to add it to another Iteration",
   input: z.object({
     ticket: ticketRef,
     force: z.boolean().optional().describe("Also remove other people's claims"),
@@ -1600,6 +1606,7 @@ export const ticketUnclaim = defineCommand({
           branch: undefined,
           branch_at: undefined,
           branch_base: undefined,
+          merged: undefined,
           updated_at: nowIso(ctx),
         });
         return { doc: updated, closed, granted, left };
