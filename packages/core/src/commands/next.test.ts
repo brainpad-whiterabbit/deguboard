@@ -10,10 +10,12 @@ import { BRANCH_VALUE_MAX } from "../model/ticket.js";
 import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import {
+  handedOver,
   heldStepOf,
   mergesBaseBeforeReady,
   next,
   nextOf,
+  stageFactsOf,
   stageOf,
   type NextStep,
   type StageFacts,
@@ -242,6 +244,98 @@ describe("作業の段階（stageOf。EX-3）", () => {
   });
 });
 
+describe("PR を使わない形（review.mode: local）の段（handedOver・stageOf。t1240）", () => {
+  const impl = (at: number, over: Partial<Run> = {}) => run("implement", at, over);
+  /** local の形の事実。PR はなく、既定で実装の Run が success で閉じている */
+  const local = (over: Parameters<typeof facts>[0] = {}) =>
+    facts({ runs: [impl(1)], ...over, local: true, ticket: { pr: undefined, ...over.ticket } });
+
+  it("実装を渡したかは、PR を使う形は PR の記録、local はこのブランチの最後の実装の Run が success で閉じたこと。review のチケットは渡したもの", () => {
+    // PR を使う形は今までどおり PR の有無だけで決まり、実装の Run は見ない
+    expect(handedOver(facts())).toBe(true);
+    expect(handedOver(facts({ ticket: { pr: undefined }, runs: [impl(1)] }))).toBe(false);
+    // local は PR を見ず、実装の Run を見る
+    expect(handedOver(local())).toBe(true);
+    expect(handedOver(local({ ticket: { pr: 7 }, runs: [] }))).toBe(false);
+    expect(handedOver(local({ runs: [] }))).toBe(false);
+    for (const result of ["failure", "interrupted"] as const)
+      expect(handedOver(local({ runs: [impl(1, { result })] }))).toBe(false);
+    expect(handedOver(local({ runs: [impl(1, { finished_at: null, result: null })] }))).toBe(false);
+    // 最後に始まった実装の Run で決める（成功の後に実装し直していれば、その Run が閉じるまで渡していない。失敗の後の成功は渡した）
+    expect(
+      handedOver(local({ runs: [impl(1), impl(3, { finished_at: null, result: null })] })),
+    ).toBe(false);
+    expect(handedOver(local({ runs: [impl(1, { result: "failure" }), impl(3)] }))).toBe(true);
+    // branch_at より前の実装の Run は使い回したブランチの前の作業なので数えない
+    expect(handedOver(local({ ticket: { branch_at: "2026-11-07T10:03:00Z" } }))).toBe(false);
+    // dg ready の後（review）は、実装の Run によらず渡したもの
+    expect(handedOver(local({ ticket: { status: "review" }, runs: [] }))).toBe(true);
+  });
+
+  it("local は実装の Run が閉じるまで claimed で、閉じた後は PR を使う形と同じ事実から同じ段を返す", () => {
+    expect(stageOf(local({ runs: [] }))).toMatchObject({
+      name: "claimed",
+      reason: "The implementation Run has not closed with success yet",
+    });
+    expect(stageOf(local())).toMatchObject({
+      name: "implemented",
+      reason: "The implementation Run closed, and there is no review yet",
+    });
+    const tip = "a".repeat(40);
+    const over = [review(1, heavy), review(2, heavy), review(6, heavy)];
+    // 見直し・手直し・ready・マージ待ちの組み合わせを、PR を使う形の同じ事実と比べる
+    const cases: Array<Parameters<typeof facts>[0]> = [
+      {},
+      { runs: [review(1, heavy)] },
+      { runs: [review(6, null, { finished_at: null, result: null })] },
+      { runs: [review(6, heavy)] },
+      { runs: [review(6, passed)] },
+      { runs: [review(6, null)] },
+      { ticket: { status: "review" }, runs: [review(6, passed)] },
+      { runs: over },
+      { runs: [review(6, heavy), run("fix", 7, { result: "failure" })] },
+      { pushedSha: tip, runs: [review(1, passed, { head: tip })] },
+      { pushedSha: tip, runs: [review(6, passed, { head: "b".repeat(40) })] },
+      { pushedAt: undefined, runs: [review(6, passed)] },
+      { ticket: { gate: "low" } },
+      { ticket: { gate: "free", status: "review" } },
+      { ticket: { status: "done" } },
+      { ticket: { status: "abandoned" } },
+    ];
+    for (const c of cases) {
+      const pr = stageOf(facts({ ...c, runs: [impl(0), ...(c.runs ?? [])] }));
+      const own = stageOf(local({ ...c, runs: [impl(0), ...(c.runs ?? [])] }));
+      expect({ name: own.name, reviews: own.reviews, fixes: own.fixes }).toEqual({
+        name: pr.name,
+        reviews: pr.reviews,
+        fixes: pr.fixes,
+      });
+      expect(own.review_passed).toBe(pr.review_passed);
+      // local の理由に PR の番号は出さない
+      expect(own.reason).not.toContain("PR #");
+    }
+    expect(stageOf(local({ runs: [impl(0), review(6, passed)] })).reason).toContain(
+      "not marked ready yet",
+    );
+    expect(
+      stageOf(local({ ticket: { status: "review" }, runs: [impl(0), review(6, passed)] })).reason,
+    ).toContain("the work branch was marked ready");
+  });
+
+  it("local でも、実装の Run が閉じる前の todo・依存待ち・止まった Run の判定は PR を使う形と同じ", () => {
+    expect(stageOf(local({ ticket: { status: "todo" }, runs: [] })).name).toBe("todo");
+    expect(stageOf(local({ ticket: { status: "todo" }, runs: [], waiting: ["t2"] })).name).toBe(
+      "blocked",
+    );
+    const waiting = impl(1, {
+      finished_at: null,
+      result: null,
+      waiting_since: "2026-11-07T10:02:00Z",
+    });
+    expect(stageOf(local({ runs: [waiting] })).name).toBe("waiting_human");
+  });
+});
+
 describe("dg next と ticket show の stage（EX-3）", () => {
   async function prepared() {
     const ctx = await reopenInitialized(await initializedLocalFixture(), {
@@ -453,6 +547,90 @@ describe("dg next と ticket show の stage（EX-3）", () => {
       step: "review",
       running_run: waiting.id,
     });
+  });
+
+  it("local の形の手は同じ段から同じ種類を返し、PR の代わりに実装の Run を閉じて渡し、ready は dg ready、マージ待ちは dg merge を返す（t1240）", async () => {
+    const ctx = await prepared();
+    const impl = run("implement", 1);
+    const local = (over: Parameters<typeof facts>[0] = {}) =>
+      nextOf(
+        ctx,
+        facts({
+          ...over,
+          runs: [impl, ...(over.runs ?? [])],
+          local: true,
+          ticket: { pr: undefined, ...over.ticket },
+        }),
+      );
+    // 着手と実装の手は、PR を記録する代わりに、作業ブランチにコミットして実装の Run を閉じることを案内する
+    for (const step of [
+      local({ ticket: { status: "todo" }, runs: [] }),
+      nextOf(ctx, facts({ local: true, ticket: { pr: undefined } })),
+    ]) {
+      expect(step.kind).toBe("implement");
+      expect(step.commands.join(" ")).not.toContain("--pr <number>");
+      expect(step.commands.at(-1)).toContain("Commit the implementation on the work branch");
+      expect(step.commands.at(-1)).toContain("run finish <run> --result success");
+    }
+    // 実装の Run が閉じたら見直しを頼む
+    const reviewStep = local();
+    expect(reviewStep).toMatchObject({ kind: "review", stage: { name: "implemented" }, pr: null });
+    expect(reviewStep.commands[0]).toContain("deguboard: ticket=t1 step=review");
+    // 手直しは同じブランチにコミットし、リモートがあれば push する
+    const fix = local({ runs: [review(6, heavy)] });
+    expect(fix.kind).toBe("fix");
+    expect(fix.commands.at(-1)).toBe(
+      "Fix on the same branch and commit, and push when the code has a remote",
+    );
+    // 見直しが通れば dg ready（dg pr ready・照合を使わない）
+    expect(local({ runs: [review(6, passed)] })).toMatchObject({
+      kind: "ready",
+      commands: ["dg --json --actor agent ready t1"],
+    });
+    // ready の後（review）は dg merge でマージを待つ
+    const merge = local({ ticket: { status: "review" }, runs: [review(6, passed)] });
+    expect(merge).toMatchObject({ kind: "wait_merge", pr: null });
+    expect(merge.commands).toEqual([
+      "dg --json --actor agent gate t1 --for merge",
+      "Only after a person approves the merge: dg --json --actor agent merge t1 --approved-by human",
+    ]);
+    expect(merge.ask_human).toContain("The work branch of t1 waits for its merge");
+    expect(merge.ask_human).toContain("dg merge t1 --auto");
+    expect(merge.ask_human).not.toContain("pr merge");
+    expect(merge.ask_human).not.toContain("PR #");
+    // 上限を超えたら、人に聞く ready の道も dg ready
+    const over = local({
+      runs: [review(1, heavy), review(2, heavy), review(3, heavy), review(6, passed)],
+    });
+    expect(over.kind).toBe("wait_human");
+    expect(over.ask_human).toContain("a person runs dg ready t1");
+    // 取り込みの手の push は、リモートがあるときだけ
+    const behind = local({ runs: [review(6, passed)], base: { ref: "main", contained: false } });
+    expect(behind.kind).toBe("merge_base");
+    expect(behind.commands.at(-1)).toContain("push the work branch when the code has a remote");
+    // PR を使う形の同じ手のコマンドは今までどおり
+    expect(nextOf(ctx, facts({ runs: [review(6, passed)] })).commands).toEqual([
+      "dg --json --actor agent pr ready t1",
+      "dg --json --actor agent sync",
+    ]);
+    expect(nextOf(ctx, facts({ runs: [review(6, heavy)] })).commands.at(-1)).toBe(
+      "Fix on the same branch and push",
+    );
+    expect(nextOf(ctx, facts({ ticket: { pr: undefined } })).commands.at(-1)).toBe(
+      "dg --json --actor agent ticket update t1 --pr <number>",
+    );
+  });
+
+  it("review.mode が local のボードでは、事実を集めるときに local の形と記録し、ticket show も同じ段を出す（t1240）", async () => {
+    const pr = await prepared();
+    expect((await stageFactsOf(pr, pr.store.require("ticket", "t1").data)).local).toBe(false);
+    await runCommand(configSet, asHuman(pr), { key: "review.mode", value: "local" });
+    const ctx = await openContext({ cwd: pr.repo.topLevel, actor: pr.actor });
+    expect((await stageFactsOf(ctx, ctx.store.require("ticket", "t1").data)).local).toBe(true);
+    const step = (await runCommand(next, ctx, { ticket: "t1" })).data as NextStep;
+    expect(step.commands.at(-1)).toContain("Commit the implementation on the work branch");
+    const shown = (await runCommand(ticketShow, ctx, { ticket: "t1" })).data as TicketDetail;
+    expect(shown.stage).toEqual(step.stage);
   });
 
   it("着手の claim の手は todo → in_progress の境目の decide に合わせ、聞かない値なら承認の引数を付けず、ask_unless_auto なら --auto の道を添え、always_ask なら --auto を勧めず、human_only なら人に頼む文にする（ST-2）", async () => {
