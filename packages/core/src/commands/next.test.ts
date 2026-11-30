@@ -284,7 +284,7 @@ describe("PR を使わない形（review.mode: local）の段（handedOver・sta
     const tip = "a".repeat(40);
     const over = [review(1, heavy), review(2, heavy), review(6, heavy)];
     // 見直し・手直し・ready・マージ待ちの組み合わせを、PR を使う形の同じ事実と比べる
-    const cases: Array<Parameters<typeof facts>[0]> = [
+    const cases: Array<NonNullable<Parameters<typeof facts>[0]>> = [
       {},
       { runs: [review(1, heavy)] },
       { runs: [review(6, null, { finished_at: null, result: null })] },
