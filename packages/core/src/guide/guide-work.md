@@ -7,6 +7,8 @@ argument-hint: "<Plan ID|ticket ID> [--gate-high|--gate-low|--gate-free]"
 
 Advances tickets through implementation and review to ready PRs, merges them after human approval, and cleans up after the merge. `dg next` decides the steps and their order. This guide describes only how to do each step.
 
+When config's `review.mode` is `local` (current setting: `{{review.mode}}`), no PR is used: the work branch takes the PR's place, `dg ready <id>` takes the place of `dg pr ready`, and `dg merge <id>` that of `dg pr merge`. dg refuses `dg pr ready` and `dg pr merge` there, so do not run them, and make no PR with `gh pr create`. Each step below says where it differs.
+
 The tickets of an approved Plan are advanced in parallel when two or more of them in `ready` can be started and subagents can be started (`dg guide parallel` is the default). A single ticket, or a Plan with only one ready ticket, is advanced one at a time by the steps below.
 
 ## Deciding the target
@@ -24,7 +26,7 @@ The tickets of an approved Plan are advanced in parallel when two or more of the
    - `review`: start the reviewer by the "Starting the review (parent)" section of `dg guide review` (the text includes the "Review" steps)
    - `fix`: follow the "Fix loop (parent)" section of `dg guide review`, and pass the text with `brief <id> --role fix` (the text includes the "Fix findings" steps and the findings of the review record)
    - `merge_base`: base has moved on since the work branch last took it in, so follow "Merging base in before ready" below. It comes before `ready`, at the high and low levels
-   - `ready`: put the PR out by the "How to finish" section of `dg guide review`. For a Workflow that does not look at PRs (such as general, where `sync` does not move it to review), after the PR is put out, move it to review yourself with `dg --json --actor agent ticket move <id> review`. When config's `review.mode` is `local` (no PR), `commands` give `dg --json --actor agent ready <id>`, which judges the same gate and moves the ticket to review itself; if it returns `GATE_FAILED`, do not move it with `ticket move`, and follow `detail`
+   - `ready`: put the PR out by the "How to finish" section of `dg guide review`. When config's `review.mode` is `local`, `commands` give `dg --json --actor agent ready <id>` instead, which judges the same gate and moves the ticket to review itself (no `sync` follows); if it returns `GATE_FAILED`, do not move it with `ticket move`, and follow `detail`
    - `wait_merge`: the PR waits for its merge. Do not stop for it while other tickets of `ready` can advance (see "Following the Plan"). When nothing is left to start or wait for, follow "Merging after approval" below
    - `wait_human`: tell a human the `ask_human` (it is in the "How to finish" section of `dg guide review`; for a todo ticket whose Iteration claim would refuse, it gives the ways out, and you run the one a human chooses), and do not wait for the answer: advance the other tickets of `ready` meanwhile. A decision that needs approval is asked as approval, and only that stops the flow. For review findings from a human, follow the "Fix loop (parent)" section of `dg guide review`
    - `wait_deps`: wait, and advance another ticket of `ready` of `plan show`
@@ -77,14 +79,16 @@ When config's `review.mode` is `local` (no PR), the same steps apply to the work
 
 The implementer works within the scope and approach of `plan` in `next`, and does the following.
 
-1. Before you push, run `dg --json --actor agent gate <id> --only check` and confirm it passes (the check before the review, on the latest commit: config's `actions.pre_review_test` when it is set, and the gate's own check when it is not or when only light paths changed. The whole check `actions.test` runs at `dg pr ready`. `dg gate --help` says which check runs). While you work, run the narrower tests that the repository's conventions name (such as the tests for the files you changed). A ticket whose `gate` is free does not need the check (format the changes as the repository's conventions say)
+1. Before you push, run `dg --json --actor agent gate <id> --only check` and confirm it passes (the check before the review, on the latest commit: config's `actions.pre_review_test` when it is set, and the gate's own check when it is not or when only light paths changed. The whole check `actions.test` runs at `dg pr ready`, or at `dg ready` when config's `review.mode` is `local`. `dg gate --help` says which check runs). While you work, run the narrower tests that the repository's conventions name (such as the tests for the files you changed). A ticket whose `gate` is free does not need the check (format the changes as the repository's conventions say)
 2. Read again the sources of truth for the sections touched (requirements, README, code comments). In the same PR, fix the documents of promises, procedures, and conventions that this PR changed. Report stale documents from before that this PR did not change, without fixing them. If the PR changed a decision, also rewrite the body of that decision's ADR (if there is one) directly in the same PR (keep the number). Delete the details of an ADR that this PR made wrong. Requirements state only promises, so do not add details to them (the sources of details are help, code, and tests)
-3. Make a PR with `gh pr create --draft`. In the body, write the ticket ID (`t12`), the acceptance criteria that could not be met and why, and the sources you read again and the places you fixed
+3. Make a PR with `gh pr create --draft`. In the body, write the ticket ID (`t12`), the acceptance criteria that could not be met and why, and the sources you read again and the places you fixed. When config's `review.mode` is `local` (current setting: `{{review.mode}}`), make no PR: commit on the work branch, push it when the code has a remote, and write what the PR body would hold in the report instead
 4. Report only the acceptance criteria that you confirmed as met by the deliverable or tests (the parent attaches the marks)
 
 ## Receive the implementation result
 
 When it returns, compare the result with `acceptance` of `ticket show`, and attach with `dg --json --actor agent ticket check <id> <numbers...>` only the items you confirmed (items that could not be attached get their reasons in the PR body and the report). Record the PR number with `dg --json --actor agent ticket update <id> --pr <number>`. Do not have the drift from before that was reported fixed. Keep it in the PR body, as material for the Iteration review (`dg guide audit`). If details of an ADR that this PR made wrong remain, have them fixed before recording. After recording, go back to `next`.
+
+When config's `review.mode` is `local`, there is no PR number to record: the implementation Run that closed with success hands the work branch to the review (`commands` of `next` say so). Confirm that the work branch has the implementer's commits (pushed when the code has a remote), and go back to `next`. There is no PR body, so keep the reported items (criteria that could not be met, the drift from before) for the report to a human with the result of `dg ready`.
 
 ## Following the Plan
 
@@ -94,7 +98,7 @@ Follow the order and contents of the approved Plan (`dg guide plan`).
 - If `pending_approval` is true, do not start. Ask a human for approval. A Plan awaiting approval is not reserved, so run `plan show <p> --reserve` again once it is approved
 - The tickets that can be started are `ready` of `plan show`, in the Plan's order (todo, with no waits). `next` of `plan show` is the first of them. `waiting` is the party to wait for. `after` is not checked by claim, so keep it yourself (when several tickets advance at the same time, see `dg guide parallel`)
 - The scope (`scope`) and approach (`approach`) appear in `plan` of `next`. Before you widen the scope or change the approach, confirm with a human
-- After a PR is put out, read `plan show` again, and advance what is in `ready`. When all tickets of the Plan are finished, do the "Closing a Plan" section of `dg guide done`
+- After a PR is put out (with `review.mode: local`, after `dg ready`), read `plan show` again, and advance what is in `ready`. When all tickets of the Plan are finished, do the "Closing a Plan" section of `dg guide done`
 
 ## Work that needs no PR
 
@@ -115,8 +119,8 @@ Work that does not change repository files (data maintenance, checks, research) 
 
 ## Choosing the next step
 
-After you open a PR (and also after finishing work that needs no PR), read `plan show` again when the target is in a Plan, and advance what is in `ready` by these steps. A ticket with no Plan goes straight to the choices below. Do not wait for the merge, and do not ask after each PR. Ask a human only when approval is needed, or when `ready` is empty and no subagent is running (nothing is left to start or wait for). Then ask with the following choices.
+After you open a PR (with `review.mode: local`, after the implementation is handed over; and also after finishing work that needs no PR), read `plan show` again when the target is in a Plan, and advance what is in `ready` by these steps. A ticket with no Plan goes straight to the choices below. Do not wait for the merge, and do not ask after each PR. Ask a human only when approval is needed, or when `ready` is empty and no subagent is running (nothing is left to start or wait for). Then ask with the following choices.
 
-- **Merge** (when PRs wait for their merge and meet the quality gate): asking with this choice is the question of "Merging after approval". When chosen, merge the approved PRs by its step 3
+- **Merge** (when PRs, or work branches with `review.mode: local`, wait for their merge and meet the quality gate): asking with this choice is the question of "Merging after approval". When chosen, merge the approved ones by its step 3
 - **Mark it done**: if a PR was merged, clean up by the steps of `dg guide done` (if a Skill is available, `/dgdone <ID>`)
 - **Stop here**: the Plan waits for merges and for humans. After each merge, `dg guide done`, and then advance the Plan again (if a Skill is available, `/dgwork <p>`)

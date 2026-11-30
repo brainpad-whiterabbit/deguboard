@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { findBranchWorktree } from "../git/worktree.js";
 import { composeGuide } from "../guide/guide.js";
+import { prUnused } from "../model/review-mode.js";
 import { FINDING_CAUSES, OPENED_STEPS, REVIEW_STEP } from "../model/run.js";
 import {
   type AcceptanceItem,
@@ -45,6 +46,8 @@ export interface BriefFacts {
   /** コードのリモートの名前。リモートがなければ null（見直しの差分は手元の base と比べる） */
   remote: string | null;
   baseBranch: string;
+  /** PR を使わない形か（config の review.mode が local）。真なら PR の代わりに作業ブランチを渡し、ready は dg ready で行う */
+  local: boolean;
   guideText: string;
 }
 
@@ -103,16 +106,23 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
     f.guideText,
     "--- End of steps ---",
   ];
+  // PR を使わない形（local）では PR を作らず、作業ブランチを見直しに渡す。ready は dg ready で、dg pr ready は拒まれる（t1244）
+  const readyCommand = f.local ? "`dg ready`" : "`dg pr ready`";
+  const target = f.local ? "the work branch" : "the PR";
 
   if (role === "implement") {
     return [
       marker,
-      `Implement ticket ${id} "${f.title}" and create the PR as a draft.`,
+      f.local
+        ? `Implement ticket ${id} "${f.title}" and commit it on the work branch. Make no PR: config's review.mode is local.`
+        : `Implement ticket ${id} "${f.title}" and create the PR as a draft.`,
       where,
       ...plan,
       item(
         "Conventions",
-        `Follow the agent instruction file at the repository root, and the steps below. Write the ticket ID (${id}) in the PR body.`,
+        f.local
+          ? "Follow the agent instruction file at the repository root, and the steps below. Commit on the work branch, and push it when the code has a remote."
+          : `Follow the agent instruction file at the repository root, and the steps below. Write the ticket ID (${id}) in the PR body.`,
       ),
       ...steps,
       ...acceptance,
@@ -121,10 +131,15 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         "the marker on the first line makes the hook open and close the implementation Run. Do not open or close a Run. The parent has already claimed the ticket.",
       ),
       never(
-        "claim, unclaim, iteration add, Plan operations, launching a reviewer, making the PR ready (`dg pr ready`), merge, `ticket check`, `ticket update --pr`, or work on other tickets. Do not fix things outside the scope; report them in what you return.",
+        f.local
+          ? "claim, unclaim, iteration add, Plan operations, launching a reviewer, making a PR, making the ticket ready (`dg ready`), merge (`dg merge`), `ticket check`, or work on other tickets. Do not fix things outside the scope; report them in what you return."
+          : "claim, unclaim, iteration add, Plan operations, launching a reviewer, making the PR ready (`dg pr ready`), merge, `ticket check`, `ticket update --pr`, or work on other tickets. Do not fix things outside the scope; report them in what you return.",
       ),
       returns(
-        "the draft PR's URL and number; the acceptance criteria you checked (by number) and those you could not (with reasons); the sources you reread and what you changed there; the result of the check before the review, `dg gate " +
+        (f.local
+          ? "the latest commit of the work branch (hash) and whether you pushed it; the acceptance criteria you checked (by number) and those you could not (with reasons); the sources you reread and what you changed there"
+          : "the draft PR's URL and number; the acceptance criteria you checked (by number) and those you could not (with reasons); the sources you reread and what you changed there") +
+          "; the result of the check before the review, `dg gate " +
           id +
           " --only check` before the push (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know.",
       ),
@@ -134,7 +149,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
   if (role === "review") {
     return [
       marker,
-      `Review the PR for ticket ${id} "${f.title}" as a reviewer separate from the implementer.`,
+      `Review ${target} for ticket ${id} "${f.title}" as a reviewer separate from the implementer.`,
       where,
       item(
         "Diff",
@@ -166,7 +181,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         "change files in the repository, commit, push, write anything to dg other than the Run, or look at other tickets.",
       ),
       returns(
-        "a list of findings split into heavy (missed acceptance criteria, bugs, docs left stale by a promise, procedure, or rule this PR changed, details added to an ADR or requirements, rule violations) and light (wording, preference, older drift from the docs), each with file and line, reason, and how to fix it; and the result of `dg gate " +
+        `a list of findings split into heavy (missed acceptance criteria, bugs, docs left stale by a promise, procedure, or rule ${f.local ? "this change" : "this PR"} changed, details added to an ADR or requirements, rule violations) and light (wording, preference, older drift from the docs), each with file and line, reason, and how to fix it; and the result of \`dg gate ` +
           id +
           " --only check` on the latest commit (passed or not, which check ran (light, pre-review, or full), and the SHA). Report mismatches with the references section (`## References` or `## 参考` in the body) under the light findings, and do not count them as heavy.",
       ),
@@ -176,11 +191,18 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
   // fix（手直し）。印でフックが fix の Run を開き、理由はサブエージェントが run retry-reason で書き足す（RN-8）
   return [
     marker,
-    `Fix the findings on the PR for ticket ${id} "${f.title}". Fix them on the same branch and push.`,
-    item(
-      "PR",
-      `${f.pr !== undefined ? `#${f.pr}` : "(check pr in ticket show)"} (keep it as a draft; do not mark it ready)`,
-    ),
+    f.local
+      ? `Fix the findings on the work branch for ticket ${id} "${f.title}". Fix them on the same branch, commit, and push when the code has a remote.`
+      : `Fix the findings on the PR for ticket ${id} "${f.title}". Fix them on the same branch and push.`,
+    // local には PR がないので、PR の行は出さない
+    ...(f.local
+      ? []
+      : [
+          item(
+            "PR",
+            `${f.pr !== undefined ? `#${f.pr}` : "(check pr in ticket show)"} (keep it as a draft; do not mark it ready)`,
+          ),
+        ]),
     where,
     item(
       "Findings to fix",
@@ -199,7 +221,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       "Conventions",
       "Follow the agent instruction file at the repository root, and the steps below. Before you push, run `dg --json --actor agent gate " +
         id +
-        " --only check` and confirm it passes (the check before the review, on the latest commit; it also remembers the result for that commit. The whole check runs at `dg pr ready`).",
+        ` --only check\` and confirm it passes (the check before the review, on the latest commit; it also remembers the result for that commit. The whole check runs at ${readyCommand}).`,
     ),
     ...steps,
     ...acceptance,
@@ -208,7 +230,9 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       "the marker on the first line makes the hook open and close the fix Run. Do not open or close a Run (do not use claim, `run start`, or `run finish`).",
     ),
     never(
-      "claim, unclaim, making the PR ready (`dg pr ready`), merge, `ticket update --pr`, `ticket check`, or work on other tickets.",
+      f.local
+        ? "claim, unclaim, making the ticket ready (`dg ready`), merge (`dg merge`), `ticket check`, or work on other tickets."
+        : "claim, unclaim, making the PR ready (`dg pr ready`), merge, `ticket update --pr`, `ticket check`, or work on other tickets.",
     ),
     returns(
       "the commits you made (hash and summary) and whether you pushed; the light findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of `dg gate " +
@@ -266,6 +290,7 @@ export async function briefOf(
     // このクローンにある config の git.remote（なければ null）
     remote: ctx.repo.codeRemote,
     baseBranch: ctx.config.git.base_branch,
+    local: prUnused(ctx.repo),
     // 節の見出しは区切りの行に書くので外す（本文だけを入れる）
     guideText: note.text.replace(/^[^\n]*\n*/, ""),
   };
@@ -298,6 +323,7 @@ export const brief = defineCommand({
   summary:
     "Compose the text to hand to a sub-agent (it writes nothing but the mark of reported hook warnings in deguboard-local). For each role (implement, review, fix), returns text whose first line is the marker `deguboard: ticket=<id> step=<step>` (the hook opens and closes the Run from the marker). " +
     "The text includes the location (worktree and branch), the Plan's scope and approach, conventions, the role's steps (the body of the guide section), the acceptance criteria, tools (Read and Edit), how to treat the Run, what not to do, and what to return. For review it includes the call that records the result; for fix it includes the findings to fix (from the latest review record: the heavy findings and the light findings that match acceptance criteria wording; findings passed in are used instead) and the call that writes the reasons for the retry (run retry-reason). " +
+    "When config's review.mode is local (no PR is used), the text speaks of the work branch instead of a PR: the implementer commits on it and makes no PR, and the text names dg ready and dg merge instead of dg pr ready. " +
     "For a review of a ticket whose gate level is low or free, it warns that the flow skips the review (it still returns the text). " +
     "It also warns with the dg hook warnings not reported yet, and marks them reported in deguboard-local (see dg hook --help), and with the installed dg Skills that are older than this dg, or that a dg of the same version wrote with different contents (update them with dg skill install; Skills written by a newer dg are not reported). " +
     "The fixed text is in English. Ticket content stays in the words it was written in. It is the same text as the brief for dg next's implement, review, and fix steps",

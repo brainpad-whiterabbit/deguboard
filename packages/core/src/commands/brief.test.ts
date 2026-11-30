@@ -36,6 +36,7 @@ const facts = (over: Partial<BriefFacts> = {}): BriefFacts => ({
   plan: { id: "p3", scope: "右の列の CSS だけ", approach: "幅の変数を 1 つ足す" },
   remote: "origin",
   baseBranch: "main",
+  local: false,
   guideText: "1. 検査を通す\n2. 読み直した正本を直す",
   ...over,
 });
@@ -116,6 +117,29 @@ describe("サブエージェントに渡す文の形（brief）", () => {
       "- Diff: The code has no remote, so do not fetch; look at `git diff main...feat/t12`.",
     );
     expect(text).not.toContain("git fetch");
+  });
+
+  it("PR を使わない形（local）では、どの役の文も PR を作らせず、作業ブランチを渡し、ready を dg ready と書く（t1244）", () => {
+    const implement = composeBrief("implement", facts({ local: true, pr: undefined }));
+    expect(implement).toContain(
+      'Implement ticket t12 "右の列を細くする" and commit it on the work branch. Make no PR',
+    );
+    expect(implement).toContain(
+      "Commit on the work branch, and push it when the code has a remote.",
+    );
+    expect(implement).toContain("making the ticket ready (`dg ready`), merge (`dg merge`)");
+    expect(implement).toContain("- Return: the latest commit of the work branch (hash)");
+    const review = composeBrief("review", facts({ step: "review", local: true, pr: undefined }));
+    expect(review).toContain('Review the work branch for ticket t12 "右の列を細くする"');
+    const fix = composeBrief("fix", facts({ step: "fix", local: true, pr: undefined }));
+    expect(fix).toContain(
+      "Fix them on the same branch, commit, and push when the code has a remote.",
+    );
+    expect(fix).not.toContain("- PR:");
+    expect(fix).toContain("The whole check runs at `dg ready`");
+    for (const text of [implement, review, fix]) {
+      expect(text).not.toMatch(/dg pr ready|ticket update --pr|draft|(the|this) PR/);
+    }
   });
 
   it("Plan の範囲と方針がなければ、その行は出さない。受け入れ条件がなければ親に聞く旨を出す", () => {
