@@ -1,9 +1,9 @@
 // 作業の実績の集計（requirements.md 6.6 MT-3・MT-6、ADR-029）。metrics show は runs/ の Run とチケットの行数を読み、表示のたびに求める（何も書かない）。
 // metrics lines は done のチケットに PR の行数を後から記録する。metrics sources は振り返りの指標の元のデータ
-// （PR が変えたファイル、ほかのチケットの ID の参照、不具合を直すチケットの元のチケットと原因の種類）をチケットごとに読む（MT-8。何も書かない）
+// （PR か dg merge の記録のコミットが変えたファイル、ほかのチケットの ID の参照、不具合を直すチケットの元のチケットと原因の種類）をチケットごとに読む（MT-8。何も書かない）
 
 import { z } from "zod";
-import { fetchMergedPrFiles, fetchMergedPrLines } from "../git/facts.js";
+import { fetchMergedCommitFiles, fetchMergedPrFiles, fetchMergedPrLines } from "../git/facts.js";
 import { withWrite } from "../git/write.js";
 import { idNumber, type TicketId } from "../model/id.js";
 import {
@@ -17,6 +17,7 @@ import {
   type MetricUnit,
   type MetricsReport,
 } from "../model/metrics.js";
+import { PR_UNUSED_REASON, prUnused } from "../model/review-mode.js";
 import { OPENED_STEPS, runIdSchema, type FindingCause } from "../model/run.js";
 import type { Ticket } from "../model/ticket.js";
 import { defineCommand, ok } from "./define.js";
@@ -217,7 +218,7 @@ export interface TicketSources {
   epic: string | null;
   /** 記録した PR の番号。なければ null */
   pr: number | null;
-  /** マージされた PR が変えたファイルのパス。取れなければ null（理由は files_unknown） */
+  /** マージされた PR（PR を使わない形では dg merge の記録の squash のコミット）が変えたファイルのパス。取れなければ null（理由は files_unknown） */
   files: string[] | null;
   /** files が null の理由。files があれば null */
   files_unknown: string | null;
@@ -231,21 +232,42 @@ export interface TicketSources {
 
 export interface MetricsSourcesView {
   tickets: TicketSources[];
-  /** limit で今回は gh で読まなかった、PR のあるチケットの数 */
+  /** limit で今回は読まなかった、読む元（PR か、PR を使わない形ではマージの記録）のあるチケットの数 */
   unread: number;
+}
+
+/** チケットの変えたファイルを読む元。読めないと先に決まるときは、その理由 */
+export type FilesSource =
+  | { pr: number; commit?: undefined; reason?: undefined }
+  | { commit: string; pr?: undefined; reason?: undefined }
+  | { reason: string; pr?: undefined; commit?: undefined };
+
+/**
+ * チケットの変えたファイルをどこから読むかを決める（git・gh を読まない。MT-8）。PR を使う形は記録した PR を gh で読む。
+ * PR を使わない形（review.mode: local）は PR がないので、dg merge の記録（TK-14）の squash のコミットを git で読む。
+ * 記録がなければ読まずに理由を返す（推測で埋めない）。PR を使わない形で PR の番号だけがあるチケット（形を変える前の作業）は、
+ * gh を呼ばない理由を返す
+ */
+export function filesSourceOf(t: Pick<Ticket, "pr" | "merged">, local: boolean): FilesSource {
+  if (!local)
+    return t.pr === undefined ? { reason: "No PR is recorded on the ticket" } : { pr: t.pr };
+  if (t.merged) return { commit: t.merged.commit };
+  return t.pr === undefined
+    ? { reason: "No merge is recorded on the ticket (dg merge records it)" }
+    : { reason: PR_UNUSED_REASON };
 }
 
 /**
  * 振り返りの指標の元のデータを、チケットごとに返す（MT-8）。PR どうしで重なったファイルや、
  * ほかのチケットから生まれたチケットを、エージェントが git log と本文から手で数えずに済ませる。
  * refs は ID が書いてあることしか伝えないので、不具合を直すチケットは元のチケットと原因の種類を項目で持ち（TK-12）、それも返す。
- * ファイルのパスは Git のデータに写さない決まり（MT-4）なので、チケットに記録せず、呼ぶたびに gh から読む
+ * ファイルのパスは Git のデータに写さない決まり（MT-4）なので、チケットに記録せず、呼ぶたびに gh（PR を使わない形では git）から読む
  */
 export const metricsSources = defineCommand({
   name: "metrics.sources",
   group: "metrics",
   summary:
-    "Read the data behind retrospective metrics for each ticket, without writing anything: files, the paths changed by the ticket's merged PR; refs, the IDs of other tickets written in its title and body; and origin and origin_cause, the tickets whose change caused the defect that this ticket fixes and the kind of cause, as recorded on the ticket. files comes from gh pr view, one call per ticket that has a PR number, newest ticket first, up to --limit tickets per call. files is null when it cannot be read, with the reason in files_unknown (no PR recorded, the PR is not merged or not found, gh is not available or failed, gh returned only part of a PR with more than 100 files, or not read because of --limit); it is never filled in by guessing, and null does not mean that no file changed. The tickets left unread by --limit are counted in unread; raise --limit or narrow the filter to read them. refs lists IDs in the form t12 in the order they appear, each once, leaving out the ticket itself and IDs with no ticket; it tells only that the ID is written, not why (a dependency, an origin, or an example). origin and origin_cause are the values recorded on the ticket with ticket create, import, or update (see dg ticket update --help); origin is [] and origin_cause is null when they are not recorded. They are never filled in from refs, and an empty origin does not mean that the ticket fixes no defect (tickets from before these were recorded have none). Filter by ticket, Epic, or Iteration (each ticket's current value); with no filter, every ticket is returned",
+    "Read the data behind retrospective metrics for each ticket, without writing anything: files, the paths changed by the ticket's merged PR; refs, the IDs of other tickets written in its title and body; and origin and origin_cause, the tickets whose change caused the defect that this ticket fixes and the kind of cause, as recorded on the ticket. files comes from gh pr view, one call per ticket that has a PR number, newest ticket first, up to --limit tickets per call. When config's review.mode is local, gh is not called and files comes instead from the merge that dg merge recorded on the ticket: the paths changed by its squash commit, read with git (a renamed file gives its new path), with the same order and --limit. files is null when it cannot be read, with the reason in files_unknown (no PR recorded, the PR is not merged or not found, gh is not available or failed, gh returned only part of a PR with more than 100 files, no merge recorded when review.mode is local, the recorded commit is not in this clone, or not read because of --limit); it is never filled in by guessing, and null does not mean that no file changed. The tickets left unread by --limit are counted in unread; raise --limit or narrow the filter to read them. refs lists IDs in the form t12 in the order they appear, each once, leaving out the ticket itself and IDs with no ticket; it tells only that the ID is written, not why (a dependency, an origin, or an example). origin and origin_cause are the values recorded on the ticket with ticket create, import, or update (see dg ticket update --help); origin is [] and origin_cause is null when they are not recorded. They are never filled in from refs, and an empty origin does not mean that the ticket fixes no defect (tickets from before these were recorded have none). Filter by ticket, Epic, or Iteration (each ticket's current value); with no filter, every ticket is returned",
   input: z.object({
     ticket: ticketRef.optional().describe("Only this ticket"),
     epic: epicRef.optional().describe("Only tickets in this Epic"),
@@ -257,7 +279,7 @@ export const metricsSources = defineCommand({
       .max(SOURCES_MAX_LIMIT)
       .optional()
       .describe(
-        `Maximum number of PRs to read in this call (default ${SOURCES_DEFAULT_LIMIT}, at most ${SOURCES_MAX_LIMIT})`,
+        `Maximum number of PRs (merge records when review.mode is local) to read in this call (default ${SOURCES_DEFAULT_LIMIT}, at most ${SOURCES_MAX_LIMIT})`,
       ),
   }),
   write: false,
@@ -276,24 +298,28 @@ export const metricsSources = defineCommand({
           (filter.iteration === undefined || filter.iteration === t.iteration),
       )
       .sort((a, b) => idNumber(a.data.id) - idNumber(b.data.id));
-    // gh で読むのは新しいチケットから limit 件まで（metrics lines と同じ順）
-    const withPr = docs
+    const local = prUnused(ctx.repo);
+    const sources = new Map(docs.map((d) => [d.data.id, filesSourceOf(d.data, local)]));
+    // 読むのは、読む元のあるチケットを新しいものから limit 件まで（metrics lines と同じ順）
+    const readable = docs
       .map((d) => d.data)
-      .filter((t): t is Ticket & { pr: number } => t.pr !== undefined)
+      .filter((t) => sources.get(t.id)?.reason === undefined)
       .reverse();
-    const batch = withPr.slice(0, input.limit ?? SOURCES_DEFAULT_LIMIT);
+    const batch = readable.slice(0, input.limit ?? SOURCES_DEFAULT_LIMIT);
     const read = new Map<string, Awaited<ReturnType<typeof fetchMergedPrFiles>>>();
-    for (const t of batch) read.set(t.id, await fetchMergedPrFiles(ctx.repo, t.pr));
+    for (const t of batch) {
+      const source = sources.get(t.id);
+      if (source?.pr !== undefined) read.set(t.id, await fetchMergedPrFiles(ctx.repo, source.pr));
+      else if (source?.commit !== undefined)
+        read.set(t.id, await fetchMergedCommitFiles(ctx.repo, source.commit));
+    }
 
     const tickets = docs.map((doc): TicketSources => {
       const t = doc.data;
       const got = read.get(t.id);
       const unknown =
-        t.pr === undefined
-          ? "No PR is recorded on the ticket"
-          : got === undefined
-            ? "Not read in this call (limit)"
-            : (got.reason ?? null);
+        sources.get(t.id)?.reason ??
+        (got === undefined ? "Not read in this call (limit)" : (got.reason ?? null));
       return {
         id: t.id,
         status: t.status,
@@ -310,15 +336,15 @@ export const metricsSources = defineCommand({
         origin_cause: t.origin_cause ?? null,
       };
     });
-    // PR のないチケット（PR の要らない作業・着手前）は普通にあるので警告しない。PR があるのに読めなかったものだけを知らせる
-    const failed = tickets.filter((t) => t.pr !== null && read.has(t.id) && t.files === null);
+    // 読む元のないチケット（PR の要らない作業・着手前・マージ前）は普通にあるので警告しない。読む元があるのに読めなかったものだけを知らせる
+    const failed = tickets.filter((t) => read.has(t.id) && t.files === null);
     const warnings = failed.map(
       (t) => `${t.id}: the changed files are unknown (${t.files_unknown})`,
     );
-    const unread = withPr.length - batch.length;
+    const unread = readable.length - batch.length;
     if (unread > 0)
       warnings.push(
-        `${unread} tickets with a PR were not read in this call (limit), and their files are null. Raise --limit or narrow with --iteration, --epic, or --ticket`,
+        `${unread} tickets with ${local ? "a merge record" : "a PR"} were not read in this call (limit), and their files are null. Raise --limit or narrow with --iteration, --epic, or --ticket`,
       );
     return ok<MetricsSourcesView>({ tickets, unread }, undefined, warnings);
   },
