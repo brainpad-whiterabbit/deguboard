@@ -365,6 +365,28 @@ export async function fetchMergedPrFiles(
   return { files: paths };
 }
 
+/**
+ * dg merge が記録した squash のコミット（チケットの `merged.commit`。TK-14）が変えたファイルのパス。PR を使わない形の
+ * `dg metrics sources` が、PR の代わりに読む（MT-8）。squash のコミットは親が 1 つなので、親との差分がマージした変更になる。
+ * 名前を変えたファイルは、gh pr view の files と同じく新しいパスだけにする（-M。diff.renames の設定に左右させない）。
+ * -z でパスを引用符や \ の書き換えなしに受け取る。コミットがこの clone にない・読めないときは理由を返す
+ */
+export async function fetchMergedCommitFiles(
+  repo: GitRepo,
+  commit: string,
+): Promise<{ files: string[]; reason?: undefined } | { files?: undefined; reason: string }> {
+  const r = await runGit(
+    repo.dataDir,
+    ["diff", "--no-ext-diff", "--name-only", "-z", "-M", `${commit}^`, commit, "--"],
+    { allowFailure: true },
+  );
+  if (r.code !== 0)
+    return {
+      reason: `Cannot read the changed files of the merge commit ${commit.slice(0, 12)} recorded on the ticket with git (it may not be in this clone)`,
+    };
+  return { files: r.stdout.split("\0").filter((p) => p !== "") };
+}
+
 /** gh pr view を番号かブランチ名で呼ぶ。PR がなければ missing、gh がない・読めない・PR を使わない形（prUnused）のときは undefined */
 async function viewPr(
   repo: GitRepo,
