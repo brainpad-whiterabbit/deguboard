@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { git } from "../../test/helpers/git-fixture.js";
 import { resetGhCache } from "../git/facts.js";
 import { recordBaseline } from "../git/outside.js";
+import { PR_UNUSED_REASON } from "../model/review-mode.js";
 import { emptyCauseCounts, emptyUsage } from "../model/run.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
@@ -16,8 +17,8 @@ import {
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
-import { metricsLines, metricsShow, metricsSources } from "./metrics.js";
-import { commit } from "./setup.js";
+import { filesSourceOf, metricsLines, metricsShow, metricsSources } from "./metrics.js";
+import { commit, configSet } from "./setup.js";
 import { ticketCreate } from "./ticket.js";
 import { workflowSet } from "./workflow.js";
 
@@ -671,5 +672,111 @@ describe("metrics sources", () => {
     } finally {
       restore();
     }
+  });
+
+  it("PR を使わない形（review.mode: local）では gh を呼ばず、dg merge の記録の squash のコミットが変えたファイルを git で読み、記録のないチケットは null と理由にする（t1243）", async () => {
+    const f = await initializedLocalFixture();
+    const first = await reopenInitialized(f);
+    await runCommand(configSet, first, { key: "review.mode", value: "local" });
+    // squash のコミットに見立てて、名前を変えたファイルと、引用符で囲まれうる名前のファイルを 1 つのコミットで変える
+    await mkdir(path.join(f.cloneA, "src"), { recursive: true });
+    await writeFile(path.join(f.cloneA, "src", "old.ts"), "export const a = 1;\n".repeat(20));
+    await git(f.cloneA, ["add", "-A"]);
+    await git(f.cloneA, ["commit", "-qm", "前の作業"]);
+    await git(f.cloneA, ["mv", "src/old.ts", "src/new.ts"]);
+    await writeFile(path.join(f.cloneA, "説明 x.md"), "x\n");
+    await git(f.cloneA, ["add", "-A"]);
+    await git(f.cloneA, ["commit", "-qm", "squash"]);
+    const squash = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    const record = (commit: string) => ({
+      commit,
+      head: commit,
+      at: "2026-11-30T00:00:00Z",
+      by: "eiki/agent",
+    });
+    await runCommand(ticketCreate, first, { title: "A" });
+    await runCommand(ticketCreate, first, { title: "B" });
+    await runCommand(ticketCreate, first, { title: "C" });
+    await runCommand(ticketCreate, first, { title: "D" });
+    await first.store.update("ticket", "t1", { status: "done", merged: record(squash) });
+    // この clone にないコミットの記録
+    await first.store.update("ticket", "t2", { status: "done", merged: record("f".repeat(40)) });
+    // 記録のないチケットと、形を変える前の PR の番号だけがあるチケット
+    await first.store.update("ticket", "t3", { status: "done" });
+    await first.store.update("ticket", "t4", { status: "done", pr: 14 });
+    await recordBaseline(first.repo);
+    await runCommand(commit, first, {});
+    const ctx = await reopenInitialized(f);
+    expect(ctx.repo.reviewMode).toBe("local");
+    // 呼ばれたら失敗する gh を PATH の先頭に置き、gh を呼ばないことを確かめる
+    const bin = path.join(f.root, "failing-gh-bin");
+    await mkdir(bin, { recursive: true });
+    await writeFile(path.join(bin, "gh"), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
+    const savedPath = process.env["PATH"];
+    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
+    resetGhCache();
+    try {
+      const r = await runCommand(metricsSources, ctx, {});
+      expect(r.data.tickets.map((t) => [t.id, t.files, t.files_unknown])).toEqual([
+        ["t1", ["src/new.ts", "説明 x.md"], null],
+        [
+          "t2",
+          null,
+          `Cannot read the changed files of the merge commit ${"f".repeat(12)} recorded on the ticket with git (it may not be in this clone)`,
+        ],
+        ["t3", null, "No merge is recorded on the ticket (dg merge records it)"],
+        ["t4", null, PR_UNUSED_REASON],
+      ]);
+      expect(r.data.unread).toBe(0);
+      // 読む元があるのに読めなかったものだけを知らせる
+      expect(r.warnings).toEqual([
+        `t2: the changed files are unknown (Cannot read the changed files of the merge commit ${"f".repeat(12)} recorded on the ticket with git (it may not be in this clone))`,
+      ]);
+
+      // limit は記録のあるチケットを新しいものから数える
+      const limited = await runCommand(metricsSources, ctx, { limit: 1 });
+      expect(limited.data.tickets.map((t) => [t.id, t.files_unknown])).toEqual([
+        ["t1", "Not read in this call (limit)"],
+        ["t2", expect.stringContaining("Cannot read the changed files")],
+        ["t3", "No merge is recorded on the ticket (dg merge records it)"],
+        ["t4", PR_UNUSED_REASON],
+      ]);
+      expect(limited.warnings).toContain(
+        "1 tickets with a merge record were not read in this call (limit), and their files are null. Raise --limit or narrow with --iteration, --epic, or --ticket",
+      );
+    } finally {
+      process.env["PATH"] = savedPath;
+      resetGhCache();
+    }
+  });
+});
+
+describe("filesSourceOf（変えたファイルを読む元）", () => {
+  const merged = {
+    commit: "a".repeat(40),
+    head: "b".repeat(40),
+    at: "2026-11-30T00:00:00Z",
+    by: "eiki/agent",
+  };
+  it.each([
+    ["PR を使う形で PR がある", { pr: 3 }, false, { pr: 3 }],
+    ["PR を使う形で PR がない", {}, false, { reason: "No PR is recorded on the ticket" }],
+    // PR を使う形では、マージの記録があっても PR だけを見る
+    [
+      "PR を使う形でマージの記録だけがある",
+      { merged },
+      false,
+      { reason: "No PR is recorded on the ticket" },
+    ],
+    ["PR を使わない形でマージの記録がある", { merged, pr: 3 }, true, { commit: merged.commit }],
+    [
+      "PR を使わない形で記録も PR もない",
+      {},
+      true,
+      { reason: "No merge is recorded on the ticket (dg merge records it)" },
+    ],
+    ["PR を使わない形で PR だけがある", { pr: 3 }, true, { reason: PR_UNUSED_REASON }],
+  ] as const)("%s", (_, t, local, expected) => {
+    expect(filesSourceOf(t, local)).toEqual(expected);
   });
 });

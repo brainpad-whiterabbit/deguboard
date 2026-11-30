@@ -87,7 +87,7 @@
 - `packages/core/src/agents/index.ts`（`detectAgent`・読む許可）・`packages/core/src/agents/adapters/`（製品ごとの Adapter の冒頭と、`transcript.ts` の `bindFile`・`OverlapClaims`）・`packages/core/src/agents/agents.test.ts`・`packages/core/src/agents/check-commands.ts`
 - `packages/core/src/model/run.ts`（Run の形）・`packages/core/src/commands/run.ts`（`run start`・`run finish`・`run refresh` と、その `--help`）・`packages/core/src/run/record.ts`
 - `packages/core/src/commands/ticket.ts`（`ticket update --pr`）・`claim-judge.ts`（claim と reclaim の拒否と、手直しの Run を開くか）・`setup.ts`（照合が閉じる Run と `dg lint`）・`reconcile-judge.ts`（照合が閉じる Run の結果と finished_at）・`run-close-judge.ts`（チケットの操作と照合が共に使う、閉じる Run の結果と手直しの finished_at）と、結合テストの `commands-flow-reconcile.test.ts`・`commands-flow-reclaim.test.ts`
-- `packages/core/src/model/metrics.ts`・`packages/core/src/commands/metrics.ts`（`dg metrics show --help`・`dg metrics lines --help`・`dg metrics sources --help`）・`packages/core/src/git/facts.ts`（PR の行数と変えたファイル）
+- `packages/core/src/model/metrics.ts`・`packages/core/src/commands/metrics.ts`（`dg metrics show --help`・`dg metrics lines --help`・`dg metrics sources --help`）・`packages/core/src/git/facts.ts`（PR の行数と変えたファイル、`dg merge` の記録のコミットが変えたファイル）
 
 ## 理由
 
