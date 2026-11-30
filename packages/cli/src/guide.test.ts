@@ -1332,7 +1332,7 @@ describe("dg guide", () => {
     expect(
       fillPlaceholders("{{review.heavy_categories}}", {
         ...defaultConfig(),
-        review: { heavy_categories: ["security", "data"] },
+        review: { ...defaultConfig().review, heavy_categories: ["security", "data"] },
       }),
     ).toBe("security, data");
     // 既定が空でも、空の文字列を明示して none になることを確かめる

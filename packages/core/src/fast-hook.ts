@@ -106,6 +106,7 @@ function withoutRemote(paths: RepoPaths): GitRepo {
       dataBranch: unread("repo.dataBranch"),
       codeRemote: unread("repo.codeRemote"),
       baseBranch: unread("repo.baseBranch"),
+      reviewMode: unread("repo.reviewMode"),
     },
   ) as GitRepo;
 }

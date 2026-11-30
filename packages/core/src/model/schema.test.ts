@@ -94,9 +94,23 @@ describe("スキーマ", () => {
       "git.base_branch",
       "metrics.read_transcripts",
       "merge.delete_branch",
+      "review.mode",
       "review.heavy_categories",
     ])
       expect(configFields().find((f) => f.key === key)?.scope).toBe("team");
+  });
+
+  it("review.mode は pr と local だけを受け、既定は pr で、個人の設定では上書きできない（t1238）", () => {
+    expect(defaultConfig().review.mode).toBe("pr");
+    expect(configSchema.parse({ review: { mode: "local" } }).review.mode).toBe("local");
+    // gh が使えるかから決める値（auto）は持たない
+    for (const bad of ["auto", "github", ""])
+      expect(configSchema.safeParse({ review: { mode: bad } }).success, bad).toBe(false);
+    const field = configFields().find((f) => f.key === "review.mode");
+    expect(field).toMatchObject({ type: "enum", options: ["pr", "local"], default: "pr" });
+    const personal = overlayLocalConfig(defaultConfig(), { review: { mode: "local" } });
+    expect(personal.config.review.mode).toBe("pr");
+    expect(personal.ignored.map((i) => i.key)).toEqual(["review.mode"]);
   });
 
   it("work.parallel は既定 3 で 1〜10 の整数だけを受け、個人の設定で上書きできる", () => {
@@ -476,6 +490,7 @@ describe("スキーマ", () => {
       "work.parallel",
       "merge.method",
       "merge.delete_branch",
+      "review.mode",
       "review.heavy_categories",
       "lint.require_iteration",
       "models.light",
@@ -582,7 +597,7 @@ describe("スキーマ", () => {
     expect(
       fields.filter((f) => f.option_descriptions).map((f) => f.key),
       "選択肢ごとの説明を持つ項目",
-    ).toEqual(["commit.mode", "push.mode", "merge.method"]);
+    ).toEqual(["commit.mode", "push.mode", "merge.method", "review.mode"]);
     expect(byKey.get("push.mode")?.option_descriptions).toEqual({
       auto: "Push on every commit",
       manual: "dg sync pushes (immediate operations push even in manual)",

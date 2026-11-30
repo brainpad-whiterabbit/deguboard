@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { OperationError } from "../errors.js";
 import type { UserSource } from "../model/actor.js";
+import type { ReviewMode } from "../model/review-mode.js";
 import { NO_DATA_REMOTE } from "../model/data-remote.js";
 import { pathExists } from "../storage/exists.js";
 import { GitError, runGit } from "./run.js";
@@ -31,10 +32,18 @@ export interface GitRepo {
    */
   dataBranch: string;
   baseBranch: string;
+  /**
+   * 見直しとマージの進め方（config の review.mode）。local なら PR を使わず、gh を呼ばない。
+   * gh を呼ぶかの分かれ目はこの値だけで、gh を呼ぶ関数が先に見る（model/review-mode.ts の prUnused）
+   */
+  reviewMode: ReviewMode;
 }
 
-/** リモート・データのブランチ名・base_branch は後から決める（config を読む前に呼ぶため） */
-export type RepoPaths = Omit<GitRepo, "codeRemote" | "dataRemote" | "dataBranch" | "baseBranch">;
+/** リモート・データのブランチ名・base_branch・進め方は後から決める（config を読む前に呼ぶため） */
+export type RepoPaths = Omit<
+  GitRepo,
+  "codeRemote" | "dataRemote" | "dataBranch" | "baseBranch" | "reviewMode"
+>;
 
 /** データのリモートの追跡 ref（refs/remotes/<データのリモート>/<データのブランチ名>）。データの追跡 ref の名前はここだけで作る */
 export function dataRemoteRef(repo: Pick<GitRepo, "dataRemote" | "dataBranch">): string {

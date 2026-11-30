@@ -611,6 +611,68 @@ describe("PR の先端（head。t750）", () => {
   });
 });
 
+describe("PR を使わない形（review.mode: local。PrFact の not_used）", () => {
+  const local: Partial<GateFacts> = { pr: { kind: "not_used" }, recordedPr: null };
+  /** PR のある形の条件から、PR の条件（pr・mergeable・head）を除いたもの */
+  const judged: PerScope = {
+    high: {
+      ready: ["review", "fix_rounds", "check"],
+      merge: ["acceptance", "review", "fix_rounds", "base", "check"],
+    },
+    low: { ready: ["check"], merge: ["acceptance", "base", "check"] },
+    free: { ready: [], merge: [] },
+  };
+
+  for (const level of LEVELS)
+    for (const stage of STAGES)
+      it(`${level} の ${stage} は pr・mergeable・head を判定せず、${judged[level][stage].join("・") || "条件なし"} で通り、sha は作業ブランチの最新のコミットにする`, () => {
+        const view = judge({ ...local, level, for: stage });
+        expect(ids(view)).toEqual(judged[level][stage]);
+        expect(view).toMatchObject({ pr: null, sha: TIP.sha, passed: true });
+      });
+
+  it("最新のコミットを読まなかった・読めなかったときの sha は null で、PR の番号の記録があれば pr に出す", () => {
+    expect(judge({ ...local, level: "free", latest: null })).toMatchObject({ sha: null, pr: null });
+    expect(judge({ ...local, recordedPr: 7 })).toMatchObject({ pr: 7, sha: TIP.sha });
+  });
+
+  it("base と check は PR のある形と同じ事実で落ちる：base を含まない先端は base で落として検査を回さず、落ちた検査は check で落ちる", () => {
+    const stale = judge({ ...local, base: { kind: "read", sha: BASE, contained: false } });
+    expect(failed(stale)).toEqual(["base", "check"]);
+    expect(stale.conditions.find((c) => c.id === "check")).toMatchObject({ not_run: true });
+    expect(failed(judge(local, { check: FAILED }))).toEqual(["check"]);
+    // 見直しと受け入れ条件も同じ
+    expect(failed(judge({ ...local, review: { tip: TIP, runs: [] } }))).toEqual([
+      "review",
+      "check",
+    ]);
+    expect(failed(judge({ ...local, acceptance: [{ index: 1, checked: false }] }))).toEqual([
+      "acceptance",
+      "check",
+    ]);
+  });
+
+  it("merge で最新のコミットを読めなければ、base を満たさないとして理由を出す（PR の条件がないので、ここで落とさなければ low が通ってしまう）", () => {
+    const view = judge({ ...local, level: "low", latest: null, base: null });
+    expect(failed(view)).toEqual(["base", "check"]);
+    expect(detail(view, "base")).toBe(
+      "Cannot read the latest commit of the work branch, so it cannot be compared with the current tip of base",
+    );
+    // ready は base を判定しない（検査が最新のコミットを読めずに落ちる）
+    expect(ids(judge({ ...local, level: "low", for: "ready", latest: null }))).toEqual(["check"]);
+  });
+
+  it("作業ブランチのないチケット（no_selector）は、この形でも pr で落ちる", () => {
+    const view = judge({ pr: { kind: "no_selector" }, recordedPr: null, level: "free" });
+    expect(failed(view)).toEqual(["pr", "mergeable"]);
+    expect(detail(view, "pr")).toBe("The ticket has neither a PR nor a work branch");
+  });
+
+  it("mergeable の読み直しは待たない", () => {
+    expect(mergeableRereadDelay("merge", { kind: "not_used" }, 0)).toBeNull();
+  });
+});
+
 describe("base の今の先端を含むか（base。t1152）", () => {
   const stale: Partial<GateFacts> = { base: { kind: "read", sha: BASE, contained: false } };
 

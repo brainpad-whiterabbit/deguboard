@@ -2,16 +2,22 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
-import { createFixtureFrom, git, type Layout } from "../../test/helpers/git-fixture.js";
+import {
+  createFixtureFrom,
+  git,
+  removeRemotes,
+  type Layout,
+} from "../../test/helpers/git-fixture.js";
 import { resetGhCache } from "../git/facts.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { chooseCheck, matchesAnyGlob, planCheck } from "./gate-check.js";
 import { gate, mergeableTiming } from "./gate.js";
 import type { GateView } from "./gate-judge.js";
-import { nextOf, stageFactsOf, stageOf, withBaseFact } from "./next.js";
+import { next, nextOf, stageFactsOf, stageOf, withBaseFact } from "./next.js";
+import { prMerge, prReady } from "./pr.js";
 import { runFinish, runReviewResult, runStart } from "./run.js";
-import { configSet, init } from "./setup.js";
+import { configSet, init, sync } from "./setup.js";
 import { ticketCheck, ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
 import type { Run } from "../model/run.js";
 
@@ -292,6 +298,113 @@ describe("dg gate（品質ゲート。t532）", () => {
     expect(failed(await judge(ctx))).toEqual([]);
     await runCommand(ticketUpdate, asHuman(ctx), { ticket: "t1", gate: "high" });
     expect(failed(await judge(ctx, "ready"))).toEqual(["review"]);
+  });
+});
+
+describe("PR を使わない形（review.mode: local。t1238）", () => {
+  /**
+   * 呼ばれるたびに引数を 1 行記録して失敗する偽の gh（--version も記録する）を PATH の先頭に置き、呼ばれた回数を読む関数を返す。
+   * gh がないマシンでも「呼んでいない」を確かめられるように、ないことではなく記録が増えないことで見る
+   */
+  async function countingGh(root: string): Promise<() => Promise<number>> {
+    const bin = path.join(root, "counting-bin");
+    const log = path.join(root, "gh-calls");
+    await mkdir(bin, { recursive: true });
+    await writeFile(path.join(bin, "gh"), `#!/bin/sh\necho "$@" >> '${log}'\nexit 1\n`, {
+      mode: 0o755,
+    });
+    const saved = process.env["PATH"];
+    process.env["PATH"] = bin + path.delimiter + (saved ?? "");
+    resetGhCache();
+    cleanups.push(() => {
+      process.env["PATH"] = saved;
+      resetGhCache();
+    });
+    return async () =>
+      (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean).length;
+  }
+
+  /** review.mode を local にして開き直した文脈（actions.test は true。回せば通る） */
+  async function asLocal(cwd: string, from: CommandContext): Promise<CommandContext> {
+    await runCommand(configSet, asHuman(from), { key: "actions.test", value: "true" });
+    await runCommand(configSet, asHuman(from), { key: "review.mode", value: "local" });
+    return openContext({ cwd, actor: from.actor });
+  }
+
+  it("既定（pr）の dg gate は gh を呼び、local にすると dg gate・照合（dg sync）・dg next は gh を呼ばず、gate は PR の代わりに作業ブランチの先端で base と check を判定する", async () => {
+    const { f, ctx: prCtx } = await prepared();
+    const calls = await countingGh(f.root);
+    // 既定は pr：gh を呼ぶ（この偽の gh は失敗するので、PR を読めないとして pr で落ちる）
+    expect(prCtx.repo.reviewMode).toBe("pr");
+    expect(failed(await judge(prCtx, "ready"))).toContain("pr");
+    expect(await calls()).toBeGreaterThan(0);
+
+    const ctx = await asLocal(f.cloneA, prCtx);
+    expect(ctx.repo.reviewMode).toBe("local");
+    const before = await calls();
+    await review(ctx, 1, 0);
+    await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
+    const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    const view = await judge(ctx);
+    // PR の条件（pr・mergeable・head）は出ず、sha は作業ブランチの最新のコミット
+    expect(view).toMatchObject({ pr: null, sha: tip, passed: true });
+    expect(view.conditions.map((c) => c.id)).toEqual([
+      "acceptance",
+      "review",
+      "fix_rounds",
+      "base",
+      "check",
+    ]);
+    expect(view.conditions.find((c) => c.id === "base")!.detail).toContain(
+      `The latest commit of the work branch (${tip.slice(0, 8)}) contains the current tip of base`,
+    );
+    expect(view.conditions.find((c) => c.id === "check")!.detail).toContain(
+      `The check (actions.test: true) passed on the latest commit ${tip.slice(0, 8)}`,
+    );
+    // base が進めば、PR がなくても base で落ちる
+    await git(f.cloneB, ["fetch", "-q", "origin"]);
+    await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
+    await git(f.cloneB, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
+    await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+    expect(failed(await judge(ctx))).toEqual(["base", "check"]);
+    // 照合と dg next も gh を呼ばない（照合は Git の事実だけで動き、PR の番号を記録しない）
+    await runCommand(sync, ctx, {});
+    await runCommand(next, ctx, { ticket: "t1" });
+    expect(ctx.store.require("ticket", "t1").data.pr).toBeUndefined();
+    // dg pr ready・dg pr merge は、ゲートを判定する前に拒む
+    await expect(runCommand(prReady, ctx, { ticket: "t1" })).rejects.toMatchObject({
+      code: "REJECTED",
+    });
+    await expect(
+      runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" }),
+    ).rejects.toMatchObject({ code: "REJECTED" });
+    expect(await calls()).toBe(before);
+  });
+
+  it("コードのリモートがないリポジトリでは、作業ブランチのローカルの先端を最新のコミットとして読み、ローカルの base と比べる", async () => {
+    const f = await createFixtureFrom("local-mode-no-remote", async (layout) => {
+      await prepareRepo(layout);
+      await removeRemotes(layout.cloneA);
+    });
+    cleanups.push(f.cleanup);
+    const actor = { kind: "agent" as const, user: "eiki" };
+    const calls = await countingGh(f.root);
+    const first = await openContext({ cwd: f.cloneA, actor });
+    // 見直しの新しさはリモートの先端で判定するので、見直しを判定しない low で見る
+    await runCommand(ticketUpdate, asHuman(first), { ticket: "t1", gate: "low" });
+    const ctx = await asLocal(f.cloneA, first);
+    expect(ctx.repo.codeRemote).toBeNull();
+    await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
+    const tip = (await git(f.cloneA, ["rev-parse", "refs/heads/t1"])).stdout.trim();
+    const view = await judge(ctx);
+    expect(view).toMatchObject({ pr: null, sha: tip, passed: true });
+    expect(view.conditions.map((c) => c.id)).toEqual(["acceptance", "base", "check"]);
+    // ローカルの base が進めば base で落ちる
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+    await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
+    await git(f.cloneA, ["checkout", "-q", "t1"]);
+    expect(failed(await judge(ctx))).toEqual(["base", "check"]);
+    expect(await calls()).toBe(0);
   });
 });
 

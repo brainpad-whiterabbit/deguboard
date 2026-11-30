@@ -11,6 +11,7 @@ import { checkAgentNames, detectableAgentNames } from "../agents/index.js";
 import { GUIDE_TOPICS } from "../guide/topics.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
+import { REVIEW_MODES } from "./review-mode.js";
 
 const COMMIT_MODES = ["each", "batch", "manual"] as const;
 export type CommitMode = (typeof COMMIT_MODES)[number];
@@ -386,6 +387,17 @@ export const configSchema = z.looseObject({
     .prefault({}),
   review: z
     .looseObject({
+      // PR を使う形か使わない形か。gh を呼ぶかはこの値だけで決める（model/review-mode.ts）。
+      // チーム専用：人ごとに形が違うと、同じチケットを PR の条件で通す人と PR なしで通す人に分かれる
+      mode: described(z.enum(REVIEW_MODES).default("pr"), {
+        summary: "Whether review and merge go through GitHub pull requests",
+        description:
+          "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused. dg does not switch to local by itself when gh fails",
+        options: {
+          pr: "Review and merge through a GitHub pull request, read with gh",
+          local: "No pull request: dg never calls gh, and the gate judges the work branch's tip",
+        },
+      }),
       heavy_categories: described(z.array(z.string().min(1)).default([]), {
         summary: "Review finding categories always treated as heavy",
         description:

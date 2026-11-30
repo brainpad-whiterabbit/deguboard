@@ -251,6 +251,7 @@ export async function openRepo(
     dataRemote: remote,
     dataBranch: "deguboard",
     baseBranch: opts.baseBranch ?? "main",
+    reviewMode: "pr",
   };
   const store = await Store.open(repo.dataDir, { localDir: repo.localDir });
   return { repo, store };

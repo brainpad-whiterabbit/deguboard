@@ -625,6 +625,7 @@ export const EN: Readonly<Record<string, string>> = {
   マージの方法: "Merge method",
   マージしたら作業ブランチを消す: "Delete the work branch after merging",
   "Iteration に入れてから進める": "Require an Iteration before starting",
+  見直しとマージの進め方: "How review and merge proceed",
   重いとみなす見直しの指摘の種類: "Review finding categories treated as heavy",
   "段階 light のモデル": "Model for tier light",
   "段階 standard のモデル": "Model for tier standard",

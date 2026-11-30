@@ -1,6 +1,7 @@
 // 品質ゲート（EX-3、ADR-011）。the "Quality gate" section of `dg guide review` のうち、記録と Git・PR の事実で判定できるものをコードで判定する。
 // 判定は保存せず、呼ぶたびに事実から求める。dg pr ready・dg pr merge が gh を呼ぶ前に呼ぶ（pr.ts。EX-6）
 // このファイルは事実を集めて（collectGateFacts）検査を回す（judgeCheck）。決めるのは gate-judge.ts の読まない関数
+// PR を使わない形（config の review.mode が local。model/review-mode.ts）では gh を呼ばず、作業ブランチの最新のコミットを PR の先端の代わりに読む
 
 import { setTimeout as sleep } from "node:timers/promises";
 import { NEVER_OVERRIDDEN } from "./pr-approval.js";
@@ -13,6 +14,7 @@ import {
   type BaseFetch,
 } from "../git/facts.js";
 import { withTipMerge } from "../git/tip-merge.js";
+import { prUnused } from "../model/review-mode.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateLevelOf, parseAcceptance, type Ticket } from "../model/ticket.js";
 import { readRunningRuns } from "../run/record.js";
@@ -46,8 +48,13 @@ function reviewRuns(ctx: CommandContext, ticket: Ticket, extra: readonly Run[]):
     .sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id));
 }
 
-/** PR の事実を gh で読む。チケットに PR の番号も作業ブランチもなければ gh を呼ばない */
+/**
+ * PR の事実を gh で読む。チケットに PR の番号も作業ブランチもなければ gh を呼ばない。
+ * PR を使わない形（prUnused）でも gh を呼ばず、作業ブランチがあれば not_used を返す
+ * （判定は PR の代わりに作業ブランチの最新のコミットを見る）。作業ブランチがなければ判定する先端がないので no_selector のまま
+ */
 async function readPrFact(ctx: CommandContext, ticket: Ticket): Promise<PrFact> {
+  if (prUnused(ctx.repo)) return ticket.branch ? { kind: "not_used" } : { kind: "no_selector" };
   const selector = ticket.pr !== undefined ? String(ticket.pr) : ticket.branch;
   if (!selector) return { kind: "no_selector" };
   const facts = await fetchPrGateFacts(ctx.repo, selector);
@@ -143,9 +150,10 @@ export async function collectGateFacts(
   const review = reads.review
     ? await readReviewFacts(ctx, ticket, warnings, fetchBase)
     : { tip: null, runs: [] };
-  // 作業ブランチの最新のコミットは、見直しの事実の fetch の後に読む（追跡 ref が進んだ後）。PR を読めなければ比べないので読まない
+  // 作業ブランチの最新のコミットは、見直しの事実の fetch の後に読む（追跡 ref が進んだ後）。PR を読めなければ比べないので読まない。
+  // PR を使わない形（not_used）は、PR の代わりにこのコミットを判定した先端にするので、PR なしで読む
   const latest =
-    reads.latest && pr.kind === "read" && ticket.branch
+    reads.latest && (pr.kind === "read" || pr.kind === "not_used") && ticket.branch
       ? ((await latestCommit(ctx, ticket.branch)) ?? null)
       : null;
   // base の今の先端は、比べる相手の最新のコミットを読めたときだけ読む（base の fetch はここで必ず行う。見直しの事実がもう取り込んでいれば、それを使う）
@@ -210,6 +218,7 @@ export const gate = defineCommand({
     "high judges all of them (--for merge: pr · acceptance · review · fix_rounds · mergeable · head · base · check; --for ready: pr · review · fix_rounds · check). " +
     "low leaves out review and fix_rounds (merge: pr · acceptance · mergeable · head · base · check; ready: pr · check). " +
     "free judges only pr and, with --for merge, mergeable (merge: pr · mergeable; ready: pr). At free, dg pr merge still pins the PR's head (sha), so a commit pushed after the judgment is not merged. Conditions that are not judged do not appear in conditions, and their inputs (review Runs, the push time and its fetch, the tip of base and its fetch, the check) are not read. " +
+    "When config's review.mode is local, no pull request is used and gh is not called: pr, mergeable, and head are not judged and do not appear in conditions (a ticket with no work branch still fails pr), pr in the output is the recorded number or null, and sha is the latest commit of the work branch (the remote tip, or the local tip when the code has no remote; null at free, which does not read it), the commit that base and check judge in place of a pull request's head. " +
     "Set the level with dg ticket create/import/update --gate; only a person can lower it (dg ticket update --gate from an agent is rejected when it lowers the level; fixed in Core). " +
     "--only check judges only check on the HEAD of the work branch's worktree (a commit not pushed yet is fine; uncommitted changes refuse it), whatever the level. Run it before the push (before the review and after a fix). It chooses the check the same way, except that where actions.test would run it runs config's actions.pre_review_test instead when that is set (and differs from actions.test, and actions.test has not already passed on this commit). With --only, --for is not judged (the view only echoes it). The result is remembered per commit and command, so dg pr ready and dg pr merge after the push reuse it for the same commit when it is the check they run; a passing actions.pre_review_test does not count as actions.test, so they run actions.test. " +
     "dg pr ready and dg pr merge make the same judgment before they call gh. Proceeding outside the conditions of the level is left to a person: for a merge, a person approves it and dg pr merge --approved-by overrides unmet check, review, fix_rounds, and acceptance (fixed in Core; " +

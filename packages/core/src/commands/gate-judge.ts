@@ -48,7 +48,10 @@ export interface GateView {
   /** 判定した段（チケットの gate。ないときは high。TK-9） */
   gate: GateLevel;
   pr: number | null;
-  /** 判定した PR の先端のコミット（gh の headRefOid）。PR を読めなければ null。dg pr merge はこの SHA を --match-head-commit で渡す（t750） */
+  /**
+   * 判定した PR の先端のコミット（gh の headRefOid）。PR を読めなければ null。dg pr merge はこの SHA を --match-head-commit で渡す（t750）。
+   * PR を使わない形では、判定した作業ブランチの最新のコミット（読まなかった・読めなければ null）
+   */
   sha: string | null;
   passed: boolean;
   conditions: GateCondition[];
@@ -57,9 +60,12 @@ export interface GateView {
 /**
  * PR の事実（gh pr view の結果）。読めなかったときも値で持つ：
  * no_selector はチケットに PR の番号も作業ブランチもない（gh を呼んでいない）、missing は PR がない、
- * unreadable は gh がない・読めない（reason は理由の文）
+ * unreadable は gh がない・読めない（reason は理由の文）。
+ * not_used は PR を使わない形（config の review.mode が local。gh を呼んでいない）：PR の条件（pr・mergeable・head）を判定せず、
+ * 作業ブランチの最新のコミット（latest）を判定した先端（sha）にする
  */
 export type PrFact =
+  | { kind: "not_used" }
   | { kind: "no_selector" }
   | { kind: "missing"; selector: string }
   | { kind: "unreadable"; reason: string }
@@ -177,8 +183,8 @@ export function heavyReviewRounds(
   ).length;
 }
 
-/** PR の条件（pr）。マージの前は draft も満たさない */
-function prCondition(pr: PrFact, stage: GateStage): GateCondition {
+/** PR の条件（pr）。マージの前は draft も満たさない。PR を使わない形（not_used）では呼ばない */
+function prCondition(pr: Exclude<PrFact, { kind: "not_used" }>, stage: GateStage): GateCondition {
   const unmet = (detail: string): GateCondition => ({ id: "pr", ok: false, detail });
   if (pr.kind === "no_selector") return unmet("The ticket has neither a PR nor a work branch");
   if (pr.kind === "unreadable") return unmet(`Cannot check the PR: ${pr.reason}`);
@@ -332,6 +338,16 @@ function baseCondition(base: BaseFact | null, latest: string, afterCheck = false
   };
 }
 
+/** PR を使わない形で、作業ブランチの最新のコミットを読めなかったときの base の条件（比べる相手がないので満たさない） */
+function unreadLatestCondition(): GateCondition {
+  return {
+    id: "base",
+    ok: false,
+    detail:
+      "Cannot read the latest commit of the work branch, so it cannot be compared with the current tip of base",
+  };
+}
+
 /**
  * 検査の後に base の今の先端を読み直すか。検査（actions.test）を回すと分単位の時間がかかり、その間に別の PR が base に入ると、
  * 1 段目が検査の前に読んだ base の事実は古くなる（並行のチケット・--auto）。この判定で検査を回し、1 段目が base を満たすとしたときだけ
@@ -355,7 +371,9 @@ export function judgeBeforeCheck(
 ): GateDraft {
   const stage = facts.for;
   const reads = gateReads(facts.level, stage);
-  const conditions: GateCondition[] = [prCondition(facts.pr, stage)];
+  // PR を使わない形では、PR の条件（pr・mergeable・head）を判定しない。ほかの条件は同じ事実で同じに決める
+  const pr = facts.pr.kind === "not_used" ? null : facts.pr;
+  const conditions: GateCondition[] = pr ? [prCondition(pr, stage)] : [];
   if (reads.acceptance) conditions.push(acceptanceCondition(facts.acceptance));
   // 見直しは段が判定するときだけ（high）
   if (reads.review)
@@ -364,14 +382,18 @@ export function judgeBeforeCheck(
       fixRoundsCondition(facts.review.runs, facts.branchAt),
     );
   if (stage === "merge") {
-    conditions.push(mergeableCondition(facts.pr, facts.mergeableWaitedMs));
+    if (pr) conditions.push(mergeableCondition(pr, facts.mergeableWaitedMs));
     // 最新のコミットを読めないときは、見直し（review）と検査（check）が別の条件で落ちるので比べない。
     // free は見直しも検査も判定しないので比べず、マージは判定した PR の先端（sha）に固定する
-    if (reads.latest && facts.pr.kind === "read" && facts.latest !== null)
-      conditions.push(headCondition(facts.pr.pr, facts.latest));
-    // base の今の先端を含むか。最新のコミットを読めないときは head と同じく比べない
-    if (reads.base && facts.latest !== null)
-      conditions.push(baseCondition(facts.base, facts.latest));
+    if (reads.latest && pr?.kind === "read" && facts.latest !== null)
+      conditions.push(headCondition(pr.pr, facts.latest));
+    // base の今の先端を含むか。最新のコミットを読めないときは head と同じく比べない。
+    // PR を使わない形では、PR の事実がなくても最新のコミットを読むので、読めなければここで満たさないとする
+    // （PR のある形は pr の条件が落とすが、この形には落とす条件がほかにない）
+    if (reads.base && (facts.latest !== null || !pr))
+      conditions.push(
+        facts.latest !== null ? baseCondition(facts.base, facts.latest) : unreadLatestCondition(),
+      );
   }
   // 検査（actions.test）。free は回さない。時間がかかるので、ほかの条件をすべて満たしたときだけ回す（空なら回さずに通すので、いつでも判定する）
   const check = !gateScopeOf(facts.level).check
@@ -379,13 +401,14 @@ export function judgeBeforeCheck(
     : !facts.checkConfigured || conditions.every((c) => c.ok || waived.has(c.id))
       ? "judge"
       : "not_run";
-  const read = facts.pr.kind === "read" ? facts.pr.pr : undefined;
+  const read = pr?.kind === "read" ? pr.pr : undefined;
   return {
     ticket: facts.ticket,
     for: stage,
     gate: facts.level,
     pr: read?.number ?? facts.recordedPr,
-    sha: read?.head ?? null,
+    // PR を使わない形の先端は、判定した作業ブランチの最新のコミット
+    sha: pr ? (read?.head ?? null) : facts.latest,
     conditions,
     check,
   };
