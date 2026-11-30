@@ -47,6 +47,8 @@ The conditions checked before a PR becomes ready or is merged depend on the tick
 
 Set the level in the ticket details or with `dg ticket update <id> --gate <level>`. Passing `--gate-high`, `--gate-low`, or `--gate-free` to `/dgall` or `/dgwork` gives the level for the target tickets (without them, each ticket keeps its own level). Raising a level is applied at once. Lowering a level (high → low → free) can only be done by a person: dg rejects an agent's call, so the flow asks you to run `dg ticket update <id> --gate <level>` for each ticket and waits. The details of the conditions are in `dg gate --help`.
 
+The table above is for a board that uses GitHub pull requests (`review.mode: pr` in the config, the default). With `review.mode: local`, no PR is used: `dg gate` judges the latest commit of the work branch with no PR conditions (that the PR is open, that it does not conflict, and the PR's head), so `free` judges nothing, and `dg pr ready` and `dg pr merge` are refused (`REJECTED`). The `local` mode is only a foundation for now: it has no commands yet that take a ticket through review to done, so keep `pr` unless you are trying it out.
+
 ## Workflow
 
 The board's Workflow (`workflow.yaml`) decides who may do what on the board: which Status moves an agent makes on its own, where it must ask you first, what only a person may do, and which stages `--auto` passes without asking. There is one Workflow for the whole board, shared by the team, with no personal override. It is separate from the settings (`config.yaml`). `dg init` writes the default Workflow, and an item left out of the file (or a missing file) takes the default.

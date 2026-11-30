@@ -392,7 +392,7 @@ export const configSchema = z.looseObject({
       mode: described(z.enum(REVIEW_MODES).default("pr"), {
         summary: "Whether review and merge go through GitHub pull requests",
         description:
-          "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused. dg does not switch to local by itself when gh fails",
+          "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused, and dg has no command yet that takes a ticket through review to done in local, so keep pr unless you are trying local out. dg does not switch to local by itself when gh fails",
         options: {
           pr: "Review and merge through a GitHub pull request, read with gh",
           local: "No pull request: dg never calls gh, and the gate judges the work branch's tip",
