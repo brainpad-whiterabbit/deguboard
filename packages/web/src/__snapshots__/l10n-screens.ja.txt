@@ -415,6 +415,20 @@ dg pr merge でマージしたら作業ブランチも消す
 既定に戻す
 詳しく
 merge.delete_branch
+見直しとマージの進め方
+review.mode
+[title] 既定は pr
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 review.mode）
+見直しとマージを GitHub の PR で進めるか
+pr
+（既定）
+local
+[title] 既定の pr に戻す
+既定に戻す
+詳しく
+review.mode
 重いとみなす見直しの指摘の種類
 review.heavy_categories
 [title] 既定は 空

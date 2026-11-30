@@ -2,6 +2,7 @@
 // 読んだ値から branch_merged と前の作業の PR を決める判定は facts-judge.ts にある
 
 import { toIsoDateTime, type Status } from "../model/common.js";
+import { PR_UNUSED_REASON, prUnused } from "../model/review-mode.js";
 import type { Facts } from "../workflow/conditions.js";
 import {
   branchAncestryNeeded,
@@ -16,7 +17,7 @@ import { GitError, runGh, runGit } from "./run.js";
 export interface BranchFactsOptions {
   /** チケットに記録された PR 番号。なければブランチ名で引く */
   pr?: number | undefined;
-  /** PR の事実（pr_*）が要るときだけ gh を呼ぶ（照合はいつも要る。手で越える操作は requires が参照するとき） */
+  /** PR の事実（pr_*）が要るときだけ gh を呼ぶ（照合はいつも要る。手で越える操作は requires が参照するとき）。PR を使わない形では真でも呼ばない（prUnused） */
   needPr: boolean;
   /** チケットの今の Status。in_progress で push していないブランチは作業がまだないとみなす（ST-5） */
   status?: Status | undefined;
@@ -43,6 +44,10 @@ export interface BranchFacts {
   /** ブランチ名で見つけたが、`since` より前に作られ開いていなかったので外した PR（照合が警告する） */
   ignoredPr?: { number: number; state: string; createdAt: string };
 }
+
+// PR を使わない形（config の review.mode が local。model/review-mode.ts の prUnused）では、このファイルの gh で PR を読む関数
+// （viewPr・fetchPrGateFacts と、それを呼ぶ fetch*）はどれも gh を呼ばない（gh の有無も調べない）。PR の事実は「読めない」と同じ
+// 不明になり、照合は Git の事実だけで動く
 
 let ghAvailable: boolean | undefined;
 
@@ -309,6 +314,7 @@ export async function fetchMergedPrLines(
   repo: GitRepo,
   pr: number,
 ): Promise<{ lines: PrLines; reason?: undefined } | { lines?: undefined; reason: string }> {
+  if (prUnused(repo)) return { reason: PR_UNUSED_REASON };
   const viewed = await viewPr(repo, String(pr));
   if (!viewed) return { reason: "Cannot read the PR with gh" };
   if ("missing" in viewed) return { reason: `PR #${pr} not found` };
@@ -330,6 +336,7 @@ export async function fetchMergedPrFiles(
   repo: GitRepo,
   pr: number,
 ): Promise<{ files: string[]; reason?: undefined } | { files?: undefined; reason: string }> {
+  if (prUnused(repo)) return { reason: PR_UNUSED_REASON };
   const viewed = await viewPr(repo, String(pr), PR_FILE_FIELDS);
   if (!viewed) return { reason: "Cannot read the PR with gh" };
   if ("missing" in viewed) return { reason: `PR #${pr} not found` };
@@ -348,13 +355,13 @@ export async function fetchMergedPrFiles(
   return { files: paths };
 }
 
-/** gh pr view を番号かブランチ名で呼ぶ。PR がなければ missing、gh がない・読めないときは undefined */
+/** gh pr view を番号かブランチ名で呼ぶ。PR がなければ missing、gh がない・読めない・PR を使わない形（prUnused）のときは undefined */
 async function viewPr(
   repo: GitRepo,
   selector: string,
   fields: string = PR_FIELDS,
 ): Promise<{ data: PrView } | { missing: true } | undefined> {
-  if (!(await hasGh(repo.topLevel))) return undefined;
+  if (prUnused(repo) || !(await hasGh(repo.topLevel))) return undefined;
   try {
     const result = await runGh(repo.topLevel, ["pr", "view", selector, "--json", fields], {
       allowFailure: true,
@@ -384,12 +391,14 @@ export interface PrGateFacts {
 }
 
 /**
- * 品質ゲートの PR の事実を、番号かブランチ名で読む。PR がなければ missing、gh がない・読めないときは理由を返す
+ * 品質ゲートの PR の事実を、番号かブランチ名で読む。PR がなければ missing、gh がない・読めないときは理由を返す。
+ * PR を使わない形では gate.ts がここを呼ばない（PrFact の not_used）。呼ばれても gh は呼ばずに理由を返す
  */
 export async function fetchPrGateFacts(
   repo: GitRepo,
   selector: string,
 ): Promise<{ pr: PrGateFacts } | { missing: true } | { reason: string }> {
+  if (prUnused(repo)) return { reason: PR_UNUSED_REASON };
   if (!(await hasGh(repo.topLevel))) return { reason: "gh is not installed" };
   try {
     const result = await runGh(
@@ -439,6 +448,7 @@ export async function fetchPrCreatedAt(
   repo: GitRepo,
   pr: number,
 ): Promise<{ createdAt: string; reason?: undefined } | { createdAt?: undefined; reason: string }> {
+  if (prUnused(repo)) return { reason: PR_UNUSED_REASON };
   const viewed = await viewPr(repo, String(pr));
   if (!viewed) return { reason: "Cannot read the PR with gh" };
   if ("missing" in viewed) return { reason: `PR #${pr} not found` };
