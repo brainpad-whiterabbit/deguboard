@@ -103,7 +103,7 @@ export function orphanReviewsOf(
     // 結果を書いたセッション。起動のフックが同じセッションの記録だけを引き取る（adoptableReviewRecord）
     session: r.session ?? null,
     review: r.review,
-    // 結果を書いたときのローカルの先端。新しさは dg gate・dg next がこれをリモートの先端と比べる（t763。ない回は時刻で比べる）
+    // 結果を書いたときのローカルの先端。新しさは dg gate・dg next がこれを reviewTip の先端（リモートの先端。コードのリモートがないときはローカルの先端）と比べる（t763。ない回は時刻で比べる）
     ...(r.head ? { head: r.head } : {}),
     // 会話記録を取らずに作った記録の印。書いた記録（recordOrphanReviews）にもそのまま入る
     capture: "none",
