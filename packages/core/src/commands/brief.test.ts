@@ -138,7 +138,7 @@ describe("サブエージェントに渡す文の形（brief）", () => {
     expect(fix).not.toContain("- PR:");
     expect(fix).toContain("The whole check runs at `dg ready`");
     for (const text of [implement, review, fix]) {
-      expect(text).not.toMatch(/dg pr ready|ticket update --pr|draft|the PR/);
+      expect(text).not.toMatch(/dg pr ready|ticket update --pr|draft|(the|this) PR/);
     }
   });
 

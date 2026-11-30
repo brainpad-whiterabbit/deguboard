@@ -181,7 +181,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         "change files in the repository, commit, push, write anything to dg other than the Run, or look at other tickets.",
       ),
       returns(
-        "a list of findings split into heavy (missed acceptance criteria, bugs, docs left stale by a promise, procedure, or rule this PR changed, details added to an ADR or requirements, rule violations) and light (wording, preference, older drift from the docs), each with file and line, reason, and how to fix it; and the result of `dg gate " +
+        `a list of findings split into heavy (missed acceptance criteria, bugs, docs left stale by a promise, procedure, or rule ${f.local ? "this change" : "this PR"} changed, details added to an ADR or requirements, rule violations) and light (wording, preference, older drift from the docs), each with file and line, reason, and how to fix it; and the result of \`dg gate ` +
           id +
           " --only check` on the latest commit (passed or not, which check ran (light, pre-review, or full), and the SHA). Report mismatches with the references section (`## References` or `## 参考` in the body) under the light findings, and do not count them as heavy.",
       ),
