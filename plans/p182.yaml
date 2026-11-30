@@ -1,0 +1,55 @@
+id: p182
+tickets: [t1238, t1236, t1237, t1239, t1240, t1241, t1242, t1243, t1244, t1232]
+after:
+  t1239:
+    - t1238
+  t1240:
+    - t1239
+  t1241:
+    - t1240
+  t1242:
+    - t1241
+  t1243:
+    - t1242
+  t1244:
+    - t1240
+    - t1241
+    - t1242
+  t1232:
+    - t1243
+pending_approval: true
+details:
+  t1238:
+    scope: config の項・gh を呼ばないこと・ゲートが作業ブランチの先端を読むこと・新しい ADR と SY-6・5.10。dg ready・dg merge は含まない
+    approach: 形の判定を core の 1 か所に置き、facts.ts と gate.ts はその値で gh を飛ばし、latestCommit を PR なしでも読む
+    tier: heavy
+  t1239:
+    scope: リモートがないときの見直しの新しさ（gate・next）と見直し役の差分の文、RN-10
+    approach: remoteTip の代わりに localTip を使う分かれ目を facts.ts に置き、brief.ts は codeRemote の有無で差分の行を変える
+    tier: standard
+  t1240:
+    scope: local の形の dg next の段の判定と commands。コマンドの実装は含まない
+    approach: next.ts の PR の有無の分かれ目を、形と実装の Run の閉じたことで判定する純粋な関数にする
+    tier: standard
+  t1241:
+    scope: dg ready の定義（core の commands）と CLI の写し、EX-6・ADR-026
+    approach: pr.ts の ready の判定（ゲートと decide）を共有し、gh の代わりに ticket move review を行う
+    tier: standard
+  t1242:
+    scope: dg merge（squash・push・記録・片付け）、チケットのマージの記録、照合の done、5.4・ST-4、ADR の追記
+    approach: ゲートの merge の判定を共有し、マージの記録のフィールドをチケットのモデルに足して reconcile のきっかけにする
+    tier: heavy
+  t1243:
+    scope: local の形の dg metrics の files だけ
+    approach: マージの記録の squash のコミットから git diff --name-only で読む
+    tier: standard
+  t1244:
+    scope: guide-work・guide-review・guide-release・guide-done と brief.ts の文言
+    approach: 各 guide の PR の段に、local の形の分かれ目を 1 か所ずつ足す
+    tier: standard
+  t1236:
+    tier: light
+  t1237:
+    tier: light
+  t1232:
+    tier: standard
