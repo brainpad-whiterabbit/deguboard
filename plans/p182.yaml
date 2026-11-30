@@ -17,7 +17,7 @@ after:
     - t1242
   t1232:
     - t1243
-pending_approval: true
+pending_approval: false
 details:
   t1238:
     scope: config の項・gh を呼ばないこと・ゲートが作業ブランチの先端を読むこと・新しい ADR と SY-6・5.10。dg ready・dg merge は含まない
@@ -53,3 +53,5 @@ details:
     tier: light
   t1232:
     tier: standard
+approved_by: Eiki Kitajima
+approved_at: 2026-11-30T14:09:34Z
