@@ -5,12 +5,12 @@ argument-hint: "[ticket ID...|Plan ID|Iteration]"
 
 # Done (done)
 
-Cleanup after a PR is merged. Work that needs no PR advances to done within `dg guide work`, so do not read this guide for it. Done is set by reconciling or by a human; the agent confirms and records. The marks on acceptance criteria are normally set in the `dg guide work` stage.
+Cleanup after a PR is merged, or, when config's `review.mode` is `local` (no PR), after `dg merge` squashed the work branch into base and recorded the merge on the ticket (`sync` then finds the recorded squash commit on base and moves the ticket to done). Work that needs no PR advances to done within `dg guide work`, so do not read this guide for it. Done is set by reconciling or by a human; the agent confirms and records. The marks on acceptance criteria are normally set in the `dg guide work` stage.
 
 ## Deciding the target
 
 - Ticket ID: cleans up that ticket
-- Plan ID (`p3`): cleans up the tickets of that Plan whose PRs are merged
+- Plan ID (`p3`): cleans up the tickets of that Plan whose PRs (or work branches, with `review.mode: local`) are merged
 - Iteration (`s3`): reconciles the review and in_progress tickets of that Iteration, and cleans them up
 - No target given: shows the tickets that `sync` moved to done (`reconciled`) and the review tickets assigned to you as candidates, and asks a human which ones to clean up. Do not start on them before the answer
 
