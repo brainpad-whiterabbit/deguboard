@@ -235,6 +235,60 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     expect((await ticket()).status).toBe("done");
   });
 
+  it("merge.delete_branch が true なら、作業ブランチを checkout した別の worktree も消す（squash した先端は base の祖先でないので、記録した先端で確かめる）。コミットしていない変更のある worktree は消さずに警告し、変更を除いてもう一度呼ぶと片付ける", async () => {
+    const { f, ctx, ticket } = await prepared();
+    await runCommand(configSet, asHuman(ctx), { key: "merge.delete_branch", value: "true" });
+    // t1 を cloneA から外し、別の worktree に checkout する。dg merge は main の worktree から呼ぶ
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+    const wt = path.join(path.dirname(f.cloneA), "wt-t1");
+    await git(f.cloneA, ["worktree", "add", "-q", wt, "t1"]);
+    const fresh = await openContext({ cwd: f.cloneA, actor });
+    const merged = await runCommand(merge, fresh, { ticket: "t1", approved_by: "human" });
+    // 片付けの警告（`t1:` で始まる）は出ない
+    expect(merged.warnings.filter((w) => w.startsWith("t1:"))).toEqual([]);
+    expect((merged.data as MergeView).removed).toEqual({
+      worktree: wt,
+      local_branch: "t1",
+      remote_branch: "origin/t1",
+    });
+    expect(existsSync(wt)).toBe(false);
+    expect((await git(f.cloneA, ["worktree", "list"])).stdout).not.toContain("wt-t1");
+    expect((await git(f.cloneA, ["branch", "--list", "t1"])).stdout.trim()).toBe("");
+    await runCommand(sync, await openContext({ cwd: f.cloneA, actor }), {});
+    expect((await ticket()).status).toBe("done");
+
+    // 別の雛形：worktree にコミットしていない変更があれば、マージはするが、worktree もブランチも消さない
+    const other = await prepared();
+    await runCommand(configSet, asHuman(other.ctx), { key: "merge.delete_branch", value: "true" });
+    await git(other.f.cloneA, ["checkout", "-q", "main"]);
+    const dirty = path.join(path.dirname(other.f.cloneA), "wt-t1");
+    await git(other.f.cloneA, ["worktree", "add", "-q", dirty, "t1"]);
+    await writeFile(path.join(dirty, "note.txt"), "まだコミットしていない\n");
+    const main = await openContext({ cwd: other.f.cloneA, actor });
+    const kept = await runCommand(merge, main, { ticket: "t1", approved_by: "human" });
+    expect((kept.data as MergeView).removed).toEqual({
+      worktree: null,
+      local_branch: null,
+      remote_branch: null,
+    });
+    expect(kept.warnings.join("\n")).toContain(
+      `t1: the worktree and work branch t1 were not deleted, because worktree ${dirty} has uncommitted changes`,
+    );
+    expect(existsSync(path.join(dirty, "note.txt"))).toBe(true);
+    expect(await other.rev("refs/heads/t1")).toBe(other.tip);
+    // 変更を除いてもう一度呼ぶと、マージはやり直さずに、worktree とブランチを消す
+    await rm(path.join(dirty, "note.txt"));
+    await main.store.rescan();
+    const resumed = await runCommand(merge, main, { ticket: "t1" });
+    expect(resumed.warnings.filter((w) => w.startsWith("t1:"))).toEqual([]);
+    expect(resumed.data as MergeView).toMatchObject({
+      commit: (kept.data as MergeView).commit,
+      resumed: true,
+      removed: { worktree: dirty, local_branch: "t1", remote_branch: "origin/t1" },
+    });
+    expect(existsSync(dirty)).toBe(false);
+  });
+
   it("base の push を拒まれたら、手元のマージと記録を残して GIT_ERROR で止まり、続け方を返す。照合は done にせず、dg next は続きの手を返し、もう一度の dg merge は判定もマージもせずに push して片付ける", async () => {
     const { f, ctx, rev, ticket, remoteMain, tip } = await prepared();
     await runCommand(configSet, asHuman(ctx), { key: "merge.delete_branch", value: "true" });
