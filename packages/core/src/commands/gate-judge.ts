@@ -5,14 +5,14 @@
 // 検査（actions.test）は遅いので、決める処理は 2 段に分ける：
 //   1. judgeBeforeCheck：検査のほかの条件を決め、検査を回すか（check）を返す
 //   2. concludeGate：回した検査の結果を入れて、結論（GateView）を出す
-// dg pr ready・dg pr merge・dg ready（PR を使わない形）は、その結論から越えた条件と止める条件を gatePassage で出す
+// dg pr ready・dg pr merge・dg ready・dg merge（後の 2 つは PR を使わない形）は、その結論から越えた条件と止める条件を gatePassage で出す
 
 import { mergedBaseOnto } from "../git/facts-judge.js";
 import type { BranchTip, PrGateFacts } from "../git/facts.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateScopeOf, type GateLevel } from "../model/ticket.js";
 import type { CheckOutcome } from "./gate-check.js";
-import { APPROVAL_OVERRIDES, NEVER_OVERRIDDEN } from "./pr-approval.js";
+import { APPROVAL_OVERRIDES, NEVER_OVERRIDDEN, NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
 
 /** 重い指摘を直す回数の上限（見直しは最初を含めて 3 回まで。the "Limit" section of `dg guide review`） */
 export const FIX_ROUNDS_LIMIT = 2;
@@ -61,8 +61,9 @@ export interface GateView {
  * PR の事実（gh pr view の結果）。読めなかったときも値で持つ：
  * no_selector はチケットに PR の番号も作業ブランチもない（gh を呼んでいない）、missing は PR がない、
  * unreadable は gh がない・読めない（reason は理由の文）。
- * not_used は PR を使わない形（config の review.mode が local。gh を呼んでいない）：PR の条件（pr・mergeable・head）を判定せず、
- * 作業ブランチの最新のコミット（latest）を判定した先端（sha）にする
+ * not_used は PR を使わない形（config の review.mode が local。gh を呼んでいない）：PR が開いていること（pr）と PR の先端（head）を
+ * 判定せず、作業ブランチの最新のコミット（latest）を判定した先端（sha）にする。衝突（mergeable）は gh の代わりに手元で判定する
+ * （LocalMergeFact）
  */
 export type PrFact =
   | { kind: "not_used" }
@@ -78,6 +79,14 @@ export type PrFact =
 export type BaseFact =
   | { kind: "unreadable"; reason: string }
   | { kind: "read"; sha: string; contained: boolean };
+
+/**
+ * PR を使わない形で、作業ブランチの最新のコミットを base の今の先端（base）に手元でマージできるか（git/squash.ts の readSquash）。
+ * clean は衝突なしにマージできる（base を含んでいれば、マージするまでもなく真）。unreadable は base を取り込めない・読めない
+ */
+export type LocalMergeFact =
+  | { kind: "unreadable"; reason: string }
+  | { kind: "read"; base: string; clean: boolean };
 
 /** 見直しの判定に使う Run の項目（閉じた Run・実行中の Run・持ち主のない保留を同じ形で受ける） */
 export type ReviewRun = Pick<
@@ -118,6 +127,8 @@ export interface GateFacts {
   latest: string | null;
   /** base の今の先端を latest が含むか。latest を読めないときは読まない（null） */
   base: BaseFact | null;
+  /** PR を使わない形のマージの前だけ：latest を base に手元でマージできるか。ほかの形・latest を読めないときは読まない（null か省略） */
+  localMerge?: LocalMergeFact | null;
   /** actions.test が空でないか。空なら検査は回さずに通すので、ほかの条件によらず判定する */
   checkConfigured: boolean;
 }
@@ -144,18 +155,23 @@ const short = (sha: string) => sha.slice(0, 8);
  * 段と for が判定に使う事実（どれを読むか）。集める側（gate.ts）と決める側が同じ表を使う。
  * 受け入れ条件は、PR を出す前は付けられない項目の理由を PR の本文に書けばよいので見ない。
  * 最新のコミット（latest）は head と base の条件に使い、見直しも検査も判定しない free では比べない。
- * base の今の先端（base）は、検査が見るのを base に入る形にするための条件なので、検査を判定する段のマージの前だけ読む
+ * base の今の先端（base）は、検査が見るのを base に入る形にするための条件なので、検査を判定する段のマージの前だけ読む。
+ * PR を使わない形（local）のマージの前は、段によらず最新のコミットを読み、手元でマージできるか（localMerge）も読む：
+ * dg merge がそのコミットを base に squash するので、free でも固定する先端と衝突の判定が要る（PR を使う形は gh が両方を持つ）
  */
 export function gateReads(
   level: GateLevel,
   stage: GateStage,
-): { acceptance: boolean; review: boolean; latest: boolean; base: boolean } {
+  local = false,
+): { acceptance: boolean; review: boolean; latest: boolean; base: boolean; localMerge: boolean } {
   const scope = gateScopeOf(level);
+  const localMerge = local && stage === "merge";
   return {
     acceptance: stage === "merge" && scope.acceptance,
     review: scope.review,
-    latest: stage === "merge" && (scope.review || scope.check),
+    latest: stage === "merge" && (scope.review || scope.check || localMerge),
     base: stage === "merge" && scope.check,
+    localMerge,
   };
 }
 
@@ -306,6 +322,34 @@ function mergeableCondition(pr: PrFact, waitedMs = 0): GateCondition {
 }
 
 /**
+ * PR を使わない形の mergeable：作業ブランチの最新のコミットを、base の今の先端に手元で衝突なしにマージできる（t1242）。
+ * gh の mergeable の代わりで、dg merge が同じマージの結果を squash のコミットにする。最新のコミットか base を読めなければ満たさない
+ */
+function localMergeableCondition(
+  latest: string | null,
+  merge: LocalMergeFact | null,
+): GateCondition {
+  const unmet = (detail: string): GateCondition => ({ id: "mergeable", ok: false, detail });
+  if (latest === null)
+    return unmet(
+      "Cannot read the latest commit of the work branch, so conflicts cannot be checked",
+    );
+  if (merge === null || merge.kind === "unreadable")
+    return unmet(
+      `Cannot read the current tip of base, so conflicts cannot be checked${merge ? ` (${merge.reason})` : ""}`,
+    );
+  return merge.clean
+    ? {
+        id: "mergeable",
+        ok: true,
+        detail: `The latest commit of the work branch (${short(latest)}) merges into the current tip of base (${short(merge.base)}) with no conflict`,
+      }
+    : unmet(
+        `The latest commit of the work branch (${short(latest)}) conflicts with the current tip of base (${short(merge.base)}). Merge base into the work branch, resolve the conflict, commit, and judge again`,
+      );
+}
+
+/**
  * PR の先端は、見直しと検査が判定したブランチの最新のコミット（リモートの先端）と同じでなければならない（t750）。
  * 違えば判定していないコミットをマージすることになるので通さない
  */
@@ -367,6 +411,7 @@ export function rereadsBase(draft: GateDraft, check: CheckOutcome): boolean {
  * 検査のほかの条件を決め、検査を回すかを返す（1 段目）。gh・Git が読めなかった事実の条件は満たさないとする（判定できないものを通さない）。
  * 判定する条件はチケットの段（TK-9）で決まる。high はすべて、low は見直し（review・fix_rounds）を除き、
  * free は pr と（マージの前の）mergeable だけ。判定しない条件は conditions に出さない。
+ * PR を使わない形は、pr と head を判定せず、マージの前の mergeable を手元のマージで判定する（段によらない）。
  * waived は、人の承認で越える条件（dg pr merge --approved-by だけが渡す。t884）。判定は変えず（満たさない条件は ok: false のまま返す）、
  * 検査を回すかだけに使う：ほかの満たさない条件がすべて越えられるなら、検査を「回さなかった」で落とさずに回す
  * （検査が一覧になければ、検査は実際に通らなければならないため。一覧にあっても、通ったかどうかを PR に残す記録を事実にするため）
@@ -376,9 +421,10 @@ export function judgeBeforeCheck(
   waived: ReadonlySet<GateConditionId> = new Set(),
 ): GateDraft {
   const stage = facts.for;
-  const reads = gateReads(facts.level, stage);
-  // PR を使わない形では、PR の条件（pr・mergeable・head）を判定しない。ほかの条件は同じ事実で同じに決める
+  // PR を使わない形では、PR が開いていること（pr）と PR の先端（head）を判定せず、衝突（mergeable）は手元で判定する。
+  // ほかの条件は同じ事実で同じに決める
   const pr = facts.pr.kind === "not_used" ? null : facts.pr;
+  const reads = gateReads(facts.level, stage, pr === null);
   const conditions: GateCondition[] = pr ? [prCondition(pr, stage)] : [];
   if (reads.acceptance) conditions.push(acceptanceCondition(facts.acceptance));
   // 見直しは段が判定するときだけ（high）
@@ -388,7 +434,11 @@ export function judgeBeforeCheck(
       fixRoundsCondition(facts.review.runs, facts.branchAt),
     );
   if (stage === "merge") {
-    if (pr) conditions.push(mergeableCondition(pr, facts.mergeableWaitedMs));
+    conditions.push(
+      pr
+        ? mergeableCondition(pr, facts.mergeableWaitedMs)
+        : localMergeableCondition(facts.latest, facts.localMerge ?? null),
+    );
     // 最新のコミットを読めないときは、見直し（review）と検査（check）が別の条件で落ちるので比べない。
     // free は見直しも検査も判定しないので比べず、マージは判定した PR の先端（sha）に固定する
     if (reads.latest && pr?.kind === "read" && facts.latest !== null)
@@ -483,7 +533,8 @@ type GatePassage =
  * ゲートの結果から、越えた条件と止める条件を出す。waived（waivedBy）の条件は満たさなくても越え、ほかの満たさない条件が
  * 1 つでもあれば止める。PR（pr）・衝突（mergeable）・先端（head と sha）・base の取り込み（base）は、承認があっても越えない（t884）。
  * マージは判定した先端に固定するので、先端が読めなければ止める（ready は固定しないので先端は要らない。t750）。
- * PR を使わない形（opts.local）は PR の番号を要らない：ゲートが pr の条件を作業ブランチの有無で判定し、進めるのは gh でなくチケット（dg ready）
+ * PR を使わない形（opts.local）は PR の番号を要らない：ゲートが pr の条件を作業ブランチの有無で判定し、進めるのは gh でなく
+ * チケット（dg ready）と手元のマージ（dg merge。判定した作業ブランチの先端 sha を squash する）
  */
 export function gatePassage(
   gate: GateView,
@@ -499,8 +550,9 @@ export function gatePassage(
   // 承認があっても越えられない条件（承認がないときは、承認を得ても残る条件を案内に出す）
   const overridable = new Set<GateConditionId>(APPROVAL_OVERRIDES);
   const blocking: string[] = unmet.filter((c) => !overridable.has(c.id)).map((c) => c.id);
-  // free は head の条件を判定しないので、先端が読めなかったときは理由を足す（落とした理由が空にならないように）
-  if (unpinned && !gate.conditions.some((c) => c.id === "head")) {
+  // free は head の条件を判定しないので、先端が読めなかったときは理由を足す（落とした理由が空にならないように）。
+  // PR を使わない形は、先端を読めなければ mergeable の条件が満たさないので足さない
+  if (unpinned && opts.local !== true && !gate.conditions.some((c) => c.id === "head")) {
     failed.push(
       "head: cannot read the PR head commit from gh, so the merge cannot be pinned to the judged commit",
     );
@@ -526,7 +578,7 @@ function proceedHint(
   if (stage === "ready")
     return `Proceeding without meeting it (the review cannot be started, the fix loop went past its limit, or a human set the count) is a human decision, so ask a human to ${local ? `move the ticket with dg ticket move ${ticketId} review` : "run gh pr ready"} (dg guide review)`;
   if (blocking.length > 0)
-    return `A person's approval does not override ${blocking.join(", ")} (${NEVER_OVERRIDDEN}), so resolve them first. Do not ask a person to ${outside}`;
+    return `A person's approval does not override ${blocking.join(", ")} (${local ? NEVER_OVERRIDDEN_LOCAL : NEVER_OVERRIDDEN}), so resolve them first. Do not ask a person to ${outside}`;
   return `Merging without meeting it is a human decision, and it always needs a person's approval (fixed in Core; neither the config nor workflow.yaml changes it, and a flow that goes ahead without asking does not skip it): show a person these unmet conditions and ask whether to merge anyway. Only when the person approves, run ${command} ${ticketId} --approved-by human (the approval overrides ${APPROVAL_OVERRIDES.join(", ")}). Do not ask a person to ${outside}, and never pass --approved-by without a person's approval`;
 }
 

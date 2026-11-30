@@ -1,10 +1,11 @@
 // 品質ゲート（EX-3、ADR-011）。the "Quality gate" section of `dg guide review` のうち、記録と Git・PR の事実で判定できるものをコードで判定する。
 // 判定は保存せず、呼ぶたびに事実から求める。dg pr ready・dg pr merge が gh を呼ぶ前に呼ぶ（pr.ts。EX-6）
 // このファイルは事実を集めて（collectGateFacts）検査を回す（judgeCheck）。決めるのは gate-judge.ts の読まない関数
-// PR を使わない形（config の review.mode が local。model/review-mode.ts）では gh を呼ばず、作業ブランチの最新のコミットを PR の先端の代わりに読む
+// PR を使わない形（config の review.mode が local。model/review-mode.ts）では gh を呼ばず、作業ブランチの最新のコミットを PR の先端の代わりに読み、
+// 衝突（mergeable）は手元のマージで判定する（git/squash.ts の readSquash）。dg ready と dg merge（commands/merge.ts）が同じ判定を使う
 
 import { setTimeout as sleep } from "node:timers/promises";
-import { NEVER_OVERRIDDEN } from "./pr-approval.js";
+import { NEVER_OVERRIDDEN, NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
 import { z } from "zod";
 import {
   baseContainment,
@@ -13,6 +14,7 @@ import {
   reviewTip,
   type BaseFetch,
 } from "../git/facts.js";
+import { readSquash } from "../git/squash.js";
 import { withTipMerge } from "../git/tip-merge.js";
 import { prUnused } from "../model/review-mode.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
@@ -34,6 +36,7 @@ import {
   type GateFacts,
   type GateStage,
   type GateView,
+  type LocalMergeFact,
   type PrFact,
   type ReviewFacts,
 } from "./gate-judge.js";
@@ -144,7 +147,7 @@ export async function collectGateFacts(
   warnings: string[] = [],
 ): Promise<GateFacts> {
   const level = gateLevelOf(ticket);
-  const reads = gateReads(level, stage);
+  const reads = gateReads(level, stage, prUnused(ctx.repo));
   // base の取り込みは、先端のマージコミットを読むときと base の今の先端を読むときで 1 回にまとめる
   const fetchBase = fetchBaseOnce(ctx.repo);
   // PR は最初に読む（mergeable が UNKNOWN の間に待つので、待った後の事実をほかの読みより前に揃える）
@@ -156,13 +159,34 @@ export async function collectGateFacts(
     ? await readReviewFacts(ctx, ticket, warnings, fetchBase)
     : { tip: null, runs: [] };
   // 作業ブランチの最新のコミットは、見直しの事実の fetch の後に読む（追跡 ref が進んだ後）。PR を読めなければ比べないので読まない。
-  // PR を使わない形（not_used）は、PR の代わりにこのコミットを判定した先端にするので、PR なしで読む
+  // PR を使わない形（not_used）は、PR の代わりにこのコミットを判定した先端にするので、PR なしで読む。
+  // その形のマージの前に見直しを読まない段（low・free）は、ここで作業ブランチを取り込む：PR の先端と比べる head の条件がないので、
+  // 古い追跡 ref のままだと、ほかの clone が push した後の古いコミットを先端として dg merge が squash してしまう
+  if (reads.localMerge && !reads.review && ticket.branch)
+    await reviewTip(ctx.repo, ticket.branch, { fetch: true }).catch(() => undefined);
   const latest =
     reads.latest && (pr.kind === "read" || pr.kind === "not_used") && ticket.branch
       ? ((await latestCommit(ctx, ticket.branch)) ?? null)
       : null;
+  // PR を使わない形のマージの前は、最新のコミットを base の今の先端に手元でマージできるかを読む（mergeable。dg merge が同じ
+  // 読み方で squash のコミットを作る）。base の今の先端を含むか（base の条件）も同じ読み取りから採り、base を 2 回読まない
+  const squash =
+    reads.localMerge && latest !== null ? await readSquash(ctx.repo, latest, fetchBase) : null;
   // base の今の先端は、比べる相手の最新のコミットを読めたときだけ読む（base の fetch はここで必ず行う。見直しの事実がもう取り込んでいれば、それを使う）
-  const base = reads.base && latest !== null ? await readBaseFact(ctx, latest, fetchBase) : null;
+  const base =
+    reads.base && latest !== null
+      ? squash === null
+        ? await readBaseFact(ctx, latest, fetchBase)
+        : squash.kind === "read"
+          ? ({ kind: "read", sha: squash.base, contained: squash.contained } satisfies BaseFact)
+          : squash
+      : null;
+  const localMerge: LocalMergeFact | null =
+    squash === null
+      ? null
+      : squash.kind === "read"
+        ? { kind: "read", base: squash.base, clean: squash.tree !== null }
+        : squash;
   return {
     ticket: ticket.id,
     level,
@@ -175,6 +199,7 @@ export async function collectGateFacts(
     review,
     latest,
     base,
+    localMerge,
     checkConfigured: ctx.config.actions.test.length > 0,
   };
 }
@@ -223,12 +248,14 @@ export const gate = defineCommand({
     "high judges all of them (--for merge: pr · acceptance · review · fix_rounds · mergeable · head · base · check; --for ready: pr · review · fix_rounds · check). " +
     "low leaves out review and fix_rounds (merge: pr · acceptance · mergeable · head · base · check; ready: pr · check). " +
     "free judges only pr and, with --for merge, mergeable (merge: pr · mergeable; ready: pr). At free, dg pr merge still pins the PR's head (sha), so a commit pushed after the judgment is not merged. Conditions that are not judged do not appear in conditions, and their inputs (review Runs, the push time and its fetch, the tip of base and its fetch, the check) are not read. " +
-    "When config's review.mode is local, no pull request is used and gh is not called: pr, mergeable, and head are not judged and do not appear in conditions (a ticket with no work branch still fails pr), pr in the output is the recorded number or null, and sha is the latest commit of the work branch (the remote tip, or the local tip when the code has no remote; null at free, which does not read it), the commit that base and check judge in place of a pull request's head. " +
+    "When config's review.mode is local, no pull request is used and gh is not called: pr and head are not judged and do not appear in conditions (a ticket with no work branch still fails pr), and with --for merge mergeable is judged on this machine instead, at every level: the latest commit of the work branch merges into the current tip of base (which dg fetches) with no conflict, the same merge that dg merge squashes (nothing is waited for). pr in the output is the recorded number or null, and sha is the latest commit of the work branch (the remote tip, which dg fetches, or the local tip when the code has no remote; null with --for ready, which does not read it), the commit that base and check judge in place of a pull request's head and that dg merge squashes into base. " +
     "Set the level with dg ticket create/import/update --gate; only a person can lower it (dg ticket update --gate from an agent is rejected when it lowers the level; fixed in Core). " +
     "--only check judges only check on the HEAD of the work branch's worktree (a commit not pushed yet is fine; uncommitted changes refuse it), whatever the level. Run it before the push (before the review and after a fix). It chooses the check the same way, except that where actions.test would run it runs config's actions.pre_review_test instead when that is set (and differs from actions.test, and actions.test has not already passed on this commit). With --only, --for is not judged (the view only echoes it). The result is remembered per commit and command, so dg pr ready and dg pr merge after the push reuse it for the same commit when it is the check they run; a passing actions.pre_review_test does not count as actions.test, so they run actions.test. " +
-    "dg pr ready and dg pr merge make the same judgment before they call gh, and so does dg ready (when review.mode is local) before it moves the ticket to review. Proceeding outside the conditions of the level is left to a person: for a merge, a person approves it and dg pr merge --approved-by overrides unmet check, review, fix_rounds, and acceptance (fixed in Core; " +
+    "dg pr ready and dg pr merge make the same judgment before they call gh, and when review.mode is local so do dg ready, before it moves the ticket to review, and dg merge, before it squashes the work branch into base. Proceeding outside the conditions of the level is left to a person: for a merge, a person approves it and dg pr merge --approved-by overrides unmet check, review, fix_rounds, and acceptance (fixed in Core; " +
     NEVER_OVERRIDDEN +
-    "; dg pr merge --help); for ready, a person runs gh. They do not write ticket data (they only record the results of passed checks in deguboard-local)",
+    "; dg pr merge --help. When review.mode is local it is dg merge --approved-by, and " +
+    NEVER_OVERRIDDEN_LOCAL +
+    "; dg merge --help); for ready, a person runs gh (or dg ticket move when review.mode is local). dg gate does not write ticket data (it only records the results of passed checks in deguboard-local)",
   input: z.object({
     ticket: ticketRef,
     for: z

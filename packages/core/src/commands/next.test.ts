@@ -593,11 +593,32 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(merge.commands).toEqual([
       "dg --json --actor agent gate t1 --for merge",
       "Only after a person approves the merge: dg --json --actor agent merge t1 --approved-by human",
+      "After the merge: dg --json --actor agent sync",
     ]);
     expect(merge.ask_human).toContain("The work branch of t1 waits for its merge");
     expect(merge.ask_human).toContain("dg merge t1 --auto");
     expect(merge.ask_human).not.toContain("pr merge");
     expect(merge.ask_human).not.toContain("PR #");
+    // 承認があっても越えられない条件は、この形のゲートが判定するもの（head は判定しない。t1242）
+    expect(merge.ask_human).toContain(
+      "pr (the ticket has a work branch), mergeable, and base are never overridden",
+    );
+    expect(merge.ask_human).not.toContain("mergeable, head");
+    // dg merge がマージを記録したチケットは、段によらず人に聞かず、残り（dg merge の続きと照合）だけを返す。done になれば片付けの手
+    const record = {
+      commit: "a".repeat(40),
+      head: "b".repeat(40),
+      at: "2026-01-02T00:00:00Z",
+      by: "eiki/agent",
+    };
+    for (const status of ["review", "in_progress"] as const) {
+      const merged = local({ ticket: { status, merged: record }, runs: [review(6, passed)] });
+      expect(merged).toMatchObject({ kind: "wait_merge", ask_human: null });
+      expect(merged.commands[0]).toContain("do not merge it again and do not ask a person");
+      expect(merged.commands[0]).toContain("dg --json --actor agent merge t1 only finishes it");
+      expect(merged.commands[1]).toBe("dg --json --actor agent sync");
+    }
+    expect(local({ ticket: { status: "done", merged: record } }).kind).toBe("done");
     // 上限を超えたら、人に聞く ready の道は人の ticket move（dg ready は fix_rounds で GATE_FAILED になる。gh pr ready と同じくゲートの外の道。t1241）
     const over = local({
       runs: [review(1, heavy), review(2, heavy), review(3, heavy), review(6, passed)],

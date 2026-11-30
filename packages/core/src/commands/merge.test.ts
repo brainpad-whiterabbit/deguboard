@@ -1,0 +1,333 @@
+// dg merge（PR を使わない形の手元のマージ。t1242）の、git を通す経路の代表。止めるか進めるかの組み合わせは merge-judge.test.ts、
+// ゲートの条件の組み合わせは gate-judge.test.ts、記録による branch_merged の判定は facts-judge.test.ts が git なしで確かめる
+import { existsSync } from "node:fs";
+import { chmod, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
+import {
+  createFixtureFrom,
+  git,
+  removeRemotes,
+  type Layout,
+} from "../../test/helpers/git-fixture.js";
+import { OperationError } from "../errors.js";
+import type { MergeRecord } from "../model/ticket.js";
+import { openContext } from "./context.js";
+import { runCommand, type CommandContext } from "./define.js";
+import { merge, type MergeView } from "./merge.js";
+import { next, type NextStep } from "./next.js";
+import { ready } from "./pr.js";
+import { configSet, init, sync } from "./setup.js";
+import { ticketCheck, ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
+
+const cleanups: Array<() => Promise<void> | void> = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0).reverse()) await c();
+});
+
+const actor = { kind: "agent" as const, user: "eiki" };
+
+/**
+ * 雛形の準備：init・review.mode を local にする・t1 を t1 で claim して、work.txt を足すコミットを 2 つ積んで push する。
+ * 土台の Workflow（helpers/workflow.ts）の review → done は ask_unless_auto で、エージェントのマージには人の承認か --auto が要る
+ */
+async function prepareRepo(f: Layout): Promise<void> {
+  const first = await openForInit({ cwd: f.cloneA, actor });
+  await runCommand(init, first, {});
+  await runCommand(configSet, asHuman(first), { key: "review.mode", value: "local" });
+  const ctx: CommandContext = await openContext({ cwd: f.cloneA, actor });
+  await runCommand(ticketCreate, ctx, {
+    title: "作業の題",
+    body: "## 受け入れ条件\n\n- [ ] 1 つめ\n",
+    approved_by: "human",
+  });
+  await runCommand(ticketClaim, ctx, {
+    no_worktree: true,
+    ticket: "t1",
+    branch: "t1",
+    no_run: true,
+    approved_by: "human",
+  });
+  await git(f.cloneA, ["checkout", "-qb", "t1"]);
+  await writeFile(path.join(f.cloneA, "work.txt"), "1\n");
+  await git(f.cloneA, ["add", "work.txt"]);
+  await git(f.cloneA, ["commit", "-q", "-m", "作業 1"]);
+  await writeFile(path.join(f.cloneA, "work.txt"), "1\n2\n");
+  await git(f.cloneA, ["commit", "-qam", "作業 2"]);
+  await git(f.cloneA, ["push", "-q", "origin", "t1"]);
+}
+
+/**
+ * 準備を済ませた雛形から写した文脈。gate は t1 の段（既定は low：見直しを判定せず、受け入れ条件・mergeable・base・check を判定する）。
+ * 受け入れ条件には印を付ける。remote が false ならコードのリモートを外す
+ */
+async function prepared(opts: { gate?: "high" | "low" | "free"; remote?: boolean } = {}) {
+  const remote = opts.remote ?? true;
+  const f = await createFixtureFrom(remote ? "local-merge" : "local-merge-no-remote", async (l) => {
+    await prepareRepo(l);
+    if (!remote) await removeRemotes(l.cloneA);
+  });
+  cleanups.push(f.cleanup);
+  const first = await openContext({ cwd: f.cloneA, actor });
+  const level = opts.gate ?? "low";
+  if (level !== "high")
+    await runCommand(ticketUpdate, asHuman(first), { ticket: "t1", gate: level });
+  await runCommand(ticketCheck, first, { ticket: "t1", items: [1] });
+  const ctx = await openContext({ cwd: f.cloneA, actor });
+  expect(ctx.repo.reviewMode).toBe("local");
+  const rev = async (ref: string, cwd = f.cloneA) =>
+    (await git(cwd, ["rev-parse", ref])).stdout.trim();
+  const ticket = async () => {
+    await ctx.store.rescan();
+    return ctx.store.require("ticket", "t1").data;
+  };
+  /** リモートの main の今の先端（追跡 ref でなく、リモートに聞く） */
+  const remoteMain = async () =>
+    (await git(f.cloneA, ["ls-remote", "origin", "refs/heads/main"])).stdout.split(/\s+/)[0];
+  const dataSubject = async () =>
+    (await git(ctx.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
+  return { f, ctx, rev, ticket, remoteMain, dataSubject, tip: await rev("refs/heads/t1") };
+}
+
+const rejection = (p: Promise<unknown>) =>
+  p.then(
+    () => undefined,
+    (e: unknown) => (e instanceof OperationError ? e : Promise.reject(e)),
+  );
+const mergeOf = async (ctx: CommandContext, input: Record<string, unknown> = {}) =>
+  (await runCommand(merge, ctx, { ticket: "t1", ...input })).data as MergeView;
+
+describe("PR を使わない形の dg merge（review.mode: local。t1242）", () => {
+  it("pr の形のボードでは、ゲートを判定する前に REJECTED で拒み、dg pr merge を案内する", async () => {
+    const { ctx, rev } = await prepared();
+    await runCommand(configSet, asHuman(ctx), { key: "review.mode", value: "pr" });
+    const pr = await openContext({ cwd: ctx.repo.topLevel, actor });
+    const before = await rev("refs/heads/main");
+    const err = await rejection(runCommand(merge, pr, { ticket: "t1", approved_by: "human" }));
+    expect(err!.code).toBe("REJECTED");
+    expect(err!.message).toContain("use dg pr merge t1");
+    expect(await rev("refs/heads/main")).toBe(before);
+  });
+
+  it("品質ゲートを満たさなければ GATE_FAILED でマージせず、人の承認があれば越えられる条件を越えて、判定した先端を base に squash する。squash のコミット・承認者・越えた条件をチケットに記録して base を push し、照合がその記録で done にする", async () => {
+    const { ctx, rev, ticket, remoteMain, dataSubject, tip } = await prepared({ gate: "high" });
+    const base = await rev("refs/remotes/origin/main");
+    // high で見直しがない：承認がなければ、満たさない条件と承認を得る道を返して何も変えない
+    const failed = await rejection(runCommand(merge, ctx, { ticket: "t1" }));
+    expect(failed!.code).toBe("GATE_FAILED");
+    expect(failed!.message).toBe(
+      "t1 does not meet the quality gate (dg gate t1 --for merge), so the work branch is not merged",
+    );
+    expect(failed!.detail).toContain("review:");
+    expect(failed!.detail).toContain("run dg merge t1 --approved-by human");
+    expect(await remoteMain()).toBe(base);
+    expect((await ticket()).merged).toBeUndefined();
+
+    const view = await mergeOf(ctx, { approved_by: "human" });
+    expect(view).toMatchObject({
+      ticket: "t1",
+      base: "main",
+      head: tip,
+      gate: { for: "merge", passed: false, sha: tip },
+      overridden: ["review"],
+      approved_by: "eiki",
+      pushed: true,
+      resumed: false,
+    });
+    expect(view.removed).toBeUndefined();
+    // squash のコミット：親は判定した base の先端だけ、中身は作業ブランチの先端と同じ、件名はチケットの題と ID、本文にまとめたコミット
+    const { commit } = view;
+    expect(await rev(`${commit}^@`)).toBe(base);
+    expect(await rev(`${commit}^{tree}`)).toBe(await rev(`${tip}^{tree}`));
+    expect((await git(ctx.repo.topLevel, ["log", "-1", "--format=%B", commit])).stdout.trim()).toBe(
+      "作業の題 (t1)\n\n* 作業 1\n* 作業 2",
+    );
+    // ローカルの base を進め、リモートへ push した。作業ブランチの先端は base の祖先でない
+    expect(await rev("refs/heads/main")).toBe(commit);
+    expect(await remoteMain()).toBe(commit);
+    // マージの記録：squash のコミット・マージした先端・承認者・越えた条件。記録のコミットの文にも承認者と越えた条件が残る
+    const recorded = await ticket();
+    expect(recorded.status).toBe("in_progress");
+    expect(recorded.merged).toEqual({
+      commit,
+      head: tip,
+      at: recorded.merged!.at,
+      by: "eiki/agent",
+      approved_by: "eiki",
+      overridden: ["review"],
+    } satisfies MergeRecord);
+    expect(await dataSubject()).toBe(
+      `Record the merge of t1 into main at ${commit.slice(0, 8)} (dg merge) (approved by eiki); overrode unmet quality gate conditions: review`,
+    );
+    // 照合は、記録のコミットが base に入っているのを見て done にする（先端は祖先でないので、記録がなければ進まない）
+    const synced = await runCommand(sync, ctx, {});
+    expect(synced.data.reconciled).toContainEqual(
+      expect.objectContaining({ id: "t1", to: "done", when: ["branch_merged"] }),
+    );
+    expect((await ticket()).status).toBe("done");
+    // done のチケットはもうマージしない
+    const again = await rejection(runCommand(merge, ctx, { ticket: "t1", approved_by: "human" }));
+    expect(again!.code).toBe("REJECTED");
+    expect(again!.message).toContain("t1 is done");
+    expect(await remoteMain()).toBe(commit);
+  });
+
+  it("review → done の decide を dg pr merge と同じ規則で判定する：承認がなければ TRANSITION_REJECTED でマージせず、--auto は承認者にエージェントを記録する。コードのリモートがなければ push せず、ローカルの base で照合が done にする", async () => {
+    const { ctx, rev, ticket, tip } = await prepared({ remote: false });
+    expect(ctx.repo.codeRemote).toBeNull();
+    const base = await rev("refs/heads/main");
+    // dg ready で review に進めてからマージする（PR を使わない形の流れ）
+    await runCommand(ready, ctx, { ticket: "t1" });
+    const asked = await rejection(runCommand(merge, ctx, { ticket: "t1" }));
+    expect(asked!.code).toBe("TRANSITION_REJECTED");
+    expect(asked!.message).toContain("merging the work branch of t1");
+    expect(await rev("refs/heads/main")).toBe(base);
+    expect((await ticket()).merged).toBeUndefined();
+
+    const view = await mergeOf(ctx, { auto: true, message: "作業をまとめる（t1）" });
+    expect(view).toMatchObject({
+      head: tip,
+      gate: { passed: true },
+      overridden: [],
+      approved_by: "eiki/agent",
+      pushed: null,
+      resumed: false,
+    });
+    expect(await rev("refs/heads/main")).toBe(view.commit);
+    expect((await git(ctx.repo.topLevel, ["log", "-1", "--format=%s", view.commit])).stdout).toBe(
+      "作業をまとめる（t1）\n",
+    );
+    const recorded = await ticket();
+    expect(recorded.merged).toMatchObject({
+      commit: view.commit,
+      approved_by: "eiki/agent",
+      auto: true,
+    });
+    expect(recorded.merged!.overridden).toBeUndefined();
+    await runCommand(sync, ctx, {});
+    expect((await ticket()).status).toBe("done");
+  });
+
+  it("merge.delete_branch が true なら、マージの後に作業ブランチ（ローカルとリモート）を消す。base を checkout した worktree があればそこを早送りし、ブランチが消えた後も照合は記録で done にする", async () => {
+    const { f, ctx, rev, ticket, remoteMain } = await prepared();
+    await runCommand(configSet, asHuman(ctx), { key: "merge.delete_branch", value: "true" });
+    // 呼ぶ作業ツリーを base にする（作業ブランチの worktree から呼ぶと消さない。main の worktree から呼ぶ運用）
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+    expect(existsSync(path.join(f.cloneA, "work.txt"))).toBe(false);
+    const fresh = await openContext({ cwd: f.cloneA, actor });
+    const view = await mergeOf(fresh, { approved_by: "human" });
+    expect(view.removed).toEqual({
+      worktree: null,
+      local_branch: "t1",
+      remote_branch: "origin/t1",
+    });
+    expect(view.pushed).toBe(true);
+    // base の worktree も進んでいる（早送りで作業ツリーにファイルが入る）
+    expect(await rev("HEAD")).toBe(view.commit);
+    expect(existsSync(path.join(f.cloneA, "work.txt"))).toBe(true);
+    expect(await remoteMain()).toBe(view.commit);
+    expect((await git(f.cloneA, ["branch", "--list", "t1"])).stdout.trim()).toBe("");
+    expect((await git(f.cloneA, ["ls-remote", "origin", "refs/heads/t1"])).stdout.trim()).toBe("");
+    // ブランチが消えていても、記録のコミットが base にあるので done になり、消えたブランチの警告は出ない
+    const synced = await runCommand(sync, await openContext({ cwd: f.cloneA, actor }), {});
+    expect(synced.warnings.filter((w) => w.startsWith("t1:"))).toEqual([]);
+    expect((await ticket()).status).toBe("done");
+  });
+
+  it("base の push を拒まれたら、手元のマージと記録を残して GIT_ERROR で止まり、続け方を返す。照合は done にせず、dg next は続きの手を返し、もう一度の dg merge は判定もマージもせずに push して片付ける", async () => {
+    const { f, ctx, rev, ticket, remoteMain, tip } = await prepared();
+    await runCommand(configSet, asHuman(ctx), { key: "merge.delete_branch", value: "true" });
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+    const fresh = await openContext({ cwd: f.cloneA, actor });
+    const base = await remoteMain();
+    // main への push だけを拒む pre-push のフック（データのブランチと作業ブランチの push は通す）
+    const hook = path.join(f.cloneA, ".git", "hooks", "pre-push");
+    await writeFile(
+      hook,
+      '#!/bin/sh\nwhile read local_ref local_sha remote_ref remote_sha; do\n  if [ "$remote_ref" = refs/heads/main ]; then echo "main への push は止めている" >&2; exit 1; fi\ndone\nexit 0\n',
+    );
+    await chmod(hook, 0o755);
+    const refused = await rejection(
+      runCommand(merge, fresh, { ticket: "t1", approved_by: "human" }),
+    );
+    expect(refused!.code).toBe("GIT_ERROR");
+    expect(refused!.message).toContain("is merged into local main (");
+    expect(refused!.message).toContain("but pushing main to origin was refused");
+    expect(refused!.detail).toContain(
+      "run dg merge t1 again, which only pushes main and cleans up",
+    );
+    expect(refused!.detail).toContain("git pull --no-rebase origin main");
+    // 拒んだ理由（フックの文）も返す
+    expect(refused!.detail).toContain("main への push は止めている");
+    // 手元のマージと記録は残り、リモートの base は変わらず、作業ブランチも消していない
+    const recorded = (await ticket()).merged!;
+    expect(recorded).toMatchObject({ head: tip, approved_by: "eiki" });
+    expect(await rev("refs/heads/main")).toBe(recorded.commit);
+    expect(await remoteMain()).toBe(base);
+    expect(await rev("refs/heads/t1")).toBe(tip);
+    // 記録のコミットがリモートの base にまだないので、照合は done にしない
+    await runCommand(sync, ctx, {});
+    expect((await ticket()).status).toBe("in_progress");
+    // dg next は、人に聞かずに続きの手（dg merge と sync）を返す
+    await fresh.store.rescan();
+    const step = (await runCommand(next, fresh, { ticket: "t1" })).data as NextStep;
+    expect(step).toMatchObject({ kind: "wait_merge", ask_human: null });
+    expect(step.commands[0]).toContain("do not merge it again");
+    // 原因を除いてもう一度呼ぶと、承認を渡さなくても、同じコミットを push して片付ける
+    await rm(hook);
+    const resumed = await mergeOf(fresh);
+    expect(resumed).toMatchObject({
+      commit: recorded.commit,
+      head: tip,
+      gate: null,
+      approved_by: "eiki",
+      pushed: true,
+      resumed: true,
+      removed: { worktree: null, local_branch: "t1", remote_branch: "origin/t1" },
+    });
+    expect(await remoteMain()).toBe(recorded.commit);
+    expect((await ticket()).merged).toEqual(recorded);
+    await runCommand(sync, ctx, {});
+    expect((await ticket()).status).toBe("done");
+  });
+
+  it("free でも mergeable は手元で判定する：base と衝突する先端は、承認があっても GATE_FAILED でマージしない。衝突しなければ、base の今の先端を親に、マージした結果を squash する", async () => {
+    const { f, ctx, rev, ticket, remoteMain, tip } = await prepared({ gate: "free" });
+    // 別の clone が main に、作業と重ならない変更を入れる（free は base を含むことを条件にしない）
+    await git(f.cloneB, ["fetch", "-q", "origin"]);
+    await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
+    await writeFile(path.join(f.cloneB, "other.txt"), "main の変更\n");
+    await git(f.cloneB, ["add", "other.txt"]);
+    await git(f.cloneB, ["commit", "-q", "-m", "main を進める"]);
+    await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+    const moved = await remoteMain();
+    const view = await mergeOf(ctx, { approved_by: "human" });
+    expect(view.gate!.conditions.map((c) => c.id)).toEqual(["mergeable"]);
+    expect(view).toMatchObject({ head: tip, pushed: true, overridden: [] });
+    expect(await rev(`${view.commit}^@`)).toBe(moved);
+    const files = (await git(f.cloneA, ["ls-tree", "--name-only", view.commit])).stdout;
+    expect(files).toContain("work.txt");
+    expect(files).toContain("other.txt");
+    expect(await remoteMain()).toBe(view.commit);
+
+    // 衝突する先端：別の雛形で、main が同じファイルを別の中身で持つ
+    const other = await prepared({ gate: "free" });
+    await git(other.f.cloneB, ["fetch", "-q", "origin"]);
+    await git(other.f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
+    await writeFile(path.join(other.f.cloneB, "work.txt"), "main の別の中身\n");
+    await git(other.f.cloneB, ["add", "work.txt"]);
+    await git(other.f.cloneB, ["commit", "-q", "-m", "main が同じファイルを変える"]);
+    await git(other.f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+    const conflicted = await other.remoteMain();
+    const err = await rejection(
+      runCommand(merge, other.ctx, { ticket: "t1", approved_by: "human" }),
+    );
+    expect(err!.code).toBe("GATE_FAILED");
+    expect(err!.detail).toContain("mergeable: The latest commit of the work branch");
+    expect(err!.detail).toContain("A person's approval does not override mergeable");
+    expect(await other.remoteMain()).toBe(conflicted);
+    expect((await other.ticket()).merged).toBeUndefined();
+    expect((await ticket()).merged).toBeDefined();
+  });
+});

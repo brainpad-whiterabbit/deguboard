@@ -63,7 +63,7 @@ export interface FixRunFacts {
 /** 対象のチケット 1 件の照合を決めるのに要る事実 */
 export interface TicketReconcileFacts extends FixRunFacts {
   /** 照合の対象のチケット（作業ブランチを持ち、終わっていない）の、ロックの中で読み直した今の値 */
-  ticket: Pick<Ticket, "id" | "status" | "pr" | "lines"> & { branch: string };
+  ticket: Pick<Ticket, "id" | "status" | "pr" | "lines" | "merged"> & { branch: string };
   /** 未チェックの受け入れ条件の番号（done にしたときに知らせる。TK-5） */
   unchecked: readonly number[];
   /** 依存するチケットがすべて終わっているか（事実の deps_done） */
@@ -357,9 +357,14 @@ export function decideTicketReconcile(f: TicketReconcileFacts): ReconcileAction[
       ...(recordLines !== undefined ? { lines: recordLines } : {}),
       ...(advance ? { advance } : {}),
     });
-  // done にしたチケットの残りの worktree とブランチは、ロックを放した後に消す（設定が true のときだけ。t849）
+  // done にしたチケットの残りの worktree とブランチは、ロックを放した後に消す（設定が true のときだけ。t849）。
+  // dg merge が手元で squash したチケットは、記録した作業ブランチの先端をマージ済みの先端にする（先端は base の祖先でない）
   if (advance?.to === "done" && f.deleteBranch)
-    actions.push({ kind: "remove_merged_work", branch: ticket.branch, mergedHead: prMergedHead });
+    actions.push({
+      kind: "remove_merged_work",
+      branch: ticket.branch,
+      mergedHead: prMergedHead ?? ticket.merged?.head,
+    });
   // 開いたままの手直しの Run は、次の Run の開始・PR の ready・マージの区切りで閉じる（RN-6）
   const fixing = f.running.find((r) => r.ticket === ticket.id && r.step === OPENED_STEPS.reclaim);
   if (fixing)

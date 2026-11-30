@@ -441,6 +441,26 @@ describe("done への前進（ST-4・TK-5）", () => {
     ).toContainEqual({ kind: "remove_merged_work", branch: "t1-work", mergedHead: head });
   });
 
+  it("dg merge が手元で squash したチケットは、記録した作業ブランチの先端をマージ済みの先端として片付けに渡す（先端は base の祖先でない。t1242）", () => {
+    const record = {
+      commit: "c".repeat(40),
+      head: "a".repeat(40),
+      at: MERGED_AT,
+      by: "eiki/agent",
+    };
+    expect(
+      decide({
+        ticket: { status: "review", merged: record },
+        branch: merged,
+        deleteBranch: true,
+      }),
+    ).toEqual([
+      done,
+      { kind: "remove_merged_work", branch: "t1-work", mergedHead: record.head },
+      REVIEWS,
+    ]);
+  });
+
   it("done のほかへの前進と、進まなかったチケットでは、merge.delete_branch が true でも片付けない", () => {
     const kinds = (actions: ReconcileAction[]) => actions.map((a) => a.kind);
     expect(kinds(decide({ branch: withPr("open"), deleteBranch: true }))).toEqual([

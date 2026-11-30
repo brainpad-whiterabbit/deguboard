@@ -250,7 +250,9 @@ describe("チケットの流れ（照合と claim）", () => {
       const t3 = synced.warnings.filter((w) => w.startsWith("t3:"));
       expect(t3).toHaveLength(1);
       expect(t3[0]).toContain("the tip of the local branch");
-      expect(t3[0]).toContain(`differs from the head of the merged PR (${ahead.head.slice(0, 7)})`);
+      expect(t3[0]).toContain(
+        `differs from the commit that was merged (${ahead.head.slice(0, 7)})`,
+      );
       expect(t3[0]).toContain("git branch -D t3-ahead");
       // 片付けはデータを書かない（照合のコミットの後に、作業ツリーへ何も残さない）
       expect(synced.data.status).toMatchObject({ ahead: 0, dirty: false });

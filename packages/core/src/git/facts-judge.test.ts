@@ -98,6 +98,30 @@ describe("branch_merged の判定", () => {
     expect(judgeBranchMerged(branch({ ancestor: false }))).toBe(false);
     expect(judgeBranchMerged(branch({ ancestor: undefined }))).toBeUndefined();
   });
+
+  it("dg merge が記録した squash のコミットが base に入っていれば、先端が祖先でなくても・ブランチが消えていても・作業がないとみなす形でも真（t1242）", () => {
+    // squash した作業ブランチの先端は base の祖先にならない
+    expect(judgeBranchMerged(branch({ status: "review", ancestor: false, recorded: true }))).toBe(
+      true,
+    );
+    // マージの後にブランチを消した
+    expect(judgeBranchMerged(branch({ tip: undefined, ancestor: undefined, recorded: true }))).toBe(
+      true,
+    );
+    // push していない in_progress（ready を飛ばしたマージ）
+    expect(judgeBranchMerged(branch({ pushed: false, ancestor: undefined, recorded: true }))).toBe(
+      true,
+    );
+  });
+
+  it("記録のコミットが base にまだない（push を拒まれた）・読めない（この clone にない）ときは、ほかの事実で決める。base がなければ不明のまま", () => {
+    for (const recorded of [false, undefined]) {
+      expect(judgeBranchMerged(branch({ ancestor: false, recorded }))).toBe(false);
+      expect(judgeBranchMerged(branch({ tip: undefined, recorded }))).toBe(false);
+      expect(judgeBranchMerged(branch({ ancestor: true, recorded }))).toBe(true);
+    }
+    expect(judgeBranchMerged(branch({ base: undefined, recorded: true }))).toBeUndefined();
+  });
 });
 
 describe("前の作業の PR を外す判定", () => {

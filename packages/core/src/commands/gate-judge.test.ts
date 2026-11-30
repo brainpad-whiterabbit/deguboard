@@ -136,6 +136,8 @@ describe("段と for が判定する条件（TK-9）", () => {
       review,
       latest,
       base,
+      // 手元のマージの結果は、PR を使わない形のマージの前だけ読む（その形の件が見る）
+      localMerge: false,
     });
     expect(gateReads("high", "merge")).toEqual(reads(true, true, true, true));
     expect(gateReads("high", "ready")).toEqual(reads(false, true, false, false));
@@ -628,27 +630,113 @@ describe("PR の先端（head。t750）", () => {
 });
 
 describe("PR を使わない形（review.mode: local。PrFact の not_used）", () => {
-  const local: Partial<GateFacts> = { pr: { kind: "not_used" }, recordedPr: null };
-  /** PR のある形の条件から、PR の条件（pr・mergeable・head）を除いたもの */
+  /** 既定は、最新のコミットを base の今の先端に手元で衝突なしにマージできる */
+  const local: Partial<GateFacts> = {
+    pr: { kind: "not_used" },
+    recordedPr: null,
+    localMerge: { kind: "read", base: BASE, clean: true },
+  };
+  /** PR のある形の条件から、pr と head を除いたもの。mergeable は、マージの前に段によらず手元のマージで判定する（t1242） */
   const judged: PerScope = {
     high: {
       ready: ["review", "fix_rounds", "check"],
-      merge: ["acceptance", "review", "fix_rounds", "base", "check"],
+      merge: ["acceptance", "review", "fix_rounds", "mergeable", "base", "check"],
     },
-    low: { ready: ["check"], merge: ["acceptance", "base", "check"] },
-    free: { ready: [], merge: [] },
+    low: { ready: ["check"], merge: ["acceptance", "mergeable", "base", "check"] },
+    free: { ready: [], merge: ["mergeable"] },
   };
 
   for (const level of LEVELS)
     for (const stage of STAGES)
-      it(`${level} の ${stage} は pr・mergeable・head を判定せず、${judged[level][stage].join("・") || "条件なし"} で通り、sha は作業ブランチの最新のコミットにする`, () => {
+      it(`${level} の ${stage} は pr・head を判定せず、${judged[level][stage].join("・") || "条件なし"} で通り、sha は作業ブランチの最新のコミットにする`, () => {
         const view = judge({ ...local, level, for: stage });
         expect(ids(view)).toEqual(judged[level][stage]);
         expect(view).toMatchObject({ pr: null, sha: TIP.sha, passed: true });
       });
 
+  it("マージの前は、段によらず最新のコミットと手元のマージの結果を読む（free も dg merge が固定する先端と衝突の判定が要る）。ready と PR を使う形は読まない", () => {
+    for (const level of LEVELS) {
+      expect(gateReads(level, "merge", true)).toMatchObject({ latest: true, localMerge: true });
+      expect(gateReads(level, "ready", true)).toMatchObject({ latest: false, localMerge: false });
+      expect(gateReads(level, "merge").localMerge).toBe(false);
+    }
+    expect(gateReads("free", "merge").latest).toBe(false);
+  });
+
+  it("mergeable は手元のマージで判定する：衝突すれば両方の SHA と次の手を出し、base か最新のコミットを読めなければ満たさない。承認があっても越えない", () => {
+    expect(detail(judge({ ...local, level: "free" }), "mergeable")).toBe(
+      "The latest commit of the work branch (aaaaaaaa) merges into the current tip of base (cccccccc) with no conflict",
+    );
+    const conflict = judge({
+      ...local,
+      level: "free",
+      localMerge: { kind: "read", base: BASE, clean: false },
+    });
+    expect(failed(conflict)).toEqual(["mergeable"]);
+    expect(detail(conflict, "mergeable")).toBe(
+      "The latest commit of the work branch (aaaaaaaa) conflicts with the current tip of base (cccccccc). Merge base into the work branch, resolve the conflict, commit, and judge again",
+    );
+    const unread = judge({
+      ...local,
+      level: "free",
+      localMerge: { kind: "unreadable", reason: "git fetch origin main failed" },
+    });
+    expect(detail(unread, "mergeable")).toBe(
+      "Cannot read the current tip of base, so conflicts cannot be checked (git fetch origin main failed)",
+    );
+    // 最新のコミットを読めなければ、free でも mergeable で落ち、理由は gh のことを言わない
+    const noTip = judge({ ...local, level: "free", latest: null, localMerge: null });
+    expect(noTip.sha).toBeNull();
+    expect(detail(noTip, "mergeable")).toBe(
+      "Cannot read the latest commit of the work branch, so conflicts cannot be checked",
+    );
+    const approved = waivedBy("merge", true);
+    for (const view of [conflict, unread, noTip]) {
+      const stop = gatePassage(view, approved, { local: true });
+      if (stop.proceed) throw new Error("止まるはずの結果が進んだ");
+      expect(stop.blocking).toEqual(["mergeable"]);
+      expect(stop.failed).toHaveLength(1);
+      const text = gateFailure(view, stop, { local: true }).detail;
+      expect(text).toContain(
+        "A person's approval does not override mergeable (pr (the ticket has a work branch), mergeable, and base are never overridden)",
+      );
+      expect(text).toContain("Do not ask a person to merge it with git outside dg");
+      expect(text).toContain("then run dg merge again");
+    }
+  });
+
+  it("dg merge（gatePassage の local）は、通った merge を判定した先端に固定して進み、承認があれば越えられる条件を越える。止める文は dg merge を案内する", () => {
+    const passed = judge(local);
+    expect(gatePassage(passed, waivedBy("merge", false), { local: true })).toEqual({
+      proceed: true,
+      pr: null,
+      sha: TIP.sha,
+      overridden: [],
+    });
+    const unreviewed = judge({ ...local, review: { tip: TIP, runs: [] } });
+    const asked = gatePassage(unreviewed, waivedBy("merge", false), { local: true });
+    if (asked.proceed) throw new Error("止まるはずの結果が進んだ");
+    expect(asked.blocking).toEqual([]);
+    const { message, detail: text } = gateFailure(unreviewed, asked, { local: true });
+    expect(message).toBe(
+      "t1 does not meet the quality gate (dg gate t1 --for merge), so the work branch is not merged",
+    );
+    expect(text).toContain("run dg merge t1 --approved-by human");
+    expect(text).not.toContain("gh pr");
+    expect(
+      gatePassage(
+        judge({ ...local, review: { tip: TIP, runs: [] } }, { waived: waivedBy("merge", true) }),
+        waivedBy("merge", true),
+        { local: true },
+      ),
+    ).toMatchObject({ proceed: true, sha: TIP.sha, overridden: ["review"] });
+  });
+
   it("最新のコミットを読まなかった・読めなかったときの sha は null で、PR の番号の記録があれば pr に出す", () => {
-    expect(judge({ ...local, level: "free", latest: null })).toMatchObject({ sha: null, pr: null });
+    expect(judge({ ...local, level: "free", for: "ready", latest: null })).toMatchObject({
+      sha: null,
+      pr: null,
+    });
     expect(judge({ ...local, recordedPr: 7 })).toMatchObject({ pr: 7, sha: TIP.sha });
   });
 
@@ -669,8 +757,8 @@ describe("PR を使わない形（review.mode: local。PrFact の not_used）", 
   });
 
   it("merge で最新のコミットを読めなければ、base を満たさないとして理由を出す（PR の条件がないので、ここで落とさなければ low が通ってしまう）", () => {
-    const view = judge({ ...local, level: "low", latest: null, base: null });
-    expect(failed(view)).toEqual(["base", "check"]);
+    const view = judge({ ...local, level: "low", latest: null, base: null, localMerge: null });
+    expect(failed(view)).toEqual(["mergeable", "base", "check"]);
     expect(detail(view, "base")).toBe(
       "Cannot read the latest commit of the work branch, so it cannot be compared with the current tip of base",
     );
