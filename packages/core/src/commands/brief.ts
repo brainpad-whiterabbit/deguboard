@@ -46,7 +46,7 @@ export interface BriefFacts {
   /** コードのリモートの名前。リモートがなければ null（見直しの差分は手元の base と比べる） */
   remote: string | null;
   baseBranch: string;
-  /** PR を使わない形か（config の review.mode が local。ADR-038）。真なら PR の代わりに作業ブランチを渡し、ready は dg ready で行う */
+  /** PR を使わない形か（config の review.mode が local）。真なら PR の代わりに作業ブランチを渡し、ready は dg ready で行う */
   local: boolean;
   guideText: string;
 }
