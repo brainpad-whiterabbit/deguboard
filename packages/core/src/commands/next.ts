@@ -13,6 +13,7 @@ import {
   type BaseFetch,
 } from "../git/facts.js";
 import { withTipMerge } from "../git/tip-merge.js";
+import { prUnused } from "../model/review-mode.js";
 import { OPENED_STEPS, REVIEW_STEP, type Run } from "../model/run.js";
 import { BRANCH_VALUE_FORM, gateLevelOf, gateScopeOf, type Ticket } from "../model/ticket.js";
 import type { Config } from "../model/config.js";
@@ -172,6 +173,39 @@ export interface StageFacts {
    * ready の手の前にだけ読む（withBaseFact）。読んでいない・読めないときは undefined で、取り込みの手は返さない
    */
   base?: { ref: string; contained: boolean } | undefined;
+  /**
+   * PR を使わない形か（config の review.mode が local。model/review-mode.ts の prUnused）。真なら、実装を見直しに渡したことを
+   * PR の代わりに実装の Run の閉じたことで判定し（handedOver）、手のコマンドを dg ready・dg merge にする。省けば PR を使う形
+   */
+  local?: boolean | undefined;
+}
+
+/**
+ * 実装を見直しに渡したか（純粋関数。claimed から先の段に進む分かれ目）。PR を使う形は PR の番号の記録（照合が PR を見つけて
+ * 記録し、実装の Run を閉じる。ST-6）。PR を使わない形（local）は PR がないので、このブランチで最後に始まった実装の Run が
+ * success で閉じたこと（印で頼んだサブエージェントの終わりにフックが閉じる）。failure・interrupted で閉じた・実行中なら渡していない
+ * （実装し直す）。ready の後（review）は dg ready が判定を済ませたので、Run によらず渡したものとする
+ */
+export function handedOver(facts: StageFacts): boolean {
+  const { ticket } = facts;
+  if (!facts.local) return ticket.pr !== undefined;
+  if (ticket.status !== "in_progress") return true;
+  const since = ticket.branch_at ?? "";
+  const last = facts.runs
+    .filter((r) => r.step === facts.implementStep && r.started_at >= since)
+    .sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id))
+    .at(-1);
+  return last !== undefined && last.finished_at !== null && last.result === "success";
+}
+
+/** 段の理由に書く、見直しに渡したものの呼び名。PR を使う形は PR の番号、local は作業ブランチ */
+function handedName(facts: StageFacts): string {
+  return facts.local ? "the work branch" : `PR #${facts.ticket.pr}`;
+}
+
+/** 見直しに渡して、まだ ready にしていないことの文（PR を使う形は draft） */
+function notReadyNote(facts: StageFacts): string {
+  return facts.local ? "not marked ready yet" : "the PR is a draft";
 }
 
 const stage = (
@@ -216,9 +250,17 @@ export function stageOf(facts: StageFacts): Stage {
     return facts.waiting.length > 0
       ? stage("blocked", n, fixes, `Waiting on ${facts.waiting.join(", ")}`)
       : stage("todo", n, fixes, "Can be started");
-  if (ticket.pr === undefined) return stage("claimed", n, fixes, "No PR yet");
+  // ここから先の判定は PR を使う形と local の形で同じ。違うのは渡したかの事実（handedOver）と理由の文だけ
+  if (!handedOver(facts))
+    return stage(
+      "claimed",
+      n,
+      fixes,
+      facts.local ? "The implementation Run has not closed with success yet" : "No PR yet",
+    );
+  const handed = handedName(facts);
   // low・free の段は見直しを判定しない（TK-9）ので、見直しと手直しの往復を飛ばす。
-  // draft なら見直しが通ったものとして ready の手（dg pr ready）に、draft でなければマージを待つ
+  // draft（local は ready の前）なら見直しが通ったものとして ready の手に、そうでなければマージを待つ
   const level = gateLevelOf(ticket);
   if (!gateScopeOf(level).review)
     return ticket.status === "in_progress"
@@ -226,14 +268,14 @@ export function stageOf(facts: StageFacts): Stage {
           "reviewed",
           n,
           fixes,
-          `The gate level is ${level}, so the review is skipped (the PR is a draft)`,
+          `The gate level is ${level}, so the review is skipped (${notReadyNote(facts)})`,
           true,
         )
       : stage(
           "ready",
           n,
           fixes,
-          `The gate level is ${level}, so the review is skipped, and PR #${ticket.pr} was marked ready`,
+          `The gate level is ${level}, so the review is skipped, and ${handed} was marked ready`,
           true,
         );
   const latest = reviews.at(-1);
@@ -294,7 +336,14 @@ export function stageOf(facts: StageFacts): Stage {
           .at(-1);
   if (!current)
     return n === 0
-      ? stage("implemented", n, fixes, `PR #${ticket.pr} exists and has no review yet`)
+      ? stage(
+          "implemented",
+          n,
+          fixes,
+          facts.local
+            ? "The implementation Run closed, and there is no review yet"
+            : `${handed} exists and has no review yet`,
+        )
       : stage("fixed", n, fixes, "There is a push after the last review, and no new review yet");
   if (current.review === null || current.result !== "success")
     return stage(
@@ -311,8 +360,8 @@ export function stageOf(facts: StageFacts): Stage {
       `The review ${current.id} has ${current.review.heavy} heavy findings`,
     );
   return ticket.status === "in_progress"
-    ? stage("reviewed", n, fixes, `The review ${current.id} passed (the PR is a draft)`, true)
-    : stage("ready", n, fixes, `The review passed and PR #${ticket.pr} was marked ready`, true);
+    ? stage("reviewed", n, fixes, `The review ${current.id} passed (${notReadyNote(facts)})`, true)
+    : stage("ready", n, fixes, `The review passed and ${handed} was marked ready`, true);
 }
 
 /**
@@ -335,9 +384,11 @@ export async function stageFactsOf(
         ticket.id
       ] ?? [])
     : [];
-  // 見直しの新しさを比べる先端。コードのリモートがなければローカルの先端（dg gate と同じ関数。reviewTip。t1239）
+  // 見直しの新しさを比べる先端。コードのリモートがなければローカルの先端（dg gate と同じ関数。reviewTip。t1239）。
+  // PR を使わない形は PR の番号がないので、作業ブランチがあれば読む
+  const local = prUnused(ctx.repo);
   const tip =
-    ticket.branch && ticket.pr !== undefined
+    ticket.branch && (ticket.pr !== undefined || local)
       ? await reviewTip(ctx.repo, ticket.branch, { fetch: opts.fetch ?? false }).catch(
           () => undefined,
         )
@@ -364,6 +415,7 @@ export async function stageFactsOf(
     pushedAt: tip?.at,
     pushedSha: tip?.sha,
     pushedMerge: merged?.merge,
+    local,
   };
 }
 
@@ -501,6 +553,15 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
       : null,
   };
   const fixStep = facts.fixStep;
+  // PR を使わない形（local）の手は、PR の代わりに作業ブランチを渡し、ready とマージを dg ready・dg merge で行う。
+  // 段の判定は PR を使う形と同じ（stageOf）で、違うのはコマンドと文だけ
+  const local = facts.local === true;
+  // 実装を見直しに渡す手。PR を使う形は PR を記録し（実装の Run も閉じる）、local は実装の Run が success で閉じることで渡す（handedOver）
+  const handOver = local
+    ? `Commit the implementation on the work branch (push it when the code has a remote; no PR is made because config's review.mode is local). The implementation Run closes when the sub-agent asked with the mark ends; if you implemented it yourself in the Run that claim opened, close it with ${dg("run finish <run> --result success")}`
+    : dg(`ticket update ${id} --pr <number>`);
+  // 直した・取り込んだ作業ブランチを見直しに渡す文
+  const pushNote = local ? "commit, and push when the code has a remote" : "push";
   // このブランチで始まって実行中の Run（branch_at より前は使い回したブランチの前の作業）
   const since = facts.ticket.branch_at ?? "";
   const openRuns = facts.runs.filter((r) => r.finished_at === null && r.started_at >= since);
@@ -604,7 +665,7 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
             "wait_human",
             null,
             [],
-            `${st.reason}. Ask a person whether to keep fixing, mark it ready (a person runs gh pr ready), or stop`,
+            `${st.reason}. Ask a person whether to keep fixing, mark it ready (a person runs ${local ? `dg ready ${id}` : "gh pr ready"}), or stop`,
           );
     }
     case "todo": {
@@ -625,14 +686,14 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
         marker(facts.implementStep),
         // 文は claim の前に組むので、ブランチと worktree が空欄。claim の後に組み直して渡す
         `After claim, rebuild the text with ${dg(`brief ${id} --role implement`)} and pass that text (it then has the branch and worktree)`,
-        dg(`ticket update ${id} --pr <number>`),
+        handOver,
       ]);
     }
     case "claimed":
       return make("implement", facts.implementStep, [
         ...delegate("implement it"),
         marker(facts.implementStep),
-        dg(`ticket update ${id} --pr <number>`),
+        handOver,
       ]);
     case "implemented":
     case "fixed":
@@ -653,7 +714,9 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
           [
             `In the worktree of the work branch (worktree of ${dg(`ticket show ${id}`)}), with no uncommitted changes and at the pushed tip, run git merge --no-ff ${ref} -m "<message by the repository's convention>" (dg next has just fetched it; give the message with -m, because a merge with no terminal takes git's default message)`,
             `If the merge stops on a conflict, run git merge --abort and do not resolve it here: ask a sub-agent to fix it (${marker(fixStep)}, and tell it to merge ${ref} into the work branch, resolve the conflict, and push). A merge resolved by hand does not keep the review`,
-            "When the merge is made with no conflict, push the work branch (git push)",
+            local
+              ? "When the merge is made with no conflict, push the work branch when the code has a remote (git push); with no remote, the local tip is judged"
+              : "When the merge is made with no conflict, push the work branch (git push)",
           ],
           null,
           runningOf(REVIEW_STEP),
@@ -664,27 +727,39 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
           // このブランチの見直しの Run が開いたままなら、ready にせず終わりを待つ（t664）。見直しの途中で段を low・free に
           // 下げたときに当たる。見直しの Run はフックが閉じるので、置いて進むと、ready・マージの後まで開いた Run が残り、ほかの手と重なる。
           // 終われば段が見直しを判定しないので、結果によらず ready の手になる
-          make("ready", null, [dg(`pr ready ${id}`), dg("sync")], null, runningOf(REVIEW_STEP))
+          // local は dg ready が同じゲートを判定してチケットを review に進めるので、照合（sync）を待たない
+          make(
+            "ready",
+            null,
+            local ? [dg(`ready ${id}`)] : [dg(`pr ready ${id}`), dg("sync")],
+            null,
+            runningOf(REVIEW_STEP),
+          )
         : // 手直しの Run も印でフックが開く。理由は直すエージェントが run retry-reason で書き足す（RN-8）
           make("fix", fixStep, [
             ...delegate("fix the findings"),
             marker(fixStep),
             `The fixing agent (the same model as the implementation) first runs ${dg(`run retry-reason ${id} --reason <summary of the finding to fix>`)}`,
-            "Fix on the same branch and push",
+            `Fix on the same branch and ${pushNote}`,
           ]);
     case "ready":
-      // マージは人に聞く手にする。承認されたら agent が承認者を渡してマージする。聞かずにマージするのは、
-      // 人が --auto で始めた流れで、review → done の境目の値が ask_unless_auto のときの、品質ゲートを通った PR だけ（EX-7）。
-      // dg next は流れが --auto かを知らないので、いつも同じ問いを返し、聞かない場合は dg flow next（approval）が決める
+    // マージは人に聞く手にする。承認されたら agent が承認者を渡してマージする。聞かずにマージするのは、
+    // 人が --auto で始めた流れで、review → done の境目の値が ask_unless_auto のときの、品質ゲートを通った PR だけ（EX-7）。
+    // dg next は流れが --auto かを知らないので、いつも同じ問いを返し、聞かない場合は dg flow next（approval）が決める。
+    // local は PR がないので、作業ブランチを dg merge でマージする（承認者は dg merge がチケットに記録する）
+    {
+      const merge = local ? `merge ${id}` : `pr merge ${id}`;
+      const item = local ? "a work branch" : "a PR";
       return make(
         "wait_merge",
         null,
         [
           dg(`gate ${id} --for merge`),
-          `Only after a person approves the merge: ${dg(`pr merge ${id} --approved-by human`)}`,
+          `Only after a person approves the merge: ${dg(`${merge} --approved-by human`)}`,
         ],
-        `PR #${facts.ticket.pr} waits for its merge. If it meets dg gate ${id} --for merge, ask a person whether to merge it (choices: merge it, or not yet). Only when the person approves, run dg pr merge ${id} --approved-by human (it records the approver on the PR). When declined or not answered, do not merge, and wait. If it does not meet the gate, show the unmet conditions and ask whether to merge it anyway: a person's approval overrides ${APPROVAL_OVERRIDES.join(", ")} (fixed in Core), and ${NEVER_OVERRIDDEN}, so do not ask while one of those is unmet (resolve it first), and never ask a person to run gh pr merge. Only in a flow that a person started with --auto, and only when approval.auto_ok of dg flow next is true for the work stage (the value of the review → done boundary is ask_unless_auto), a PR that meets the gate is merged without asking, with dg pr merge ${id} --auto`,
+        `${local ? `The work branch of ${id}` : `PR #${facts.ticket.pr}`} waits for its merge. If it meets dg gate ${id} --for merge, ask a person whether to merge it (choices: merge it, or not yet). Only when the person approves, run dg ${merge} --approved-by human (it records the approver on the ${local ? "ticket" : "PR"}). When declined or not answered, do not merge, and wait. If it does not meet the gate, show the unmet conditions and ask whether to merge it anyway: a person's approval overrides ${APPROVAL_OVERRIDES.join(", ")} (fixed in Core), and ${NEVER_OVERRIDDEN}, so do not ask while one of those is unmet (resolve it first), and never ask a person to ${local ? "merge it with git outside dg" : "run gh pr merge"}. Only in a flow that a person started with --auto, and only when approval.auto_ok of dg flow next is true for the work stage (the value of the review → done boundary is ask_unless_auto), ${item} that meets the gate is merged without asking, with dg ${merge} --auto`,
       );
+    }
   }
 }
 
@@ -717,6 +792,7 @@ export const next = defineCommand({
     "fixed (a push after the last review, or the last review has no result), ready (the review passed and a PR was opened), merged (done), closed (abandoned), " +
     `waiting_human (a Run is waiting for a person, the fix after the last review closed with failure or interrupted, or reviews that raised heavy findings went past ${FIX_ROUNDS_LIMIT} times). Whether the PR is a draft is seen in status (a PR with in_progress is a draft). ` +
     "For a ticket whose gate level is low or free, a PR skips the review: a draft is reviewed with review_passed (the ready step), otherwise ready (wait_merge). " +
+    "When config's review.mode is local (no PR is used), the stages after claimed are judged the same way, with these differences: a ticket leaves claimed when the last implementation Run on its work branch closed with success (instead of when a PR exists), a ticket in progress counts as a draft and one in review as marked ready, the review compares with the tip of the work branch (the local tip when the code has no remote), the ready step gives dg ready <id>, and wait_merge gives dg merge <id> instead of dg pr ready and dg pr merge. " +
     "The stage is derived from the facts of Runs (implementation, review, and fix Runs and their results, and the mark of waiting for a person), the PR, the work branch, and Plan waits. " +
     "A review result held with no review Run counts as a review the same way as in dg gate. " +
     "It returns the kind of step (kind: implement, review, fix, merge_base, ready, wait_merge, wait_deps, wait_human, wait_session, done),the step to open, the Run in progress, the Plan's tier, scope, and approach, the commands to call (commands; delegate to a sub-agent. In a session that dg hooks have reached, implement and fix are always delegated, even when the model is the parent's and the fix is small, and the commands say so first. Only when no dg hook reaches the session (the mark opens no Run), the parent may proceed on its own: the implement claim drops --no-run and does not use the mark. The implement claim follows the decide value of the Workflow's todo → in_progress boundary (dg workflow show gives its value): when it asks for a person's approval, the claim carries --approved-by human, with a sentence that says when to pass it and when to pass --auto instead; when only a person may start a ticket, it is a sentence asking a person to claim. For implement, review, fix, merge_base, and ready steps, if that step's Run is already running, or an implementation Run or a fix Run on this branch that has no push since it started is running (for the merge_base and ready steps, also a review Run on this branch, such as one left open when the gate level was lowered), it waits for that to end instead of starting another. For implement, review, and fix steps it does not wait for a Run left over from a crashed session: a Run opened by a sub-agent of a different session whose record has not been written for 30 minutes. It returns the steps to ask again with the mark, and says that asking again closes that Run as interrupted. A newer record, an unknown session, and a Run the parent opened itself are still waited for), and the questions to ask a person (ask_human). " +

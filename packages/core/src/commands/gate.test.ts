@@ -416,6 +416,11 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     const actor = { kind: "agent" as const, user: "eiki" };
     const ctx = await asLocal(f.cloneA, await openContext({ cwd: f.cloneA, actor }));
     expect(ctx.repo.codeRemote).toBeNull();
+    // local の形の next は、実装の Run が success で閉じたら見直しに渡したとして claimed の先へ進む（t1240）
+    const implement = (
+      await runCommand(runStart, ctx, { ticket: "t1", step: "implement", agent: "claude-code" })
+    ).data as Run;
+    await runCommand(runFinish, ctx, { run: implement.id, result: "success" });
     await review(ctx, 1, 0);
     const reviewed = (await git(f.cloneA, ["rev-parse", "refs/heads/t1"])).stdout.trim();
     const run = [...ctx.store.runs.values()].find((d) => d.data.step === "review")!.data;
@@ -425,9 +430,10 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     expect(view.conditions.find((c) => c.id === "review")!.detail).toBe(
       `Review ${run.id} of the latest commit passed`,
     );
-    // dg next の段階も同じ先端と比べる。PR のない形の next は PR の前で止まるので、PR の番号を持つチケットとして事実を読む
-    const ticket = { ...ctx.store.require("ticket", "t1").data, pr: 7 };
+    // dg next の段階も同じ先端と比べる
+    const ticket = ctx.store.require("ticket", "t1").data;
     const facts = await stageFactsOf(ctx, ticket);
+    expect(facts.local).toBe(true);
     expect(facts.pushedSha).toBe(reviewed);
     expect(stageOf(facts)).toMatchObject({ name: "reviewed", review_passed: true });
     // 見直しの後のコミットはローカルの先端を進めるので、push がなくても review を満たさない
