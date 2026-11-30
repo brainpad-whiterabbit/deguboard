@@ -11,7 +11,9 @@ import {
   fetchBase,
   fetchBaseOnce,
   fetchPrGateFacts,
+  remoteTip,
   resetGhCache,
+  reviewTip,
 } from "./facts.js";
 import type { GitRepo } from "./repo.js";
 
@@ -253,6 +255,33 @@ describe("base の取り込み（fetchBase・fetchBaseOnce）", () => {
     expect(await fetchBase({ ...a.repo, baseBranch: "no-such-branch" })).toMatchObject({
       reason: expect.stringContaining(`git fetch ${a.repo.codeRemote} no-such-branch failed:`),
     });
+  });
+});
+
+describe("見直しの新しさを比べる先端（reviewTip。RN-10・t1239）", () => {
+  it("コードのリモートがあれば push していないコミットを見ずにリモートの先端を読み、なければローカルの先端を読む", async () => {
+    const f = await fixture();
+    const a = await openRepo(f.cloneA);
+    await git(f.cloneA, ["checkout", "-qb", "t1"]);
+    await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "push する"]);
+    await git(f.cloneA, ["push", "-q", "origin", "t1"]);
+    const pushed = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "push しない"]);
+    const local = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    const committedAt = (await git(f.cloneA, ["log", "-1", "--format=%cI", "HEAD"])).stdout.trim();
+    // リモートのある形は今までどおりリモートの先端（remoteTip と同じ値）
+    expect((await reviewTip(a.repo, "t1", { fetch: true }))?.sha).toBe(pushed);
+    expect(await reviewTip(a.repo, "t1", { fetch: true })).toEqual(
+      await remoteTip(a.repo, "t1", { fetch: true }),
+    );
+    // リモートがなければローカルの先端とそのコミットの時刻（fetch を渡しても取り込まない）
+    const noRemote = { ...a.repo, codeRemote: null };
+    expect(await remoteTip(noRemote, "t1", { fetch: true })).toBeUndefined();
+    expect(await reviewTip(noRemote, "t1", { fetch: true })).toEqual({
+      sha: local,
+      at: new Date(committedAt).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    });
+    expect(await reviewTip(noRemote, "no-such-branch")).toBeUndefined();
   });
 });
 

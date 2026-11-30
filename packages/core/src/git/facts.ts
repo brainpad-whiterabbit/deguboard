@@ -558,7 +558,7 @@ export async function lastPushedAt(
   return (await remoteTip(repo, branch, opts))?.at;
 }
 
-/** 作業ブランチのリモートの先端（追跡ブランチ）の SHA と、そのコミットの時刻（ISO、UTC） */
+/** 作業ブランチのリモートの先端（追跡ブランチ。リモートがなければローカルの先端。reviewTip）の SHA と、そのコミットの時刻（ISO、UTC） */
 export interface BranchTip {
   sha: string;
   at: string;
@@ -568,7 +568,8 @@ export interface BranchTip {
 
 /**
  * 作業ブランチのリモートの先端の SHA とコミットの時刻。lastPushedAt と同じ読み方（fetch・読めないときは undefined）。
- * 見直しの新しさ（dg gate の review・dg next の段階）は、見直しに記録した SHA があればこの SHA と比べ、なければ時刻と比べる（t763）
+ * 見直しの新しさ（dg gate の review・dg next の段階）は、見直しに記録した SHA があればこの SHA と比べ、なければ時刻と比べる（t763）。
+ * コードのリモートがないときは、reviewTip がローカルの先端を代わりに読む
  */
 export async function remoteTip(
   repo: GitRepo,
@@ -586,6 +587,11 @@ export async function remoteTip(
     // リモートで消えたブランチの追跡 ref は古い名残なので見ない
     if (fetched.code !== 0 && /couldn't find remote ref/i.test(fetched.stderr)) return undefined;
   }
+  return tipOf(repo, ref);
+}
+
+/** ref の先端の SHA とコミットの時刻（ISO、UTC）。ref がない・読めないときは undefined */
+async function tipOf(repo: GitRepo, ref: string): Promise<BranchTip | undefined> {
   if (!(await refExists(repo, ref))) return undefined;
   const r = await runGit(repo.dataDir, ["log", "-1", "--format=%H %cI", ref], {
     allowFailure: true,
@@ -593,6 +599,19 @@ export async function remoteTip(
   const [tip, raw] = r.stdout.trim().split(" ");
   const at = isoOrUndefined(raw);
   return tip && at !== undefined ? { sha: tip, at: toIsoDateTime(new Date(at)) } : undefined;
+}
+
+/**
+ * 見直しの新しさ（dg gate の review・dg next の段階。RN-10）を比べる作業ブランチの先端。コードのリモートがあればリモートの先端
+ * （remoteTip。fetch を渡せば取り込む）、なければローカルの先端（refs/heads/<branch>。取り込む先がないので fetch は見ない）。
+ * リモートがないと push がなく、見直しが記録するローカルの先端のほかに比べる先端がないため（t1239）
+ */
+export async function reviewTip(
+  repo: GitRepo,
+  branch: string,
+  opts: { fetch?: boolean } = {},
+): Promise<BranchTip | undefined> {
+  return repo.codeRemote ? remoteTip(repo, branch, opts) : tipOf(repo, `refs/heads/${branch}`);
 }
 
 /**
