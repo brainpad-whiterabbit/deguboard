@@ -891,8 +891,8 @@ export const ticketCheck = defineCommand({
   },
 });
 
-/** 越える条件（requires）の判定に要る事実を集める。Git の事実は requires に出てくるときだけ取る */
-async function factsFor(
+/** 越える条件（requires）の判定に要る事実を集める。Git の事実は requires に出てくるときだけ取る（dg ready も使う。pr.ts） */
+export async function factsFor(
   ctx: CommandContext,
   doc: Doc<Ticket>,
   requires: readonly Condition[],

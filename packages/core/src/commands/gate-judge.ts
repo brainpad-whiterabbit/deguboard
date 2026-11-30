@@ -5,7 +5,7 @@
 // 検査（actions.test）は遅いので、決める処理は 2 段に分ける：
 //   1. judgeBeforeCheck：検査のほかの条件を決め、検査を回すか（check）を返す
 //   2. concludeGate：回した検査の結果を入れて、結論（GateView）を出す
-// dg pr ready・dg pr merge は、その結論から越えた条件と止める条件を gatePassage で出す
+// dg pr ready・dg pr merge・dg ready（PR を使わない形）は、その結論から越えた条件と止める条件を gatePassage で出す
 
 import { mergedBaseOnto } from "../git/facts-judge.js";
 import type { BranchTip, PrGateFacts } from "../git/facts.js";
@@ -471,7 +471,8 @@ export function waivedBy(stage: GateStage, approved: boolean): ReadonlySet<GateC
 type GatePassage =
   | {
       proceed: true;
-      pr: number;
+      /** 進める PR の番号。PR を使わない形（local）では記録した番号か null */
+      pr: number | null;
       /** 判定した PR の先端。merge で進むときは null にならない */
       sha: string | null;
       overridden: GateConditionId[];
@@ -481,13 +482,18 @@ type GatePassage =
 /**
  * ゲートの結果から、越えた条件と止める条件を出す。waived（waivedBy）の条件は満たさなくても越え、ほかの満たさない条件が
  * 1 つでもあれば止める。PR（pr）・衝突（mergeable）・先端（head と sha）・base の取り込み（base）は、承認があっても越えない（t884）。
- * マージは判定した先端に固定するので、先端が読めなければ止める（ready は固定しないので先端は要らない。t750）
+ * マージは判定した先端に固定するので、先端が読めなければ止める（ready は固定しないので先端は要らない。t750）。
+ * PR を使わない形（opts.local）は PR の番号を要らない：ゲートが pr の条件を作業ブランチの有無で判定し、進めるのは gh でなくチケット（dg ready）
  */
-export function gatePassage(gate: GateView, waived: ReadonlySet<GateConditionId>): GatePassage {
+export function gatePassage(
+  gate: GateView,
+  waived: ReadonlySet<GateConditionId>,
+  opts: { local?: boolean } = {},
+): GatePassage {
   const unmet = gate.conditions.filter((c) => !c.ok);
   const overridden = unmet.filter((c) => waived.has(c.id)).map((c) => c.id);
   const unpinned = gate.for === "merge" && gate.sha === null;
-  if (overridden.length === unmet.length && gate.pr !== null && !unpinned)
+  if (overridden.length === unmet.length && (gate.pr !== null || opts.local === true) && !unpinned)
     return { proceed: true, pr: gate.pr, sha: gate.sha, overridden };
   const failed = unmet.map((c) => `${c.id}: ${c.detail}`);
   // 承認があっても越えられない条件（承認がないときは、承認を得ても残る条件を案内に出す）
@@ -506,24 +512,42 @@ export function gatePassage(gate: GateView, waived: ReadonlySet<GateConditionId>
 /**
  * GATE_FAILED の detail の、満たさないまま進める道の案内。ready は人が gh を打つ。merge は人に聞き、承認されたら agent が
  * --approved-by でマージする（越えられるのは APPROVAL_OVERRIDES の条件。t884）。
- * blocking は、承認があっても越えられない満たさない条件
+ * blocking は、承認があっても越えられない満たさない条件。
+ * PR を使わない形（local）の ready は gh の代わりにチケットを進めるので、満たさないまま進めるのは人が ticket move で review にする
  */
-function proceedHint(ticketId: string, stage: GateStage, blocking: readonly string[]): string {
+function proceedHint(
+  ticketId: string,
+  stage: GateStage,
+  blocking: readonly string[],
+  local: boolean,
+): string {
+  const command = local ? `dg ${stage}` : `dg pr ${stage}`;
+  const outside = local ? "merge it with git outside dg" : "run gh pr merge";
   if (stage === "ready")
-    return "Proceeding without meeting it (the review cannot be started, the fix loop went past its limit, or a human set the count) is a human decision, so ask a human to run gh pr ready (dg guide review)";
+    return `Proceeding without meeting it (the review cannot be started, the fix loop went past its limit, or a human set the count) is a human decision, so ask a human to ${local ? `move the ticket with dg ticket move ${ticketId} review` : "run gh pr ready"} (dg guide review)`;
   if (blocking.length > 0)
-    return `A person's approval does not override ${blocking.join(", ")} (${NEVER_OVERRIDDEN}), so resolve them first. Do not ask a person to run gh pr merge`;
-  return `Merging without meeting it is a human decision, and it always needs a person's approval (fixed in Core; neither the config nor workflow.yaml changes it, and a flow that goes ahead without asking does not skip it): show a person these unmet conditions and ask whether to merge anyway. Only when the person approves, run dg pr merge ${ticketId} --approved-by human (the approval overrides ${APPROVAL_OVERRIDES.join(", ")}). Do not ask a person to run gh pr merge, and never pass --approved-by without a person's approval`;
+    return `A person's approval does not override ${blocking.join(", ")} (${NEVER_OVERRIDDEN}), so resolve them first. Do not ask a person to ${outside}`;
+  return `Merging without meeting it is a human decision, and it always needs a person's approval (fixed in Core; neither the config nor workflow.yaml changes it, and a flow that goes ahead without asking does not skip it): show a person these unmet conditions and ask whether to merge anyway. Only when the person approves, run ${command} ${ticketId} --approved-by human (the approval overrides ${APPROVAL_OVERRIDES.join(", ")}). Do not ask a person to ${outside}, and never pass --approved-by without a person's approval`;
 }
 
-/** 止めるとき（gatePassage の proceed: false）の GATE_FAILED の文（message）と、満たさない条件と進め方の案内（detail） */
+/**
+ * 止めるとき（gatePassage の proceed: false）の GATE_FAILED の文（message）と、満たさない条件と進め方の案内（detail）。
+ * opts.local は PR を使わない形で、gh の代わりに dg ready・dg merge の名前で案内する
+ */
 export function gateFailure(
   gate: Pick<GateView, "ticket" | "for">,
   stopped: { failed: readonly string[]; blocking: readonly string[] },
+  opts: { local?: boolean } = {},
 ): { message: string; detail: string } {
   const { ticket, for: stage } = gate;
+  const local = opts.local === true;
+  const stopsWhat = local
+    ? stage === "ready"
+      ? `${ticket} is not moved to review`
+      : "the work branch is not merged"
+    : `gh pr ${stage} is not called`;
   return {
-    message: `${ticket} does not meet the quality gate (dg gate ${ticket} --for ${stage}), so gh pr ${stage} is not called`,
-    detail: `${stopped.failed.join("\n")}\n${proceedHint(ticket, stage, stopped.blocking)}. If the level of the ticket does not fit the change, a person changes it with dg ticket update ${ticket} --gate <level> (only a person can lower it; an agent's call is rejected), then run dg pr ${stage} again`,
+    message: `${ticket} does not meet the quality gate (dg gate ${ticket} --for ${stage}), so ${stopsWhat}`,
+    detail: `${stopped.failed.join("\n")}\n${proceedHint(ticket, stage, stopped.blocking, local)}. If the level of the ticket does not fit the change, a person changes it with dg ticket update ${ticket} --gate <level> (only a person can lower it; an agent's call is rejected), then run ${local ? `dg ${stage}` : `dg pr ${stage}`} again`,
   };
 }

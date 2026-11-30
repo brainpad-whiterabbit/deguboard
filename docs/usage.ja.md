@@ -47,7 +47,7 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 段はチケット詳細か `dg ticket update <id> --gate <段>` で付ける。`/dgall`・`/dgwork` に `--gate-high`・`--gate-low`・`--gate-free` を付けると、対象のチケットの段を指定する（付けなければ各チケットの段のまま）。段を上げるのはその場で反映する。段を下げる（high → low → free）のは人だけができる。エージェントの呼び出しを dg が拒否するので、流れはチケットごとに `dg ticket update <id> --gate <段>` を打つよう人に頼んで待つ。条件の細部は `dg gate --help`。
 
-上の表は、GitHub の PR を使うカンバン（config の `review.mode: pr`。既定）のもの。`review.mode: local` では PR を使わない。`dg gate` は PR の条件（PR が開いていること・衝突しないこと・PR の先端）なしで作業ブランチの最新のコミットを判定するので、`free` は何も判定せず、`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。`local` の形は今は土台だけで、チケットを見直しから done まで進めるコマンドがまだないので、試すとき以外は `pr` のままにする。
+上の表は、GitHub の PR を使うカンバン（config の `review.mode: pr`。既定）のもの。`review.mode: local` では PR を使わない。`dg gate` は PR の条件（PR が開いていること・衝突しないこと・PR の先端）なしで作業ブランチの最新のコミットを判定するので、`free` は何も判定せず、`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進める。`local` の形は今は土台だけで、作業ブランチをマージしてチケットを done に進めるコマンドがまだないので、試すとき以外は `pr` のままにする。
 
 ## Workflow
 

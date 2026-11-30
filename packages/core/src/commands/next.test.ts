@@ -598,12 +598,12 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(merge.ask_human).toContain("dg merge t1 --auto");
     expect(merge.ask_human).not.toContain("pr merge");
     expect(merge.ask_human).not.toContain("PR #");
-    // 上限を超えたら、人に聞く ready の道も dg ready
+    // 上限を超えたら、人に聞く ready の道は人の ticket move（dg ready は fix_rounds で GATE_FAILED になる。gh pr ready と同じくゲートの外の道。t1241）
     const over = local({
       runs: [review(1, heavy), review(2, heavy), review(3, heavy), review(6, passed)],
     });
     expect(over.kind).toBe("wait_human");
-    expect(over.ask_human).toContain("a person runs dg ready t1");
+    expect(over.ask_human).toContain("a person runs dg ticket move t1 review");
     // 取り込みの手の push は、リモートがあるときだけ
     const behind = local({ runs: [review(6, passed)], base: { ref: "main", contained: false } });
     expect(behind.kind).toBe("merge_base");

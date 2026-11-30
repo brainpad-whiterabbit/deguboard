@@ -661,11 +661,12 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
             `Send the stopped, waiting sub-agent a follow-up. If it stopped with a question, pass it to a person and send the answer. If it returned without a push, have it keep fixing or ask a person (${st.reason})`,
             waiting.id,
           )
-        : make(
+        : // 上限を超えたものを ready にするのはゲートの外の人の判断。local の dg ready はゲート（fix_rounds）で止まるので、人が ticket move で進める
+          make(
             "wait_human",
             null,
             [],
-            `${st.reason}. Ask a person whether to keep fixing, mark it ready (a person runs ${local ? `dg ready ${id}` : "gh pr ready"}), or stop`,
+            `${st.reason}. Ask a person whether to keep fixing, mark it ready (a person runs ${local ? `dg ticket move ${id} review` : "gh pr ready"}), or stop`,
           );
     }
     case "todo": {
