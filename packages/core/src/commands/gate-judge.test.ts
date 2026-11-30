@@ -678,6 +678,34 @@ describe("PR を使わない形（review.mode: local。PrFact の not_used）", 
     expect(ids(judge({ ...local, level: "low", for: "ready", latest: null }))).toEqual(["check"]);
   });
 
+  it("dg ready（gatePassage の local）は PR の番号がなくても通った ready に進み、作業ブランチのないチケットは pr で止める。止める文は gh でなく dg ready と ticket move を案内する（t1241）", () => {
+    const none = waivedBy("ready", false);
+    const passed = judge({ ...local, for: "ready" });
+    expect(passed.pr).toBeNull();
+    // PR の番号を要る形（local でない）では進まない
+    expect(gatePassage(passed, none).proceed).toBe(false);
+    expect(gatePassage(passed, none, { local: true })).toEqual({
+      proceed: true,
+      pr: null,
+      sha: TIP.sha,
+      overridden: [],
+    });
+    const noBranch = judge({ pr: { kind: "no_selector" }, recordedPr: null, for: "ready" });
+    const stop = gatePassage(noBranch, none, { local: true });
+    if (stop.proceed) throw new Error("止まるはずの結果が進んだ");
+    expect(stop.blocking).toContain("pr");
+    const unreviewed = judge({ ...local, for: "ready", review: { tip: TIP, runs: [] } });
+    const stopped = gatePassage(unreviewed, none, { local: true });
+    if (stopped.proceed) throw new Error("止まるはずの結果が進んだ");
+    const { message, detail: text } = gateFailure(unreviewed, stopped, { local: true });
+    expect(message).toBe(
+      "t1 does not meet the quality gate (dg gate t1 --for ready), so t1 is not moved to review",
+    );
+    expect(text).toContain("ask a human to move the ticket with dg ticket move t1 review");
+    expect(text).toContain("then run dg ready again");
+    expect(text).not.toContain("gh pr");
+  });
+
   it("作業ブランチのないチケット（no_selector）は、この形でも pr で落ちる", () => {
     const view = judge({ pr: { kind: "no_selector" }, recordedPr: null, level: "free" });
     expect(failed(view)).toEqual(["pr", "mergeable"]);

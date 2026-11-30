@@ -11,9 +11,9 @@ import type { Run } from "../model/run.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { brief } from "./brief.js";
-import { prMerge, prReady, type PrAdvanceView } from "./pr.js";
+import { prMerge, prReady, ready, type PrAdvanceView, type ReadyView } from "./pr.js";
 import { runFinish, runHandoff, runReviewResult, runStart } from "./run.js";
-import { configSet, init } from "./setup.js";
+import { configSet, init, sync } from "./setup.js";
 import { ticketCheck, ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
 import { workflowSet } from "./workflow.js";
 
@@ -993,5 +993,132 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
     expect((await rejection(runCommand(prReady, ctx, { ticket: "t1" })))!.code).toBe(
       "TRANSITION_REJECTED",
     );
+  });
+});
+
+describe("PR を使わない形の dg ready（review.mode: local。t1241）", () => {
+  /** review.mode を local にして開き直した文脈（土台の Workflow。in_progress → review は anyone）。偽の gh の記録で gh を呼ばないことを見る */
+  async function local() {
+    const p = await prepared(false);
+    await runCommand(configSet, asHuman(p.ctx), { key: "review.mode", value: "local" });
+    const ctx = await openContext({ cwd: p.f.cloneA, actor: p.ctx.actor });
+    expect(ctx.repo.reviewMode).toBe("local");
+    const human = await openContext({ cwd: p.f.cloneA, actor: { kind: "human", user: "eiki" } });
+    const status = async () => {
+      await ctx.store.rescan();
+      return ctx.store.require("ticket", "t1").data.status;
+    };
+    const subject = async () =>
+      (await git(ctx.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
+    return { ...p, ctx, human, status, subject };
+  }
+  const setBoundary = (ctx: CommandContext, from: string, to: string, decide: string) =>
+    runCommand(workflowSet, asHuman(ctx), {
+      definition: overTestWorkflow({ boundaries: [{ from, to, decide }] }),
+    });
+
+  it("pr の形のボードでは、ゲートを判定する前に REJECTED で拒み、dg pr ready を案内する", async () => {
+    const { ctx, calls } = await prepared();
+    const err = await rejection(runCommand(ready, ctx, { ticket: "t1" }));
+    expect(err!.code).toBe("REJECTED");
+    expect(err!.message).toContain("use dg pr ready t1");
+    expect(ctx.store.require("ticket", "t1").data.status).toBe("in_progress");
+    expect(await calls()).toEqual([]);
+  });
+
+  it("品質ゲートを満たさなければ GATE_FAILED で条件と理由を返してチケットを書き換えず、満たせば gh を呼ばずに review に進める。review のチケットは REJECTED で拒む", async () => {
+    const { ctx, status, calls } = await local();
+    const failed = await rejection(runCommand(ready, ctx, { ticket: "t1" }));
+    expect(failed!.code).toBe("GATE_FAILED");
+    expect(failed!.message).toBe(
+      "t1 does not meet the quality gate (dg gate t1 --for ready), so t1 is not moved to review",
+    );
+    expect(failed!.detail).toContain("review:");
+    expect(failed!.detail).toContain("dg ticket move t1 review");
+    expect(await status()).toBe("in_progress");
+    await passedReview(ctx);
+    const done = (await runCommand(ready, ctx, { ticket: "t1" })).data as ReadyView;
+    expect(done).toMatchObject({
+      ticket: "t1",
+      status: "review",
+      from: "in_progress",
+      gate: { for: "ready", passed: true, pr: null },
+      reviews_recorded: [],
+      approved_by: null,
+    });
+    expect(await status()).toBe("review");
+    // 照合は PR を読まないので review を in_progress に戻さない（branch_exists のきっかけは後ろを指す）
+    await runCommand(sync, ctx, {});
+    expect(await status()).toBe("review");
+    const again = await rejection(runCommand(ready, ctx, { ticket: "t1" }));
+    expect(again!.code).toBe("REJECTED");
+    expect(again!.message).toContain("t1 is review");
+    expect(await calls()).toEqual([]);
+  });
+
+  it("in_progress → review の decide を dg pr ready と同じ規則で判定し、承認者と強制の理由を移動のコミットに残す", async () => {
+    const { ctx, human, status, subject } = await local();
+    await passedReview(ctx);
+    await setBoundary(ctx, "in_progress", "review", "always_ask");
+    const asked = await rejection(runCommand(ready, ctx, { ticket: "t1" }));
+    expect(asked!.code).toBe("TRANSITION_REJECTED");
+    expect(asked!.message).toContain("asks for a person's approval for moving t1 to review");
+    const auto = await rejection(runCommand(ready, ctx, { ticket: "t1", auto: true }));
+    expect(auto!.code).toBe("TRANSITION_REJECTED");
+    expect(auto!.detail).toContain("--auto never skips this approval");
+    const forced = await rejection(
+      runCommand(ready, ctx, { ticket: "t1", override: "急ぎ", approved_by: "human" }),
+    );
+    expect(forced!.message).toContain("--override is for a person only");
+    await setBoundary(ctx, "in_progress", "review", "human_only");
+    expect(
+      (await rejection(runCommand(ready, ctx, { ticket: "t1", approved_by: "human" })))!.code,
+    ).toBe("TRANSITION_REJECTED");
+    await setBoundary(ctx, "in_progress", "review", "agent_only");
+    await human.store.rescan();
+    const byHuman = await rejection(runCommand(ready, human, { ticket: "t1" }));
+    expect(byHuman!.message).toContain("leaves moving t1 to review to an agent");
+    expect(await status()).toBe("in_progress");
+    const overridden = await runCommand(ready, human, { ticket: "t1", override: "緊急の修正" });
+    expect(overridden.data).toMatchObject({ status: "review", approved_by: null });
+    expect(await subject()).toBe(
+      "Move t1 from in_progress to review after the quality gate passed (dg ready) (override by eiki: 緊急の修正)",
+    );
+  });
+
+  it("ask_unless_auto は --auto で通り、承認者を移動のコミットに残す。境目の requires は PR の事実（pr_*）を除いて判定する", async () => {
+    const { ctx, subject } = await local();
+    await passedReview(ctx);
+    await runCommand(workflowSet, asHuman(ctx), {
+      definition: overTestWorkflow({
+        boundaries: [
+          {
+            from: "in_progress",
+            to: "review",
+            requires: ["pr_open", "branch_exists"],
+            decide: "ask_unless_auto",
+          },
+        ],
+      }),
+    });
+    const auto = await runCommand(ready, ctx, { ticket: "t1", auto: true });
+    expect(auto.data).toMatchObject({ status: "review", approved_by: "eiki/agent" });
+    expect(await subject()).toBe(
+      "Move t1 from in_progress to review after the quality gate passed (dg ready) (approved by eiki/agent with --auto)",
+    );
+    // 満たさない requires（PR の事実でないもの）は、承認があってもエージェントを止める
+    const other = await local();
+    await passedReview(other.ctx);
+    await runCommand(workflowSet, asHuman(other.ctx), {
+      definition: overTestWorkflow({
+        boundaries: [
+          { from: "in_progress", to: "review", requires: ["!branch_exists"], decide: "anyone" },
+        ],
+      }),
+    });
+    const unmet = await rejection(runCommand(ready, other.ctx, { ticket: "t1" }));
+    expect(unmet!.code).toBe("TRANSITION_REJECTED");
+    expect(unmet!.message).toContain("!branch_exists");
+    expect(await other.status()).toBe("in_progress");
   });
 });

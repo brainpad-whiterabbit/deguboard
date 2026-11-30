@@ -15,7 +15,11 @@ export interface ReconcileTrigger {
 /**
  * 照合のきっかけ。workflow.yaml には書けない。進んだ状態から順に並べ、上から見て最初に当てはまったものを使う。
  * PR の事実は gh があるときだけ取れ、PR を使わない進め方ではいつも偽なので、ブランチの事実（branch_merged）で done になる。
- * squash マージは祖先判定で取れないので PR のマージを先に見る
+ * squash マージは祖先判定で取れないので PR のマージを先に見る。
+ * review へのきっかけ（PR が開いて draft でない）は、PR を使わない形（config の review.mode が local）では PR を読まないので当たらない。
+ * その形で review に進めるのは、同じ品質ゲートと境目の decide で判定する dg ready（commands/pr.ts）で、照合は review の代わりの
+ * きっかけを持たない：ブランチの事実だけでは見直しが済んだかを決められず、ゲートを通さずに review に進めてしまうため。
+ * dg ready が review にしたチケットは、branch_exists のきっかけが後ろを指すので照合が in_progress に戻さず、branch_merged で done になる
  */
 export const RECONCILE_TRIGGERS: readonly ReconcileTrigger[] = [
   { when: ["pr_merged"], status: "done" },
