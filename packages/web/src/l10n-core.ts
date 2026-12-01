@@ -2,6 +2,9 @@
 // 表示言語の訳がない言語では core の文のまま出す（l10n.ts の trCore・trCoreMessage・configDescription）。
 // CORE_LABELS は core の頼むの候補の名前と Plan の承認の状態の英語の文を鍵に、ja に日本語の訳を持つ。候補の名前は dg ask・ask-menu が CLI・MCP にも返す dg の出力なので、
 // ADR-001 の「言語」の節（dg が出す文は英語で持つ）に当たり、画面の定型の文として表示言語で出すのは web の役目にする（t834）。CORE_MESSAGES は core のエラー・警告と dg serve の HTTP のエラーの英語の文を鍵に、ja に日本語の訳を持つ（t651・t948）。
+// CORE_MESSAGES が訳す範囲は、画面が出す操作（カードの移動・claim・Iteration への出し入れ・設定の保存・Plan と Run の操作など）に core が返すエラーと警告と、
+// dg serve の HTTP のエラーに限る（UI-11・t1232）。画面が出さない core の文（CLI だけの操作の文・ヘルプ・git の出力・スキーマの検査の詳細など）は訳さない。
+// 画面の操作に core が新しい拒否や警告を足したら、ここに鍵を足す。
 // CONFIG_DESCRIPTIONS は設定の項目の文（説明・要約・空のときの動き・選択肢ごとの説明）の英語の文を鍵にし、値に ja の訳を持つ（英語の表示では鍵の英語の文をそのまま出す）。
 // DEFAULT_VALUES は dg の既定の値（core が持つ文）を鍵に、既定のままの値を出すときの訳を持つ（l10n.ts の shownDefault）。
 // 鍵が core の候補の名前・Plan の承認の状態・エラーと警告の文・設定の項目の文・既定の値に合うことと、訳の揃いは l10n.test.ts が確かめる。
@@ -387,7 +390,8 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
 
 /**
  * core が返すエラー・警告の決まった文の訳（trCoreMessage）。鍵は core の文の可変の部分（ID・項目名・値）を {0}・{1} にした形。
- * 設定の保存の拒否・Plan と Run の警告・dg が Run を閉じた理由・読めないファイルの理由と、dg serve の HTTP のエラーの文（server）を置く。表にない文は core の文のまま出す。
+ * 範囲はファイルの冒頭のとおり、画面の操作に core が返すエラー・警告と dg serve の HTTP のエラー（server）で、設定の保存の拒否・本文の保存の拒否・
+ * Plan と Run の警告・dg が Run を閉じた理由・読めないファイルの理由・作業中のチケットの Iteration の拒否と警告を置く。表にない文は core の文のまま出す。
  * 鍵の {0} 以外の部分が core か server のソースにあることと、server の JSON のエラーの文がどれも鍵にあることは l10n.test.ts が確かめる（文言が変われば気づく）
  */
 export const CORE_MESSAGES: CoreTextTable = {
@@ -441,6 +445,54 @@ export const CORE_MESSAGES: CoreTextTable = {
   "The ID {0} in the file name differs from the id {1} inside": {
     ja: "ファイル名の ID {0} と中の id {1} が違う",
   },
+  // 作業中のチケットの Iteration は active、の拒否と警告（IT-4・IT-2。core の work-iteration-judge.ts・work-iteration.ts）。
+  // カードの移動（ticket.move）・claim・Iteration への出し入れ（iteration.add・ticket.update）が返す。
+  // 拒否の文は枠・Iteration の状態・できないこと・規則・出口を入れ子に引くので、可変の部分も下の鍵で訳す。
+  // trCoreMessage は表の順に最初に合った鍵を使い、{0} はどんな文にも合うので、出口の文は長い形（and reopen・and start が続く）を短い形より先に置く
+  "{0} is in {1} ({2}), so {3} ({4}). Ask a person which to do: {5}, and then try again": {
+    ja: "{0} は {1}（{2}）にあるので、{3}（{4}）。どれにするかを人に聞いてから、やり直す：{5}",
+  },
+  "{0} is {1} and {2} is {3}, so {4} cannot be added to {5} ({6}). Ask a person which to do: {7}, and then try again":
+    {
+      ja: "{0} は {1} で {2} は {3} なので、{4} を {5} に入れられない（{6}）。どれにするかを人に聞いてから、やり直す：{7}",
+    },
+  "planned, and {0} is active": { ja: "planned で、{0} が active" },
+  "closed, and {0} is active": { ja: "closed で、{0} が active" },
+  "work on it cannot start": { ja: "作業を始められない" },
+  "it cannot go back to work": { ja: "作業に戻せない" },
+  "{0}, and --override does not pass this": { ja: "{0}。--override でも越えられない" },
+  "a ticket in progress or in review must be in the active Iteration": {
+    ja: "作業中か review のチケットは active の Iteration に入っていなければならない",
+  },
+  "move {0} into {1} ({2}), or close {3} (dg iteration close {4}) and reopen {5} (dg iteration reopen {6})":
+    {
+      ja: "{0} を {1} に移す（{2}）か、{3} を閉じて（dg iteration close {4}）{5} を再開する（dg iteration reopen {6}）",
+    },
+  "move {0} into {1} ({2}), or close {3} (dg iteration close {4}) and start {5} (dg iteration start {6})":
+    {
+      ja: "{0} を {1} に移す（{2}）か、{3} を閉じて（dg iteration close {4}）{5} を開始する（dg iteration start {6}）",
+    },
+  "move {0} into {1} ({2}), or close {3} (dg iteration close {4})": {
+    ja: "{0} を {1} に移す（{2}）か、{3} を閉じる（dg iteration close {4}）",
+  },
+  "start {0} (dg iteration start {1}), or move {2} into the Iteration to work in ({3})": {
+    ja: "{0} を開始する（dg iteration start {1}）か、{2} を作業する Iteration に移す（{3}）",
+  },
+  "move {0} into the Iteration to work in ({1}), or reopen {2} (dg iteration reopen {3})": {
+    ja: "{0} を作業する Iteration に移す（{1}）か、{2} を再開する（dg iteration reopen {3}）",
+  },
+  "add it to {0}, the active Iteration ({1}), or close {2} (dg iteration close {3}) and start {4} (dg iteration start {5})":
+    {
+      ja: "active の Iteration の {0} に入れる（{1}）か、{2} を閉じて（dg iteration close {3}）{4} を開始する（dg iteration start {5}）",
+    },
+  "start {0} first (dg iteration start {1})": {
+    ja: "先に {0} を開始する（dg iteration start {1}）",
+  },
+  "Started {0} (active)": { ja: "{0} を開始した（active）" },
+  "{0} left {1}, because {2} is closed and a closed Iteration keeps only done and abandoned tickets. To plan it again, add it to another Iteration ({3})":
+    {
+      ja: "{0} を {1} から外した。{2} は閉じていて、閉じた Iteration には done と abandoned のチケットだけを残すため。計画し直すには、別の Iteration に入れる（{3}）",
+    },
   // dg serve の HTTP のエラー（packages/server/src/app.ts・static.ts。画面は client/http.ts の ClientError で出す）
   "Refused a request for the host name {0}. dg serve accepts only localhost, an IP address, or the name given with --host":
     {

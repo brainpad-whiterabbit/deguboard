@@ -84,10 +84,13 @@ export function decideWorkIteration(facts: WorkIterationFacts): WorkIterationDec
   });
   if (it.status === "planned") {
     if (other) {
-      const after = route === "return" ? ` and start ${it.id} (dg iteration start ${it.id})` : "";
+      // 出口の文は経路ごとに 1 つの文字列に書く。画面の訳の表（web/src/l10n-core.ts の CORE_MESSAGES）が、鍵の文がこのソースに
+      // そのままあることで文言の書き換えに気づくため
       return reject(
         `planned, and ${other} is active`,
-        `move ${ticket} into ${other} (${addTo(other, ticket)}), or close ${other} (dg iteration close ${other})${after}`,
+        route === "return"
+          ? `move ${ticket} into ${other} (${addTo(other, ticket)}), or close ${other} (dg iteration close ${other}) and start ${it.id} (dg iteration start ${it.id})`
+          : `move ${ticket} into ${other} (${addTo(other, ticket)}), or close ${other} (dg iteration close ${other})`,
       );
     }
     if (route !== "return") return { kind: "start", iteration: it.id };

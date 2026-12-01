@@ -5,10 +5,13 @@ import {
   askCandidates,
   buildAsk,
   configFields,
+  decideWorkAssignment,
+  decideWorkIteration,
   DEFAULT_WORKFLOW,
   defaultConfig,
   flattenConfig,
   LABEL_AXIS_CANDIDATES,
+  leftClosedIterationWarning,
   NO_PR_ERROR,
   OPEN_AT_SESSION_END_ERROR,
   RECONCILE_TAKEN_ERROR,
@@ -408,6 +411,72 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     for (const [name, text] of Object.entries(constants)) {
       expect(CORE_MESSAGES[text]?.ja, `${name}: ${text}`).toMatch(JAPANESE);
     }
+  });
+  it("作業中のチケットの Iteration の拒否と警告（カードの移動・claim・Iteration への出し入れが返す）は、どの経路の文も日本語の画面で英語を残さずに訳す（t1232）", () => {
+    // 拒否の文は入れ子に引くので、鍵が 1 つでも欠けるか順が崩れる（短い出口の鍵が長い出口の文に先に合う）と英語の語が残る。
+    // core の関数で経路ごとの文を作るので、core の文言が変われば鍵が合わなくなって気づく
+    const work = (
+      route: "claim" | "move" | "return",
+      status: "planned" | "closed",
+      otherActive?: string,
+    ) => {
+      const d = decideWorkIteration({
+        route,
+        ticket: "t1",
+        iteration: { id: "s2", status },
+        otherActive,
+      });
+      if (d.kind !== "reject") throw new Error(`拒否にならない: ${route} ${status} ${otherActive}`);
+      return d.message;
+    };
+    const assign = (status: "in_progress" | "review", otherActive?: string) =>
+      decideWorkAssignment({
+        ticket: "t1",
+        status,
+        target: { id: "s2", status: "planned" },
+        otherActive,
+      })!;
+    const texts = [
+      work("claim", "planned", "s1"),
+      work("move", "planned", "s1"),
+      work("return", "planned", "s1"),
+      work("return", "planned"),
+      work("claim", "closed", "s1"),
+      work("move", "closed"),
+      work("return", "closed"),
+      assign("in_progress", "s1"),
+      assign("review"),
+      leftClosedIterationWarning("t1", "s2"),
+      // 開始の警告は work-iteration.ts が warnings に書く文（鍵の文が core のソースにあることは上の検査が見る）
+      "Started s2 (active)",
+    ];
+    // ID・状態の値・コマンドの語は訳さないので残ってよい
+    const kept = new Set([
+      "planned",
+      "closed",
+      "active",
+      "review",
+      "in_progress",
+      "done",
+      "abandoned",
+      "Iteration",
+      "--override",
+    ]);
+    setLanguage("ja");
+    for (const text of texts) {
+      const shown = trCoreMessage(text);
+      // 括弧の中のコマンド（dg …）は訳さないので外して、残る英語の語を見る
+      const words = [...shown.replace(/[（(]dg [^（）()]*[）)]/g, "").matchAll(/[A-Za-z0-9_-]+/g)]
+        .map((m) => m[0])
+        .filter((w) => !kept.has(w) && !/^[tsep]\d+$/.test(w));
+      expect(words, `${text} → ${shown}`).toEqual([]);
+      expect(shown, text).toMatch(JAPANESE);
+    }
+    expect(trCoreMessage(work("return", "planned", "s1"))).toBe(
+      "t1 は s2（planned で、s1 が active）にあるので、作業に戻せない（作業中か review のチケットは active の Iteration に入っていなければならない。--override でも越えられない）。どれにするかを人に聞いてから、やり直す：t1 を s1 に移す（dg iteration add s1 t1）か、s1 を閉じて（dg iteration close s1）s2 を開始する（dg iteration start s2）",
+    );
+    setLanguage("en");
+    for (const text of texts) expect(trCoreMessage(text)).toBe(text);
   });
   it("dg serve が JSON で返すエラーの文は英語で、どれも CORE_MESSAGES の鍵にあって日本語の画面では訳す（t948）", () => {
     // server のソースの message: の文字列と new Error・エラーの型の super の文を拾う（可変の部分 ${…} は {0}・{1} にする）。
