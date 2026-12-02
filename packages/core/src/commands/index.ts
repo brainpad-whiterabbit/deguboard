@@ -24,6 +24,12 @@ export {
   RECONCILE_TODO_ERROR,
   STALE_SESSION_ERROR,
 } from "./run-close-judge.js";
+// 作業中のチケットの Iteration の拒否と警告の文を作る関数（画面の訳の表がこの文を鍵にし、web のテストが経路ごとの文を作って訳を確かめる）
+export {
+  decideWorkAssignment,
+  decideWorkIteration,
+  leftClosedIterationWarning,
+} from "./work-iteration-judge.js";
 // dg hooks install・uninstall・check の判定と書き込み（CLI が写す）。入口が呼ぶものだけを公開する
 export {
   checkHooks,
