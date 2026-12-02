@@ -66,7 +66,7 @@ plans/p7.yaml
 workflow.yaml               # カンバンに 1 つの Workflow（5.8）。なければ既定で動く
 labels.yaml                 # ラベルの語彙（名前ごとに軸と説明。ADR-037）。なければ語彙なし。`dg label` が読み書きする（統合は TK-13）
 runs/r20261031-041500-3fa2.json  # Run の完了時の集計だけ。ID は開始日時と乱数
-reviews/t12.yaml            # 見直しの片付いていない指摘（RN-11）。チケットが終わると消す
+reviews/t12.yaml            # 見直しの片付いていない指摘（RN-11）。作業のブランチが続かなくなると消す
 ```
 
 - DT-1 書き込みは一時ファイルへ書いてから rename する。読み込みは Zod のスキーマで検証し、読めないファイルは止めずに `dg validate` と画面で報告する
@@ -175,7 +175,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - RN-8 `dg run retry-reason` は、実行中の手直しの Run の `retry_reasons` に直した指摘を書き足し、回数を理由の数にする。書く先がなければ保留し、フックが手直しの Run を閉じるときに結び付ける（細部は `dg run retry-reason --help`）
 - RN-9 `dg run review-result` は指摘の一覧を検証し、重い・軽い指摘の数と原因ごとの数、通ったかを見直しの Run に書き、一覧は RN-11 のとおり置く（細部は `dg run review-result --help`）。フックが結び付けない保留の結果は `dg next`・`dg gate` が見直しに数え、`dg sync`・`dg pr ready` が Run に書く（[ADR-025](adr/ADR-025-runs-by-hooks.md)）
 - RN-10 見直しの Run と保留の見直しの結果は、見直した作業ブランチのローカルの先端の SHA を記録し、`dg next`・`dg gate` はそれがリモートの先端（コードのリモートがなければローカルの先端）と同じかで見直しの新しさを判定する。先端が、見直した SHA に base を自動でマージしただけのマージコミットなら、取り込みが 2 回以上続いても、前の見直しを数える（rebase は数えない。細部は `dg gate --help`）
-- RN-11 見直しの片付いていない指摘（最新の回の指摘と手直しに渡した指摘、前の回の直さなかった軽い指摘）は、データのブランチの `reviews/<ticket>.yaml` に置いて共有し、担当を引き継いだ別のマシンの手直しの文・`ticket show`・PR の本文にも出す。チケットが done・abandoned になるときと `unclaim` で消す。指摘の文に秘密を書かない（[ADR-036](adr/ADR-036-rework-causes-and-origin.md)）
+- RN-11 見直しの片付いていない指摘は、データのブランチの `reviews/<ticket>.yaml` に置いて共有し、担当を引き継いだ別のマシンの手直しの文・`ticket show`・PR の本文にも出す。チケットの todo・done・abandoned への移動（`unclaim` を含む）と削除で消し、担当の付け替えでは残す。指摘の文に秘密を書かない（[ADR-036](adr/ADR-036-rework-causes-and-origin.md)）
 
 ### 5.10 設定（`config.yaml`）
 

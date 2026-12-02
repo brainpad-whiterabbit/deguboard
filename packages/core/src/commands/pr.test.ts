@@ -22,6 +22,7 @@ import {
   ticketCheck,
   ticketClaim,
   ticketCreate,
+  ticketDelete,
   ticketMove,
   ticketShow,
   ticketUnclaim,
@@ -823,7 +824,8 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     expect(body).not.toContain("前の人が見つけた重い指摘");
   });
 
-  it("チケットの見直しの一覧は、unclaim と abandoned・done への移動で消す（t1247）", async () => {
+  // 作業のブランチが続かなくなるとき（todo・done・abandoned への移動、unclaim、チケットの削除）に消し、担当の付け替えでは残す（RN-11）
+  it("チケットの見直しの一覧は、unclaim と todo・abandoned・done への移動と ticket delete で消し、担当の付け替えでは残す（t1247・t1250）", async () => {
     const { ctx } = await prepared();
     const list = path.join(ctx.repo.dataDir, "reviews", "t1.yaml");
     const review = () =>
@@ -846,6 +848,14 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const shown = (await runCommand(ticketShow, ctx, { ticket: "t1" })).data as TicketDetail;
     expect(shown.review_findings).toBeNull();
 
+    // 担当を付け替えても作業のブランチは続くので、一覧は残る。todo に戻すとブランチを外すので消す
+    await claim();
+    await review();
+    await runCommand(ticketUpdate, human, { ticket: "t1", assignee: "taro/agent" });
+    expect(existsSync(list)).toBe(true);
+    await runCommand(ticketMove, human, { ticket: "t1", status: "todo" });
+    expect(existsSync(list)).toBe(false);
+
     await claim();
     await review();
     expect(existsSync(list)).toBe(true);
@@ -862,6 +872,13 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     expect((await git(ctx.repo.dataDir, ["status", "--porcelain"])).stdout).not.toContain(
       "?? reviews",
     );
+
+    await runCommand(ticketMove, human, { ticket: "t1", status: "todo" });
+    await claim();
+    await review();
+    expect(existsSync(list)).toBe(true);
+    await runCommand(ticketDelete, human, { ticket: "t1" });
+    expect(existsSync(list)).toBe(false);
   });
 
   it("前の版が deguboard-local にだけ置いた一覧は、手直しの文と PR の本文に合わせて読み、次に一覧を書くときにデータのブランチへ移して手元から消す（t1247）", async () => {
