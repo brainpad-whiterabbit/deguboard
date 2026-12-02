@@ -6,6 +6,7 @@ import {
   buildAsk,
   configFields,
   dataRemoteMissingWarning,
+  dataTargetOf,
   decideWorkAssignment,
   decideWorkIteration,
   DEFAULT_WORKFLOW,
@@ -23,6 +24,7 @@ import {
   REVIEW_UNRECORDED,
   RUN_STEPS,
   STALE_SESSION_ERROR,
+  stopIfDataRemoteChanged,
   UNCLAIMED_ERROR,
   validateWorkflow,
   type AskSubject,
@@ -762,6 +764,73 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
         "Run r1: Run r1 not found in the Claude Code conversation record. Usage is left as null",
       ),
     ).toBe("Run r1: Claude Code の会話記録に Run r1 が見つからない。使用量は null のまま");
+    setLanguage("en");
+    for (const text of texts) expect(trCoreMessage(text)).toBe(text);
+  });
+  it("書き込みの取り込みと push が止まるほかのエラー（データの置き場所が変わった・履歴を共有しない・git の時間切れと失敗）と入口の拒否も、日本語の画面で英語を残さずに訳す（t1248）", () => {
+    // データの置き場所が変わったときの文は core の関数で作る（core の文言が変われば鍵が合わなくなって気づく）。
+    // 取り込む前はコードのリモート origin の deguboard ブランチで、取り込んだ config が git の値を now に変えた
+    const base = defaultConfig();
+    const changed = (now: Partial<{ data_remote: string; data_branch: string }>): string => {
+      const ctx = {
+        repo: { dataRemote: "origin", dataBranch: base.git.data_branch },
+        store: { config: { ...base, git: { ...base.git, ...now } } },
+      } as unknown as Parameters<typeof stopIfDataRemoteChanged>[0];
+      try {
+        stopIfDataRemoteChanged(ctx, dataTargetOf(base));
+      } catch (e) {
+        return (e as Error).message;
+      }
+      throw new Error(`止まらない: ${JSON.stringify(now)}`);
+    };
+    const target = `origin/${base.git.data_branch}`;
+    // この検査の文だけで残してよい語：git の語・値・製品の名前（deguboard- は deguboard-<repository> の <…> を外した残り）
+    const kept = new Set(["deguboard", "deguboard-", "Git", "HEAD", "none"]);
+    const texts = [
+      // 取り込んだ config がデータのリモートをなしにした・リモートを変えた・ブランチを変えた・両方を変えた
+      changed({ data_remote: "none" }),
+      changed({ data_remote: "upstream" }),
+      changed({ data_branch: "deguboard-app" }),
+      changed({ data_remote: "upstream", data_branch: "deguboard-app" }),
+      // 手元とデータのリモートのブランチが履歴を共有しない（core の git/sync.ts が組み立てる形のまま書く。
+      // 鍵の {0} 以外の部分が core のソースにひと続きであることは上の検査が見る）
+      `The local kanban and ${target} share no history, and both hold data: ${target} holds another kanban (for example, another repository's kanban in a shared data repository). Nothing was taken in or pushed, and the local commits are kept. Do not merge the two yourself; tell the human. To give this kanban its own branch on origin, the human runs dg init --data-branch <branch> (for example deguboard-<repository>; it points this clone at that branch), then dg sync, then dg config set git.data_branch <branch> to record it for the team (see "Data in another repository" in dg guide overview)`,
+      // git の時間切れ（fetch の警告と push の警告の可変の部分に入る）と、git の失敗の枠（出力が空の形）
+      "Cannot fetch from the remote: git fetch did not finish in 60 seconds",
+      "Cannot push, so the commit is kept locally. The next dg sync sends it again (git push did not finish in 60 seconds)",
+      "git rebase did not finish in time",
+      "git rev-parse HEAD failed (exit 128): ",
+      // 入口の拒否と、書き込みの検査の拒否
+      "Invalid input for ticket.update",
+      "There is no command ticket.nope",
+      "deguboard is not initialized. Run dg init",
+      "git not found. Install git 2.30 or later",
+      "/home/alice/work is not inside a Git repository. dg keeps the board in a Git repository: create one with git init (or move into an existing one), then run dg again",
+      "The update to tickets/t1.md does not match the schema",
+      "The location of personal settings is unknown",
+      "Cannot read the record of running Run r1 (Does not match the schema)",
+      "Running Run r1 not found",
+    ];
+    setLanguage("ja");
+    for (const text of texts) {
+      const shown = trCoreMessage(text);
+      expect(leftoverEnglish(shown, kept), `${text} → ${shown}`).toEqual([]);
+      expect(shown, text).toMatch(JAPANESE);
+    }
+    // 変わったもの（データのリモート・データのブランチ・両方）の句は入れ子に訳す
+    expect(trCoreMessage(changed({ data_remote: "upstream" }))).toBe(
+      `${target} から今取り込んだ config がデータのリモートを upstream/${base.git.data_branch} に変えた（データを移している）ので、${target} には何も push しなかった。コマンドをもう一度実行する：upstream/${base.git.data_branch} から fetch し、そこへ push する。手元のコミットは残り、そのとき送る`,
+    );
+    expect(trCoreMessage(changed({ data_branch: "deguboard-app" }))).toContain(
+      "config がデータのブランチを origin/deguboard-app に変えた",
+    );
+    expect(
+      trCoreMessage(changed({ data_remote: "upstream", data_branch: "deguboard-app" })),
+    ).toContain("config がデータのリモートとデータのブランチを upstream/deguboard-app に変えた");
+    // git の失敗の枠は訳し、後ろの git の出力は訳さずにそのまま出す
+    expect(trCoreMessage("git rev-parse HEAD failed (exit 128): fatal: not a git repository")).toBe(
+      "git rev-parse HEAD が失敗した（終了コード 128）：fatal: not a git repository",
+    );
     setLanguage("en");
     for (const text of texts) expect(trCoreMessage(text)).toBe(text);
   });

@@ -4,7 +4,10 @@
 // ADR-001 の「言語」の節（dg が出す文は英語で持つ）に当たり、画面の定型の文として表示言語で出すのは web の役目にする（t834）。CORE_MESSAGES は core のエラー・警告と dg serve の HTTP のエラーの英語の文を鍵に、ja に日本語の訳を持つ（t651・t948）。
 // CORE_MESSAGES が訳す範囲は、画面が出す操作（カードの移動 ticket.move・属性の編集 ticket.update（Iteration を含む）・受け入れ条件の印 ticket.check・
 // 設定の保存 config.set・config.unset）と Plan と Run の表示に core が返すエラーと警告と、dg serve の HTTP のエラーに限る（UI-11・t1232）。
-// 画面が出さない core の文（CLI だけの操作の文・ヘルプ・git の出力・スキーマの検査の詳細など）は訳さない。
+// 画面が出さない core の文（CLI だけの操作の文・画面が渡さない入力（--auto・--approved-by・--override・branch・pr など）でだけ届く文・ヘルプ）と、
+// core の決まった文でない部分（git・gh の出力・スキーマの検査の詳細・OS のエラーの文・思わぬ例外の文）は訳さない。
+// 範囲の中でまだ訳さず英語のまま出す既知の例外：git・gh の実行ファイルが見つからないときの文（core の git/run.ts の `<file> not found`。
+// 鍵にすると {0} not found になり、not found で終わる git の出力にも合ってしまう）。
 // 画面の操作に core が新しい拒否や警告を足したら、ここに鍵を足す。鍵の {0} 以外の部分は core のソースにひと続きで書いてあること
 // （l10n.test.ts が確かめる）。core が部品をつないで組む文は、core の側で場合ごとの 1 つの文字列に分けてから鍵にする（t1248）。
 // CONFIG_DESCRIPTIONS は設定の項目の文（説明・要約・空のときの動き・選択肢ごとの説明）の英語の文を鍵にし、値に ja の訳を持つ（英語の表示では鍵の英語の文をそのまま出す）。
@@ -395,8 +398,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
  * 範囲はファイルの冒頭のとおり、画面の操作に core が返すエラー・警告と dg serve の HTTP のエラー（server）で、設定の保存の拒否・本文の保存の拒否・
  * Plan と Run の警告・dg が Run を閉じた理由・読めないファイルの理由・作業中のチケットの Iteration の拒否と警告・Workflow と Core の固定の拒否・
  * 参照の拒否・属性の編集と受け入れ条件の印の拒否・Run を閉じた警告・書き込みの取り込みと push の警告とエラー・データのリモートがないときの警告・
+ * データの置き場所が変わったときと履歴を共有しないときのエラー・git の失敗の枠の文・入口の拒否・
  * 途中の rebase のエラーと警告・dg の外の変更・書き込みのロック・自動で解いた競合・Run を閉じるときの使用量の警告・
- * git.data_remote を none にしたときの知らせと拒否を置く。表にない文は core の文のまま出す。
+ * git.data_remote を none にしたときの知らせと拒否を置く。表にない文（ファイルの冒頭の既知の例外を含む）は core の文のまま出す。
  * 鍵の {0} 以外の部分が core か server のソースにあることと、server の JSON のエラーの文がどれも鍵にあることは l10n.test.ts が確かめる（文言が変われば気づく）
  */
 export const CORE_MESSAGES: CoreTextTable = {
@@ -630,6 +634,48 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "データのリモート {0}（config の git.data_remote）がこのクローンにないので、データを fetch も push もできない。git remote add {1} <データのリポジトリの URL> で足してから、コマンドをもう一度実行する",
     },
+  // 取り込んだ config がデータの置き場所を変えていたときのエラー（DATA_REMOTE_CHANGED。core の git/write.ts の stopIfDataRemoteChanged）。
+  // 変わったもの（データのリモート・データのブランチ・両方）は core が句で入れるので、下の 3 つの鍵で入れ子に訳す
+  "The config just fetched from {0} turned the data remote off (git.data_remote is none: the data is kept on each machine only), so nothing was pushed to {1}. Run the command again: it writes on this machine only, and nothing is fetched or pushed. Local commits are kept. If the team still shares the board on {2}, tell the human: dg config set git.data_remote <remote> --local points this clone back at it":
+    {
+      ja: "{0} から今取り込んだ config がデータのリモートをなしにした（git.data_remote が none：データはそれぞれのマシンだけに置く）ので、{1} には何も push しなかった。コマンドをもう一度実行する：このマシンだけに書き、fetch も push もしない。手元のコミットは残る。チームがまだ {2} でボードを共有しているなら、人に伝える：dg config set git.data_remote <remote> --local でこのクローンをそこに向け直せる",
+    },
+  "The config just fetched from {0} changed {1} to {2} (the data is moving), so nothing was pushed to {3}. Run the command again: it fetches from and pushes to {4}. Local commits are kept and are sent then":
+    {
+      ja: "{0} から今取り込んだ config が{1}を {2} に変えた（データを移している）ので、{3} には何も push しなかった。コマンドをもう一度実行する：{4} から fetch し、そこへ push する。手元のコミットは残り、そのとき送る",
+    },
+  "the data remote and the data branch": { ja: "データのリモートとデータのブランチ" },
+  "the data remote": { ja: "データのリモート" },
+  "the data branch": { ja: "データのブランチ" },
+  // 手元とデータのリモートのブランチが履歴を共有しないときのエラー（DATA_HISTORY_UNRELATED。core の git/sync.ts。取り込む書き込みが止まる）
+  'The local kanban and {0} share no history, and both hold data: {1} holds another kanban (for example, another repository\'s kanban in a shared data repository). Nothing was taken in or pushed, and the local commits are kept. Do not merge the two yourself; tell the human. To give this kanban its own branch on {2}, the human runs dg init --data-branch <branch> (for example deguboard-<repository>; it points this clone at that branch), then dg sync, then dg config set git.data_branch <branch> to record it for the team (see "Data in another repository" in dg guide overview)':
+    {
+      ja: "手元のカンバンと {0} は履歴を共有せず、どちらもデータを持つ：{1} は別のカンバンを持っている（たとえば、共有のデータのリポジトリにある別のリポジトリのカンバン）。何も取り込まず、push もしていない。手元のコミットは残る。2 つを自分でマージせず、人に伝える。このカンバンに {2} の専用のブランチを持たせるには、人が dg init --data-branch <branch> を実行し（たとえば deguboard-<repository>。このクローンをそのブランチに向ける）、次に dg sync、次に dg config set git.data_branch <branch> を実行してチームに記録する（dg guide overview の「Data in another repository」を見る）",
+    },
+  // git の失敗の枠の文（core の git/sync.ts・git/run.ts）。fetch と push の時間切れは上の警告とエラーの可変の部分に入るので入れ子に訳す。
+  // 終了コードの後ろの git の出力（{2}）は訳さない。出力が空の形（: で終わる）も鍵にする
+  "git {0} did not finish in {1} seconds": { ja: "git {0} が {1} 秒で終わらなかった" },
+  "{0} {1} did not finish in time": { ja: "{0} {1} が時間内に終わらなかった" },
+  "{0} failed (exit {1}): {2}": { ja: "{0} が失敗した（終了コード {1}）：{2}" },
+  "{0} failed (exit {1}): ": { ja: "{0} が失敗した（終了コード {1}）" },
+  // 入口の拒否（core の commands/define.ts・commands/local.ts・commands/context.ts・git/repo.ts）と、書き込みの検査の拒否
+  // （storage/documents.ts・storage/store.ts・run/record.ts）。後ろに付くスキーマの検査の詳細（detail）は訳さない
+  "Invalid input for {0}": { ja: "{0} の入力が正しくない" },
+  "There is no command {0}": { ja: "{0} というコマンドはない" },
+  "deguboard is not initialized. Run dg init": {
+    ja: "deguboard が初期化されていない。dg init を実行する",
+  },
+  "git not found. Install git 2.30 or later": { ja: "git が見つからない。git 2.30 以降を入れる" },
+  "{0} is not inside a Git repository. dg keeps the board in a Git repository: create one with git init (or move into an existing one), then run dg again":
+    {
+      ja: "{0} は Git のリポジトリの中にない。dg はボードを Git のリポジトリに置く：git init で作って（か、既にあるリポジトリに移って）から、dg をもう一度実行する",
+    },
+  "The update to {0} does not match the schema": { ja: "{0} の更新がスキーマに合わない" },
+  "The location of personal settings is unknown": { ja: "個人の設定の場所が分からない" },
+  "Cannot read the record of running Run {0} ({1})": {
+    ja: "実行中の Run {0} の記録を読めない（{1}）",
+  },
+  "Running Run {0} not found": { ja: "実行中の Run {0} が見つからない" },
   // 名指ししたデータのリモートがないまま済んだ操作（読むだけ・手元にだけ書く）の警告（core の commands/define.ts）
   "The data remote {0} (config's git.data_remote) is not in this clone, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it with git remote add {1} <URL of the data repository>":
     {
