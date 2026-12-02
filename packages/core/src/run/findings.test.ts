@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { ReviewFinding } from "../model/run.js";
 import {
   findingText,
+  keepUnresolved,
   latestRoundSince,
   matchFindings,
   splitFindings,
   UNFIXED_LIGHT_BEGIN,
   UNFIXED_LIGHT_END,
   unfixedLightLines,
+  unresolvedFindings,
   withUnfixedLight,
 } from "./findings.js";
 
@@ -131,6 +133,77 @@ describe("親が手直しに渡した指摘（t639）", () => {
     );
     expect(matched).toEqual([listed]);
     expect(unmatched).toEqual([other]);
+  });
+});
+
+describe("データのブランチに置く回を、片付いていない指摘だけにする（t1247）", () => {
+  const heavy = finding({ severity: "heavy", category: "不具合", reason: "重い" });
+  const byCategory = finding({ category: "規約の違反", reason: "種類で重い" });
+  const acceptance = finding({ category: "受け入れ条件の漏れ", reason: "受け入れ条件" });
+  const light = finding({ reason: "軽い" });
+  const handedLight = finding({ file: "src/b.ts", reason: "渡した軽い" });
+
+  it("最新の回はそのまま残し、前の回は直さなかった軽い指摘と手直しに渡した指摘だけを残す。減らしても手直しの文と PR の本文に使う値は変わらない", () => {
+    const rounds = [
+      {
+        at: "2026-11-09T02:00:00Z",
+        findings: [heavy, byCategory, acceptance, light, handedLight],
+        handed: [handedLight],
+      },
+      { at: "2026-11-09T03:00:00Z", findings: [heavy, light] },
+    ];
+    const kept = keepUnresolved(rounds, ["規約の違反"]);
+    expect(kept).toEqual([
+      { at: "2026-11-09T02:00:00Z", findings: [light, handedLight], handed: [handedLight] },
+      { at: "2026-11-09T03:00:00Z", findings: [heavy, light] },
+    ]);
+    expect(unfixedLightLines(kept, undefined, ["規約の違反"])).toEqual(
+      unfixedLightLines(rounds, undefined, ["規約の違反"]),
+    );
+    expect(latestRoundSince(kept, undefined)).toEqual(latestRoundSince(rounds, undefined));
+    // もう一度減らしても同じ
+    expect(keepUnresolved(kept, ["規約の違反"])).toEqual(kept);
+  });
+
+  it("残すもののない前の回は外し、一覧なしの回と指摘のない回は最新なら残す（前の回の一覧を最新として使わせない）", () => {
+    const first = { at: "2026-11-09T02:00:00Z", findings: [heavy] };
+    const second = { at: "2026-11-09T03:00:00Z", findings: [light] };
+    const counted = { at: "2026-11-09T04:00:00Z", findings: null };
+    expect(keepUnresolved([first, second, counted], [])).toEqual([second, counted]);
+    expect(latestRoundSince(keepUnresolved([first, second, counted], []), undefined)).toBe(
+      undefined,
+    );
+    const passed = { at: "2026-11-09T04:00:00Z", findings: [] };
+    expect(keepUnresolved([first, passed], [])).toEqual([passed]);
+    // 一覧なしの回だけなら、置くものはない
+    expect(keepUnresolved([first, counted], [])).toEqual([]);
+    expect(keepUnresolved([counted], [])).toEqual([]);
+  });
+
+  it("回は時刻の順に並べる（置いた順が前後しても、最新の回を取り違えない）", () => {
+    const late = { at: "2026-11-09T03:00:00Z", findings: [heavy] };
+    const early = { at: "2026-11-09T02:00:00Z", findings: [heavy, light] };
+    expect(keepUnresolved([late, early], [])).toEqual([{ at: early.at, findings: [light] }, late]);
+  });
+
+  it("ticket show に出す片付いていない指摘は、最新の回の指摘と手直しに渡した指摘、作業ブランチの直さなかった軽い指摘。作業ブランチの回がなければ null", () => {
+    const rounds = [
+      { at: "2026-11-09T01:00:00Z", findings: [finding({ reason: "前の作業" })] },
+      { at: "2026-11-09T02:00:00Z", findings: [light] },
+      { at: "2026-11-09T03:00:00Z", findings: [heavy, handedLight], handed: [handedLight] },
+    ];
+    expect(unresolvedFindings(rounds, "2026-11-09T01:30:00Z", [])).toEqual({
+      at: "2026-11-09T03:00:00Z",
+      latest: ["[heavy] 不具合: 重い", "[light] src/b.ts (言い回し): 渡した軽い"],
+      handed: ["[light] src/b.ts (言い回し): 渡した軽い"],
+      unfixed_light: ["[light] 言い回し: 軽い"],
+    });
+    expect(unresolvedFindings(rounds, "2026-11-09T04:00:00Z", [])).toBeNull();
+    // 数だけの回が最新なら latest は null（前の回の一覧を最新として出さない）
+    expect(
+      unresolvedFindings([...rounds, { at: "2026-11-09T05:00:00Z", findings: null }], undefined, [])
+        ?.latest,
+    ).toBeNull();
   });
 });
 

@@ -49,9 +49,10 @@ import {
   amendRunning,
   finishRun,
   peekRunningRuns,
-  readReviewFindings,
+  readReviewRounds,
   TRANSCRIPT_RETENTION_DAYS,
 } from "../run/record.js";
+import { readReviewFindings } from "../run/review-list.js";
 import { recordBaseline } from "../git/outside.js";
 import {
   emptyCauseCounts,
@@ -915,8 +916,9 @@ describe("run review-result（見直しの結果。RN-9）", () => {
       id: run.id,
       review: { heavy: 0, light: 3, passed: true },
     });
-    // 実行中の記録に書くので、コミットはしない
-    expect(written.write).toBeUndefined();
+    // 結果は実行中の記録に書く。数だけの呼び方は置く一覧がないので、データのブランチには何も書かない
+    expect(written.write).toMatchObject({ committed: false });
+    expect(await exists(path.join(ctx.repo.dataDir, "reviews"))).toBe(false);
     const closed = await runCommand(runFinish, ctx, { run: run.id, result: "success" });
     expect((closed.data as Run).review).toEqual({ heavy: 0, light: 3, passed: true });
   });
@@ -1152,7 +1154,7 @@ describe("run review-result（見直しの結果。RN-9）", () => {
     ...over,
   });
 
-  it("指摘の一覧から重い・軽いの数と通ったかを dg が求めて Run に書き、一覧は deguboard-local に置く（RN-9）", async () => {
+  it("指摘の一覧から重い・軽いの数と通ったかを dg が求めて Run に書き、一覧はデータのブランチの reviews/<ticket>.yaml に、Run との結び付きは deguboard-local に置く（RN-9）", async () => {
     const ctx = await prepared();
     const run = await start(ctx, "t1", "review");
     const findings = [
@@ -1175,8 +1177,17 @@ describe("run review-result（見直しの結果。RN-9）", () => {
     expect(written.data).toMatchObject({ id: run.id });
     expect((written.data as Run).review).toEqual({ heavy: 1, light: 2, passed: false, causes });
     expect(written.warnings).toEqual([]);
+    // Run との結び付きと数は deguboard-local に置き、指摘の文は置かない
+    const linked = (await readReviewRounds(ctx.repo, "t1"))!.rounds.at(-1)!;
+    expect(linked).toMatchObject({ run: run.id, review: { heavy: 1, light: 2 } });
+    expect(Object.keys(linked)).not.toContain("findings");
+    // 一覧はデータのブランチに置く。回は deguboard-local の回と同じ時刻で、Run・セッション・先端の SHA は書かない
+    const listed = await readFile(path.join(ctx.repo.dataDir, "reviews", "t1.yaml"), "utf8");
+    expect(listed).toContain("広がり");
+    expect(listed).not.toContain(run.id);
     const stored = (await readReviewFindings(ctx.repo, "t1"))!.rounds.at(-1)!;
-    expect(stored).toMatchObject({ run: run.id, review: { heavy: 1, light: 2 } });
+    expect(Object.keys(stored).sort()).toEqual(["at", "findings"]);
+    expect(stored.at).toBe(linked.at);
     expect(stored.findings![2]).toEqual({
       severity: "light",
       category: "参考節との食い違い",
@@ -1194,6 +1205,11 @@ describe("run review-result（見直しの結果。RN-9）", () => {
     expect(JSON.parse(committed).review).toEqual({ heavy: 1, light: 2, passed: false, causes });
     expect(committed).not.toContain("広がり");
     expect(committed).not.toContain("読みにくい");
+    // metrics show も数と原因ごとの数だけを出し、指摘の文とパスは出さない（一覧をデータのブランチに置いても変わらない）
+    const metrics = JSON.stringify((await runCommand(metricsShow, ctx, { ticket: "t1" })).data);
+    expect(metrics).toContain('"ticket":1');
+    expect(metrics).not.toContain("広がり");
+    expect(metrics).not.toContain("読みにくい");
     // 空の一覧は通った（重い指摘なし）
     const again = await start(ctx, "t2", "review");
     const empty = await runCommand(runReviewResult, ctx, { ticket: "t2", findings: [] });
@@ -1287,14 +1303,19 @@ describe("run review-result（見直しの結果。RN-9）", () => {
 
   it("数だけの呼び方は残して警告し、一覧は置かない。一覧と数を一緒に渡す・どちらも渡さないのは使い方の誤り", async () => {
     const ctx = await prepared();
+    // 前の回（保留）の一覧を置いてから、見直しの Run に数だけを書く
+    laterBy(ctx, 0);
+    await runCommand(runReviewResult, ctx, { ticket: "t1", findings: [finding()] });
+    laterBy(ctx, 60);
     await start(ctx, "t1", "review");
     const counted = await record(ctx, "t1", 0, 1, true);
     expect(counted.data).toMatchObject({ review: { heavy: 0, light: 1, passed: true } });
     expect(counted.warnings).toEqual([expect.stringContaining("--findings-file")]);
-    // 数だけの回は一覧を null で置く（前の回の一覧を最新として使わせない。t600）
-    expect((await readReviewFindings(ctx.repo, "t1"))!.rounds.at(-1)).toMatchObject({
-      findings: null,
-    });
+    // 数だけの回は一覧を null で置く（前の回の一覧を最新として使わせない。t600）。前の回の直さなかった軽い指摘は残る
+    expect((await readReviewFindings(ctx.repo, "t1"))!.rounds).toMatchObject([
+      { findings: [finding()] },
+      { findings: null },
+    ]);
     await expect(
       runCommand(runReviewResult, ctx, { ticket: "t1", findings: [], heavy: 0 }),
     ).rejects.toMatchObject({ name: "UsageError" });
@@ -1310,10 +1331,22 @@ describe("run review-result（見直しの結果。RN-9）", () => {
       pending: true,
       review: { heavy: 0, light: 1, passed: true },
     });
+    expect((await readReviewRounds(ctx.repo, "t1"))!.rounds.at(-1)).toMatchObject({ run: null });
     expect((await readReviewFindings(ctx.repo, "t1"))!.rounds.at(-1)).toMatchObject({
-      run: null,
       findings: [finding()],
     });
+  });
+
+  it("読めない見直しの一覧は読む側を止めず、dg validate が警告で報告する（DT-1）", async () => {
+    const ctx = await prepared();
+    await runCommand(runReviewResult, ctx, { ticket: "t1", findings: [finding()] });
+    await writeFile(path.join(ctx.repo.dataDir, "reviews", "t1.yaml"), "rounds: [\n");
+    expect(await readReviewFindings(ctx.repo, "t1")).toBeUndefined();
+    const checked = (await runCommand(validate, ctx, {})).data;
+    expect(checked.ok).toBe(true);
+    expect(checked.issues).toContainEqual(
+      expect.objectContaining({ severity: "warning", path: "reviews/t1.yaml" }),
+    );
   });
 });
 

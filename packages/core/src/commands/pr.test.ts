@@ -7,14 +7,27 @@ import { createFixtureFrom, git, type Layout } from "../../test/helpers/git-fixt
 import { overTestWorkflow } from "../../test/helpers/workflow.js";
 import { OperationError } from "../errors.js";
 import { resetGhCache } from "../git/facts.js";
+import { toIsoDateTime } from "../model/common.js";
 import type { Run } from "../model/run.js";
+import { putReviewRound, readReviewRounds } from "../run/record.js";
+import { readReviewFindings } from "../run/review-list.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { brief } from "./brief.js";
+import { next, type NextStep } from "./next.js";
 import { prMerge, prReady, ready, type PrAdvanceView, type ReadyView } from "./pr.js";
 import { runFinish, runHandoff, runReviewResult, runStart } from "./run.js";
 import { configSet, init, sync } from "./setup.js";
-import { ticketCheck, ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
+import {
+  ticketCheck,
+  ticketClaim,
+  ticketCreate,
+  ticketMove,
+  ticketShow,
+  ticketUnclaim,
+  ticketUpdate,
+  type TicketDetail,
+} from "./ticket.js";
 import { workflowSet } from "./workflow.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -727,6 +740,166 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const body = await editedBody();
     expect(body).toContain("- [light] src/c.ts (言い回し): 渡さなかった言い回し");
     expect(body).not.toContain("渡した広がり");
+  });
+
+  it("run review-result と run handoff は片付いていない指摘をデータのブランチの reviews/<ticket>.yaml に書いて commit.mode に従って送り、Run との結び付きは手元に残す。担当を付け替えて引き継いだ別のマシンの dg next の手直しの依頼文・ticket show・dg pr ready の本文に、前の人の見直しの指摘が出る（t1247）", async () => {
+    const { ctx: first, f, editedBody } = await prepared();
+    await runCommand(configSet, asHuman(first), { key: "commit.mode", value: "each" });
+    await runCommand(sync, first, {});
+    const a = await openContext({ cwd: f.cloneA, actor: first.actor });
+    const heavy = { severity: "heavy" as const, category: "不具合", file: "src/a.ts", line: 3 };
+    const light = { severity: "light" as const, category: "言い回し" };
+    const cause = "implementation" as const;
+    const handed = { ...light, cause, file: "src/b.ts", reason: "渡した軽い指摘" };
+
+    // マシン A：1 回目の見直し（重い指摘が残る）。軽い指摘の 1 つを手直しに渡す
+    a.now = () => new Date(Date.now() + 60_000);
+    const run = (
+      await runCommand(runStart, a, { ticket: "t1", step: "review", agent: "claude-code" })
+    ).data as Run;
+    const reviewed = await runCommand(runReviewResult, a, {
+      ticket: "t1",
+      findings: [
+        { ...heavy, cause, reason: "前の人が見つけた重い指摘", fix: "型を直す" },
+        handed,
+        { ...light, cause, file: "src/c.ts", reason: "渡さなかった軽い指摘" },
+      ],
+    });
+    expect(reviewed.write).toMatchObject({ committed: true, pushed: true });
+    const handoff = await runCommand(runHandoff, a, { ticket: "t1", findings: [handed] });
+    expect(handoff.write).toMatchObject({ committed: true, pushed: true });
+    await runCommand(runFinish, a, { run: run.id, result: "success" });
+    // Run との結び付きはこのマシンの deguboard-local にだけ置き、データのブランチの一覧には指摘と時刻だけを書く
+    expect((await readReviewRounds(a.repo, "t1"))!.rounds).toMatchObject([{ run: run.id }]);
+    const listed = await readFile(path.join(a.repo.dataDir, "reviews", "t1.yaml"), "utf8");
+    expect(listed).toContain("前の人が見つけた重い指摘");
+    expect(listed).not.toContain(run.id);
+    expect(listed).not.toMatch(/session|head|run:/);
+
+    // マシン B：別のユーザが担当を付け替えて引き継ぐ。A の deguboard-local は持たない
+    const taro = await openContext({
+      cwd: f.cloneB,
+      initialize: {},
+      actor: { kind: "human", user: "taro" },
+    });
+    await runCommand(ticketUpdate, taro, { ticket: "t1", assignee: "taro/agent" });
+    await git(f.cloneB, ["fetch", "-q", "origin"]);
+    await git(f.cloneB, ["checkout", "-q", "-b", "t1", "origin/t1"]);
+    const b = await openContext({ cwd: f.cloneB, actor: { kind: "agent", user: "taro" } });
+    b.now = () => new Date(Date.now() + 120_000);
+    expect(await readReviewRounds(b.repo, "t1")).toBeUndefined();
+    const step = (await runCommand(next, b, { ticket: "t1" })).data as NextStep;
+    expect(step.kind).toBe("fix");
+    // 手直しの依頼文に、前の人の見直しの重い指摘と手直しに渡した軽い指摘が入る
+    expect(step.brief).toContain(
+      "- [heavy] src/a.ts:3 (不具合): 前の人が見つけた重い指摘 Fix: 型を直す",
+    );
+    expect(step.brief).toContain("渡した軽い指摘");
+    expect(step.brief).not.toContain("渡さなかった軽い指摘");
+    const shown = (await runCommand(ticketShow, b, { ticket: "t1" })).data as TicketDetail;
+    expect(shown.review_findings).toMatchObject({
+      latest: [
+        "[heavy] src/a.ts:3 (不具合): 前の人が見つけた重い指摘 Fix: 型を直す",
+        "[light] src/b.ts (言い回し): 渡した軽い指摘",
+        "[light] src/c.ts (言い回し): 渡さなかった軽い指摘",
+      ],
+      handed: ["[light] src/b.ts (言い回し): 渡した軽い指摘"],
+      unfixed_light: ["[light] src/c.ts (言い回し): 渡さなかった軽い指摘"],
+    });
+
+    // B で手直しを push して見直し直す。dg pr ready は、A の回の直さなかった軽い指摘も本文に足す
+    await git(f.cloneB, ["commit", "-q", "--allow-empty", "-m", "手直し"]);
+    await git(f.cloneB, ["push", "-q", "origin", "t1"]);
+    await reviewRound(b, 180, [{ ...light, file: "src/d.ts", reason: "2 回目の軽い指摘" }]);
+    // 前の回は直さなかった軽い指摘と手直しに渡した指摘だけを残し、直した重い指摘はデータのブランチに残さない
+    const kept = await readFile(path.join(b.repo.dataDir, "reviews", "t1.yaml"), "utf8");
+    expect(kept).not.toContain("前の人が見つけた重い指摘");
+    const ready = (await runCommand(prReady, b, { ticket: "t1" })).data as PrAdvanceView;
+    expect(ready.noted).toBe(2);
+    const body = await editedBody();
+    expect(body).toContain("- [light] src/c.ts (言い回し): 渡さなかった軽い指摘");
+    expect(body).toContain("- [light] src/d.ts (言い回し): 2 回目の軽い指摘");
+    expect(body).not.toContain("渡した軽い指摘");
+    expect(body).not.toContain("前の人が見つけた重い指摘");
+  });
+
+  it("チケットの見直しの一覧は、unclaim と abandoned・done への移動で消す（t1247）", async () => {
+    const { ctx } = await prepared();
+    const list = path.join(ctx.repo.dataDir, "reviews", "t1.yaml");
+    const review = () =>
+      reviewRound(ctx, 60, [{ severity: "light", category: "言い回し", reason: "軽い" }]);
+    const human = asHuman(ctx);
+    const claim = () =>
+      runCommand(ticketClaim, ctx, {
+        no_worktree: true,
+        ticket: "t1",
+        branch: "t1",
+        no_run: true,
+        approved_by: "human",
+      });
+
+    await review();
+    expect(existsSync(list)).toBe(true);
+    await runCommand(ticketUnclaim, ctx, { ticket: "t1" });
+    expect(existsSync(list)).toBe(false);
+    // 消した後の ticket show と手直しの文には、前の作業の指摘は出ない
+    const shown = (await runCommand(ticketShow, ctx, { ticket: "t1" })).data as TicketDetail;
+    expect(shown.review_findings).toBeNull();
+
+    await claim();
+    await review();
+    expect(existsSync(list)).toBe(true);
+    await runCommand(ticketMove, human, { ticket: "t1", status: "abandoned" });
+    expect(existsSync(list)).toBe(false);
+
+    await runCommand(ticketMove, human, { ticket: "t1", status: "todo" });
+    await claim();
+    await review();
+    expect(existsSync(list)).toBe(true);
+    await runCommand(ticketMove, human, { ticket: "t1", status: "done", override: "テスト" });
+    expect(existsSync(list)).toBe(false);
+    // 消したのはコミットに入る（まとめ待ちの変更として残る。commit.mode は batch）
+    expect((await git(ctx.repo.dataDir, ["status", "--porcelain"])).stdout).not.toContain(
+      "?? reviews",
+    );
+  });
+
+  it("前の版が deguboard-local にだけ置いた一覧は、手直しの文と PR の本文に合わせて読み、次に一覧を書くときにデータのブランチへ移して手元から消す（t1247）", async () => {
+    const { ctx } = await prepared();
+    const at = toIsoDateTime(new Date(Date.now() + 60_000));
+    const old = {
+      severity: "light" as const,
+      category: "受け入れ条件の漏れ",
+      cause: "ticket" as const,
+      file: null,
+      line: null,
+      reason: "前の版の一覧の指摘",
+      fix: null,
+    };
+    const wording = { ...old, category: "言い回し", reason: "前の版の軽い指摘" };
+    // 前の版の形：指摘の一覧を deguboard-local の回に持つ
+    await putReviewRound(ctx.repo, "t1", {
+      run: null,
+      at,
+      review: { heavy: 0, light: 2, passed: true },
+      findings: [old, wording],
+    });
+    const list = path.join(ctx.repo.dataDir, "reviews", "t1.yaml");
+    expect(existsSync(list)).toBe(false);
+    const fix = (await runCommand(brief, ctx, { ticket: "t1", role: "fix" })).data as {
+      text: string;
+    };
+    expect(fix.text).toContain("前の版の一覧の指摘");
+    // 一覧を書く操作（run handoff）が、前の版の回ごとデータのブランチへ移す
+    await runCommand(runHandoff, ctx, { ticket: "t1", findings: [wording] });
+    const moved = await readFile(list, "utf8");
+    expect(moved).toContain("前の版の一覧の指摘");
+    expect((await readReviewFindings(ctx.repo, "t1"))!.rounds).toEqual([
+      { at, findings: [old, wording], handed: [wording] },
+    ]);
+    // 手元には Run との結び付きだけが残る
+    const local = (await readReviewRounds(ctx.repo, "t1"))!.rounds;
+    expect(local).toEqual([{ run: null, at, review: { heavy: 0, light: 2, passed: true } }]);
   });
 
   it("本文の読み取りの失敗は本文を書き足せなかったと OperationError で返し、ready を呼ばない（t600）", async () => {

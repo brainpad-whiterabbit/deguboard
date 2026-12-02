@@ -17,10 +17,11 @@ import {
 import {
   bindTranscript,
   peekRunningRuns,
-  readReviewFindings,
+  readReviewRounds,
   readTranscriptPaths,
 } from "../run/record.js";
 import { unfixedLightLines } from "../run/findings.js";
+import { readReviewFindings } from "../run/review-list.js";
 import { runPath } from "../storage/paths.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
@@ -205,7 +206,7 @@ describe("dg next と dg gate が持ち主のない保留を見直しとして�
     const { ctx, f, pushAt } = await prepared();
     const reviewed = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
     await hold(ctx, later(1), false);
-    const rounds = (await readReviewFindings(ctx.repo, "t1"))!.rounds;
+    const rounds = (await readReviewRounds(ctx.repo, "t1"))!.rounds;
     expect(rounds.at(-1)).toMatchObject({ run: null, head: reviewed });
     // 書いた記録の head にも写す
     expect(
@@ -276,7 +277,7 @@ describe("dg sync と dg pr ready が持ち主のない保留を見直しの記�
         ),
     );
   const heldRounds = async (ctx: CommandContext) =>
-    ((await readReviewFindings(ctx.repo, "t1"))?.rounds ?? []).filter((r) => r.run === null);
+    ((await readReviewRounds(ctx.repo, "t1"))?.rounds ?? []).filter((r) => r.run === null);
   /** next の段階と、gate の条件ごとの成否（記録の ID を含む文は比べない） */
   const judgment = async (ctx: CommandContext) => {
     const step = await stepOf(ctx);
@@ -354,7 +355,7 @@ describe("dg sync と dg pr ready が持ち主のない保留を見直しの記�
     await runCommand(sync, ctx, {});
     const runs = await rawRuns(ctx);
     expect(runs.map((r) => r["review"])).toEqual([passedByList]);
-    expect((await readReviewFindings(ctx.repo, "t1"))?.rounds).toHaveLength(1);
+    expect((await readReviewRounds(ctx.repo, "t1"))?.rounds).toHaveLength(1);
     expect(await judgment(ctx)).toEqual(before);
   });
 
@@ -500,7 +501,7 @@ describe("前景の見直し役が返ったとき、起動のフックが先に�
   it("run review-result が保留の回にセッションを書き、sync が書く記録の session に写す", async () => {
     const { ctx } = await withTranscripts();
     await hold(ctx, later(2), false);
-    expect((await readReviewFindings(ctx.repo, "t1"))?.rounds.at(-1)).toMatchObject({
+    expect((await readReviewRounds(ctx.repo, "t1"))?.rounds.at(-1)).toMatchObject({
       run: null,
       session: SESSION,
     });
@@ -549,7 +550,7 @@ describe("前景の見直し役が返ったとき、起動のフックが先に�
     expect(
       await readFile(path.join(ctx.repo.localDir, "reviews", "t1.json")).catch(() => null),
     ).toBeNull();
-    expect((await readReviewFindings(ctx.repo, "t1"))?.rounds.map((r) => r.run)).toEqual([
+    expect((await readReviewRounds(ctx.repo, "t1"))?.rounds.map((r) => r.run)).toEqual([
       record!.id,
     ]);
     // 最新の見直しは結果なしの失敗にならず、gate が通る
@@ -631,12 +632,14 @@ describe("前景の見直し役が返ったとき、起動のフックが先に�
     expect(
       await readFile(path.join(ctx.repo.localDir, "reviews", "t1.json")).catch(() => null),
     ).toBeNull();
-    const rounds = (await readReviewFindings(ctx.repo, "t1"))?.rounds ?? [];
+    const rounds = (await readReviewRounds(ctx.repo, "t1"))?.rounds ?? [];
     // 記録の回（置き換えられた古い結果）は外し、1 つの Run の回は 1 つに保つ
     expect(rounds.map((r) => r.run)).toEqual([record!.id]);
     expect(rounds.at(-1)?.review).toEqual(passedByList);
     // 置き換えられた古い結果の軽い指摘は、直さなかった軽い指摘として PR の本文に出ない
-    expect(unfixedLightLines(rounds, undefined, [])).toEqual([]);
+    expect(
+      unfixedLightLines((await readReviewFindings(ctx.repo, "t1"))?.rounds ?? [], undefined, []),
+    ).toEqual([]);
     expect((await judge(ctx)).passed).toBe(true);
   });
 
@@ -650,7 +653,7 @@ describe("前景の見直し役が返ったとき、起動のフックが先に�
 
     await returned(ctx, parent, later(3), 90_000);
     expect(reviewRuns(ctx)[0]).toMatchObject({ id: record!.id, review: passed });
-    const rounds = (await readReviewFindings(ctx.repo, "t1"))?.rounds ?? [];
+    const rounds = (await readReviewRounds(ctx.repo, "t1"))?.rounds ?? [];
     expect(rounds.map((r) => r.run)).toEqual([record!.id]);
     expect(rounds[0]?.review).toEqual(passedByList);
     expect((await judge(ctx)).passed).toBe(true);
@@ -675,7 +678,7 @@ describe("前景の見直し役が返ったとき、起動のフックが先に�
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ id: record!.id });
     expect(runs[0]?.review).toEqual(newer);
-    const rounds = (await readReviewFindings(ctx.repo, "t1"))?.rounds ?? [];
+    const rounds = (await readReviewRounds(ctx.repo, "t1"))?.rounds ?? [];
     expect(rounds.map((r) => r.run)).toEqual([record!.id]);
     expect(rounds[0]?.review).toEqual(newer);
   });

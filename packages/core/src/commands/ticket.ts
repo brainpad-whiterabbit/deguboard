@@ -24,7 +24,9 @@ import {
   type Ticket,
 } from "../model/ticket.js";
 import type { Condition, FactName } from "../model/workflow.js";
+import { unresolvedFindings, type UnresolvedFindings } from "../run/findings.js";
 import { dropRunning, peekRunningRuns, readRunningRuns, runAgentByTicket } from "../run/record.js";
+import { readReviewFindings, removeReviewList } from "../run/review-list.js";
 import type { Doc } from "../storage/documents.js";
 import { wouldCreateCycle } from "../storage/integrity.js";
 import type { Store } from "../storage/store.js";
@@ -495,6 +497,11 @@ export type TicketDetail = Ticket & {
   worktree: string | null;
   /** 作業の段階（EX-3。dg next と同じ求め方。作業ブランチは取り込まずに読む） */
   stage: Stage;
+  /**
+   * 作業ブランチの見直しの片付いていない指摘（RN-11。データのブランチの一覧から読むので、引き継いだ別のマシンでも出る）。
+   * 見直しの一覧がなければ null
+   */
+  review_findings: UnresolvedFindings | null;
 };
 
 export const ticketList = defineCommand({
@@ -539,7 +546,7 @@ export const ticketShow = defineCommand({
   positionals: ["ticket"],
   group: "ticket",
   summary:
-    "Show a ticket's attributes and body, its acceptance items (acceptance), dependents (dependents), whether its dependencies are finished (deps_done) and the unfinished ones (pending_deps), the open Plan it is in (plan), the worktree path of its work branch (worktree; null if none), and its work stage (stage; derived the same way as dg next)",
+    "Show a ticket's attributes and body, its acceptance items (acceptance), dependents (dependents), whether its dependencies are finished (deps_done) and the unfinished ones (pending_deps), the open Plan it is in (plan), the worktree path of its work branch (worktree; null if none), its work stage (stage; derived the same way as dg next), and the review findings of the work branch that are still open (review_findings; null if no review list was recorded): the time of the latest review (at), its findings one per line (latest; null if it gave only counts), those handed to the fix (handed), and the light findings not handed to the fix (unfixed_light, what dg pr ready adds to the PR body). They are read from the review list on the data branch (see dg run review-result --help), so they also show on another machine that took the ticket over",
   input: z.object({ ticket: ticketRef }),
   write: false,
   needs: "store",
@@ -557,6 +564,11 @@ export const ticketShow = defineCommand({
       plan: openPlanOf(ctx.store, doc.data.id)?.id ?? null,
       worktree: doc.data.branch ? await findBranchWorktree(ctx.repo, doc.data.branch) : null,
       stage: stageOf(await stageFactsOf(ctx, doc.data)),
+      review_findings: unresolvedFindings(
+        (await readReviewFindings(ctx.repo, doc.data.id))?.rounds ?? [],
+        doc.data.branch_at,
+        ctx.config.review.heavy_categories,
+      ),
     });
   },
 });
@@ -1066,6 +1078,9 @@ export const ticketMove = defineCommand({
         ...(left ? { iteration: undefined } : {}),
         updated_at: nowIso(ctx),
       });
+      // 終わったチケットとやめたチケット、todo に戻したチケット（unclaim と同じ）の見直しの一覧は消す（RN-11。run/review-list.ts）
+      if (isTerminal(input.status) || input.status === "todo")
+        await removeReviewList(ctx.repo, doc.data.id);
       return { doc: updated, from, closed, granted };
     };
     const result = await write(startsIteration).catch(async (e: unknown) => {
@@ -1100,6 +1115,7 @@ export const ticketDelete = defineCommand({
         if (deps.length > 0)
           warnings.push(`${doc.id} is depended on by ${deps.join(", ")}. Fix depends_on`);
         await store.deleteTicket(doc.data.id);
+        await removeReviewList(ctx.repo, doc.data.id);
         return doc;
       },
       {
@@ -1609,6 +1625,8 @@ export const ticketUnclaim = defineCommand({
           merged: undefined,
           updated_at: nowIso(ctx),
         });
+        // 前の作業の見直しの一覧は、次の着手に残さない（RN-11。run/review-list.ts）
+        await removeReviewList(ctx.repo, doc.data.id);
         return { doc: updated, closed, granted, left };
       },
       {

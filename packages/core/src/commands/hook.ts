@@ -75,6 +75,7 @@ import {
 } from "./hook-sessions.js";
 import { runToolRequested } from "./pre-tool-use.js";
 import { runTurnStopped } from "./turn-stopped.js";
+import { dropAdoptedRounds } from "./orphan-review.js";
 import { adoptableReviewRecord } from "./orphan-review-judge.js";
 import {
   closePreviousFixRunOrWarn,
@@ -446,7 +447,14 @@ async function adoptReviewRecord(
       (pending.at === record.started_at && !sameReview(pending.review, record.review)))
       ? pending.review
       : undefined;
-  await adoptPendingRounds(ctx.repo, ticket, record.id, startedAt, { relink: newer !== undefined });
+  await dropAdoptedRounds(
+    ctx,
+    ticket,
+    await adoptPendingRounds(ctx.repo, ticket, record.id, startedAt, {
+      relink: newer !== undefined,
+    }),
+    warnings,
+  );
   if (!(await waitSettled(agent, transcript)))
     warnings.push(
       `The last response in the record of Run ${record.id} was not written within ${hookTiming.settleMs} ms, so its usage may miss it (dg run refresh ${record.id} reads it again)`,
@@ -685,7 +693,7 @@ async function stopSubagentRun(
   }
   await bindTranscript(ctx.repo, run.id, transcript);
   const ticket = ctx.store.tickets.get(run.ticket)?.data;
-  run = await bindPending(ctx, run, ticket, view);
+  run = await bindPending(ctx, run, ticket, view, warnings);
   const decided = await resultOf(ctx, run, ticket);
   if (decided.result !== "success") {
     // 書き終わり待ちで呼び直したときに事実が取れなかった（gh・fetch の一時的な失敗など）なら、書き終わり待ちをやめて答え待ちにする。
@@ -716,11 +724,17 @@ async function bindPending(
   run: Run,
   ticket: Ticket | undefined,
   view: HookView,
+  warnings: string[],
 ): Promise<Run> {
   if (run.step === REVIEW_STEP) {
     // Run に結果があれば、保留の結果は同じ見直しの重なりなので消す（Run の結果を残す。t638）
     const review = await takePendingReview(ctx.repo, run.ticket, run.started_at);
-    await adoptPendingRounds(ctx.repo, run.ticket, run.id, run.started_at);
+    await dropAdoptedRounds(
+      ctx,
+      run.ticket,
+      await adoptPendingRounds(ctx.repo, run.ticket, run.id, run.started_at),
+      warnings,
+    );
     if (!review || run.review !== null) return run;
     view.done.push(`Tied the pending review result for ${run.ticket} to Run ${run.id}`);
     return amendRunning(ctx.repo, run.id, { review });
@@ -975,7 +989,7 @@ async function sessionEnd(
       continue;
     try {
       const ticket = ctx.store.tickets.get(run.ticket)?.data;
-      const current = await bindPending(ctx, run, ticket, view);
+      const current = await bindPending(ctx, run, ticket, view, warnings);
       const decided = await resultOf(ctx, current, ticket);
       const claimStep = ticket ? OPENED_STEPS.claim : undefined;
       const closing =
