@@ -1,0 +1,46 @@
+ticket: t1261
+rounds:
+  - at: 2026-12-02T06:58:08Z
+    findings:
+      - severity: heavy
+        category: documents left stale by a changed promise
+        cause: implementation
+        file: docs/usage.md
+        line: 396
+        reason: This PR makes every dg command add data remotes from a URL in git.data_remote (deguboard-data, and deguboard-data-2 and later after the team's URL changes), not only dg init --data-remote <URL>. The uninstall step 5 in usage.md (and the same step in usage.ja.md around line 396) still says only that dg init --data-remote <URL> may have added a remote and only shows git remote remove deguboard-data. The uninstall plan (packages/core/src/commands/uninstall.ts:273-283) likewise lists only the current data remote and deguboard-data, so older numbered remotes that dg added (marked remote.<name>.addedByDeguboard) are left out of what stays.
+        fix: In usage.md and usage.ja.md, say that dg adds deguboard-data (or a numbered deguboard-data-N) when git.data_remote is a URL or dg init --data-remote gets a URL, and that each such remote can be removed with git remote remove <name>. In uninstall.ts, list every remote that carries the addedByDeguboard mark (readRemotes already reads it) along with deguboard-data, and add a test for a numbered remote.
+      - severity: light
+        category: missing acceptance criteria (migration of remotes added before this PR)
+        cause: ticket
+        file: packages/core/src/model/remote-url.ts
+        line: 645
+        reason: Clones where an earlier dg init --data-remote <URL> added deguboard-data have no addedByDeguboard mark. When the team then moves git.data_remote to the URL of another repository, decideDataRemote treats that deguboard-data as one a person added and stops with DATA_REMOTE_MISSING. usage.md step 3 tells the reader this happens only for a remote 'you added yourself', which is not true for these clones. The ticket does not state this case.
+        fix: Either state in usage.md/usage.ja.md step 3 that a deguboard-data added by an earlier dg also stops, or treat an unmarked deguboard-data whose URL matches the previous config value as dg's. A follow-up ticket is enough.
+      - severity: light
+        category: detail in ADR
+        cause: implementation
+        file: docs/adr/ADR-034-storage-and-id.md
+        line: 22
+        reason: The new decision line spells out the mechanics (the name deguboard-data, the mark, numbered names, stopping on a person's remote). The decision is binding a URL to a local remote by host and path and never passing the URL to git; the naming and numbering rules already live in config.ts's description and remote-url.ts with tests.
+        fix: Keep the decision (bind by host and path, add a remote when none matches, do not add over a person's remote) and point to remote-url.ts/the git.data_remote description for the name and numbering.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-config.md
+        line: 28
+        reason: The guide says to use remotes to say which URL git.data_remote points to. When git.data_remote is now a URL, no remote has that name, and the matching remote is found by host and path, which an agent following the guide would not do.
+        fix: Add that when git.data_remote is a URL, the agent says dg uses the remote with the same host and path (or adds deguboard-data), as the item's description says.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/usage.md
+        line: 164
+        reason: "'Set git.data_remote back to empty (the code's remote) or to a remote's name' (and the same in usage.ja.md:164, guide-overview.md:39, and uninstall.ts:199's <remote>) predates URLs being accepted."
+        fix: Write 'to a remote's name or the data repository's URL' in these places.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/setup.ts
+        line: 146
+        reason: The dg init --data-remote help says dg 'adds it as deguboard-data', but ensureDataRemote can now add it under deguboard-data-2 and later when deguboard-data is a dg-added remote for another URL.
+        fix: Say 'adds it as deguboard-data (or the next numbered name)'.
