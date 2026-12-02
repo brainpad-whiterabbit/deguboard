@@ -15,7 +15,14 @@ import {
   worktreeMergeTree,
 } from "./tip-merge.js";
 
-/** テストを動かす git が merge-tree --write-tree を使えるか（2.38 以上か） */
+/**
+ * テストを動かす git が merge-tree --write-tree を使えるか（2.38 以上か）。
+ * 使えなければ、merge-tree の経路を通す 2 件（it.runIf）を飛ばす。これは意図どおり：その git には `merge-tree --write-tree` がなく、
+ * 経路を動かしようがない。動かす条件は git 2.30 以上（要件の「必須ツール」）なので、2.38 より前の git では autoMergeTree が
+ * 一時の worktree の経路を選び、その経路は版によらず回すテスト（「2.38 より前の git で使う…」）が確かめる。
+ * どちらの経路を選ぶかは facts-judge.test.ts の autoMergeRoute のテストが git なしで確かめる。
+ * 2.38 より前の git の開発機の全体の検査で「2 skipped」と出るのはこの 2 件（t1253 で git 2.34 で確かめた）
+ */
 const mergeTreeAvailable =
   autoMergeRoute((await git(os.tmpdir(), ["--version"])).stdout) === "merge-tree";
 
