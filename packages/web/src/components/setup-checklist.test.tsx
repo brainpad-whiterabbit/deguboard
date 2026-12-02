@@ -755,7 +755,7 @@ describe("満たさない項目の文言の決まり", () => {
     }
   });
 
-  it("OS の項目は、Windows（win32）のときだけ Remote - WSL で WSL 側のフォルダを開き直す文にし、ほかの OS の文は変えない", () => {
+  it("OS の項目は、Windows（win32）のときだけ WSL 拡張で WSL 側のフォルダを開き直す文にし、ほかの OS の文は変えない", () => {
     const osGuide = (platform: string) => {
       const view = setupView({ os: { status: "unmet", params: { platform } } });
       return guideOf(
@@ -764,7 +764,7 @@ describe("満たさない項目の文言の決まり", () => {
       );
     };
     expect(osGuide("win32").todo).toBe(
-      "Remote - WSL で、WSL 側のフォルダ（例: ~ の下）を開き直します。",
+      "WSL 拡張で、WSL 側のフォルダ（例: ~ の下）を開き直します。",
     );
     expect(osGuide("freebsd").todo).toBe(
       "WSL か Remote（SSH・Dev Containers）で、Linux か macOS のフォルダを開き直します。",

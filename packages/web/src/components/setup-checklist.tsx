@@ -310,7 +310,7 @@ export function guideOf(
         status: tr("この OS（{0}）では deguboard は動きません。", item.params?.["platform"] ?? ""),
         todo:
           item.params?.["platform"] === "win32"
-            ? tr("Remote - WSL で、WSL 側のフォルダ（例: ~ の下）を開き直します。")
+            ? tr("WSL 拡張で、WSL 側のフォルダ（例: ~ の下）を開き直します。")
             : tr(
                 "WSL か Remote（SSH・Dev Containers）で、Linux か macOS のフォルダを開き直します。",
               ),
