@@ -2,13 +2,6 @@ ticket: t1248
 rounds:
   - at: 2026-12-02T01:45:48Z
     findings:
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: packages/web/src/l10n-core.ts
-        line: 8
-        reason: "Criterion 2 asks to rewrite the known-exception note in l10n-core.ts and the UI-11 pointer to match the exceptions that remain, and to delete them only when none remain. The PR deleted both, but in-scope core texts still reach the screen in English with no key: the write error from settleRebase (packages/core/src/git/rebase.ts:104,109, SYNC_CONFLICT with REBASE_REMEDY, raised inside the write lock of ticket.move/update/check and config.set), the read warning rebaseWarning (packages/core/src/commands/define.ts:189), and dataRemoteMissingWarning (define.ts:184, added to the warnings of every command that runs without pushing, including the screen's writes, which webview.ts/http.ts pass through trCoreMessage). l10n-core.ts now says nothing about them, and docs/requirements.md UI-11 dropped the pointer to the untranslated exceptions, so the docs now claim full coverage."
-        fix: Either add keys for these texts (the rebase write errors and warnings with REBASE_REMEDY as a nested key, and the data-remote-missing warning) with cases in l10n.test.ts, or keep a short known-exception note in l10n-core.ts listing the rebase texts and the data-remote-missing warning, and restore the pointer to the untranslated exceptions in UI-11.
       - severity: light
         category: design
         cause: implementation
@@ -38,3 +31,12 @@ rounds:
         line: 64
         reason: KEPT_WORDS is shared by every translation test in the file, and the PR added broad words to it (PR, Code, VS, HEAD, null, false, none, worktree, Adapter, product names). Leftover English made of these words in other translated messages is no longer reported.
         fix: Keep the new words in a separate set used only by the t1248 test, or strip them in that test before calling leftoverEnglish.
+  - at: 2026-12-02T02:01:19Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/web/src/l10n-core.ts
+        line: 8
+        reason: "Criterion 2 asks to fit the known-exception note in l10n-core.ts and the UI-11 pointer to the exceptions that remain, and to delete them only when none remain. The fix added the rebase and data-remote-missing texts, but other in-scope errors on the screen's write path (ticket.move/update/check, config.set pull and push through git/write.ts and git/sync.ts) still have no key and reach the Japanese screen in English: DATA_REMOTE_CHANGED from stopIfDataRemoteChanged (packages/core/src/git/write.ts:92 'The config just fetched from {0} turned the data remote off ...' and write.ts:102 'The config just fetched from {0} changed {1} to {2} (the data is moving) ...', where {1} is assembled from the parts 'the data remote' / 'the data branch' / 'the data remote and the data branch'), and DATA_HISTORY_UNRELATED (packages/core/src/git/sync.ts:149 'The local kanban and {0} share no history, and both hold data ...', which guide-overview says stops 'writes that pull'). The table comment now says the pull-and-push errors of writes are covered, and l10n-core.ts and requirements.md UI-11 no longer mention any untranslated exception, so the docs claim full coverage that does not hold."
+        fix: Add CORE_MESSAGES keys for the two DATA_REMOTE_CHANGED texts and the DATA_HISTORY_UNRELATED text (split the moved phrase in write.ts into one string per case, or add keys for the three phrases so {1} is translated nested), with cases in the t1248 test of l10n.test.ts; or keep a short known-exception note in l10n-core.ts naming these texts and restore the pointer to the untranslated exceptions in UI-11.
