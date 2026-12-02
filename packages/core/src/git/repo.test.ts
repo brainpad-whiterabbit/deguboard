@@ -8,7 +8,9 @@ import {
   defaultUser,
   displayRemoteUrl,
   forgetIdentityConfig,
+  listRemotes,
   osUserName,
+  remotesAddedByDg,
   requireIdentity,
   webUrlOf,
 } from "./repo.js";
@@ -254,6 +256,47 @@ describe("URL のデータのリモートを足す（bindUrlDataRemote）", () =
       expect(await bindUrlDataRemote(g.io, url, "config")).toBe(held.name);
       expect(g.calls).toMatchObject({ read: 1, add: 0, mark: 0, waits: [] });
     }
+  });
+});
+
+// readRemotes は git config --get-regexp の 1 行ずつを、キーの最後の . で名前と変数に分ける（t1270）。
+// URL が 2 つあるリモートは、git config --add で remote.<名前>.url を足して作る
+describe("手元のリモートを読む（listRemotes・remotesAddedByDg）", () => {
+  async function repoOf() {
+    const local = await createLocalOnlyRepo();
+    cleanups.push(local.cleanup);
+    return { topLevel: local.dir };
+  }
+
+  it("URL が 2 つあるリモートは最初の URL（fetch が使う URL）を読み、2 つ目を別のリモートとみなさない", async () => {
+    const repo = await repoOf();
+    await git(repo.topLevel, ["remote", "add", "data", "https://example.com/acme/first.git"]);
+    await git(repo.topLevel, [
+      "config",
+      "--add",
+      "remote.data.url",
+      "https://example.com/acme/second.git",
+    ]);
+    await git(repo.topLevel, ["config", "remote.data.addedByDeguboard", "true"]);
+    expect(await listRemotes(repo)).toEqual([
+      { name: "data", url: "https://example.com/acme/first.git" },
+    ]);
+    expect(await remotesAddedByDg(repo)).toEqual(["data"]);
+  });
+
+  it("名前に . を含むリモートを名前のまま読み、印もそのリモートのものとして読む", async () => {
+    const repo = await repoOf();
+    await git(repo.topLevel, ["remote", "add", "team.data", "https://example.com/acme/kanban.git"]);
+    await git(repo.topLevel, ["config", "remote.team.data.addedByDeguboard", "true"]);
+    // 名前の最後の部分が変数の名前（url）と同じでも、名前の一部として読む
+    await git(repo.topLevel, ["remote", "add", "my.url", "https://example.com/acme/mirror.git"]);
+    await git(repo.topLevel, ["remote", "add", "origin", "https://example.com/acme/code.git"]);
+    expect(await listRemotes(repo)).toEqual([
+      { name: "my.url", url: "https://example.com/acme/mirror.git" },
+      { name: "origin", url: "https://example.com/acme/code.git" },
+      { name: "team.data", url: "https://example.com/acme/kanban.git" },
+    ]);
+    expect(await remotesAddedByDg(repo)).toEqual(["team.data"]);
   });
 });
 

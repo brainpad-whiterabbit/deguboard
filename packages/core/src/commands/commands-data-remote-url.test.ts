@@ -176,6 +176,27 @@ describe("git.data_remote に URL を書く", () => {
     expect(await remotesOf(f.cloneB)).toEqual([DATA_REMOTE_NAME, next, "origin"]);
   });
 
+  // 判定の組み合わせは commands/data-remote-none.test.ts が網羅し、ここはチームの値が URL のときに名前へ結んで追跡 ref を見る経路（t1270）
+  it("チームの値が URL でデータのブランチが push 済みなら、個人の値で手元だけにしていても、チームの値を none にする config set を拒む", async () => {
+    const { f, dataDir, a } = await boardByName();
+    const a2 = await setTeamUrl(a, dataDir);
+    // 個人の値を none にして、このクローンのデータのリモートをなくす：拒む根拠は、チームの URL を結んだリモート data の追跡 ref だけになる
+    await runCommand(configSet, a2, { key: "git.data_remote", value: "none", local: true });
+    const ctx = await openContext({ cwd: f.cloneA, actor });
+    expect(ctx.repo.dataRemote).toBeNull();
+    const tip = await tipOf(dataDir, "deguboard");
+    const head = await headOf(ctx);
+    await expect(
+      runCommand(configSet, ctx, { key: "git.data_remote", value: "none" }),
+    ).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      message: expect.stringContaining("data/deguboard"),
+    });
+    expect(await headOf(ctx)).toBe(head);
+    expect(ctx.store.teamConfig.git.data_remote).toBe(dataDir);
+    expect(await tipOf(dataDir, "deguboard")).toBe(tip);
+  });
+
   // 同時に動いた別の dg との取り合い（t1264）。失敗する順序の組み合わせは git/repo.test.ts が git なしで網羅し、ここは git を通す代表
   it("git config の lock で足せない間は理由を出して止まり、印のないまま残った dg のリモートは次に読んだときに印を付ける", async () => {
     const f = await fixture();
