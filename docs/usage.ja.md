@@ -109,7 +109,7 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 ## データを別のリポジトリに置く
 
-カンバンのデータ（`deguboard` ブランチ）は、既定ではコードと同じリモートに fetch・push する。コードとは別のリポジトリに置くには、そのリポジトリを指す git のリモートの名前を、config の `git.data_remote` に書く。作業ブランチと PR はコードのリモート（`git.remote`）のままで、クローンの中のデータの置き場所も変わらない。
+カンバンのデータ（`deguboard` ブランチ）は、既定ではコードと同じリモートに fetch・push する。コードとは別のリポジトリに置くには、そのリポジトリの URL か、そのリポジトリを指す git のリモートの名前を、config の `git.data_remote` に書く。URL なら、各クローンはホストとパスが同じリモートを使い（同じリポジトリの https の URL と ssh の URL は同じとみなす）、なければ dg が `deguboard-data` の名前で足す。認証情報（`user:token@`）を含む URL は拒むので、認証情報は git の credential helper に置く。作業ブランチと PR はコードのリモート（`git.remote`）のままで、クローンの中のデータの置き場所も変わらない。
 
 新しくカンバンを始めるときと、新しいクローンから加わるときは、`dg init` にデータのリポジトリを渡す（リモートの名前か URL。URL なら dg がリモートを足す）。
 
@@ -134,11 +134,11 @@ VS Code では、導入のチェックリストのボードの項目で同じこ
 2. config を変えてから同期する。`dg config set` は変更をすぐ元のリモートへ push し、続く `dg sync` が新しいリモートへ push するので、両方に変更が入る
 
    ```sh
-   dg config set git.data_remote kanban
+   dg config set git.data_remote git@github.com:acme/kanban.git
    dg sync
    ```
 
-3. ほかのクローンは、同じ名前でリモートを足し（`git remote add kanban <URL>`）、`dg sync` を実行する。config の変更を取り込んだ最初のコマンドは、push せずに止まってもう一度の実行を求め、それ以降そのクローンは新しいリモートを使う。VS Code でカンバンを開いているクローンは、変更を先に自動で取り込んでいることがあり、そのときは次のコマンドが止まらずに新しいリモートを使う。リモートを足していないクローンは止まり、`git remote add` のコマンドを示す。そのクローンだけ別の名前のリモートを使うなら、`dg config set git.data_remote <名前> --local` を実行する
+3. ほかのクローンは `dg sync` を実行する。config の変更を取り込んだ最初のコマンドは、push せずに止まってもう一度の実行を求め、それ以降そのクローンは、新しいリポジトリを指す手元のリモートか、dg が足すリモートを使う（`deguboard-data`。その名前が前の URL で dg が足したリモートなら、それを残して `deguboard-data-2` で足す）。VS Code でカンバンを開いているクローンは、変更を先に自動で取り込んでいることがあり、そのときは次のコマンドが止まらずに新しいリモートを使う。`deguboard-data` が自分で足した別の URL のリモートなら、dg は止まり、別の名前で足す方法を示す。`git.data_remote` に URL でなくリモートの名前を書くなら、各クローンでその名前のリモートを足す（`git remote add kanban <URL>`）。足していないクローンは止まり、そのコマンドを示す。そのクローンだけ別のリモートを使うなら、`dg config set git.data_remote <名前か URL> --local` を実行する
 4. すべてのクローンが移ってから、元のリモートのブランチを消す。移っていないクローンは元のリモートへデータを push し直すので、最後に行う
 
    ```sh

@@ -298,17 +298,21 @@ export function clearsToDefault(field: ConfigField, value: unknown): boolean {
 
 /**
  * リモートの欄（git.remote・git.data_remote）の下に出すもの。url はそのリモートの URL（from_code はデータのリモートが空なので
- * git.remote のリモートを使っている）、none はデータを同期しない、missing はこのクローンにその名前のリモートがない
+ * git.remote のリモートを使っている）、none はデータを同期しない、missing はこのクローンにその名前のリモートがない、
+ * by_url はデータのリモートに URL を書いてある（dg が同じリポジトリを指すリモートを探し、なければ足す）
  */
 export type RemoteHint =
   | { kind: "url"; name: string; url: string; from_code: boolean }
   | { kind: "none" }
-  | { kind: "missing"; name: string };
+  | { kind: "missing"; name: string }
+  | { kind: "by_url" };
 
 /**
  * リモートの欄の値が指すリモート（UI-14）。value は欄に出している値、codeRemote は同じタブで効く git.remote の値、
  * remotes は config.show の remotes（URL は core が認証情報を落としてある）。リモートの欄でない・remotes を返さない古い応答・
- * 名前が空なら null。データのリモートが空なら git.remote のリモートを、none なら同期しないことを返す
+ * 名前が空なら null。データのリモートが空なら git.remote のリモートを、none なら同期しないことを返す。
+ * データのリモートの値がリモートの名前でなく URL（core の looksLikeRemoteUrl と同じ見分け方）なら、同じ URL のリモートがあればそれを、
+ * なければ by_url を返す（ホストとパスで比べて結ぶのは core。画面は比べ方を写さず、どう扱われるかだけを出す）
  */
 export function remoteHintOf(
   key: string,
@@ -328,9 +332,14 @@ export function remoteHintOf(
   } else return null;
   if (name === "") return null;
   const found = remotes.find((r) => r.name === name);
-  return found
-    ? { kind: "url", name, url: found.url, from_code: fromCode }
-    : { kind: "missing", name };
+  if (found) return { kind: "url", name, url: found.url, from_code: fromCode };
+  if (key === "git.data_remote" && !fromCode && !name.startsWith("-") && /[/:]/.test(name)) {
+    const same = remotes.find((r) => r.url === name.trim());
+    return same
+      ? { kind: "url", name: same.name, url: same.url, from_code: false }
+      : { kind: "by_url" };
+  }
+  return { kind: "missing", name };
 }
 
 /** リモートの欄の下の 1 行（remoteHintOf） */
@@ -339,6 +348,10 @@ function RemoteHintLine({ hint }: { hint: RemoteHint }) {
   if (hint.kind === "none") text = tr("データを同期しない（このクローンにだけ置く）");
   else if (hint.kind === "missing")
     text = trNode("このクローンに {0} というリモートはない", <code>{hint.name}</code>);
+  else if (hint.kind === "by_url")
+    text = tr(
+      "URL なので、同じリポジトリを指すこのクローンのリモートを使う（なければ dg がリモートを足す）",
+    );
   else {
     const name = <code>{hint.name}</code>;
     const url = <code className="config-remote-url-value">{hint.url}</code>;

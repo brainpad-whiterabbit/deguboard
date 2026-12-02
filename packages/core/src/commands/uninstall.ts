@@ -20,7 +20,9 @@ import { checkOutside, describeOutside, dirtyFiles } from "../git/outside.js";
 import {
   DATA_REMOTE_NAME,
   dataRemoteRef,
+  findDataRemote,
   isInitialized,
+  looksLikeRemoteUrl,
   resolveRemote,
   resolveRepoPaths,
   type GitRepo,
@@ -165,7 +167,8 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
   // データの置き場所（リモートの名前とブランチ名）。config が読めなくても既定で決まる
   const target = await readDataTarget(paths.dataDir, paths.localDir);
   // データのリモートをなしにした（git.data_remote が none）ボードは、リモートがないときと同じく、データが手元にしかない
-  const remote = target.remote === null ? null : await resolveRemote(paths, target.remote);
+  // URL を書いてあれば、同じリポジトリを指すリモート（ここでは足さない：何も変えずに調べる）
+  const remote = target.remote === null ? null : await findDataRemote(paths, target.remote);
   const remoteRef = remote
     ? dataRemoteRef({ dataRemote: remote, dataBranch: target.branch })
     : undefined;
@@ -194,7 +197,10 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
           : target.remote === null
             ? // なしにしたボードを残すには、共有に戻して送る（送ると、それまでの履歴がそのリモートに出る）
               ["dg config set git.data_remote <remote>", "dg sync"]
-            : [`git remote add ${target.remote} <URL>`, "dg sync"],
+            : looksLikeRemoteUrl(target.remote)
+              ? // URL を書いたボードは、次の dg がリモートを足してから送る
+                ["dg sync"]
+              : [`git remote add ${target.remote} <URL>`, "dg sync"],
       });
   }
   if (initialized) {

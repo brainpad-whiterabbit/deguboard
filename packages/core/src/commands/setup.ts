@@ -15,7 +15,13 @@ import {
 import { withLock } from "../git/lock.js";
 import { checkOutside, describeOutside, dirtyFiles, recordBaseline } from "../git/outside.js";
 import { settleRebase } from "../git/rebase.js";
-import { DATA_REMOTE_NAME, hasDataRemoteRef, listRemotes, type RemoteView } from "../git/repo.js";
+import {
+  DATA_REMOTE_NAME,
+  findDataRemote,
+  hasDataRemoteRef,
+  listRemotes,
+  type RemoteView,
+} from "../git/repo.js";
 import { retireProjects } from "../git/retire-projects.js";
 import { renumberCollisions, renumberProvisional, type Renumbered } from "../git/renumber.js";
 import { ensureGitattributes, ensureMergeDriver, mergeDriverProblem } from "../git/merge.js";
@@ -46,6 +52,7 @@ import {
 } from "../git/write.js";
 import { isAgentActorId, ownActorIds, type ActorKind, type UserSource } from "../model/actor.js";
 import { isFinishedSet, isTerminal } from "../model/common.js";
+import { displayRemoteUrl, remoteUrlHasCredentials } from "../model/remote-url.js";
 import {
   configFields,
   configSchema,
@@ -136,7 +143,7 @@ export const init = defineCommand({
       .min(1)
       .optional()
       .describe(
-        `Remote that the kanban data (the data branch, deguboard by default) is fetched from and pushed to, when the data is kept in a repository other than the code's. A remote name or a URL: for a URL, dg uses the remote that already has that URL, or adds it as ${DATA_REMOTE_NAME}, and then takes the data in from it. A new board records the name in config's git.data_remote; when the board already exists and its config names another remote, the name is recorded in this clone's personal settings. Every clone passes this on its first init (the config is inside the data, so it cannot be read before the data is fetched)`,
+        `Remote that the kanban data (the data branch, deguboard by default) is fetched from and pushed to, when the data is kept in a repository other than the code's. A remote name or a URL: for a URL, dg uses the remote that already points to that repository (the same host and path), or adds it as ${DATA_REMOTE_NAME}, and then takes the data in from it. A new board records the name in config's git.data_remote; when the board already exists and its config points to another remote, the name is recorded in this clone's personal settings. Every clone passes this on its first init (the config is inside the data, so it cannot be read before the data is fetched)`,
       ),
     no_data_remote: z
       .boolean()
@@ -239,11 +246,14 @@ export const init = defineCommand({
       { message: "Initialize deguboard", immediate: true },
     );
     // 取り込んだ config が別の名前のリモートを指すとき（ほかの人は別の名前で足した）は、このクローンの個人の設定に
-    // --data-remote で決めた名前を書く。次のコマンドからも同じリモートを使えるように（チームの値は書き換えない）
+    // --data-remote で決めた名前を書く。次のコマンドからも同じリモートを使えるように（チームの値は書き換えない）。
+    // config の値が URL で、このクローンでは同じリモートに結ばれるなら書かない（書くと、チームが URL を変えても個人の設定が覆い続ける）
+    const configured = dataRemoteNameOf(ctx.store.config);
     if (
       input.data_remote &&
       ctx.repo.dataRemote &&
-      dataRemoteNameOf(ctx.store.config) !== ctx.repo.dataRemote
+      configured !== ctx.repo.dataRemote &&
+      (configured === null || (await findDataRemote(ctx.repo, configured)) !== ctx.repo.dataRemote)
     )
       await ctx.store.writeLocalConfig("git.data_remote", ctx.repo.dataRemote);
     // --no-data-remote も同じ：既にあるボードの config がなしでなければ、このクローンの個人の設定に none を書く（チームの値は書き換えない）
@@ -291,7 +301,11 @@ async function sharedDataTarget(
   const team = configured ?? dataTargetOf(ctx.store.teamConfig);
   const candidates = [
     { dataRemote: ctx.repo.dataRemote, dataBranch: ctx.repo.dataBranch },
-    { dataRemote: team.remote, dataBranch: team.branch },
+    {
+      // チームの値が URL なら、このクローンで同じリポジトリを指すリモート（追跡 ref はリモートの名前で付く）
+      dataRemote: team.remote === null ? null : await findDataRemote(ctx.repo, team.remote),
+      dataBranch: team.branch,
+    },
   ];
   for (const target of candidates)
     if (await hasDataRemoteRef({ topLevel: ctx.repo.topLevel, ...target }))
@@ -1535,6 +1549,7 @@ export const configSet = defineCommand({
       const written = await withLock(ctx.repo.localDir, "write", async () => {
         const { rest, field } = splitKey(input.key, true);
         const leaf = resolveLeaf(input.key, input.value, field, rest, ctx.store.config);
+        rejectRemoteCredentials(input.key, leaf);
         const notes = await requireDataRemoteNoneAllowed(ctx, input.key, leaf, "local");
         return { config: await ctx.store.writeLocalConfig(input.key, leaf), notes };
       });
@@ -1550,6 +1565,7 @@ export const configSet = defineCommand({
         // 戻りも書いたチームの値（writeConfig）。重ねた値を返すと、個人の上書きがある項目で保存が効かなかったように見える
         const team = ctx.store.teamConfig;
         const leaf = resolveLeaf(input.key, input.value, field, rest, team);
+        rejectRemoteCredentials(input.key, leaf);
         requireTeamConfig(ctx, "config.set", input);
         // 取り込んだ後（即時の書き込みは mutate の前に fetch する）の追跡 ref で、データのブランチがリモートにあるかを見る
         notes = await requireDataRemoteNoneAllowed(ctx, input.key, leaf, "team");
@@ -1569,6 +1585,20 @@ export const configSet = defineCommand({
     return ok(result.value, result.write, notes);
   },
 });
+
+/**
+ * 認証情報（`user:token@`）を含む URL を git.data_remote に書かせない（全入口の dg config set。設定画面の保存もここを通る）。
+ * チームの config はデータを読める全員に共有され、個人の設定も平文のファイルに残る。文には書かれた値を出さない
+ */
+function rejectRemoteCredentials(key: string, value: unknown): void {
+  if (key !== "git.data_remote" || typeof value !== "string" || !remoteUrlHasCredentials(value))
+    return;
+  throw new OperationError(
+    "VALIDATION_FAILED",
+    "git.data_remote cannot hold a URL that carries credentials (a user name and token or password before @): the config is a plain file, and the team's one is shared with everyone who can read the data",
+    `Write the URL without them (${displayRemoteUrl(value)}) and keep the credentials in git's credential helper, or use an SSH URL`,
+  );
+}
 
 /**
  * git.data_remote を none にする dg config set を、判定（data-remote-none.ts の decideDataRemoteNone）に通す。
