@@ -1,7 +1,7 @@
 id: s46
 name: s46
 goal: s45 の振り返りの Try を進め、作業と見直しの guide-notes の規則を直す（t1236・t1237）。あわせて、core の警告とエラーを画面でどこまで訳すかを決め、訳の表と UI-11 をそれに揃える（t1232）。また、GitHub の PR がなくても手元で着手からマージまで進められるようにする（e42：t1238〜t1244）。さらに、Windows を WSL で使えることを約束にして案内し（t1245・t1246）、見直しの指摘を引き継げるようにし（t1247）、画面で英語のまま出る core の文を訳す（t1248）。
-status: active
+status: closed
 checkpoints:
   - name: check
     at: 2026-11-30T14:10:32Z
@@ -34,3 +34,6 @@ checkpoints:
     by: Eiki Kitajima/agent
     approved_by: Eiki Kitajima
 started_at: 2026-11-30T14:10:51Z
+closed_at: 2026-12-02T03:52:18Z
+completed: 23
+carried_over: 0
