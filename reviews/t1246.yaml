@@ -31,3 +31,5 @@ rounds:
         line: 18
         reason: リンクの文字が「WSL で使う」で、指す節の見出し「Windows で使う（WSL）」と違う（英語版は見出しと同じ文字）
         fix: リンクの文字を見出しと同じ「Windows で使う（WSL）」にする
+  - at: 2026-12-02T02:27:29Z
+    findings: []
