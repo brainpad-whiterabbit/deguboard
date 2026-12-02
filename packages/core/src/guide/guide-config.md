@@ -25,6 +25,7 @@ Explains the settings of deguboard (`config.yaml`) and the board's Workflow (`wo
 - `config`: the value in effect, read in the order personal > team > default. `team`: the team's value, without the personal overrides. `local`: the personal overrides on this machine (key → value). `defaults`: every default
 - `retro.perspectives` is not in `fields`. Its value is in `config`, and its default in `defaults`
 - `labels.axes` is not in `fields` either. Its value is in `config` (it has no default: not written means not decided yet). `label_axes_state` has its state (`undecided`, `off`, or `on`, as in `dg label axis list`). `label_axis_candidates` has the candidate axes that dg holds
+- `remotes`: this clone's git remotes as `{ name, url }`, with credentials removed from the URL. Use it to say which URL `git.remote` and `git.data_remote` point to
 
 ## Explaining
 
