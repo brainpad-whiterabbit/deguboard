@@ -1,0 +1,33 @@
+{
+  "id": "r20261202-235301-d02e",
+  "ticket": "t1274",
+  "step": "implement",
+  "agent": "claude-code",
+  "model": "claude-opus-5-5",
+  "started_at": "2026-12-02T23:53:01Z",
+  "finished_at": "2026-12-02T23:55:41Z",
+  "result": "success",
+  "error": null,
+  "retries": 0,
+  "retry_reasons": [],
+  "usage": {
+    "input": 30,
+    "output": 6836,
+    "cache_read": 4787760,
+    "cache_write": 13563
+  },
+  "tools": {
+    "read": 0,
+    "search": 0,
+    "write": 1,
+    "bash": 12,
+    "other": 2,
+    "read_before_write": 0,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "82352ed0-b6be-403c-b152-1b20c5c346b4",
+  "review": null,
+  "waited_seconds": null,
+  "check_seconds": 0
+}
