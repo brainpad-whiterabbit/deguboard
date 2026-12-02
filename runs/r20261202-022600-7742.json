@@ -1,0 +1,36 @@
+{
+  "id": "r20261202-022600-7742",
+  "ticket": "t1246",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-02T02:26:00Z",
+  "finished_at": "2026-12-02T02:26:58Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "setup.ts のコメントが実行環境の引用を古い「Linux / macOS」のままにしている",
+    "README.ja.md のリンク文字が指す節の見出しと違う"
+  ],
+  "usage": {
+    "input": 12,
+    "output": 3079,
+    "cache_read": 244796,
+    "cache_write": 29731
+  },
+  "tools": {
+    "read": 2,
+    "search": 0,
+    "write": 2,
+    "bash": 4,
+    "other": 1,
+    "read_before_write": 2,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "de657902-1ab6-4703-b7aa-68677378f5c6",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 9
+}
