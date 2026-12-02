@@ -1,0 +1,25 @@
+ticket: t1251
+rounds:
+  - at: 2026-12-02T03:18:55Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/adr/ADR-038-review-mode.md
+        line: 28
+        reason: The bullet moved from ADR-026 dropped 'エージェントが…正しい道'. The new text 'チケットを review に進めるのは dg ready にする' reads as the only way, and the next sentence says a human moves with dg ticket move, so the two sentences look inconsistent. The decision did not change, but the wording narrowed who it is for.
+        fix: "Restore the subject: 'エージェントがチケットを review に進める正しい道は `dg ready <ticket>` にする'."
+      - severity: light
+        category: documents
+        cause: implementation
+        file: docs/adr/ADR-036-rework-causes-and-origin.md
+        line: 41
+        reason: ADR-036 lines 41-42 quote the ADR-029 section as 「写すのは数だけ」, but this PR renamed that heading to 'Git に写すのは Run の数だけ'. The quote no longer matches any heading.
+        fix: Change the two quotes to 「Git に写すのは Run の数だけ」, or link them to ADR-029-work-metrics.md#git-に写すのは-run-の数だけ.
+      - severity: light
+        category: documents
+        cause: implementation
+        file: packages/core/src/commands/advance.ts
+        line: 1
+        reason: The header comment cites only ADR-026 for the shared ready/merge processing, which includes the local-mode dg ready and dg merge. The local ready decision now lives only in ADR-038.
+        fix: Cite ADR-038 next to ADR-026, for example '（EX-6・EX-12、ADR-026・ADR-038）'.
