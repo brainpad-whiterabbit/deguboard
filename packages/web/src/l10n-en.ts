@@ -186,6 +186,8 @@ export const EN: Readonly<Record<string, string>> = {
   "この OS（{0}）では deguboard は動きません。": "deguboard does not run on this OS ({0}).",
   "WSL か Remote（SSH・Dev Containers）で、Linux か macOS のフォルダを開き直します。":
     "Reopen a folder on Linux or macOS with WSL or Remote (SSH, Dev Containers).",
+  "WSL 拡張で、WSL 側のフォルダ（例: ~ の下）を開き直します。":
+    "Reopen a folder on the WSL side (for example, under ~) with the WSL extension.",
   見つからない: "Not found",
   "使える git（2.30 以上）が PATH にありません。": "No usable git (2.30 or later) is on your PATH.",
   "git 2.30 以上を入れてから、確かめ直します。": "Install git 2.30 or later, then check again.",

@@ -5,10 +5,13 @@ import {
   askCandidates,
   buildAsk,
   configFields,
+  decideWorkAssignment,
+  decideWorkIteration,
   DEFAULT_WORKFLOW,
   defaultConfig,
   flattenConfig,
   LABEL_AXIS_CANDIDATES,
+  leftClosedIterationWarning,
   NO_PR_ERROR,
   OPEN_AT_SESSION_END_ERROR,
   RECONCILE_TAKEN_ERROR,
@@ -51,6 +54,67 @@ const srcDir = dirname(fileURLToPath(import.meta.url));
 
 /** 日本語の文字（かな・漢字・全角の記号。「・」「（」「、」なども含む） */
 const JAPANESE = /[　-ヿ一-鿿＀-￯]/;
+
+/** 訳さずに残してよい語：状態と結果の値・Iteration などの呼び名・CLI と Workflow の語・テストの文に入れた人の値（名前・ラベル・リモート） */
+const KEPT_WORDS = new Set([
+  "agent",
+  "requires",
+  "after",
+  "alice",
+  "UI",
+  "ui",
+  "origin",
+  "claim",
+  "config",
+  "planned",
+  "closed",
+  "active",
+  "todo",
+  "review",
+  "in_progress",
+  "done",
+  "abandoned",
+  "success",
+  "failure",
+  "remote",
+  "local",
+  "Iteration",
+  "Epic",
+  "Plan",
+  "Run",
+  "Workflow",
+  "CLI",
+  "push",
+  "fetch",
+  "git",
+  "dg",
+]);
+
+/**
+ * 日本語の画面に出した core の文に残る英語の語（UI-11）。ID（t1・s2・r3 など）・識別子（_ か . を含む語：flow.decide・human_only・
+ * data.resolved・workflow.yaml）・オプション（--override）・時刻・括弧の中のコマンド（dg …）・dg と git のコマンド・「」の中の節の名前・
+ * ## の見出し・<…> の置き場所は訳さないので外す
+ */
+function leftoverEnglish(shown: string): string[] {
+  const stripped = shown
+    .replace(/[（(]dg [^（）()]*[）)]/g, "")
+    .replace(/\b(?:dg|git)(?: (?:[a-z][a-z-]*|--?[a-z-]+|<[^>]*>))+/g, "")
+    .replace(/「[^」]*」/g, "")
+    .replace(/## [A-Za-z ]+/g, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\d{4}-\d\d-\d\dT[\d:]+Z/g, "");
+  return [...stripped.matchAll(/[A-Za-z0-9_.-]+/g)]
+    .map((m) => m[0].replace(/^\.+|\.+$/g, ""))
+    .filter(
+      (w) =>
+        w !== "" &&
+        !KEPT_WORDS.has(w) &&
+        !/^[tseprl]\d+$/.test(w) &&
+        !/^\d+$/.test(w) &&
+        !/[_.]/.test(w) &&
+        !w.startsWith("-"),
+    );
+}
 
 /** 文言でない日本語（チケットの本文の書式を読むための語）。画面に出さないので訳さない */
 const NOT_MESSAGES = [
@@ -364,8 +428,12 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     for (const key of Object.keys(CORE_MESSAGES)) {
       const numbers = [...key.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1]));
       expect(numbers, key).toEqual(numbers.map((_, i) => i));
+      // ' で囲んだ文字列の中の ' はソースでは \' と書かれる（core の CONFLICT_REMEDY など）ので、その形でも探す
       for (const part of key.split(/\{\d+\}/).filter((p) => p.trim() !== ""))
-        expect(source.includes(part), `${key}: ${part}`).toBe(true);
+        expect(
+          source.includes(part) || source.includes(part.replaceAll("'", "\\'")),
+          `${key}: ${part}`,
+        ).toBe(true);
     }
   });
   it("日本語の表示では可変の部分を埋めた訳を出し、入れ子の文も訳す。英語の表示では core の英語の文のまま出す", () => {
@@ -408,6 +476,134 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     for (const [name, text] of Object.entries(constants)) {
       expect(CORE_MESSAGES[text]?.ja, `${name}: ${text}`).toMatch(JAPANESE);
     }
+  });
+  it("作業中のチケットの Iteration の拒否と警告（カードの移動と属性の編集で Iteration を変えたときに返す）は、どの経路の文も日本語の画面で英語を残さずに訳す（t1232）", () => {
+    // 拒否の文は入れ子に引くので、鍵が 1 つでも欠けるか順が崩れる（短い出口の鍵が長い出口の文に先に合う）と英語の語が残る。
+    // core の関数で経路ごとの文を作るので、core の文言が変われば鍵が合わなくなって気づく
+    const work = (
+      route: "claim" | "move" | "return",
+      status: "planned" | "closed",
+      otherActive?: string,
+    ) => {
+      const d = decideWorkIteration({
+        route,
+        ticket: "t1",
+        iteration: { id: "s2", status },
+        otherActive,
+      });
+      if (d.kind !== "reject") throw new Error(`拒否にならない: ${route} ${status} ${otherActive}`);
+      return d.message;
+    };
+    const assign = (status: "in_progress" | "review", otherActive?: string) =>
+      decideWorkAssignment({
+        ticket: "t1",
+        status,
+        target: { id: "s2", status: "planned" },
+        otherActive,
+      })!;
+    const texts = [
+      work("claim", "planned", "s1"),
+      work("move", "planned", "s1"),
+      work("return", "planned", "s1"),
+      work("return", "planned"),
+      work("claim", "closed", "s1"),
+      work("move", "closed"),
+      work("return", "closed"),
+      assign("in_progress", "s1"),
+      assign("review"),
+      leftClosedIterationWarning("t1", "s2"),
+      // 開始の警告は work-iteration.ts が warnings に書く文（鍵の文が core のソースにあることは上の検査が見る）
+      "Started s2 (active)",
+    ];
+    setLanguage("ja");
+    for (const text of texts) {
+      const shown = trCoreMessage(text);
+      expect(leftoverEnglish(shown), `${text} → ${shown}`).toEqual([]);
+      expect(shown, text).toMatch(JAPANESE);
+    }
+    expect(trCoreMessage(work("return", "planned", "s1"))).toBe(
+      "t1 は s2（planned で、s1 が active）にあるので、作業に戻せない（作業中か review のチケットは active の Iteration に入っていなければならない。--override でも越えられない）。どれにするかを人に聞いてから、やり直す：t1 を s1 に移す（dg iteration add s1 t1）か、s1 を閉じて（dg iteration close s1）s2 を開始する（dg iteration start s2）",
+    );
+    setLanguage("en");
+    for (const text of texts) expect(trCoreMessage(text)).toBe(text);
+  });
+  it("画面の Status の選択・属性の編集・受け入れ条件の印・設定の保存が受けるほかの拒否と警告（Workflow の拒否・参照・Run を閉じた知らせ・取り込みと push）も、日本語の画面で英語を残さずに訳す（t1232）", () => {
+    // 文は core が組み立てる形のまま書く（鍵の {0} 以外の部分が core のソースにあることは上の検査が見る）。
+    // 入れ子の鍵が 1 つでも欠けると英語の語が残るので、主語・操作の句・戻し方まで訳されることを見る
+    const remedy = Object.keys(CORE_MESSAGES).find((k) => k.startsWith("Do not choose yourself"))!;
+    const fixed = ". workflow.yaml cannot change this value";
+    const texts = [
+      // Status の選択（ticket.move）の Workflow の拒否。人の画面が受けるのは agent_only と、越える条件（requires）の不足
+      "The Workflow leaves moving t1 from in_progress to review to an agent (flow.review: agent_only)",
+      'A person can force it with --override "reason"',
+      "The conditions for moving t1 from in_progress to review are not met: pr_open, deps_done (requires of flow.review)",
+      'To go ahead anyway, run the command from the dg CLI with --override "reason" (the board cannot pass it)',
+      'Only a person can go ahead without them, with --override "reason"',
+      "dg limits moving t1 from done to todo to a person (exceptions.reopen: human_only)",
+      "Ask a person to run the command (without --actor agent)",
+      `Ask a person to run the command (without --actor agent)${fixed}`,
+      "workflow.yaml has errors and cannot be read. See dg workflow validate",
+      "t1 is already done",
+      // 属性の編集（ticket.update）と設定の保存（config.set・config.unset）の Workflow の拒否
+      "The Workflow leaves moving t1 into or out of an Epic to an agent (flow.assign: agent_only)",
+      "The Workflow leaves moving t1 into or out of an Iteration to an agent (flow.assign: agent_only)",
+      "The Workflow leaves changing the assignee of t1 from alice to an agent (governance.reassign: agent_only)",
+      "The Workflow leaves changing the team's setting commit.mode to an agent (governance.config: agent_only)",
+      // 参照と属性の編集の拒否と警告
+      "ticket t9 not found",
+      "epic e9 not found",
+      "iteration s9 not found",
+      "plan p9 not found",
+      "Epic e2 is closed, so tickets cannot be added",
+      "Iteration s2 is closed",
+      "This would create a dependency cycle",
+      "depends_on would form a cycle with after in an open Plan: t1 →(depends_on) t2 →(after) t1. Remove that depends_on or change the after",
+      "The label UI was merged into ui, so ui is written instead. Use ui from now on",
+      // 受け入れ条件の印（ticket.check）
+      "The body of t1 changed after it was read. Read it again, then check the items again",
+      "The body of t1 has no ## Acceptance criteria (or ## 受け入れ条件) section",
+      "t1 has no items in its acceptance criteria",
+      "t1 has no acceptance criteria items numbered 4 (1 to 3)",
+      // Status の移動に付随して Run を閉じた知らせ
+      "Closed the implementation Run r3 of t1 with success (finished_at 2026-01-01T00:00:00Z)",
+      "Closed the fix Run r4 of t1 with failure (finished_at 2026-01-01T00:00:00Z)",
+      "t1: the implementation Run r3 was already closed (another operation or another machine closed it first), so it is not closed in this operation",
+      "t1: the fix Run r4 was already closed (another operation or another machine closed it first), so it is not closed in reconcile",
+      // 書き込みの取り込みと push（画面の書き込みはどれもここを通る。git の出力の部分は訳さないので語のない形にする）
+      "Committed the pending changes first",
+      `Conflicts with remote changes, so the change cannot be applied. ${remedy}`,
+      `Conflicts with remote changes. The local commit is kept (Conflicts: t1.md). ${remedy}`,
+      `Conflicts with remote changes, so it cannot push (t1.md). ${remedy}`,
+      "Conflicts with remote changes, so it cannot push (t1.md)",
+      "Cannot reach the remote, so your change was not applied and its commit was discarded. Retry the same operation when the remote is reachable",
+      "Cannot reach the remote, so your change was not applied and its commit was discarded. The pending changes committed before it stay locally, and the next dg sync sends them. Retry the same operation when the remote is reachable",
+      "The push was rejected 3 times, so the change could not be applied",
+      "The push was rejected 3 times. The commit is kept locally and the next dg sync sends it again",
+      "Set user.name and user.email in git (used as the author of claims and records)",
+      "The data remote origin (config's git.data_remote) is not in this clone, so the data cannot be fetched or pushed. Add it with git remote add origin <URL of the data repository>, then run the command again",
+    ];
+    setLanguage("ja");
+    for (const text of texts) {
+      const shown = trCoreMessage(text);
+      expect(leftoverEnglish(shown), `${text} → ${shown}`).toEqual([]);
+      expect(shown, text).toMatch(JAPANESE);
+    }
+    expect(
+      trCoreMessage(
+        "The conditions for moving t1 from in_progress to review are not met: pr_open (requires of flow.review)",
+      ),
+    ).toBe(
+      "t1 を in_progress から review に移すことの条件を満たさない：pr_open（flow.review の requires）",
+    );
+    expect(trCoreMessage(`Ask a person to run the command (without --actor agent)${fixed}`)).toBe(
+      "人にコマンドを実行してもらう（--actor agent を付けずに）。この値は workflow.yaml では変えられない",
+    );
+    // 戻し方の付かない競合の文の鍵（) で終わる）が、戻し方の付いた文を先に拾わない
+    expect(
+      trCoreMessage(`Conflicts with remote changes, so it cannot push (t1.md). ${remedy}`),
+    ).toBe(`リモートの変更と競合するので、push できない（t1.md）。${CORE_MESSAGES[remedy]!.ja}`);
+    setLanguage("en");
+    for (const text of texts) expect(trCoreMessage(text)).toBe(text);
   });
   it("dg serve が JSON で返すエラーの文は英語で、どれも CORE_MESSAGES の鍵にあって日本語の画面では訳す（t948）", () => {
     // server のソースの message: の文字列と new Error・エラーの型の super の文を拾う（可変の部分 ${…} は {0}・{1} にする）。
