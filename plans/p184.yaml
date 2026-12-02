@@ -1,0 +1,39 @@
+id: p184
+tickets: [t1249, t1250, t1252, t1255, t1251, t1253, t1254]
+after:
+  t1251:
+    - t1250
+  t1253:
+    - t1250
+  t1254:
+    - t1255
+pending_approval: true
+details:
+  t1249:
+    scope: cross-spawn と minimatch を直した版に解決し、mise run audit を通す。ほかの依存は上げない
+    approach: pnpm-workspace.yaml の overrides と lockfile を直し、VSIX の作成と dg mcp が動くことを確かめる
+    tier: standard
+  t1250:
+    scope: 見直しの一覧を消す時を、要件・ADR-036・ticket の move/unclaim/delete で揃える
+    approach: todo への移動で消すかを決めて片側に揃え、消す時と残す時をテストで示す
+    tier: standard
+  t1252:
+    scope: README と usage の英日から review.mode local の説明に辿れるようにする。振る舞いは変えない
+    approach: README の gh の項に 1 文足し、usage に PR を使わない形の見出しを立て、Skill の表の dgwork の行を直す
+    tier: light
+  t1255:
+    scope: ready と merge の共有処理の置き場所、エラーの 1 行目を取る処理、merge.ts の型の注釈を整える。振る舞いは変えない
+    approach: 共有の処理をコマンドのファイルの外へ移し、firstLine の関数にまとめ、テストの結果と CLI の出力が変わらないことを確かめる
+    tier: standard
+  t1251:
+    scope: ADR-026 を 8000 字以内にし、ADR-029 の節を Run に限る。判断は変えない
+    approach: ADR-026 の PR を使わない形の決定を ADR-038 へ寄せ、ADR-029 の題か文を直し、check:docs の警告を消す
+    tier: light
+  t1253:
+    scope: review-list.ts と squash.ts に直接のテストを足し、飛ばされるテスト 2 件の理由を確かめる
+    approach: 判定は関数のテスト、base の進めと戻しは bare リモート付きの一時リポジトリで確かめ、飛ばす理由をコメントに書く
+    tier: standard
+  t1254:
+    scope: pr.test.ts の ctx.now の作り方だけを直す
+    approach: 固定の時刻か用意した記録・commit の時刻から ctx.now を作る
+    tier: standard
