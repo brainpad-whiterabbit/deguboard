@@ -1,0 +1,13 @@
+id: p185
+tickets: [t1258, t1259]
+after: {}
+pending_approval: true
+details:
+  t1258:
+    scope: usage.md と usage.ja.md の Workflow の節に図 3 枚（英語と .ja.svg）を足し、図で示せる文と表を削り、Hand off everything の段階の言い換えを図への参照に替え、wip の振る舞いを 1 文足す。README と requirements.md は変えない
+    approach: docs/images/how-it-works-next.svg と同じ手書き SVG（ダークモードの色付き）で、値ではなく項目のキーと構造を描き、check:docs で既定値の書き写しがないことを確かめる
+    tier: standard
+  t1259:
+    scope: README.md と README.ja.md で作業の手順を指す workflow・ワークフローの 2〜3 箇所だけを言い換える
+    approach: カンバンの Workflow 以外を指す語を steps・手順に置き換え、英語版と日本語版の節の構成を揃えたままにする
+    tier: light
