@@ -10,10 +10,19 @@ import { toggleRoute } from "../router.js";
 import { StoreProvider } from "../store.js";
 import { mockClient } from "../test-helpers.js";
 import { createUiState, memoryBackend } from "../ui-state.js";
-import type { ConfigField, ConfigShowView, LabelAxis, RetroPerspective } from "../types.js";
+import type {
+  ConfigField,
+  ConfigShowView,
+  DataRemoteView,
+  LabelAxis,
+  RetroPerspective,
+} from "../types.js";
 import {
   ASK_PERSPECTIVE_KEY,
   configFields,
+  dataRemoteNameOf,
+  dataRemoteViewOf,
+  decideDataRemote,
   defaultConfig,
   GUIDE_TOPICS,
   LABEL_AXIS_CANDIDATES,
@@ -750,11 +759,35 @@ describe("設定画面", () => {
   });
 
   describe("リモートの欄の下の URL（UI-14）", () => {
-    /** git.data_remote の項目と remotes を足した config.show を返す（ほかのテストの項目の並びは変えない） */
-    function remoteClient(dataRemote: string) {
-      const { client, config } = configClient();
+    const ORIGIN = { name: "origin", url: "https://github.com/owner/repo.git" };
+    /** 同じリポジトリを、設定には https で、このクローンのリモートには scp 形式で書く */
+    const KANBAN = { name: "kanban", url: "git@github.com:acme/kanban.git" };
+    const KANBAN_HTTPS = "https://github.com/acme/kanban";
+    /**
+     * git.data_remote の項目と remotes・data_remotes を足した config.show を返す（ほかのテストの項目の並びは変えない）。
+     * data_remotes は core の関数で作る（config.show と同じに、当たるリモートは decideDataRemote、出すものは dataRemoteViewOf が決める）：
+     * 画面が core の決めたものを出すことを、core の比べ方と見分け方のまま確かめる
+     */
+    function remoteClient(
+      dataRemote: string,
+      remotes = [ORIGIN],
+      initialLocal: Record<string, unknown> = {},
+    ) {
+      const { client, config } = configClient(initialLocal);
       (config.git as Record<string, unknown>).data_remote = dataRemote;
       const show = client.handlers["config.show"]!;
+      const dataRemoteOf = (c: ConfigShowView["config"]): DataRemoteView | null => {
+        const value = dataRemoteNameOf(c);
+        const bound = value
+          ? decideDataRemote(
+              value,
+              remotes.map((r) => ({ ...r, addedByDg: false })),
+              "config",
+            )
+          : null;
+        const found = bound?.kind === "use" ? remotes.find((r) => r.name === bound.name) : null;
+        return dataRemoteViewOf(c, found ?? null);
+      };
       client.handlers["config.show"] = (input) => {
         const view = show(input) as ConfigShowView;
         if (!(input as { fields?: boolean }).fields) return view;
@@ -770,7 +803,8 @@ describe("設定画面", () => {
         return {
           ...view,
           fields: [view.fields[0]!, dataField, ...view.fields.slice(1)],
-          remotes: [{ name: "origin", url: "https://github.com/owner/repo.git" }],
+          remotes,
+          data_remotes: { team: dataRemoteOf(view.team), config: dataRemoteOf(view.config) },
         };
       };
       return client;
@@ -788,10 +822,49 @@ describe("設定画面", () => {
       const data = within(fieldOf("git.data_remote")).getByRole<HTMLInputElement>("textbox");
       fireEvent.change(data, { target: { value: "none" } });
       expect(hintOf("git.data_remote")).toBe("データを同期しない（このクローンにだけ置く）");
+      fireEvent.change(data, { target: { value: "origin" } });
+      expect(hintOf("git.data_remote")).toBe("origin の URL: https://github.com/owner/repo.git");
+      // このクローンのリモートの名前でない値は、名前か URL かを画面で決めないので、保存すると出すことだけを知らせる
       fireEvent.change(data, { target: { value: "upstream" } });
-      expect(hintOf("git.data_remote")).toBe("このクローンに upstream というリモートはない");
+      expect(hintOf("git.data_remote")).toBe("保存すると、この値が指すリモートを出す");
+      fireEvent.change(data, { target: { value: KANBAN.url } });
+      expect(hintOf("git.data_remote")).toBe("保存すると、この値が指すリモートを出す");
       // ほかの欄には出さない
       expect(hintOf("git.base_branch")).toBeNull();
+    });
+
+    it("保存済みのデータのリモートが URL なら、core の比べ方で当たったリモートの名前と URL を出す（設定は https、リモートは scp 形式。t1266）", async () => {
+      mount(remoteClient(KANBAN_HTTPS, [KANBAN, ORIGIN]));
+      await screen.findByText("コミットの仕方");
+      expect(hintOf("git.data_remote")).toBe("kanban の URL: git@github.com:acme/kanban.git");
+      // 入力中の値に変えると core の決めたものを出さず、保存済みの値に戻すとまた出す
+      const data = within(fieldOf("git.data_remote")).getByRole<HTMLInputElement>("textbox");
+      fireEvent.change(data, { target: { value: "https://github.com/acme/other" } });
+      expect(hintOf("git.data_remote")).toBe("保存すると、この値が指すリモートを出す");
+      fireEvent.change(data, { target: { value: KANBAN_HTTPS } });
+      expect(hintOf("git.data_remote")).toBe("kanban の URL: git@github.com:acme/kanban.git");
+    });
+
+    it("チームのタブはチームの値に、自分のタブは個人を重ねた値に当たったリモートを出す", async () => {
+      mount(remoteClient("", [KANBAN, ORIGIN], { "git.data_remote": KANBAN_HTTPS }));
+      await screen.findByText("コミットの仕方");
+      expect(hintOf("git.data_remote")).toBe(
+        "空なので git.remote の origin を使う: https://github.com/owner/repo.git",
+      );
+      fireEvent.click(tabOf("自分"));
+      expect(hintOf("git.data_remote")).toBe("kanban の URL: git@github.com:acme/kanban.git");
+    });
+
+    it("保存済みの値に当たるリモートがなければ、URL は dg が結ぶことを、名前はそのリモートがないことを出す", async () => {
+      mount(remoteClient(KANBAN_HTTPS));
+      await screen.findByText("コミットの仕方");
+      expect(hintOf("git.data_remote")).toBe(
+        "URL なので、同じリポジトリを指すこのクローンのリモートを使う（なければ dg がリモートを足す）",
+      );
+      cleanup();
+      mount(remoteClient("upstream"));
+      await screen.findByText("コミットの仕方");
+      expect(hintOf("git.data_remote")).toBe("このクローンに upstream というリモートはない");
     });
 
     it("英語の表示では足した文言を英語で出す（UI-11）", async () => {
@@ -807,6 +880,10 @@ describe("設定画面", () => {
           "Empty, so git.remote's origin is used: https://github.com/owner/repo.git",
         );
         fireEvent.change(data, { target: { value: "upstream" } });
+        expect(hintOf("git.data_remote")).toBe("Save to see the remote this value points to");
+        cleanup();
+        mount(remoteClient("upstream"));
+        await screen.findByText("Commit mode");
         expect(hintOf("git.data_remote")).toBe("This clone has no remote named upstream");
       } finally {
         setLanguage("ja");
@@ -1369,7 +1446,7 @@ describe("設定画面の部品", () => {
     expect(fieldMatch(FIELDS[0]!, "push")).toBeNull();
   });
 
-  it("リモートの欄は値が指すリモートの URL を出し、データのリモートが空なら git.remote の、none なら同期しないこと、ない名前ならその旨を出す", () => {
+  it("リモートの欄は値が指すリモートの URL を出し、データのリモートは保存済みの値なら core が決めたものを、保存する前の値は空なら git.remote の、none なら同期しないことを出す", () => {
     const remotes = [
       { name: "origin", url: "https://github.com/owner/repo.git" },
       { name: "data", url: "/srv/data.git" },
@@ -1390,35 +1467,54 @@ describe("設定画面の部品", () => {
       url: "/srv/data.git",
       from_code: false,
     });
-    // 空は git.remote のリモートを使う。git.remote がこのクローンにない名前なら、その名前がないと出す
+    // 空は git.remote のリモートを使う
     expect(remoteHintOf("git.data_remote", "", "origin", remotes)).toEqual({
       kind: "url",
       name: "origin",
       url: "https://github.com/owner/repo.git",
       from_code: true,
     });
-    expect(remoteHintOf("git.data_remote", "", "upstream", remotes)).toEqual({
-      kind: "missing",
-      name: "upstream",
-    });
     expect(remoteHintOf("git.data_remote", "none", "origin", remotes)).toEqual({ kind: "none" });
-    expect(remoteHintOf("git.data_remote", "gone", "origin", remotes)).toEqual({
-      kind: "missing",
-      name: "gone",
-    });
-    // データのリモートに URL を書いたとき：同じ URL のリモートがあればそれを、なければ dg が結ぶことを出す（コードのリモートは名前だけ）
-    expect(remoteHintOf("git.data_remote", "/srv/data.git", "origin", remotes)).toEqual({
-      kind: "url",
-      name: "data",
-      url: "/srv/data.git",
-      from_code: false,
-    });
+    // 保存する前のデータのリモートの値は、このクローンのリモートの名前でなければ、保存すると出すことだけを知らせる：
+    // 名前か URL かを見分けるのも、URL をリモートと比べるのも画面ではしない（同じ URL のリモートがあっても、画面は当てない）
+    const unsaved = { kind: "unsaved" };
+    expect(remoteHintOf("git.data_remote", "", "upstream", remotes)).toEqual(unsaved);
+    expect(remoteHintOf("git.data_remote", "gone", "origin", remotes)).toEqual(unsaved);
+    expect(remoteHintOf("git.data_remote", "/srv/data.git", "origin", remotes)).toEqual(unsaved);
     expect(
       remoteHintOf("git.data_remote", "git@github.com:acme/kanban.git", "origin", remotes),
-    ).toEqual({ kind: "by_url" });
-    expect(remoteHintOf("git.remote", "git@github.com:acme/kanban.git", "origin", remotes)).toEqual(
-      { kind: "missing", name: "git@github.com:acme/kanban.git" },
+    ).toEqual(unsaved);
+    expect(remoteHintOf("git.data_remote", "", "", remotes)).toBeNull();
+    // 保存済みの値は、core が決めたものをそのまま出す（値とリモートは見ない）。入力中の値が保存済みの値と違えば core のものを出さない
+    const byUrl = { kind: "by_url" } as const;
+    const bound = { kind: "url", name: "data", url: "/srv/data.git", from_code: false } as const;
+    const saved = (value: unknown, hint: DataRemoteView | null | undefined) => ({ value, hint });
+    expect(remoteHintOf("git.data_remote", "x/y", "origin", remotes, saved("x/y", byUrl))).toBe(
+      byUrl,
     );
+    expect(remoteHintOf("git.data_remote", "x/y", "origin", remotes, saved("x/y", bound))).toBe(
+      bound,
+    );
+    expect(remoteHintOf("git.data_remote", "", "origin", [], saved("", bound))).toBe(bound);
+    expect(
+      remoteHintOf("git.data_remote", "x/y", "origin", remotes, saved("x/y", null)),
+    ).toBeNull();
+    expect(
+      remoteHintOf("git.data_remote", "x/y", "origin", remotes, saved("x/y", undefined)),
+    ).toBeNull();
+    expect(remoteHintOf("git.data_remote", "x/z", "origin", remotes, saved("x/y", bound))).toEqual(
+      unsaved,
+    );
+    // コードのリモートは名前だけ（core の決めたものは使わない）
+    expect(
+      remoteHintOf(
+        "git.remote",
+        "git@github.com:acme/kanban.git",
+        "origin",
+        remotes,
+        saved("", bound),
+      ),
+    ).toEqual({ kind: "missing", name: "git@github.com:acme/kanban.git" });
     // リモートの欄でない・remotes を返さない古い応答・名前が空なら出さない
     expect(remoteHintOf("git.base_branch", "origin", "origin", remotes)).toBeNull();
     expect(remoteHintOf("git.remote", "origin", "origin", undefined)).toBeNull();

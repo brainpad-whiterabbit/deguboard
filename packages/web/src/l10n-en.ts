@@ -738,6 +738,7 @@ export const EN: Readonly<Record<string, string>> = {
   "データを同期しない（このクローンにだけ置く）":
     "The data is not synced (kept in this clone only)",
   "このクローンに {0} というリモートはない": "This clone has no remote named {0}",
+  "保存すると、この値が指すリモートを出す": "Save to see the remote this value points to",
   "URL なので、同じリポジトリを指すこのクローンのリモートを使う（なければ dg がリモートを足す）":
     "A URL, so this clone's remote that points to the same repository is used (dg adds a remote when there is none)",
   詳しく: "Details",

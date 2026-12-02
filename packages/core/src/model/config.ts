@@ -11,7 +11,7 @@ import { checkAgentNames, detectableAgentNames } from "../agents/index.js";
 import { GUIDE_TOPICS } from "../guide/topics.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
-import { DATA_REMOTE_NAME } from "./remote-url.js";
+import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
 
 const COMMIT_MODES = ["each", "batch", "manual"] as const;
@@ -41,6 +41,40 @@ export function dataRemoteNameOf(config: {
 }): string | null {
   if (config.git.data_remote === NO_DATA_REMOTE) return null;
   return config.git.data_remote || config.git.remote;
+}
+
+/**
+ * 保存済みのデータのリモートの値（git.data_remote と、空のときの git.remote）がこのクローンで指すもの（config.show の data_remotes）。
+ * url は使うリモートの名前と、認証情報を落とした URL（from_code は git.data_remote が空なので git.remote のリモートを使っている）、
+ * none はデータを同期しない、missing はこのクローンにその名前のリモートがない、
+ * by_url は値が URL で、同じリポジトリを指すリモートがこのクローンにない（dg が足す。足せないときは同期しない）
+ */
+export type DataRemoteView =
+  | { kind: "url"; name: string; url: string; from_code: boolean }
+  | { kind: "none" }
+  | { kind: "missing"; name: string }
+  | { kind: "by_url" };
+
+/**
+ * config のデータのリモートの値と、その値に当たった手元のリモート（git/repo.ts の findDataRemoteView。なければ null）から、
+ * 設定画面に出すものを決める。名前か URL かの見分け（looksLikeRemoteUrl）と URL の比べ方は core だけが持ち、画面は写さない。
+ * 値が空（git.remote も空）なら null
+ */
+export function dataRemoteViewOf(
+  config: { git: { remote: string; data_remote: string } },
+  found: { name: string; url: string } | null,
+): DataRemoteView | null {
+  const value = dataRemoteNameOf(config);
+  if (value === null) return { kind: "none" };
+  if (value === "") return null;
+  if (found)
+    return {
+      kind: "url",
+      name: found.name,
+      url: found.url,
+      from_code: config.git.data_remote === "",
+    };
+  return looksLikeRemoteUrl(value) ? { kind: "by_url" } : { kind: "missing", name: value };
 }
 
 /** データのリモートでのデータのブランチ名の既定（git.data_branch を省いたとき。前からのリポジトリと同じ名前） */

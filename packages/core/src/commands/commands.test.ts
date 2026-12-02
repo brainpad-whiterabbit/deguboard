@@ -468,6 +468,42 @@ describe("用意", () => {
     ]);
   });
 
+  it("config.show --fields は保存済みの git.data_remote に当たるリモートを、チームの値と個人を重ねた値のそれぞれで返す（https の値は ssh のリモートに当たる。t1266）", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    await git(ctx.repo.topLevel, [
+      "remote",
+      "add",
+      "kanban",
+      "ssh://git:secret@example.com/acme/kanban.git",
+    ]);
+    // 個人の設定に https の URL を書く（チームの値は空のまま）。手元のリモートは同じリポジトリの ssh
+    await ctx.store.writeLocalConfig("git.data_remote", "https://example.com/acme/kanban");
+    const shown = (await runCommand(configShow, ctx, { fields: true })).data as ConfigShowView;
+    const origin = (await git(ctx.repo.topLevel, ["remote", "get-url", "origin"])).stdout.trim();
+    expect(shown.data_remotes).toEqual({
+      team: { kind: "url", name: "origin", url: origin, from_code: true },
+      // URL は認証情報を落として返す
+      config: {
+        kind: "url",
+        name: "kanban",
+        url: "ssh://git@example.com/acme/kanban.git",
+        from_code: false,
+      },
+    });
+    // 当たるリモートのない URL と、ない名前。確かめるだけで、リモートは足さない
+    await ctx.store.writeLocalConfig("git.data_remote", "git@example.com:acme/other.git");
+    const byUrl = (await runCommand(configShow, ctx, { fields: true })).data as ConfigShowView;
+    expect(byUrl.data_remotes.config).toEqual({ kind: "by_url" });
+    await ctx.store.writeLocalConfig("git.data_remote", "gone");
+    const missing = (await runCommand(configShow, ctx, { fields: true })).data as ConfigShowView;
+    expect(missing.data_remotes.config).toEqual({ kind: "missing", name: "gone" });
+    expect((await git(ctx.repo.topLevel, ["remote"])).stdout.trim().split("\n").sort()).toEqual([
+      "kanban",
+      "origin",
+    ]);
+  });
+
   it("config.show --fields は項目ごとの scope と、チームの値・個人の上書きを返す", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);

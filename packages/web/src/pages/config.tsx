@@ -13,7 +13,8 @@
 // 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
 // 項目の文は短く出す：要約（summary）1 行をいつも出し、詳しい説明（description）の全文は「詳しく」に畳む。例（example）は入力欄のプレースホルダに、
 // 空のときの動き（empty）は欄の下の 1 行に、選択肢のある項目は選んでいる値の説明（option_descriptions）だけを出す。
-// リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes。remoteHintOf）。
+// リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes と、
+// 保存済みのデータのリモートは core が決めた data_remotes。remoteHintOf）。
 // guide.notes.* は同じ説明の項目なので、説明を 1 つだけ出し、差し込む先ごとの行の表にする。
 // 検索は表示名・キー・要約・詳しい説明に当て、詳しい説明だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
 // - チーム：fields の全項目を出し、チームで共有する config.yaml の値（view.team）を config.set で書く。欄に個人の上書きを重ねない
@@ -36,6 +37,7 @@ import type {
   ConfigField,
   ConfigScope,
   ConfigShowView,
+  DataRemoteView,
   LabelAxis,
   LabelAxisCandidate,
   RetroMetric,
@@ -297,49 +299,50 @@ export function clearsToDefault(field: ConfigField, value: unknown): boolean {
 }
 
 /**
- * リモートの欄（git.remote・git.data_remote）の下に出すもの。url はそのリモートの URL（from_code はデータのリモートが空なので
- * git.remote のリモートを使っている）、none はデータを同期しない、missing はこのクローンにその名前のリモートがない、
- * by_url はデータのリモートに URL を書いてある（dg が同じリポジトリを指すリモートを探し、なければ足す）
+ * リモートの欄（git.remote・git.data_remote）の下に出すもの（core の DataRemoteView と同じ形）。url はそのリモートの URL
+ * （from_code はデータのリモートが空なので git.remote のリモートを使っている）、none はデータを同期しない、
+ * missing はこのクローンにその名前のリモートがない、by_url はデータのリモートに書いた URL を指すリモートがこのクローンにない。
+ * unsaved だけは画面のもの：保存する前のデータのリモートの値で、指すリモートは保存してから core が決める
  */
-export type RemoteHint =
-  | { kind: "url"; name: string; url: string; from_code: boolean }
-  | { kind: "none" }
-  | { kind: "missing"; name: string }
-  | { kind: "by_url" };
+export type RemoteHint = DataRemoteView | { kind: "unsaved" };
+
+/** 保存済みの git.data_remote（同じタブで効く値）と、core がその値について返した、このクローンで指すもの（config.show の data_remotes） */
+export interface SavedDataRemote {
+  value: unknown;
+  hint: DataRemoteView | null | undefined;
+}
 
 /**
  * リモートの欄の値が指すリモート（UI-14）。value は欄に出している値、codeRemote は同じタブで効く git.remote の値、
  * remotes は config.show の remotes（URL は core が認証情報を落としてある）。リモートの欄でない・remotes を返さない古い応答・
- * 名前が空なら null。データのリモートが空なら git.remote のリモートを、none なら同期しないことを返す。
- * データのリモートの値がリモートの名前でなく URL（core の looksLikeRemoteUrl と同じ見分け方）なら、同じ URL のリモートがあればそれを、
- * なければ by_url を返す（ホストとパスで比べて結ぶのは core。画面は比べ方を写さず、どう扱われるかだけを出す）
+ * 名前が空なら null。
+ * データのリモートの欄が保存済みの値のときは、core が決めたもの（saved.hint）をそのまま出す：URL を手元のリモートと比べるのも、
+ * 値が名前か URL かを見分けるのも core だけがする（画面に写すと、https と ssh の違いなどでずれる。t1266）。
+ * 保存する前の値（入力中・確かめを待つ間）は core に聞いていないので、画面でわかるものだけを出す：none は同期しないこと、
+ * 空は git.remote のリモート、このクローンのリモートの名前はその URL。ほかは、名前か URL かを画面で決めないので、
+ * 保存すると出すことだけを知らせる（unsaved）
  */
 export function remoteHintOf(
   key: string,
   value: unknown,
   codeRemote: unknown,
   remotes: ConfigShowView["remotes"] | undefined,
+  saved?: SavedDataRemote,
 ): RemoteHint | null {
   if (remotes === undefined) return null;
-  let name: string;
-  let fromCode = false;
-  if (key === "git.remote") name = String(value ?? "");
-  else if (key === "git.data_remote") {
-    const v = String(value ?? "");
-    if (v === NO_DATA_REMOTE) return { kind: "none" };
-    fromCode = v === "";
-    name = fromCode ? String(codeRemote ?? "") : v;
-  } else return null;
+  const urlOf = (name: string, fromCode: boolean): RemoteHint | null => {
+    const found = remotes.find((r) => r.name === name);
+    return found ? { kind: "url", name, url: found.url, from_code: fromCode } : null;
+  };
+  const v = String(value ?? "");
+  if (key === "git.remote")
+    return v === "" ? null : (urlOf(v, false) ?? { kind: "missing", name: v });
+  if (key !== "git.data_remote") return null;
+  if (saved && v === String(saved.value ?? "")) return saved.hint ?? null;
+  if (v === NO_DATA_REMOTE) return { kind: "none" };
+  const name = v === "" ? String(codeRemote ?? "") : v;
   if (name === "") return null;
-  const found = remotes.find((r) => r.name === name);
-  if (found) return { kind: "url", name, url: found.url, from_code: fromCode };
-  if (key === "git.data_remote" && !fromCode && !name.startsWith("-") && /[/:]/.test(name)) {
-    const same = remotes.find((r) => r.url === name.trim());
-    return same
-      ? { kind: "url", name: same.name, url: same.url, from_code: false }
-      : { kind: "by_url" };
-  }
-  return { kind: "missing", name };
+  return urlOf(name, v === "") ?? { kind: "unsaved" };
 }
 
 /** リモートの欄の下の 1 行（remoteHintOf） */
@@ -348,6 +351,7 @@ function RemoteHintLine({ hint }: { hint: RemoteHint }) {
   if (hint.kind === "none") text = tr("データを同期しない（このクローンにだけ置く）");
   else if (hint.kind === "missing")
     text = trNode("このクローンに {0} というリモートはない", <code>{hint.name}</code>);
+  else if (hint.kind === "unsaved") text = tr("保存すると、この値が指すリモートを出す");
   else if (hint.kind === "by_url")
     text = tr(
       "URL なので、同じリポジトリを指すこのクローンのリモートを使う（なければ dg がリモートを足す）",
@@ -822,12 +826,15 @@ export function ConfigPage() {
           onCancel={cancel}
         />
       ) : null;
-    // データのリモートが空のときに使う git.remote は、同じタブで効く値（チームのタブはチームの値、自分のタブは個人を重ねた値）
+    // データのリモートが空のときに使う git.remote と、保存済みのデータのリモートが指すものは、同じタブで効く値のもの
+    // （チームのタブはチームの値、自分のタブは個人を重ねた値）
+    const shown = tab === "team" ? "team" : "config";
     const remote = remoteHintOf(
       f.key,
       drafts[f.key] ?? value,
-      valueAt(tab === "team" ? view!.team : view!.config, "git.remote"),
+      valueAt(view![shown], "git.remote"),
       view!.remotes,
+      { value, hint: view!.data_remotes?.[shown] },
     );
     if (tab === "team") {
       const modified = isModified(team, f.default);

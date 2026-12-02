@@ -25,7 +25,8 @@ Explains the settings of deguboard (`config.yaml`) and the board's Workflow (`wo
 - `config`: the value in effect, read in the order personal > team > default. `team`: the team's value, without the personal overrides. `local`: the personal overrides on this machine (key → value). `defaults`: every default
 - `retro.perspectives` is not in `fields`. Its value is in `config`, and its default in `defaults`
 - `labels.axes` is not in `fields` either. Its value is in `config` (it has no default: not written means not decided yet). `label_axes_state` has its state (`undecided`, `off`, or `on`, as in `dg label axis list`). `label_axis_candidates` has the candidate axes that dg holds
-- `remotes`: this clone's git remotes as `{ name, url }`, with credentials removed from the URL. Use it to say which URL `git.remote` and `git.data_remote` point to. When `git.data_remote` is itself a URL, no remote has that name: say that dg uses the remote in `remotes` with the same host and path (an https URL and an ssh or scp-style URL of one repository count as the same), or adds one (`deguboard-data`) when there is none, as the item's description says
+- `remotes`: this clone's git remotes as `{ name, url }`, with credentials removed from the URL. Use it to say which URL `git.remote` points to
+- `data_remotes`: what the saved `git.data_remote` points to in this clone, for the team's value (`team`) and for the value in effect (`config`). `kind: url` has the remote's `name` and `url` (`from_code` when `git.data_remote` is empty and `git.remote`'s remote is used); dg has already matched a URL against the remotes by host and path, so do not compare URLs yourself. `none`: the data is not synced. `missing`: no remote has that name. `by_url`: the value is a URL that no remote of this clone points to, so dg adds one (`deguboard-data`), as the item's description says
 
 ## Explaining
 
