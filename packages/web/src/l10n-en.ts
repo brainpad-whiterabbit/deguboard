@@ -733,6 +733,11 @@ export const EN: Readonly<Record<string, string>> = {
   "保存中…": "Saving…",
   選んでいる値の説明: "What the chosen values do",
   "空のとき: {0}": "When empty: {0}",
+  "{0} の URL: {1}": "URL of {0}: {1}",
+  "空なので git.remote の {0} を使う: {1}": "Empty, so git.remote's {0} is used: {1}",
+  "データを同期しない（このクローンにだけ置く）":
+    "The data is not synced (kept in this clone only)",
+  "このクローンに {0} というリモートはない": "This clone has no remote named {0}",
   詳しく: "Details",
   "既定の {0} に戻す": "Reset to default {0}",
   既定に戻す: "Reset to Default",

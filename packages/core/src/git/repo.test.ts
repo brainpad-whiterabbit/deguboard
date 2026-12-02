@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
 import {
   defaultUser,
+  displayRemoteUrl,
   forgetIdentityConfig,
   osUserName,
   requireIdentity,
@@ -62,6 +63,35 @@ describe("リモートの Web の URL", () => {
     expect(webUrlOf("file:///tmp/remote.git")).toBeNull();
     expect(webUrlOf("C:\\repos\\remote.git")).toBeNull();
     expect(webUrlOf("https://github.com/repo.git")).toBeNull();
+  });
+});
+
+describe("画面に出すリモートの URL", () => {
+  it("https の認証情報（user:token@ と利用者名だけの token@）を落とし、ほかは書いたまま返す", () => {
+    expect(displayRemoteUrl("https://user:token@github.com/owner/repo.git\n")).toBe(
+      "https://github.com/owner/repo.git",
+    );
+    expect(displayRemoteUrl("https://token@example.com:8443/owner/repo")).toBe(
+      "https://example.com:8443/owner/repo",
+    );
+    expect(displayRemoteUrl("https://user:p@ss@example.com/owner/repo")).toBe(
+      "https://example.com/owner/repo",
+    );
+    expect(displayRemoteUrl("https://github.com/owner/repo.git")).toBe(
+      "https://github.com/owner/repo.git",
+    );
+  });
+
+  it("ssh は利用者名を残してパスワードだけを落とし、scp 形式とローカルのパスはそのまま返す", () => {
+    expect(displayRemoteUrl("ssh://git@github.com:22/owner/repo.git")).toBe(
+      "ssh://git@github.com:22/owner/repo.git",
+    );
+    expect(displayRemoteUrl("ssh://git:secret@host/owner/repo.git")).toBe(
+      "ssh://git@host/owner/repo.git",
+    );
+    expect(displayRemoteUrl("git@github.com:owner/repo.git")).toBe("git@github.com:owner/repo.git");
+    expect(displayRemoteUrl("/tmp/remote.git")).toBe("/tmp/remote.git");
+    expect(displayRemoteUrl("file:///tmp/remote.git")).toBe("file:///tmp/remote.git");
   });
 });
 

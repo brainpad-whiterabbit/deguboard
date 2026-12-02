@@ -451,6 +451,23 @@ describe("用意", () => {
     expect(bv.data.issues.map((i) => [i.severity, i.code])).toEqual([["warning", "yaml_error"]]);
   });
 
+  it("config.show --fields はこのクローンのリモートの名前と、認証情報を落とした URL を名前の順で返す（URL の形の組み合わせは git/repo.test.ts）", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    await git(ctx.repo.topLevel, [
+      "remote",
+      "add",
+      "upstream",
+      "https://user:token@example.com/owner/repo.git",
+    ]);
+    const shown = (await runCommand(configShow, ctx, { fields: true })).data as ConfigShowView;
+    const origin = (await git(ctx.repo.topLevel, ["remote", "get-url", "origin"])).stdout.trim();
+    expect(shown.remotes).toEqual([
+      { name: "origin", url: origin },
+      { name: "upstream", url: "https://example.com/owner/repo.git" },
+    ]);
+  });
+
   it("config.show --fields は項目ごとの scope と、チームの値・個人の上書きを返す", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);

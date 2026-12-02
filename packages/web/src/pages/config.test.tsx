@@ -30,6 +30,7 @@ import {
   metricSummary,
   retroChanges,
   nameOf,
+  remoteHintOf,
   shownLabelAxes,
   shownRetroPerspectives,
   valueAt,
@@ -748,6 +749,71 @@ describe("設定画面", () => {
     }
   });
 
+  describe("リモートの欄の下の URL（UI-14）", () => {
+    /** git.data_remote の項目と remotes を足した config.show を返す（ほかのテストの項目の並びは変えない） */
+    function remoteClient(dataRemote: string) {
+      const { client, config } = configClient();
+      (config.git as Record<string, unknown>).data_remote = dataRemote;
+      const show = client.handlers["config.show"]!;
+      client.handlers["config.show"] = (input) => {
+        const view = show(input) as ConfigShowView;
+        if (!(input as { fields?: boolean }).fields) return view;
+        const dataField: ConfigField = {
+          key: "git.data_remote",
+          type: "string",
+          summary: "データのリモート",
+          description: "データのリモート",
+          default: "",
+          scope: "local",
+          clears_to_default: false,
+        };
+        return {
+          ...view,
+          fields: [view.fields[0]!, dataField, ...view.fields.slice(1)],
+          remotes: [{ name: "origin", url: "https://github.com/owner/repo.git" }],
+        };
+      };
+      return client;
+    }
+    const hintOf = (key: string) =>
+      fieldOf(key).querySelector(".config-remote-url")?.textContent ?? null;
+
+    it("コードのリモートの欄に URL を、空のデータのリモートの欄に git.remote の URL を出し、値を変えると出し分ける", async () => {
+      mount(remoteClient(""));
+      await screen.findByText("コミットの仕方");
+      expect(hintOf("git.remote")).toBe("origin の URL: https://github.com/owner/repo.git");
+      expect(hintOf("git.data_remote")).toBe(
+        "空なので git.remote の origin を使う: https://github.com/owner/repo.git",
+      );
+      const data = within(fieldOf("git.data_remote")).getByRole<HTMLInputElement>("textbox");
+      fireEvent.change(data, { target: { value: "none" } });
+      expect(hintOf("git.data_remote")).toBe("データを同期しない（このクローンにだけ置く）");
+      fireEvent.change(data, { target: { value: "upstream" } });
+      expect(hintOf("git.data_remote")).toBe("このクローンに upstream というリモートはない");
+      // ほかの欄には出さない
+      expect(hintOf("git.base_branch")).toBeNull();
+    });
+
+    it("英語の表示では足した文言を英語で出す（UI-11）", async () => {
+      setLanguage("en");
+      try {
+        mount(remoteClient("none"));
+        await screen.findByText("Commit mode");
+        expect(hintOf("git.remote")).toBe("URL of origin: https://github.com/owner/repo.git");
+        expect(hintOf("git.data_remote")).toBe("The data is not synced (kept in this clone only)");
+        const data = within(fieldOf("git.data_remote")).getByRole<HTMLInputElement>("textbox");
+        fireEvent.change(data, { target: { value: "" } });
+        expect(hintOf("git.data_remote")).toBe(
+          "Empty, so git.remote's origin is used: https://github.com/owner/repo.git",
+        );
+        fireEvent.change(data, { target: { value: "upstream" } });
+        expect(hintOf("git.data_remote")).toBe("This clone has no remote named upstream");
+      } finally {
+        setLanguage("ja");
+      }
+    });
+  });
+
   it("チームのタブは自分で上書きしている項目に「自分：値」の印を出し、押すと自分のタブのその項目に移る", async () => {
     const { client } = configClient({ "commit.mode": "manual", "notify.approvals": false });
     mount(client);
@@ -1301,6 +1367,49 @@ describe("設定画面の部品", () => {
     expect(fieldMatch(FIELDS[0]!, "リモート")).toBe("shown");
     expect(fieldMatch(FIELDS[0]!, "GIT.REMOTE")).toBe("shown");
     expect(fieldMatch(FIELDS[0]!, "push")).toBeNull();
+  });
+
+  it("リモートの欄は値が指すリモートの URL を出し、データのリモートが空なら git.remote の、none なら同期しないこと、ない名前ならその旨を出す", () => {
+    const remotes = [
+      { name: "origin", url: "https://github.com/owner/repo.git" },
+      { name: "data", url: "/srv/data.git" },
+    ];
+    expect(remoteHintOf("git.remote", "origin", "origin", remotes)).toEqual({
+      kind: "url",
+      name: "origin",
+      url: "https://github.com/owner/repo.git",
+      from_code: false,
+    });
+    expect(remoteHintOf("git.remote", "upstream", "upstream", remotes)).toEqual({
+      kind: "missing",
+      name: "upstream",
+    });
+    expect(remoteHintOf("git.data_remote", "data", "origin", remotes)).toEqual({
+      kind: "url",
+      name: "data",
+      url: "/srv/data.git",
+      from_code: false,
+    });
+    // 空は git.remote のリモートを使う。git.remote がこのクローンにない名前なら、その名前がないと出す
+    expect(remoteHintOf("git.data_remote", "", "origin", remotes)).toEqual({
+      kind: "url",
+      name: "origin",
+      url: "https://github.com/owner/repo.git",
+      from_code: true,
+    });
+    expect(remoteHintOf("git.data_remote", "", "upstream", remotes)).toEqual({
+      kind: "missing",
+      name: "upstream",
+    });
+    expect(remoteHintOf("git.data_remote", "none", "origin", remotes)).toEqual({ kind: "none" });
+    expect(remoteHintOf("git.data_remote", "gone", "origin", remotes)).toEqual({
+      kind: "missing",
+      name: "gone",
+    });
+    // リモートの欄でない・remotes を返さない古い応答・名前が空なら出さない
+    expect(remoteHintOf("git.base_branch", "origin", "origin", remotes)).toBeNull();
+    expect(remoteHintOf("git.remote", "origin", "origin", undefined)).toBeNull();
+    expect(remoteHintOf("git.remote", "", "", remotes)).toBeNull();
   });
 
   it("英語の表示では、検索が英語の説明にも当たる", () => {
