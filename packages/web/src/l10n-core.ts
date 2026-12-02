@@ -837,9 +837,10 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "ボードのデータはこのマシンだけに置く：dg は fetch も push もしない（git.data_remote が {0}）。作業ブランチと PR はコードのリモートを使い続ける。git push --all と git push --mirror は手元の deguboard ブランチをリモートへ送るので、このリポジトリでは使わない。後でボードを共有するには、{1} を実行してから dg sync を実行する：Run の記録を含むデータの履歴が丸ごと push される",
     },
-  "dg config set git.data_remote \"\" (the code's remote; or a remote's name)": {
-    ja: 'dg config set git.data_remote ""（コードのリモート。リモートの名前でもよい）',
-  },
+  "dg config set git.data_remote \"\" (the code's remote; or a remote's name or the data repository's URL)":
+    {
+      ja: 'dg config set git.data_remote ""（コードのリモート。リモートの名前かデータのリポジトリの URL でもよい）',
+    },
   "This clone no longer fetches or pushes the board's data, but the team's board is still on {0} (the data branch there is not deleted): a claim made here does not keep the others from claiming the same ticket, and what is written here does not reach them. To share again, run {1}, then dg sync: it takes in the team's changes and pushes what was committed here meanwhile":
     {
       ja: "このクローンはボードのデータを fetch も push もしなくなったが、チームのボードは {0} に残っている（そこのデータのブランチは消していない）：ここでの claim は、ほかの人が同じチケットを claim するのを止めず、ここで書いたものはほかの人に届かない。もう一度共有するには、{1} を実行してから dg sync を実行する：チームの変更を取り込み、その間にここでコミットしたものを push する",

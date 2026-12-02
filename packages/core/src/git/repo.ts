@@ -180,6 +180,14 @@ async function readRemotes(paths: Pick<GitRepo, "topLevel">): Promise<KnownRemot
   );
 }
 
+/**
+ * dg が足したリモート（印のあるもの）の名前を、git config に書いてある順で返す。チームの URL を変えるたびに番号を付けた名前で
+ * 増えるので、dg uninstall が残すものとして、今のデータのリモートのほかにこれもすべて挙げる
+ */
+export async function remotesAddedByDg(paths: Pick<GitRepo, "topLevel">): Promise<string[]> {
+  return (await readRemotes(paths)).filter((r) => r.addedByDg).map((r) => r.name);
+}
+
 type UnboundDataRemote = Exclude<DataRemoteDecision, { kind: "use" | "add" }>;
 
 /**

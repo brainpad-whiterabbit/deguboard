@@ -138,7 +138,7 @@ To move an existing board to another repository, a person does the following in 
    dg sync
    ```
 
-3. In every other clone, run `dg sync`. The first command that takes in the config change stops without pushing and asks you to run it again; from then on that clone uses the new repository, through its remote that points there or one that dg adds (`deguboard-data`; when dg added a remote of that name for the earlier URL, it stays and the new one is `deguboard-data-2`). A clone with the board open in VS Code may already have taken the change in automatically; there the next command uses the new remote without stopping. If `deguboard-data` is a remote you added yourself for another URL, dg stops and shows how to add the remote under another name. If you write a remote name in `git.data_remote` instead of a URL, every clone adds the remote under that name (`git remote add kanban <URL>`), and a clone that does not have it stops and shows the command. To use another remote in one clone, run `dg config set git.data_remote <name or URL> --local`.
+3. In every other clone, run `dg sync`. The first command that takes in the config change stops without pushing and asks you to run it again; from then on that clone uses the new repository, through its remote that points there or one that dg adds (`deguboard-data`; when dg added a remote of that name for the earlier URL, it stays and the new one is `deguboard-data-2`). A clone with the board open in VS Code may already have taken the change in automatically; there the next command uses the new remote without stopping. If `deguboard-data` is a remote for another URL that you added yourself, or that `dg init --data-remote <URL>` of an earlier version of dg added (it did not yet mark the remotes it added), dg stops and shows how to add the remote under another name. If you write a remote name in `git.data_remote` instead of a URL, every clone adds the remote under that name (`git remote add kanban <URL>`), and a clone that does not have it stops and shows the command. To use another remote in one clone, run `dg config set git.data_remote <name or URL> --local`.
 4. After every clone has moved, delete the branch from the old remote. A clone that has not moved would push its data to the old remote again, so do this last.
 
    ```sh
@@ -161,7 +161,7 @@ In VS Code, the board item of the setup checklist does the same. When the remote
 
 - `none` is for one person on one machine: nothing is shared or backed up, and a claim keeps nobody on another machine from claiming the same ticket. To share a board with a team without making it public, do not use `none`; point `git.data_remote` at a private repository ([Keep the data in another repository](#keep-the-data-in-another-repository)).
 - dg does not push the data, but git still can. The local data branch is named `deguboard`, so `git push --all` and `git push --mirror` send it to the remote. Do not use them in this repository.
-- Sharing later pushes the whole history. Set `git.data_remote` back to empty (the code's remote) or to a remote's name, then run `dg sync`: everything committed so far goes to that remote, including the Run records from the time you kept it to yourself.
+- Sharing later pushes the whole history. Set `git.data_remote` back to empty (the code's remote), or to a remote's name or the data repository's URL, then run `dg sync`: everything committed so far goes to that remote, including the Run records from the time you kept it to yourself.
 
   ```sh
   dg config set git.data_remote ""
@@ -393,7 +393,7 @@ Once it is removed, the view goes back to the getting-started checklist, and a n
 
    If the data is in another repository, use its remote and data branch instead, such as `git push deguboard-data --delete deguboard`.
 
-5. If `dg init --data-remote <URL>` added a remote for the data, remove it in each clone:
+5. If dg added a remote for the data, remove it in each clone. dg adds `deguboard-data` when `git.data_remote` is a URL or `dg init --data-remote` gets a URL and no remote of the clone points to that repository, and a numbered one (`deguboard-data-2` and later) after the team's URL changes. `dg uninstall` lists the ones that stay in the clone. Remove each with `git remote remove <name>`:
 
    ```sh
    git remote remove deguboard-data

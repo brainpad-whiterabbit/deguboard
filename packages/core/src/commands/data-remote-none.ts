@@ -4,11 +4,11 @@
 
 import { NO_DATA_REMOTE } from "../model/config.js";
 
-/** データを共有に戻す操作（文に入れる）。個人の設定でなしにしたなら上書きを消し、チームの値でなしにしたなら空かリモートの名前にする */
+/** データを共有に戻す操作（文に入れる）。個人の設定でなしにしたなら上書きを消し、チームの値でなしにしたなら空か、リモートの名前か URL にする */
 function shareAgain(scope: "team" | "local"): string {
   return scope === "local"
     ? "dg config unset git.data_remote --local"
-    : `dg config set git.data_remote "" (the code's remote; or a remote's name)`;
+    : `dg config set git.data_remote "" (the code's remote; or a remote's name or the data repository's URL)`;
 }
 
 /**

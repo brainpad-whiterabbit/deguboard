@@ -680,7 +680,7 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
       { file: "iterations/s1.md", field: "closed_at", auto: true as const },
       { file: "plans/p1.md", field: "approved_at", auto: true as const },
     ].map((f) => ({ ...f, taken: "2026-01-01T00:00:00Z", discarded: "2026-01-02T00:00:00Z" }));
-    const shareTeam = `dg config set git.data_remote "" (the code's remote; or a remote's name)`;
+    const shareTeam = `dg config set git.data_remote "" (the code's remote; or a remote's name or the data repository's URL)`;
     const shareLocal = "dg config unset git.data_remote --local";
     const localOnly = (share: string) =>
       `The board's data stays on this machine: dg does not fetch or push it (git.data_remote is none), and work branches and pull requests still use the code's remote. git push --all and git push --mirror still send the local deguboard branch to a remote, so do not use them in this repository. To share the board later, run ${share}, then dg sync: the whole history of the data, including the Run records, is pushed`;
