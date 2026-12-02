@@ -121,7 +121,7 @@ export async function resolveRemote(
   return result.code === 0 ? name : null;
 }
 
-export { DATA_REMOTE_NAME, displayRemoteUrl, looksLikeRemoteUrl };
+export { DATA_REMOTE_NAME, decideDataRemote, displayRemoteUrl, looksLikeRemoteUrl };
 
 /**
  * 設定したデータのリモート（名前か URL）がこのクローンで使えないときのエラー。オフライン（SY-6）とみなさず、足し方を案内する
@@ -377,6 +377,19 @@ export async function listRemotes(repo: Pick<GitRepo, "topLevel">): Promise<Remo
   return (await readRemotes(repo))
     .map(({ name, url }) => ({ name, url: displayRemoteUrl(url) }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * config のデータのリモートの値（名前か URL）が今結ばれるリモートの、名前と画面に出す URL。決めるのは findDataRemote
+ * （リモートを足さない）。当たるリモートがなければ null。config.show が設定画面に渡す
+ */
+export async function findDataRemoteView(
+  paths: Pick<GitRepo, "topLevel">,
+  nameOrUrl: string,
+): Promise<RemoteView | null> {
+  const name = await findDataRemote(paths, nameOrUrl);
+  if (name === null) return null;
+  return (await listRemotes(paths)).find((r) => r.name === name) ?? null;
 }
 
 /** コードのリモートの Web の URL（PR へのリンクの元）。リモートがない・直せなければ null */

@@ -3,12 +3,13 @@
 import { describe, expect, it } from "vitest";
 import {
   dataRemoteNameOf,
+  dataRemoteViewOf,
   dataTargetOf,
   NO_DATA_REMOTE,
   overlayLocalConfig,
   defaultConfig,
 } from "../model/config.js";
-import { missingDataRemote } from "../git/repo.js";
+import { looksLikeRemoteUrl, missingDataRemote } from "../git/repo.js";
 import {
   decideDataRemoteNone,
   initDataRemoteProblem,
@@ -26,6 +27,37 @@ describe("データのリモートの決め方（dataRemoteNameOf）", () => {
     expect(
       dataTargetOf({ git: { remote: "origin", data_remote: "none", data_branch: "kanban" } }),
     ).toEqual({ remote: null, branch: "kanban" });
+  });
+
+  it("設定画面に出すもの（dataRemoteViewOf）は、none・空・当たったリモート・ない名前・当たるリモートのない URL を分ける（t1266）", () => {
+    const of = (
+      data_remote: string,
+      found: { name: string; url: string } | null,
+      remote = "origin",
+    ) => dataRemoteViewOf({ git: { remote, data_remote } }, found);
+    const origin = { name: "origin", url: "https://example.com/acme/app.git" };
+    const kanban = { name: "kanban", url: "git@example.com:acme/kanban.git" };
+    // none は当たったリモートを渡されても同期しない
+    expect(of(NO_DATA_REMOTE, null)).toEqual({ kind: "none" });
+    expect(of(NO_DATA_REMOTE, origin)).toEqual({ kind: "none" });
+    // 空は git.remote のリモート（from_code）。そのリモートがなければ、その名前がない
+    expect(of("", origin)).toEqual({ kind: "url", ...origin, from_code: true });
+    expect(of("", null)).toEqual({ kind: "missing", name: "origin" });
+    expect(of("", null, "")).toBeNull();
+    // 名前でも URL でも、当たったリモートの名前と URL を出す（URL の値は当たったリモートの名前になる）
+    expect(of("kanban", kanban)).toEqual({ kind: "url", ...kanban, from_code: false });
+    expect(of("https://example.com/acme/kanban", kanban)).toEqual({
+      kind: "url",
+      ...kanban,
+      from_code: false,
+    });
+    // 当たらないとき、名前か URL かは looksLikeRemoteUrl と同じに分ける
+    for (const value of ["gone", "-x/y", "https://example.com/acme/kanban", "/srv/data.git"])
+      expect(of(value, null), value).toEqual(
+        looksLikeRemoteUrl(value) ? { kind: "by_url" } : { kind: "missing", name: value },
+      );
+    expect(of("gone", null)).toEqual({ kind: "missing", name: "gone" });
+    expect(of("/srv/data.git", null)).toEqual({ kind: "by_url" });
   });
 
   it("個人の設定の none はチームの名前に勝ち、個人の名前はチームの none に勝つ", () => {

@@ -18,8 +18,10 @@ import { settleRebase } from "../git/rebase.js";
 import {
   DATA_REMOTE_NAME,
   findDataRemote,
+  findDataRemoteView,
   hasDataRemoteRef,
   listRemotes,
+  type GitRepo,
   type RemoteView,
 } from "../git/repo.js";
 import { retireProjects } from "../git/retire-projects.js";
@@ -57,6 +59,7 @@ import {
   configFields,
   configSchema,
   dataRemoteNameOf,
+  dataRemoteViewOf,
   dataTargetOf,
   DEFAULT_DATA_BRANCH,
   DEFAULT_REMOTE,
@@ -65,6 +68,7 @@ import {
   NO_DATA_REMOTE,
   type Config,
   type ConfigField,
+  type DataRemoteView,
 } from "../model/config.js";
 import {
   LABEL_AXIS_CANDIDATES,
@@ -1312,7 +1316,7 @@ export const configShow = defineCommand({
       .boolean()
       .optional()
       .describe(
-        "Also show, with the values, each leaf item's key, type, default, summary, description, example, empty (what an empty value does), option_descriptions, and scope (scope: team is team-only, local can be overridden personally), plus the team values, personal overrides, and the defaults of every item (in the form { config, team, local, defaults, fields }; used by the settings screen). remotes lists this clone's git remotes as { name, url }, with credentials (user:token@) removed from the URL. fields leaves out the perspectives of the retrospective (retro.perspectives), which are nested by perspective and written with dg retro; their default is in defaults. fields also leaves out the axes of the labels (labels.axes), written with dg label axis; label_axes_state has their state (undecided, off, or on, as in dg label axis list) and label_axis_candidates has the candidate axes that dg holds",
+        "Also show, with the values, each leaf item's key, type, default, summary, description, example, empty (what an empty value does), option_descriptions, and scope (scope: team is team-only, local can be overridden personally), plus the team values, personal overrides, and the defaults of every item (in the form { config, team, local, defaults, fields }; used by the settings screen). remotes lists this clone's git remotes as { name, url }, with credentials (user:token@) removed from the URL. data_remotes has what the saved git.data_remote points to in this clone, for the team's value (team) and for the value in effect (config): kind url with the remote's name and url (from_code when git.data_remote is empty and git.remote's remote is used; a URL is matched by host and path, so an https URL and an ssh or scp-style URL of one repository count as the same), none (the data is not synced), missing (no remote has that name), or by_url (a URL that no remote of this clone points to). fields leaves out the perspectives of the retrospective (retro.perspectives), which are nested by perspective and written with dg retro; their default is in defaults. fields also leaves out the axes of the labels (labels.axes), written with dg label axis; label_axes_state has their state (undecided, off, or on, as in dg label axis list) and label_axis_candidates has the candidate axes that dg holds",
       ),
   }),
   write: false,
@@ -1330,11 +1334,24 @@ export const configShow = defineCommand({
         label_axes_state: labelAxesState(ctx.store.teamConfig.labels.axes),
         label_axis_candidates: LABEL_AXIS_CANDIDATES,
         remotes: await listRemotes(ctx.repo),
+        data_remotes: {
+          team: await shownDataRemote(ctx.repo, ctx.store.teamConfig),
+          config: await shownDataRemote(ctx.repo, config),
+        },
       });
     }
     return ok<ConfigShowView | Config>(config);
   },
 });
+
+/** config のデータのリモートの値がこのクローンで指すもの（当たるリモートは findDataRemote と同じ決め方。リモートを足さない） */
+async function shownDataRemote(
+  repo: Pick<GitRepo, "topLevel">,
+  config: Config,
+): Promise<DataRemoteView | null> {
+  const value = dataRemoteNameOf(config);
+  return dataRemoteViewOf(config, value ? await findDataRemoteView(repo, value) : null);
+}
 
 /** config.show --fields の出力。設定画面が値・既定値・要約と説明・例・空のときの動き・選択肢ごとの説明・範囲・空にすると既定に戻るか（clears_to_default）を一度に読む */
 export interface ConfigShowView {
@@ -1362,9 +1379,15 @@ export interface ConfigShowView {
   label_axis_candidates: readonly LabelAxisCandidate[];
   /**
    * このクローンのリモート（名前と、認証情報を落とした URL。git/repo.ts の listRemotes）。設定画面は git.remote・git.data_remote の欄の下に、
-   * 欄の値が指すリモートの URL を出す（空・none・ない名前の出し分けは画面が決める）
+   * 欄の値が指すリモートの URL を出す（git.remote と、保存する前の git.data_remote の値を名前で引く）
    */
   remotes: RemoteView[];
+  /**
+   * 保存済みの git.data_remote がこのクローンで指すもの（model/config.ts の dataRemoteViewOf）。team はチームの値、
+   * config は個人を重ねた値のもの。URL を手元のリモートと比べるのも、名前か URL かを見分けるのも core だけがして、
+   * 設定画面は欄が保存済みの値のときにこれをそのまま出す
+   */
+  data_remotes: { team: DataRemoteView | null; config: DataRemoteView | null };
 }
 
 /** whoami の出力。操作している主体と、その人本人とみなす主体の ID */
