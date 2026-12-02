@@ -1,0 +1,11 @@
+ticket: t1267
+rounds:
+  - at: 2026-12-02T12:18:59Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/uninstall.ts
+        line: 141
+        reason: The taken and credentials reasons restate, in new sentences, the cause and fix that model/remote-url.ts dataRemoteMissingText already words (the ticket's References name dataRemoteMissingText). The two texts for the same cause can drift apart when one is edited.
+        fix: Either derive the reason from dataRemoteMissingText (or a shared helper in model/remote-url.ts that both use), or leave a comment at both places that they state the same cause and must change together.
