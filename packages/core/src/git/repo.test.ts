@@ -1,18 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
-import type { KnownRemote } from "../model/remote-url.js";
+import { DATA_REMOTE_NAME, displayRemoteUrl, type KnownRemote } from "../model/remote-url.js";
 import {
   bindUrlDataRemote,
-  DATA_REMOTE_NAME,
   type DataRemoteIo,
   defaultUser,
-  displayRemoteUrl,
   forgetIdentityConfig,
   listRemotes,
   osUserName,
   remotesAddedByDg,
   requireIdentity,
-  webUrlOf,
 } from "./repo.js";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -52,23 +49,6 @@ describe("主体と作者の git config", () => {
     forgetIdentityConfig(repo);
     expect(await defaultUser(repo)).toEqual({ user: "deg", source: "git-config" });
     await expect(requireIdentity(repo)).rejects.toMatchObject({ code: "IDENTITY_MISSING" });
-  });
-});
-
-describe("リモートの Web の URL", () => {
-  it("https・ssh・scp 形式の URL を https の URL に直し、認証情報・ポート・.git を落とす", () => {
-    const want = "https://github.com/owner/repo";
-    expect(webUrlOf("https://github.com/owner/repo.git")).toBe(want);
-    expect(webUrlOf("https://user:token@github.com/owner/repo/\n")).toBe(want);
-    expect(webUrlOf("git@github.com:owner/repo.git")).toBe(want);
-    expect(webUrlOf("ssh://git@github.com:22/owner/repo.git")).toBe(want);
-  });
-
-  it("ローカルのパスや owner/repo の形でない URL は null", () => {
-    expect(webUrlOf("/tmp/remote.git")).toBeNull();
-    expect(webUrlOf("file:///tmp/remote.git")).toBeNull();
-    expect(webUrlOf("C:\\repos\\remote.git")).toBeNull();
-    expect(webUrlOf("https://github.com/repo.git")).toBeNull();
   });
 });
 

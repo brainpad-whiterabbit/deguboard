@@ -2,6 +2,7 @@ export * from "./id.js";
 export * from "./actor.js";
 export * from "./common.js";
 export * from "./config.js";
+export * from "./remote-url.js";
 export * from "./retro-recommended.js";
 export * from "./label-axes.js";
 export * from "./labels.js";

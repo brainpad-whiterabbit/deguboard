@@ -12,7 +12,6 @@ import {
   GitError,
   hasLocalDataBranch,
   isInitialized,
-  looksLikeRemoteUrl,
   probeRemoteBoard,
   resolveRemote,
   resolveRepoPaths,
@@ -20,6 +19,7 @@ import {
   type RepoPaths,
 } from "../git/index.js";
 import { dataBranchProblem, DEFAULT_DATA_BRANCH, DEFAULT_REMOTE } from "../model/config.js";
+import { looksLikeRemoteUrl } from "../model/remote-url.js";
 import { shellQuote } from "../shell-quote.js";
 import { pathExists } from "../storage/exists.js";
 import { hookInstallStateOf, type HookInstallState } from "./hook-settings.js";

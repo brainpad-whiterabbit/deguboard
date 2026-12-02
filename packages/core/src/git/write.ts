@@ -14,9 +14,9 @@ import {
 } from "./outside.js";
 import { settleRebase } from "./rebase.js";
 import { retireProjects } from "./retire-projects.js";
+import { displayRemoteUrl } from "../model/remote-url.js";
 import {
   dataRemoteMissingError,
-  displayRemoteUrl,
   missingDataRemote,
   requireIdentity,
   type GitRepo,

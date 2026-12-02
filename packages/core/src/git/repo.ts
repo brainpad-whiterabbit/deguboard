@@ -8,11 +8,11 @@ import type { UserSource } from "../model/actor.js";
 import type { ReviewMode } from "../model/review-mode.js";
 import { NO_DATA_REMOTE } from "../model/data-remote.js";
 import {
-  DATA_REMOTE_NAME,
   dataRemoteMissingText,
   decideDataRemote,
   displayRemoteUrl,
   looksLikeRemoteUrl,
+  webUrlOf,
   type DataRemoteDecision,
   type KnownRemote,
 } from "../model/remote-url.js";
@@ -120,8 +120,6 @@ export async function resolveRemote(
   const result = await runGit(paths.topLevel, ["remote", "get-url", name], { allowFailure: true });
   return result.code === 0 ? name : null;
 }
-
-export { DATA_REMOTE_NAME, decideDataRemote, displayRemoteUrl, looksLikeRemoteUrl };
 
 /**
  * 設定したデータのリモート（名前か URL）がこのクローンで使えないときのエラー。オフライン（SY-6）とみなさず、足し方を案内する
@@ -347,34 +345,6 @@ export async function inspectDataRemote(
       ? { kind: "missing" }
       : { kind: "use", name: nameOrUrl };
   return decideDataRemote(nameOrUrl, await readRemotes(paths), "config");
-}
-
-/**
- * リモートの URL を Web で開ける URL（https://github.com/owner/repo）に直す。PR へのリンクに使う（UI-4）。
- * https・ssh:// と scp 形式（git@host:owner/repo）だけを直し、認証情報・ポート・末尾の .git は落とす。ローカルのパスなどは null
- */
-export function webUrlOf(url: string): string | null {
-  const trimmed = url.trim();
-  const scp = /^[^@/\s]+@([^:/\s]+):(?!\/)(.+)$/.exec(trimmed);
-  let host: string;
-  let pathname: string;
-  if (scp) {
-    host = scp[1]!;
-    pathname = scp[2]!;
-  } else {
-    let parsed: URL;
-    try {
-      parsed = new URL(trimmed);
-    } catch {
-      return null;
-    }
-    if (!["https:", "http:", "ssh:", "git+ssh:"].includes(parsed.protocol)) return null;
-    host = parsed.hostname;
-    pathname = parsed.pathname;
-  }
-  const repoPath = pathname.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
-  if (!host || repoPath.split("/").length < 2) return null;
-  return `https://${host}/${repoPath}`;
 }
 
 /** このクローンのリモート（名前と画面に出す URL）。config.show --fields が返し、設定画面がリモートの欄の下に出す */
