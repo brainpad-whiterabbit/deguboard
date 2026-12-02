@@ -2,10 +2,11 @@
 // review → done の境目の decide で判定し、gh の代わりに、作業ブランチを手元で base に squash する。
 // 順は、squash のコミットを作る → ローカルの base を早送りする → マージの記録をチケットに書く → base を push する → 片付ける。
 // チケットを done にするのは、記録のコミットが base に入ったのを見た照合（workflow/reconcile.ts。git/facts-judge.ts の judgeBranchMerged）。
-// 止めるか進めるかは merge-judge.ts の読まない関数が決め、git を動かすのは git/squash.ts
+// 止めるか進めるかは merge-judge.ts の読まない関数が決め、git を動かすのは git/squash.ts。
+// ゲートの通し方と境目の方針は dg pr merge・dg ready と共有する（advance.ts）
 
 import { z } from "zod";
-import { OperationError } from "../errors.js";
+import { errorLine, OperationError } from "../errors.js";
 import { baseRefName, fetchBase, localTip } from "../git/facts.js";
 import {
   advanceLocalBase,
@@ -21,7 +22,8 @@ import { isTerminal } from "../model/common.js";
 import { gateLevelOf, type MergeRecord, type Ticket } from "../model/ticket.js";
 import { removeMergedWork, type RemovedWork } from "./branch-cleanup.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
-import { gateReads, type GateConditionId, type GateView } from "./gate-judge.js";
+import { advancePolicy, passGate, rejectPrMode } from "./advance.js";
+import { gateReads, type GateView } from "./gate-judge.js";
 import { nowIso, ticketRef } from "./helpers.js";
 import {
   decideResume,
@@ -38,7 +40,6 @@ import {
   rejectAgentOverride,
   requirePermission,
 } from "./permission.js";
-import { advancePolicy, passGate, rejectPrMode } from "./pr.js";
 import { NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
 
 export interface MergeView {
@@ -54,7 +55,10 @@ export interface MergeView {
    * 記録の済んだマージの続き（resumed）では判定しないので null
    */
   gate: GateView | null;
-  /** 人の承認で越えた、満たさない条件（越えなければ空。pr-approval.ts の APPROVAL_OVERRIDES の条件だけ） */
+  /**
+   * 人の承認で越えた、満たさない条件（越えなければ空。pr-approval.ts の APPROVAL_OVERRIDES の条件だけ）。
+   * 続き（resumed）ではチケットの merged.overridden（model は条件の ID を知らないので文字列）をそのまま返すので、型は string[]
+   */
   overridden: string[];
   /** マージの承認者（--approved-by の人。--auto のときは進めたエージェント。承認の要らない値なら null）。チケットの merged にも残る */
   approved_by: string | null;
@@ -304,7 +308,7 @@ export const merge = defineCommand({
       throw new OperationError(
         "GIT_ERROR",
         `The merge of ${ticketId} could not be recorded on the ticket`,
-        `${error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error)}\n${note}`,
+        `${errorLine(error)}\n${note}`,
       );
     }
     const warnings: string[] = [];
@@ -319,7 +323,7 @@ export const merge = defineCommand({
       commit,
       head: sha,
       gate,
-      overridden: overridden satisfies GateConditionId[],
+      overridden,
       approved_by: granted.approver,
       resumed: false,
       ...finished,

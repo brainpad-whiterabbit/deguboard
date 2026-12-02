@@ -5,6 +5,7 @@
 // （規則を行うのは work-iteration.ts の startIterationForWork で、ticket move も同じ関数で同じ規則を守る）
 
 import path from "node:path";
+import { errorLine } from "../errors.js";
 import { defaultWorktreePath, ensureBranchWorktree } from "../git/branch-worktree.js";
 import { runProcess } from "../git/run.js";
 import { compareIds } from "../model/id.js";
@@ -95,7 +96,7 @@ export async function setupFailureIn(ctx: CommandContext, dir: string): Promise<
     const tail = stderrTail(result.stderr);
     return `the worktree setup command (${command}) stopped with exit code ${result.code}${tail ? ` (end of stderr: ${tail})` : ""}`;
   } catch (error) {
-    const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    const reason = errorLine(error);
     return `the worktree setup command (${command}) could not be run (${reason})`;
   }
 }
@@ -137,7 +138,7 @@ export async function prepareWorktreeForClaim(
   try {
     return await ensureBranchWorktree(repo, { branch, base: repo.baseBranch, dir, start });
   } catch (error) {
-    const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    const reason = errorLine(error);
     warnings.push(
       `Could not create the worktree of branch ${branch} (${reason}). The claim is done, so create the worktree in ${dir} by hand and continue`,
     );

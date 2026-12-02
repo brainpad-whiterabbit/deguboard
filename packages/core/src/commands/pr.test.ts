@@ -15,7 +15,8 @@ import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { brief } from "./brief.js";
 import { next, type NextStep } from "./next.js";
-import { prMerge, prReady, ready, type PrAdvanceView, type ReadyView } from "./pr.js";
+import { prMerge, prReady, type PrAdvanceView } from "./pr.js";
+import { ready, type ReadyView } from "./ready.js";
 import { runFinish, runHandoff, runReviewResult, runStart } from "./run.js";
 import { configSet, init, sync } from "./setup.js";
 import {

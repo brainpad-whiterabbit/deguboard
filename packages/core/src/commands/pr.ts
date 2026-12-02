@@ -1,17 +1,16 @@
 // PR を進めるコマンド（EX-6・AG-10、ADR-026）。品質ゲート（gate.ts の judgeGate と gate-judge.ts の gatePassage）を満たすときだけ gh を呼ぶ。
 // エージェントが PR を ready にする・マージする正しい道で、フックは dg を経由しない gh pr ready・merge を拒む（hook.ts）。
-// PR を使わない形（review.mode が local）の ready は dg ready で、同じゲートと境目の decide で判定し、gh の代わりにチケットを review に進める。
-// その形のマージは dg merge（merge.ts）で、ここのゲートの通し方（passGate）と境目の方針（advancePolicy）を使う
+// PR を使わない形（review.mode が local）の ready は dg ready（ready.ts）、マージは dg merge（merge.ts）で、
+// ゲートの通し方（passGate）と境目の方針（advancePolicy）はどちらも advance.ts のものを使う
 
 import { NEVER_OVERRIDDEN } from "./pr-approval.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { z } from "zod";
-import { OperationError } from "../errors.js";
+import { errorLine, firstLine, OperationError } from "../errors.js";
 import path from "node:path";
 import { checkOutside } from "../git/outside.js";
 import { runGh, runGit } from "../git/run.js";
-import { isForward } from "../model/common.js";
 import { PR_MERGE_METHODS } from "../model/config.js";
 import { prUnused } from "../model/review-mode.js";
 import type { Ticket } from "../model/ticket.js";
@@ -28,29 +27,18 @@ import {
 } from "./branch-cleanup.js";
 import { setupFailureIn } from "./claim-setup.js";
 import { defineCommand, ok, outsideWarning, rebaseWarning, type CommandContext } from "./define.js";
-import { judgeGate } from "./gate.js";
-import {
-  gateFailure,
-  gatePassage,
-  waivedBy,
-  type GateConditionId,
-  type GateStage,
-  type GateView,
-} from "./gate-judge.js";
-import { nowIso, ticketRef } from "./helpers.js";
+import { advancePolicy, passGate } from "./advance.js";
+import { type GateConditionId, type GateStage, type GateView } from "./gate-judge.js";
+import { ticketRef } from "./helpers.js";
 import {
   approverOf,
   autoOf,
-  grantedNote,
-  hasRecord,
   permissionFields,
   rejectAgentOverride,
   requirePermission,
   type Granted,
   type PermissionInput,
 } from "./permission.js";
-import { factsFor } from "./ticket.js";
-import { operationPolicy, requiresForTicket, type OperationPolicy } from "../workflow/resolve.js";
 import {
   linkOrphanRounds,
   orphanReviewRuns,
@@ -97,21 +85,6 @@ function requirePrPermission(
       ? `taking the PR of ${ticket.id} out of draft`
       : `merging the PR of ${ticket.id}`;
   return requirePermission(ctx, advancePolicy(ctx, ticket, stage, `pr.${stage}`), input, what);
-}
-
-/** PR・作業ブランチを進める操作が越える境目の方針（requirePrPermission と dg ready・dg merge が同じ規則で引く） */
-export function advancePolicy(
-  ctx: CommandContext,
-  ticket: Ticket,
-  stage: GateStage,
-  command: string,
-): OperationPolicy {
-  const to = stage === "ready" ? "review" : "done";
-  const before = stage === "ready" ? "in_progress" : "review";
-  return operationPolicy(ctx.store.requireWorkflow().resolved, {
-    command,
-    move: { from: isForward(ticket.status, to) ? ticket.status : before, to },
-  });
 }
 
 /**
@@ -161,7 +134,7 @@ async function noteGranted(
       { timeoutMs: 60_000 },
     );
   } catch (e) {
-    const message = e instanceof Error ? (e.message.split("\n")[0] ?? "") : String(e);
+    const message = errorLine(e);
     warnings.push(
       stage === "merge"
         ? `PR #${pr} is merged, but the approver (${record}) could not be recorded as a comment on the PR (${message}). Tell a human, and do not merge again`
@@ -187,51 +160,6 @@ function rejectLocalMode(ctx: CommandContext, action: "ready" | "merge"): void {
   );
 }
 
-/**
- * PR を使う形（config の review.mode が pr）では、dg ready・dg merge を最初に拒んで dg pr ready・dg pr merge へ案内する。
- * この形で review に進めるのは、PR を ready にした事実を見た照合で、dg ready がチケットを先に進めると、draft の PR のまま review になる。
- * dg merge が手元でマージすると、PR の条件（開いていること・PR の先端）を判定しないまま base に入り、PR は開いたまま残る
- */
-export function rejectPrMode(ctx: CommandContext, ticketId: string, action: GateStage): void {
-  if (prUnused(ctx.repo)) return;
-  if (action === "merge")
-    throw new OperationError(
-      "REJECTED",
-      `config's review.mode is pr, so dg merge does not merge a work branch on this machine: use dg pr merge ${ticketId}`,
-      "dg pr merge judges the same quality gate and merges the pull request with gh, and dg sync then moves the ticket to done. dg merge is for a board whose review.mode is local (no pull request is used)",
-    );
-  throw new OperationError(
-    "REJECTED",
-    `config's review.mode is pr, so dg ready does not move a ticket to review: use dg pr ready ${ticketId}`,
-    "dg pr ready judges the same quality gate and takes the PR out of draft, and dg sync then moves the ticket to review. dg ready is for a board whose review.mode is local (no pull request is used)",
-  );
-}
-
-/**
- * ゲートを判定し、満たさなければ満たさない条件と理由を GATE_FAILED で返す（gh を呼ばない）。
- * 品質ゲートを満たさない PR のマージは Core に固定で、主体によらずいつも人の承認が要る（workflow/resolve.ts の CORE_FIXED の
- * merge_over_gate。人が呼ぶときも承認者を渡し、PR に残す）。承認者（approver。merge だけ）があれば越える条件（waivedBy）を
- * 満たさなくても通し、越えた条件を overridden に返す。越えた条件と止める条件を決めるのは gate-judge.ts の gatePassage（読まない関数）。
- * PR を使わない形の dg ready・dg merge（merge.ts）も同じ通し方をする（止めるときの文だけが gh の代わりに dg の名前になる）
- */
-export async function passGate(
-  ctx: CommandContext,
-  ticketId: string,
-  stage: GateStage,
-  approver: string | null = null,
-) {
-  const ticket = ctx.store.require("ticket", ticketId).data;
-  const waived = waivedBy(stage, approver !== null);
-  const gate = await judgeGate(ctx, ticket, stage, [], waived);
-  const local = prUnused(ctx.repo);
-  const passage = gatePassage(gate, waived, { local });
-  if (!passage.proceed) {
-    const { message, detail } = gateFailure(gate, passage, { local });
-    throw new OperationError("GATE_FAILED", message, detail);
-  }
-  return { ticket, gate, pr: passage.pr, sha: passage.sha, overridden: passage.overridden };
-}
-
 /** PR の番号。PR を使う形のゲートは番号のない PR を通さない（gatePassage）ので、null は来ない（型を絞るための確認） */
 function prNumber(ticketId: string, pr: number | null): number {
   if (pr === null) throw new Error(`The gate for ${ticketId} judged no PR`);
@@ -254,7 +182,7 @@ async function restoreBranchWorktree(
     allowFailure: true,
   });
   if (back.code !== 0) {
-    const reason = back.stderr.trim().split("\n")[0] ?? "";
+    const reason = firstLine(back.stderr);
     const then = setup.length > 0 ? ` and run ${command} in ${dir}` : "";
     return `The merge failed and the deleted worktree ${dir} could not be restored (${reason}). Restore it with git worktree add ${dir} ${branch}${then}`;
   }
@@ -298,7 +226,7 @@ async function noteUnfixedLight(ctx: CommandContext, ticket: Ticket, pr: number)
     new OperationError(
       "GIT_ERROR",
       `Could not append to the body of PR #${pr} (${what} failed), so it was not made ready (the unfixed light findings must be added)`,
-      e instanceof Error ? (e.message.split("\n")[0] ?? "") : String(e),
+      errorLine(e),
     );
   // 本文の読み書きは REST（gh api の pulls）で行う。gh pr view・gh pr edit は GraphQL で PR の projectCards も引き、
   // Projects (classic) の廃止でエラーになって ready まで止まる（t637）。{owner}/{repo} は gh が作業ツリーのリポジトリで埋める
@@ -448,7 +376,7 @@ export const prMerge = defineCommand({
     try {
       await runGh(ctx.repo.topLevel, args, { timeoutMs: 120_000 });
     } catch (e) {
-      const message = e instanceof Error ? (e.message.split("\n")[0] ?? "") : String(e);
+      const message = errorLine(e);
       // gh はマージを済ませたあとでローカルのブランチの削除に失敗すると、非 0 で終わる。PR が MERGED ならマージは済んでいるので成功にし、
       // 失敗を warnings に出す。worktree は戻さず、準備のコマンドも回さない（作業は終わっている。t686）
       if (await isMerged(ctx, pr)) {
@@ -488,100 +416,4 @@ export const prMerge = defineCommand({
   },
 });
 
-export interface ReadyView {
-  ticket: string;
-  /** 進めた先の Status（いつも review） */
-  status: "review";
-  /** 進める前の Status（いつも in_progress） */
-  from: "in_progress";
-  /** 進める前に判定した品質ゲート（passed） */
-  gate: GateView;
-  /** 持ち主のない保留から書いた見直しの記録の Run（orphan-review.ts） */
-  reviews_recorded: RunId[];
-  /** 承認者（--approved-by で渡された人。--auto のときは進めたエージェント。承認の要らない値なら null） */
-  approved_by: string | null;
-}
-
-/**
- * PR を使わない形（local）の ready（EX-12）。PR を使う形の dg pr ready と同じゲートと境目の decide で判定し、gh の代わりにチケットを
- * review に進める。この形の照合は PR の事実を読まないので review へのきっかけ（pr_open）が当たらず、review に進めるのはこのコマンドだけ
- * （workflow/reconcile.ts の RECONCILE_TRIGGERS）。
- * 越える条件（requires）は、PR の事実（pr_*）を除いて判定する：PR を使う形では照合が review に進めるときに requires を当てるが、
- * この形では照合が進めないので、ここで当てる。pr_* は PR のない照合と同じく当てない（いつも偽で、進めなくなる）
- */
-export const ready = defineCommand({
-  name: "ready",
-  positionals: ["ticket"],
-  group: "ready",
-  summary:
-    "When config's review.mode is local (no pull request is used), move a ticket in progress to review, only when it meets the quality gate (dg gate <ticket> --for ready; the conditions follow the ticket's gate level, see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not write ticket data. This is the right way for an agent to hand a work branch over for the merge on such a board; reconcile (dg sync) does not move a ticket to review there, because no PR is read. Moving it to review outside the conditions of the level is a person's decision, and a person runs dg ticket move <ticket> review. After the gate passes, the Workflow's in_progress → review boundary judges the call as for dg pr ready (dg workflow show gives its value; see dg ticket move --help for the values): when it asks for a person's approval, an agent passes --approved-by (or --auto, in a flow that a person started with --auto, only when the value is ask_unless_auto), and a person passes a value of agent_only with --override; the approver and the reason are recorded in the commit of the move (data.approved_by). The boundary's requires are judged too, except those on PR facts (pr_*), which are never true without a PR; only a person passes unmet requires, with --override. A review result held with no Run that the gate counted as a review is written as a closed review Run marked capture: none in the same commit, as dg pr ready does (data.reviews_recorded). A ticket that is not in progress is refused with REJECTED. When config's review.mode is pr, it is refused with REJECTED before anything is judged: use dg pr ready",
-  input: z.object({ ticket: ticketRef, ...permissionFields }),
-  write: true,
-  needs: "store",
-  async run(ctx, input) {
-    const ticketId = ctx.store.require("ticket", input.ticket).id;
-    rejectPrMode(ctx, ticketId, "ready");
-    // ゲート（検査は時間がかかる）を判定する前に、引数の誤りと Status を確かめる
-    rejectAgentOverride(ctx, input);
-    autoOf(ctx, input);
-    const what = `moving ${ticketId} to review`;
-    approverOf(ctx, input.approved_by, what);
-    const requireInProgress = (status: string) => {
-      if (status !== "in_progress")
-        throw new OperationError(
-          "REJECTED",
-          `${ticketId} is ${status}, and dg ready moves only a ticket in progress to review`,
-        );
-    };
-    requireInProgress(ctx.store.require("ticket", ticketId).data.status);
-    const { ticket, gate } = await passGate(ctx, ticketId, "ready");
-    // ゲートを満たさないうちは承認を求めない（dg pr ready と同じ順。満たさない条件と進め方を先に返す）
-    const crossed = advancePolicy(ctx, ticket, "ready", "ready");
-    const requires = requiresForTicket(crossed.requires, ticket).filter(
-      (c) => !c.replace(/^!/, "").startsWith("pr_"),
-    );
-    const policy = { ...crossed, requires };
-    const doc = ctx.store.require("ticket", ticketId);
-    const granted = requirePermission(ctx, policy, input, what, {
-      facts: await factsFor(ctx, doc, requires),
-    });
-    // ゲートが数えた保留を、ほかの clone の gate も数えられるように Git に書く（dg pr ready と同じ。RN-9）。移動と同じコミットにする
-    const running = (await readRunningRuns(ctx.repo)).runs.map((r) => r.data);
-    const result = await withWrite(
-      ctx,
-      async () => {
-        const current = ctx.store.require("ticket", ticketId);
-        // ゲートの判定の間にほかの clone が Status を変えていたら、取り込んだ後の Status で止める
-        requireInProgress(current.data.status);
-        const recorded = await recordOrphanReviews(ctx, current.data, running);
-        const updated = await ctx.store.update("ticket", ticketId, {
-          status: "review",
-          updated_at: nowIso(ctx),
-        });
-        return { doc: updated, recorded };
-      },
-      {
-        message: ({ recorded }) =>
-          `Move ${ticketId} from in_progress to review after the quality gate passed (dg ready)${grantedNote(ctx, granted)}${
-            recorded.written.length > 0
-              ? `; record held review results: ${recorded.written.map((w) => w.id).join(", ")}`
-              : ""
-          }`,
-        // 承認者と強制の理由はこの操作のコミットに残す（ticket move と同じ）
-        immediate: hasRecord(input),
-      },
-    );
-    await linkOrphanRounds(ctx, ticket, result.value.recorded);
-    const view: ReadyView = {
-      ticket: ticketId,
-      status: "review",
-      from: "in_progress",
-      gate,
-      reviews_recorded: result.value.recorded.written.map((w) => w.id),
-      approved_by: granted.approver,
-    };
-    return ok(view, result.write);
-  },
-});
-
-export const prCommands = [prReady, prMerge, ready];
+export const prCommands = [prReady, prMerge];
