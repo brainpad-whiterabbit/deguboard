@@ -1,0 +1,18 @@
+ticket: t1266
+rounds:
+  - at: 2026-12-02T12:08:26Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 357
+        reason: by_url now only comes from core when no remote of this clone points to the saved URL, but the line still reads as if a matching remote may be used (and dg adds one only when there is none). The same goes for the English text in packages/web/src/l10n-en.ts:742.
+        fix: Reword it to say that no remote of this clone points to the URL, so dg adds one (deguboard-data). Update l10n-en.ts and the screen tests that assert the text.
+      - severity: light
+        category: test design
+        cause: tests
+        file: packages/web/src/pages/config.test.tsx
+        line: 771
+        reason: remoteClient copies config.show's wiring (decideDataRemote, then finding the remote by name, then dataRemoteViewOf) instead of reusing a single core entry point. If shownDataRemote/findDataRemoteView in core changes how it matches a remote, this test copy can drift without failing.
+        fix: Export a pure core helper that takes the value and the remotes and returns the DataRemoteView. Use it in findDataRemoteView and in the test, or leave it as is if the duplication is accepted.
