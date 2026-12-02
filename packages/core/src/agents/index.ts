@@ -147,29 +147,36 @@ export async function collectRunUsage(
   config: Pick<Config, "metrics" | "actions">,
   query: UsageQuery,
 ): Promise<CollectedUsage> {
-  const skipped = (reason: string): CollectedUsage => ({
+  // 警告の文は場合ごとに 1 つの文字列で書く（画面が訳の表の鍵にする。packages/web の l10n-core.ts）
+  const skipped = (warning: string): CollectedUsage => ({
     usage: { input: null, output: null, cache_read: null, cache_write: null },
     model: null,
     tools: null,
     checks: null,
-    warnings: [`${reason}. Usage is left as null`],
+    warnings: [warning],
   });
   const adapter = findAdapter(query.run.agent);
   if (!adapter) {
     return skipped(
-      `There is no Adapter for agent ${query.run.agent} (only ${agentNames().join(", ")} can be imported)`,
+      `There is no Adapter for agent ${query.run.agent} (only ${agentNames().join(", ")} can be imported). Usage is left as null`,
     );
   }
   if (!config.metrics.read_transcripts) {
-    return skipped("metrics.read_transcripts is false, so the conversation record is not read");
+    return skipped(
+      "metrics.read_transcripts is false, so the conversation record is not read. Usage is left as null",
+    );
   }
   if (refusedOnThisMachine(query.env)) {
-    return skipped("DEGUBOARD_NO_TRANSCRIPTS is set, so the conversation record is not read");
+    return skipped(
+      "DEGUBOARD_NO_TRANSCRIPTS is set, so the conversation record is not read. Usage is left as null",
+    );
   }
   try {
     return await adapter.readTranscriptUsage({ ...query, checkCommands: checkCommandsOf(config) });
   } catch (e) {
-    return skipped(`Cannot read the ${adapter.name} conversation record (${errorCode(e)})`);
+    return skipped(
+      `Cannot read the ${adapter.name} conversation record (${errorCode(e)}). Usage is left as null`,
+    );
   }
 }
 

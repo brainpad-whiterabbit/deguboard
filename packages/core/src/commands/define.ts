@@ -7,8 +7,8 @@ import { requireOperation, type PermissionInput } from "./permission.js";
 import {
   checkOutside,
   describeOutside,
+  outsideAdoptOrDiscard,
   outsideError,
-  outsideRemedy,
   type OutsideChanges,
 } from "../git/outside.js";
 import { REBASE_REMEDY } from "../git/rebase.js";
@@ -192,7 +192,11 @@ export function rebaseWarning(byDg: boolean): string {
     : `A rebase started outside dg is in progress in the deguboard worktree, so what was read may be halfway, and dg commands that write stop. ${REBASE_REMEDY}`;
 }
 
-/** 読むだけで済んだときの、dg の外の変更の警告（runCommand と、検査を自分で扱う pr ready が使う） */
+/**
+ * 読むだけで済んだときの、dg の外の変更の警告（runCommand と、検査を自分で扱う pr ready が使う）。
+ * 規則の文（outsideRemedy の先頭と同じ文）までを 1 つの文字列で書く：変更の一覧は「). 」を含みうるので、
+ * 画面の訳の鍵が一覧の終わりを括弧の後ろの規則の文で見つける（packages/web の l10n-core.ts）
+ */
 export function outsideWarning(changes: OutsideChanges): string {
-  return `The data repository has changes made outside dg (${describeOutside(changes)}). ${outsideRemedy(changes)}`;
+  return `The data repository has changes made outside dg (${describeOutside(changes)}). Write the data (.git/deguboard/) only with dg commands. ${outsideAdoptOrDiscard(changes)}`;
 }

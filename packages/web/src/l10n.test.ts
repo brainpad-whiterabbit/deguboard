@@ -9,11 +9,13 @@ import {
   decideWorkIteration,
   DEFAULT_WORKFLOW,
   defaultConfig,
+  describeAutoResolved,
   flattenConfig,
   LABEL_AXIS_CANDIDATES,
   leftClosedIterationWarning,
   NO_PR_ERROR,
   OPEN_AT_SESSION_END_ERROR,
+  outsideWarning,
   RECONCILE_TAKEN_ERROR,
   RECONCILE_TODO_ERROR,
   REVIEW_UNRECORDED,
@@ -55,8 +57,28 @@ const srcDir = dirname(fileURLToPath(import.meta.url));
 /** 日本語の文字（かな・漢字・全角の記号。「・」「（」「、」なども含む） */
 const JAPANESE = /[　-ヿ一-鿿＀-￯]/;
 
-/** 訳さずに残してよい語：状態と結果の値・Iteration などの呼び名・CLI と Workflow の語・テストの文に入れた人の値（名前・ラベル・リモート） */
+/**
+ * 訳さずに残してよい語：状態と結果の値・Iteration などの呼び名・CLI と Workflow と git の語・製品とエージェントの名前・
+ * テストの文に入れた人の値（名前・ラベル・リモート）と OS のエラーのコード
+ */
 const KEPT_WORDS = new Set([
+  "deguboard",
+  "worktree",
+  "HEAD",
+  "PR",
+  "VS",
+  "Code",
+  "Claude",
+  "Codex",
+  "Copilot",
+  "claude-code",
+  "codex",
+  "copilot",
+  "Adapter",
+  "null",
+  "false",
+  "none",
+  "EACCES",
   "agent",
   "requires",
   "after",
@@ -93,10 +115,11 @@ const KEPT_WORDS = new Set([
 /**
  * 日本語の画面に出した core の文に残る英語の語（UI-11）。ID（t1・s2・r3 など）・識別子（_ か . を含む語：flow.decide・human_only・
  * data.resolved・workflow.yaml）・オプション（--override）・時刻・括弧の中のコマンド（dg …）・dg と git のコマンド・「」の中の節の名前・
- * ## の見出し・<…> の置き場所は訳さないので外す
+ * ## の見出し・<…> の置き場所・パス（/ を含む語：.git/deguboard/・origin/deguboard・ロックのファイル）は訳さないので外す
  */
 function leftoverEnglish(shown: string): string[] {
   const stripped = shown
+    .replace(/[\w.-]*(?:\/[\w.-]*)+/g, "")
     .replace(/[（(]dg [^（）()]*[）)]/g, "")
     .replace(/\b(?:dg|git)(?: (?:[a-z][a-z-]*|--?[a-z-]+|<[^>]*>))+/g, "")
     .replace(/「[^」]*」/g, "")
@@ -604,6 +627,125 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     ).toBe(`リモートの変更と競合するので、push できない（t1.md）。${CORE_MESSAGES[remedy]!.ja}`);
     setLanguage("en");
     for (const text of texts) expect(trCoreMessage(text)).toBe(text);
+  });
+  it("dg の外の変更・書き込みのロック・自動で解いた競合・Run を閉じるときの使用量の警告・git.data_remote を none にしたときの知らせと拒否も、日本語の画面で英語を残さずに訳す（t1248）", () => {
+    // dg の外の変更の警告と自動で解いた競合の知らせは core の関数で作る（core の文言が変われば鍵が合わなくなって気づく）。
+    // ほかは core が組み立てる形のまま書く（鍵の {0} 以外の部分が core のソースにひと続きであることは上の検査が見る）。
+    // ハッシュは数字だけにする（英字が混じると、残った英語の語と見分けられない）
+    const outside = (changes: Partial<Parameters<typeof outsideWarning>[0]>) =>
+      outsideWarning({
+        baseline: "1234567890123456",
+        commits: [],
+        files: [],
+        rewritten: false,
+        ...changes,
+      });
+    const everything = outside({
+      files: [
+        { path: "tickets/t1.md", change: "changed" },
+        { path: "tickets/t2.md", change: "reverted" },
+        { path: "tickets/t3.md", change: "changed" },
+      ],
+      commits: [
+        { sha: "2345678901234567", subject: "手で直した", files: [] },
+        {
+          sha: "3456789012345678",
+          subject: "手で足した",
+          files: ["tickets/t4.md", "tickets/t5.md"],
+        },
+      ],
+      rewritten: true,
+    });
+    // 書く操作のエラーは、警告と同じ一覧（detail）と戻し方（message の後ろ）を持つ（core の outsideError）
+    const lead = "The data repository has changes made outside dg (";
+    const rule = "Write the data (.git/deguboard/) only with dg commands. ";
+    const detail = everything.slice(lead.length, everything.indexOf(`). ${rule}`));
+    const remedy = everything.slice(everything.indexOf(rule));
+    const lock = "/repo/.git/deguboard-local/locks/write";
+    const resolved = [
+      { file: "iterations/s1.md", field: "closed_at", auto: true as const },
+      { file: "plans/p1.md", field: "approved_at", auto: true as const },
+    ].map((f) => ({ ...f, taken: "2026-01-01T00:00:00Z", discarded: "2026-01-02T00:00:00Z" }));
+    const shareTeam = `dg config set git.data_remote "" (the code's remote; or a remote's name)`;
+    const shareLocal = "dg config unset git.data_remote --local";
+    const localOnly = (share: string) =>
+      `The board's data stays on this machine: dg does not fetch or push it (git.data_remote is none), and work branches and pull requests still use the code's remote. git push --all and git push --mirror still send the local deguboard branch to a remote, so do not use them in this repository. To share the board later, run ${share}, then dg sync: the whole history of the data, including the Run records, is pushed`;
+    const texts = [
+      // dg の外の変更：読む操作の警告（一覧の形ごと）と、書く操作のエラーの message と detail
+      everything,
+      outside({ files: [{ path: "tickets/t1.md", change: "reverted" }] }),
+      outside({ files: [{ path: "tickets/t1.md", change: "changed" }], rewritten: true }),
+      outside({
+        commits: [{ sha: "2345678901234567", subject: "手で直した", files: ["config.yaml"] }],
+      }),
+      outside({ rewritten: true }),
+      `The data repository has changes made outside dg, so ticket.move does not write. ${remedy}`,
+      detail,
+      // 書き込みのロック
+      `Another dg is writing (${lock}). If it is left over, delete it (also ${lock}.break)`,
+      `Another dg is writing (${lock}). If it is left over, delete it (also ${lock}.break). EACCES`,
+      // 自動で解いた競合（書き込みの結果の形と dg sync の形）
+      describeAutoResolved(resolved, false),
+      describeAutoResolved(resolved.slice(0, 1), false),
+      describeAutoResolved(resolved, true),
+      // Run を閉じるときの使用量と待ちの警告（core の run.ts が Run <ID>: を付ける）
+      "Run r1: There is no Adapter for agent alice (only claude-code, codex, copilot can be imported). Usage is left as null",
+      "Run r1: metrics.read_transcripts is false, so the conversation record is not read. Usage is left as null",
+      "Run r1: DEGUBOARD_NO_TRANSCRIPTS is set, so the conversation record is not read. Usage is left as null",
+      "Run r1: Cannot read the claude-code conversation record (EACCES). Usage is left as null",
+      "Run r1: Cannot read the waits from the claude-code conversation record (EACCES). waited_seconds is left as null",
+      "Run r1: The Claude Code conversation record has no session 123 for Run r1 (the record is on another machine, or it was deleted). Usage is left as null",
+      "Run r1: Run r1 not found in the Claude Code conversation record. Usage is left as null",
+      "Run r1: The Claude Code conversation record has an input of an unknown form, so the waits are not counted. waited_seconds of Run r1 is left as null",
+      "Run r1: The Claude Code conversation record has no responses in the period of Run r1. Usage is left as null",
+      "Run r1: Cannot read the file in the conversation record location of Run r1 (deguboard-local/transcripts/) (the record is on another machine, or it was deleted). Usage is left as null",
+      "Run r1: Cannot read the file in the conversation record location of Run r1 (deguboard-local/transcripts/). Usage is left as null",
+      "Run r1: Run r1 not found in the Codex conversation record. Usage is left as null",
+      "Run r1: The Codex conversation record has no usage (token_count) in the period of Run r1. Usage is left as null",
+      "Run r1: Cannot get cache_read, cache_write from the Codex conversation record. Left as null",
+      "Run r1: Run r1 not found in the Copilot session record. Usage is left as null",
+      "Run r1: The Copilot session record has no usage (session.usage_record) in the period of Run r1. Usage is left as null",
+      "Run r1: Cannot get cache_read, cache_write from the Copilot session record. Left as null",
+      // git.data_remote を none にしたときの知らせ（チームの値・個人の設定）と、共有しているボードでの警告と拒否
+      localOnly(shareTeam),
+      localOnly(shareLocal),
+      `This clone no longer fetches or pushes the board's data, but the team's board is still on origin/deguboard (the data branch there is not deleted): a claim made here does not keep the others from claiming the same ticket, and what is written here does not reach them. To share again, run ${shareLocal}, then dg sync: it takes in the team's changes and pushes what was committed here meanwhile`,
+      "The team's git.data_remote cannot be none: the board's data branch is on origin/deguboard, and the clones that sync with it would stop syncing without a word",
+      "To keep the data on this machine only from now on, set it for this clone alone: dg config set git.data_remote none --local. The data branch already on the remote stays there; deleting it is a person's decision (git push <remote> --delete <branch>)",
+    ];
+    setLanguage("ja");
+    for (const text of texts) {
+      const shown = trCoreMessage(text);
+      expect(leftoverEnglish(shown), `${text} → ${shown}`).toEqual([]);
+      expect(shown, text).toMatch(JAPANESE);
+    }
+    // 一覧は、変えたファイル・戻されたファイル・コミットごと・履歴の書き換えを項目ごとに訳し、「). 」を含んでも戻し方の前で切る
+    expect(trCoreMessage(detail)).toBe(
+      "未コミットの変更：tickets/t1.md, tickets/t2.md（dg の変更が戻された）, tickets/t3.md。コミット 2345678「手で直した」：（ファイルの変更なし）。コミット 3456789「手で足した」：tickets/t4.md, tickets/t5.md。基準のコミット 1234567 が今の HEAD の祖先でない（dg の外で履歴が捨てられたか書き換えられた）",
+    );
+    expect(trCoreMessage(everything)).toBe(
+      `データのリポジトリに dg の外で行った変更がある（${trCoreMessage(detail)}）。${trCoreMessage(remedy)}`,
+    );
+    expect(trCoreMessage(describeAutoResolved(resolved, false))).toBe(
+      '競合ではなく、自動で解いた（両側が同じ状態に着き、それに付く時刻だけが違うので、早いほうの時刻を採った）：iterations/s1.md の closed_at（採った値 "2026-01-01T00:00:00Z"、捨てた値 "2026-01-02T00:00:00Z"）; plans/p1.md の approved_at（採った値 "2026-01-01T00:00:00Z"、捨てた値 "2026-01-02T00:00:00Z"）。',
+    );
+    // 「Run r1: 」の付いた文を、中の文の鍵（Run {0} not found in …）が全体で拾わない
+    expect(
+      trCoreMessage(
+        "Run r1: Run r1 not found in the Claude Code conversation record. Usage is left as null",
+      ),
+    ).toBe("Run r1: Claude Code の会話記録に Run r1 が見つからない。使用量は null のまま");
+    setLanguage("en");
+    for (const text of texts) expect(trCoreMessage(text)).toBe(text);
+  });
+  it("表にない文は、「; 」か「, 」で並べた項目に表の文があればその項目だけを訳し、なければ元の文と同じ字で出す（t1248）", () => {
+    setLanguage("ja");
+    expect(trCoreMessage("fatal: unable to access, try again; exit 128")).toBe(
+      "fatal: unable to access, try again; exit 128",
+    );
+    expect(trCoreMessage("a.md, b.md (a dg change was reverted), c.md")).toBe(
+      "a.md, b.md（dg の変更が戻された）, c.md",
+    );
   });
   it("dg serve が JSON で返すエラーの文は英語で、どれも CORE_MESSAGES の鍵にあって日本語の画面では訳す（t948）", () => {
     // server のソースの message: の文字列と new Error・エラーの型の super の文を拾う（可変の部分 ${…} は {0}・{1} にする）。
