@@ -391,7 +391,8 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
 /**
  * core が返すエラー・警告の決まった文の訳（trCoreMessage）。鍵は core の文の可変の部分（ID・項目名・値）を {0}・{1} にした形。
  * 範囲はファイルの冒頭のとおり、画面の操作に core が返すエラー・警告と dg serve の HTTP のエラー（server）で、設定の保存の拒否・本文の保存の拒否・
- * Plan と Run の警告・dg が Run を閉じた理由・読めないファイルの理由・作業中のチケットの Iteration の拒否と警告を置く。表にない文は core の文のまま出す。
+ * Plan と Run の警告・dg が Run を閉じた理由・読めないファイルの理由・作業中のチケットの Iteration の拒否と警告・Workflow と Core の固定の拒否・
+ * 参照の拒否・属性の編集と受け入れ条件の印の拒否・Run を閉じた警告・書き込みの取り込みと push の警告とエラーを置く。表にない文は core の文のまま出す。
  * 鍵の {0} 以外の部分が core か server のソースにあることと、server の JSON のエラーの文がどれも鍵にあることは l10n.test.ts が確かめる（文言が変われば気づく）
  */
 export const CORE_MESSAGES: CoreTextTable = {
@@ -493,6 +494,138 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "{0} を {1} から外した。{2} は閉じていて、閉じた Iteration には done と abandoned のチケットだけを残すため。計画し直すには、別の Iteration に入れる（{3}）",
     },
+  // Workflow と Core の固定の拒否（core の permission.ts）。Status の選択（ticket.move）・属性の編集（ticket.update）・設定の保存（config.set・config.unset）が返す。
+  // 主語（The Workflow・dg）・操作の句（what）・値の組（flow.decide: human_only など。訳さない）を入れ子に引く
+  "{0}. workflow.yaml cannot change this value": {
+    ja: "{0}。この値は workflow.yaml では変えられない",
+  },
+  "{0} limits {1} to a person ({2})": { ja: "{0} は {1}を人に限る（{2}）" },
+  "{0} leaves {1} to an agent ({2})": { ja: "{0} は {1}をエージェントに任せる（{2}）" },
+  "The conditions for {0} are not met: {1} (requires of {2})": {
+    ja: "{0}の条件を満たさない：{1}（{2} の requires）",
+  },
+  "Ask a person to run the command (without --actor agent)": {
+    ja: "人にコマンドを実行してもらう（--actor agent を付けずに）",
+  },
+  'A person can force it with --override "reason"': {
+    ja: '人は --override "理由" で強制できる',
+  },
+  'To go ahead anyway, run the command from the dg CLI with --override "reason" (the board cannot pass it)':
+    {
+      ja: 'それでも進めるには、dg の CLI から --override "理由" を付けてコマンドを実行する（カンバンの画面からは渡せない）',
+    },
+  'Only a person can go ahead without them, with --override "reason"': {
+    ja: '条件を満たさずに進められるのは人だけで、--override "理由" を付ける',
+  },
+  "The Workflow": { ja: "Workflow" },
+  "moving {0} from {1} to {2}": { ja: "{0} を {1} から {2} に移すこと" },
+  "moving {0} into or out of an Epic": { ja: "{0} を Epic に出し入れすること" },
+  "moving {0} into or out of an Iteration": { ja: "{0} を Iteration に出し入れすること" },
+  "changing the assignee of {0} from {1}": { ja: "{0} の担当を {1} から替えること" },
+  "changing the team's setting {0}": { ja: "チームの設定 {0} を変えること" },
+  "{0} has errors and cannot be read. See dg workflow validate": {
+    ja: "{0} に誤りがあって読めない。dg workflow validate で確かめる",
+  },
+  // 参照の拒否（core の storage/store.ts の require。チケット・Epic・Iteration・Plan を開く・属性に選ぶときに返る）
+  "ticket {0} not found": { ja: "チケット {0} が見つからない" },
+  "epic {0} not found": { ja: "Epic {0} が見つからない" },
+  "iteration {0} not found": { ja: "Iteration {0} が見つからない" },
+  "plan {0} not found": { ja: "Plan {0} が見つからない" },
+  // 属性の編集の拒否と警告（ticket.update。core の ticket.ts・model/labels.ts）
+  "Epic {0} is closed, so tickets cannot be added": {
+    ja: "Epic {0} は閉じているので、チケットを入れられない",
+  },
+  "Iteration {0} is closed": { ja: "Iteration {0} は閉じている" },
+  "This would create a dependency cycle": { ja: "依存が循環する" },
+  "depends_on would form a cycle with after in an open Plan: {0}. Remove that depends_on or change the after":
+    {
+      ja: "depends_on が開いた Plan の after と循環する：{0}。その depends_on を外すか、after を変える",
+    },
+  "The label {0} was merged into {1}, so {2} is written instead. Use {3} from now on": {
+    ja: "ラベル {0} は {1} に統合されたので、代わりに {2} を書いた。これからは {3} を使う",
+  },
+  "The label {0} was merged into {1}, so {2} is used for the filter instead. Use {3} from now on": {
+    ja: "ラベル {0} は {1} に統合されたので、代わりに {2} で絞り込んだ。これからは {3} を使う",
+  },
+  // 受け入れ条件の印の拒否（ticket.check。core の ticket.ts）
+  "The body of {0} changed after it was read. Read it again, then check the items again": {
+    ja: "{0} の本文は読んだ後に変わった。読み直してから、項目にもう一度印を付ける",
+  },
+  // 鍵に日本語を書かないので、節の日本語の名前（受け入れ条件）は {1} で受ける
+  "The body of {0} has no ## Acceptance criteria (or ## {1}) section": {
+    ja: "{0} の本文に ## Acceptance criteria（か ## {1}）の節がない",
+  },
+  "{0} has no items in its acceptance criteria": { ja: "{0} の受け入れ条件に項目がない" },
+  "{0} has no acceptance criteria items numbered {1} (1 to {2})": {
+    ja: "{0} の受け入れ条件に {1} 番の項目がない（1〜{2}）",
+  },
+  // Status の移動に付随して Run を閉じたことの警告（core の run.ts。where は this operation か reconcile）
+  "Closed the implementation Run {0} of {1} with {2} (finished_at {3})": {
+    ja: "{1} の実装の Run {0} を {2} で閉じた（finished_at {3}）",
+  },
+  "Closed the fix Run {0} of {1} with {2} (finished_at {3})": {
+    ja: "{1} の手直しの Run {0} を {2} で閉じた（finished_at {3}）",
+  },
+  "{0}: the implementation Run {1} was already closed (another operation or another machine closed it first), so it is not closed in {2}":
+    {
+      ja: "{0}：実装の Run {1} は既に閉じていた（ほかの操作か別のマシンが先に閉じた）ので、{2}では閉じない",
+    },
+  "{0}: the fix Run {1} was already closed (another operation or another machine closed it first), so it is not closed in {2}":
+    {
+      ja: "{0}：手直しの Run {1} は既に閉じていた（ほかの操作か別のマシンが先に閉じた）ので、{2}では閉じない",
+    },
+  "this operation": { ja: "この操作" },
+  reconcile: { ja: "照合" },
+  // 書き込みの取り込みと push の警告とエラー（core の git/write.ts・git/repo.ts。画面の書き込みはどれもここを通る）。
+  // 競合の文は戻し方（CONFLICT_REMEDY）を入れ子に引く。「cannot push ({0}). {1}」は「cannot push ({0})」より先に置く
+  // （後ろの鍵は ) で終わるどの文にも合い、戻し方まで {0} に入れてしまう）
+  "Committed the pending changes first": { ja: "まとめ待ちの変更を先にコミットした" },
+  "Cannot fetch from the remote: {0}": { ja: "リモートから fetch できない：{0}" },
+  "Conflicts with remote changes, so the change cannot be applied. {0}": {
+    ja: "リモートの変更と競合するので、変更を入れられない。{0}",
+  },
+  "Conflicts with remote changes. The local commit is kept ({0}). {1}": {
+    ja: "リモートの変更と競合する。手元のコミットは残した（{0}）。{1}",
+  },
+  "Conflicts with remote changes, so it cannot push ({0}). {1}": {
+    ja: "リモートの変更と競合するので、push できない（{0}）。{1}",
+  },
+  "Conflicts with remote changes, so it cannot push ({0})": {
+    ja: "リモートの変更と競合するので、push できない（{0}）",
+  },
+  "Conflicts: {0}": { ja: "競合：{0}" },
+  'Do not choose yourself. Show each conflicted field with its local and remote values (data.conflict_fields of dg sync) and ask the human, as a choice, whether to take remote (the remote values) or local (the local values), then call dg sync --resolve <remote|local> once with the chosen side (only the conflicted fields take that side\'s value, and the taken and discarded values are returned in data.resolved. It is not chosen automatically even with --auto. See "When sync stops" in dg guide overview)':
+    {
+      ja: "自分では選ばない。競合した項目ごとに手元とリモートの値を示し（dg sync の data.conflict_fields）、remote（リモートの値）と local（手元の値）のどちらを取るかを選択肢で人に聞いてから、選んだ側で dg sync --resolve <remote|local> を 1 回呼ぶ（競合した項目だけがその側の値になり、取った値と捨てた値は data.resolved に返る。--auto でも自動では選ばない。dg guide overview の「When sync stops」を見る）",
+    },
+  "Cannot reach the remote, so your change was not applied and its commit was discarded. The pending changes committed before it stay locally, and the next dg sync sends them. Retry the same operation when the remote is reachable":
+    {
+      ja: "リモートに届かないので、変更は入れずにそのコミットを捨てた。先にコミットしたまとめ待ちの変更は手元に残り、次の dg sync が送る。リモートに届くようになったら同じ操作をやり直す",
+    },
+  "Cannot reach the remote, so your change was not applied and its commit was discarded. Retry the same operation when the remote is reachable":
+    {
+      ja: "リモートに届かないので、変更は入れずにそのコミットを捨てた。リモートに届くようになったら同じ操作をやり直す",
+    },
+  "Cannot push, so the commit is kept locally. The next dg sync sends it again ({0})": {
+    ja: "push できないので、コミットを手元に残した。次の dg sync がもう一度送る（{0}）",
+  },
+  "The push was rejected {0} times, so the change could not be applied": {
+    ja: "push が {0} 回拒否されたので、変更を入れられなかった",
+  },
+  "The push was rejected {0} times. The commit is kept locally and the next dg sync sends it again":
+    {
+      ja: "push が {0} 回拒否された。コミットは手元に残り、次の dg sync がもう一度送る",
+    },
+  "Could not push. The commit is kept locally and the next dg sync sends it again ({0})": {
+    ja: "push できなかった。コミットは手元に残り、次の dg sync がもう一度送る（{0}）",
+  },
+  "Set user.name and user.email in git (used as the author of claims and records)": {
+    ja: "git の user.name と user.email を設定する（claim と記録の作者に使う）",
+  },
+  "The data remote {0} (config's git.data_remote) is not in this clone, so the data cannot be fetched or pushed. Add it with git remote add {1} <URL of the data repository>, then run the command again":
+    {
+      ja: "データのリモート {0}（config の git.data_remote）がこのクローンにないので、データを fetch も push もできない。git remote add {1} <データのリポジトリの URL> で足してから、コマンドをもう一度実行する",
+    },
   // dg serve の HTTP のエラー（packages/server/src/app.ts・static.ts。画面は client/http.ts の ClientError で出す）
   "Refused a request for the host name {0}. dg serve accepts only localhost, an IP address, or the name given with --host":
     {
@@ -510,6 +643,8 @@ export const CORE_MESSAGES: CoreTextTable = {
   "The request body is not JSON": { ja: "要求の本文が JSON ではない" },
   "No API at {0}": { ja: "{0} という API はない" },
   "The request body is too large": { ja: "要求の本文が大きすぎる" },
+  // 同じ Status への移動の拒否（ticket.move）。「 is already 」を含むどの文にも合うので、表の最後に置く
+  "{0} is already {1}": { ja: "{0} は既に {1}" },
 };
 
 /**
