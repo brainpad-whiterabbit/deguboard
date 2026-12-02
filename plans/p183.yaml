@@ -1,0 +1,25 @@
+id: p183
+tickets: [t1245, t1247, t1248, t1246]
+after:
+  t1248:
+    - t1247
+  t1246:
+    - t1248
+pending_approval: true
+details:
+  t1245:
+    scope: 導入のチェックリストの OS の項目で、win32 のときの文と日本語訳とテストだけを変える。linux・darwin の表示は変えない
+    approach: packages/vscode/src/setup.ts の OS の項目の文を、Remote - WSL で WSL 側のフォルダを開く案内に変え、bundle.l10n.ja.json の訳と setup.test.ts を直す
+    tier: light
+  t1247:
+    scope: 片付いていない指摘をデータのブランチの reviews/<ticket>.yaml に置いて共有する。保留・セッションの結び付けは手元に残し、Run と metrics は数だけのままにする
+    approach: record.ts の一覧の読み書きをデータのブランチへ移し、手直しの依頼文・ticket show・pr ready がそこを読み、done・abandoned・unclaim で消す。ADR-036・RN-9・5.1・guide-review を同じ PR で直す
+    tier: heavy
+  t1248:
+    scope: l10n-core.ts が既知の例外に挙げる core の文を、画面で訳されるようにする。CLI の出力は変えない
+    approach: 部品から組み立てる core の文を場合ごとの 1 つの文字列に分け、訳の表に足し、l10n-core.ts の例外の記述と UI-11 を残った例外に合わせる
+    tier: heavy
+  t1246:
+    scope: Windows は WSL で使う形を、要件・README・usage・ADR-008 に書く。コードは変えない。実機の確認は人に頼む
+    approach: requirements.md の実行環境と対象外、README と usage の英日を直し、ADR-008 の採らなかった案に 1 行足して、実機の確認は review に置いて人に報告する
+    tier: light
