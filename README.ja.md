@@ -18,7 +18,7 @@ deguboard は、AI エージェントに開発を任せるための開発の流�
 - **OS**：Linux または macOS。Windows では WSL で使います（[Windows で使う（WSL）](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.ja.md#windows-で使うwsl)）。
 - **VS Code**：1.123 以上のデスクトップ版。
 - **Git**：2.30 以上。
-- **GitHub CLI（`gh`）**：任意。PR の工程（PR を開く・ready にする・マージする。`dg pr ready`・`dg pr merge` とワークフローの動作）と、PR の状態をチケットに映すときに要ります。ボード・チケット・Git の事実による照合は gh がなくても動きます。GitHub なしで使うなら、config の `review.mode` を `local` にします。PR を使わず、dg は `gh` を呼びません（[PR を使わずに進める](docs/usage.ja.md#pr-を使わずに進める)）。
+- **GitHub CLI（`gh`）**：任意。PR の工程（PR を開く・ready にする・マージする。`dg pr ready`・`dg pr merge` とエージェントの手順の動作）と、PR の状態をチケットに映すときに要ります。ボード・チケット・Git の事実による照合は gh がなくても動きます。GitHub なしで使うなら、config の `review.mode` を `local` にします。PR を使わず、dg は `gh` を呼びません（[PR を使わずに進める](docs/usage.ja.md#pr-を使わずに進める)）。
 - **エージェント**：Claude Code を主に対応しています。Skill とフックは Claude Code 向けです。シェルを使えるほかのエージェント（Codex・Copilot CLI など）でも `dg` は使えます。フックがないと何が変わるかは[他のエージェントで使う](docs/usage.ja.md#他のエージェントで使う)にあります。
 
 ## 導入
