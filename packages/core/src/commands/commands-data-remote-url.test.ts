@@ -175,6 +175,61 @@ describe("git.data_remote に URL を書く", () => {
     expect(await remotesOf(f.cloneB)).toEqual([DATA_REMOTE_NAME, next, "origin"]);
   });
 
+  it("新しいボードを --data-remote の URL で作ると、チームの git.data_remote に URL を書き、個人の設定には書かない（t1262）", async () => {
+    const f = await fixture();
+    const dataDir = await addDataRemote(f, []);
+    const first = await openContext({ cwd: f.cloneA, initialize: { dataRemote: dataDir }, actor });
+    await runCommand(init, first, { data_remote: dataDir });
+    const a = await openContext({ cwd: f.cloneA, actor });
+    expect(a.store.teamConfig.git.data_remote).toBe(dataDir);
+    expect(a.store.localConfig).toEqual({});
+    expect(a.repo.dataRemote).toBe(DATA_REMOTE_NAME);
+    expect(await tipOf(dataDir, "deguboard")).toBe(await headOf(a));
+    // 別の名前のリモートで同じリポジトリを持つクローンは、チームの URL をそのリモートに結ぶ（足さない）
+    await git(f.cloneB, ["remote", "add", "kanban", dataDir]);
+    const second = await openContext({
+      cwd: f.cloneB,
+      initialize: { dataRemote: "kanban" },
+      actor,
+    });
+    await runCommand(init, second, { data_remote: "kanban" });
+    const b = await openContext({ cwd: f.cloneB, actor });
+    expect(b.repo.dataRemote).toBe("kanban");
+    expect(b.store.localConfig).toEqual({});
+    expect(await remotesOf(f.cloneB)).toEqual(["kanban", "origin"]);
+  });
+
+  it("新しいボードを --data-remote の名前で作ると、チームの git.data_remote に名前を書く（t1262）", async () => {
+    const f = await fixture();
+    await addDataRemote(f, [f.cloneA]);
+    const first = await openContext({ cwd: f.cloneA, initialize: { dataRemote: "data" }, actor });
+    await runCommand(init, first, { data_remote: "data" });
+    const a = await openContext({ cwd: f.cloneA, actor });
+    expect(a.store.teamConfig.git.data_remote).toBe("data");
+    expect(a.store.localConfig).toEqual({});
+  });
+
+  it("認証情報を含む URL で新しいボードを作ると、手元のリモートは渡した URL で足し、チームの設定には認証情報を落とした URL を書く（t1262）", async () => {
+    const f = await fixture();
+    const dataDir = await addDataRemote(f, []);
+    // 認証情報は仮の値。https の URL を手元の bare リポジトリに読み替えて、ネットワークなしで fetch・push を通す
+    const given = "https://user:PLACEHOLDER-TOKEN@example.com/acme/kanban.git";
+    await git(f.cloneA, ["config", `url.${dataDir}.insteadOf`, given]);
+    const first = await openContext({ cwd: f.cloneA, initialize: { dataRemote: given }, actor });
+    await runCommand(init, first, { data_remote: given });
+    const a = await openContext({ cwd: f.cloneA, actor });
+    // get-url は insteadOf を展開するので、git config に書いた値を見る
+    const added = await git(f.cloneA, ["config", "--get", `remote.${DATA_REMOTE_NAME}.url`]);
+    expect(added.stdout.trim()).toBe(given);
+    expect(a.store.teamConfig.git.data_remote).toBe("https://example.com/acme/kanban.git");
+    expect(a.store.localConfig).toEqual({});
+    expect(a.repo.dataRemote).toBe(DATA_REMOTE_NAME);
+    // push したチームの config にも認証情報がない
+    const shown = await git(dataDir, ["show", "deguboard:config.yaml"]);
+    expect(shown.stdout).not.toContain("PLACEHOLDER-TOKEN");
+    expect(shown.stdout).toContain("https://example.com/acme/kanban.git");
+  });
+
   it("認証情報を含む URL は、config set（チームと個人）と画面の保存（プロセス内の CommandClient）で拒み、文に認証情報を出さない", async () => {
     const { f, a } = await boardByName();
     const secret = "s3cr3t-token";

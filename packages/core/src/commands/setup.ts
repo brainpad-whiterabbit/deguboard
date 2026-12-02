@@ -143,7 +143,7 @@ export const init = defineCommand({
       .min(1)
       .optional()
       .describe(
-        `Remote that the kanban data (the data branch, deguboard by default) is fetched from and pushed to, when the data is kept in a repository other than the code's. A remote name or a URL: for a URL, dg uses the remote that already points to that repository (the same host and path), or adds it as ${DATA_REMOTE_NAME} (or the next numbered name), and then takes the data in from it. A new board records the name in config's git.data_remote; when the board already exists and its config points to another remote, the name is recorded in this clone's personal settings. Every clone passes this on its first init (the config is inside the data, so it cannot be read before the data is fetched)`,
+        `Remote that the kanban data (the data branch, deguboard by default) is fetched from and pushed to, when the data is kept in a repository other than the code's. A remote name or a URL: for a URL, dg uses the remote that already points to that repository (the same host and path), or adds it as ${DATA_REMOTE_NAME} (or the next numbered name), and then takes the data in from it. A new board records the value as given (a name, or the URL without any credentials) in config's git.data_remote, so that other clones bind the URL to their own remotes; when the board already exists and its config points to another remote, the name of the remote is recorded in this clone's personal settings. Every clone passes this on its first init (the config is inside the data, so it cannot be read before the data is fetched)`,
       ),
     no_data_remote: z
       .boolean()
@@ -212,10 +212,12 @@ export const init = defineCommand({
           await store.writeConfig({
             git: {
               remote: input.remote ?? DEFAULT_REMOTE,
+              // --data-remote に渡した値（名前か URL）をそのまま書く。URL は、ほかのクローンが別の名前のリモートでも同じリポジトリに結ぶため。
+              // 認証情報は落とす（チームの config はデータを読める人みなに共有される。手元のリモートは渡した URL のまま足してある）
               ...(record === "team"
                 ? { data_remote: NO_DATA_REMOTE }
                 : input.data_remote && ctx.repo.dataRemote
-                  ? { data_remote: ctx.repo.dataRemote }
+                  ? { data_remote: displayRemoteUrl(input.data_remote) }
                   : {}),
               ...(input.data_branch && input.data_branch !== DEFAULT_DATA_BRANCH
                 ? { data_branch: input.data_branch }

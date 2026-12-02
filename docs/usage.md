@@ -109,9 +109,9 @@ For agents, see the "When sync stops" section of `dg guide overview`. For detail
 
 ## Keep the data in another repository
 
-By default, the kanban data (the `deguboard` branch) is fetched from and pushed to the same remote as the code. To keep it in a repository other than the code's, write that repository's URL, or the name of a git remote that points to it, in `git.data_remote` in the config. For a URL, each clone uses its remote with the same host and path (an https URL and an ssh one of the same repository count as the same), and dg adds one named `deguboard-data` when the clone has none. A URL that carries credentials (`user:token@`) is rejected; keep them in git's credential helper. Work branches and pull requests still use the code's remote (`git.remote`), and where the data sits in your clone does not change.
+By default, the kanban data (the `deguboard` branch) is fetched from and pushed to the same remote as the code. To keep it in a repository other than the code's, write that repository's URL, or the name of a git remote that points to it, in `git.data_remote` in the config. For a URL, each clone uses its remote with the same host and path (an https URL and an ssh one of the same repository count as the same), and dg adds one named `deguboard-data` when the clone has none. The config rejects a URL that carries credentials (`user:token@`); keep them in git's credential helper. Work branches and pull requests still use the code's remote (`git.remote`), and where the data sits in your clone does not change.
 
-To start a new board, or to join one from a new clone, pass the data repository to `dg init` (a remote name or a URL; for a URL, dg adds the remote):
+To start a new board, or to join one from a new clone, pass the data repository to `dg init` (a remote name or a URL; for a URL, dg adds the remote). A new board records what you pass in `git.data_remote`: pass the URL, so that every clone finds the repository among its own remotes, whatever they are named. When the URL carries credentials, the clone's remote keeps them and the config gets the URL without them:
 
 ```sh
 dg init --data-remote git@github.com:acme/kanban.git
