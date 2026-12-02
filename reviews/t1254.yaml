@@ -31,3 +31,5 @@ rounds:
         line: 242
         reason: reviewRound の説明は『正の offset は claim と push より後になる』と書くが、t1250 の件では ctx.now が先端 +60 秒のまま再び claim するので、branch_at と次の見直しの時刻が等しくなる。件の断言はファイルの有無だけで時刻の順に依らず、前の作業かの判定も branch_at より前（厳密）なので通るが、説明と食い違う
         fix: 説明に『件の中で claim し直すときは同じ時刻になりうる（前の作業かは branch_at より前かで分けるので数える）』と添えるか、t1250 の件で claim の前に ctx.now を戻す
+  - at: 2026-12-02T03:22:44Z
+    findings: []
