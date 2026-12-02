@@ -111,7 +111,8 @@ const DG_REMOTE_NAME = new RegExp(`^${DATA_REMOTE_NAME}(-[2-9]|-[1-9][0-9]+)?$`)
  * 人の足したリモートなら勝手に別の名前を選ばずに止める（taken）。
  * 使うリモートが dg の足す名前で、その URL を指すのに印がなければ、dg が足したものとみなして印を付けさせる（markAsDg）：
  * 足した dg の印の書き込みが、同時に動いた別の dg の git config の lock で失敗して残ったものなので、次に読んだ dg が直す。
- * 直さないと、後で URL を変えたときに人の足したリモートとして止まる。
+ * 直さないと、後で URL を変えたときに人の足したリモートとして止まる。人がその名前で足したリモートと、印を付ける前の dg が
+ * 足したリモートも見分けられないので、同じに印を付ける（docs/usage.md の「Keep the data in another repository」に書いた約束）。
  * source は値の出どころ：config の値は、認証情報を含む URL をリモートとして足さない（チームの config は共有される。dg config set も拒む）。
  * init の `--data-remote` は本人がその場で渡した値なので、git remote add と同じにそのまま足す
  */
