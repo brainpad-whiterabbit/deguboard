@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
+import type { KnownRemote } from "../model/remote-url.js";
 import {
+  bindUrlDataRemote,
+  DATA_REMOTE_NAME,
+  type DataRemoteIo,
   defaultUser,
   displayRemoteUrl,
   forgetIdentityConfig,
@@ -92,6 +96,164 @@ describe("画面に出すリモートの URL", () => {
     expect(displayRemoteUrl("git@github.com:owner/repo.git")).toBe("git@github.com:owner/repo.git");
     expect(displayRemoteUrl("/tmp/remote.git")).toBe("/tmp/remote.git");
     expect(displayRemoteUrl("file:///tmp/remote.git")).toBe("file:///tmp/remote.git");
+  });
+});
+
+// 2 つの dg が同時にデータのリモートを足すとき（t1264）。git config の lock の取り合いは確率でしか起きないので、
+// git の代わり（DataRemoteIo）を渡して、足すのと印を付けるのが失敗する順序を決めて確かめる
+describe("URL のデータのリモートを足す（bindUrlDataRemote）", () => {
+  const url = "https://github.com/acme/kanban.git";
+  const lock = "error: could not lock config file .git/config: File exists";
+
+  /** 手元のリモートを持つ git の代わり。add と mark は、渡した関数が決めた結果を返す（省けば成功して手元に書く） */
+  function fakeGit(
+    start: KnownRemote[],
+    on: {
+      add?: (nth: number, remotes: KnownRemote[]) => string | null | undefined;
+      mark?: (nth: number) => boolean;
+    } = {},
+  ) {
+    const remotes = [...start];
+    const calls = { read: 0, add: 0, mark: 0, waits: [] as number[] };
+    const io: DataRemoteIo = {
+      read: async () => {
+        calls.read++;
+        return remotes.map((r) => ({ ...r }));
+      },
+      add: async (name, addUrl) => {
+        calls.add++;
+        const failure = on.add?.(calls.add, remotes);
+        if (failure !== undefined) return failure;
+        remotes.push({ name, url: addUrl, addedByDg: false });
+        return null;
+      },
+      mark: async (name) => {
+        calls.mark++;
+        if (on.mark && !on.mark(calls.mark)) return false;
+        remotes.find((r) => r.name === name)!.addedByDg = true;
+        return true;
+      },
+      wait: async (ms) => {
+        calls.waits.push(ms);
+      },
+    };
+    return { io, remotes, calls };
+  }
+
+  it("当たるリモートがなければ足して印を付ける（待たない）", async () => {
+    const g = fakeGit([]);
+    expect(await bindUrlDataRemote(g.io, url, "config")).toBe(DATA_REMOTE_NAME);
+    expect(g.remotes).toEqual([{ name: DATA_REMOTE_NAME, url, addedByDg: true }]);
+    expect(g.calls).toMatchObject({ read: 1, add: 1, waits: [] });
+  });
+
+  it("別の dg が同じリモートを先に足していて git remote add が失敗したら、読み直して当たるそのリモートを使う", async () => {
+    // 負けた側：足そうとした間に、別の dg が同じ名前で足し終えた（印は別の dg が付ける前）
+    const g = fakeGit([], {
+      add: (_nth, remotes) => {
+        remotes.push({ name: DATA_REMOTE_NAME, url, addedByDg: false });
+        return `error: remote ${DATA_REMOTE_NAME} already exists.`;
+      },
+    });
+    expect(await bindUrlDataRemote(g.io, url, "config")).toBe(DATA_REMOTE_NAME);
+    expect(g.calls).toMatchObject({ read: 2, add: 1 });
+    // 印は負けた側も付ける（勝った側の印の書き込みが失敗していても残る）
+    expect(g.remotes).toEqual([{ name: DATA_REMOTE_NAME, url, addedByDg: true }]);
+  });
+
+  it("別の dg の書き込みが済む前に読み直しても止まらず、待って繰り返し、足し終えたリモートを使う", async () => {
+    // 1・2 回目は lock で足せず、読み直してもまだない。3 回目の前に別の dg が足し終える
+    const g = fakeGit([], {
+      add: (nth, remotes) => {
+        if (nth === 2) remotes.push({ name: DATA_REMOTE_NAME, url, addedByDg: true });
+        return lock;
+      },
+    });
+    expect(await bindUrlDataRemote(g.io, url, "config")).toBe(DATA_REMOTE_NAME);
+    expect(g.calls).toMatchObject({ read: 3, add: 2, mark: 0 });
+    expect(g.calls.waits).toHaveLength(2);
+  });
+
+  it("lock が外れたら、繰り返しの中で自分で足す", async () => {
+    const g = fakeGit([], { add: (nth) => (nth < 3 ? lock : undefined) });
+    expect(await bindUrlDataRemote(g.io, url, "init")).toBe(DATA_REMOTE_NAME);
+    expect(g.remotes).toEqual([{ name: DATA_REMOTE_NAME, url, addedByDg: true }]);
+    expect(g.calls.add).toBe(3);
+  });
+
+  it("足しも読み直しもできないときだけ、git の理由を付けて止まる", async () => {
+    const g = fakeGit([], { add: () => lock });
+    await expect(bindUrlDataRemote(g.io, url, "config")).rejects.toMatchObject({
+      code: "GIT_ERROR",
+      message: expect.stringContaining(`git remote add ${DATA_REMOTE_NAME} failed`),
+      detail: lock,
+    });
+    // 足すたびにその前と、最後に足せなかった後に読み直している
+    expect(g.calls.read).toBe(g.calls.add + 1);
+    expect(g.calls.add).toBeGreaterThan(1);
+    expect(g.calls.waits).toHaveLength(g.calls.add);
+    expect(g.remotes).toEqual([]);
+  });
+
+  it("最後に足せなかった後の読み直しで当たるリモートがあれば、止まらずに使う", async () => {
+    // 足すのを何回試すかは、足せないままのときの回数から取る
+    const counting = fakeGit([], { add: () => lock });
+    await bindUrlDataRemote(counting.io, url, "config").catch(() => undefined);
+    const last = counting.calls.add;
+    const g = fakeGit([], {
+      add: (nth, remotes) => {
+        if (nth === last) remotes.push({ name: DATA_REMOTE_NAME, url, addedByDg: true });
+        return lock;
+      },
+    });
+    expect(await bindUrlDataRemote(g.io, url, "config")).toBe(DATA_REMOTE_NAME);
+  });
+
+  it("読み直したら足す名前が人の足した別の URL のリモートでふさがっていれば、止めずにその理由（taken）を返す", async () => {
+    const g = fakeGit([], {
+      add: (_nth, remotes) => {
+        remotes.push({ name: DATA_REMOTE_NAME, url: "/srv/other.git", addedByDg: false });
+        return `error: remote ${DATA_REMOTE_NAME} already exists.`;
+      },
+    });
+    expect(await bindUrlDataRemote(g.io, url, "config")).toEqual({
+      kind: "taken",
+      name: DATA_REMOTE_NAME,
+    });
+  });
+
+  it("印の書き込みが一度失敗しても、繰り返して印を残す", async () => {
+    const g = fakeGit([], { mark: (nth) => nth > 1 });
+    expect(await bindUrlDataRemote(g.io, url, "config")).toBe(DATA_REMOTE_NAME);
+    expect(g.remotes).toEqual([{ name: DATA_REMOTE_NAME, url, addedByDg: true }]);
+    expect(g.calls).toMatchObject({ mark: 2 });
+    expect(g.calls.waits).toHaveLength(1);
+  });
+
+  it("印を書けないままでも止めずに続け、次に読んだ dg が印を付ける（URL を変えても人の足したリモートとして止まらない）", async () => {
+    const g = fakeGit([], { mark: () => false });
+    expect(await bindUrlDataRemote(g.io, url, "config")).toBe(DATA_REMOTE_NAME);
+    expect(g.remotes).toEqual([{ name: DATA_REMOTE_NAME, url, addedByDg: false }]);
+    // 次の dg：足さずに使い、印を付ける
+    const next = fakeGit(g.remotes);
+    expect(await bindUrlDataRemote(next.io, url, "config")).toBe(DATA_REMOTE_NAME);
+    expect(next.remotes).toEqual([{ name: DATA_REMOTE_NAME, url, addedByDg: true }]);
+    expect(next.calls).toMatchObject({ add: 0, mark: 1 });
+    // その後に URL を変えたら、前のリモートを残して次の名前で足す
+    const moved = fakeGit(next.remotes);
+    const other = "https://github.com/acme/kanban2.git";
+    expect(await bindUrlDataRemote(moved.io, other, "config")).toBe(`${DATA_REMOTE_NAME}-2`);
+  });
+
+  it("印のあるリモートと、dg の足す名前でないリモートを使うときは、何も書かない", async () => {
+    for (const held of [
+      { name: DATA_REMOTE_NAME, url, addedByDg: true },
+      { name: "kanban", url, addedByDg: false },
+    ]) {
+      const g = fakeGit([held]);
+      expect(await bindUrlDataRemote(g.io, url, "config")).toBe(held.name);
+      expect(g.calls).toMatchObject({ read: 1, add: 0, mark: 0, waits: [] });
+    }
   });
 });
 

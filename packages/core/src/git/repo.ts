@@ -201,24 +201,93 @@ async function bindDataRemote(
   source: "init" | "config",
 ): Promise<string | UnboundDataRemote> {
   if (!looksLikeRemoteUrl(value)) return (await resolveRemote(paths, value)) ?? { kind: "missing" };
-  const decision = decideDataRemote(value, await readRemotes(paths), source);
-  if (decision.kind === "use") return decision.name;
-  if (decision.kind !== "add") return decision;
-  const added = await runGit(paths.topLevel, ["remote", "add", decision.name, decision.url], {
-    allowFailure: true,
-  });
-  if (added.code !== 0) {
-    // 同時に動いた別の dg が先に同じ名前で足した：読み直して、当たるリモートを使う
-    const again = decideDataRemote(value, await readRemotes(paths), source);
-    if (again.kind === "use") return again.name;
-    throw new OperationError(
-      "GIT_ERROR",
-      `git remote add ${decision.name} failed, so the data remote could not be added`,
-      added.stderr.trim(),
-    );
+  return bindUrlDataRemote(
+    {
+      read: () => readRemotes(paths),
+      add: async (name, url) => {
+        const added = await runGit(paths.topLevel, ["remote", "add", name, url], {
+          allowFailure: true,
+        });
+        return added.code === 0 ? null : added.stderr.trim();
+      },
+      mark: async (name) => {
+        const marked = await runGit(
+          paths.topLevel,
+          ["config", `remote.${name}.${ADDED_BY_DG_KEY}`, "true"],
+          { allowFailure: true },
+        );
+        return marked.code === 0;
+      },
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    },
+    value,
+    source,
+  );
+}
+
+/** bindUrlDataRemote が git に頼む操作（テストは git なしの代わりを渡す） */
+export interface DataRemoteIo {
+  /** 手元のリモートを読む */
+  read(): Promise<KnownRemote[]>;
+  /** リモートを足す。足せたら null、足せなければその理由（git の stderr） */
+  add(name: string, url: string): Promise<string | null>;
+  /** dg が足した印を付ける。書けたか */
+  mark(name: string): Promise<boolean>;
+  wait(ms: number): Promise<void>;
+}
+
+/**
+ * 足すのと印を付けるのに失敗したとき、次に試すまでの待ち時間（ミリ秒）。読む経路（画面の更新・Stop のフック・同時の CLI）でも
+ * 足すので、同時に動いた別の dg が git config の lock（.git/config.lock）を持っている短い間だけ待つ
+ */
+const DATA_REMOTE_RETRY_WAITS_MS = [10, 30, 60, 100];
+
+/**
+ * URL で書いたデータのリモートを手元のリモートに結ぶ。当たるリモートがなければ足し、足せなければ短く待って読み直す：
+ * 同時に動いた別の dg が先に足していれば、読み直しで当たるそのリモートを使う。別の dg の書き込みが済む前に読み直しても
+ * 止まらないよう、決まった回数まで繰り返す。それでも足せず、当たるリモートもないときだけ、git の理由を付けて止まる
+ */
+export async function bindUrlDataRemote(
+  io: DataRemoteIo,
+  value: string,
+  source: "init" | "config",
+): Promise<string | UnboundDataRemote> {
+  let failure = "";
+  // 足すたびに、その前に読み直す。最後に足せなかった後も 1 回読み直してから止まる（読むのは待ち時間の数 + 1 回）
+  for (let attempt = 0; ; attempt++) {
+    const decision = decideDataRemote(value, await io.read(), source);
+    if (decision.kind === "use") {
+      if (decision.markAsDg) await markAddedByDg(io, decision.name);
+      return decision.name;
+    }
+    // 読み直したら足す名前が人の足したリモートでふさがっていたときも、その理由（taken）を返す
+    if (decision.kind !== "add") return decision;
+    if (attempt === DATA_REMOTE_RETRY_WAITS_MS.length)
+      throw new OperationError(
+        "GIT_ERROR",
+        `git remote add ${decision.name} failed ${attempt} times and no remote of this clone points to the data repository, so the data remote could not be added. Run the command again; if it fails again, see git's message and check that no other process holds the lock of the git config (config.lock in the git directory)`,
+        failure,
+      );
+    const failed = await io.add(decision.name, decision.url);
+    if (failed === null) {
+      await markAddedByDg(io, decision.name);
+      return decision.name;
+    }
+    failure = failed;
+    await io.wait(DATA_REMOTE_RETRY_WAITS_MS[attempt]!);
   }
-  await runGit(paths.topLevel, ["config", `remote.${decision.name}.${ADDED_BY_DG_KEY}`, "true"]);
-  return decision.name;
+}
+
+/**
+ * dg が足した印を付ける。別の dg が git config の lock を持っていて書けなければ、短く待って繰り返す。それでも書けなくても
+ * 止めない：リモートは使えるので続け、印は次にこのリモートを読んだ dg が付ける（decideDataRemote の markAsDg）
+ */
+async function markAddedByDg(io: DataRemoteIo, name: string): Promise<void> {
+  for (const wait of DATA_REMOTE_RETRY_WAITS_MS) {
+    if (await io.mark(name)) return;
+    await io.wait(wait);
+  }
+  await io.mark(name);
 }
 
 /**

@@ -90,21 +90,28 @@ export interface KnownRemote {
 
 /**
  * データのリモートの値をどのリモートに結ぶか。
- * use はそのリモートを使う、add はその名前で足す、missing はその名前のリモートがない（URL でもない）、
+ * use はそのリモートを使う（markAsDg があれば、dg が足したものとして印も付ける）、add はその名前で足す、
+ * missing はその名前のリモートがない（URL でもない）、
  * taken は足す名前が、dg の足していない別の URL のリモートでふさがっている、credentials は認証情報を含む URL なので足さない
  */
 export type DataRemoteDecision =
-  | { kind: "use"; name: string }
+  | { kind: "use"; name: string; markAsDg?: true }
   | { kind: "add"; name: string; url: string }
   | { kind: "missing" }
   | { kind: "taken"; name: string }
   | { kind: "credentials" };
+
+/** dg が足すリモートの名前（DATA_REMOTE_NAME と、番号を付けた DATA_REMOTE_NAME-2 以降） */
+const DG_REMOTE_NAME = new RegExp(`^${DATA_REMOTE_NAME}(-[2-9]|-[1-9][0-9]+)?$`);
 
 /**
  * データのリモートの値（名前か URL）を、手元のリモートに結ぶ。
  * その名前のリモートがあればそれ。URL なら、同じリポジトリを指すリモート（sameRemoteRepo。複数あれば渡された順の最初）があればそれ、
  * なければ DATA_REMOTE_NAME で足す。その名前が dg の足したリモート（前の URL のもの）ならそれを残して番号を付けた次の名前で足し、
  * 人の足したリモートなら勝手に別の名前を選ばずに止める（taken）。
+ * 使うリモートが dg の足す名前で、その URL を指すのに印がなければ、dg が足したものとみなして印を付けさせる（markAsDg）：
+ * 足した dg の印の書き込みが、同時に動いた別の dg の git config の lock で失敗して残ったものなので、次に読んだ dg が直す。
+ * 直さないと、後で URL を変えたときに人の足したリモートとして止まる。
  * source は値の出どころ：config の値は、認証情報を含む URL をリモートとして足さない（チームの config は共有される。dg config set も拒む）。
  * init の `--data-remote` は本人がその場で渡した値なので、git remote add と同じにそのまま足す
  */
@@ -116,7 +123,10 @@ export function decideDataRemote(
   if (remotes.some((r) => r.name === value)) return { kind: "use", name: value };
   if (!looksLikeRemoteUrl(value)) return { kind: "missing" };
   const same = remotes.find((r) => sameRemoteRepo(r.url, value));
-  if (same) return { kind: "use", name: same.name };
+  if (same)
+    return !same.addedByDg && DG_REMOTE_NAME.test(same.name)
+      ? { kind: "use", name: same.name, markAsDg: true }
+      : { kind: "use", name: same.name };
   if (source === "config" && remoteUrlHasCredentials(value)) return { kind: "credentials" };
   const byName = new Map(remotes.map((r) => [r.name, r]));
   for (let n = 1; ; n++) {
