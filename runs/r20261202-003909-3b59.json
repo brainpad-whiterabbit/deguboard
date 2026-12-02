@@ -1,0 +1,35 @@
+{
+  "id": "r20261202-003909-3b59",
+  "ticket": "t1245",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-02T00:39:09Z",
+  "finished_at": "2026-12-02T00:40:25Z",
+  "result": "success",
+  "error": null,
+  "retries": 1,
+  "retry_reasons": [
+    "導入のチェックリストの WSL の案内文が、Marketplace の現在の拡張名（WSL）と違う旧名（Remote - WSL）を使っている"
+  ],
+  "usage": {
+    "input": 16,
+    "output": 4984,
+    "cache_read": 345495,
+    "cache_write": 32586
+  },
+  "tools": {
+    "read": 3,
+    "search": 0,
+    "write": 5,
+    "bash": 5,
+    "other": 1,
+    "read_before_write": 1,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "de657902-1ab6-4703-b7aa-68677378f5c6",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 22
+}
