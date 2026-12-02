@@ -16,7 +16,7 @@ after:
     - t1266
   t1271:
     - t1265
-pending_approval: true
+pending_approval: false
 details:
   t1263:
     scope: README.md と README.ja.md の承認で越えられる条件の 1 文だけを直す
@@ -58,3 +58,5 @@ details:
     scope: "@types/vscode を engines.vscode の下限の版に上げる"
     approach: pnpm で版を変えて lockfile を更新し、型の検査と test:vscode で確かめる
     tier: light
+approved_by: Eiki Kitajima
+approved_at: 2026-12-02T11:10:25Z
