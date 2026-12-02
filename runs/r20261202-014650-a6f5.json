@@ -1,0 +1,37 @@
+{
+  "id": "r20261202-014650-a6f5",
+  "ticket": "t1248",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-02T01:46:50Z",
+  "finished_at": "2026-12-02T01:58:01Z",
+  "result": "success",
+  "error": null,
+  "retries": 3,
+  "retry_reasons": [
+    "Known-exception note and UI-11 pointer were deleted although the rebase write errors, the rebase warning, and the data-remote-missing warning still reach the screen in English",
+    "The comma-split fallback applies to every unmatched text and argument, so human values with key-like pieces get translated",
+    "Broad words added to the shared kept-words set hide leftover English in the other translation tests"
+  ],
+  "usage": {
+    "input": 38,
+    "output": 22510,
+    "cache_read": 1731682,
+    "cache_write": 104670
+  },
+  "tools": {
+    "read": 12,
+    "search": 0,
+    "write": 18,
+    "bash": 17,
+    "other": 0,
+    "read_before_write": 10,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "de657902-1ab6-4703-b7aa-68677378f5c6",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 150
+}
