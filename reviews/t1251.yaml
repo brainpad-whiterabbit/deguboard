@@ -45,3 +45,5 @@ rounds:
         line: 1
         reason: The header comment cites only ADR-026 for the shared ready/merge processing, which includes the local-mode dg ready and dg merge. The local ready decision now lives only in ADR-038.
         fix: Cite ADR-038 next to ADR-026, for example '（EX-6・EX-12、ADR-026・ADR-038）'.
+  - at: 2026-12-02T03:21:24Z
+    findings: []
