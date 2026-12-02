@@ -1,0 +1,11 @@
+ticket: t1264
+rounds:
+  - at: 2026-12-02T11:25:16Z
+    findings:
+      - severity: heavy
+        category: documents left stale by a changed promise
+        cause: implementation
+        file: docs/usage.md
+        line: 141
+        reason: decideDataRemote now marks any unmarked remote named deguboard-data (or deguboard-data-N) that points to the current data URL as added by dg (markAsDg, packages/core/src/model/remote-url.ts:126-129). So a deguboard-data that the user added themselves, or that an earlier dg init --data-remote added without a mark, gets the mark the first time this dg reads it while the URL still matches. After that, changing the URL keeps it and adds deguboard-data-2 instead of stopping. dg uninstall also lists it as a remote dg added (repo.ts:188). usage.md:141 and usage.ja.md:141 still say dg stops in both of those cases, and usage.md:396 / usage.ja.md:396 say dg adds deguboard-data only when no remote of the clone points to the repository. This PR changed when dg stops but did not update the documents that state the promise.
+        fix: "In the same PR, rewrite usage.md:141 and usage.ja.md:141 to the new rule: dg stops only when deguboard-data points to another URL and dg never read it while it pointed to the current one. A remote named deguboard-data(-N) that points to the data repository counts as added by dg. Also say in :396 (both languages) that dg uninstall lists such a remote. Or narrow markAsDg so it does not take over remotes the user added (for example, mark only the remote this process just added, or one that bindUrlDataRemote saw appear after its own failed add), and keep the documents as they are."
