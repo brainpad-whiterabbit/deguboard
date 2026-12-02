@@ -640,6 +640,7 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
       "null",
       "false",
       "none",
+      "URL",
       "EACCES",
     ]);
     // 人が始めた rebase の扱い方（core の REBASE_REMEDY）。書く操作のエラー（core の settleRebase）も同じ文を後ろに付ける
