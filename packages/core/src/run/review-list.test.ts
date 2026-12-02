@@ -52,7 +52,7 @@ const exists = (file: string) =>
     () => true,
     () => false,
   );
-const reasons = (rounds: { findings: ReviewFinding[] | null }[] | undefined) =>
+const reasons = (rounds: { findings: { reason: string }[] | null }[] | undefined) =>
   rounds?.map((r) => r.findings?.map((f) => f.reason) ?? null);
 
 /** 前の版が deguboard-local に置いた回（一覧を持つ）を書く。今の版は書かないので、ファイルを直接置く */
