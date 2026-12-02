@@ -6,6 +6,7 @@ import {
   defaultUser,
   ensureDataRemote,
   isInitialized,
+  resolveDataRemote,
   resolveRemote,
   resolveRepoPaths,
   type GitRepo,
@@ -157,7 +158,7 @@ export async function openContext(opts: ContextOptions): Promise<CommandContext>
     localDir: paths.localDir,
     cacheDir: path.join(paths.localDir, STORE_CACHE_DIR),
   });
-  // データのリモートは、init が受けた値（なし・名前）> config の git.data_remote > コードのリモートと同じ、の順に決める。
+  // データのリモートは、init が受けた値（なし・名前）> config の git.data_remote（名前か URL）> コードのリモートと同じ、の順に決める。
   // 後の 2 つは dataRemoteNameOf（ストアを開かない resolveConfigDataRemote と同じ決め方）に、init が受けたコードのリモートを重ねて渡す。
   // なし（init の --no-data-remote か、config の none）なら null：コードのリモートがあっても、リモートのないときの経路で動く（SY-6）
   const codeName = opts.initialize?.remote ?? store.config.git.remote;
@@ -174,7 +175,8 @@ export async function openContext(opts: ContextOptions): Promise<CommandContext>
         ? null
         : dataName === codeName
           ? codeRemote
-          : await resolveRemote(paths, dataName),
+          : // config の値は URL のこともある：同じリポジトリを指すリモートに結び、手元になければ足す
+            await resolveDataRemote(paths, dataName),
     // データのブランチ名も、init が受けた値 > config の git.data_branch（省けば deguboard）の順に決める
     dataBranch: initDataBranch ?? store.config.git.data_branch,
     baseBranch: store.config.git.base_branch,

@@ -11,6 +11,7 @@ import { checkAgentNames, detectableAgentNames } from "../agents/index.js";
 import { GUIDE_TOPICS } from "../guide/topics.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
+import { DATA_REMOTE_NAME } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
 
 const COMMIT_MODES = ["each", "batch", "manual"] as const;
@@ -28,9 +29,11 @@ export const DEFAULT_REMOTE = "origin";
 export { NO_DATA_REMOTE };
 
 /**
- * データ（deguboard ブランチ）を fetch・push するリモートの名前。git.data_remote を省けば（空なら）git.remote と同じで、
+ * データ（deguboard ブランチ）を fetch・push するリモートを指す config の値（リモートの名前か、データのリポジトリの URL）。
+ * git.data_remote を省けば（空なら）git.remote と同じで、
  * NO_DATA_REMOTE なら null（データのリモートなし。呼び出し側は repo.dataRemote を null にして、リモートのないときの経路に乗せる）。
- * データのリモートの名前の決め方はここだけにする：openContext（init の値を重ねて渡す）と、ストアを開かない
+ * URL を手元のリモートの名前に結ぶのは呼び出し側（git/repo.ts の resolveDataRemote）。
+ * データのリモートの値の決め方はここだけにする：openContext（init の値を重ねて渡す）と、ストアを開かない
  * storage/remote-name.ts の resolveConfigDataRemote（storelessContext と Stop のフックの速い経路）がここを呼ぶ
  */
 export function dataRemoteNameOf(config: {
@@ -43,7 +46,7 @@ export function dataRemoteNameOf(config: {
 /** データのリモートでのデータのブランチ名の既定（git.data_branch を省いたとき。前からのリポジトリと同じ名前） */
 export const DEFAULT_DATA_BRANCH = "deguboard";
 
-/** config が決めるデータの置き場所：データのリモートの名前（なしにしたときは null）とデータのブランチ名 */
+/** config が決めるデータの置き場所：データのリモートの名前か URL（なしにしたときは null）とデータのブランチ名 */
 export interface DataTarget {
   remote: string | null;
   branch: string;
@@ -230,7 +233,7 @@ export const configSchema = z.looseObject({
       }),
       data_remote: described(z.string().default(""), {
         summary: "Git remote that the kanban data is fetched from and pushed to",
-        description: `Git remote that the kanban data (the deguboard branch) is fetched from and pushed to, when the data is kept in a repository other than the code's. A remote name, not a URL (dg init --data-remote <URL> adds the remote). Empty uses git.remote. ${NO_DATA_REMOTE} means no data remote: the data stays on this machine and dg never fetches or pushes it, even when the code has a remote, while work branches and pull requests keep using git.remote (dg init --no-data-remote starts a board this way; on a board whose data branch is already on the data remote, only a personal setting (--local) can be ${NO_DATA_REMOTE}). When the named remote is not in a clone, commands that push stop and tell how to add it. A change to the team's value is committed and pushed to the current data remote right away, so that clones still using it learn of the move (a change to ${NO_DATA_REMOTE} is committed and not pushed). For how to move the data to another repository, see dg guide overview`,
+        description: `Git remote that the kanban data (the deguboard branch) is fetched from and pushed to, when the data is kept in a repository other than the code's. A remote name, or the URL of the data repository. For a URL, each clone uses its remote that points to the same host and path (an https URL and an ssh or scp-style URL of one repository count as the same), and when it has none, dg adds one named ${DATA_REMOTE_NAME}; when a remote that dg added for an earlier URL has that name, it stays and the new one gets a numbered name (${DATA_REMOTE_NAME}-2). A URL that carries credentials (user:token@) is rejected. Empty uses git.remote. ${NO_DATA_REMOTE} means no data remote: the data stays on this machine and dg never fetches or pushes it, even when the code has a remote, while work branches and pull requests keep using git.remote (dg init --no-data-remote starts a board this way; on a board whose data branch is already on the data remote, only a personal setting (--local) can be ${NO_DATA_REMOTE}). When the named remote is not in a clone, or the name dg would add a URL under is a remote that dg did not add, commands that push stop and tell how to add it. A change to the team's value is committed and pushed to the current data remote right away, so that clones still using it learn of the move (a change to ${NO_DATA_REMOTE} is committed and not pushed). For how to move the data to another repository, see dg guide overview`,
         example: "deguboard-data",
         empty: "Uses git.remote",
       }),

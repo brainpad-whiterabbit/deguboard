@@ -1406,6 +1406,19 @@ describe("設定画面の部品", () => {
       kind: "missing",
       name: "gone",
     });
+    // データのリモートに URL を書いたとき：同じ URL のリモートがあればそれを、なければ dg が結ぶことを出す（コードのリモートは名前だけ）
+    expect(remoteHintOf("git.data_remote", "/srv/data.git", "origin", remotes)).toEqual({
+      kind: "url",
+      name: "data",
+      url: "/srv/data.git",
+      from_code: false,
+    });
+    expect(
+      remoteHintOf("git.data_remote", "git@github.com:acme/kanban.git", "origin", remotes),
+    ).toEqual({ kind: "by_url" });
+    expect(remoteHintOf("git.remote", "git@github.com:acme/kanban.git", "origin", remotes)).toEqual(
+      { kind: "missing", name: "git@github.com:acme/kanban.git" },
+    );
     // リモートの欄でない・remotes を返さない古い応答・名前が空なら出さない
     expect(remoteHintOf("git.base_branch", "origin", "origin", remotes)).toBeNull();
     expect(remoteHintOf("git.remote", "origin", "origin", undefined)).toBeNull();

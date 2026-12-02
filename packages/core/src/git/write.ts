@@ -16,6 +16,7 @@ import { settleRebase } from "./rebase.js";
 import { retireProjects } from "./retire-projects.js";
 import {
   dataRemoteMissingError,
+  displayRemoteUrl,
   missingDataRemote,
   requireIdentity,
   type GitRepo,
@@ -91,7 +92,8 @@ export function stopIfDataRemoteChanged(
       "DATA_REMOTE_CHANGED",
       `The config just fetched from ${from} turned the data remote off (git.data_remote is none: the data is kept on each machine only), so nothing was pushed to ${from}. Run the command again: it writes on this machine only, and nothing is fetched or pushed. Local commits are kept. If the team still shares the board on ${from}, tell the human: dg config set git.data_remote <remote> --local points this clone back at it`,
     );
-  const to = `${remoteMoved ? now.remote : used}/${branchMoved ? now.branch : ctx.repo.dataBranch}`;
+  // 新しい値は URL のこともある（次の実行が手元のリモートに結ぶ）。手で書かれた認証情報を文に出さない
+  const to = `${remoteMoved ? displayRemoteUrl(now.remote!) : used}/${branchMoved ? now.branch : ctx.repo.dataBranch}`;
   const moved = remoteMoved
     ? branchMoved
       ? "the data remote and the data branch"

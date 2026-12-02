@@ -156,6 +156,21 @@ describe("dg uninstall（CL-10）", () => {
     expect(await pathExists(path.join(again.repo.dataDir, "config.yaml"))).toBe(true);
   });
 
+  it("チームの URL を変えた後に dg が番号を付けた名前で足したリモート（印のあるもの）も、残すものに挙げて消し方を返す。印のない人のリモートは挙げない", async () => {
+    const i = await installed();
+    const numbered = `${DATA_REMOTE_NAME}-2`;
+    await git(i.cwd, ["remote", "add", numbered, i.f.remoteDir]);
+    await git(i.cwd, ["config", `remote.${numbered}.addedByDeguboard`, "true"]);
+    await git(i.cwd, ["remote", "add", "mine", i.f.remoteDir]);
+
+    const dry = await uninstall({ cwd: i.cwd, env: i.env, actor: "human", dryRun: true });
+
+    expect(dry.keeps.filter((k) => k.kind === "data_remote")).toMatchObject([
+      { target: DATA_REMOTE_NAME, commands: [`git remote remove ${DATA_REMOTE_NAME}`] },
+      { target: numbered, commands: [`git remote remove ${numbered}`] },
+    ]);
+  });
+
   it("--personal を付けると、個人の設定のフックとホームディレクトリの下の Skill も消す", async () => {
     const i = await installed();
     const result = await uninstall({ cwd: i.cwd, env: i.env, actor: "human", personal: true });

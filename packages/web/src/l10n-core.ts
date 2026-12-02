@@ -85,9 +85,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "コードのリモート（作業ブランチと PR）。git.data_remote を設定しなければ、カンバンのデータもここと同期する",
     },
   // git.data_remote
-  "Git remote that the kanban data (the deguboard branch) is fetched from and pushed to, when the data is kept in a repository other than the code's. A remote name, not a URL (dg init --data-remote <URL> adds the remote). Empty uses git.remote. none means no data remote: the data stays on this machine and dg never fetches or pushes it, even when the code has a remote, while work branches and pull requests keep using git.remote (dg init --no-data-remote starts a board this way; on a board whose data branch is already on the data remote, only a personal setting (--local) can be none). When the named remote is not in a clone, commands that push stop and tell how to add it. A change to the team's value is committed and pushed to the current data remote right away, so that clones still using it learn of the move (a change to none is committed and not pushed). For how to move the data to another repository, see dg guide overview":
+  "Git remote that the kanban data (the deguboard branch) is fetched from and pushed to, when the data is kept in a repository other than the code's. A remote name, or the URL of the data repository. For a URL, each clone uses its remote that points to the same host and path (an https URL and an ssh or scp-style URL of one repository count as the same), and when it has none, dg adds one named deguboard-data; when a remote that dg added for an earlier URL has that name, it stays and the new one gets a numbered name (deguboard-data-2). A URL that carries credentials (user:token@) is rejected. Empty uses git.remote. none means no data remote: the data stays on this machine and dg never fetches or pushes it, even when the code has a remote, while work branches and pull requests keep using git.remote (dg init --no-data-remote starts a board this way; on a board whose data branch is already on the data remote, only a personal setting (--local) can be none). When the named remote is not in a clone, or the name dg would add a URL under is a remote that dg did not add, commands that push stop and tell how to add it. A change to the team's value is committed and pushed to the current data remote right away, so that clones still using it learn of the move (a change to none is committed and not pushed). For how to move the data to another repository, see dg guide overview":
     {
-      ja: "カンバンのデータ（deguboard ブランチ）を fetch・push するリモート。データをコードとは別のリポジトリに置くときに書く。URL でなくリモートの名前（dg init --data-remote <URL> がリモートを足す）。空なら git.remote を使う。none はデータのリモートなし：コードにリモートがあっても、データは手元だけに置き、dg は fetch も push もしない。作業ブランチと PR は git.remote のまま（dg init --no-data-remote がこの形で始める。データのブランチがデータのリモートにあるボードでは、none にできるのは個人の設定（--local）だけ）。名指ししたリモートがクローンにないと、push するコマンドは止まって足し方を示す。チームの値の変更は、すぐコミットして今のデータのリモートへ push する（そのリモートを使うクローンに移ったことを知らせるため。none への変更はコミットして push しない）。別のリポジトリへ移す手順は dg guide overview",
+      ja: "カンバンのデータ（deguboard ブランチ）を fetch・push するリモート。データをコードとは別のリポジトリに置くときに書く。リモートの名前か、データのリポジトリの URL。URL なら、各クローンはホストとパスが同じリモートを使い（同じリポジトリの https の URL と ssh・scp 形式の URL は同じとみなす）、なければ dg が deguboard-data の名前で足す。その名前が、前の URL で dg が足したリモートなら、それを残して番号を付けた名前（deguboard-data-2）で足す。認証情報（user:token@）を含む URL は拒む。空なら git.remote を使う。none はデータのリモートなし：コードにリモートがあっても、データは手元だけに置き、dg は fetch も push もしない。作業ブランチと PR は git.remote のまま（dg init --no-data-remote がこの形で始める。データのブランチがデータのリモートにあるボードでは、none にできるのは個人の設定（--local）だけ）。名指ししたリモートがクローンにないか、URL を足す名前が dg の足していないリモートでふさがっていると、push するコマンドは止まって足し方を示す。チームの値の変更は、すぐコミットして今のデータのリモートへ push する（そのリモートを使うクローンに移ったことを知らせるため。none への変更はコミットして push しない）。別のリポジトリへ移す手順は dg guide overview",
     },
   // git.data_branch
   "Branch of the data remote that holds this repository's kanban. Only this branch is fetched, integrated, and pushed, so several repositories can keep separate kanbans in one dedicated data repository, each under its own branch (deguboard-<name> is recommended). A name with / is rejected. Everyone who can read the data repository can read every kanban in it. A new clone passes it to dg init --data-branch (the config is inside the data). A change to the team's value is committed and pushed to the current branch right away, so that clones still using it learn of the move. For how to move the data, see dg guide overview":
@@ -634,6 +634,16 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "データのリモート {0}（config の git.data_remote）がこのクローンにないので、データを fetch も push もできない。git remote add {1} <データのリポジトリの URL> で足してから、コマンドをもう一度実行する",
     },
+  // git.data_remote に書いた URL を手元のリモートに結べなかったとき（core の model/remote-url.ts の dataRemoteMissingText）。
+  // 足す名前がふさがっている・認証情報を含む、のそれぞれにエラーと警告（下の「済んだ操作の警告」の並び）がある
+  "No remote of this clone points to {0} (config's git.data_remote), and dg did not add one because the name it would use ({1}, or the next numbered one) is already a remote with another URL that dg did not add, so the data cannot be fetched or pushed. Add it under another name with git remote add <name> {2}, then run the command again":
+    {
+      ja: "このクローンに {0}（config の git.data_remote）を指すリモートがなく、dg が足すときの名前（{1} か、その次の番号の名前）は dg の足していない別の URL のリモートなので、dg は足さなかった。データを fetch も push もできない。git remote add <name> {2} で別の名前で足してから、コマンドをもう一度実行する",
+    },
+  "No remote of this clone points to {0} (config's git.data_remote), and dg does not add a remote from a URL that carries credentials, so the data cannot be fetched or pushed. Write the URL without the credentials (dg config set git.data_remote {1}) and keep them in git's credential helper, then run the command again":
+    {
+      ja: "このクローンに {0}（config の git.data_remote）を指すリモートがなく、dg は認証情報を含む URL からリモートを足さない。データを fetch も push もできない。認証情報を除いた URL を書き（dg config set git.data_remote {1}）、認証情報は git の credential helper に置いてから、コマンドをもう一度実行する",
+    },
   // 取り込んだ config がデータの置き場所を変えていたときのエラー（DATA_REMOTE_CHANGED。core の git/write.ts の stopIfDataRemoteChanged）。
   // 変わったもの（データのリモート・データのブランチ・両方）は core が句で入れるので、下の 3 つの鍵で入れ子に訳す
   "The config just fetched from {0} turned the data remote off (git.data_remote is none: the data is kept on each machine only), so nothing was pushed to {1}. Run the command again: it writes on this machine only, and nothing is fetched or pushed. Local commits are kept. If the team still shares the board on {2}, tell the human: dg config set git.data_remote <remote> --local points this clone back at it":
@@ -680,6 +690,14 @@ export const CORE_MESSAGES: CoreTextTable = {
   "The data remote {0} (config's git.data_remote) is not in this clone, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it with git remote add {1} <URL of the data repository>":
     {
       ja: "データのリモート {0}（config の git.data_remote）がこのクローンにないので、ここのデータは同期していない（fetch も push もせず、push するコマンドは止まる）。git remote add {1} <データのリポジトリの URL> で足す",
+    },
+  "No remote of this clone points to {0} (config's git.data_remote), and dg did not add one because the name it would use ({1}, or the next numbered one) is already a remote with another URL that dg did not add, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it under another name with git remote add <name> {2}":
+    {
+      ja: "このクローンに {0}（config の git.data_remote）を指すリモートがなく、dg が足すときの名前（{1} か、その次の番号の名前）は dg の足していない別の URL のリモートなので、dg は足さなかった。ここのデータは同期していない（fetch も push もせず、push するコマンドは止まる）。git remote add <name> {2} で別の名前で足す",
+    },
+  "No remote of this clone points to {0} (config's git.data_remote), and dg does not add a remote from a URL that carries credentials, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Write the URL without the credentials (dg config set git.data_remote {1}) and keep them in git's credential helper":
+    {
+      ja: "このクローンに {0}（config の git.data_remote）を指すリモートがなく、dg は認証情報を含む URL からリモートを足さない。ここのデータは同期していない（fetch も push もせず、push するコマンドは止まる）。認証情報を除いた URL を書き（dg config set git.data_remote {1}）、認証情報は git の credential helper に置く",
     },
   // 途中の rebase（core の git/rebase.ts・commands/define.ts）。書く操作はエラーで止まり、読む操作は警告を受ける。
   // 人が始めた rebase の文は、後ろに扱い方（REBASE_REMEDY）を付けるので入れ子に訳す
@@ -819,9 +837,10 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "ボードのデータはこのマシンだけに置く：dg は fetch も push もしない（git.data_remote が {0}）。作業ブランチと PR はコードのリモートを使い続ける。git push --all と git push --mirror は手元の deguboard ブランチをリモートへ送るので、このリポジトリでは使わない。後でボードを共有するには、{1} を実行してから dg sync を実行する：Run の記録を含むデータの履歴が丸ごと push される",
     },
-  "dg config set git.data_remote \"\" (the code's remote; or a remote's name)": {
-    ja: 'dg config set git.data_remote ""（コードのリモート。リモートの名前でもよい）',
-  },
+  "dg config set git.data_remote \"\" (the code's remote; or a remote's name or the data repository's URL)":
+    {
+      ja: 'dg config set git.data_remote ""（コードのリモート。リモートの名前かデータのリポジトリの URL でもよい）',
+    },
   "This clone no longer fetches or pushes the board's data, but the team's board is still on {0} (the data branch there is not deleted): a claim made here does not keep the others from claiming the same ticket, and what is written here does not reach them. To share again, run {1}, then dg sync: it takes in the team's changes and pushes what was committed here meanwhile":
     {
       ja: "このクローンはボードのデータを fetch も push もしなくなったが、チームのボードは {0} に残っている（そこのデータのブランチは消していない）：ここでの claim は、ほかの人が同じチケットを claim するのを止めず、ここで書いたものはほかの人に届かない。もう一度共有するには、{1} を実行してから dg sync を実行する：チームの変更を取り込み、その間にここでコミットしたものを push する",
@@ -833,6 +852,15 @@ export const CORE_MESSAGES: CoreTextTable = {
   "To keep the data on this machine only from now on, set it for this clone alone: dg config set git.data_remote {0} --local. The data branch already on the remote stays there; deleting it is a person's decision (git push <remote> --delete <branch>)":
     {
       ja: "これからデータをこのマシンだけに置くには、このクローンだけに設定する：dg config set git.data_remote {0} --local。リモートに既にあるデータのブランチは残る。消すかどうかは人が決める（git push <remote> --delete <branch>）",
+    },
+  // 認証情報を含む URL を git.data_remote に書く config.set の拒否（core の commands/setup.ts の rejectRemoteCredentials）
+  "git.data_remote cannot hold a URL that carries credentials (a user name and token or password before @): the config is a plain file, and the team's one is shared with everyone who can read the data":
+    {
+      ja: "git.data_remote には、認証情報（@ の前の利用者名とトークンかパスワード）を含む URL を書けない：config は平文のファイルで、チームの config はデータを読める全員に共有される",
+    },
+  "Write the URL without them ({0}) and keep the credentials in git's credential helper, or use an SSH URL":
+    {
+      ja: "認証情報を除いた URL（{0}）を書き、認証情報は git の credential helper に置くか、SSH の URL を使う",
     },
   // dg serve の HTTP のエラー（packages/server/src/app.ts・static.ts。画面は client/http.ts の ClientError で出す）
   "Refused a request for the host name {0}. dg serve accepts only localhost, an IP address, or the name given with --host":

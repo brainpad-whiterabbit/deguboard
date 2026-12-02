@@ -20,7 +20,10 @@ import { checkOutside, describeOutside, dirtyFiles } from "../git/outside.js";
 import {
   DATA_REMOTE_NAME,
   dataRemoteRef,
+  findDataRemote,
   isInitialized,
+  looksLikeRemoteUrl,
+  remotesAddedByDg,
   resolveRemote,
   resolveRepoPaths,
   type GitRepo,
@@ -165,7 +168,8 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
   // データの置き場所（リモートの名前とブランチ名）。config が読めなくても既定で決まる
   const target = await readDataTarget(paths.dataDir, paths.localDir);
   // データのリモートをなしにした（git.data_remote が none）ボードは、リモートがないときと同じく、データが手元にしかない
-  const remote = target.remote === null ? null : await resolveRemote(paths, target.remote);
+  // URL を書いてあれば、同じリポジトリを指すリモート（ここでは足さない：何も変えずに調べる）
+  const remote = target.remote === null ? null : await findDataRemote(paths, target.remote);
   const remoteRef = remote
     ? dataRemoteRef({ dataRemote: remote, dataBranch: target.branch })
     : undefined;
@@ -193,8 +197,11 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
           ? ["dg sync"]
           : target.remote === null
             ? // なしにしたボードを残すには、共有に戻して送る（送ると、それまでの履歴がそのリモートに出る）
-              ["dg config set git.data_remote <remote>", "dg sync"]
-            : [`git remote add ${target.remote} <URL>`, "dg sync"],
+              ["dg config set git.data_remote <remote or URL>", "dg sync"]
+            : looksLikeRemoteUrl(target.remote)
+              ? // URL を書いたボードは、次の dg がリモートを足してから送る
+                ["dg sync"]
+              : [`git remote add ${target.remote} <URL>`, "dg sync"],
       });
   }
   if (initialized) {
@@ -264,10 +271,12 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
         "The board data stays on the remote: the team shares it, and deleting it cannot be undone. dg init takes it in again. Without dg it is still readable with git show",
       commands: [`git push ${remote} --delete ${target.branch}`],
     });
-  // データ専用のリモート（コードのリモートと別の名前）と、dg init が足した deguboard-data
+  // データ専用のリモート（コードのリモートと別の名前）と、dg が足したリモート。dg が足すのは deguboard-data と、チームの URL を
+  // 変えた後の番号を付けた名前（印で見分ける）。印を付ける前の dg が足した deguboard-data は印がないので、名前でも拾う
   const dedicated = new Set<string>();
   if (remote && codeRemote !== undefined && remote !== codeRemote) dedicated.add(remote);
   if (await resolveRemote(paths, DATA_REMOTE_NAME)) dedicated.add(DATA_REMOTE_NAME);
+  for (const name of await remotesAddedByDg(paths)) dedicated.add(name);
   for (const name of dedicated)
     keeps.push({
       kind: "data_remote",

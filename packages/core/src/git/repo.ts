@@ -7,6 +7,15 @@ import { OperationError } from "../errors.js";
 import type { UserSource } from "../model/actor.js";
 import type { ReviewMode } from "../model/review-mode.js";
 import { NO_DATA_REMOTE } from "../model/data-remote.js";
+import {
+  DATA_REMOTE_NAME,
+  dataRemoteMissingText,
+  decideDataRemote,
+  displayRemoteUrl,
+  looksLikeRemoteUrl,
+  type DataRemoteDecision,
+  type KnownRemote,
+} from "../model/remote-url.js";
 import { pathExists } from "../storage/exists.js";
 import { GitError, runGit } from "./run.js";
 
@@ -22,7 +31,8 @@ export interface GitRepo {
   /** コードのリモート（作業ブランチ・PR の照合・gh の先。config の git.remote）。なければ null */
   codeRemote: string | null;
   /**
-   * データ（deguboard ブランチ）を fetch・push するリモート（config の git.data_remote。省けば git.remote と同じ）。
+   * データ（deguboard ブランチ）を fetch・push するリモートの名前（config の git.data_remote。省けば git.remote と同じ。
+   * URL を書いてあれば、同じリポジトリを指すリモートの名前。resolveDataRemote）。
    * なければ、またはなしにした（git.data_remote が none）なら null（同期なしで動く。SY-6。git.data_remote を設定したのにないときの扱いは missingDataRemote）
    */
   dataRemote: string | null;
@@ -103,24 +113,27 @@ export async function ensureLocalDir(localDir: string): Promise<void> {
 }
 
 /** 名前のリモートがあればその名前、なければ null */
-export async function resolveRemote(paths: RepoPaths, name: string): Promise<string | null> {
+export async function resolveRemote(
+  paths: Pick<GitRepo, "topLevel">,
+  name: string,
+): Promise<string | null> {
   const result = await runGit(paths.topLevel, ["remote", "get-url", name], { allowFailure: true });
   return result.code === 0 ? name : null;
 }
 
-/** `dg init --data-remote` に URL を渡したときに dg が足すリモートの名前 */
-export const DATA_REMOTE_NAME = "deguboard-data";
+export { DATA_REMOTE_NAME, displayRemoteUrl, looksLikeRemoteUrl };
 
-/** 設定したデータのリモートがこのクローンにないときのエラー。オフライン（SY-6）とみなさず、足し方を案内する */
-export function dataRemoteMissingError(name: string): OperationError {
-  return new OperationError(
-    "DATA_REMOTE_MISSING",
-    `The data remote ${name} (config's git.data_remote) is not in this clone, so the data cannot be fetched or pushed. Add it with git remote add ${name} <URL of the data repository>, then run the command again`,
-  );
+/**
+ * 設定したデータのリモート（名前か URL）がこのクローンで使えないときのエラー。オフライン（SY-6）とみなさず、足し方を案内する
+ * （文は model/remote-url.ts の dataRemoteMissingText）
+ */
+export function dataRemoteMissingError(value: string): OperationError {
+  return new OperationError("DATA_REMOTE_MISSING", dataRemoteMissingText(value).stopped);
 }
 
 /**
- * config が git.data_remote で名指ししたデータのリモートが、このクローンにないときのその名前。あるか、名指ししていなければ undefined。
+ * config が git.data_remote で名指ししたデータのリモート（名前か URL）が、このクローンで使えないときのその値。使えるか、名指ししていなければ undefined。
+ * URL は dg が手元のリモートに結ぶので（resolveDataRemote）、使えないのは足す名前がふさがっているときと、認証情報を含むとき。
  * git.data_remote を省いたリポジトリは、リモートがなくても今までどおり同期なしで動く（SY-6）。
  * データのリモートをなしにした（NO_DATA_REMOTE）ときも、名指しではないので同じく同期なしで動く
  */
@@ -133,36 +146,123 @@ export function missingDataRemote(
 }
 
 /**
- * `--data-remote` の値が、リモートの名前でなく URL（かパス）に見えるか。ensureDataRemote と dg setup check が同じ見分け方をする
+ * dg が足したリモートに付ける印（git config の remote.<名前>.addedByDeguboard）。URL を変えた後に足す名前を決めるとき、
+ * 前の URL で dg が足したリモート（残して次の名前で足す）と、人が足したリモート（止めて案内する）を見分ける
  */
-export function looksLikeRemoteUrl(nameOrUrl: string): boolean {
-  return !nameOrUrl.startsWith("-") && /[/:]/.test(nameOrUrl);
+const ADDED_BY_DG_KEY = "addedByDeguboard";
+
+/**
+ * このクローンのリモート（git config の remote.<名前>.url と dg の印）を、git config に書いてある順で返す。
+ * 1 つのリモートに URL が複数あれば最初のもの（fetch が使う URL）。URL は書いてあるまま（認証情報を含みうるので、文や画面に出さない）
+ */
+async function readRemotes(paths: Pick<GitRepo, "topLevel">): Promise<KnownRemote[]> {
+  // git config は節と変数の名前を小文字にして返す（リモートの名前はそのまま）
+  const marker = ADDED_BY_DG_KEY.toLowerCase();
+  const listed = await runGit(
+    paths.topLevel,
+    ["config", "--get-regexp", `^remote\\..*\\.(url|${marker})$`],
+    { allowFailure: true },
+  );
+  const byName = new Map<string, { url?: string; addedByDg: boolean }>();
+  for (const line of listed.stdout.split("\n")) {
+    const at = line.indexOf(" ");
+    if (at <= 0) continue;
+    const key = line.slice(0, at);
+    const dot = key.lastIndexOf(".");
+    const name = key.slice("remote.".length, dot);
+    const remote = byName.get(name) ?? { addedByDg: false };
+    byName.set(name, remote);
+    if (key.slice(dot + 1) === marker) remote.addedByDg = line.slice(at + 1) === "true";
+    else remote.url ??= line.slice(at + 1);
+  }
+  return [...byName].flatMap(([name, r]) =>
+    r.url === undefined ? [] : [{ name, url: r.url, addedByDg: r.addedByDg }],
+  );
 }
 
 /**
- * `dg init --data-remote` の値（リモートの名前か URL）を、データのリモートの名前にする。
- * その名前のリモートがあればそのまま。URL（かパス）なら、同じ URL のリモートがあればその名前、なければ DATA_REMOTE_NAME で足す。
- * どちらでもなければ（ない名前）、黙って同期なしにせずエラーにする
+ * dg が足したリモート（印のあるもの）の名前を、git config に書いてある順で返す。チームの URL を変えるたびに番号を付けた名前で
+ * 増えるので、dg uninstall が残すものとして、今のデータのリモートのほかにこれもすべて挙げる
  */
-export async function ensureDataRemote(paths: RepoPaths, nameOrUrl: string): Promise<string> {
-  if (await resolveRemote(paths, nameOrUrl)) return nameOrUrl;
-  if (!looksLikeRemoteUrl(nameOrUrl)) throw dataRemoteMissingError(nameOrUrl);
-  const listed = await runGit(paths.topLevel, ["config", "--get-regexp", "^remote\\..*\\.url$"], {
+export async function remotesAddedByDg(paths: Pick<GitRepo, "topLevel">): Promise<string[]> {
+  return (await readRemotes(paths)).filter((r) => r.addedByDg).map((r) => r.name);
+}
+
+type UnboundDataRemote = Exclude<DataRemoteDecision, { kind: "use" | "add" }>;
+
+/**
+ * データのリモートの値（名前か URL）を手元のリモートの名前に結び、URL に当たるリモートがなければ足す（判定は model/remote-url.ts の
+ * decideDataRemote）。結べなければその理由を返す。dg はデータの状態を追跡 ref（dataRemoteRef）で読むので、URL を git に直接渡さず、
+ * 必ず名前のあるリモートに結ぶ。URL に見えない値は、今までどおりその名前のリモートがあるかだけを見る
+ */
+async function bindDataRemote(
+  paths: Pick<GitRepo, "topLevel">,
+  value: string,
+  source: "init" | "config",
+): Promise<string | UnboundDataRemote> {
+  if (!looksLikeRemoteUrl(value)) return (await resolveRemote(paths, value)) ?? { kind: "missing" };
+  const decision = decideDataRemote(value, await readRemotes(paths), source);
+  if (decision.kind === "use") return decision.name;
+  if (decision.kind !== "add") return decision;
+  const added = await runGit(paths.topLevel, ["remote", "add", decision.name, decision.url], {
     allowFailure: true,
   });
-  for (const line of listed.stdout.split("\n")) {
-    const at = line.indexOf(" ");
-    if (at > 0 && line.slice(at + 1) === nameOrUrl)
-      return line.slice("remote.".length, at - ".url".length);
-  }
-  if (await resolveRemote(paths, DATA_REMOTE_NAME)) {
+  if (added.code !== 0) {
+    // 同時に動いた別の dg が先に同じ名前で足した：読み直して、当たるリモートを使う
+    const again = decideDataRemote(value, await readRemotes(paths), source);
+    if (again.kind === "use") return again.name;
     throw new OperationError(
       "GIT_ERROR",
-      `The remote ${DATA_REMOTE_NAME} already exists with another URL, so ${nameOrUrl} cannot be added under that name. Add it under another name with git remote add <name> ${nameOrUrl}, then pass that name to --data-remote`,
+      `git remote add ${decision.name} failed, so the data remote could not be added`,
+      added.stderr.trim(),
     );
   }
-  await runGit(paths.topLevel, ["remote", "add", DATA_REMOTE_NAME, nameOrUrl]);
-  return DATA_REMOTE_NAME;
+  await runGit(paths.topLevel, ["config", `remote.${decision.name}.${ADDED_BY_DG_KEY}`, "true"]);
+  return decision.name;
+}
+
+/**
+ * `dg init --data-remote` の値（リモートの名前か URL）を、データのリモートの名前にする（URL に当たるリモートがなければ足す）。
+ * 結べなければ（ない名前・足す名前がふさがっている）、黙って同期なしにせずエラーにする
+ */
+export async function ensureDataRemote(
+  paths: Pick<GitRepo, "topLevel">,
+  nameOrUrl: string,
+): Promise<string> {
+  const bound = await bindDataRemote(paths, nameOrUrl, "init");
+  if (typeof bound === "string") return bound;
+  if (bound.kind !== "taken") throw dataRemoteMissingError(nameOrUrl);
+  const url = displayRemoteUrl(nameOrUrl);
+  throw new OperationError(
+    "GIT_ERROR",
+    `The remote ${bound.name} already exists with another URL, so ${url} cannot be added under that name. Add it under another name with git remote add <name> ${url}, then pass that name to --data-remote`,
+  );
+}
+
+/**
+ * config のデータのリモートの値（git.data_remote か、省いたときの git.remote。名前か URL）を、データのリモートの名前にする
+ * （URL に当たるリモートがなければ足す）。結べなければ null：呼び出し側は同期なしで動かし、名指しした値なら
+ * missingDataRemote が見つけて、push の要る操作を止める。設定を読む経路（openContext と、ストアを開かない resolveConfigDataRemote）が呼ぶ
+ */
+export async function resolveDataRemote(
+  paths: Pick<GitRepo, "topLevel">,
+  nameOrUrl: string,
+): Promise<string | null> {
+  const bound = await bindDataRemote(paths, nameOrUrl, "config");
+  return typeof bound === "string" ? bound : null;
+}
+
+/**
+ * config のデータのリモートの値が今結ばれるリモートの名前。resolveDataRemote と同じ決め方で、リモートを足さない
+ * （何も変えずに確かめる dg uninstall の計画と、init が個人の設定に書くかの判定が使う）。当たるリモートがなければ null
+ */
+export async function findDataRemote(
+  paths: Pick<GitRepo, "topLevel">,
+  nameOrUrl: string,
+): Promise<string | null> {
+  if (!looksLikeRemoteUrl(nameOrUrl)) return resolveRemote(paths, nameOrUrl);
+  const decision = decideDataRemote(nameOrUrl, await readRemotes(paths), "config");
+  return decision.kind === "use" ? decision.name : null;
 }
 
 /**
@@ -193,24 +293,6 @@ export function webUrlOf(url: string): string | null {
   return `https://${host}/${repoPath}`;
 }
 
-/**
- * 画面に出すリモートの URL。認証情報だけを落とし、ほかは書いたまま返す（ローカルのパスも出す。設定画面のリモートの欄。UI-14）。
- * http(s) などは利用者の部分（`user:token@`）をまるごと落とす（トークンを利用者名の位置に書く URL もあるため）。
- * ssh は利用者名（git@）がつなぎ方の一部なので残し、パスワード（`:pw`）だけを落とす。scp 形式（git@host:path）はパスワードを書けないのでそのまま
- */
-export function displayRemoteUrl(url: string): string {
-  const trimmed = url.trim();
-  // 利用者の部分は最初の / までの最後の @ まで（パスワードに @ を書いても残さない）
-  const m = /^([a-z][a-z0-9+.-]*:\/\/)([^/]*)@(.*)$/i.exec(trimmed);
-  if (!m) return trimmed;
-  const [, scheme, userinfo, rest] = m as unknown as [string, string, string, string];
-  if (/ssh/i.test(scheme)) {
-    const user = userinfo.split(":")[0]!;
-    return user ? `${scheme}${user}@${rest}` : `${scheme}${rest}`;
-  }
-  return `${scheme}${rest}`;
-}
-
 /** このクローンのリモート（名前と画面に出す URL）。config.show --fields が返し、設定画面がリモートの欄の下に出す */
 export interface RemoteView {
   name: string;
@@ -223,18 +305,8 @@ export interface RemoteView {
  * URL は認証情報を落として返す
  */
 export async function listRemotes(repo: Pick<GitRepo, "topLevel">): Promise<RemoteView[]> {
-  const listed = await runGit(repo.topLevel, ["config", "--get-regexp", "^remote\\..*\\.url$"], {
-    allowFailure: true,
-  });
-  const byName = new Map<string, string>();
-  for (const line of listed.stdout.split("\n")) {
-    const at = line.indexOf(" ");
-    if (at <= 0) continue;
-    const name = line.slice("remote.".length, at - ".url".length);
-    if (!byName.has(name)) byName.set(name, displayRemoteUrl(line.slice(at + 1)));
-  }
-  return [...byName]
-    .map(([name, url]) => ({ name, url }))
+  return (await readRemotes(repo))
+    .map(({ name, url }) => ({ name, url: displayRemoteUrl(url) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

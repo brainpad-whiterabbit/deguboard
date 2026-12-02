@@ -14,6 +14,7 @@ import {
 import { REBASE_REMEDY } from "../git/rebase.js";
 import { forgetIdentityConfig, missingDataRemote } from "../git/repo.js";
 import type { ActorKind, UserSource } from "../model/actor.js";
+import { dataRemoteMissingText } from "../model/remote-url.js";
 import type { WriteContext, WriteOutcome } from "../git/write.js";
 import type { WorktreeOrigin } from "../git/worktree.js";
 import type { HistoryReader } from "../git/history.js";
@@ -123,7 +124,7 @@ export function ok<O>(data: O, write?: WriteOutcome, warnings: string[] = []): C
  * ストアを開いていない文脈（storeless）では Workflow がないので検査しない。
  * データのリポジトリに dg の外の変更（SY-7）があれば、書くコマンドは OUTSIDE_CHANGES で止め、読むだけのコマンドは警告を足す
  * （ストアを開かない文脈・初期化の前に動く needs: repo・検査を自分で扱うコマンドでは見ない）。
- * config が名指ししたデータのリモート（git.data_remote）がこのクローンになければ、済んだ操作に警告を足す（push の要る操作は書く前にエラーになる）。
+ * config が名指ししたデータのリモート（git.data_remote の名前か URL）がこのクローンで使えなければ、済んだ操作に警告を足す（push の要る操作は書く前にエラーになる）。
  * ここはロックの外なので、書く前の決め手はデータに書くときの書き込みのロックの中の検査（withWriteLock）で、ここは早く知らせるだけ。
  * 操作の中で覚えた git config の値（主体と作者。git/repo.ts の identityConfigs）は、成否によらず操作の終わりに捨てる
  * （文脈を持ち続ける入口（local.ts）で、次の操作が古い値を使わないように。t1075）
@@ -181,8 +182,8 @@ async function runChecked<I extends z.ZodType, O>(
 }
 
 /** 名指ししたデータのリモートがこのクローンにないまま済んだ操作の警告（読んだのは手元のデータで、取り込みも push もしていない） */
-export function dataRemoteMissingWarning(name: string): string {
-  return `The data remote ${name} (config's git.data_remote) is not in this clone, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it with git remote add ${name} <URL of the data repository>`;
+export function dataRemoteMissingWarning(value: string): string {
+  return dataRemoteMissingText(value).warning;
 }
 
 /** 読むだけのコマンドが rebase の途中を見つけたときの警告（読んだデータは途中の状態） */
