@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="wfv" viewBox="0 0 920 340" role="img" aria-label="What each value means for an agent: under anyone it goes ahead without asking; under ask_unless_auto it asks first, and goes ahead without asking in a flow started with --auto; under always_ask it asks first even with --auto; under human_only it is refused and gives you the command to run. A person goes ahead under every value except agent_only, where a person needs --override and an agent goes ahead">
+  <style>
+    .wfv .bg { fill: #ffffff; }
+    .wfv text { font-size: 13px; fill: #1f2328; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .wfv text.sub, .wfv text.lab { font-size: 11px; fill: #59636e; }
+    .wfv text.acc { fill: #0969da; font-weight: 600; }
+    .wfv text.code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .wfv .box { fill: #f6f8fa; stroke: #1f2328; stroke-opacity: .55; stroke-width: 1; }
+    .wfv .ln { stroke: #1f2328; stroke-width: 1.3; fill: none; }
+    .wfv .ln.acc { stroke: #0969da; stroke-width: 2; stroke-dasharray: 5 4; }
+    .wfv .head { fill: #1f2328; }
+    .wfv .head.acc { fill: #0969da; }
+    @media (prefers-color-scheme: dark) {
+      .wfv .bg { fill: #0d1117; }
+      .wfv text { fill: #e6edf3; }
+      .wfv text.sub, .wfv text.lab { fill: #9198a1; }
+      .wfv text.acc { fill: #4493f8; }
+      .wfv .box { fill: #151b23; stroke: #e6edf3; }
+      .wfv .ln { stroke: #e6edf3; }
+      .wfv .ln.acc { stroke: #4493f8; }
+      .wfv .head { fill: #e6edf3; }
+      .wfv .head.acc { fill: #4493f8; }
+    }
+  </style>
+  <defs>
+    <marker id="wfv-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="wfv-arrow-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path class="head acc" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="920" height="340"/>
+  <text x="110" y="28" text-anchor="middle" class="lab">value</text>
+  <text x="720" y="28" text-anchor="middle" class="lab">what an agent does</text>
+
+  <rect class="box" x="20" y="44" width="180" height="40" rx="8"/>
+  <text x="110" y="69" text-anchor="middle" class="code">anyone</text>
+  <rect class="box" x="20" y="104" width="180" height="40" rx="8"/>
+  <text x="110" y="129" text-anchor="middle" class="code">ask_unless_auto</text>
+  <rect class="box" x="20" y="164" width="180" height="40" rx="8"/>
+  <text x="110" y="189" text-anchor="middle" class="code">always_ask</text>
+  <rect class="box" x="20" y="224" width="180" height="40" rx="8"/>
+  <text x="110" y="249" text-anchor="middle" class="code">human_only</text>
+
+  <rect class="box" x="560" y="44" width="320" height="44" rx="8"/>
+  <text x="720" y="71" text-anchor="middle">goes ahead without asking</text>
+  <rect class="box" x="560" y="134" width="320" height="44" rx="8"/>
+  <text x="720" y="161" text-anchor="middle">asks you first</text>
+  <rect class="box" x="560" y="224" width="320" height="44" rx="8"/>
+  <text x="720" y="245" text-anchor="middle">refused</text>
+  <text x="720" y="261" text-anchor="middle" class="sub">gives you the command to run</text>
+
+  <line class="ln" x1="200" y1="64" x2="558" y2="64" marker-end="url(#wfv-arrow)"/>
+  <line class="ln" x1="200" y1="128" x2="558" y2="150" marker-end="url(#wfv-arrow)"/>
+  <line class="ln acc" x1="200" y1="120" x2="558" y2="76" marker-end="url(#wfv-arrow-acc)"/>
+  <text x="360" y="84" text-anchor="middle" class="acc">with --auto</text>
+  <line class="ln" x1="200" y1="184" x2="558" y2="162" marker-end="url(#wfv-arrow)"/>
+  <text x="400" y="190" text-anchor="middle" class="lab">even with --auto</text>
+  <line class="ln" x1="200" y1="244" x2="558" y2="246" marker-end="url(#wfv-arrow)"/>
+
+  <text x="20" y="302" class="lab">A person goes ahead under every value except agent_only.</text>
+  <text x="20" y="322" class="lab">agent_only: an agent goes ahead, and a person needs --override "&lt;reason&gt;".</text>
+</svg>

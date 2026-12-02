@@ -28,7 +28,7 @@ The Skills are for Claude Code. Say the request in plain words, or type the comm
 
 ## Hand off everything
 
-In Claude Code, pass an Iteration or tickets such as `/dgall s3 --auto`, and the agent carries on through assignment, planning, implementation, review, and release. Assignment only decides the Iteration for given tickets that are in none; with an Iteration, the flow advances the tickets already in it and does not offer other todos (use `/dgassign` for that). It does not create tickets for what you want to build, so first turn your ideas into tickets with `/dgimport`.
+In Claude Code, pass an Iteration or tickets such as `/dgall s3 --auto`, and the agent carries on through the stages of the flow to the release (figure 2 in [Workflow](#what-it-decides)). Assignment only decides the Iteration for given tickets that are in none; with an Iteration, the flow advances the tickets already in it and does not offer other todos (use `/dgassign` for that). It does not create tickets for what you want to build, so first turn your ideas into tickets with `/dgimport`.
 
 - With `--auto`, the agent goes ahead without asking only where the board's Workflow (`workflow.yaml`) has the value `ask_unless_auto`; other decisions still stop and ask you, even with `--auto`. By default, the decisions inside the work you asked for (such as starting a ticket or merging a PR that passed the quality gate) go ahead with `--auto`, and the decisions about what to build and what ships (such as filing and assigning tickets, and the release) still ask you. Some operations are only for a person (`human_only`): the agent cannot run them even with your approval, so it gives you the command and waits. `dg workflow show` gives the value of each item, and how to change them is in [Workflow](#workflow).
 - For a PR that passed the quality gate, the agent asks you whether to merge it, and merges it only when you approve (your approval is recorded on the PR). It is merged without asking only with `--auto`, while the value of the review → done boundary is `ask_unless_auto`. For a PR that does not meet the gate, the agent shows the unmet conditions and asks whether to merge it anyway; your approval overrides the unmet conditions, but it cannot override a PR that is closed or still a draft, a conflict with the base, the requirement to merge the commit that was judged, or a work branch that does not contain the current tip of the base (the agent merges the base in and pushes again).
@@ -59,28 +59,27 @@ The board's Workflow (`workflow.yaml`) decides who may do what on the board: whi
 
 ### What it decides
 
-| Item         | What it decides                                                                                                                                                                                                                                   |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `states`     | The display names of the five Statuses. Statuses cannot be added or removed                                                                                                                                                                       |
-| `boundaries` | For each of the three forward moves (todo → in_progress, in_progress → review, review → done), the Git facts it requires (`requires`) and who decides (`decide`)                                                                                  |
-| `exceptions` | Who may make the moves outside the flow: `abandon` (to abandoned), `back` (to the previous Status), and `reopen` (out of done)                                                                                                                    |
-| `wip`        | The limit of tickets in a column                                                                                                                                                                                                                  |
-| `flow`       | Who decides at each stage of the flow (`assign`, `check`, `plan`, `audit`, `release`, `retro`), the stages to skip (`skip`), and stages of your own                                                                                               |
-| `governance` | Who may delete tickets (`delete`), change the team's settings (`config`), change another person's assignee or claim (`reassign`), close or reopen an Epic (`epic`), create tickets (`create`), and change the vocabulary of the labels (`labels`) |
+**Figure 1.** Status moves (`boundaries`, `exceptions`, `wip`)
+
+![How a ticket's Status moves: the three forward moves, todo to in_progress, in_progress to review, and review to done, are the boundaries, each with requires (the Git facts it needs) and decide (who decides); the moves outside the flow are the exceptions, back, reopen out of done, and abandon to abandoned; wip caps the tickets in a column](images/workflow-states.svg)
+
+**Figure 2.** The stages of the flow (`flow`)
+
+![The stages of the flow in order, assign, check, plan, work, audit, release, retro: each stage except work has a key under flow that says who decides there, and the work follows the boundaries; stages in flow.skip are passed over; a stage of your own comes after the bundled stage named in its after](images/workflow-flow.svg)
+
+`states` gives the display names of the five Statuses, which cannot be added or removed. `governance` says who may delete tickets (`delete`), change the team's settings (`config`), change another person's assignee or claim (`reassign`), close or reopen an Epic (`epic`), create tickets (`create`), and change the vocabulary of the labels (`labels`).
 
 The facts for `requires` are `deps_done` (the tickets it depends on are done), `branch_exists`, `branch_pushed`, `branch_merged`, `pr_open`, `pr_draft`, and `pr_merged`. A `!` in front, such as `!pr_draft`, requires the fact to be false.
 
+When a column is over its `wip`, dg warns and returns first a step that advances the tickets in the columns further along, but it does not refuse a start.
+
 ### What the values mean
 
-`decide` and the values under `exceptions`, `flow`, and `governance` take one of these values.
+`decide` and the values under `exceptions`, `flow`, and `governance` take one of the values in figure 3.
 
-| Value             | For a person                  | For an agent                                                              |
-| ----------------- | ----------------------------- | ------------------------------------------------------------------------- |
-| `anyone`          | Goes ahead                    | Goes ahead                                                                |
-| `ask_unless_auto` | Goes ahead                    | Asks you first; goes ahead without asking in a flow started with `--auto` |
-| `always_ask`      | Goes ahead                    | Asks you first, even with `--auto`                                        |
-| `human_only`      | Goes ahead                    | Refused; the agent gives you the command to run                           |
-| `agent_only`      | Needs `--override "<reason>"` | Goes ahead                                                                |
+**Figure 3.** The values and `--auto`
+
+![What each value means for an agent: under anyone it goes ahead without asking; under ask_unless_auto it asks first, and goes ahead without asking in a flow started with --auto; under always_ask it asks first even with --auto; under human_only it is refused and gives you the command to run; a person goes ahead under every value except agent_only, where a person needs --override and an agent goes ahead](images/workflow-values.svg)
 
 When an agent goes ahead with your approval, dg records you as the approver (`dg history` shows it). Moves that `dg sync` makes from Git facts count as the agent's side. A person can pass an unmet `requires` with `--override "<reason>"`.
 

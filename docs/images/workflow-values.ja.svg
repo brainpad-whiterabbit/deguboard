@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="wfv" viewBox="0 0 920 340" role="img" aria-label="値ごとのエージェントの振る舞い。anyone は聞かずに行う。ask_unless_auto は先に人に聞き、--auto で始めた流れでは聞かずに行う。always_ask は --auto でも先に人に聞く。human_only は拒否され、人が打つコマンドを示す。人は agent_only 以外のどの値でも行え、agent_only では人に --override が要り、エージェントは行える">
+  <style>
+    .wfv .bg { fill: #ffffff; }
+    .wfv text { font-size: 13px; fill: #1f2328; font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+    .wfv text.sub, .wfv text.lab { font-size: 11px; fill: #59636e; }
+    .wfv text.acc { fill: #0969da; font-weight: 600; }
+    .wfv text.code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .wfv .box { fill: #f6f8fa; stroke: #1f2328; stroke-opacity: .55; stroke-width: 1; }
+    .wfv .ln { stroke: #1f2328; stroke-width: 1.3; fill: none; }
+    .wfv .ln.acc { stroke: #0969da; stroke-width: 2; stroke-dasharray: 5 4; }
+    .wfv .head { fill: #1f2328; }
+    .wfv .head.acc { fill: #0969da; }
+    @media (prefers-color-scheme: dark) {
+      .wfv .bg { fill: #0d1117; }
+      .wfv text { fill: #e6edf3; }
+      .wfv text.sub, .wfv text.lab { fill: #9198a1; }
+      .wfv text.acc { fill: #4493f8; }
+      .wfv .box { fill: #151b23; stroke: #e6edf3; }
+      .wfv .ln { stroke: #e6edf3; }
+      .wfv .ln.acc { stroke: #4493f8; }
+      .wfv .head { fill: #e6edf3; }
+      .wfv .head.acc { fill: #4493f8; }
+    }
+  </style>
+  <defs>
+    <marker id="wfv-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <marker id="wfv-arrow-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path class="head acc" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="920" height="340"/>
+  <text x="110" y="28" text-anchor="middle" class="lab">値</text>
+  <text x="720" y="28" text-anchor="middle" class="lab">エージェントの振る舞い</text>
+
+  <rect class="box" x="20" y="44" width="180" height="40" rx="8"/>
+  <text x="110" y="69" text-anchor="middle" class="code">anyone</text>
+  <rect class="box" x="20" y="104" width="180" height="40" rx="8"/>
+  <text x="110" y="129" text-anchor="middle" class="code">ask_unless_auto</text>
+  <rect class="box" x="20" y="164" width="180" height="40" rx="8"/>
+  <text x="110" y="189" text-anchor="middle" class="code">always_ask</text>
+  <rect class="box" x="20" y="224" width="180" height="40" rx="8"/>
+  <text x="110" y="249" text-anchor="middle" class="code">human_only</text>
+
+  <rect class="box" x="560" y="44" width="320" height="44" rx="8"/>
+  <text x="720" y="71" text-anchor="middle">聞かずに行う</text>
+  <rect class="box" x="560" y="134" width="320" height="44" rx="8"/>
+  <text x="720" y="161" text-anchor="middle">先に人に聞く</text>
+  <rect class="box" x="560" y="224" width="320" height="44" rx="8"/>
+  <text x="720" y="245" text-anchor="middle">拒否される</text>
+  <text x="720" y="261" text-anchor="middle" class="sub">人が打つコマンドを示す</text>
+
+  <line class="ln" x1="200" y1="64" x2="558" y2="64" marker-end="url(#wfv-arrow)"/>
+  <line class="ln" x1="200" y1="128" x2="558" y2="150" marker-end="url(#wfv-arrow)"/>
+  <line class="ln acc" x1="200" y1="120" x2="558" y2="76" marker-end="url(#wfv-arrow-acc)"/>
+  <text x="360" y="84" text-anchor="middle" class="acc">--auto のとき</text>
+  <line class="ln" x1="200" y1="184" x2="558" y2="162" marker-end="url(#wfv-arrow)"/>
+  <text x="400" y="190" text-anchor="middle" class="lab">--auto でも</text>
+  <line class="ln" x1="200" y1="244" x2="558" y2="246" marker-end="url(#wfv-arrow)"/>
+
+  <text x="20" y="302" class="lab">人は agent_only 以外のどの値でも行える。</text>
+  <text x="20" y="322" class="lab">agent_only：エージェントは行え、人には --override "&lt;理由&gt;" が要る。</text>
+</svg>
