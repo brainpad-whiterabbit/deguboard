@@ -1,7 +1,7 @@
 id: s47
 name: s47
 goal: カンバンの Workflow を利用者が図で理解できるよう、usage の Workflow の節を図で説明して文を削り（t1258）、README で作業の手順を指す「workflow」を言い換えて取り違えをなくす（t1259）。あわせて、データとコードの同期先のリモートを設定画面で URL まで見えるようにし（t1260）、git.data_remote に URL も書けるようにする（t1261）。
-status: active
+status: closed
 started_at: 2026-12-02T04:19:55Z
 checkpoints:
   - name: audit
@@ -31,3 +31,6 @@ checkpoints:
     at: 2026-12-02T23:52:26Z
     by: Eiki Kitajima/agent
     approved_by: Eiki Kitajima
+closed_at: 2026-12-02T23:56:04Z
+completed: 17
+carried_over: 0
