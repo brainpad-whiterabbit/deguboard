@@ -553,6 +553,19 @@ describe("VS Code の実機の左パネル", () => {
       const shot = await host.screenshot("config-remote", theme);
       await access(shot.sidebar);
     }
+    // データのリモートの欄に URL を打つと（保存の前の下書き）、欄の下の行が、同じリポジトリを指すリモートを使うことに変わる
+    // （リモートの名前と URL の <code> を持たない行）。撮ったら Esc で下書きを捨て、元の行に戻す
+    const dataRemote = sidebar.locator('[data-key="git.data_remote"]');
+    const dataRemoteInput = dataRemote.locator("input.config-text");
+    await dataRemoteInput.fill("git@github.com:acme/kanban.git");
+    await dataRemote.locator(".config-remote-url:not(:has(code))").waitFor();
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-remote-url", theme);
+      await access(shot.sidebar);
+    }
+    await dataRemoteInput.press("Escape");
+    await dataRemote.locator(".config-remote-url:has(code)").waitFor();
     // 振り返りの節：観点の行と指標の子の行（1 つ目の指標の「詳しく」を開く）、下の方の変更ありの観点（問いを書き換えた cost・足した flow）を撮る。
     // 上に貼り付くタブの説明に観点の行の頭が隠れないよう、行の頭を説明の下に出す
     const review = sidebar.locator('[data-perspective="review"]');
