@@ -21,7 +21,7 @@ import { runCommand, type CommandContext } from "./define.js";
 import { installHooks } from "./hook-settings.js";
 import { installSkill } from "./skill-files.js";
 import { ticketClaim, ticketCreate } from "./ticket.js";
-import { uninstall } from "./uninstall.js";
+import { uninstall, unpushedNext } from "./uninstall.js";
 
 afterEach(runCleanups);
 
@@ -87,6 +87,57 @@ async function expectUntouched(i: Installed): Promise<void> {
   expect(await hasMergeConfig(i.cwd)).toBe(true);
   expect(await pathExists(i.ctx.repo.localDir)).toBe(true);
 }
+
+describe("送っていないデータの次にすること（unpushedNext）", () => {
+  const url = "https://example.com/team/data.git";
+
+  it("当たるリモートがあれば dg sync を案内する", () => {
+    expect(unpushedNext("origin", { kind: "use", name: "origin" })).toEqual({
+      reason: null,
+      commands: ["dg sync"],
+    });
+  });
+
+  it("git.data_remote を none にしたボードは、共有に戻してから送るよう案内する", () => {
+    expect(unpushedNext(null, null)).toEqual({
+      reason: null,
+      commands: ["dg config set git.data_remote <remote or URL>", "dg sync"],
+    });
+  });
+
+  it("URL を書いてあって当たるリモートがなく、dg が足せるなら dg sync を案内する（次の dg が足してから送る）", () => {
+    expect(unpushedNext(url, { kind: "add", name: DATA_REMOTE_NAME, url })).toEqual({
+      reason: null,
+      commands: ["dg sync"],
+    });
+  });
+
+  it("名前を書いてあってそのリモートがなければ、その名前で足すよう案内する", () => {
+    expect(unpushedNext("upstream", { kind: "missing" })).toEqual({
+      reason: null,
+      commands: ["git remote add upstream <URL>", "dg sync"],
+    });
+  });
+
+  it("足す名前が人のリモートでふさがっていれば、dg sync だけでなく、足せない理由と別の名前で足す直し方を案内する", () => {
+    const next = unpushedNext(url, { kind: "taken", name: DATA_REMOTE_NAME });
+    expect(next.reason).toBe(
+      `dg cannot add a remote for ${url} (config's git.data_remote), because the name it would use (${DATA_REMOTE_NAME}) is already a remote with another URL that dg did not add. Add it under another name, then sync.`,
+    );
+    expect(next.commands).toEqual([`git remote add <name> ${url}`, "dg sync"]);
+  });
+
+  it("認証情報を含む URL は、足せない理由と、認証情報を落とした URL に書き直す直し方を案内する（文に認証情報を出さない）", () => {
+    const next = unpushedNext("https://user:secret@example.com/team/data.git", {
+      kind: "credentials",
+    });
+    expect(next.reason).toBe(
+      `dg does not add a remote from ${url} (config's git.data_remote), because the URL carries credentials. Write the URL without them and keep them in git's credential helper, then sync.`,
+    );
+    expect(next.commands).toEqual([`dg config set git.data_remote ${url}`, "dg sync"]);
+    expect(JSON.stringify(next)).not.toContain("secret");
+  });
+});
 
 describe("dg uninstall（CL-10）", () => {
   it("クローンの中の dg のフック・Skill・データの worktree・手元のデータブランチ・マージドライバの登録・deguboard-local を順に消し、リモートと共有のものと個人のものは残して消し方を返す", async () => {
