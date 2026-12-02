@@ -175,7 +175,7 @@ async function prepareRepo(f: Layout, free: boolean): Promise<void> {
  * 土台の Workflow（helpers/workflow.ts）の review → done は ask_unless_auto で、エージェントのマージには人の承認か --auto が要る。
  * free が true なら review → done の decide を anyone にして、エージェントが何も付けずにマージできるようにする
  * （品質ゲートと gh の呼び方を確かめるテストは true で回す）。
- * 雛形の claim（branch_at）と push は雛形を作った時刻（雛形は free ごとに別にあり、それぞれを最初に使う件の時刻）のままなので、件の中の時刻より前になる
+ * 見直しの時刻は afterTip で作業ブランチの先端のコミットの時刻から取る
  */
 async function prepared(free = true) {
   const f = await createFixtureFrom(free ? "prepared-free" : "prepared-ask", (layout) =>
@@ -240,7 +240,8 @@ async function afterTip(ctx: CommandContext, offset: number): Promise<Date> {
 /**
  * 見直しの 1 回を記録する（作業ブランチの先端のコミットの offset 秒後の時刻。回の順と作業ブランチの後を分けるため）。
  * 雛形の claim（branch_at）は雛形のコミットの直前で、ずれは 1 秒に満たない。
- * 正の offset（60 以上）は claim と push より後になり、負の offset（-3600）は claim より前になる
+ * 正の offset（60 以上）は claim と push より後になり、負の offset（-3600）は claim より前になる。
+ * 件の中で claim し直すと、branch_at と次の見直しの時刻は同じになりうる（前の作業かは branch_at より前かで分けるので、その見直しは数える）
  */
 async function reviewRound(
   ctx: CommandContext,
