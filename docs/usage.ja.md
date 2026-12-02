@@ -8,23 +8,23 @@
 
 Skill は Claude Code 向けです。普通の言葉で頼むか、コマンドを打ちます。コマンドの列は例で、引数は Skill の `argument-hint` と `dg guide <topic>` にあります。Skill を入れていないエージェントには、Ask Agent の文章の形を使います。
 
-| Skill       | 何をするか                                                                    | 頼み方の例                        | コマンド                |
-| ----------- | ----------------------------------------------------------------------------- | --------------------------------- | ----------------------- |
-| `dgimport`  | 会話・計画・設計書を、承認を得てチケットにする                                | 「この検討をチケットにして」      | `/dgimport`             |
-| `dgassign`  | チケットを Iteration か Epic に入れる（承認を得てから）                       | 「これをスプリントに入れて」      | `/dgassign s3`          |
-| `dgcheck`   | チケット・Epic・Iteration・Plan の食い違いを見つけ、直す                      | 「s3 のチケットを点検して」       | `/dgcheck s3`           |
-| `dgplan`    | チケットの進める順を決め、承認待ちの Plan に記録する                          | 「s3 を計画して」                 | `/dgplan s3`            |
-| `dgwork`    | 承認した Plan を ready・承認後のマージ・片付けまで進める                      | 「p3 を進めて」                   | `/dgwork p3`            |
-| `dgall`     | Iteration かチケットを、割り当てからリリースまで一つの流れで進める            | 「s3 を自動でリリースまで進めて」 | `/dgall s3 --auto`      |
-| `dgaudit`   | リリースの前に、リポジトリ全体を観点ごとに見直し、指摘を起票する              | 「リリースの前に見直して」        | `/dgaudit s3`           |
-| `dgrelease` | Iteration の完了を確かめてリリースを準備し、人に聞いてから Iteration を閉じる | 「s3 をリリースして」             | `/dgrelease s3`         |
-| `dgdone`    | マージ済みのチケットが完了かを確かめ、残った枝と worktree を片付ける          | 「t12 はマージした。片付けて」    | `/dgdone t12`           |
-| `dgretro`   | 閉じた Iteration を、チームの観点で振り返る                                   | 「s3 を振り返って」               | `/dgretro s3`           |
-| `dgchange`  | 人が頼んだ変更を一つ行う（直す・閉じる・再開・やめる・取り消す）              | 「s3 を閉じて」                   | `/dgchange s3 閉じて`   |
-| `dgdiscuss` | チケット・Epic・Iteration の論点を、人と相談して決める                        | 「t12 を検討して」                | `/dgdiscuss t12`        |
-| `dgstatus`  | 進行中のチケットの作業がどこまで進み、止まっていれば理由を教える              | 「t12 はどこまで進んだ？」        | `/dgstatus t12`         |
-| `dgexplain` | チケット・Epic・Iteration の中身を、図を入れて人に説明する                    | 「t12 を説明して」                | `/dgexplain t12`        |
-| `dgconfig`  | 設定と Workflow の項目を説明し、変更は前と後の差の承認を得てから書く          | 「commit.mode って何？」          | `/dgconfig commit.mode` |
+| Skill       | 何をするか                                                                                                               | 頼み方の例                        | コマンド                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ----------------------- |
+| `dgimport`  | 会話・計画・設計書を、承認を得てチケットにする                                                                           | 「この検討をチケットにして」      | `/dgimport`             |
+| `dgassign`  | チケットを Iteration か Epic に入れる（承認を得てから）                                                                  | 「これをスプリントに入れて」      | `/dgassign s3`          |
+| `dgcheck`   | チケット・Epic・Iteration・Plan の食い違いを見つけ、直す                                                                 | 「s3 のチケットを点検して」       | `/dgcheck s3`           |
+| `dgplan`    | チケットの進める順を決め、承認待ちの Plan に記録する                                                                     | 「s3 を計画して」                 | `/dgplan s3`            |
+| `dgwork`    | 承認した Plan を ready・承認後のマージ・片付けまで進める（PR を使わない形は[PR を使わずに進める](#pr-を使わずに進める)） | 「p3 を進めて」                   | `/dgwork p3`            |
+| `dgall`     | Iteration かチケットを、割り当てからリリースまで一つの流れで進める                                                       | 「s3 を自動でリリースまで進めて」 | `/dgall s3 --auto`      |
+| `dgaudit`   | リリースの前に、リポジトリ全体を観点ごとに見直し、指摘を起票する                                                         | 「リリースの前に見直して」        | `/dgaudit s3`           |
+| `dgrelease` | Iteration の完了を確かめてリリースを準備し、人に聞いてから Iteration を閉じる                                            | 「s3 をリリースして」             | `/dgrelease s3`         |
+| `dgdone`    | マージ済みのチケットが完了かを確かめ、残った枝と worktree を片付ける                                                     | 「t12 はマージした。片付けて」    | `/dgdone t12`           |
+| `dgretro`   | 閉じた Iteration を、チームの観点で振り返る                                                                              | 「s3 を振り返って」               | `/dgretro s3`           |
+| `dgchange`  | 人が頼んだ変更を一つ行う（直す・閉じる・再開・やめる・取り消す）                                                         | 「s3 を閉じて」                   | `/dgchange s3 閉じて`   |
+| `dgdiscuss` | チケット・Epic・Iteration の論点を、人と相談して決める                                                                   | 「t12 を検討して」                | `/dgdiscuss t12`        |
+| `dgstatus`  | 進行中のチケットの作業がどこまで進み、止まっていれば理由を教える                                                         | 「t12 はどこまで進んだ？」        | `/dgstatus t12`         |
+| `dgexplain` | チケット・Epic・Iteration の中身を、図を入れて人に説明する                                                               | 「t12 を説明して」                | `/dgexplain t12`        |
+| `dgconfig`  | 設定と Workflow の項目を説明し、変更は前と後の差の承認を得てから書く                                                     | 「commit.mode って何？」          | `/dgconfig commit.mode` |
 
 ## 最後まで任せる
 
@@ -47,7 +47,11 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 段はチケット詳細か `dg ticket update <id> --gate <段>` で付ける。`/dgall`・`/dgwork` に `--gate-high`・`--gate-low`・`--gate-free` を付けると、対象のチケットの段を指定する（付けなければ各チケットの段のまま）。段を上げるのはその場で反映する。段を下げる（high → low → free）のは人だけができる。エージェントの呼び出しを dg が拒否するので、流れはチケットごとに `dg ticket update <id> --gate <段>` を打つよう人に頼んで待つ。条件の細部は `dg gate --help`。
 
-上の表は、GitHub の PR を使うカンバン（config の `review.mode: pr`。既定）のもの。`review.mode: local` では PR を使わない。`dg gate` は PR の条件（PR が開いていること・PR の先端）なしで作業ブランチの最新のコミットを判定し、マージの前は、そのコミットが base のブランチに衝突なしでマージできることを手元で確かめる（`free` が判定するのはこれだけ）。`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進め、`dg merge <id>` が同じゲートと `dg pr merge` と同じ承認で判定して、作業ブランチを手元で base のブランチに squash でマージし、マージの記録（squash のコミット・承認者・承認で越えた条件）をチケットに残して、コードのリモートがあれば base のブランチを push する。その後の `dg sync` がチケットを done に進める。Skill もこの形では同じ道で進める：エージェントは PR を作らずに作業ブランチにコミットし、`dg ready` と `dg merge` で進める。
+上の表は、GitHub の PR を使うカンバン（config の `review.mode: pr`。既定）のもの。PR を使わない場合は [PR を使わずに進める](#pr-を使わずに進める)を見る。
+
+## PR を使わずに進める
+
+`review.mode: local` を config に書くと、カンバンは PR を使わず、GitHub と `gh` は要らない。`dg gate` は PR の条件（PR が開いていること・PR の先端）なしで作業ブランチの最新のコミットを判定し、マージの前は、そのコミットが base のブランチに衝突なしでマージできることを手元で確かめる（`free` が判定するのはこれだけ）。`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進め、`dg merge <id>` が同じゲートと `dg pr merge` と同じ承認で判定して、作業ブランチを手元で base のブランチに squash でマージし、マージの記録（squash のコミット・承認者・承認で越えた条件）をチケットに残して、コードのリモートがあれば base のブランチを push する。その後の `dg sync` がチケットを done に進める。Skill もこの形では同じ道で進める：エージェントは PR を作らずに作業ブランチにコミットし、`dg ready` と `dg merge` で進める。
 
 ## Workflow
 
