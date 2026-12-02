@@ -1,0 +1,4 @@
+id: s47
+name: s47
+goal: カンバンの Workflow を利用者が図で理解できるよう、usage の Workflow の節を図で説明して文を削り（t1258）、README で作業の手順を指す「workflow」を言い換えて取り違えをなくす（t1259）。
+status: planned
