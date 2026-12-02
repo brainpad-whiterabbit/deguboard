@@ -1,7 +1,8 @@
 // 見直しの片付いていない指摘の一覧（RN-11、ADR-036）。データのブランチの reviews/<ticket>.yaml に置き、dg sync で共有する。
 //   - 置くのは、片付いていない指摘だけ：最新の回の指摘と手直しに渡した指摘、前の回の直さなかった軽い指摘（findings.ts の keepUnresolved）。
 //     担当を付け替えて引き継いだ人とエージェントが、別のマシンで手直しの文（dg next・brief）と ticket show と PR の本文（dg pr ready）に使う
-//   - チケットが done・abandoned になるときと、todo に戻るとき（unclaim）に消す。片付いた後の指摘の文を Git に残し続けない
+//   - 作業のブランチが続かなくなるとき（done・abandoned への移動、todo への移動と unclaim、チケットの削除）に消す。片付いた後の指摘の文を
+//     Git に残し続けず、前の作業の指摘を次の着手に混ぜない。担当の付け替え（ticket update --assignee）では作業が続くので残す
 //   - 見直しの Run（Git）には今までどおり数と原因ごとの数だけを書く（MT-4）。回と Run の結び付き・保留・セッション・先端の SHA は
 //     このマシンでだけ意味があるので deguboard-local に置き（record.ts）、回の時刻（at）で結び付ける
 //   - ここの関数はファイルを読み書きするだけで、コミットしない。書く関数は呼び出し側の書き込み（withWrite の変更か sync の照合）の中で呼ぶ
