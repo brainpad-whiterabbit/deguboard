@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="wff" viewBox="0 0 920 290" role="img" aria-label="The stages of the flow in order: assign, check, plan, work, audit, release, retro. Each stage except work has a key under flow that says who decides there; the work follows the boundaries. Stages listed in flow.skip are passed over. A stage of your own, written under flow with decide, after, and guide, comes after the bundled stage named in its after and before the next one">
+  <style>
+    .wff .bg { fill: #ffffff; }
+    .wff text { font-size: 13px; fill: #1f2328; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .wff text.sub, .wff text.lab { font-size: 11px; fill: #59636e; }
+    .wff text.acc { fill: #0969da; font-weight: 600; }
+    .wff .box { fill: #f6f8fa; stroke: #1f2328; stroke-opacity: .55; stroke-width: 1; }
+    .wff .box.dash { stroke-dasharray: 5 4; stroke: #0969da; stroke-opacity: 1; }
+    .wff .ln { stroke: #1f2328; stroke-width: 1.3; fill: none; }
+    .wff .ln.dash { stroke-dasharray: 5 4; }
+    .wff .head { fill: #1f2328; }
+    @media (prefers-color-scheme: dark) {
+      .wff .bg { fill: #0d1117; }
+      .wff text { fill: #e6edf3; }
+      .wff text.sub, .wff text.lab { fill: #9198a1; }
+      .wff text.acc { fill: #4493f8; }
+      .wff .box { fill: #151b23; stroke: #e6edf3; }
+      .wff .box.dash { stroke: #4493f8; }
+      .wff .ln { stroke: #e6edf3; }
+      .wff .head { fill: #e6edf3; }
+    }
+  </style>
+  <defs>
+    <marker id="wff-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="920" height="290"/>
+
+  <path class="ln dash" d="M 70 78 C 70 30, 330 30, 330 76" marker-end="url(#wff-arrow)"/>
+  <text x="200" y="34" text-anchor="middle" class="lab">a stage in flow.skip is passed over</text>
+
+  <rect class="box" x="20" y="78" width="100" height="56" rx="8"/>
+  <text x="70" y="102" text-anchor="middle">assign</text>
+  <text x="70" y="121" text-anchor="middle" class="sub">flow.assign</text>
+  <rect class="box" x="150" y="78" width="100" height="56" rx="8"/>
+  <text x="200" y="102" text-anchor="middle">check</text>
+  <text x="200" y="121" text-anchor="middle" class="sub">flow.check</text>
+  <rect class="box" x="280" y="78" width="100" height="56" rx="8"/>
+  <text x="330" y="102" text-anchor="middle">plan</text>
+  <text x="330" y="121" text-anchor="middle" class="sub">flow.plan</text>
+  <rect class="box" x="410" y="78" width="100" height="56" rx="8"/>
+  <text x="460" y="102" text-anchor="middle">work</text>
+  <text x="460" y="121" text-anchor="middle" class="sub">boundaries</text>
+  <rect class="box" x="540" y="78" width="100" height="56" rx="8"/>
+  <text x="590" y="102" text-anchor="middle">audit</text>
+  <text x="590" y="121" text-anchor="middle" class="sub">flow.audit</text>
+  <rect class="box" x="670" y="78" width="100" height="56" rx="8"/>
+  <text x="720" y="102" text-anchor="middle">release</text>
+  <text x="720" y="121" text-anchor="middle" class="sub">flow.release</text>
+  <rect class="box" x="800" y="78" width="100" height="56" rx="8"/>
+  <text x="850" y="102" text-anchor="middle">retro</text>
+  <text x="850" y="121" text-anchor="middle" class="sub">flow.retro</text>
+
+  <line class="ln" x1="120" y1="106" x2="148" y2="106" marker-end="url(#wff-arrow)"/>
+  <line class="ln" x1="250" y1="106" x2="278" y2="106" marker-end="url(#wff-arrow)"/>
+  <line class="ln" x1="380" y1="106" x2="408" y2="106" marker-end="url(#wff-arrow)"/>
+  <line class="ln" x1="510" y1="106" x2="538" y2="106" marker-end="url(#wff-arrow)"/>
+  <line class="ln" x1="640" y1="106" x2="668" y2="106" marker-end="url(#wff-arrow)"/>
+  <line class="ln" x1="770" y1="106" x2="798" y2="106" marker-end="url(#wff-arrow)"/>
+
+  <rect class="box dash" x="545" y="186" width="220" height="56" rx="8"/>
+  <text x="655" y="210" text-anchor="middle" class="acc">a stage of your own</text>
+  <text x="655" y="229" text-anchor="middle" class="sub">flow.&lt;name&gt;: decide, after, guide</text>
+  <path class="ln dash" d="M 590 134 L 590 184" marker-end="url(#wff-arrow)"/>
+  <text x="584" y="164" text-anchor="end" class="lab">after: audit</text>
+  <path class="ln dash" d="M 720 186 L 720 136" marker-end="url(#wff-arrow)"/>
+
+  <text x="20" y="270" class="lab">Each flow.&lt;stage&gt; key says who decides at that stage. The work stage follows the boundaries (figure 1).</text>
+</svg>
