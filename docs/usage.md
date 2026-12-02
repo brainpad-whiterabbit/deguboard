@@ -28,7 +28,7 @@ The Skills are for Claude Code. Say the request in plain words, or type the comm
 
 ## Hand off everything
 
-In Claude Code, pass an Iteration or tickets such as `/dgall s3 --auto`, and the agent carries on through the stages of the flow to the release (figure 2 in [Workflow](#what-it-decides)). Assignment only decides the Iteration for given tickets that are in none; with an Iteration, the flow advances the tickets already in it and does not offer other todos (use `/dgassign` for that). It does not create tickets for what you want to build, so first turn your ideas into tickets with `/dgimport`.
+In Claude Code, pass an Iteration or tickets such as `/dgall s3 --auto`, and the agent carries on through the stages of the flow to the release (figure 2 in [What it decides](#what-it-decides)). Assignment only decides the Iteration for given tickets that are in none; with an Iteration, the flow advances the tickets already in it and does not offer other todos (use `/dgassign` for that). It does not create tickets for what you want to build, so first turn your ideas into tickets with `/dgimport`.
 
 - With `--auto`, the agent goes ahead without asking only where the board's Workflow (`workflow.yaml`) has the value `ask_unless_auto`; other decisions still stop and ask you, even with `--auto`. By default, the decisions inside the work you asked for (such as starting a ticket or merging a PR that passed the quality gate) go ahead with `--auto`, and the decisions about what to build and what ships (such as filing and assigning tickets, and the release) still ask you. Some operations are only for a person (`human_only`): the agent cannot run them even with your approval, so it gives you the command and waits. `dg workflow show` gives the value of each item, and how to change them is in [Workflow](#workflow).
 - For a PR that passed the quality gate, the agent asks you whether to merge it, and merges it only when you approve (your approval is recorded on the PR). It is merged without asking only with `--auto`, while the value of the review → done boundary is `ask_unless_auto`. For a PR that does not meet the gate, the agent shows the unmet conditions and asks whether to merge it anyway; your approval overrides the unmet conditions, but it cannot override a PR that is closed or still a draft, a conflict with the base, the requirement to merge the commit that was judged, or a work branch that does not contain the current tip of the base (the agent merges the base in and pushes again).
@@ -61,7 +61,7 @@ The board's Workflow (`workflow.yaml`) decides who may do what on the board: whi
 
 **Figure 1.** Status moves (`boundaries`, `exceptions`, `wip`)
 
-![How a ticket's Status moves: the three forward moves, todo to in_progress, in_progress to review, and review to done, are the boundaries, each with requires (the Git facts it needs) and decide (who decides); the moves outside the flow are the exceptions, back, reopen out of done, and abandon to abandoned; wip caps the tickets in a column](images/workflow-states.svg)
+![How a ticket's Status moves: the three forward moves, todo to in_progress, in_progress to review, and review to done, are the boundaries, each with requires (the Git facts it needs) and decide (who decides); the moves outside the flow are the exceptions, back, reopen out of done or abandoned, and abandon to abandoned; wip caps the tickets in a column](images/workflow-states.svg)
 
 **Figure 2.** The stages of the flow (`flow`)
 
