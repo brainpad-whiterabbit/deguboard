@@ -175,7 +175,7 @@ async function prepareRepo(f: Layout, free: boolean): Promise<void> {
  * 土台の Workflow（helpers/workflow.ts）の review → done は ask_unless_auto で、エージェントのマージには人の承認か --auto が要る。
  * free が true なら review → done の decide を anyone にして、エージェントが何も付けずにマージできるようにする
  * （品質ゲートと gh の呼び方を確かめるテストは true で回す）。
- * 雛形の claim（branch_at）と push は雛形を作った時刻（雛形は free ごとに別にあり、それぞれを最初に使う件の時刻）のままなので、件の中の時刻より前になる
+ * 見直しの時刻は afterTip で作業ブランチの先端のコミットの時刻から取る
  */
 async function prepared(free = true) {
   const f = await createFixtureFrom(free ? "prepared-free" : "prepared-ask", (layout) =>
@@ -228,10 +228,20 @@ async function prepared(free = true) {
 }
 
 /**
- * 見直しの 1 回を記録する（offset 秒後の時刻。回の順と作業ブランチの後を分けるため）。
- * 雛形の claim と push は雛形を作った時刻 T（雛形ごとに、その雛形を最初に使う件で作る）で、件の中の今 N は T より後にしかならない。
- * 正の offset は N + offset > N ≥ T なので、雛形がいつできても claim と push より後になる。
- * 負の offset（-3600）は、T がこのファイルを回し始めてから 1 時間以内（ファイル全体で数十秒）なので claim より前になる
+ * 作業ブランチ t1 の先端のコミットの時刻（git が記録した時刻。秒の単位）から offset 秒後の時刻。
+ * 見直しの新しさは最後に push したコミットの時刻と比べるので、比べる相手のコミットの時刻から取る。
+ * Date.now() を別に読むと、git の時計と秒の境目でずれうる（t1254。gate.test.ts の t1122 と同じ）
+ */
+async function afterTip(ctx: CommandContext, offset: number): Promise<Date> {
+  const out = await git(ctx.repo.topLevel, ["log", "-1", "--format=%ct", "t1"]);
+  return new Date(Number(out.stdout.trim()) * 1000 + offset * 1000);
+}
+
+/**
+ * 見直しの 1 回を記録する（作業ブランチの先端のコミットの offset 秒後の時刻。回の順と作業ブランチの後を分けるため）。
+ * 雛形の claim（branch_at）は雛形のコミットの直前で、ずれは 1 秒に満たない。
+ * 正の offset（60 以上）は claim と push より後になり、負の offset（-3600）は claim より前になる。
+ * 件の中で claim し直すと、branch_at と次の見直しの時刻は同じになりうる（前の作業かは branch_at より前かで分けるので、その見直しは数える）
  */
 async function reviewRound(
   ctx: CommandContext,
@@ -245,7 +255,8 @@ async function reviewRound(
     fix?: string;
   }>,
 ) {
-  ctx.now = () => new Date(Date.now() + offset * 1000);
+  const at = await afterTip(ctx, offset);
+  ctx.now = () => at;
   const run = (
     await runCommand(runStart, ctx, { ticket: "t1", step: "review", agent: "claude-code" })
   ).data as Run;
@@ -257,12 +268,10 @@ async function reviewRound(
   await runCommand(runFinish, ctx, { run: run.id, result: "success" });
 }
 
-/**
- * 最後の push より後に通った見直しを記録する。最後の push は雛形を作った時刻 T（件の中の今より前）か件の中の push で、
- * 見直しの時刻は今の 60 秒後なので、雛形がいつできても push より後になる
- */
+/** 最後の push より後に通った見直しを記録する（作業ブランチの先端のコミットの 60 秒後） */
 async function passedReview(ctx: CommandContext) {
-  ctx.now = () => new Date(Date.now() + 60_000);
+  const at = await afterTip(ctx, 60);
+  ctx.now = () => at;
   const run = (
     await runCommand(runStart, ctx, { ticket: "t1", step: "review", agent: "claude-code" })
   ).data as Run;
@@ -622,8 +631,9 @@ describe("dg pr ready・dg pr merge（t545）", () => {
 
   it("dg pr ready は直さなかった軽い指摘を PR の本文に書き足し、もとの本文は残す。受け入れ条件の軽い指摘は手直しに回るので書かない（t600）。gh pr view --json body・gh pr edit が Projects (classic) のエラーで落ちても、REST で読み書きして ready にする（t637）", async () => {
     const { ctx, calls, editedBody } = await prepared();
-    // 雛形の push（雛形を作った時刻）は今より前なので、今の 60 秒後の見直しは雛形がいつできても push より後になる
-    ctx.now = () => new Date(Date.now() + 60_000);
+    // 雛形の push したコミットの 60 秒後の見直しは push より後になる
+    const at = await afterTip(ctx, 60);
+    ctx.now = () => at;
     const run = (
       await runCommand(runStart, ctx, { ticket: "t1", step: "review", agent: "claude-code" })
     ).data as Run;
@@ -755,7 +765,8 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const handed = { ...light, cause, file: "src/b.ts", reason: "渡した軽い指摘" };
 
     // マシン A：1 回目の見直し（重い指摘が残る）。軽い指摘の 1 つを手直しに渡す
-    a.now = () => new Date(Date.now() + 60_000);
+    const atA = await afterTip(a, 60);
+    a.now = () => atA;
     const run = (
       await runCommand(runStart, a, { ticket: "t1", step: "review", agent: "claude-code" })
     ).data as Run;
@@ -788,7 +799,8 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await git(f.cloneB, ["fetch", "-q", "origin"]);
     await git(f.cloneB, ["checkout", "-q", "-b", "t1", "origin/t1"]);
     const b = await openContext({ cwd: f.cloneB, actor: { kind: "agent", user: "taro" } });
-    b.now = () => new Date(Date.now() + 120_000);
+    const atB = await afterTip(b, 120);
+    b.now = () => atB;
     expect(await readReviewRounds(b.repo, "t1")).toBeUndefined();
     const step = (await runCommand(next, b, { ticket: "t1" })).data as NextStep;
     expect(step.kind).toBe("fix");
@@ -884,7 +896,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
 
   it("前の版が deguboard-local にだけ置いた一覧は、手直しの文と PR の本文に合わせて読み、次に一覧を書くときにデータのブランチへ移して手元から消す（t1247）", async () => {
     const { ctx } = await prepared();
-    const at = toIsoDateTime(new Date(Date.now() + 60_000));
+    const at = toIsoDateTime(await afterTip(ctx, 60));
     const old = {
       severity: "light" as const,
       category: "受け入れ条件の漏れ",
