@@ -301,9 +301,10 @@ export function clearsToDefault(field: ConfigField, value: unknown): boolean {
 /**
  * リモートの欄（git.remote・git.data_remote）の下に出すもの（core の DataRemoteView と同じ形）。url はそのリモートの URL
  * （from_code はデータのリモートが空なので git.remote のリモートを使っている）、none はデータを同期しない、
- * missing はこのクローンにその名前のリモートがない、by_url はデータのリモートに書いた URL を指すリモートがこのクローンにない
+ * missing はこのクローンにその名前のリモートがない、by_url はデータのリモートに書いた URL を指すリモートがこのクローンにない。
+ * unsaved だけは画面のもの：保存する前のデータのリモートの値で、指すリモートは保存してから core が決める
  */
-export type RemoteHint = DataRemoteView;
+export type RemoteHint = DataRemoteView | { kind: "unsaved" };
 
 /** 保存済みの git.data_remote（同じタブで効く値）と、core がその値について返した、このクローンで指すもの（config.show の data_remotes） */
 export interface SavedDataRemote {
@@ -318,7 +319,8 @@ export interface SavedDataRemote {
  * データのリモートの欄が保存済みの値のときは、core が決めたもの（saved.hint）をそのまま出す：URL を手元のリモートと比べるのも、
  * 値が名前か URL かを見分けるのも core だけがする（画面に写すと、https と ssh の違いなどでずれる。t1266）。
  * 保存する前の値（入力中・確かめを待つ間）は core に聞いていないので、画面でわかるものだけを出す：none は同期しないこと、
- * 空は git.remote のリモート、このクローンのリモートの名前はその URL。ほかは、名前か URL かを画面で決めないので、保存するまで出さない
+ * 空は git.remote のリモート、このクローンのリモートの名前はその URL。ほかは、名前か URL かを画面で決めないので、
+ * 保存すると出すことだけを知らせる（unsaved）
  */
 export function remoteHintOf(
   key: string,
@@ -338,7 +340,9 @@ export function remoteHintOf(
   if (key !== "git.data_remote") return null;
   if (saved && v === String(saved.value ?? "")) return saved.hint ?? null;
   if (v === NO_DATA_REMOTE) return { kind: "none" };
-  return v === "" ? urlOf(String(codeRemote ?? ""), true) : urlOf(v, false);
+  const name = v === "" ? String(codeRemote ?? "") : v;
+  if (name === "") return null;
+  return urlOf(name, v === "") ?? { kind: "unsaved" };
 }
 
 /** リモートの欄の下の 1 行（remoteHintOf） */
@@ -347,6 +351,7 @@ function RemoteHintLine({ hint }: { hint: RemoteHint }) {
   if (hint.kind === "none") text = tr("データを同期しない（このクローンにだけ置く）");
   else if (hint.kind === "missing")
     text = trNode("このクローンに {0} というリモートはない", <code>{hint.name}</code>);
+  else if (hint.kind === "unsaved") text = tr("保存すると、この値が指すリモートを出す");
   else if (hint.kind === "by_url")
     text = tr(
       "URL なので、同じリポジトリを指すこのクローンのリモートを使う（なければ dg がリモートを足す）",

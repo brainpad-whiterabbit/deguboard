@@ -553,8 +553,8 @@ describe("VS Code の実機の左パネル", () => {
       const shot = await host.screenshot("config-remote", theme);
       await access(shot.sidebar);
     }
-    // データのリモートの欄に URL を打つと（保存の前の下書き）、欄の下の行が、同じリポジトリを指すリモートを使うことに変わる
-    // （リモートの名前と URL の <code> を持たない行）。撮ったら Esc で下書きを捨て、元の行に戻す
+    // データのリモートの欄に URL を打つと（保存の前の下書き）、欄の下の行が、保存すると指すリモートを出すという知らせに変わる
+    // （リモートの名前と URL の <code> を持たない行。指すリモートは保存してから core が決める）。撮ったら Esc で下書きを捨て、元の行に戻す
     const dataRemote = sidebar.locator('[data-key="git.data_remote"]');
     const dataRemoteInput = dataRemote.locator("input.config-text");
     await dataRemoteInput.fill("git@github.com:acme/kanban.git");
