@@ -86,6 +86,7 @@
 - **Tailwind**：Webview のテーマは CSS 変数で渡るので、変数を直接使う自前の CSS の方が短い
 - **react-router**：Webview では遷移できず、画面が少ないのでハッシュの解析で足りる
 - **Redux や Zustand**：状態が少なく、書き込みのたびに読み直す方が CLI との整合が取りやすい
+- **ネイティブの Windows 対応**：起動ファイル・PATH・rename の挙動を作り直す必要があり、WSL で足りるため
 - **Node 22（LTS）**：VS Code の拡張ホストの Node 24 と揃える
 - **`dg` を npm に公開して `npm i -g` で入れてもらう**：利用者に Node.js と npm を求め、入口が拡張と npm の 2 つになり、拡張と CLI の版がずれる。拡張に `dg` を同梱して入口を 1 つにする
 - **Marketplace の PAT を secret に置いて出す**：期限が来るたびに人が作り直し、漏れると誰でも出せる。trusted publishing なら置く秘密がない

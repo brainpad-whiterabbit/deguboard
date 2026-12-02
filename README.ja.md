@@ -15,7 +15,7 @@ deguboard は、AI エージェントに開発を任せるための開発の流�
 
 ## 動作環境
 
-- **OS**：Linux または macOS。
+- **OS**：Linux または macOS。Windows では WSL で使います（[Windows で使う（WSL）](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.ja.md#windows-で使うwsl)）。
 - **VS Code**：1.123 以上のデスクトップ版。
 - **Git**：2.30 以上。
 - **GitHub CLI（`gh`）**：任意。PR の工程（PR を開く・ready にする・マージする。`dg pr ready`・`dg pr merge` とワークフローの動作）と、PR の状態をチケットに映すときに要ります。ボード・チケット・Git の事実による照合は gh がなくても動きます。
