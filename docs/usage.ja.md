@@ -28,7 +28,7 @@ Skill は Claude Code 向けです。普通の言葉で頼むか、コマンド�
 
 ## 最後まで任せる
 
-Claude Code で `/dgall s3 --auto` のように Iteration かチケットを渡すと、エージェントが流れの段階（[Workflow](#何を決めるか) の図 2）をリリースまで続けて進める。割り当ては、渡したチケットのうちどの Iteration にもないものの Iteration を決めるだけで、Iteration を渡すとその中のチケットを進め、ほかの todo を入れるかは聞かない（入れるには `/dgassign`）。作りたいものの起票はしないので、先に `/dgimport` でチケットにする。
+Claude Code で `/dgall s3 --auto` のように Iteration かチケットを渡すと、エージェントが流れの段階（[何を決めるか](#何を決めるか) の図 2）をリリースまで続けて進める。割り当ては、渡したチケットのうちどの Iteration にもないものの Iteration を決めるだけで、Iteration を渡すとその中のチケットを進め、ほかの todo を入れるかは聞かない（入れるには `/dgassign`）。作りたいものの起票はしないので、先に `/dgimport` でチケットにする。
 
 - `--auto` を付けると、カンバンの Workflow（`workflow.yaml`）の値が `ask_unless_auto` の場面だけを聞かずに進め、ほかの場面は `--auto` でも止まって聞く。既定では、頼んだ作業の中の判断（チケットの着手・品質ゲートを通った PR のマージなど）は `--auto` で聞かずに進め、何を作り何をリリースするかの判断（起票・割り当て・リリースなど）は聞く。人だけが行う操作（`human_only`）もあり、エージェントは承認があっても行えないので、コマンドを示して人を待つ。項目ごとの値は `dg workflow show` が出す（変え方は [Workflow](#workflow)）
 - 品質ゲートを通った PR は、エージェントがマージしてよいかを聞き、承認したときだけマージする（承認は PR に残る）。聞かずにマージするのは、`--auto` で、review → done の境目の値が `ask_unless_auto` のときだけ。品質ゲートを満たさない PR は、満たさない条件を示してそれでもマージするかを聞く。承認すれば満たさない条件を越えてマージするが、PR が開いていて下書きでないこと、base と衝突しないこと、判定したコミットをマージすること、作業ブランチが base の今の先端を含むこと（含まないときは、エージェントが base を取り込んで push し直す）は越えられない
@@ -61,7 +61,7 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 **図 1.** Status の動き（`boundaries`・`exceptions`・`wip`）
 
-![チケットの Status の動き。前へ進む 3 つの動き（todo → in_progress、in_progress → review、review → done）が境目（boundaries）で、それぞれに求める Git の事実（requires）と誰が決めるか（decide）がある。流れの外の動きが例外（exceptions）で、前の Status に戻す back、done から戻す reopen、abandoned にする abandon がある。wip は列ごとのチケットの上限](images/workflow-states.ja.svg)
+![チケットの Status の動き。前へ進む 3 つの動き（todo → in_progress、in_progress → review、review → done）が境目（boundaries）で、それぞれに求める Git の事実（requires）と誰が決めるか（decide）がある。流れの外の動きが例外（exceptions）で、前の Status に戻す back、done・abandoned から戻す reopen、abandoned にする abandon がある。wip は列ごとのチケットの上限](images/workflow-states.ja.svg)
 
 **図 2.** 流れの段階（`flow`）
 
