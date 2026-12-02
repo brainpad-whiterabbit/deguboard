@@ -7,7 +7,7 @@ after:
     - t1250
   t1254:
     - t1255
-pending_approval: true
+pending_approval: false
 details:
   t1249:
     scope: cross-spawn と minimatch を直した版に解決し、mise run audit を通す。ほかの依存は上げない
@@ -37,3 +37,5 @@ details:
     scope: pr.test.ts の ctx.now の作り方だけを直す
     approach: 固定の時刻か用意した記録・commit の時刻から ctx.now を作る
     tier: standard
+approved_by: Eiki Kitajima
+approved_at: 2026-12-02T02:55:34Z
