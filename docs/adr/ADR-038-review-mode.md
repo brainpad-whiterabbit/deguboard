@@ -25,7 +25,7 @@ PR が使えないことを dg が gh から知ろうとしても、確かな手
 - 形は文脈を開くときに 1 回読み、gh を呼ぶ関数はどれも、呼ぶ前にその値を見る（`packages/core/src/model/review-mode.ts`）
 - 照合は PR の事実を不明として扱い、Git の事実だけで進める（gh のないマシンの照合と同じ経路）
 - GitHub の PR を進めるコマンド（`dg pr ready`・`dg pr merge`）は拒む
-- チケットを review に進めるのは `dg ready <ticket>` にする。`dg pr ready` と同じゲートと境目の `decide` で判定し、満たせば gh の代わりに review に進め、満たさなければ書き換えずに `GATE_FAILED` を返す。満たさないまま進めるのは人の `dg ticket move`。`pr` の形では拒んで `dg pr ready` へ案内する
+- エージェントがチケットを review に進める正しい道は `dg ready <ticket>` にする。`dg pr ready` と同じゲートと境目の `decide` で判定し、満たせば gh の代わりに review に進め、満たさなければ書き換えずに `GATE_FAILED` を返す。満たさないまま進めるのは人の `dg ticket move`。`pr` の形では拒んで `dg pr ready` へ案内する
 
 ### `local` の形の品質ゲートは作業ブランチの先端を判定する
 
