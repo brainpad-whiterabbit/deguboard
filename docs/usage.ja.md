@@ -251,6 +251,15 @@ VS Code でカンバンを開いている間、dg は間を空けてリモート
 
 導入のチェックリストの項目が欠けている間は、サイドバーのタイトル行の左端のセットアップのアイコンに点が付き、ツールチップに欠けている件数が出る（「セットアップ（2 件が欠けています）」）。
 
+## Windows で使う（WSL）
+
+deguboard は Windows では直接動かず、WSL（Windows Subsystem for Linux）の中で使います。
+
+1. WSL の中に git・Claude Code・GitHub CLI（`gh`）を入れ、WSL の中で `gh auth login` を行います。
+2. リポジトリは `/mnt/c` ではなく WSL のホームの下（例: `~/work/your-repo`）に clone します。`/mnt/c` のファイルは Windows 側を経由するため遅く、ファイルの権限や改行コードが変わることがあります。
+3. VS Code に **WSL** 拡張（旧名 Remote - WSL）を入れ、WSL 側のフォルダ（例: `~` の下）を開き直します。
+4. 導入のチェックリストに従い、そこからカンバンを使います。git・Claude Code・`gh` は Windows からでなく WSL の中で動かします。Windows 側の git がカンバンのブランチをマージすると、dg のマージドライバを起動できず、マージが競合になります。
+
 ## チケットへ移動する
 
 コマンドパレットの「deguboard: チケットへ移動」（Go to Ticket）か `Ctrl+K Ctrl+Alt+G`（macOS は `⌘K ⌘⌥G`）で、チケット・Iteration・Epic・Plan を ID かタイトルで絞り込んで詳細を開く。

@@ -251,6 +251,15 @@ While the board is open in VS Code, dg fetches the remote from time to time. Whe
 
 While items of the setup checklist are missing, the setup icon at the left of the sidebar title has a dot, and its tooltip shows how many are missing (for example, "Setup (2 items missing)").
 
+## Use on Windows with WSL
+
+deguboard does not run natively on Windows. On Windows, use it inside WSL (Windows Subsystem for Linux):
+
+1. Inside WSL, install git, Claude Code, and the GitHub CLI (`gh`), and run `gh auth login` there.
+2. Clone the repository under the WSL home directory (for example, `~/work/your-repo`), not under `/mnt/c`. Files on `/mnt/c` are reached through the Windows side, which is slow and can change file modes and line endings.
+3. In VS Code, install the **WSL** extension (formerly Remote - WSL), then reopen the folder on the WSL side (for example, under `~`).
+4. Follow the setup checklist and use the board from there. Run git, Claude Code, and `gh` inside WSL, not from Windows. If the Windows-side git merges the board's branch, it cannot start deguboard's merge driver, and the merge ends in a conflict.
+
 ## Go to Ticket
 
 From the Command Palette, run "deguboard: Go to Ticket", or press `Ctrl+K Ctrl+Alt+G` (`⌘K ⌘⌥G` on macOS). Filter tickets, Iterations, Epics, and Plans by ID or title, and open the details.

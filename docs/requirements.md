@@ -18,7 +18,7 @@ deguboard は、Agentic-Agile の考え方（[マニフェスト](https://github
 ## 2. 想定利用者と前提
 
 - **利用者**：個人、および同じ Git リポジトリを共有する小規模チーム
-- **実行環境**：Linux / macOS。`dg` は拡張に同梱し、ターミナルから使うときは「dg コマンドを入れる」で張る。画面は VS Code 1.123 以上（デスクトップ）の拡張だけ。`dg serve` は開発用（配置の確認とスクリーンショット）で、利用者の入口ではない（[ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）
+- **実行環境**：Linux / macOS（Windows は WSL）。`dg` は拡張に同梱し、ターミナルから使うときは「dg コマンドを入れる」で張る。画面は VS Code 1.123 以上（デスクトップ）の拡張だけ。`dg serve` は開発用（配置の確認とスクリーンショット）で、利用者の入口ではない（[ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）
 - **必須ツール**：git 2.30 以上。GitHub CLI（`gh`）は、PR を使う形（5.10 の `review.mode`）の `dg pr ready`・`dg pr merge` と、PR の事実を照合に使うときに要る（ST-6・EX-6）
 - **リポジトリ**：Git リポジトリ。リモートは任意（なければ同期なしで動く）。`git.base_branch` を作業ブランチの元と「マージ済み」の判定に使う
 - **エージェント**：`dg` を Bash から呼べるものなら何でも。Skill は Claude Code 向けに配る
@@ -316,4 +316,4 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - Webhook によるリアルタイム同期、外部への通知
 - 権限管理などのチーム運用の機能
 - 1 つのカンバンで複数のリポジトリを扱うこと（カンバンはリポジトリごとに分け、番号・依存・Iteration・Epic はまたがない）
-- Windows
+- ネイティブの Windows（Windows では WSL の中で使う）

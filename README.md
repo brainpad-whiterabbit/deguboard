@@ -13,7 +13,7 @@ deguboard builds into your Git repository a development flow for handing develop
 
 ## Requirements
 
-- **OS**: Linux or macOS.
+- **OS**: Linux or macOS. On Windows, use WSL (see [Use on Windows with WSL](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#use-on-windows-with-wsl)).
 - **VS Code**: 1.123 or later, the desktop edition.
 - **Git**: 2.30 or later.
 - **GitHub CLI (`gh`)**: optional. The pull request steps (opening, marking ready, and merging PRs, through `dg pr ready`, `dg pr merge`, and the agent's workflow actions) and showing pull request status on tickets need it. The board, the tickets, and reconciliation by Git facts work without it.
