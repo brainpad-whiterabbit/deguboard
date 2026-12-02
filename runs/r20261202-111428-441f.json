@@ -1,0 +1,33 @@
+{
+  "id": "r20261202-111428-441f",
+  "ticket": "t1272",
+  "step": "implement",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-02T11:14:28Z",
+  "finished_at": "2026-12-02T11:23:07Z",
+  "result": "failure",
+  "error": "Returned to todo by ticket unclaim",
+  "retries": 0,
+  "retry_reasons": [],
+  "usage": {
+    "input": 16,
+    "output": 3604,
+    "cache_read": 309091,
+    "cache_write": 47963
+  },
+  "tools": {
+    "read": 1,
+    "search": 0,
+    "write": 2,
+    "bash": 7,
+    "other": 1,
+    "read_before_write": 0,
+    "search_before_write": 0,
+    "errors": 2
+  },
+  "session": "82352ed0-b6be-403c-b152-1b20c5c346b4",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 0
+}
