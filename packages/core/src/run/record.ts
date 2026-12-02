@@ -4,6 +4,7 @@
 //     closeRun をその操作の書き込みの中で呼び、同じコミットに入れる
 //   - 同じチケットと step の二重の start は、deguboard-local/locks/ のロックの中で実行中の記録を見て拒否する
 //   - チケットの frontmatter には書き足さない。チケットの Run は Run の ticket から引く（書き足すと Run のたびにチケットが衝突する）
+//   - 見直しの指摘の一覧は Run に書かず、データのブランチの reviews/<ticket>.yaml に置く（review-list.ts）。ここには回と Run の結び付きだけを置く
 //   - 会話記録のパスは Run に書かず、deguboard-local/transcripts/<id>.json に置く（RN-3）。ホームのパスとユーザ名を含み、
 //     別のマシンでは読めないので Git に入れない。閉じた後の run refresh も同じファイルから数えるので、Run を閉じても消さず、
 //     終了の時刻（finished_at）から TRANSCRIPT_RETENTION_DAYS を過ぎたものと Run のない ID のものを run prune-transcripts が消す
@@ -36,7 +37,7 @@ import { pathExists } from "../storage/exists.js";
 import type { Issue } from "../storage/issue.js";
 import { DIRS, runPath, TRANSCRIPTS_DIR, transcriptPath } from "../storage/paths.js";
 import type { Store } from "../storage/store.js";
-import { latestRoundSince, type StoredFinding } from "./findings.js";
+import type { StoredFinding } from "./findings.js";
 
 /**
  * 書く先の見直しの Run がまだないときに置く、保留の見直しの結果（deguboard-local/reviews/<ticket>.json。RN-9）。
@@ -97,23 +98,27 @@ export async function takePendingReviewEntry(
 }
 
 /**
- * 見直しの指摘の一覧（run review-result）の置き場所：deguboard-local/review-findings/<ticket>.json。見直しの回ごとに 1 つ置き、回の順に並べる。
+ * 見直しの回と Run の結び付き（run review-result）の置き場所：deguboard-local/review-findings/<ticket>.json。見直しの回ごとに 1 つ置き、回の順に並べる。
+ * ここに置くのは、このマシンでだけ意味のあるもの：どの Run の回か（保留なら null）、結果を書いたセッション、見直した先端の SHA、数。
+ * 指摘の一覧はデータのブランチに置き（review-list.ts）、回の時刻（at）で結び付ける。ディレクトリの名前は、一覧もここに置いていた前の版のまま。
  * Git の Run には数と通ったか（review）だけを書き、一覧は書かない。理由：
- *   - 作業の記録として Git に写すのは数だけにする（MT-4）。品質ゲートと修正ループの回数（dg gate）も数だけで決まる（RN-9）
- *   - 一覧は指摘の文・パス・直し方の長い文で、回ごとに変わる。使うのは同じマシンの親が組む手直しの文と PR の本文だけ（t600）
+ *   - Run に写すのは数だけにする（MT-4）。品質ゲートと修正ループの回数（dg gate）も数だけで決まる（RN-9）
  *   - 閉じた Run は書き換えない（RN-4）ので、前景の見直し役のように Run より先に結果が来る形では、Run に一覧を後から足せない
- *   - 回ごとに残すのは、PR の本文に 1 回目の軽い指摘も載せるため（手直しに渡さなかった軽い指摘は、次の回の一覧には出ない）
  */
 const REVIEW_FINDINGS_DIR = "review-findings";
 
-/** 見直しの 1 回分の記録。一覧なしの呼び方（数だけ）は findings を null にする */
+/** 見直しの 1 回分の記録（Run との結び付き） */
 export interface ReviewRound {
   /** 書いた見直しの Run。Run がまだなく保留にしたときは null */
   run: RunId | null;
-  /** 置いた時刻（ISO） */
+  /** 置いた時刻（ISO）。データのブランチの一覧の回と同じ時刻 */
   at: string;
   review: RunReview;
-  findings: StoredFinding[] | null;
+  /**
+   * 前の版がここに置いた指摘の一覧（一覧なしの呼び方は null）。今の版は書かない。読む側（review-list.ts の readReviewFindings）が
+   * データのブランチの一覧に合わせて読み、次に一覧を書くとき（run review-result・run handoff）にデータのブランチへ移してここから消す
+   */
+  findings?: StoredFinding[] | null;
   /**
    * 結果を書いたセッション（run review-result の sessionOf）。保留から書く見直しの記録の session に写し、前景の見直し役が返ったときに
    * 起動のフックが同じセッションの記録だけを引き取る（t701）。分からなければ省く。この項目より前の回にもない
@@ -124,14 +129,11 @@ export interface ReviewRound {
    * Run に書いた回・読めなかった回・この項目より前の回にはない
    */
   head?: string;
-  /**
-   * 親が手直しに渡した指摘（run handoff）。直さなかった軽い指摘の節から外し、手直しの文の直す指摘に入れる。
-   * 呼び直すと置き換える。渡さなかった回は省く（読む側は空として扱う）
-   */
+  /** 前の版がここに置いた、親が手直しに渡した指摘（run handoff）。findings と同じく今の版は書かない */
   handed?: StoredFinding[];
 }
 
-export interface StoredReviewFindings {
+export interface StoredReviewRounds {
   ticket: TicketId;
   /** 見直しの回。置いた順（末尾が最新）。同じ Run の回は呼び直したとき置き換える */
   rounds: ReviewRound[];
@@ -140,46 +142,63 @@ export interface StoredReviewFindings {
 const reviewFindingsPath = (repo: Pick<GitRepo, "localDir">, ticket: TicketId) =>
   path.join(repo.localDir, REVIEW_FINDINGS_DIR, `${ticket}.json`);
 
-/** 見直しの 1 回分を置く。同じ Run の回があれば置き換え、なければ末尾に足す */
+const writeReviewRounds = async (
+  repo: Pick<GitRepo, "localDir">,
+  ticket: TicketId,
+  rounds: ReviewRound[],
+) => {
+  const file = reviewFindingsPath(repo, ticket);
+  await mkdir(path.dirname(file), { recursive: true });
+  const stored: StoredReviewRounds = { ticket, rounds };
+  await writeFileAtomic(file, `${JSON.stringify(stored, null, 2)}\n`);
+};
+
+/** 外した回の時刻のうち、残った回のどれとも重ならないもの（データのブランチの一覧から外す回。回は時刻で結び付く） */
+const droppedTimes = (before: readonly ReviewRound[], after: readonly ReviewRound[]): string[] => {
+  const kept = new Set(after.map((r) => r.at));
+  return [...new Set(before.map((r) => r.at).filter((at) => !kept.has(at)))];
+};
+
+/**
+ * 見直しの 1 回分を置く。同じ Run の回があれば置き換え、なければ末尾に足す。
+ * 置き換えで外れた回の時刻を返す（呼び出し側がデータのブランチの一覧からも外す）
+ */
 export async function putReviewRound(
   repo: Pick<GitRepo, "localDir">,
   ticket: TicketId,
   round: ReviewRound,
-): Promise<void> {
-  const rounds = (await readReviewFindings(repo, ticket))?.rounds ?? [];
+): Promise<string[]> {
+  const before = (await readReviewRounds(repo, ticket))?.rounds ?? [];
+  const rounds = [...before];
   const same = round.run === null ? -1 : rounds.findIndex((r) => r.run === round.run);
   if (same >= 0) rounds[same] = round;
   else rounds.push(round);
-  const file = reviewFindingsPath(repo, ticket);
-  await mkdir(path.dirname(file), { recursive: true });
-  const stored: StoredReviewFindings = { ticket, rounds };
-  await writeFileAtomic(file, `${JSON.stringify(stored, null, 2)}\n`);
+  await writeReviewRounds(repo, ticket, rounds);
+  return droppedTimes(before, rounds);
 }
 
 /**
- * 作業ブランチ（since 以降）の最新の見直しの回（一覧のある回）に、親が手直しに渡した指摘を置く（t639）。呼び直すと置き換える。
- * 手直しに渡すのは見直しの一覧の指摘なので、その回がなければ false を返す（呼び出し側が使い方の誤りにする）。
- * 手直しの文と PR の本文は同じマシンの記録から読むので、ここに置けば dg が両方を決められる
+ * 前の版が置いた指摘の一覧（ReviewRound の findings・handed）を消す。データのブランチへ移した後と、チケットの一覧を消すとき
+ * （done・abandoned・unclaim）に呼ぶ。残すと、読む側が移した後・消した後の一覧に古い回を足し戻す
  */
-export async function setHandedFindings(
+export async function dropLegacyFindings(
   repo: Pick<GitRepo, "localDir">,
   ticket: TicketId,
-  since: string | undefined,
-  handed: StoredFinding[],
-): Promise<boolean> {
-  const stored = await readReviewFindings(repo, ticket);
-  const round = stored && latestRoundSince(stored.rounds, since);
-  if (!stored || !round) return false;
-  round.handed = handed;
-  const file = reviewFindingsPath(repo, ticket);
-  await writeFileAtomic(file, `${JSON.stringify(stored, null, 2)}\n`);
-  return true;
+): Promise<void> {
+  const stored = await readReviewRounds(repo, ticket);
+  if (!stored?.rounds.some((r) => r.findings !== undefined || r.handed !== undefined)) return;
+  await writeReviewRounds(
+    repo,
+    ticket,
+    stored.rounds.map(({ findings: _findings, handed: _handed, ...rest }) => rest),
+  );
 }
 
 /**
  * 見直しの Run に結果を書いた・保留の結果を結び付けたとき、その Run の開始（since）より後に置いた保留の回（run が null）を
  * その Run の回にまとめる（t638）。Run の回がまだなければ最新の保留の回をその Run の回にし、Run の回があればそれを残す
- * （Git の Run の数と同じ回。relink のときは Run の回を最新の保留の回で置き換える）。ほかの保留の回は外す。保留の回を残すと同じ見直しが 2 回になり、dg pr ready が同じ指摘を 2 行書く（t637）
+ * （Git の Run の数と同じ回。relink のときは Run の回を最新の保留の回で置き換える）。ほかの保留の回は外す。保留の回を残すと同じ見直しが 2 回になり、
+ * 書き直す前の一覧の軽い指摘まで dg pr ready が書く（t637）。外した回の時刻を返す（呼び出し側がデータのブランチの一覧からも外す）
  */
 export async function adoptPendingRounds(
   repo: Pick<GitRepo, "localDir">,
@@ -187,12 +206,12 @@ export async function adoptPendingRounds(
   run: RunId,
   since: string,
   options: { relink?: boolean } = {},
-): Promise<void> {
-  const stored = await readReviewFindings(repo, ticket);
-  if (!stored) return;
+): Promise<string[]> {
+  const stored = await readReviewRounds(repo, ticket);
+  if (!stored) return [];
   const held = (r: ReviewRound) => r.run === null && r.at >= since;
   const latestHeld = stored.rounds.filter(held).at(-1);
-  if (!latestHeld) return;
+  if (!latestHeld) return [];
   // relink：Run の結果を最新の保留で置き換えるとき（t701 の引き取り）は、Run の今の回を外して最新の保留をその Run の回にする。
   // 今の回を残すと 1 つの Run に回が 2 つでき、dg pr ready が置き換えられた古い結果の軽い指摘まで数える（t637 と同じ二重の数え方）
   const relink = options.relink === true;
@@ -201,8 +220,37 @@ export async function adoptPendingRounds(
     .filter((r) => !(relink && r.run === run))
     .filter((r) => !held(r) || (!owned && r === latestHeld))
     .map((r) => (r === latestHeld ? { ...r, run } : r));
-  const next: StoredReviewFindings = { ticket, rounds };
-  await writeFileAtomic(reviewFindingsPath(repo, ticket), `${JSON.stringify(next, null, 2)}\n`);
+  await writeReviewRounds(repo, ticket, rounds);
+  return droppedTimes(stored.rounds, rounds);
+}
+
+/**
+ * linkHeldRounds が保留の回を結び付けた後の回（読まない関数）。written は書いた記録（started_at が保留の回の at）。
+ * since 以降の保留の回のうち、記録の時刻の回はその Run の回にし、最後の記録までのほかの保留の回は外す
+ */
+export function linkedRounds(
+  rounds: readonly ReviewRound[],
+  since: string | undefined,
+  written: readonly Pick<Run, "id" | "started_at">[],
+): ReviewRound[] {
+  if (written.length === 0) return [...rounds];
+  const runAt = new Map(written.map((w) => [w.started_at, w.id]));
+  const last = [...runAt.keys()].sort().at(-1)!;
+  const held = (r: ReviewRound) => r.run === null && r.at >= (since ?? "") && r.at <= last;
+  return rounds
+    .filter((r) => !held(r) || runAt.has(r.at))
+    .map((r) => (held(r) ? { ...r, run: runAt.get(r.at)! } : r));
+}
+
+/** linkHeldRounds が外す回の時刻（データのブランチの一覧からも外す回）。結び付ける前に、記録を書く書き込みの中で求める */
+export async function heldRoundsToDrop(
+  repo: Pick<GitRepo, "localDir">,
+  ticket: TicketId,
+  since: string | undefined,
+  written: readonly Pick<Run, "id" | "started_at">[],
+): Promise<string[]> {
+  const rounds = (await readReviewRounds(repo, ticket))?.rounds ?? [];
+  return droppedTimes(rounds, linkedRounds(rounds, since, written));
 }
 
 /**
@@ -217,27 +265,20 @@ export async function linkHeldRounds(
   since: string | undefined,
   written: readonly Pick<Run, "id" | "started_at">[],
 ): Promise<void> {
-  const stored = await readReviewFindings(repo, ticket);
+  const stored = await readReviewRounds(repo, ticket);
   if (!stored || written.length === 0) return;
-  const runAt = new Map(written.map((w) => [w.started_at, w.id]));
-  const last = [...runAt.keys()].sort().at(-1)!;
-  const held = (r: ReviewRound) => r.run === null && r.at >= (since ?? "") && r.at <= last;
-  const rounds = stored.rounds
-    .filter((r) => !held(r) || runAt.has(r.at))
-    .map((r) => (held(r) ? { ...r, run: runAt.get(r.at)! } : r));
-  const next: StoredReviewFindings = { ticket, rounds };
-  await writeFileAtomic(reviewFindingsPath(repo, ticket), `${JSON.stringify(next, null, 2)}\n`);
+  await writeReviewRounds(repo, ticket, linkedRounds(stored.rounds, since, written));
 }
 
-/** チケットの見直しの回。なければ（記録なし・別のマシン・読めない）undefined */
-export async function readReviewFindings(
+/** チケットの見直しの回（このマシンの、Run との結び付き）。なければ（記録なし・別のマシン・読めない）undefined */
+export async function readReviewRounds(
   repo: Pick<GitRepo, "localDir">,
   ticket: TicketId,
-): Promise<StoredReviewFindings | undefined> {
+): Promise<StoredReviewRounds | undefined> {
   try {
     const stored = JSON.parse(
       await readFile(reviewFindingsPath(repo, ticket), "utf8"),
-    ) as StoredReviewFindings;
+    ) as StoredReviewRounds;
     return Array.isArray(stored?.rounds) ? stored : undefined;
   } catch {
     return undefined;

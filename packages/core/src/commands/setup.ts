@@ -76,6 +76,7 @@ import {
 } from "../model/run.js";
 import { hasBodySection, parseAcceptance, type Ticket } from "../model/ticket.js";
 import { dropRunning, peekRunningRuns, readRunningRuns } from "../run/record.js";
+import { removeReviewList, reviewListIssues } from "../run/review-list.js";
 import type { Doc } from "../storage/documents.js";
 import { pathExists } from "../storage/exists.js";
 import { checkReferences } from "../storage/integrity.js";
@@ -567,6 +568,8 @@ async function reconcileAll(
           if (action.advance !== undefined) {
             patch["status"] = action.advance.to;
             changed.push({ id: doc.id, ...action.advance });
+            // 終わったチケットの見直しの一覧は消す（ticket move と同じ。RN-11。run/review-list.ts）
+            if (isTerminal(action.advance.to)) await removeReviewList(ctx.repo, doc.data.id);
           }
           await ctx.store.update("ticket", doc.id, { ...patch, updated_at: nowIso(ctx) });
           break;
@@ -1021,13 +1024,18 @@ export const commit = defineCommand({
 export const validate = defineCommand({
   name: "validate",
   group: "setup",
-  summary: "Show unreadable files and inconsistent references. ok is false if there are errors",
+  summary:
+    "Show unreadable files and inconsistent references. ok is false if there are errors. An unreadable review findings list (reviews/<ticket>.yaml) is a warning",
   input: z.object({}),
   write: false,
   needs: "store",
   async run(ctx) {
     await ctx.store.rescan();
-    const issues = [...ctx.store.issues, ...checkReferences(ctx.store)];
+    const issues = [
+      ...ctx.store.issues,
+      ...checkReferences(ctx.store),
+      ...(await reviewListIssues(ctx.repo)),
+    ];
     return ok({ ok: issues.every((i) => i.severity !== "error"), issues });
   },
 });

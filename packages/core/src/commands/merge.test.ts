@@ -18,6 +18,7 @@ import { runCommand, type CommandContext } from "./define.js";
 import { merge, type MergeView } from "./merge.js";
 import { next, type NextStep } from "./next.js";
 import { ready } from "./pr.js";
+import { runReviewResult } from "./run.js";
 import { configSet, init, sync } from "./setup.js";
 import { ticketCheck, ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
 
@@ -124,6 +125,21 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     expect(await remoteMain()).toBe(base);
     expect((await ticket()).merged).toBeUndefined();
 
+    // 見直しの片付いていない指摘がデータのブランチにあっても、squash のコミットの文には写さない（下の件名と本文。t1247）
+    await runCommand(runReviewResult, ctx, {
+      ticket: "t1",
+      findings: [
+        {
+          severity: "heavy",
+          category: "不具合",
+          cause: "implementation",
+          reason: "直していない重い指摘",
+        },
+      ],
+    });
+    const list = path.join(ctx.repo.dataDir, "reviews", "t1.yaml");
+    expect(existsSync(list)).toBe(true);
+
     const view = await mergeOf(ctx, { approved_by: "human" });
     expect(view).toMatchObject({
       ticket: "t1",
@@ -166,6 +182,8 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
       expect.objectContaining({ id: "t1", to: "done", when: ["branch_merged"] }),
     );
     expect((await ticket()).status).toBe("done");
+    // done にした照合が、チケットの見直しの一覧を消す（t1247）
+    expect(existsSync(list)).toBe(false);
     // done のチケットはもうマージしない
     const again = await rejection(runCommand(merge, ctx, { ticket: "t1", approved_by: "human" }));
     expect(again!.code).toBe("REJECTED");

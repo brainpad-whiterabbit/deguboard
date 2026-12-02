@@ -16,7 +16,7 @@ import {
   type Ticket,
 } from "../model/ticket.js";
 import { findingKey, findingText, latestRoundSince, splitFindings } from "../run/findings.js";
-import { readReviewFindings } from "../run/record.js";
+import { readReviewFindings } from "../run/review-list.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { openPlanOf, ticketRef } from "./helpers.js";
 import { hooksSilentWarning, takeHookWarnings } from "./hook-sessions.js";
@@ -244,7 +244,8 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
 
 /**
  * 手直しの文に入れる指摘：最新の見直しの重い指摘と、受け入れ条件の文言に当たる軽い指摘（t600）、親が手直しに渡した軽い指摘（t639）。
- * 見直しの一覧がなければ undefined（文は貼る場所を空けて返す）。一覧は見直しの記録から読み、親が書き写さない
+ * 見直しの一覧がなければ undefined（文は貼る場所を空けて返す）。一覧はデータのブランチの記録から読み、親が書き写さない
+ * （担当を付け替えて引き継いだ別のマシンでも、前の人の見直しの指摘が入る）
  */
 async function latestFixFindings(ctx: CommandContext, ticket: Ticket): Promise<string | undefined> {
   const stored = await readReviewFindings(ctx.repo, ticket.id);

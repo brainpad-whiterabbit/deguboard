@@ -27,6 +27,8 @@ export const LABELS_FILE = "labels.yaml";
 export const RETIRED_WORKFLOWS_DIR = "workflows";
 /** Run の完了時の集計 */
 export const runPath = (id: string): string => `${DIRS.runs}/${id}.json`;
+/** チケットの見直しの片付いていない指摘（RN-11）。読み書きは run/review-list.ts で、ストアの索引には入れない */
+export const reviewListPath = (ticket: string): string => `reviews/${ticket}.yaml`;
 /** Run の会話記録のパス。deguboard-local/（Git 管理外）からの相対パス。Run を閉じた後も run refresh の期間は残す（run/record.ts） */
 export const TRANSCRIPTS_DIR = "transcripts";
 export const transcriptPath = (id: string): string => `${TRANSCRIPTS_DIR}/${id}.json`;

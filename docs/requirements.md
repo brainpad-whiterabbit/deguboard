@@ -66,6 +66,7 @@ plans/p7.yaml
 workflow.yaml               # カンバンに 1 つの Workflow（5.8）。なければ既定で動く
 labels.yaml                 # ラベルの語彙（名前ごとに軸と説明。ADR-037）。なければ語彙なし。`dg label` が読み書きする（統合は TK-13）
 runs/r20261031-041500-3fa2.json  # Run の完了時の集計だけ。ID は開始日時と乱数
+reviews/t12.yaml            # 見直しの片付いていない指摘（RN-11）。チケットが終わると消す
 ```
 
 - DT-1 書き込みは一時ファイルへ書いてから rename する。読み込みは Zod のスキーマで検証し、読めないファイルは止めずに `dg validate` と画面で報告する
@@ -166,14 +167,15 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - RN-1 1 Run 1 ファイル。チケット・step・エージェント・モデル・時刻・結果（RN-6）・使用量・ツールの回数・待ち・検査とテストの秒数・やり直しの理由・セッション ID と、見直しの Run は見直しの結果を持つ（保留からの記録だけ `capture: none`。RN-9）。会話記録のパスは Adapter の置き場所の下だけ受ける（RN-3）。項目は `packages/core/src/model/run.ts`、値の決め方は `dg run start --help`
 - RN-2 取れなかった値は `null`。推定した値は `estimated: true` を付ける。費用は持たない（[ADR-029](adr/ADR-029-work-metrics.md)）
-- RN-3 Git に入れるのは完了時の集計だけで、チケットには書き足さない。実行中の記録・会話記録のパス・見直しの指摘の一覧・保留の見直しの結果とやり直しの理由・フックの入力の有無は、このマシンの `deguboard-local/` に置く（`packages/core/src/run/record.ts`）。会話記録のパスは終了から 30 日残し `dg run prune-transcripts` が消す
+- RN-3 Run のうち Git に入れるのは完了時の集計だけで、チケットには書き足さない。実行中の記録・会話記録のパス・見直しの回と Run の結び付き・保留の見直しの結果とやり直しの理由・フックの入力の有無は、このマシンの `deguboard-local/` に置く（`packages/core/src/run/record.ts`）。会話記録のパスは終了から 30 日残し `dg run prune-transcripts` が消す
 - RN-4 閉じた Run で書き換えるのは、`run refresh`（MT-5）が取り直す値、結果のない閉じた見直しの Run（チケットの最新の Run のとき）に 1 回だけ書く見直しの結果（記録がなく `failure` だった Run は `success` に直す）、前景の見直し役の戻りにフックが引き取る記録（`capture: none` を外して数え直す）だけ。細部は `dg run review-result --help` と `dg hook --help`
 - RN-5 agent の claim は実装の Run（`implement`）を、もう一度の claim（ST-9）は手直しの Run（`fix`）を開いて ID を返し、開けなくても成功する。人の claim・`--no-run` では開かず（SY-5）、フックが届くセッションでは `--no-run` なしを警告する。細部は `dg ticket claim --help`
 - RN-6 実装の Run は PR の記録（照合を含む）と PR なしで終えた作業の前進で、手直しの Run は次の開始・前進・チケットの終了で `success`。落ちたサブエージェントの残りは、次の開始が記録の最後の更新の時刻で `interrupted`。`unclaim`・`abandoned` の Run と、照合で戻った・取られたチケットの実装の Run は `failure`。照合は残りも閉じる。先に閉じられた Run は警告だけで止めない。細部は各 `--help` とテスト
 - RN-7 印 `deguboard: ticket=<id> step=<step>` で頼んだサブエージェントの Run は、フック（AG-9）が起動で開き、step を終えた事実で閉じ、なければ止まって待っている印を付け、セッションの終わりに残りを閉じる。動く間は `run finish` が中断でしか閉じない。`dg next` は落ちた残りを待たない。細部は `dg hook --help`、理由は [ADR-025](adr/ADR-025-runs-by-hooks.md)
 - RN-8 `dg run retry-reason` は、実行中の手直しの Run の `retry_reasons` に直した指摘を書き足し、回数を理由の数にする。書く先がなければ保留し、フックが手直しの Run を閉じるときに結び付ける（細部は `dg run retry-reason --help`）
-- RN-9 `dg run review-result` は指摘の一覧をスキーマで検証し、重い・軽い指摘の数と原因ごとの数、通ったかを dg が求めて見直しの Run に書く（細部は `dg run review-result --help`）。フックが結び付けない保留の結果は `dg next`・`dg gate` が見直しに数え、`dg sync`・`dg pr ready` が見直しの Run として書く（[ADR-025](adr/ADR-025-runs-by-hooks.md)）
+- RN-9 `dg run review-result` は指摘の一覧を検証し、重い・軽い指摘の数と原因ごとの数、通ったかを見直しの Run に書き、一覧は RN-11 のとおり置く（細部は `dg run review-result --help`）。フックが結び付けない保留の結果は `dg next`・`dg gate` が見直しに数え、`dg sync`・`dg pr ready` が Run に書く（[ADR-025](adr/ADR-025-runs-by-hooks.md)）
 - RN-10 見直しの Run と保留の見直しの結果は、見直した作業ブランチのローカルの先端の SHA を記録し、`dg next`・`dg gate` はそれがリモートの先端（コードのリモートがなければローカルの先端）と同じかで見直しの新しさを判定する。先端が、見直した SHA に base を自動でマージしただけのマージコミットなら、取り込みが 2 回以上続いても、前の見直しを数える（rebase は数えない。細部は `dg gate --help`）
+- RN-11 見直しの片付いていない指摘（最新の回の指摘と手直しに渡した指摘、前の回の直さなかった軽い指摘）は、データのブランチの `reviews/<ticket>.yaml` に置いて共有し、担当を引き継いだ別のマシンの手直しの文・`ticket show`・PR の本文にも出す。チケットが done・abandoned になるときと `unclaim` で消す。指摘の文に秘密を書かない（[ADR-036](adr/ADR-036-rework-causes-and-origin.md)）
 
 ### 5.10 設定（`config.yaml`）
 

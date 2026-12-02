@@ -65,16 +65,15 @@ import {
   finishRun,
   isLiveSubagent,
   pruneTranscripts,
-  readReviewFindings,
   readRunningRuns,
   readTranscriptPaths,
-  setHandedFindings,
   startRun,
   takePendingReview,
   TRANSCRIPT_RETENTION_DAYS,
   transcriptExpired,
   type PrunedTranscript,
 } from "../run/record.js";
+import { putListedRound, readReviewFindings, updateReviewList } from "../run/review-list.js";
 import type { Doc } from "../storage/documents.js";
 import type { Ticket } from "../model/ticket.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
@@ -834,7 +833,7 @@ export const runReviewResult = defineCommand({
     "A closed Run that closed with failure and no result record is changed to success. If neither applies (a reviewer started in the foreground), the result is held (pending: true), and the hook links it when it closes the review Run. A held result the hook does not link (no hook) is counted as a review by dg next and dg gate, and dg sync and dg pr ready write it as a closed review Run marked capture: none, with the session that wrote the result. If that happens while the foreground reviewer is still running, the hook takes that record over when the reviewer returns instead of opening a new Run. " +
     "Findings are passed with --findings-file (a JSON or YAML array; each item has severity, category, cause, file, line, reason, and fix). dg validates them against the schema (an error shows its location, as INVALID_INPUT); heavy is the findings with severity heavy or a category in review.heavy_categories, light is the rest, and passed means no heavy findings. " +
     `cause is required and says why the finding came about, apart from category (what is wrong in the deliverable). It is one of ${CAUSE_LIST}: ticket (the acceptance criteria or scope of the ticket did not cover the case; this is not a PR that fails the acceptance criteria), plan (the scope or approach of the Plan led to it), implementation (the ticket and the Plan covered it, and the implementation got it wrong or left it out), tests (missing or wrong tests let it through), documents (the requirements, ADRs, guides, or conventions were wrong, stale, or unclear), environment (tools, checks, dependencies, or the machine), unknown (cannot tell; do not guess). ` +
-    "The list is kept in deguboard-local, and only the counts are written to the Run in Git: heavy, light, and causes (the number of heavy findings and of light findings for each cause). " +
+    "Only the counts are written to the Run in Git: heavy, light, and causes (the number of heavy findings and of light findings for each cause). The list is written to reviews/<ticket>.yaml on the data branch (committed and pushed per commit.mode and push.mode), so that whoever takes the ticket over on another machine gets the findings in the fix instructions, dg ticket show, and the PR body: it holds the findings still open (the latest review's findings and those handed to the fix, and the light findings of earlier reviews that were not handed to the fix), and it is deleted when the ticket becomes done or abandoned or goes back to todo (unclaim). So do not write secrets in a finding's reason or fix. Which Run a result belongs to, a held result, its session, and the reviewed commit stay in deguboard-local. " +
     "The form that passes only counts with --heavy, --light, and --passed remains for an earlier version of the reviewer, but counts are self-reported and causes are not recorded, so it warns. It cannot be used with --findings-file; giving --passed when there are heavy findings is a usage error",
   input: z.object({
     ticket: ticketRef,
@@ -885,40 +884,58 @@ export const runReviewResult = defineCommand({
       );
     }
     const ticket = ctx.store.require("ticket", input.ticket).data;
-    // 回の記録は書いた先の Run（保留なら null）と一緒に deguboard-local に置く（置き場所の理由は run/record.ts）。
+    // 回の記録は 2 か所に置く。書いた先の Run（保留なら null）との結び付きは deguboard-local に（run/record.ts）、指摘の一覧は
+    // データのブランチに置いて共有する（run/review-list.ts）。一覧を書くので、書き込み（withWrite の変更）の中で呼ぶ。
     // 数だけの呼び方も回として置く（一覧は null）。前の回の一覧を最新として使わせないため
     const keep = async (run: Run | null) => {
       // 保留の回にはセッションを書く。持ち主のない保留から書く記録がそれを写し、起動のフックが同じセッションの記録を引き取る（t701）
       const session = run ? undefined : sessionOf(ctx, undefined);
       // 保留の回には見直した状態（結果を書いたときのローカルの先端）を書く。持ち主のない保留から書く記録がそれを写す（t763）
       const head = run ? undefined : await reviewedHead(ctx, ticket);
-      await putReviewRound(ctx.repo, ticket.id, {
+      const at = toIsoDateTime(ctx.now());
+      const dropped = await putReviewRound(ctx.repo, ticket.id, {
         run: run?.id ?? null,
-        at: toIsoDateTime(ctx.now()),
+        at,
         review,
-        findings: input.findings ?? null,
         ...(session ? { session } : {}),
         ...(head ? { head } : {}),
       });
-      if (!run) return;
-      // この Run の間に保留にした結果（Run を先に閉じられて書く先を失った回など）は、今書いた結果に置き換わる。
-      // 保留と保留の回を残すと、同じ見直しが 2 回になる（t638）
-      await takePendingReview(ctx.repo, ticket.id, run.started_at);
-      await adoptPendingRounds(ctx.repo, ticket.id, run.id, run.started_at);
+      if (run) {
+        // この Run の間に保留にした結果（Run を先に閉じられて書く先を失った回など）は、今書いた結果に置き換わる。
+        // 保留と保留の回を残すと、同じ見直しが 2 回になる（t638）
+        await takePendingReview(ctx.repo, ticket.id, run.started_at);
+        dropped.push(...(await adoptPendingRounds(ctx.repo, ticket.id, run.id, run.started_at)));
+      }
+      // 置き換わった回と Run にまとめて外した保留の回は、一覧からも同じ書き込みで外す（外す前に片付いていない指摘だけに減らすと、
+      // 外した後に最新になる回の重い指摘を落としうる）
+      await putListedRound(
+        ctx.repo,
+        ticket.id,
+        ctx.config.review.heavy_categories,
+        { at, findings: input.findings ?? null },
+        dropped,
+      );
     };
+    const keepWritten = async (run: Run | null) =>
+      (
+        await withWrite(ctx, () => keep(run), {
+          message: `Record the review findings: ${ticket.id}`,
+        })
+      ).write;
     const local = (await readRunningRuns(ctx.repo)).runs;
     const running = local.find((r) => r.data.ticket === ticket.id && r.data.step === REVIEW_STEP);
     if (running) {
+      let amended: Run | undefined;
       try {
-        const amended = await amendRunning(ctx.repo, running.data.id, { review });
-        await keep(amended);
-        return ok<Run | PendingReviewView>(amended, undefined, warnings);
+        amended = await amendRunning(ctx.repo, running.data.id, { review });
       } catch (e) {
         // 読んだ後にフックが閉じた。閉じた Run に書く
         if (!(e instanceof OperationError) || (e.code !== "NOT_FOUND" && e.code !== "REJECTED"))
           throw e;
         await ctx.store.rescan();
       }
+      if (amended)
+        return ok<Run | PendingReviewView>(amended, await keepWritten(amended), warnings);
     }
     // フックが先に閉じたとき。チケットの最新の Run（実行中を含む。開始の順、同じ秒なら ID の順）が閉じた見直しの Run のときだけ書く。
     // 後に別の Run（手直しなど）が始まっていれば、それは前の回の見直しなので書かない
@@ -945,9 +962,9 @@ export const runReviewResult = defineCommand({
     const hold = async () => {
       const at = toIsoDateTime(ctx.now());
       await putPendingReview(ctx.repo, ticket.id, { review, at });
-      await keep(null);
+      const write = await keepWritten(null);
       const view: PendingReviewView = { ticket: ticket.id, review, pending: true, at };
-      return ok<Run | PendingReviewView>(view, undefined, [
+      return ok<Run | PendingReviewView>(view, write, [
         ...warnings,
         `There is no review Run for ${ticket.id} yet, so the result is held. The hook links it when it closes the review Run`,
       ]);
@@ -970,16 +987,18 @@ export const runReviewResult = defineCommand({
             `A result was written to the closed review Run ${doc.id} during the write (the result of a closed Run is not rewritten)`,
           );
         const unrecorded = doc.data.result === "failure" && isReviewUnrecorded(doc.data.error);
-        return (
+        const updated = (
           await ctx.store.update("run", doc.id, {
             review,
             ...(unrecorded ? { result: "success", error: null } : {}),
           })
         ).data;
+        // 一覧は結果と同じコミットに入れる
+        await keep(updated);
+        return updated;
       },
       { message: (run) => `Record the review result: ${run.ticket} ${run.id}` },
     );
-    await keep(written.value);
     return ok<Run | PendingReviewView>(written.value, written.write, warnings);
   },
 });
@@ -1070,7 +1089,7 @@ export const runHandoff = defineCommand({
   positionals: ["ticket"],
   group: "run",
   summary:
-    "Record the findings that the parent hands to the fix on the latest review of the work branch (deguboard-local; not written to Git). The handed-over findings go into the findings to fix in the fix instructions (brief --role fix), and whether or not they were fixed, they drop out of the 'light findings not fixed' list that dg pr ready shows (the parent reports any it returned unfixed). A finding has the same form as one item in the review list (run review-result), and only findings in the latest review list are accepted (a finding that is not there, or no review list at all, is a usage error). Calling again replaces it",
+    "Record the findings that the parent hands to the fix on the latest review of the work branch (in the review list on the data branch, reviews/<ticket>.yaml; see dg run review-result --help). The handed-over findings go into the findings to fix in the fix instructions (brief --role fix), and whether or not they were fixed, they drop out of the 'light findings not fixed' list that dg pr ready shows (the parent reports any it returned unfixed). A finding has the same form as one item in the review list (run review-result), and only findings in the latest review list are accepted (a finding that is not there, or no review list at all, is a usage error). Calling again replaces it",
   input: z.object({
     ticket: ticketRef,
     findings: z
@@ -1086,24 +1105,35 @@ export const runHandoff = defineCommand({
   write: true,
   needs: "store",
   async run(ctx, input) {
-    const ticket = ctx.store.require("ticket", input.ticket).data;
-    const stored = await readReviewFindings(ctx.repo, ticket.id);
-    const round = stored && latestRoundSince(stored.rounds, ticket.branch_at);
-    if (!round?.findings)
-      throw new OperationError(
-        "VALIDATION_FAILED",
-        `There is no review findings list for the work branch of ${ticket.id}`,
-        "First record the review findings with dg run review-result --findings-file",
-      );
-    const { matched, unmatched } = matchFindings(round.findings, input.findings);
-    if (unmatched.length > 0)
-      throw new OperationError(
-        "VALIDATION_FAILED",
-        "Some findings passed to the fix are not in the latest review list",
-        unmatched.map((f) => `- ${findingText(f)}`).join("\n"),
-      );
-    await setHandedFindings(ctx.repo, ticket.id, ticket.branch_at, matched);
-    return ok({ ticket: ticket.id, handed: matched.length });
+    const ticketId = ctx.store.require("ticket", input.ticket).id;
+    // 一覧はデータのブランチにあるので、取り込んだ後（書き込みの中）の一覧と照合して書く
+    const written = await withWrite(
+      ctx,
+      async () => {
+        const ticket = ctx.store.require("ticket", ticketId).data;
+        const stored = await readReviewFindings(ctx.repo, ticket.id);
+        const round = stored && latestRoundSince(stored.rounds, ticket.branch_at);
+        if (!round?.findings)
+          throw new OperationError(
+            "VALIDATION_FAILED",
+            `There is no review findings list for the work branch of ${ticket.id}`,
+            "First record the review findings with dg run review-result --findings-file",
+          );
+        const { matched, unmatched } = matchFindings(round.findings, input.findings);
+        if (unmatched.length > 0)
+          throw new OperationError(
+            "VALIDATION_FAILED",
+            "Some findings passed to the fix are not in the latest review list",
+            unmatched.map((f) => `- ${findingText(f)}`).join("\n"),
+          );
+        await updateReviewList(ctx.repo, ticket.id, ctx.config.review.heavy_categories, (rounds) =>
+          rounds.map((r) => (r.at === round.at ? { ...r, handed: matched } : r)),
+        );
+        return matched.length;
+      },
+      { message: `Record the findings handed to the fix: ${ticketId}` },
+    );
+    return ok({ ticket: ticketId, handed: written.value }, written.write);
   },
 });
 

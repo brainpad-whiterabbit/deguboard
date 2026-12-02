@@ -1,5 +1,5 @@
 // 見直しの指摘の一覧から、手直しの文と PR の本文に入れる指摘を選ぶ（純粋な関数。t600）。
-// 一覧は record.ts の readReviewFindings が読む（deguboard-local に置く。理由は record.ts のコメント）。
+// 一覧は review-list.ts の readReviewFindings が読む（データのブランチの reviews/<ticket>.yaml。理由は review-list.ts のコメント）。
 
 import type { ReviewFinding } from "../model/run.js";
 
@@ -10,7 +10,7 @@ import type { ReviewFinding } from "../model/run.js";
 export type FindingBody = Omit<ReviewFinding, "cause">;
 
 /**
- * 置いた一覧（record.ts の ReviewRound の findings・handed）の指摘の 1 件。cause のできる前に置いた一覧の指摘は cause を持たない。
+ * 置いた一覧（review-list.ts の ListedRound の findings・handed）の指摘の 1 件。cause のできる前に置いた一覧の指摘は cause を持たない。
  * 置いた一覧の cause は読まない（原因ごとの数は、結果を書くときに数えて Run の review に入れる）
  */
 export type StoredFinding = FindingBody & Partial<Pick<ReviewFinding, "cause">>;
@@ -84,7 +84,7 @@ export function matchFindings<L extends FindingBody, H extends FindingBody>(
   };
 }
 
-/** 見直しの 1 回分の、指摘の部分（record.ts の ReviewRound のうち読む側が使う形） */
+/** 見直しの 1 回分の、指摘の部分（review-list.ts の ListedRound を読む側が使う形） */
 export interface ReviewRoundLike {
   at: string;
   findings: readonly StoredFinding[] | null;
@@ -123,6 +123,70 @@ export function unfixedLightLines(
     for (const f of unfixedLight) if (!handed.has(findingKey(f))) lines.add(findingText(f));
   }
   return [...lines];
+}
+
+/** 置いておく見直しの 1 回分（review-list.ts の ListedRound と同じ形。ここは読まない関数だけを置くので型を分ける） */
+export interface KeptRound {
+  at: string;
+  findings: StoredFinding[] | null;
+  handed?: StoredFinding[];
+}
+
+/**
+ * 置いておく回を、片付いていない指摘だけにする：最新の回はそのまま、前の回は直さなかった軽い指摘（splitFindings の unfixedLight）と
+ * 手直しに渡した指摘だけを残し、どちらもなくなった回は外す。回は時刻の順に並べる（同じ時刻は置いた順）。
+ * 最新の回を外さないのは、一覧なしの回（数だけ）と指摘のない回が、前の回の一覧を最新として使わせないため。
+ * 読む側（latestRoundSince・unfixedLightLines）が使うのは、最新の回の一覧と、前の回の直さなかった軽い指摘・手直しに渡した指摘だけなので、
+ * 減らす前と同じ手直しの文と PR の本文になる。前の回の重い指摘（手直しで直したもの）はデータのブランチに残さない。
+ * 重いかは書くときの review.heavy_categories で決める（後から種類を足しても、前の回に残した軽い指摘は軽いまま）
+ */
+export function keepUnresolved(
+  rounds: readonly KeptRound[],
+  heavyCategories: readonly string[],
+): KeptRound[] {
+  const sorted = rounds
+    .map((round, n) => ({ round, n }))
+    .sort((a, b) => a.round.at.localeCompare(b.round.at) || a.n - b.n)
+    .map(({ round }) => round);
+  const kept = sorted.flatMap((round, n): KeptRound[] => {
+    if (n === sorted.length - 1) return [round];
+    const findings =
+      round.findings === null ? [] : splitFindings(round.findings, heavyCategories).unfixedLight;
+    const handed = round.handed ?? [];
+    if (findings.length === 0 && handed.length === 0) return [];
+    return [{ at: round.at, findings, ...(handed.length > 0 ? { handed } : {}) }];
+  });
+  // 一覧なしの回だけが残るなら、置くものはない（その回は前の回の一覧を最新として使わせないためのもので、前の回がなければ要らない）
+  return kept.length === 1 && kept[0]!.findings === null ? [] : kept;
+}
+
+/** チケットの見直しの片付いていない指摘（ticket show の review_findings）。指摘は 1 件 1 行の文（findingText） */
+export interface UnresolvedFindings {
+  /** 最新の見直しの回の時刻 */
+  at: string;
+  /** 最新の回の指摘。一覧なしの回（数だけ）は null */
+  latest: string[] | null;
+  /** latest のうち、親が手直しに渡したもの（dg run handoff） */
+  handed: string[];
+  /** 作業ブランチの回の、手直しに渡さなかった軽い指摘（dg pr ready が PR の本文に足すものと同じ） */
+  unfixed_light: string[];
+}
+
+/** 作業ブランチ（since 以降）の回から、片付いていない指摘を文にして返す。回がなければ null */
+export function unresolvedFindings(
+  rounds: readonly ReviewRoundLike[],
+  since: string | undefined,
+  heavyCategories: readonly string[],
+): UnresolvedFindings | null {
+  const last = rounds.filter((r) => r.at >= (since ?? "")).at(-1);
+  if (!last) return null;
+  const handed = new Set((last.handed ?? []).map(findingKey));
+  return {
+    at: last.at,
+    latest: last.findings === null ? null : last.findings.map(findingText),
+    handed: (last.findings ?? []).filter((f) => handed.has(findingKey(f))).map(findingText),
+    unfixed_light: unfixedLightLines(rounds, since, heavyCategories),
+  };
 }
 
 /** PR の本文に書き足す節の印。dg pr ready が書き直すときは、この印の間を入れ替える（もとの本文は残す） */

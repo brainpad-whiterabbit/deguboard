@@ -24,7 +24,9 @@ import {
   type Ticket,
 } from "../model/ticket.js";
 import type { Condition, FactName } from "../model/workflow.js";
+import { unresolvedFindings, type UnresolvedFindings } from "../run/findings.js";
 import { dropRunning, peekRunningRuns, readRunningRuns, runAgentByTicket } from "../run/record.js";
+import { readReviewFindings, removeReviewList } from "../run/review-list.js";
 import type { Doc } from "../storage/documents.js";
 import { wouldCreateCycle } from "../storage/integrity.js";
 import type { Store } from "../storage/store.js";
@@ -495,6 +497,11 @@ export type TicketDetail = Ticket & {
   worktree: string | null;
   /** 作業の段階（EX-3。dg next と同じ求め方。作業ブランチは取り込まずに読む） */
   stage: Stage;
+  /**
+   * 作業ブランチの見直しの片付いていない指摘（RN-11。データのブランチの一覧から読むので、引き継いだ別のマシンでも出る）。
+   * 見直しの一覧がなければ null
+   */
+  review_findings: UnresolvedFindings | null;
 };
 
 export const ticketList = defineCommand({
@@ -539,7 +546,7 @@ export const ticketShow = defineCommand({
   positionals: ["ticket"],
   group: "ticket",
   summary:
-    "Show a ticket's attributes and body, its acceptance items (acceptance), dependents (dependents), whether its dependencies are finished (deps_done) and the unfinished ones (pending_deps), the open Plan it is in (plan), the worktree path of its work branch (worktree; null if none), and its work stage (stage; derived the same way as dg next)",
+    "Show a ticket's attributes and body, its acceptance items (acceptance), dependents (dependents), whether its dependencies are finished (deps_done) and the unfinished ones (pending_deps), the open Plan it is in (plan), the worktree path of its work branch (worktree; null if none), its work stage (stage; derived the same way as dg next), and the review findings of the work branch that are still open (review_findings; null if no review list was recorded): the time of the latest review (at), its findings one per line (latest; null if it gave only counts), those handed to the fix (handed), and the light findings not handed to the fix (unfixed_light, what dg pr ready adds to the PR body). They are read from the review list on the data branch (see dg run review-result --help), so they also show on another machine that took the ticket over",
   input: z.object({ ticket: ticketRef }),
   write: false,
   needs: "store",
@@ -557,6 +564,11 @@ export const ticketShow = defineCommand({
       plan: openPlanOf(ctx.store, doc.data.id)?.id ?? null,
       worktree: doc.data.branch ? await findBranchWorktree(ctx.repo, doc.data.branch) : null,
       stage: stageOf(await stageFactsOf(ctx, doc.data)),
+      review_findings: unresolvedFindings(
+        (await readReviewFindings(ctx.repo, doc.data.id))?.rounds ?? [],
+        doc.data.branch_at,
+        ctx.config.review.heavy_categories,
+      ),
     });
   },
 });
@@ -984,7 +996,7 @@ export const ticketMove = defineCommand({
   positionals: ["ticket", "status"],
   group: "ticket",
   summary:
-    "Change the Status. The Workflow (dg workflow show) judges the move: a move forward by the boundaries it crosses (every boundary in between when it skips one; the stricter value applies, and the requires of all of them must be met), a move to abandoned by exceptions.abandon, a move back from done or abandoned by exceptions.reopen, and any other move back by exceptions.back. By the value, an agent goes ahead, needs a person's approval (--approved-by), or is rejected (human_only); a person goes ahead, except for agent_only, which needs --override. A move forward whose requires are not met is rejected, and only a person can pass it with --override. The requires on branch and PR facts (branch_* and pr_*) do not apply to a ticket started with no branch (claim --without-branch; in_progress or review), so work with no PR reaches done by the decide value alone. A rejected move returns TRANSITION_REJECTED, and so does a move to the same Status. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it; a ticket with no Iteration is not judged): a move from todo to in_progress or review starts the ticket's planned Iteration when no other Iteration is active, as claim does (pushed at once), and is rejected (REJECTED) when another is active or the ticket's Iteration is closed; a move back from done or abandoned to in_progress or review is rejected unless the ticket's Iteration is active. The message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A move to todo of a ticket whose Iteration is closed takes the ticket out of that Iteration (a closed Iteration keeps only done and abandoned tickets, as iteration close leaves them), and the warnings say how to add it to another Iteration. Closes Runs running on this machine: abandoned closes implementation and fix Runs with failure; review and done for a ticket with no branch, and done with no PR, close the implementation Run with success",
+    "Change the Status. The Workflow (dg workflow show) judges the move: a move forward by the boundaries it crosses (every boundary in between when it skips one; the stricter value applies, and the requires of all of them must be met), a move to abandoned by exceptions.abandon, a move back from done or abandoned by exceptions.reopen, and any other move back by exceptions.back. By the value, an agent goes ahead, needs a person's approval (--approved-by), or is rejected (human_only); a person goes ahead, except for agent_only, which needs --override. A move forward whose requires are not met is rejected, and only a person can pass it with --override. The requires on branch and PR facts (branch_* and pr_*) do not apply to a ticket started with no branch (claim --without-branch; in_progress or review), so work with no PR reaches done by the decide value alone. A rejected move returns TRANSITION_REJECTED, and so does a move to the same Status. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it; a ticket with no Iteration is not judged): a move from todo to in_progress or review starts the ticket's planned Iteration when no other Iteration is active, as claim does (pushed at once), and is rejected (REJECTED) when another is active or the ticket's Iteration is closed; a move back from done or abandoned to in_progress or review is rejected unless the ticket's Iteration is active. The message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A move to todo of a ticket whose Iteration is closed takes the ticket out of that Iteration (a closed Iteration keeps only done and abandoned tickets, as iteration close leaves them), and the warnings say how to add it to another Iteration. Closes Runs running on this machine: abandoned closes implementation and fix Runs with failure; review and done for a ticket with no branch, and done with no PR, close the implementation Run with success. A move to todo, done, or abandoned also deletes the ticket's review list on the data branch (reviews/<ticket>.yaml; see dg run review-result --help)",
   input: z.object({
     ticket: ticketRef,
     status: statusSchema.describe(`Next Status (${STATUSES.join(" / ")})`),
@@ -1066,6 +1078,9 @@ export const ticketMove = defineCommand({
         ...(left ? { iteration: undefined } : {}),
         updated_at: nowIso(ctx),
       });
+      // 終わったチケットとやめたチケット、todo に戻したチケット（unclaim と同じ）の見直しの一覧は消す（RN-11。run/review-list.ts）
+      if (isTerminal(input.status) || input.status === "todo")
+        await removeReviewList(ctx.repo, doc.data.id);
       return { doc: updated, from, closed, granted };
     };
     const result = await write(startsIteration).catch(async (e: unknown) => {
@@ -1085,7 +1100,7 @@ export const ticketDelete = defineCommand({
   positionals: ["ticket"],
   group: "ticket",
   summary:
-    "Move a ticket to the tombstones (tickets/deleted/). Its number is not reused. The Workflow's governance.delete judges it (dg workflow show gives its value; see dg workflow show --help for the values)",
+    "Move a ticket to the tombstones (tickets/deleted/). Its number is not reused. Also deletes the ticket's review list on the data branch (see dg run review-result --help). The Workflow's governance.delete judges it (dg workflow show gives its value; see dg workflow show --help for the values)",
   input: z.object({ ticket: ticketRef, ...permissionFields }),
   write: true,
   needs: "store",
@@ -1100,6 +1115,7 @@ export const ticketDelete = defineCommand({
         if (deps.length > 0)
           warnings.push(`${doc.id} is depended on by ${deps.join(", ")}. Fix depends_on`);
         await store.deleteTicket(doc.data.id);
+        await removeReviewList(ctx.repo, doc.data.id);
         return doc;
       },
       {
@@ -1526,7 +1542,7 @@ export const ticketUnclaim = defineCommand({
   positionals: ["ticket"],
   group: "ticket",
   summary:
-    "Remove the claim and return to todo. Also removes branch, branch_at, branch_base, merged, and pr (the PR record of the earlier work). Only your own claim (same user, human or AI) or a claim with no record; others' claims need force, and the Workflow's governance.reassign also judges removing them (when the value asks for a person's approval, an agent passes --approved-by after a person approved it). It is a move back, so the Workflow's exceptions.back judges it as for ticket move (see dg ticket move --help). dg workflow show gives both values. Implementation and fix Runs running on this machine are closed with failure (to keep a reason, close them first with run finish --result failure --error). An agent cannot unclaim a ticket that another live session of the same user claimed on this machine (REJECTED; --take-over passes it; see dg ticket claim --help). The record of the session that claimed the ticket and the reservation of the ticket are removed. As for ticket move to todo, a ticket whose Iteration is closed is taken out of that Iteration, and the warnings say how to add it to another Iteration",
+    "Remove the claim and return to todo. Also removes branch, branch_at, branch_base, merged, and pr (the PR record of the earlier work). Only your own claim (same user, human or AI) or a claim with no record; others' claims need force, and the Workflow's governance.reassign also judges removing them (when the value asks for a person's approval, an agent passes --approved-by after a person approved it). It is a move back, so the Workflow's exceptions.back judges it as for ticket move (see dg ticket move --help). dg workflow show gives both values. Implementation and fix Runs running on this machine are closed with failure (to keep a reason, close them first with run finish --result failure --error). An agent cannot unclaim a ticket that another live session of the same user claimed on this machine (REJECTED; --take-over passes it; see dg ticket claim --help). The record of the session that claimed the ticket and the reservation of the ticket are removed, and so is the ticket's review list on the data branch (reviews/<ticket>.yaml; see dg run review-result --help). As for ticket move to todo, a ticket whose Iteration is closed is taken out of that Iteration, and the warnings say how to add it to another Iteration",
   input: z.object({
     ticket: ticketRef,
     force: z.boolean().optional().describe("Also remove other people's claims"),
@@ -1609,6 +1625,8 @@ export const ticketUnclaim = defineCommand({
           merged: undefined,
           updated_at: nowIso(ctx),
         });
+        // 前の作業の見直しの一覧は、次の着手に残さない（RN-11。run/review-list.ts）
+        await removeReviewList(ctx.repo, doc.data.id);
         return { doc: updated, closed, granted, left };
       },
       {

@@ -5,10 +5,18 @@
 // ここは事実（サブエージェントが動いているか・保留の回・コミットの時刻）を集めて渡すことと、記録を書くことだけをする
 
 import { branchCommitTimes } from "../git/facts.js";
+import { withWrite } from "../git/write.js";
 import { toIsoDateTime } from "../model/common.js";
+import type { TicketId } from "../model/id.js";
 import { newRunId, REVIEW_STEP, type Run, type RunId } from "../model/run.js";
 import type { Ticket } from "../model/ticket.js";
-import { isLiveSubagent, linkHeldRounds, readReviewFindings } from "../run/record.js";
+import {
+  heldRoundsToDrop,
+  isLiveSubagent,
+  linkHeldRounds,
+  readReviewRounds,
+} from "../run/record.js";
+import { dropListedRounds } from "../run/review-list.js";
 import type { CommandContext } from "./define.js";
 import { countOrphanReviews } from "./orphan-review-judge.js";
 
@@ -26,7 +34,7 @@ export async function orphanReviewRuns(
     if (r.ticket !== ticket.id || r.finished_at !== null) continue;
     if (await isLiveSubagent(ctx.repo, r.id)) live.add(r.id);
   }
-  const rounds = (await readReviewFindings(ctx.repo, ticket.id))?.rounds ?? [];
+  const rounds = (await readReviewRounds(ctx.repo, ticket.id))?.rounds ?? [];
   // コミットの時刻は保留の回があるときだけ読む（git を呼ぶので。保留がなければ判定は区切りを使わない）。
   // fetch はしない（next と gate は先に remoteTip で取り込む）。読めなければ区切りなし（最新の 1 件だけ）
   const commits =
@@ -83,7 +91,40 @@ export async function recordOrphanReviews(
     out.written.push(run);
     out.linked.push(run);
   }
+  // 結び付けで外れる保留の回（同じ push の後に書き直された回）は、データのブランチの一覧からも同じ書き込みで外す。
+  // 残すと、書き直す前の一覧の軽い指摘まで dg pr ready が PR の本文に書く
+  await dropListedRounds(
+    ctx.repo,
+    ticket.id,
+    ctx.config.review.heavy_categories,
+    await heldRoundsToDrop(ctx.repo, ticket.id, ticket.branch_at, out.linked),
+  );
   return out;
+}
+
+/**
+ * フックが保留の回を Run にまとめて外したとき（record.ts の adoptPendingRounds）、外した回をデータのブランチの一覧からも外す。
+ * 外す回があるのは、見直し役が結果を書き直したときだけ。フックは作業を止めないので、書けなければ警告にして返す
+ * （一覧に書き直す前の回が残り、その軽い指摘が PR の本文に出うる）
+ */
+export async function dropAdoptedRounds(
+  ctx: CommandContext,
+  ticket: TicketId,
+  dropped: readonly string[],
+  warnings: string[],
+): Promise<void> {
+  if (dropped.length === 0) return;
+  try {
+    await withWrite(
+      ctx,
+      () => dropListedRounds(ctx.repo, ticket, ctx.config.review.heavy_categories, dropped),
+      { message: `Drop the rewritten review findings: ${ticket}` },
+    );
+  } catch (e) {
+    warnings.push(
+      `Could not drop the rewritten review findings of ${ticket} from the review list (${e instanceof Error ? e.message : String(e)}), so dg pr ready may add light findings of the earlier list to the PR body`,
+    );
+  }
 }
 
 /** recordOrphanReviews の後（コミットの後）に、保留の回を書いた Run に結び付ける。Git に書けなかったときは呼ばない（保留を残す） */
