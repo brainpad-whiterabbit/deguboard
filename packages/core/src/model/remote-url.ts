@@ -31,7 +31,7 @@ export function displayRemoteUrl(url: string): string {
   return `${scheme}${rest}`;
 }
 
-/** URL が認証情報を含むか（displayRemoteUrl が落とすものがあるか）。config に書かせず、dg がリモートとして足さない */
+/** URL が認証情報を含むか（displayRemoteUrl が落とすものがあるか）。config に書かせず、config の値からはリモートとして足さない（init の --data-remote はそのまま足す。decideDataRemote） */
 export function remoteUrlHasCredentials(url: string): boolean {
   return displayRemoteUrl(url) !== url.trim();
 }
