@@ -97,7 +97,7 @@ describe("データを別のリポジトリに置く（git.data_remote）", () =
     expect(await tipOf(dataDir, "main")).toBeUndefined();
   });
 
-  it("init --data-remote に URL を渡すと、リモートを足して取り込み、config と違う名前はそのクローンの個人の設定に書く", async () => {
+  it("init --data-remote に URL を渡すと、リモートを足して取り込み、既にあるボードの config と違う名前はそのクローンの個人の設定に書き、新しいボードは URL を config に書く", async () => {
     const f = await fixture();
     const dataDir = await addDataRemote(f, [f.cloneA]);
     const a = await initWith(f.cloneA, "data");
@@ -122,7 +122,7 @@ describe("データを別のリポジトリに置く（git.data_remote）", () =
     await runCommand(sync, a, {});
     expect([...a.store.tickets.keys()].sort()).toEqual(["t1", "t2"]);
 
-    // 同じ URL をもう一度渡しても、リモートを足し直さない。新しいボードは足した名前を config に書く
+    // 同じ URL をもう一度渡しても、リモートを足し直さない。新しいボードは渡した URL を config に書く（t1262）
     const again = await openContext({ cwd: f.cloneB, initialize: { dataRemote: dataDir }, actor });
     expect(again.repo.dataRemote).toBe(DATA_REMOTE_NAME);
     const g = await fixture();
@@ -130,7 +130,8 @@ describe("データを別のリポジトリに置く（git.data_remote）", () =
     await git(g.root, ["init", "--quiet", "--bare", fresh]);
     const started = await openContext({ cwd: g.cloneA, initialize: { dataRemote: fresh }, actor });
     await runCommand(init, started, { data_remote: fresh });
-    expect(started.store.teamConfig.git.data_remote).toBe(DATA_REMOTE_NAME);
+    expect(started.store.teamConfig.git.data_remote).toBe(fresh);
+    expect(started.repo.dataRemote).toBe(DATA_REMOTE_NAME);
     expect(await tipOf(fresh, "deguboard")).toBe(await headOf(started));
     // ない名前は、黙って同期なしにせずエラーにする
     await expect(
