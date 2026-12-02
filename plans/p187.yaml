@@ -1,0 +1,60 @@
+id: p187
+tickets: [t1263, t1264, t1272, t1265, t1266, t1271, t1267, t1270, t1269, t1268]
+after:
+  t1265:
+    - t1264
+  t1266:
+    - t1265
+  t1267:
+    - t1266
+  t1270:
+    - t1267
+  t1269:
+    - t1270
+  t1268:
+    - t1263
+    - t1266
+  t1271:
+    - t1265
+pending_approval: true
+details:
+  t1263:
+    scope: README.md と README.ja.md の承認で越えられる条件の 1 文だけを直す
+    approach: Core で決まった一部の条件で、一覧は dg gate --help にあると書き、usage の「最後まで任せる」へ案内する
+    tier: light
+  t1264:
+    scope: bindDataRemote が git remote add に負けたときと、印の書き込みに失敗したときの扱いとそのテスト
+    approach: 足すのに失敗したら短く読み直しを繰り返し、印の書き込みは失敗しても続けるか、dg が足す URL と名前に当たるリモートを dg のものと判断する純粋な判定に寄せ、git を通すテストは代表だけにする
+    tier: heavy
+  t1265:
+    scope: ADR-034 を 8000 字以内にし、認証情報つきの URL の決定を dg init の振る舞いと合わせる（判断は変えない）
+    approach: ADR-034 の文を init は渡された URL のまま足し config には落とした URL を書くと直し、merge の細部などを正本のコメントへ移して字数を減らす
+    tier: standard
+  t1266:
+    scope: config.show がチームと個人の保存済みの git.data_remote に当たるリモートを返し、設定画面はそれを出す
+    approach: core が findDataRemote で決めた名前と URL を config.show の結果に足し、画面の remoteHintOf は文字列の比較と URL の見分けをやめてその値を出す
+    tier: heavy
+  t1267:
+    scope: uninstall の push していないデータの「次にすること」を純粋な関数に移し、足せないときの案内を直す
+    approach: 事実（リモート・設定の値・decideDataRemote の結果）から案内を決める関数を置き、4 つの分岐と足せない場合をその関数のテストで網羅する
+    tier: standard
+  t1270:
+    scope: URL のチームの値での none の拒否と、readRemotes の端のケースのテストを足す（振る舞いは変えない）
+    approach: none の拒否は commands-data-remote-url.test.ts に結合テストを 1 つ、readRemotes は repo.test.ts に git config --add で作ったリモートのテストを足す
+    tier: standard
+  t1269:
+    scope: webUrlOf と remoteRepoKey の URL の読み方を 1 つにし、repo.ts の出し直しをやめ、resolveConfigDataRemote の副作用を名前かコメントで示す
+    approach: webUrlOf を remote-url.ts の remoteRepoKey の上に作り直して今のテストで振る舞いを保ち、import を model/remote-url.js に揃える
+    tier: standard
+  t1268:
+    scope: requirements 5.10・usage の図 1 の代替テキストとリンクの文字・how-it-works の Data・uninstall のヘルプの 5 か所の文言
+    approach: 実装に合わせて英語版と日本語版を同じ PR で直し、要件には細部を足さない
+    tier: light
+  t1271:
+    scope: web の engines.node、mise のタスクの説明の値の書き写し、oxfmt の ignore の理由の置き場所
+    approach: web に engines.node を足し、mise の説明は正本を指す短い文にし、oxfmt が JSON のコメントを受けるか確かめて理由を移す
+    tier: light
+  t1272:
+    scope: "@types/vscode を engines.vscode の下限の版に上げる"
+    approach: pnpm で版を変えて lockfile を更新し、型の検査と test:vscode で確かめる
+    tier: light
