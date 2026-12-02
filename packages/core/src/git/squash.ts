@@ -3,13 +3,12 @@
 // squash のコミットは、作業ツリーを使わずに作る（マージの結果の tree を親が base の先端のコミットにする）：base を checkout した
 // worktree がなくても、そこにコミットしていない変更があっても、同じ結果になる。base の ref を進めるのは、その後の早送りだけ
 
+import { firstLine } from "../errors.js";
 import { baseContainment, baseRefName, localTip, type BaseFetch } from "./facts.js";
 import type { GitRepo } from "./repo.js";
 import { GitError, runGit } from "./run.js";
 import { autoMergeTree } from "./tip-merge.js";
 import { findBranchWorktree } from "./worktree.js";
-
-const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 /**
  * commit を base の今の先端に squash するための事実。base は base の今の先端（リモートがあれば取り込んだ追跡ブランチ）、

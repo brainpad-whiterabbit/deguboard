@@ -1,6 +1,7 @@
 // 照合に使う事実の収集（ST-4〜ST-6、ADR-028）。取れない事実は undefined（不明）。
 // 読んだ値から branch_merged と前の作業の PR を決める判定は facts-judge.ts にある
 
+import { firstLine } from "../errors.js";
 import { toIsoDateTime, type Status } from "../model/common.js";
 import { PR_UNUSED_REASON, prUnused } from "../model/review-mode.js";
 import type { Facts } from "../workflow/conditions.js";
@@ -81,8 +82,6 @@ async function refExists(repo: GitRepo, ref: string): Promise<boolean> {
 async function sha(repo: GitRepo, ref: string): Promise<string> {
   return (await runGit(repo.dataDir, ["rev-parse", ref])).stdout.trim();
 }
-
-const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 /**
  * base の ref の名前（あるかは見ない）。リモートがあればリモートの追跡ブランチ、なければ（local を渡せば）ローカルのもの。
@@ -441,7 +440,7 @@ export async function fetchPrGateFacts(
     if (result.code !== 0) {
       return /no pull requests found|could not find|not found/i.test(result.stderr)
         ? { missing: true }
-        : { reason: `Cannot read the PR with gh (${result.stderr.trim().split("\n")[0] ?? ""})` };
+        : { reason: `Cannot read the PR with gh (${firstLine(result.stderr)})` };
     }
     let data: Partial<PrGateFacts> & { headRefOid?: unknown };
     try {

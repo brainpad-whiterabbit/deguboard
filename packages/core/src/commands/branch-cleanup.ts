@@ -4,6 +4,7 @@
 // エージェントが git を直接呼んで片付けないように、消すのも、消せない理由と消し方を伝えるのも dg が行う（t849）
 
 import path from "node:path";
+import { firstLine } from "../errors.js";
 import { baseTip, localTip } from "../git/facts.js";
 import { runGit } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
@@ -29,8 +30,6 @@ export interface MergedWork {
    */
   mergedHead?: string | undefined;
 }
-
-const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 /**
  * 作業ブランチを checkout した worktree を消す（gh がローカルのブランチを消せるように）。消したパスを返す（消さなかったら null）。

@@ -17,7 +17,7 @@ import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { merge, type MergeView } from "./merge.js";
 import { next, type NextStep } from "./next.js";
-import { ready } from "./pr.js";
+import { ready } from "./ready.js";
 import { runReviewResult } from "./run.js";
 import { configSet, init, sync } from "./setup.js";
 import { ticketCheck, ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";

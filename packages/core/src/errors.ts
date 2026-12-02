@@ -47,3 +47,13 @@ export class OperationError extends DeguboardError {
     super(1, code, message, detail);
   }
 }
+
+/** git・gh の stderr やエラーの文の 1 行目（前後の空白を落とす）。警告やエラーの括弧の中に理由として 1 行だけ載せるときに使う */
+export function firstLine(text: string): string {
+  return text.trim().split("\n")[0] ?? "";
+}
+
+/** 投げられた値の 1 行目（Error なら文の 1 行目、それ以外は文字列にしたもの） */
+export function errorLine(error: unknown): string {
+  return error instanceof Error ? firstLine(error.message) : String(error);
+}

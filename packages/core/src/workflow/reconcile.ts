@@ -17,7 +17,7 @@ export interface ReconcileTrigger {
  * PR の事実は gh があるときだけ取れ、PR を使わない進め方ではいつも偽なので、ブランチの事実（branch_merged）で done になる。
  * squash マージは祖先判定で取れないので PR のマージを先に見る。
  * review へのきっかけ（PR が開いて draft でない）は、PR を使わない形（config の review.mode が local）では PR を読まないので当たらない。
- * その形で review に進めるのは、同じ品質ゲートと境目の decide で判定する dg ready（commands/pr.ts）で、照合は review の代わりの
+ * その形で review に進めるのは、同じ品質ゲートと境目の decide で判定する dg ready（commands/ready.ts）で、照合は review の代わりの
  * きっかけを持たない：ブランチの事実だけでは見直しが済んだかを決められず、ゲートを通さずに review に進めてしまうため。
  * dg ready が review にしたチケットは、branch_exists のきっかけが後ろを指すので照合が in_progress に戻さず、branch_merged で done になる。
  * その形のマージ（dg merge。commands/merge.ts）は手元の squash で、作業ブランチの先端が base の祖先にならない。done へのきっかけは
