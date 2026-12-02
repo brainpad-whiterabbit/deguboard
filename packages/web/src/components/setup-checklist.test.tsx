@@ -754,4 +754,21 @@ describe("満たさない項目の文言の決まり", () => {
       expect(boardGuide(item, null, "local").status).toBe(boardGuide(item).status);
     }
   });
+
+  it("OS の項目は、Windows（win32）のときだけ WSL 拡張で WSL 側のフォルダを開き直す文にし、ほかの OS の文は変えない", () => {
+    const osGuide = (platform: string) => {
+      const view = setupView({ os: { status: "unmet", params: { platform } } });
+      return guideOf(
+        view.items.find((i) => i.id === "os")!,
+        view,
+      );
+    };
+    expect(osGuide("win32").todo).toBe(
+      "WSL 拡張で、WSL 側のフォルダ（例: ~ の下）を開き直します。",
+    );
+    expect(osGuide("freebsd").todo).toBe(
+      "WSL か Remote（SSH・Dev Containers）で、Linux か macOS のフォルダを開き直します。",
+    );
+    expect(osGuide("win32").status).toBe(osGuide("freebsd").status.replace("freebsd", "win32"));
+  });
 });
