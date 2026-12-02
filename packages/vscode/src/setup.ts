@@ -104,7 +104,7 @@ export interface SetupFacts {
   dg: DgCommandFacts | undefined;
 }
 
-/** dg が動く OS か（requirements.md の実行環境：Linux / macOS） */
+/** dg が動く OS か（requirements.md の実行環境：Linux / macOS。Windows は WSL の中で linux として動く） */
 export function supportedPlatform(platform: NodeJS.Platform): boolean {
   return platform !== "win32";
 }
