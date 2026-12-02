@@ -18,6 +18,7 @@ import { cliEnv } from "../../packages/core/test/helpers/env.js";
 import { createFixture, git, type Fixture } from "../../packages/core/test/helpers/git-fixture.js";
 import { startServer } from "../../packages/server/src/index.js";
 import { createWebviewClient } from "../../packages/web/src/client/webview.js";
+import { setLanguage } from "../../packages/web/src/l10n.js";
 import { handleRequest, isWebviewRequest } from "../../packages/vscode/src/webview.js";
 
 const USER = "e2e";
@@ -305,6 +306,9 @@ const http: Route = async (cwd) => {
 
 /** 拡張ホスト（createLocalClient + handleRequest）と Webview（createWebviewClient）を MessageChannel でつなぐ */
 const webview: Route = async (cwd) => {
+  // Webview のクライアントは core の警告・エラーを表示言語に訳す（UI-11。訳の表は web/src/l10n-core.ts）。
+  // 経路の間で core の結果が揃うかを比べるので、訳さずに core の英語の文のまま返す英語の表示にする
+  setLanguage("en");
   const { port1, port2 } = new MessageChannel();
   const hostClient = createLocalClient({ cwd, user: USER, mergeDriver: MERGE_DRIVER });
   port2.addEventListener("message", (event) => {

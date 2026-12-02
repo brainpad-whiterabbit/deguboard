@@ -425,11 +425,18 @@ export function hasAnyLabel(labels: readonly string[], names: readonly string[])
   return labels.some((label) => wanted.has(labelKey(label)));
 }
 
-/** 読み替えの警告の文。use は読み替えた名前で何をしたか（書いた・絞った） */
-export function labelRenameWarnings(renamed: readonly LabelRename[], use: string): string[] {
-  return renamed.map(
-    (r) =>
-      `The label ${r.from} was merged into ${r.to}, so ${r.to} is ${use} instead. Use ${r.to} from now on`,
+/**
+ * 読み替えの警告の文。use は読み替えた名前で何をしたか（書いた・絞った）。文は use ごとに 1 つの文字列に書く
+ * （画面の訳の表（web/src/l10n-core.ts の CORE_MESSAGES）が、鍵の文がこのソースにそのままあることで文言の書き換えに気づくため）
+ */
+export function labelRenameWarnings(
+  renamed: readonly LabelRename[],
+  use: "written" | "used for the filter",
+): string[] {
+  return renamed.map((r) =>
+    use === "written"
+      ? `The label ${r.from} was merged into ${r.to}, so ${r.to} is written instead. Use ${r.to} from now on`
+      : `The label ${r.from} was merged into ${r.to}, so ${r.to} is used for the filter instead. Use ${r.to} from now on`,
   );
 }
 

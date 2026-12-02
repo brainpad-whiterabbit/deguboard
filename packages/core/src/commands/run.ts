@@ -389,9 +389,20 @@ export const transcriptFields = {
 export const openedRunLabel = (opener: StepOpener): string =>
   opener === "claim" ? "implementation" : "fix";
 
-/** 警告に書く操作が開いた Run の呼び名（英語。コミットメッセージの openedRunLabel とは別に持つ） */
-const openedRunWord = (opener: StepOpener): string =>
-  opener === "claim" ? "implementation" : "fix";
+// 警告の文は、操作が開いた Run の呼び名（implementation・fix）ごとに 1 つの文字列に書く。画面の訳の表（web/src/l10n-core.ts の
+// CORE_MESSAGES）が、鍵の文がこのソースにそのままあることで文言の書き換えに気づくため
+
+/** チケットの操作か照合に付随して Run を閉じたことの知らせ */
+const closedRunWarning = (opener: StepOpener, run: Run): string =>
+  opener === "claim"
+    ? `Closed the implementation Run ${run.id} of ${run.ticket} with ${run.result} (finished_at ${run.finished_at})`
+    : `Closed the fix Run ${run.id} of ${run.ticket} with ${run.result} (finished_at ${run.finished_at})`;
+
+/** 閉じる直前に別の文脈が先に閉じていた Run の警告。where は呼び出し側の名前（照合・この操作） */
+const alreadyClosedWarning = (opener: StepOpener, running: Doc<Run>, where: string): string =>
+  opener === "claim"
+    ? `${running.data.ticket}: the implementation Run ${running.id} was already closed (another operation or another machine closed it first), so it is not closed in ${where}`
+    : `${running.data.ticket}: the fix Run ${running.id} was already closed (another operation or another machine closed it first), so it is not closed in ${where}`;
 
 /**
  * チケットの操作（claim は実装、reclaim は手直し。RN-5）が開く step の Run のうち、このマシンで実行中のもの。
@@ -457,7 +468,7 @@ export async function closeOpenedRun(
   return {
     run,
     warnings: [
-      `Closed the ${openedRunWord(input.opener)} Run ${run.id} of ${run.ticket} with ${run.result} (finished_at ${run.finished_at})`,
+      closedRunWarning(input.opener, run),
       ...[...collected.warnings, ...waits.warnings].map((w) => `Run ${run.id}: ${w}`),
     ],
   };
@@ -480,9 +491,7 @@ export async function closeOpenedRunUnlessClosed(
   } catch (e) {
     if (!(e instanceof OperationError) || e.code !== "REJECTED") throw e;
     await ctx.store.rescan();
-    warnings.push(
-      `${running.data.ticket}: the ${openedRunWord(input.opener)} Run ${running.id} was already closed (another operation or another machine closed it first), so it is not closed in ${where}`,
-    );
+    warnings.push(alreadyClosedWarning(input.opener, running, where));
     return undefined;
   }
 }

@@ -371,12 +371,13 @@ async function writeLocked<T>(
         // 先にコミットしたまとめ待ちの変更は before より前にあるので残る。throw で警告が落ちるので、その旨をメッセージに含める
         await resetHard(repo, before);
         await ctx.store.rescan();
-        const kept = flushed
-          ? " The pending changes committed before it stay locally, and the next dg sync sends them."
-          : "";
+        // 文はまとめ待ちのコミットの有無ごとに 1 つの文字列に書く（画面の訳の表 web/src/l10n-core.ts の CORE_MESSAGES が、
+        // 鍵の文がこのソースにそのままあることで文言の書き換えに気づくため）
         throw new OperationError(
           "PUSH_FAILED",
-          `Cannot reach the remote, so your change was not applied and its commit was discarded.${kept} Retry the same operation when the remote is reachable`,
+          flushed
+            ? "Cannot reach the remote, so your change was not applied and its commit was discarded. The pending changes committed before it stay locally, and the next dg sync sends them. Retry the same operation when the remote is reachable"
+            : "Cannot reach the remote, so your change was not applied and its commit was discarded. Retry the same operation when the remote is reachable",
           pushed.detail,
         );
       }
