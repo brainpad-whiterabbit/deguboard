@@ -323,15 +323,30 @@ export async function resolveDataRemote(
 
 /**
  * config のデータのリモートの値が今結ばれるリモートの名前。resolveDataRemote と同じ決め方で、リモートを足さない
- * （何も変えずに確かめる dg uninstall の計画と、init が個人の設定に書くかの判定が使う）。当たるリモートがなければ null
+ * （init が個人の設定に書くかの判定と、設定画面のデータのリモートの欄が使う）。当たるリモートがなければ null
  */
 export async function findDataRemote(
   paths: Pick<GitRepo, "topLevel">,
   nameOrUrl: string,
 ): Promise<string | null> {
-  if (!looksLikeRemoteUrl(nameOrUrl)) return resolveRemote(paths, nameOrUrl);
-  const decision = decideDataRemote(nameOrUrl, await readRemotes(paths), "config");
+  const decision = await inspectDataRemote(paths, nameOrUrl);
   return decision.kind === "use" ? decision.name : null;
+}
+
+/**
+ * config のデータのリモートの値を、リモートを足さずに結んだ判定（decideDataRemote の結果）。findDataRemote が名前だけを返すのに対し、
+ * 当たるリモートがないときに足せるか（add）・足せない理由（taken・credentials）も返す。dg uninstall が次にすることを決めるのに使う。
+ * URL に見えない値は、bindDataRemote と同じくその名前のリモートがあるかだけを見る
+ */
+export async function inspectDataRemote(
+  paths: Pick<GitRepo, "topLevel">,
+  nameOrUrl: string,
+): Promise<DataRemoteDecision> {
+  if (!looksLikeRemoteUrl(nameOrUrl))
+    return (await resolveRemote(paths, nameOrUrl)) === null
+      ? { kind: "missing" }
+      : { kind: "use", name: nameOrUrl };
+  return decideDataRemote(nameOrUrl, await readRemotes(paths), "config");
 }
 
 /**

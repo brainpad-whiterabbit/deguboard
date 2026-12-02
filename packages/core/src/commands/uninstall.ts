@@ -20,9 +20,9 @@ import { checkOutside, describeOutside, dirtyFiles } from "../git/outside.js";
 import {
   DATA_REMOTE_NAME,
   dataRemoteRef,
-  findDataRemote,
+  displayRemoteUrl,
+  inspectDataRemote,
   isInitialized,
-  looksLikeRemoteUrl,
   remotesAddedByDg,
   resolveRemote,
   resolveRepoPaths,
@@ -38,6 +38,7 @@ import {
 } from "../git/worktree.js";
 import type { ActorKind } from "../model/actor.js";
 import { isTerminal } from "../model/common.js";
+import type { DataRemoteDecision } from "../model/remote-url.js";
 import { pathExists } from "../storage/exists.js";
 import { readDataTarget } from "../storage/remote-name.js";
 import { Store } from "../storage/store.js";
@@ -112,6 +113,46 @@ export interface UninstallOptions {
 
 const MERGE_SECTION = `merge.${MERGE_DRIVER_NAME}`;
 
+/**
+ * 送っていないデータを残すために次にすること。reason は、案内する dg sync が止まる理由（あれば止める理由の文に足す）。
+ * configured はデータのリモートの値（git.data_remote が none なら null）、bound はそれをリモートを足さずに結んだ判定（git/repo.ts の
+ * inspectDataRemote。configured が null なら null）。git・ファイルを読まずに決める（分岐はこの関数のテストで網羅する）
+ */
+export function unpushedNext(
+  configured: string | null,
+  bound: DataRemoteDecision | null,
+): { reason: string | null; commands: string[] } {
+  // なしにしたボードを残すには、共有に戻して送る（送ると、それまでの履歴がそのリモートに出る）
+  if (configured === null || bound === null)
+    return {
+      reason: null,
+      commands: ["dg config set git.data_remote <remote or URL>", "dg sync"],
+    };
+  switch (bound.kind) {
+    // 当たるリモートがある。URL を書いてあって当たるリモートがなければ、次の dg がリモートを足してから送る
+    case "use":
+    case "add":
+      return { reason: null, commands: ["dg sync"] };
+    case "missing":
+      return { reason: null, commands: [`git remote add ${configured} <URL>`, "dg sync"] };
+    // dg がリモートを足せないので、dg sync も DATA_REMOTE_MISSING で止まる。足せない理由と直し方を案内する
+    case "taken": {
+      const url = displayRemoteUrl(configured);
+      return {
+        reason: `dg cannot add a remote for ${url} (config's git.data_remote), because the name it would use (${bound.name}) is already a remote with another URL that dg did not add. Add it under another name, then sync.`,
+        commands: [`git remote add <name> ${url}`, "dg sync"],
+      };
+    }
+    case "credentials": {
+      const url = displayRemoteUrl(configured);
+      return {
+        reason: `dg does not add a remote from ${url} (config's git.data_remote), because the URL carries credentials. Write the URL without them and keep them in git's credential helper, then sync.`,
+        commands: [`dg config set git.data_remote ${url}`, "dg sync"],
+      };
+    }
+  }
+}
+
 /** 消すもの・残すもの・止める理由を調べる。何も書かない */
 async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<UninstallResult> {
   const { cwd, env } = options;
@@ -169,7 +210,8 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
   const target = await readDataTarget(paths.dataDir, paths.localDir);
   // データのリモートをなしにした（git.data_remote が none）ボードは、リモートがないときと同じく、データが手元にしかない
   // URL を書いてあれば、同じリポジトリを指すリモート（ここでは足さない：何も変えずに調べる）
-  const remote = target.remote === null ? null : await findDataRemote(paths, target.remote);
+  const bound = target.remote === null ? null : await inspectDataRemote(paths, target.remote);
+  const remote = bound?.kind === "use" ? bound.name : null;
   const remoteRef = remote
     ? dataRemoteRef({ dataRemote: remote, dataBranch: target.branch })
     : undefined;
@@ -187,22 +229,19 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
       ...(pushed ? ["--not", remoteRef!] : []),
     ]);
     const ahead = Number(counted.stdout.trim()) || 0;
-    if (ahead > 0)
+    if (ahead > 0) {
+      const next = unpushedNext(target.remote, bound);
       blockers.push({
         kind: "unpushed",
-        message: pushed
-          ? `${ahead} commit(s) of the board data are not pushed to ${remote}/${target.branch}, and removing the local data branch loses them.`
-          : `The board data is only in this clone (no copy on a data remote is known; ${ahead} commit(s)), and removing the local data branch loses the board.`,
-        next: remote
-          ? ["dg sync"]
-          : target.remote === null
-            ? // なしにしたボードを残すには、共有に戻して送る（送ると、それまでの履歴がそのリモートに出る）
-              ["dg config set git.data_remote <remote or URL>", "dg sync"]
-            : looksLikeRemoteUrl(target.remote)
-              ? // URL を書いたボードは、次の dg がリモートを足してから送る
-                ["dg sync"]
-              : [`git remote add ${target.remote} <URL>`, "dg sync"],
+        message: [
+          pushed
+            ? `${ahead} commit(s) of the board data are not pushed to ${remote}/${target.branch}, and removing the local data branch loses them.`
+            : `The board data is only in this clone (no copy on a data remote is known; ${ahead} commit(s)), and removing the local data branch loses the board.`,
+          ...(next.reason ? [next.reason] : []),
+        ].join(" "),
+        next: next.commands,
       });
+    }
   }
   if (initialized) {
     // outside.ts が読むのはデータの場所とデータのリモートだけ。コードのリモートと base と進め方は使わない
