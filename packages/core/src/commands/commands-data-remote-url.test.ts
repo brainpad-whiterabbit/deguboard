@@ -1,12 +1,13 @@
 // git.data_remote にデータのリポジトリの URL を書く（t1261）。dg は URL を手元のリモートの名前に結び、なければ足す。
 // 比べ方と結び方の組み合わせは model/remote-url.test.ts が網羅し、ここは git を通す経路の代表を確かめる
 
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { addDataRemote, git, type Fixture } from "../../test/helpers/git-fixture.js";
 import { fixture, runCleanups } from "../../test/helpers/commands-context.js";
 import type { OperationError } from "../errors.js";
-import { DATA_REMOTE_NAME, resolveRepoPaths } from "../git/repo.js";
+import { DATA_REMOTE_NAME, resolveDataRemote, resolveRepoPaths } from "../git/repo.js";
 import { resolveConfigDataRemote } from "../storage/remote-name.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
@@ -173,6 +174,50 @@ describe("git.data_remote に URL を書く", () => {
     const again = await openContext({ cwd: f.cloneB, actor });
     expect(again.repo.dataRemote).toBe(next);
     expect(await remotesOf(f.cloneB)).toEqual([DATA_REMOTE_NAME, next, "origin"]);
+  });
+
+  // 同時に動いた別の dg との取り合い（t1264）。失敗する順序の組み合わせは git/repo.test.ts が git なしで網羅し、ここは git を通す代表
+  it("git config の lock で足せない間は理由を出して止まり、印のないまま残った dg のリモートは次に読んだときに印を付ける", async () => {
+    const f = await fixture();
+    const dataDir = await addDataRemote(f, []);
+    const paths = await resolveRepoPaths(f.cloneB);
+    const markOf = async () =>
+      (
+        await git(f.cloneB, [
+          "config",
+          "--default",
+          "",
+          "--get",
+          `remote.${DATA_REMOTE_NAME}.addedByDeguboard`,
+        ])
+      ).stdout.trim();
+    // 別の git が config の lock を持ったまま：足せず、当たるリモートもないので止まる
+    const lock = path.join(paths.commonDir, "config.lock");
+    await writeFile(lock, "");
+    await expect(resolveDataRemote(paths, dataDir)).rejects.toMatchObject({
+      code: "GIT_ERROR",
+      message: expect.stringContaining(`git remote add ${DATA_REMOTE_NAME} failed`),
+      detail: expect.stringContaining("config"),
+    });
+    await rm(lock);
+    expect(await remotesOf(f.cloneB)).toEqual(["origin"]);
+    // 足した dg が印を書けなかった形（リモートだけがある）：使って続け、印を付ける
+    await git(f.cloneB, ["remote", "add", DATA_REMOTE_NAME, dataDir]);
+    expect(await markOf()).toBe("");
+    expect(await resolveDataRemote(paths, dataDir)).toBe(DATA_REMOTE_NAME);
+    expect(await markOf()).toBe("true");
+    // lock で印を書けなくても、当たるリモートがあれば止まらない
+    await git(f.cloneB, ["config", "--unset", `remote.${DATA_REMOTE_NAME}.addedByDeguboard`]);
+    await writeFile(lock, "");
+    expect(await resolveDataRemote(paths, dataDir)).toBe(DATA_REMOTE_NAME);
+    await rm(lock);
+    expect(await markOf()).toBe("");
+    // URL を変えた後は、印の付いた前のリモートを残して次の名前で足す
+    expect(await resolveDataRemote(paths, dataDir)).toBe(DATA_REMOTE_NAME);
+    const newDir = path.join(f.root, "data2.git");
+    await git(f.root, ["init", "--quiet", "--bare", newDir]);
+    expect(await resolveDataRemote(paths, newDir)).toBe(`${DATA_REMOTE_NAME}-2`);
+    expect(await urlOf(f.cloneB, DATA_REMOTE_NAME)).toBe(dataDir);
   });
 
   it("新しいボードを --data-remote の URL で作ると、チームの git.data_remote に URL を書き、個人の設定には書かない（t1262）", async () => {

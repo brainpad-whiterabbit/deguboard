@@ -204,6 +204,46 @@ describe("データのリモートの値を手元のリモートに結ぶ判定�
     });
   });
 
+  it("使うリモートが dg の足す名前で印がなければ、dg が足したものとして印を付けさせる（印の書き込みに失敗して残ったもの。t1264）", () => {
+    for (const source of ["init", "config"] as const)
+      for (const name of [DATA_REMOTE_NAME, `${DATA_REMOTE_NAME}-2`, `${DATA_REMOTE_NAME}-10`]) {
+        // つなぎ方が違っても同じリポジトリなら同じ
+        for (const held of [https, scp])
+          expect(decideDataRemote(https, [origin, remote(name, held)], source), name).toEqual({
+            kind: "use",
+            name,
+            markAsDg: true,
+          });
+        // 印があれば付け直さない
+        expect(decideDataRemote(https, [remote(name, https, true)], source)).not.toHaveProperty(
+          "markAsDg",
+        );
+      }
+    // dg の足す名前でないリモート（人が足したもの）には印を付けない
+    for (const name of [
+      "kanban",
+      `${DATA_REMOTE_NAME}-1`,
+      `${DATA_REMOTE_NAME}-02`,
+      `x${DATA_REMOTE_NAME}`,
+    ])
+      expect(decideDataRemote(https, [remote(name, https)], "config"), name).not.toHaveProperty(
+        "markAsDg",
+      );
+    // 別の URL を指す印のないリモートは、今までどおり人の足したものとして止める
+    expect(decideDataRemote(https, [remote(DATA_REMOTE_NAME, other)], "config")).toEqual({
+      kind: "taken",
+      name: DATA_REMOTE_NAME,
+    });
+    // 値を名前として使うときは印を付けない
+    expect(
+      decideDataRemote(DATA_REMOTE_NAME, [remote(DATA_REMOTE_NAME, https)], "config"),
+    ).not.toHaveProperty("markAsDg");
+    // 当たるリモートが複数あれば最初のものを使い、使わないリモートには触れない
+    expect(
+      decideDataRemote(https, [remote("kanban", scp), remote(DATA_REMOTE_NAME, https)], "config"),
+    ).toEqual({ kind: "use", name: "kanban" });
+  });
+
   it("認証情報を含む URL は、config の値なら当たるリモートを使うが足さず、init の値ならそのまま足す", () => {
     const withToken = "https://user:token@github.com/acme/kanban.git";
     expect(decideDataRemote(withToken, [remote("kanban", scp)], "config")).toEqual({
