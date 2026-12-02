@@ -1,0 +1,25 @@
+ticket: t1248
+rounds:
+  - at: 2026-12-02T01:45:48Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/web/src/l10n-core.ts
+        line: 8
+        reason: "Criterion 2 asks to rewrite the known-exception note in l10n-core.ts and the UI-11 pointer to match the exceptions that remain, and to delete them only when none remain. The PR deleted both, but in-scope core texts still reach the screen in English with no key: the write error from settleRebase (packages/core/src/git/rebase.ts:104,109, SYNC_CONFLICT with REBASE_REMEDY, raised inside the write lock of ticket.move/update/check and config.set), the read warning rebaseWarning (packages/core/src/commands/define.ts:189), and dataRemoteMissingWarning (define.ts:184, added to the warnings of every command that runs without pushing, including the screen's writes, which webview.ts/http.ts pass through trCoreMessage). l10n-core.ts now says nothing about them, and docs/requirements.md UI-11 dropped the pointer to the untranslated exceptions, so the docs now claim full coverage."
+        fix: Either add keys for these texts (the rebase write errors and warnings with REBASE_REMEDY as a nested key, and the data-remote-missing warning) with cases in l10n.test.ts, or keep a short known-exception note in l10n-core.ts listing the rebase texts and the data-remote-missing warning, and restore the pointer to the untranslated exceptions in UI-11.
+      - severity: light
+        category: design
+        cause: implementation
+        file: packages/web/src/l10n.ts
+        line: 212
+        reason: "The new fallback that splits on ', ' applies to every text not in the table and, through the recursion in inCoreMessages, to every {n} argument, including human values that UI-11 says pass through untranslated (the commit subject in 'Commit {0} \"{1}\": {2}', ticket titles and labels in other keys). A piece that happens to match a broad key (for example '{0} (a dg change was reverted)', '{0} not found (deleted)', '{0} is already {1}', 'Run {0}: {1}') is translated, giving mixed-language output for git output or human text. The new test only covers the case where a match is wanted."
+        fix: "Limit the item-by-item split to the arguments of the keys whose argument is a list (the file list of 'Uncommitted changes: {0}' and 'Commit … : {2}', the items of the auto-resolved notice), for example by marking those keys, instead of splitting every unmatched text and argument; add a test that a human value containing ', ' and a key-like piece is left as it is."
+      - severity: light
+        category: tests
+        cause: implementation
+        file: packages/web/src/l10n.test.ts
+        line: 64
+        reason: KEPT_WORDS is shared by every translation test in the file, and the PR added broad words to it (PR, Code, VS, HEAD, null, false, none, worktree, Adapter, product names). Leftover English made of these words in other translated messages is no longer reported.
+        fix: Keep the new words in a separate set used only by the t1248 test, or strip them in that test before calling leftoverEnglish.
