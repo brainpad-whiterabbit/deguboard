@@ -109,9 +109,9 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 ## データを別のリポジトリに置く
 
-カンバンのデータ（`deguboard` ブランチ）は、既定ではコードと同じリモートに fetch・push する。コードとは別のリポジトリに置くには、そのリポジトリの URL か、そのリポジトリを指す git のリモートの名前を、config の `git.data_remote` に書く。URL なら、各クローンはホストとパスが同じリモートを使い（同じリポジトリの https の URL と ssh の URL は同じとみなす）、なければ dg が `deguboard-data` の名前で足す。認証情報（`user:token@`）を含む URL は拒むので、認証情報は git の credential helper に置く。作業ブランチと PR はコードのリモート（`git.remote`）のままで、クローンの中のデータの置き場所も変わらない。
+カンバンのデータ（`deguboard` ブランチ）は、既定ではコードと同じリモートに fetch・push する。コードとは別のリポジトリに置くには、そのリポジトリの URL か、そのリポジトリを指す git のリモートの名前を、config の `git.data_remote` に書く。URL なら、各クローンはホストとパスが同じリモートを使い（同じリポジトリの https の URL と ssh の URL は同じとみなす）、なければ dg が `deguboard-data` の名前で足す。config は認証情報（`user:token@`）を含む URL を拒むので、認証情報は git の credential helper に置く。作業ブランチと PR はコードのリモート（`git.remote`）のままで、クローンの中のデータの置き場所も変わらない。
 
-新しくカンバンを始めるときと、新しいクローンから加わるときは、`dg init` にデータのリポジトリを渡す（リモートの名前か URL。URL なら dg がリモートを足す）。
+新しくカンバンを始めるときと、新しいクローンから加わるときは、`dg init` にデータのリポジトリを渡す（リモートの名前か URL。URL なら dg がリモートを足す）。新しいボードは、渡した値を `git.data_remote` に記録する。各クローンがリモートの名前によらずにリポジトリを見つけられるように、URL を渡す。URL が認証情報を含むときは、クローンのリモートには認証情報が残り、config には認証情報を落とした URL が入る。
 
 ```sh
 dg init --data-remote git@github.com:acme/kanban.git
