@@ -13,6 +13,7 @@
 // 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
 // 項目の文は短く出す：要約（summary）1 行をいつも出し、詳しい説明（description）の全文は「詳しく」に畳む。例（example）は入力欄のプレースホルダに、
 // 空のときの動き（empty）は欄の下の 1 行に、選択肢のある項目は選んでいる値の説明（option_descriptions）だけを出す。
+// リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes。remoteHintOf）。
 // guide.notes.* は同じ説明の項目なので、説明を 1 つだけ出し、差し込む先ごとの行の表にする。
 // 検索は表示名・キー・要約・詳しい説明に当て、詳しい説明だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
 // - チーム：fields の全項目を出し、チームで共有する config.yaml の値（view.team）を config.set で書く。欄に個人の上書きを重ねない
@@ -30,7 +31,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { failureOf } from "../client/http.js";
-import { useStore } from "../store.js";
+import { NO_DATA_REMOTE, useStore } from "../store.js";
 import type {
   ConfigField,
   ConfigScope,
@@ -293,6 +294,59 @@ type PageTab = Tab | typeof WORKFLOW_TAB;
  */
 export function clearsToDefault(field: ConfigField, value: unknown): boolean {
   return field.clears_to_default && (value === "" || value === undefined || value === null);
+}
+
+/**
+ * リモートの欄（git.remote・git.data_remote）の下に出すもの。url はそのリモートの URL（from_code はデータのリモートが空なので
+ * git.remote のリモートを使っている）、none はデータを同期しない、missing はこのクローンにその名前のリモートがない
+ */
+export type RemoteHint =
+  | { kind: "url"; name: string; url: string; from_code: boolean }
+  | { kind: "none" }
+  | { kind: "missing"; name: string };
+
+/**
+ * リモートの欄の値が指すリモート（UI-14）。value は欄に出している値、codeRemote は同じタブで効く git.remote の値、
+ * remotes は config.show の remotes（URL は core が認証情報を落としてある）。リモートの欄でない・remotes を返さない古い応答・
+ * 名前が空なら null。データのリモートが空なら git.remote のリモートを、none なら同期しないことを返す
+ */
+export function remoteHintOf(
+  key: string,
+  value: unknown,
+  codeRemote: unknown,
+  remotes: ConfigShowView["remotes"] | undefined,
+): RemoteHint | null {
+  if (remotes === undefined) return null;
+  let name: string;
+  let fromCode = false;
+  if (key === "git.remote") name = String(value ?? "");
+  else if (key === "git.data_remote") {
+    const v = String(value ?? "");
+    if (v === NO_DATA_REMOTE) return { kind: "none" };
+    fromCode = v === "";
+    name = fromCode ? String(codeRemote ?? "") : v;
+  } else return null;
+  if (name === "") return null;
+  const found = remotes.find((r) => r.name === name);
+  return found
+    ? { kind: "url", name, url: found.url, from_code: fromCode }
+    : { kind: "missing", name };
+}
+
+/** リモートの欄の下の 1 行（remoteHintOf） */
+function RemoteHintLine({ hint }: { hint: RemoteHint }) {
+  let text: ReactNode;
+  if (hint.kind === "none") text = tr("データを同期しない（このクローンにだけ置く）");
+  else if (hint.kind === "missing")
+    text = trNode("このクローンに {0} というリモートはない", <code>{hint.name}</code>);
+  else {
+    const name = <code>{hint.name}</code>;
+    const url = <code className="config-remote-url-value">{hint.url}</code>;
+    text = hint.from_code
+      ? trNode("空なので git.remote の {0} を使う: {1}", name, url)
+      : trNode("{0} の URL: {1}", name, url);
+  }
+  return <p className="config-hint config-remote-url muted">{text}</p>;
 }
 
 interface Pending {
@@ -755,6 +809,13 @@ export function ConfigPage() {
           onCancel={cancel}
         />
       ) : null;
+    // データのリモートが空のときに使う git.remote は、同じタブで効く値（チームのタブはチームの値、自分のタブは個人を重ねた値）
+    const remote = remoteHintOf(
+      f.key,
+      drafts[f.key] ?? value,
+      valueAt(tab === "team" ? view!.team : view!.config, "git.remote"),
+      view!.remotes,
+    );
     if (tab === "team") {
       const modified = isModified(team, f.default);
       return (
@@ -764,6 +825,7 @@ export function ConfigPage() {
           layout={layout}
           detailOpen={detailHits.has(f.key)}
           current={drafts[f.key] ?? value}
+          remote={remote}
           marked={modified}
           badges={
             <>
@@ -819,6 +881,7 @@ export function ConfigPage() {
         layout={layout}
         detailOpen={detailHits.has(f.key)}
         current={drafts[f.key] ?? value}
+        remote={remote}
         marked={own}
         badges={
           own && isModified(value, team) ? (
@@ -866,6 +929,7 @@ function FieldRow({
   confirm,
   lead,
   actions,
+  remote,
   children,
 }: {
   field: ConfigField;
@@ -885,6 +949,8 @@ function FieldRow({
   lead?: ReactNode;
   /** 入力欄の後に置くもの（「既定に戻す」など） */
   actions: ReactNode;
+  /** リモートの欄の下に出す、欄の値が指すリモート（remoteHintOf。リモートの欄でなければ null） */
+  remote: RemoteHint | null;
   children: ReactNode;
 }) {
   const id = inputId(field.key);
@@ -902,6 +968,7 @@ function FieldRow({
         {children}
         {actions}
       </div>
+      {remote ? <RemoteHintLine hint={remote} /> : null}
       {layout === "block" ? <FieldHints field={field} current={current} /> : null}
       {confirm}
       {message ? (

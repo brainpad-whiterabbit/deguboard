@@ -193,6 +193,51 @@ export function webUrlOf(url: string): string | null {
   return `https://${host}/${repoPath}`;
 }
 
+/**
+ * 画面に出すリモートの URL。認証情報だけを落とし、ほかは書いたまま返す（ローカルのパスも出す。設定画面のリモートの欄。UI-14）。
+ * http(s) などは利用者の部分（`user:token@`）をまるごと落とす（トークンを利用者名の位置に書く URL もあるため）。
+ * ssh は利用者名（git@）がつなぎ方の一部なので残し、パスワード（`:pw`）だけを落とす。scp 形式（git@host:path）はパスワードを書けないのでそのまま
+ */
+export function displayRemoteUrl(url: string): string {
+  const trimmed = url.trim();
+  // 利用者の部分は最初の / までの最後の @ まで（パスワードに @ を書いても残さない）
+  const m = /^([a-z][a-z0-9+.-]*:\/\/)([^/]*)@(.*)$/i.exec(trimmed);
+  if (!m) return trimmed;
+  const [, scheme, userinfo, rest] = m as unknown as [string, string, string, string];
+  if (/ssh/i.test(scheme)) {
+    const user = userinfo.split(":")[0]!;
+    return user ? `${scheme}${user}@${rest}` : `${scheme}${rest}`;
+  }
+  return `${scheme}${rest}`;
+}
+
+/** このクローンのリモート（名前と画面に出す URL）。config.show --fields が返し、設定画面がリモートの欄の下に出す */
+export interface RemoteView {
+  name: string;
+  /** 認証情報を落とした URL（displayRemoteUrl） */
+  url: string;
+}
+
+/**
+ * このクローンのリモートを名前の順で返す（git config の remote.<name>.url。1 つのリモートに URL が複数あれば最初のもの）。
+ * URL は認証情報を落として返す
+ */
+export async function listRemotes(repo: Pick<GitRepo, "topLevel">): Promise<RemoteView[]> {
+  const listed = await runGit(repo.topLevel, ["config", "--get-regexp", "^remote\\..*\\.url$"], {
+    allowFailure: true,
+  });
+  const byName = new Map<string, string>();
+  for (const line of listed.stdout.split("\n")) {
+    const at = line.indexOf(" ");
+    if (at <= 0) continue;
+    const name = line.slice("remote.".length, at - ".url".length);
+    if (!byName.has(name)) byName.set(name, displayRemoteUrl(line.slice(at + 1)));
+  }
+  return [...byName]
+    .map(([name, url]) => ({ name, url }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** コードのリモートの Web の URL（PR へのリンクの元）。リモートがない・直せなければ null */
 export async function remoteWebUrl(
   repo: Pick<GitRepo, "topLevel" | "codeRemote">,

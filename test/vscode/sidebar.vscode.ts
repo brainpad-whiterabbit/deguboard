@@ -541,6 +541,18 @@ describe("VS Code の実機の左パネル", () => {
       const shot = await host.screenshot("config-review-mode", theme);
       await access(shot.sidebar);
     }
+    // リモートの欄（git.remote・git.data_remote）の下に、欄の値が指すリモートの URL を出す（UI-14）。一時リポジトリの origin は手元の bare リポジトリのパス
+    const remote = sidebar.locator('[data-key="git.remote"]');
+    expect(await remote.locator(".config-remote-url-value").textContent()).toContain(".git");
+    expect(await sidebar.locator('[data-key="git.data_remote"] .config-remote-url').count()).toBe(
+      1,
+    );
+    await remote.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-remote", theme);
+      await access(shot.sidebar);
+    }
     // 振り返りの節：観点の行と指標の子の行（1 つ目の指標の「詳しく」を開く）、下の方の変更ありの観点（問いを書き換えた cost・足した flow）を撮る。
     // 上に貼り付くタブの説明に観点の行の頭が隠れないよう、行の頭を説明の下に出す
     const review = sidebar.locator('[data-perspective="review"]');

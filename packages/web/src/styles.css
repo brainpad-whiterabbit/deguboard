@@ -3364,6 +3364,10 @@ button.row-label.label-procedure[aria-pressed="true"] {
   font-size: 0.85em;
   list-style: none;
 }
+/* リモートの欄の下の URL は長くても欄の幅で折り返す */
+.config-remote-url {
+  overflow-wrap: anywhere;
+}
 .config-option-hints li + li {
   margin-top: 0.1rem;
 }
