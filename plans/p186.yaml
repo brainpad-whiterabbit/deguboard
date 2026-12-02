@@ -1,7 +1,7 @@
 id: p186
 tickets: [t1260, t1261]
 after: {}
-pending_approval: true
+pending_approval: false
 details:
   t1260:
     scope: config.show --fields にこのクローンのリモートの名前と URL（認証情報を落とす）を足し、設定画面の git.remote・git.data_remote の欄の下に URL を出す。設定の値の意味は変えない
@@ -11,3 +11,5 @@ details:
     scope: git.data_remote に URL を書けるようにし、ホストとパスで手元のリモートに結び、なければ deguboard-data で足す。git.remote は名前のまま
     approach: URL の比べ方を git を読まない関数に置き、ensureDataRemote の結び方を設定を読む経路（openContext・resolveConfigDataRemote）でも使う。ADR-034 と requirements 5.10 を同じ PR で直す
     tier: heavy
+approved_by: Eiki Kitajima
+approved_at: 2026-12-02T04:51:13Z
