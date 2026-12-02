@@ -1,0 +1,37 @@
+{
+  "id": "r20261202-031935-4f42",
+  "ticket": "t1251",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-02T03:19:35Z",
+  "finished_at": "2026-12-02T03:20:38Z",
+  "result": "success",
+  "error": null,
+  "retries": 3,
+  "retry_reasons": [
+    "ADR-038 の local の形で、エージェントが review に進める正しい道の主語が消えて、人の dg ticket move と食い違って読める",
+    "ADR-036 が ADR-029 の節の題を旧い「写すのは数だけ」で引用していて、題と一致しない",
+    "advance.ts の冒頭コメントが ADR-026 だけを引き、PPR を使わない形の ready の判定を置く ADR-038 を引いていない"
+  ],
+  "usage": {
+    "input": 24,
+    "output": 7973,
+    "cache_read": 586595,
+    "cache_write": 43080
+  },
+  "tools": {
+    "read": 3,
+    "search": 0,
+    "write": 7,
+    "bash": 9,
+    "other": 1,
+    "read_before_write": 0,
+    "search_before_write": 0,
+    "errors": 2
+  },
+  "session": "de657902-1ab6-4703-b7aa-68677378f5c6",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 14
+}
