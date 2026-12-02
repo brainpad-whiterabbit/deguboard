@@ -1,0 +1,11 @@
+ticket: t1268
+rounds:
+  - at: 2026-12-02T12:18:07Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/cli/src/program.ts
+        line: 444
+        reason: "In the dg uninstall help, a space is missing after the closing parenthesis: \"...after the team's URL changed),the committed .claude/.gitignore\". The help text that users read shows the comma and the next word with no space between them."
+        fix: Change "changed),the committed" to "changed), the committed".
