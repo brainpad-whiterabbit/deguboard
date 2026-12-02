@@ -2,8 +2,11 @@
 // 表示言語の訳がない言語では core の文のまま出す（l10n.ts の trCore・trCoreMessage・configDescription）。
 // CORE_LABELS は core の頼むの候補の名前と Plan の承認の状態の英語の文を鍵に、ja に日本語の訳を持つ。候補の名前は dg ask・ask-menu が CLI・MCP にも返す dg の出力なので、
 // ADR-001 の「言語」の節（dg が出す文は英語で持つ）に当たり、画面の定型の文として表示言語で出すのは web の役目にする（t834）。CORE_MESSAGES は core のエラー・警告と dg serve の HTTP のエラーの英語の文を鍵に、ja に日本語の訳を持つ（t651・t948）。
-// CORE_MESSAGES が訳す範囲は、画面が出す操作（カードの移動・claim・Iteration への出し入れ・設定の保存・Plan と Run の操作など）に core が返すエラーと警告と、
-// dg serve の HTTP のエラーに限る（UI-11・t1232）。画面が出さない core の文（CLI だけの操作の文・ヘルプ・git の出力・スキーマの検査の詳細など）は訳さない。
+// CORE_MESSAGES が訳す範囲は、画面が出す操作（カードの移動 ticket.move・属性の編集 ticket.update（Iteration を含む）・受け入れ条件の印 ticket.check・
+// 設定の保存 config.set・config.unset）と Plan と Run の表示に core が返すエラーと警告と、dg serve の HTTP のエラーに限る（UI-11・t1232）。
+// 画面が出さない core の文（CLI だけの操作の文・ヘルプ・git の出力・スキーマの検査の詳細など）は訳さない。
+// 範囲の中でまだ訳さず英語のまま出す既知の例外：dg の外の変更のエラー（OUTSIDE_CHANGES、git/outside.ts）・書き込みのロックのエラー・
+// 自動で解いた衝突の知らせ（git/sync.ts）・Adapter の使用量の警告 `Run {0}: {1}` の中の文・git.data_remote が none のときの知らせ。
 // 画面の操作に core が新しい拒否や警告を足したら、ここに鍵を足す。
 // CONFIG_DESCRIPTIONS は設定の項目の文（説明・要約・空のときの動き・選択肢ごとの説明）の英語の文を鍵にし、値に ja の訳を持つ（英語の表示では鍵の英語の文をそのまま出す）。
 // DEFAULT_VALUES は dg の既定の値（core が持つ文）を鍵に、既定のままの値を出すときの訳を持つ（l10n.ts の shownDefault）。
@@ -393,6 +396,7 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
  * 範囲はファイルの冒頭のとおり、画面の操作に core が返すエラー・警告と dg serve の HTTP のエラー（server）で、設定の保存の拒否・本文の保存の拒否・
  * Plan と Run の警告・dg が Run を閉じた理由・読めないファイルの理由・作業中のチケットの Iteration の拒否と警告・Workflow と Core の固定の拒否・
  * 参照の拒否・属性の編集と受け入れ条件の印の拒否・Run を閉じた警告・書き込みの取り込みと push の警告とエラーを置く。表にない文は core の文のまま出す。
+ * ファイルの冒頭に挙げた既知の例外（dg の外の変更・書き込みのロック・自動で解いた衝突・`Run {0}: {1}` の中の文・git.data_remote が none の知らせ）は、まだ鍵がなく英語のまま出る。
  * 鍵の {0} 以外の部分が core か server のソースにあることと、server の JSON のエラーの文がどれも鍵にあることは l10n.test.ts が確かめる（文言が変われば気づく）
  */
 export const CORE_MESSAGES: CoreTextTable = {
@@ -447,7 +451,7 @@ export const CORE_MESSAGES: CoreTextTable = {
     ja: "ファイル名の ID {0} と中の id {1} が違う",
   },
   // 作業中のチケットの Iteration は active、の拒否と警告（IT-4・IT-2。core の work-iteration-judge.ts・work-iteration.ts）。
-  // カードの移動（ticket.move）・claim・Iteration への出し入れ（iteration.add・ticket.update）が返す。
+  // カードの移動（ticket.move）と属性の編集で Iteration を変えたとき（ticket.update）に返す（claim の経路の鍵も、作業に進める ticket.move が同じ拒否に届くので置く）。
   // 拒否の文は枠・Iteration の状態・できないこと・規則・出口を入れ子に引くので、可変の部分も下の鍵で訳す。
   // trCoreMessage は表の順に最初に合った鍵を使い、{0} はどんな文にも合うので、出口の文は長い形（and reopen・and start が続く）を短い形より先に置く
   "{0} is in {1} ({2}), so {3} ({4}). Ask a person which to do: {5}, and then try again": {
