@@ -395,8 +395,10 @@ export function describeAutoResolved(fields: readonly ResolvedFile[], inResult: 
     (f) =>
       `${f.file} ${f.field} (taken ${showValue(f.taken)}, discarded ${showValue(f.discarded)})`,
   );
-  const full = inResult ? "; full values in data.resolved" : "";
-  return `Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken${full}): ${items.join("; ")}.`;
+  // 文は場合ごとに 1 つの文字列で書く（画面が訳の表の鍵にする。packages/web の l10n-core.ts）
+  return inResult
+    ? `Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken; full values in data.resolved): ${items.join("; ")}.`
+    : `Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken): ${items.join("; ")}.`;
 }
 
 /** 時間切れは、リモートに届かないときと同じ失敗にする（投げると CAS が自分のコミットを捨てずに抜ける。t753） */

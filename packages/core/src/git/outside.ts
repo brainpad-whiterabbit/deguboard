@@ -320,12 +320,15 @@ export function describeOutside(changes: OutsideChanges): string {
   return parts.join(". ");
 }
 
-/** 見つけたときの戻し方と取り込み方（dg adopt --help と戻し方が同じ。エージェントの扱いは dg guide overview の「Changes outside dg」） */
+/**
+ * 見つけたときの取り込み方と捨て方（dg adopt --help と戻し方が同じ。エージェントの扱いは dg guide overview の「Changes outside dg」）。
+ * 画面が訳の表の鍵にするので、文は 1 つの文字列で書く（分けて + でつなぐと、packages/web の l10n.test.ts が鍵を core のソースに見つけられない）
+ */
+export function outsideAdoptOrDiscard(changes: OutsideChanges): string {
+  return `Once you have confirmed that the changes outside dg are correct, take them in with dg adopt (it makes the current state the baseline after running the checks). Changes written by an older dg (an old VS Code extension or CLI) also look like outside changes, so in that case align the versions and then take them in with dg adopt. To discard them, the human reverts the uncommitted changes in the deguboard worktree with git restore --staged --worktree (delete added files; pending dg changes are reverted too), removes the commits made outside dg with git reset --keep ${changes.baseline.slice(0, 12)}, and then makes the current state the baseline with dg adopt (for how agents handle this, see "Changes outside dg" in dg guide overview)`;
+}
+
+/** 見つけたときの戻し方：dg のコマンドで書く規則と、取り込み方と捨て方（outsideAdoptOrDiscard） */
 export function outsideRemedy(changes: OutsideChanges): string {
-  return (
-    "Write the data (.git/deguboard/) only with dg commands. Once you have confirmed that the changes outside dg are correct, take them in with dg adopt" +
-    " (it makes the current state the baseline after running the checks). Changes written by an older dg (an old VS Code extension or CLI) also look like outside changes, so in that case align the versions and then take them in with dg adopt. " +
-    `To discard them, the human reverts the uncommitted changes in the deguboard worktree with git restore --staged --worktree (delete added files; pending dg changes are reverted too), ` +
-    `removes the commits made outside dg with git reset --keep ${changes.baseline.slice(0, 12)}, and then makes the current state the baseline with dg adopt (for how agents handle this, see "Changes outside dg" in dg guide overview)`
-  );
+  return `Write the data (.git/deguboard/) only with dg commands. ${outsideAdoptOrDiscard(changes)}`;
 }

@@ -4,10 +4,12 @@
 // ADR-001 の「言語」の節（dg が出す文は英語で持つ）に当たり、画面の定型の文として表示言語で出すのは web の役目にする（t834）。CORE_MESSAGES は core のエラー・警告と dg serve の HTTP のエラーの英語の文を鍵に、ja に日本語の訳を持つ（t651・t948）。
 // CORE_MESSAGES が訳す範囲は、画面が出す操作（カードの移動 ticket.move・属性の編集 ticket.update（Iteration を含む）・受け入れ条件の印 ticket.check・
 // 設定の保存 config.set・config.unset）と Plan と Run の表示に core が返すエラーと警告と、dg serve の HTTP のエラーに限る（UI-11・t1232）。
-// 画面が出さない core の文（CLI だけの操作の文・ヘルプ・git の出力・スキーマの検査の詳細など）は訳さない。
-// 範囲の中でまだ訳さず英語のまま出す既知の例外：dg の外の変更のエラー（OUTSIDE_CHANGES、git/outside.ts）・書き込みのロックのエラー・
-// 自動で解いた衝突の知らせ（git/sync.ts）・Adapter の使用量の警告 `Run {0}: {1}` の中の文・git.data_remote が none のときの知らせ。
-// 画面の操作に core が新しい拒否や警告を足したら、ここに鍵を足す。
+// 画面が出さない core の文（CLI だけの操作の文・画面が渡さない入力（--auto・--approved-by・--override・branch・pr など）でだけ届く文・ヘルプ）と、
+// core の決まった文でない部分（git・gh の出力・スキーマの検査の詳細・OS のエラーの文・思わぬ例外の文）は訳さない。
+// 範囲の中でまだ訳さず英語のまま出す既知の例外：git・gh の実行ファイルが見つからないときの文（core の git/run.ts の `<file> not found`。
+// 鍵にすると {0} not found になり、not found で終わる git の出力にも合ってしまう）。
+// 画面の操作に core が新しい拒否や警告を足したら、ここに鍵を足す。鍵の {0} 以外の部分は core のソースにひと続きで書いてあること
+// （l10n.test.ts が確かめる）。core が部品をつないで組む文は、core の側で場合ごとの 1 つの文字列に分けてから鍵にする（t1248）。
 // CONFIG_DESCRIPTIONS は設定の項目の文（説明・要約・空のときの動き・選択肢ごとの説明）の英語の文を鍵にし、値に ja の訳を持つ（英語の表示では鍵の英語の文をそのまま出す）。
 // DEFAULT_VALUES は dg の既定の値（core が持つ文）を鍵に、既定のままの値を出すときの訳を持つ（l10n.ts の shownDefault）。
 // 鍵が core の候補の名前・Plan の承認の状態・エラーと警告の文・設定の項目の文・既定の値に合うことと、訳の揃いは l10n.test.ts が確かめる。
@@ -395,8 +397,10 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
  * core が返すエラー・警告の決まった文の訳（trCoreMessage）。鍵は core の文の可変の部分（ID・項目名・値）を {0}・{1} にした形。
  * 範囲はファイルの冒頭のとおり、画面の操作に core が返すエラー・警告と dg serve の HTTP のエラー（server）で、設定の保存の拒否・本文の保存の拒否・
  * Plan と Run の警告・dg が Run を閉じた理由・読めないファイルの理由・作業中のチケットの Iteration の拒否と警告・Workflow と Core の固定の拒否・
- * 参照の拒否・属性の編集と受け入れ条件の印の拒否・Run を閉じた警告・書き込みの取り込みと push の警告とエラーを置く。表にない文は core の文のまま出す。
- * ファイルの冒頭に挙げた既知の例外（dg の外の変更・書き込みのロック・自動で解いた衝突・`Run {0}: {1}` の中の文・git.data_remote が none の知らせ）は、まだ鍵がなく英語のまま出る。
+ * 参照の拒否・属性の編集と受け入れ条件の印の拒否・Run を閉じた警告・書き込みの取り込みと push の警告とエラー・データのリモートがないときの警告・
+ * データの置き場所が変わったときと履歴を共有しないときのエラー・git の失敗の枠の文・入口の拒否・
+ * 途中の rebase のエラーと警告・dg の外の変更・書き込みのロック・自動で解いた競合・Run を閉じるときの使用量の警告・
+ * git.data_remote を none にしたときの知らせと拒否を置く。表にない文（ファイルの冒頭の既知の例外を含む）は core の文のまま出す。
  * 鍵の {0} 以外の部分が core か server のソースにあることと、server の JSON のエラーの文がどれも鍵にあることは l10n.test.ts が確かめる（文言が変われば気づく）
  */
 export const CORE_MESSAGES: CoreTextTable = {
@@ -630,6 +634,206 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "データのリモート {0}（config の git.data_remote）がこのクローンにないので、データを fetch も push もできない。git remote add {1} <データのリポジトリの URL> で足してから、コマンドをもう一度実行する",
     },
+  // 取り込んだ config がデータの置き場所を変えていたときのエラー（DATA_REMOTE_CHANGED。core の git/write.ts の stopIfDataRemoteChanged）。
+  // 変わったもの（データのリモート・データのブランチ・両方）は core が句で入れるので、下の 3 つの鍵で入れ子に訳す
+  "The config just fetched from {0} turned the data remote off (git.data_remote is none: the data is kept on each machine only), so nothing was pushed to {1}. Run the command again: it writes on this machine only, and nothing is fetched or pushed. Local commits are kept. If the team still shares the board on {2}, tell the human: dg config set git.data_remote <remote> --local points this clone back at it":
+    {
+      ja: "{0} から今取り込んだ config がデータのリモートをなしにした（git.data_remote が none：データはそれぞれのマシンだけに置く）ので、{1} には何も push しなかった。コマンドをもう一度実行する：このマシンだけに書き、fetch も push もしない。手元のコミットは残る。チームがまだ {2} でボードを共有しているなら、人に伝える：dg config set git.data_remote <remote> --local でこのクローンをそこに向け直せる",
+    },
+  "The config just fetched from {0} changed {1} to {2} (the data is moving), so nothing was pushed to {3}. Run the command again: it fetches from and pushes to {4}. Local commits are kept and are sent then":
+    {
+      ja: "{0} から今取り込んだ config が{1}を {2} に変えた（データを移している）ので、{3} には何も push しなかった。コマンドをもう一度実行する：{4} から fetch し、そこへ push する。手元のコミットは残り、そのとき送る",
+    },
+  "the data remote and the data branch": { ja: "データのリモートとデータのブランチ" },
+  "the data remote": { ja: "データのリモート" },
+  "the data branch": { ja: "データのブランチ" },
+  // 手元とデータのリモートのブランチが履歴を共有しないときのエラー（DATA_HISTORY_UNRELATED。core の git/sync.ts。取り込む書き込みが止まる）
+  'The local kanban and {0} share no history, and both hold data: {1} holds another kanban (for example, another repository\'s kanban in a shared data repository). Nothing was taken in or pushed, and the local commits are kept. Do not merge the two yourself; tell the human. To give this kanban its own branch on {2}, the human runs dg init --data-branch <branch> (for example deguboard-<repository>; it points this clone at that branch), then dg sync, then dg config set git.data_branch <branch> to record it for the team (see "Data in another repository" in dg guide overview)':
+    {
+      ja: "手元のカンバンと {0} は履歴を共有せず、どちらもデータを持つ：{1} は別のカンバンを持っている（たとえば、共有のデータのリポジトリにある別のリポジトリのカンバン）。何も取り込まず、push もしていない。手元のコミットは残る。2 つを自分でマージせず、人に伝える。このカンバンに {2} の専用のブランチを持たせるには、人が dg init --data-branch <branch> を実行し（たとえば deguboard-<repository>。このクローンをそのブランチに向ける）、次に dg sync、次に dg config set git.data_branch <branch> を実行してチームに記録する（dg guide overview の「Data in another repository」を見る）",
+    },
+  // git の失敗の枠の文（core の git/sync.ts・git/run.ts）。fetch と push の時間切れは上の警告とエラーの可変の部分に入るので入れ子に訳す。
+  // 終了コードの後ろの git の出力（{2}）は訳さない。出力が空の形（: で終わる）も鍵にする
+  "git {0} did not finish in {1} seconds": { ja: "git {0} が {1} 秒で終わらなかった" },
+  "{0} {1} did not finish in time": { ja: "{0} {1} が時間内に終わらなかった" },
+  "{0} failed (exit {1}): {2}": { ja: "{0} が失敗した（終了コード {1}）：{2}" },
+  "{0} failed (exit {1}): ": { ja: "{0} が失敗した（終了コード {1}）" },
+  // 入口の拒否（core の commands/define.ts・commands/local.ts・commands/context.ts・git/repo.ts）と、書き込みの検査の拒否
+  // （storage/documents.ts・storage/store.ts・run/record.ts）。後ろに付くスキーマの検査の詳細（detail）は訳さない
+  "Invalid input for {0}": { ja: "{0} の入力が正しくない" },
+  "There is no command {0}": { ja: "{0} というコマンドはない" },
+  "deguboard is not initialized. Run dg init": {
+    ja: "deguboard が初期化されていない。dg init を実行する",
+  },
+  "git not found. Install git 2.30 or later": { ja: "git が見つからない。git 2.30 以降を入れる" },
+  "{0} is not inside a Git repository. dg keeps the board in a Git repository: create one with git init (or move into an existing one), then run dg again":
+    {
+      ja: "{0} は Git のリポジトリの中にない。dg はボードを Git のリポジトリに置く：git init で作って（か、既にあるリポジトリに移って）から、dg をもう一度実行する",
+    },
+  "The update to {0} does not match the schema": { ja: "{0} の更新がスキーマに合わない" },
+  "The location of personal settings is unknown": { ja: "個人の設定の場所が分からない" },
+  "Cannot read the record of running Run {0} ({1})": {
+    ja: "実行中の Run {0} の記録を読めない（{1}）",
+  },
+  "Running Run {0} not found": { ja: "実行中の Run {0} が見つからない" },
+  // 名指ししたデータのリモートがないまま済んだ操作（読むだけ・手元にだけ書く）の警告（core の commands/define.ts）
+  "The data remote {0} (config's git.data_remote) is not in this clone, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it with git remote add {1} <URL of the data repository>":
+    {
+      ja: "データのリモート {0}（config の git.data_remote）がこのクローンにないので、ここのデータは同期していない（fetch も push もせず、push するコマンドは止まる）。git remote add {1} <データのリポジトリの URL> で足す",
+    },
+  // 途中の rebase（core の git/rebase.ts・commands/define.ts）。書く操作はエラーで止まり、読む操作は警告を受ける。
+  // 人が始めた rebase の文は、後ろに扱い方（REBASE_REMEDY）を付けるので入れ子に訳す
+  "A rebase that an earlier dg left halfway (it was stopped or timed out) could not be aborted, so dg does not write. {0}":
+    {
+      ja: "前の dg が途中で残した rebase（止められたか時間切れになった）を中止できなかったので、dg は書き込まない。{0}",
+    },
+  "A rebase started outside dg is in progress in the deguboard worktree, so dg does not write. {0}":
+    {
+      ja: "dg の外で始めた rebase が deguboard の worktree で途中なので、dg は書き込まない。{0}",
+    },
+  "A rebase that an earlier dg left halfway (it was stopped or timed out) remains in the deguboard worktree, so what was read may be halfway. The next dg command that writes aborts it":
+    {
+      ja: "前の dg が途中で残した rebase（止められたか時間切れになった）が deguboard の worktree に残っているので、読んだものは途中の状態かもしれない。次に書き込む dg のコマンドが中止する",
+    },
+  "A rebase started outside dg is in progress in the deguboard worktree, so what was read may be halfway, and dg commands that write stop. {0}":
+    {
+      ja: "dg の外で始めた rebase が deguboard の worktree で途中なので、読んだものは途中の状態かもしれず、書き込む dg のコマンドは止まる。{0}",
+    },
+  'Do not continue or abort it yourself; tell the human. If the human is resolving a conflict by the steps in "When sync stops" in dg guide overview, they finish it with git rebase --continue in the deguboard worktree and make the current state the baseline with dg adopt. Otherwise they cancel it with git rebase --abort':
+    {
+      ja: "自分では続けも中止もせず、人に伝える。人が dg guide overview の「When sync stops」の手順で競合を解いているところなら、人が deguboard の worktree で git rebase --continue で終え、dg adopt で今の状態を基準にする。そうでなければ、人が git rebase --abort で取り消す",
+    },
+  // dg の外の変更（core の git/outside.ts・commands/define.ts。SY-7）。書く操作はエラー（message に戻し方、detail に変更の一覧）で止まり、
+  // 読む操作は警告（一覧と戻し方）を受ける。一覧は「未コミットの変更・コミットごと・履歴の書き換え」を「. 」でつなぐので、
+  // 後ろに続きのある形（. {1}）を続きのない形より先に置き、続きを入れ子に訳す。ファイルの並び（, で区切る）は CORE_MESSAGE_LISTS の印で項目ごとに訳す。
+  // 「{0} (a dg change was reverted)」はこの括弧で終わるどの文にも合うので、一覧の鍵（Uncommitted changes）より後ろに置く
+  "The data repository has changes made outside dg, so {0} does not write. {1}": {
+    ja: "データのリポジトリに dg の外で行った変更があるので、{0} は書き込まない。{1}",
+  },
+  "The data repository has changes made outside dg ({0}). Write the data (.git/deguboard/) only with dg commands. {1}":
+    {
+      ja: "データのリポジトリに dg の外で行った変更がある（{0}）。データ（.git/deguboard/）は dg のコマンドだけで書く。{1}",
+    },
+  "Write the data (.git/deguboard/) only with dg commands. {0}": {
+    ja: "データ（.git/deguboard/）は dg のコマンドだけで書く。{0}",
+  },
+  'Once you have confirmed that the changes outside dg are correct, take them in with dg adopt (it makes the current state the baseline after running the checks). Changes written by an older dg (an old VS Code extension or CLI) also look like outside changes, so in that case align the versions and then take them in with dg adopt. To discard them, the human reverts the uncommitted changes in the deguboard worktree with git restore --staged --worktree (delete added files; pending dg changes are reverted too), removes the commits made outside dg with git reset --keep {0}, and then makes the current state the baseline with dg adopt (for how agents handle this, see "Changes outside dg" in dg guide overview)':
+    {
+      ja: "dg の外の変更が正しいと確かめたら、dg adopt で取り込む（検査を回してから、今の状態を基準にする）。古い dg（古い VS Code 拡張か CLI）が書いた変更も外の変更に見えるので、そのときは版を揃えてから dg adopt で取り込む。捨てるときは、人が deguboard の worktree で未コミットの変更を git restore --staged --worktree で戻し（足したファイルは消す。まとめ待ちの dg の変更も戻る）、dg の外で作ったコミットを git reset --keep {0} で除いてから、dg adopt で今の状態を基準にする（エージェントの扱いは dg guide overview の「Changes outside dg」を見る）",
+    },
+  "Uncommitted changes: {0}. {1}": { ja: "未コミットの変更：{0}。{1}" },
+  "Uncommitted changes: {0}": { ja: "未コミットの変更：{0}" },
+  'Commit {0} "{1}": {2}. {3}': { ja: "コミット {0}「{1}」：{2}。{3}" },
+  'Commit {0} "{1}": {2}': { ja: "コミット {0}「{1}」：{2}" },
+  "The baseline commit {0} is not an ancestor of the current HEAD (history was discarded or rewritten outside dg)":
+    {
+      ja: "基準のコミット {0} が今の HEAD の祖先でない（dg の外で履歴が捨てられたか書き換えられた）",
+    },
+  "{0} (a dg change was reverted)": { ja: "{0}（dg の変更が戻された）" },
+  "(no file changes)": { ja: "（ファイルの変更なし）" },
+  // 書き込みのロックを待ち切れなかったエラー（core の git/lock.ts）。{2} はロックを確かめられなかった理由（OS のエラーの文で、訳さない）
+  "Another dg is writing ({0}). If it is left over, delete it (also {1}.break). {2}": {
+    ja: "ほかの dg が書き込んでいる（{0}）。残ったままのものなら消す（{1}.break も）。{2}",
+  },
+  "Another dg is writing ({0}). If it is left over, delete it (also {1}.break)": {
+    ja: "ほかの dg が書き込んでいる（{0}）。残ったままのものなら消す（{1}.break も）",
+  },
+  // 取り込みで自動で解いた競合の知らせ（core の git/sync.ts。SY-4）。書き込みの結果の形と、dg sync の形（data.resolved を案内する）。
+  // 項目の並び（; で区切る）は CORE_MESSAGE_LISTS の印で項目ごとに訳す
+  "Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken): {0}.":
+    {
+      ja: "競合ではなく、自動で解いた（両側が同じ状態に着き、それに付く時刻だけが違うので、早いほうの時刻を採った）：{0}。",
+    },
+  "Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken; full values in data.resolved): {0}.":
+    {
+      ja: "競合ではなく、自動で解いた（両側が同じ状態に着き、それに付く時刻だけが違うので、早いほうの時刻を採った。値の全体は data.resolved）：{0}。",
+    },
+  "{0} {1} (taken {2}, discarded {3})": { ja: "{0} の {1}（採った値 {2}、捨てた値 {3}）" },
+  // Run を閉じるときに会話記録から使用量と待ちを取れなかった警告（core の run.ts が「Run <ID>: 」を付け、中の文は agents/index.ts と
+  // agents/adapters/ が書く）。「Run {0}: {1}」は中の文の鍵（Run {0} not found in …）より先に置く
+  // （後ろの鍵は「Run r1: Run r1 not found in …」の全体にも合い、ID に「r1: Run r1」を入れてしまう）
+  "Run {0}: {1}": { ja: "Run {0}: {1}" },
+  "There is no Adapter for agent {0} (only {1} can be imported). Usage is left as null": {
+    ja: "agent {0} の Adapter がない（取り込めるのは {1} だけ）。使用量は null のまま",
+  },
+  "metrics.read_transcripts is false, so the conversation record is not read. Usage is left as null":
+    {
+      ja: "metrics.read_transcripts が false なので、会話記録を読まない。使用量は null のまま",
+    },
+  "DEGUBOARD_NO_TRANSCRIPTS is set, so the conversation record is not read. Usage is left as null":
+    {
+      ja: "DEGUBOARD_NO_TRANSCRIPTS が設定されているので、会話記録を読まない。使用量は null のまま",
+    },
+  "Cannot read the waits from the {0} conversation record ({1}). waited_seconds is left as null": {
+    ja: "{0} の会話記録から待ちを読めない（{1}）。waited_seconds は null のまま",
+  },
+  "Cannot read the {0} conversation record ({1}). Usage is left as null": {
+    ja: "{0} の会話記録を読めない（{1}）。使用量は null のまま",
+  },
+  "The Claude Code conversation record has no session {0} for Run {1} (the record is on another machine, or it was deleted). Usage is left as null":
+    {
+      ja: "Claude Code の会話記録に、Run {1} のセッション {0} がない（記録が別のマシンにあるか、消された）。使用量は null のまま",
+    },
+  "Run {0} not found in the Claude Code conversation record. Usage is left as null": {
+    ja: "Claude Code の会話記録に Run {0} が見つからない。使用量は null のまま",
+  },
+  "The Claude Code conversation record has an input of an unknown form, so the waits are not counted. waited_seconds of Run {0} is left as null":
+    {
+      ja: "Claude Code の会話記録に知らない形の入力があるので、待ちを数えない。Run {0} の waited_seconds は null のまま",
+    },
+  "The Claude Code conversation record has no responses in the period of Run {0}. Usage is left as null":
+    {
+      ja: "Claude Code の会話記録に、Run {0} の期間の応答がない。使用量は null のまま",
+    },
+  "Cannot read the file in the conversation record location of Run {0} (deguboard-local/transcripts/) (the record is on another machine, or it was deleted). Usage is left as null":
+    {
+      ja: "Run {0} の会話記録の場所（deguboard-local/transcripts/）のファイルを読めない（記録が別のマシンにあるか、消された）。使用量は null のまま",
+    },
+  "Cannot read the file in the conversation record location of Run {0} (deguboard-local/transcripts/). Usage is left as null":
+    {
+      ja: "Run {0} の会話記録の場所（deguboard-local/transcripts/）のファイルを読めない。使用量は null のまま",
+    },
+  "Run {0} not found in the Codex conversation record. Usage is left as null": {
+    ja: "Codex の会話記録に Run {0} が見つからない。使用量は null のまま",
+  },
+  "The Codex conversation record has no usage (token_count) in the period of Run {0}. Usage is left as null":
+    {
+      ja: "Codex の会話記録に、Run {0} の期間の使用量（token_count）がない。使用量は null のまま",
+    },
+  "Cannot get {0} from the Codex conversation record. Left as null": {
+    ja: "Codex の会話記録から {0} を取れない。null のまま",
+  },
+  "Run {0} not found in the Copilot session record. Usage is left as null": {
+    ja: "Copilot のセッションの記録に Run {0} が見つからない。使用量は null のまま",
+  },
+  "The Copilot session record has no usage (session.usage_record) in the period of Run {0}. Usage is left as null":
+    {
+      ja: "Copilot のセッションの記録に、Run {0} の期間の使用量（session.usage_record）がない。使用量は null のまま",
+    },
+  "Cannot get {0} from the Copilot session record. Left as null": {
+    ja: "Copilot のセッションの記録から {0} を取れない。null のまま",
+  },
+  // git.data_remote を none にしたときの知らせと拒否（config.set。core の commands/data-remote-none.ts）。{0} の none は値なので訳さない。
+  // 共有に戻すコマンド（run {1}）のうち、チームの値に添える括弧の説明は下の鍵で入れ子に訳す
+  "The board's data stays on this machine: dg does not fetch or push it (git.data_remote is {0}), and work branches and pull requests still use the code's remote. git push --all and git push --mirror still send the local deguboard branch to a remote, so do not use them in this repository. To share the board later, run {1}, then dg sync: the whole history of the data, including the Run records, is pushed":
+    {
+      ja: "ボードのデータはこのマシンだけに置く：dg は fetch も push もしない（git.data_remote が {0}）。作業ブランチと PR はコードのリモートを使い続ける。git push --all と git push --mirror は手元の deguboard ブランチをリモートへ送るので、このリポジトリでは使わない。後でボードを共有するには、{1} を実行してから dg sync を実行する：Run の記録を含むデータの履歴が丸ごと push される",
+    },
+  "dg config set git.data_remote \"\" (the code's remote; or a remote's name)": {
+    ja: 'dg config set git.data_remote ""（コードのリモート。リモートの名前でもよい）',
+  },
+  "This clone no longer fetches or pushes the board's data, but the team's board is still on {0} (the data branch there is not deleted): a claim made here does not keep the others from claiming the same ticket, and what is written here does not reach them. To share again, run {1}, then dg sync: it takes in the team's changes and pushes what was committed here meanwhile":
+    {
+      ja: "このクローンはボードのデータを fetch も push もしなくなったが、チームのボードは {0} に残っている（そこのデータのブランチは消していない）：ここでの claim は、ほかの人が同じチケットを claim するのを止めず、ここで書いたものはほかの人に届かない。もう一度共有するには、{1} を実行してから dg sync を実行する：チームの変更を取り込み、その間にここでコミットしたものを push する",
+    },
+  "The team's git.data_remote cannot be {0}: the board's data branch is on {1}, and the clones that sync with it would stop syncing without a word":
+    {
+      ja: "チームの git.data_remote は {0} にできない：ボードのデータのブランチが {1} にあり、そこと同期するクローンが黙って同期をやめてしまう",
+    },
+  "To keep the data on this machine only from now on, set it for this clone alone: dg config set git.data_remote {0} --local. The data branch already on the remote stays there; deleting it is a person's decision (git push <remote> --delete <branch>)":
+    {
+      ja: "これからデータをこのマシンだけに置くには、このクローンだけに設定する：dg config set git.data_remote {0} --local。リモートに既にあるデータのブランチは残る。消すかどうかは人が決める（git push <remote> --delete <branch>）",
+    },
   // dg serve の HTTP のエラー（packages/server/src/app.ts・static.ts。画面は client/http.ts の ClientError で出す）
   "Refused a request for the host name {0}. dg serve accepts only localhost, an IP address, or the name given with --host":
     {
@@ -649,6 +853,23 @@ export const CORE_MESSAGES: CoreTextTable = {
   "The request body is too large": { ja: "要求の本文が大きすぎる" },
   // 同じ Status への移動の拒否（ticket.move）。「 is already 」を含むどの文にも合うので、表の最後に置く
   "{0} is already {1}": { ja: "{0} は既に {1}" },
+};
+
+/**
+ * CORE_MESSAGES の鍵のうち、可変の部分が core の並べた一覧（項目の数が決まらず 1 つの鍵にできない）であるもの。
+ * arg はその部分の番号、separator は core が項目をつなぐ区切り。trCoreMessage はここに挙げた部分だけを区切りで切って項目ごとに訳す。
+ * ほかの可変の部分（コミットの題のような人の値）と表にない文（git の出力）は切らない：切れ端が広い鍵（{0} (a dg change was reverted) など）に
+ * 合うと、英語と日本語の混ざった文になる
+ */
+export const CORE_MESSAGE_LISTS: Readonly<Record<string, { arg: number; separator: string }>> = {
+  "Uncommitted changes: {0}. {1}": { arg: 0, separator: ", " },
+  "Uncommitted changes: {0}": { arg: 0, separator: ", " },
+  'Commit {0} "{1}": {2}. {3}': { arg: 2, separator: ", " },
+  'Commit {0} "{1}": {2}': { arg: 2, separator: ", " },
+  "Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken): {0}.":
+    { arg: 0, separator: "; " },
+  "Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken; full values in data.resolved): {0}.":
+    { arg: 0, separator: "; " },
 };
 
 /**

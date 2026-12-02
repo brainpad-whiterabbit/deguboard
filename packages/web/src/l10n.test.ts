@@ -5,20 +5,26 @@ import {
   askCandidates,
   buildAsk,
   configFields,
+  dataRemoteMissingWarning,
+  dataTargetOf,
   decideWorkAssignment,
   decideWorkIteration,
   DEFAULT_WORKFLOW,
   defaultConfig,
+  describeAutoResolved,
   flattenConfig,
   LABEL_AXIS_CANDIDATES,
   leftClosedIterationWarning,
   NO_PR_ERROR,
   OPEN_AT_SESSION_END_ERROR,
+  outsideWarning,
+  rebaseWarning,
   RECONCILE_TAKEN_ERROR,
   RECONCILE_TODO_ERROR,
   REVIEW_UNRECORDED,
   RUN_STEPS,
   STALE_SESSION_ERROR,
+  stopIfDataRemoteChanged,
   UNCLAIMED_ERROR,
   validateWorkflow,
   type AskSubject,
@@ -43,6 +49,7 @@ import {
 import {
   CONFIG_DESCRIPTIONS,
   CORE_LABELS,
+  CORE_MESSAGE_LISTS,
   CORE_MESSAGES,
   DEFAULT_VALUES,
   type CoreTextTable,
@@ -93,10 +100,12 @@ const KEPT_WORDS = new Set([
 /**
  * 日本語の画面に出した core の文に残る英語の語（UI-11）。ID（t1・s2・r3 など）・識別子（_ か . を含む語：flow.decide・human_only・
  * data.resolved・workflow.yaml）・オプション（--override）・時刻・括弧の中のコマンド（dg …）・dg と git のコマンド・「」の中の節の名前・
- * ## の見出し・<…> の置き場所は訳さないので外す
+ * ## の見出し・<…> の置き場所・パス（/ を含む語：.git/deguboard/・origin/deguboard・ロックのファイル）は訳さないので外す。
+ * alsoKept は、その検査の文だけで残してよい語（広い語を KEPT_WORDS に足すと、ほかの検査が残った英語を見逃す）
  */
-function leftoverEnglish(shown: string): string[] {
+function leftoverEnglish(shown: string, alsoKept: ReadonlySet<string> = new Set()): string[] {
   const stripped = shown
+    .replace(/[\w.-]*(?:\/[\w.-]*)+/g, "")
     .replace(/[（(]dg [^（）()]*[）)]/g, "")
     .replace(/\b(?:dg|git)(?: (?:[a-z][a-z-]*|--?[a-z-]+|<[^>]*>))+/g, "")
     .replace(/「[^」]*」/g, "")
@@ -109,6 +118,7 @@ function leftoverEnglish(shown: string): string[] {
       (w) =>
         w !== "" &&
         !KEPT_WORDS.has(w) &&
+        !alsoKept.has(w) &&
         !/^[tseprl]\d+$/.test(w) &&
         !/^\d+$/.test(w) &&
         !/[_.]/.test(w) &&
@@ -605,6 +615,253 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     setLanguage("en");
     for (const text of texts) expect(trCoreMessage(text)).toBe(text);
   });
+  it("dg の外の変更・途中の rebase・データのリモートがないときの警告・書き込みのロック・自動で解いた競合・Run を閉じるときの使用量の警告・git.data_remote を none にしたときの知らせと拒否も、日本語の画面で英語を残さずに訳す（t1248）", () => {
+    // dg の外の変更・途中の rebase・データのリモートがないときの警告と自動で解いた競合の知らせは core の関数で作る
+    // （core の文言が変われば鍵が合わなくなって気づく）。
+    // ほかは core が組み立てる形のまま書く（鍵の {0} 以外の部分が core のソースにひと続きであることは上の検査が見る）。
+    // ハッシュは数字だけにする（英字が混じると、残った英語の語と見分けられない）
+    // この検査の文だけで残してよい語：git の語・製品とエージェントの名前・値・OS のエラーのコード
+    // （どの検査も引く KEPT_WORDS に足すと、ほかの訳に残った英語を見逃す）
+    const kept = new Set([
+      "deguboard",
+      "worktree",
+      "rebase",
+      "HEAD",
+      "PR",
+      "VS",
+      "Code",
+      "Claude",
+      "Codex",
+      "Copilot",
+      "claude-code",
+      "codex",
+      "copilot",
+      "Adapter",
+      "null",
+      "false",
+      "none",
+      "EACCES",
+    ]);
+    // 人が始めた rebase の扱い方（core の REBASE_REMEDY）。書く操作のエラー（core の settleRebase）も同じ文を後ろに付ける
+    const rebaseLead =
+      "A rebase started outside dg is in progress in the deguboard worktree, so what was read may be halfway, and dg commands that write stop. ";
+    const rebaseRemedy = rebaseWarning(false).slice(rebaseLead.length);
+    const outside = (changes: Partial<Parameters<typeof outsideWarning>[0]>) =>
+      outsideWarning({
+        baseline: "1234567890123456",
+        commits: [],
+        files: [],
+        rewritten: false,
+        ...changes,
+      });
+    const everything = outside({
+      files: [
+        { path: "tickets/t1.md", change: "changed" },
+        { path: "tickets/t2.md", change: "reverted" },
+        { path: "tickets/t3.md", change: "changed" },
+      ],
+      commits: [
+        { sha: "2345678901234567", subject: "手で直した", files: [] },
+        {
+          sha: "3456789012345678",
+          subject: "手で足した",
+          files: ["tickets/t4.md", "tickets/t5.md"],
+        },
+      ],
+      rewritten: true,
+    });
+    // 書く操作のエラーは、警告と同じ一覧（detail）と戻し方（message の後ろ）を持つ（core の outsideError）
+    const lead = "The data repository has changes made outside dg (";
+    const rule = "Write the data (.git/deguboard/) only with dg commands. ";
+    const detail = everything.slice(lead.length, everything.indexOf(`). ${rule}`));
+    const remedy = everything.slice(everything.indexOf(rule));
+    const lock = "/repo/.git/deguboard-local/locks/write";
+    const resolved = [
+      { file: "iterations/s1.md", field: "closed_at", auto: true as const },
+      { file: "plans/p1.md", field: "approved_at", auto: true as const },
+    ].map((f) => ({ ...f, taken: "2026-01-01T00:00:00Z", discarded: "2026-01-02T00:00:00Z" }));
+    const shareTeam = `dg config set git.data_remote "" (the code's remote; or a remote's name)`;
+    const shareLocal = "dg config unset git.data_remote --local";
+    const localOnly = (share: string) =>
+      `The board's data stays on this machine: dg does not fetch or push it (git.data_remote is none), and work branches and pull requests still use the code's remote. git push --all and git push --mirror still send the local deguboard branch to a remote, so do not use them in this repository. To share the board later, run ${share}, then dg sync: the whole history of the data, including the Run records, is pushed`;
+    const texts = [
+      // dg の外の変更：読む操作の警告（一覧の形ごと）と、書く操作のエラーの message と detail
+      everything,
+      outside({ files: [{ path: "tickets/t1.md", change: "reverted" }] }),
+      outside({ files: [{ path: "tickets/t1.md", change: "changed" }], rewritten: true }),
+      outside({
+        commits: [{ sha: "2345678901234567", subject: "手で直した", files: ["config.yaml"] }],
+      }),
+      outside({ rewritten: true }),
+      `The data repository has changes made outside dg, so ticket.move does not write. ${remedy}`,
+      detail,
+      // 途中の rebase：読む操作の警告（dg の残したもの・人が始めたもの）と、書く操作のエラー
+      rebaseWarning(true),
+      rebaseWarning(false),
+      `A rebase that an earlier dg left halfway (it was stopped or timed out) could not be aborted, so dg does not write. ${rebaseRemedy}`,
+      `A rebase started outside dg is in progress in the deguboard worktree, so dg does not write. ${rebaseRemedy}`,
+      // 名指ししたデータのリモートがないまま済んだ操作の警告
+      dataRemoteMissingWarning("origin"),
+      // 書き込みのロック
+      `Another dg is writing (${lock}). If it is left over, delete it (also ${lock}.break)`,
+      `Another dg is writing (${lock}). If it is left over, delete it (also ${lock}.break). EACCES`,
+      // 自動で解いた競合（書き込みの結果の形と dg sync の形）
+      describeAutoResolved(resolved, false),
+      describeAutoResolved(resolved.slice(0, 1), false),
+      describeAutoResolved(resolved, true),
+      // Run を閉じるときの使用量と待ちの警告（core の run.ts が Run <ID>: を付ける）
+      "Run r1: There is no Adapter for agent alice (only claude-code, codex, copilot can be imported). Usage is left as null",
+      "Run r1: metrics.read_transcripts is false, so the conversation record is not read. Usage is left as null",
+      "Run r1: DEGUBOARD_NO_TRANSCRIPTS is set, so the conversation record is not read. Usage is left as null",
+      "Run r1: Cannot read the claude-code conversation record (EACCES). Usage is left as null",
+      "Run r1: Cannot read the waits from the claude-code conversation record (EACCES). waited_seconds is left as null",
+      "Run r1: The Claude Code conversation record has no session 123 for Run r1 (the record is on another machine, or it was deleted). Usage is left as null",
+      "Run r1: Run r1 not found in the Claude Code conversation record. Usage is left as null",
+      "Run r1: The Claude Code conversation record has an input of an unknown form, so the waits are not counted. waited_seconds of Run r1 is left as null",
+      "Run r1: The Claude Code conversation record has no responses in the period of Run r1. Usage is left as null",
+      "Run r1: Cannot read the file in the conversation record location of Run r1 (deguboard-local/transcripts/) (the record is on another machine, or it was deleted). Usage is left as null",
+      "Run r1: Cannot read the file in the conversation record location of Run r1 (deguboard-local/transcripts/). Usage is left as null",
+      "Run r1: Run r1 not found in the Codex conversation record. Usage is left as null",
+      "Run r1: The Codex conversation record has no usage (token_count) in the period of Run r1. Usage is left as null",
+      "Run r1: Cannot get cache_read, cache_write from the Codex conversation record. Left as null",
+      "Run r1: Run r1 not found in the Copilot session record. Usage is left as null",
+      "Run r1: The Copilot session record has no usage (session.usage_record) in the period of Run r1. Usage is left as null",
+      "Run r1: Cannot get cache_read, cache_write from the Copilot session record. Left as null",
+      // git.data_remote を none にしたときの知らせ（チームの値・個人の設定）と、共有しているボードでの警告と拒否
+      localOnly(shareTeam),
+      localOnly(shareLocal),
+      `This clone no longer fetches or pushes the board's data, but the team's board is still on origin/deguboard (the data branch there is not deleted): a claim made here does not keep the others from claiming the same ticket, and what is written here does not reach them. To share again, run ${shareLocal}, then dg sync: it takes in the team's changes and pushes what was committed here meanwhile`,
+      "The team's git.data_remote cannot be none: the board's data branch is on origin/deguboard, and the clones that sync with it would stop syncing without a word",
+      "To keep the data on this machine only from now on, set it for this clone alone: dg config set git.data_remote none --local. The data branch already on the remote stays there; deleting it is a person's decision (git push <remote> --delete <branch>)",
+    ];
+    setLanguage("ja");
+    for (const text of texts) {
+      const shown = trCoreMessage(text);
+      expect(leftoverEnglish(shown, kept), `${text} → ${shown}`).toEqual([]);
+      expect(shown, text).toMatch(JAPANESE);
+    }
+    // 人が始めた rebase の文は、警告もエラーも扱い方（REBASE_REMEDY）を入れ子に訳す
+    expect(rebaseWarning(false).startsWith(rebaseLead)).toBe(true);
+    expect(trCoreMessage(rebaseWarning(false))).toBe(
+      `dg の外で始めた rebase が deguboard の worktree で途中なので、読んだものは途中の状態かもしれず、書き込む dg のコマンドは止まる。${trCoreMessage(rebaseRemedy)}`,
+    );
+    expect(trCoreMessage(dataRemoteMissingWarning("origin"))).toBe(
+      "データのリモート origin（config の git.data_remote）がこのクローンにないので、ここのデータは同期していない（fetch も push もせず、push するコマンドは止まる）。git remote add origin <データのリポジトリの URL> で足す",
+    );
+    // 一覧は、変えたファイル・戻されたファイル・コミットごと・履歴の書き換えを項目ごとに訳し、「). 」を含んでも戻し方の前で切る
+    expect(trCoreMessage(detail)).toBe(
+      "未コミットの変更：tickets/t1.md, tickets/t2.md（dg の変更が戻された）, tickets/t3.md。コミット 2345678「手で直した」：（ファイルの変更なし）。コミット 3456789「手で足した」：tickets/t4.md, tickets/t5.md。基準のコミット 1234567 が今の HEAD の祖先でない（dg の外で履歴が捨てられたか書き換えられた）",
+    );
+    expect(trCoreMessage(everything)).toBe(
+      `データのリポジトリに dg の外で行った変更がある（${trCoreMessage(detail)}）。${trCoreMessage(remedy)}`,
+    );
+    expect(trCoreMessage(describeAutoResolved(resolved, false))).toBe(
+      '競合ではなく、自動で解いた（両側が同じ状態に着き、それに付く時刻だけが違うので、早いほうの時刻を採った）：iterations/s1.md の closed_at（採った値 "2026-01-01T00:00:00Z"、捨てた値 "2026-01-02T00:00:00Z"）; plans/p1.md の approved_at（採った値 "2026-01-01T00:00:00Z"、捨てた値 "2026-01-02T00:00:00Z"）。',
+    );
+    // 「Run r1: 」の付いた文を、中の文の鍵（Run {0} not found in …）が全体で拾わない
+    expect(
+      trCoreMessage(
+        "Run r1: Run r1 not found in the Claude Code conversation record. Usage is left as null",
+      ),
+    ).toBe("Run r1: Claude Code の会話記録に Run r1 が見つからない。使用量は null のまま");
+    setLanguage("en");
+    for (const text of texts) expect(trCoreMessage(text)).toBe(text);
+  });
+  it("書き込みの取り込みと push が止まるほかのエラー（データの置き場所が変わった・履歴を共有しない・git の時間切れと失敗）と入口の拒否も、日本語の画面で英語を残さずに訳す（t1248）", () => {
+    // データの置き場所が変わったときの文は core の関数で作る（core の文言が変われば鍵が合わなくなって気づく）。
+    // 取り込む前はコードのリモート origin の deguboard ブランチで、取り込んだ config が git の値を now に変えた
+    const base = defaultConfig();
+    const changed = (now: Partial<{ data_remote: string; data_branch: string }>): string => {
+      const ctx = {
+        repo: { dataRemote: "origin", dataBranch: base.git.data_branch },
+        store: { config: { ...base, git: { ...base.git, ...now } } },
+      } as unknown as Parameters<typeof stopIfDataRemoteChanged>[0];
+      try {
+        stopIfDataRemoteChanged(ctx, dataTargetOf(base));
+      } catch (e) {
+        return (e as Error).message;
+      }
+      throw new Error(`止まらない: ${JSON.stringify(now)}`);
+    };
+    const target = `origin/${base.git.data_branch}`;
+    // この検査の文だけで残してよい語：git の語・値・製品の名前（deguboard- は deguboard-<repository> の <…> を外した残り）
+    const kept = new Set(["deguboard", "deguboard-", "Git", "HEAD", "none"]);
+    const texts = [
+      // 取り込んだ config がデータのリモートをなしにした・リモートを変えた・ブランチを変えた・両方を変えた
+      changed({ data_remote: "none" }),
+      changed({ data_remote: "upstream" }),
+      changed({ data_branch: "deguboard-app" }),
+      changed({ data_remote: "upstream", data_branch: "deguboard-app" }),
+      // 手元とデータのリモートのブランチが履歴を共有しない（core の git/sync.ts が組み立てる形のまま書く。
+      // 鍵の {0} 以外の部分が core のソースにひと続きであることは上の検査が見る）
+      `The local kanban and ${target} share no history, and both hold data: ${target} holds another kanban (for example, another repository's kanban in a shared data repository). Nothing was taken in or pushed, and the local commits are kept. Do not merge the two yourself; tell the human. To give this kanban its own branch on origin, the human runs dg init --data-branch <branch> (for example deguboard-<repository>; it points this clone at that branch), then dg sync, then dg config set git.data_branch <branch> to record it for the team (see "Data in another repository" in dg guide overview)`,
+      // git の時間切れ（fetch の警告と push の警告の可変の部分に入る）と、git の失敗の枠（出力が空の形）
+      "Cannot fetch from the remote: git fetch did not finish in 60 seconds",
+      "Cannot push, so the commit is kept locally. The next dg sync sends it again (git push did not finish in 60 seconds)",
+      "git rebase did not finish in time",
+      "git rev-parse HEAD failed (exit 128): ",
+      // 入口の拒否と、書き込みの検査の拒否
+      "Invalid input for ticket.update",
+      "There is no command ticket.nope",
+      "deguboard is not initialized. Run dg init",
+      "git not found. Install git 2.30 or later",
+      "/home/alice/work is not inside a Git repository. dg keeps the board in a Git repository: create one with git init (or move into an existing one), then run dg again",
+      "The update to tickets/t1.md does not match the schema",
+      "The location of personal settings is unknown",
+      "Cannot read the record of running Run r1 (Does not match the schema)",
+      "Running Run r1 not found",
+    ];
+    setLanguage("ja");
+    for (const text of texts) {
+      const shown = trCoreMessage(text);
+      expect(leftoverEnglish(shown, kept), `${text} → ${shown}`).toEqual([]);
+      expect(shown, text).toMatch(JAPANESE);
+    }
+    // 変わったもの（データのリモート・データのブランチ・両方）の句は入れ子に訳す
+    expect(trCoreMessage(changed({ data_remote: "upstream" }))).toBe(
+      `${target} から今取り込んだ config がデータのリモートを upstream/${base.git.data_branch} に変えた（データを移している）ので、${target} には何も push しなかった。コマンドをもう一度実行する：upstream/${base.git.data_branch} から fetch し、そこへ push する。手元のコミットは残り、そのとき送る`,
+    );
+    expect(trCoreMessage(changed({ data_branch: "deguboard-app" }))).toContain(
+      "config がデータのブランチを origin/deguboard-app に変えた",
+    );
+    expect(
+      trCoreMessage(changed({ data_remote: "upstream", data_branch: "deguboard-app" })),
+    ).toContain("config がデータのリモートとデータのブランチを upstream/deguboard-app に変えた");
+    // git の失敗の枠は訳し、後ろの git の出力は訳さずにそのまま出す
+    expect(trCoreMessage("git rev-parse HEAD failed (exit 128): fatal: not a git repository")).toBe(
+      "git rev-parse HEAD が失敗した（終了コード 128）：fatal: not a git repository",
+    );
+    setLanguage("en");
+    for (const text of texts) expect(trCoreMessage(text)).toBe(text);
+  });
+  it("項目ごとに訳すのは一覧を持つ鍵の一覧の部分だけで、表にない文と人の値は「, 」「; 」の切れ端が鍵に合っても切らずにそのまま出す（t1248）", () => {
+    // 印（CORE_MESSAGE_LISTS）は CORE_MESSAGES の鍵の、鍵にある番号の部分に付ける
+    for (const [key, { arg }] of Object.entries(CORE_MESSAGE_LISTS)) {
+      expect(Object.hasOwn(CORE_MESSAGES, key), key).toBe(true);
+      expect(key, key).toContain(`{${arg}}`);
+    }
+    setLanguage("ja");
+    // 表にない文（git の出力など）：切れ端が広い鍵（{0} (a dg change was reverted)・{0} not found (deleted)）に合っても訳さない
+    for (const text of [
+      "fatal: unable to access, try again; exit 128",
+      "a.md, b.md (a dg change was reverted), c.md",
+      "fatal: gone, t3 not found (deleted), giving up",
+      "t3 not found (deleted); b.md (a dg change was reverted); giving up",
+    ])
+      expect(trCoreMessage(text), text).toBe(text);
+    // 人の値（コミットの題）：一覧の部分（ファイルの並び）だけを項目ごとに訳し、題は「, 」と鍵に合う切れ端を含んでもそのまま出す
+    const subject = "t3 not found (deleted), b.md (a dg change was reverted), then tidy";
+    expect(trCoreMessage(`Commit 2345678 "${subject}": tickets/t4.md, tickets/t5.md`)).toBe(
+      `コミット 2345678「${subject}」：tickets/t4.md, tickets/t5.md`,
+    );
+    expect(
+      trCoreMessage(
+        `Uncommitted changes: a.md, b.md (a dg change was reverted). Commit 2345678 "${subject}": (no file changes)`,
+      ),
+    ).toBe(
+      `未コミットの変更：a.md, b.md（dg の変更が戻された）。コミット 2345678「${subject}」：（ファイルの変更なし）`,
+    );
+  });
   it("dg serve が JSON で返すエラーの文は英語で、どれも CORE_MESSAGES の鍵にあって日本語の画面では訳す（t948）", () => {
     // server のソースの message: の文字列と new Error・エラーの型の super の文を拾う（可変の部分 ${…} は {0}・{1} にする）。
     // 文を足したり書き換えたりして表を直し忘れると、日本語の画面に英語のエラーが出るので気づく
@@ -702,6 +959,7 @@ describe("core の文の訳の表の引き方（t649）", () => {
         "deguboard-local/{0}: {1}": {},
         "Cannot parse JSON": { ja: "JSON を読めない" },
       },
+      CORE_MESSAGE_LISTS: {},
       CONFIG_DESCRIPTIONS: { "Git remote to sync with": { ja: "同期先のリモート" } },
       DEFAULT_VALUES: { "Default text": { ja: "既定の文" } },
     }));

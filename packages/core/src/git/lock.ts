@@ -54,10 +54,12 @@ export async function withLock<T>(
       if (state.kind === "error") lastError = state.error;
       // 古いロックを消せないときや stat が失敗し続けるときも、待ち時間の上限で止める
       if (Date.now() > deadline) {
-        const detail = lastError instanceof Error ? `. ${lastError.message}` : "";
+        // 文は場合ごとに 1 つの文字列で書く（画面が訳の表の鍵にする。packages/web の l10n-core.ts）
         throw new OperationError(
           "GIT_ERROR",
-          `Another dg is writing (${lockPath}). If it is left over, delete it (also ${lockPath}.break)${detail}`,
+          lastError instanceof Error
+            ? `Another dg is writing (${lockPath}). If it is left over, delete it (also ${lockPath}.break). ${lastError.message}`
+            : `Another dg is writing (${lockPath}). If it is left over, delete it (also ${lockPath}.break)`,
         );
       }
       if (!broke) await sleep(50);
