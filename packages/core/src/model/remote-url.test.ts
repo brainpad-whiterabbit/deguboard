@@ -7,6 +7,7 @@ import {
   remoteRepoKey,
   remoteUrlHasCredentials,
   sameRemoteRepo,
+  webUrlOf,
   type KnownRemote,
 } from "./remote-url.js";
 
@@ -14,6 +15,36 @@ const remote = (name: string, url: string, addedByDg = false): KnownRemote => ({
   name,
   url,
   addedByDg,
+});
+
+// Web の URL も、ホストとパスを remoteRepoKey と同じに読む（t1269）
+describe("リモートの Web の URL", () => {
+  it("https・ssh・scp 形式の URL を https の URL に直し、認証情報・ポート・.git を落とす", () => {
+    const want = "https://github.com/owner/repo";
+    expect(webUrlOf("https://github.com/owner/repo.git")).toBe(want);
+    expect(webUrlOf("https://user:token@github.com/owner/repo/\n")).toBe(want);
+    expect(webUrlOf("git@github.com:owner/repo.git")).toBe(want);
+    expect(webUrlOf("ssh://git@github.com:22/owner/repo.git")).toBe(want);
+  });
+
+  it("ローカルのパスや owner/repo の形でない URL は null", () => {
+    expect(webUrlOf("/tmp/remote.git")).toBeNull();
+    expect(webUrlOf("file:///tmp/remote.git")).toBeNull();
+    expect(webUrlOf("C:\\repos\\remote.git")).toBeNull();
+    expect(webUrlOf("https://github.com/repo.git")).toBeNull();
+  });
+
+  it("比べ方と同じリポジトリに読めるものは、同じ Web の URL になる", () => {
+    for (const url of [
+      "https://GitHub.com/owner/repo/",
+      "github.com:owner/repo.git",
+      "git://github.com/owner/repo.git",
+    ])
+      expect(webUrlOf(url), url).toBe("https://github.com/owner/repo");
+    expect(webUrlOf("git@gitlab.example.com:team/sub/repo.git")).toBe(
+      "https://gitlab.example.com/team/sub/repo",
+    );
+  });
 });
 
 describe("リモートの URL の比べ方", () => {

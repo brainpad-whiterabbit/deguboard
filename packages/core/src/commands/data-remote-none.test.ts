@@ -9,7 +9,8 @@ import {
   overlayLocalConfig,
   defaultConfig,
 } from "../model/config.js";
-import { looksLikeRemoteUrl, missingDataRemote } from "../git/repo.js";
+import { looksLikeRemoteUrl } from "../model/remote-url.js";
+import { missingDataRemote } from "../git/repo.js";
 import {
   decideDataRemoteNone,
   initDataRemoteProblem,

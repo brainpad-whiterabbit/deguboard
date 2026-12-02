@@ -16,7 +16,6 @@ import { withLock } from "../git/lock.js";
 import { checkOutside, describeOutside, dirtyFiles, recordBaseline } from "../git/outside.js";
 import { settleRebase } from "../git/rebase.js";
 import {
-  DATA_REMOTE_NAME,
   findDataRemote,
   findDataRemoteView,
   hasDataRemoteRef,
@@ -54,7 +53,11 @@ import {
 } from "../git/write.js";
 import { isAgentActorId, ownActorIds, type ActorKind, type UserSource } from "../model/actor.js";
 import { isFinishedSet, isTerminal } from "../model/common.js";
-import { displayRemoteUrl, remoteUrlHasCredentials } from "../model/remote-url.js";
+import {
+  DATA_REMOTE_NAME,
+  displayRemoteUrl,
+  remoteUrlHasCredentials,
+} from "../model/remote-url.js";
 import {
   configFields,
   configSchema,

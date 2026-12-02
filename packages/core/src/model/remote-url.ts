@@ -1,4 +1,4 @@
-// リモートの URL の見分け方・比べ方と、データのリモートの値（名前か URL）を手元のリモートに結ぶ判定。
+// リモートの URL の見分け方・読み方（ホストとパスは remoteRepoKey だけが読む）・比べ方と、データのリモートの値（名前か URL）を手元のリモートに結ぶ判定。
 // git もファイルも読まない（事実は呼び出し側の git/repo.ts が読んで渡す。ADR-033）。
 // Stop のフックの速い経路（git/repo.ts）も読むので、何も import しない
 
@@ -67,6 +67,17 @@ export function remoteRepoKey(url: string): string | null {
   const repoPath = pathname.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
   if (!host || !repoPath) return null;
   return `${host.toLowerCase()}/${repoPath}`;
+}
+
+/**
+ * リモートの URL を Web で開ける URL（https://github.com/owner/repo）に直す。PR へのリンクに使う（UI-4）。
+ * ホストとパスの読み方は remoteRepoKey と同じ（つなぎ方・認証情報・ポート・末尾の .git は落とす）。
+ * パスが owner/repo の 2 段に満たないもの（ホストの直下のリポジトリ）と、ローカルのパスなどは null
+ */
+export function webUrlOf(url: string): string | null {
+  const key = remoteRepoKey(url);
+  if (key === null || key.split("/").length < 3) return null;
+  return `https://${key}`;
 }
 
 /**

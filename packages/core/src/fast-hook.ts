@@ -113,6 +113,7 @@ function withoutRemote(paths: RepoPaths): GitRepo {
 
 /**
  * データのリモートの追跡 ref を、今の経路の storelessContext と同じ resolveConfigDataRemote で決める（データのリモートがなければ null）。
+ * URL のデータのリモートが手元になければ、ここでもリモートを足す（resolveConfigDataRemote の説明）。
  * 要るときだけ config を読むファイルを動的に読む
  */
 async function remoteOf(paths: RepoPaths): Promise<string | null> {

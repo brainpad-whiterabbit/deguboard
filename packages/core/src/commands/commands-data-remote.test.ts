@@ -7,7 +7,8 @@ import { addDataRemote, git, type Fixture } from "../../test/helpers/git-fixture
 import { fixture, openForInit, runCleanups } from "../../test/helpers/commands-context.js";
 import { fastHook } from "../fast-hook.js";
 import { checkOutside } from "../git/outside.js";
-import { DATA_REMOTE_NAME, dataRemoteRef } from "../git/repo.js";
+import { dataRemoteRef } from "../git/repo.js";
+import { DATA_REMOTE_NAME } from "../model/remote-url.js";
 import { dropRebasedTip, fetchData } from "../git/sync.js";
 import { Store } from "../storage/store.js";
 import { openContext, openContextFor } from "./context.js";

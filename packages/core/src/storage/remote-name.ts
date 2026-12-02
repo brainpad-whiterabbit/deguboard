@@ -26,9 +26,11 @@ export async function readDataTarget(dataDir: string, localDir: string): Promise
 }
 
 /**
- * config のデータの置き場所を読み、その値（名前か URL）を結んだリモートの名前、結べなければ（なしにしたときも）null を dataRemote に入れる
- * （openContext の repo.dataRemote・repo.dataBranch と同じ決め方：URL に当たるリモートが手元になければ、ここでも足す。
- * git/repo.ts の resolveDataRemote）。ストアを開かずに読む
+ * config のデータの置き場所を読み、その値（名前か URL）を結んだリモートの名前、結べなければ（なしにしたときも）null を dataRemote に入れる。
+ * ストアを開かずに読む。
+ * 読むだけではない：値が URL で、同じリポジトリを指すリモートが手元になければ、git remote add でリモートを足し、dg の印を git config に書く
+ * （openContext の repo.dataRemote・repo.dataBranch と同じ決め方。git/repo.ts の resolveDataRemote）。
+ * 読むだけの経路（Stop のフックの速い経路・storelessContext）から呼んでも足すので、足さずに決めるときは git/repo.ts の findDataRemote を使う
  */
 export async function resolveConfigDataRemote(
   paths: RepoPaths,

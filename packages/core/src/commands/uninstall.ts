@@ -18,9 +18,7 @@ import { withLock } from "../git/lock.js";
 import { MERGE_DRIVER_NAME } from "../git/merge.js";
 import { checkOutside, describeOutside, dirtyFiles } from "../git/outside.js";
 import {
-  DATA_REMOTE_NAME,
   dataRemoteRef,
-  displayRemoteUrl,
   inspectDataRemote,
   isInitialized,
   remotesAddedByDg,
@@ -38,7 +36,11 @@ import {
 } from "../git/worktree.js";
 import type { ActorKind } from "../model/actor.js";
 import { isTerminal } from "../model/common.js";
-import type { DataRemoteDecision } from "../model/remote-url.js";
+import {
+  DATA_REMOTE_NAME,
+  displayRemoteUrl,
+  type DataRemoteDecision,
+} from "../model/remote-url.js";
 import { pathExists } from "../storage/exists.js";
 import { readDataTarget } from "../storage/remote-name.js";
 import { Store } from "../storage/store.js";

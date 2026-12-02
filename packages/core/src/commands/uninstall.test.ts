@@ -15,7 +15,7 @@ import {
 import { git, type Fixture } from "../../test/helpers/git-fixture.js";
 import { ensureMergeDriver } from "../git/merge.js";
 import { DG_COMMIT_TRAILER } from "../git/outside.js";
-import { DATA_REMOTE_NAME } from "../git/repo.js";
+import { DATA_REMOTE_NAME } from "../model/remote-url.js";
 import { pathExists } from "../storage/exists.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { installHooks } from "./hook-settings.js";
