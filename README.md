@@ -16,7 +16,7 @@ deguboard builds into your Git repository a development flow for handing develop
 - **OS**: Linux or macOS. On Windows, use WSL (see [Use on Windows with WSL](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#use-on-windows-with-wsl)).
 - **VS Code**: 1.123 or later, the desktop edition.
 - **Git**: 2.30 or later.
-- **GitHub CLI (`gh`)**: optional. The pull request steps (opening, marking ready, and merging PRs, through `dg pr ready`, `dg pr merge`, and the agent's workflow actions) and showing pull request status on tickets need it. The board, the tickets, and reconciliation by Git facts work without it. To work without GitHub, set `review.mode` to `local` in the config: no pull requests are used and dg does not call `gh` (see [Work without pull requests](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#work-without-pull-requests)).
+- **GitHub CLI (`gh`)**: optional. The pull request steps (opening, marking ready, and merging PRs, through `dg pr ready`, `dg pr merge`, and the agent's steps for them) and showing pull request status on tickets need it. The board, the tickets, and reconciliation by Git facts work without it. To work without GitHub, set `review.mode` to `local` in the config: no pull requests are used and dg does not call `gh` (see [Work without pull requests](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#work-without-pull-requests)).
 - **Agent**: Claude Code is the primary supported agent, and the Skills and hooks are made for it. Other agents that can run a shell, such as Codex and Copilot CLI, can also use `dg`; what changes without the hooks is under [Use other agents](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#use-other-agents).
 
 ## Installation
@@ -118,7 +118,7 @@ The documents below are written in Japanese, except the usage guide and How it w
 - [Requirements](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/requirements.md): the source of truth for the current specification
 - [ADRs](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/adr/README.md): background and reasons for design decisions
 - [Development guide](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/development.md): for people developing in this repository
-- `dg --help` and `dg guide <topic>`: the list of commands and the source of truth for agent workflows (bundled with the CLI, in English)
+- `dg --help` and `dg guide <topic>`: the list of commands and the source of truth for agent steps (bundled with the CLI, in English)
 
 ## Built with deguboard
 
