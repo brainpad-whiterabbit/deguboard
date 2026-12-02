@@ -12,6 +12,7 @@
 import {
   CONFIG_DESCRIPTIONS,
   CORE_LABELS,
+  CORE_MESSAGE_LISTS,
   CORE_MESSAGES,
   DEFAULT_VALUES,
   type CoreTextTable,
@@ -194,29 +195,25 @@ function patternsOfCoreMessages(): { pattern: RegExp; key: string }[] {
  * core が返すエラー・警告の文（設定の保存の拒否・Plan と Run の警告など）を今の言語の文にする（UI-11）。
  * どの言語でも、可変の部分を {0}・{1} にした形で CORE_MESSAGES を引き、可変の部分も同じように訳す（「Run r1: 〜」の中の文）。
  * 今の言語の訳がなければ鍵（core の文の形）に訳した可変の部分を戻して出す。
- * core が項目を並べた一覧は、項目の数が決まらず 1 つの鍵にできないので、項目ごとに訳して同じ区切りでつなぎ直す。
- *   - 「; 」で並べた一覧（自動で解いた項目）：どの項目も表にあるときだけ、文の全体を表で引く前に項目ごとに訳す
- *     （項目の鍵は {0} で始まるので、先に全体を引くと 2 つ以上の項目をまとめて 1 つの項目として拾ってしまう。
- *     「; 」を文の中に持つ鍵は、切った部分のどれかが表にないので全体で引く）
- *   - 「, 」で並べた一覧（dg の外で変えたファイル）：全体が表にないときに、項目ごとに訳す。どの項目も表になければ元の文と同じ字になる
- * それでも表にない文（git の出力・スキーマの検査の詳細など）は core の文のまま出す。画面のクライアントが受けたところで呼ぶ
+ * core が項目を並べた一覧（dg の外で変えたファイル・自動で解いた項目）は、項目の数が決まらず 1 つの鍵にできないので、
+ * 一覧を可変の部分に持つ鍵（CORE_MESSAGE_LISTS）のその部分だけを、区切りで切って項目ごとに訳し、同じ区切りでつなぎ直す。
+ * 表にない文とほかの可変の部分は切らない（git の出力や人の値の中の「, 」で切ると、切れ端が広い鍵に合って英語と日本語が混ざる）。
+ * 表にない文（git の出力・スキーマの検査の詳細など）は core の文のまま出す。画面のクライアントが受けたところで呼ぶ
  */
 export function trCoreMessage(text: string): string {
-  if (text.includes("; ")) {
-    const items = text.split("; ").map(inCoreMessages);
-    if (items.every((item) => item !== undefined)) return items.join("; ");
-  }
-  const shown = inCoreMessages(text);
-  if (shown !== undefined) return shown;
-  return text.includes(", ") ? text.split(", ").map(trCoreMessage).join(", ") : text;
-}
-
-/** 文の全体を CORE_MESSAGES で引いた訳（可変の部分は trCoreMessage で訳す）。表になければ undefined */
-function inCoreMessages(text: string): string | undefined {
   for (const { pattern, key } of patternsOfCoreMessages()) {
     const m = pattern.exec(text);
+    if (!m) continue;
+    const list = Object.hasOwn(CORE_MESSAGE_LISTS, key) ? CORE_MESSAGE_LISTS[key] : undefined;
     // 鍵は {0}・{1} を現れる順に書く約束なので、拾った順がそのまま番号になる（l10n.test.ts が確かめる）
-    if (m) return format(CORE_MESSAGES[key]![current] ?? key, m.slice(1).map(trCoreMessage));
+    const args = m
+      .slice(1)
+      .map((arg, i) =>
+        list?.arg === i
+          ? arg.split(list.separator).map(trCoreMessage).join(list.separator)
+          : trCoreMessage(arg),
+      );
+    return format(CORE_MESSAGES[key]![current] ?? key, args);
   }
-  return undefined;
+  return text;
 }

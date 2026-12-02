@@ -5,6 +5,7 @@ import {
   askCandidates,
   buildAsk,
   configFields,
+  dataRemoteMissingWarning,
   decideWorkAssignment,
   decideWorkIteration,
   DEFAULT_WORKFLOW,
@@ -16,6 +17,7 @@ import {
   NO_PR_ERROR,
   OPEN_AT_SESSION_END_ERROR,
   outsideWarning,
+  rebaseWarning,
   RECONCILE_TAKEN_ERROR,
   RECONCILE_TODO_ERROR,
   REVIEW_UNRECORDED,
@@ -45,6 +47,7 @@ import {
 import {
   CONFIG_DESCRIPTIONS,
   CORE_LABELS,
+  CORE_MESSAGE_LISTS,
   CORE_MESSAGES,
   DEFAULT_VALUES,
   type CoreTextTable,
@@ -57,28 +60,8 @@ const srcDir = dirname(fileURLToPath(import.meta.url));
 /** 日本語の文字（かな・漢字・全角の記号。「・」「（」「、」なども含む） */
 const JAPANESE = /[　-ヿ一-鿿＀-￯]/;
 
-/**
- * 訳さずに残してよい語：状態と結果の値・Iteration などの呼び名・CLI と Workflow と git の語・製品とエージェントの名前・
- * テストの文に入れた人の値（名前・ラベル・リモート）と OS のエラーのコード
- */
+/** 訳さずに残してよい語：状態と結果の値・Iteration などの呼び名・CLI と Workflow の語・テストの文に入れた人の値（名前・ラベル・リモート） */
 const KEPT_WORDS = new Set([
-  "deguboard",
-  "worktree",
-  "HEAD",
-  "PR",
-  "VS",
-  "Code",
-  "Claude",
-  "Codex",
-  "Copilot",
-  "claude-code",
-  "codex",
-  "copilot",
-  "Adapter",
-  "null",
-  "false",
-  "none",
-  "EACCES",
   "agent",
   "requires",
   "after",
@@ -115,9 +98,10 @@ const KEPT_WORDS = new Set([
 /**
  * 日本語の画面に出した core の文に残る英語の語（UI-11）。ID（t1・s2・r3 など）・識別子（_ か . を含む語：flow.decide・human_only・
  * data.resolved・workflow.yaml）・オプション（--override）・時刻・括弧の中のコマンド（dg …）・dg と git のコマンド・「」の中の節の名前・
- * ## の見出し・<…> の置き場所・パス（/ を含む語：.git/deguboard/・origin/deguboard・ロックのファイル）は訳さないので外す
+ * ## の見出し・<…> の置き場所・パス（/ を含む語：.git/deguboard/・origin/deguboard・ロックのファイル）は訳さないので外す。
+ * alsoKept は、その検査の文だけで残してよい語（広い語を KEPT_WORDS に足すと、ほかの検査が残った英語を見逃す）
  */
-function leftoverEnglish(shown: string): string[] {
+function leftoverEnglish(shown: string, alsoKept: ReadonlySet<string> = new Set()): string[] {
   const stripped = shown
     .replace(/[\w.-]*(?:\/[\w.-]*)+/g, "")
     .replace(/[（(]dg [^（）()]*[）)]/g, "")
@@ -132,6 +116,7 @@ function leftoverEnglish(shown: string): string[] {
       (w) =>
         w !== "" &&
         !KEPT_WORDS.has(w) &&
+        !alsoKept.has(w) &&
         !/^[tseprl]\d+$/.test(w) &&
         !/^\d+$/.test(w) &&
         !/[_.]/.test(w) &&
@@ -628,10 +613,37 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     setLanguage("en");
     for (const text of texts) expect(trCoreMessage(text)).toBe(text);
   });
-  it("dg の外の変更・書き込みのロック・自動で解いた競合・Run を閉じるときの使用量の警告・git.data_remote を none にしたときの知らせと拒否も、日本語の画面で英語を残さずに訳す（t1248）", () => {
-    // dg の外の変更の警告と自動で解いた競合の知らせは core の関数で作る（core の文言が変われば鍵が合わなくなって気づく）。
+  it("dg の外の変更・途中の rebase・データのリモートがないときの警告・書き込みのロック・自動で解いた競合・Run を閉じるときの使用量の警告・git.data_remote を none にしたときの知らせと拒否も、日本語の画面で英語を残さずに訳す（t1248）", () => {
+    // dg の外の変更・途中の rebase・データのリモートがないときの警告と自動で解いた競合の知らせは core の関数で作る
+    // （core の文言が変われば鍵が合わなくなって気づく）。
     // ほかは core が組み立てる形のまま書く（鍵の {0} 以外の部分が core のソースにひと続きであることは上の検査が見る）。
     // ハッシュは数字だけにする（英字が混じると、残った英語の語と見分けられない）
+    // この検査の文だけで残してよい語：git の語・製品とエージェントの名前・値・OS のエラーのコード
+    // （どの検査も引く KEPT_WORDS に足すと、ほかの訳に残った英語を見逃す）
+    const kept = new Set([
+      "deguboard",
+      "worktree",
+      "rebase",
+      "HEAD",
+      "PR",
+      "VS",
+      "Code",
+      "Claude",
+      "Codex",
+      "Copilot",
+      "claude-code",
+      "codex",
+      "copilot",
+      "Adapter",
+      "null",
+      "false",
+      "none",
+      "EACCES",
+    ]);
+    // 人が始めた rebase の扱い方（core の REBASE_REMEDY）。書く操作のエラー（core の settleRebase）も同じ文を後ろに付ける
+    const rebaseLead =
+      "A rebase started outside dg is in progress in the deguboard worktree, so what was read may be halfway, and dg commands that write stop. ";
+    const rebaseRemedy = rebaseWarning(false).slice(rebaseLead.length);
     const outside = (changes: Partial<Parameters<typeof outsideWarning>[0]>) =>
       outsideWarning({
         baseline: "1234567890123456",
@@ -681,6 +693,13 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
       outside({ rewritten: true }),
       `The data repository has changes made outside dg, so ticket.move does not write. ${remedy}`,
       detail,
+      // 途中の rebase：読む操作の警告（dg の残したもの・人が始めたもの）と、書く操作のエラー
+      rebaseWarning(true),
+      rebaseWarning(false),
+      `A rebase that an earlier dg left halfway (it was stopped or timed out) could not be aborted, so dg does not write. ${rebaseRemedy}`,
+      `A rebase started outside dg is in progress in the deguboard worktree, so dg does not write. ${rebaseRemedy}`,
+      // 名指ししたデータのリモートがないまま済んだ操作の警告
+      dataRemoteMissingWarning("origin"),
       // 書き込みのロック
       `Another dg is writing (${lock}). If it is left over, delete it (also ${lock}.break)`,
       `Another dg is writing (${lock}). If it is left over, delete it (also ${lock}.break). EACCES`,
@@ -716,9 +735,17 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     setLanguage("ja");
     for (const text of texts) {
       const shown = trCoreMessage(text);
-      expect(leftoverEnglish(shown), `${text} → ${shown}`).toEqual([]);
+      expect(leftoverEnglish(shown, kept), `${text} → ${shown}`).toEqual([]);
       expect(shown, text).toMatch(JAPANESE);
     }
+    // 人が始めた rebase の文は、警告もエラーも扱い方（REBASE_REMEDY）を入れ子に訳す
+    expect(rebaseWarning(false).startsWith(rebaseLead)).toBe(true);
+    expect(trCoreMessage(rebaseWarning(false))).toBe(
+      `dg の外で始めた rebase が deguboard の worktree で途中なので、読んだものは途中の状態かもしれず、書き込む dg のコマンドは止まる。${trCoreMessage(rebaseRemedy)}`,
+    );
+    expect(trCoreMessage(dataRemoteMissingWarning("origin"))).toBe(
+      "データのリモート origin（config の git.data_remote）がこのクローンにないので、ここのデータは同期していない（fetch も push もせず、push するコマンドは止まる）。git remote add origin <データのリポジトリの URL> で足す",
+    );
     // 一覧は、変えたファイル・戻されたファイル・コミットごと・履歴の書き換えを項目ごとに訳し、「). 」を含んでも戻し方の前で切る
     expect(trCoreMessage(detail)).toBe(
       "未コミットの変更：tickets/t1.md, tickets/t2.md（dg の変更が戻された）, tickets/t3.md。コミット 2345678「手で直した」：（ファイルの変更なし）。コミット 3456789「手で足した」：tickets/t4.md, tickets/t5.md。基準のコミット 1234567 が今の HEAD の祖先でない（dg の外で履歴が捨てられたか書き換えられた）",
@@ -738,13 +765,32 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     setLanguage("en");
     for (const text of texts) expect(trCoreMessage(text)).toBe(text);
   });
-  it("表にない文は、「; 」か「, 」で並べた項目に表の文があればその項目だけを訳し、なければ元の文と同じ字で出す（t1248）", () => {
+  it("項目ごとに訳すのは一覧を持つ鍵の一覧の部分だけで、表にない文と人の値は「, 」「; 」の切れ端が鍵に合っても切らずにそのまま出す（t1248）", () => {
+    // 印（CORE_MESSAGE_LISTS）は CORE_MESSAGES の鍵の、鍵にある番号の部分に付ける
+    for (const [key, { arg }] of Object.entries(CORE_MESSAGE_LISTS)) {
+      expect(Object.hasOwn(CORE_MESSAGES, key), key).toBe(true);
+      expect(key, key).toContain(`{${arg}}`);
+    }
     setLanguage("ja");
-    expect(trCoreMessage("fatal: unable to access, try again; exit 128")).toBe(
+    // 表にない文（git の出力など）：切れ端が広い鍵（{0} (a dg change was reverted)・{0} not found (deleted)）に合っても訳さない
+    for (const text of [
       "fatal: unable to access, try again; exit 128",
+      "a.md, b.md (a dg change was reverted), c.md",
+      "fatal: gone, t3 not found (deleted), giving up",
+      "t3 not found (deleted); b.md (a dg change was reverted); giving up",
+    ])
+      expect(trCoreMessage(text), text).toBe(text);
+    // 人の値（コミットの題）：一覧の部分（ファイルの並び）だけを項目ごとに訳し、題は「, 」と鍵に合う切れ端を含んでもそのまま出す
+    const subject = "t3 not found (deleted), b.md (a dg change was reverted), then tidy";
+    expect(trCoreMessage(`Commit 2345678 "${subject}": tickets/t4.md, tickets/t5.md`)).toBe(
+      `コミット 2345678「${subject}」：tickets/t4.md, tickets/t5.md`,
     );
-    expect(trCoreMessage("a.md, b.md (a dg change was reverted), c.md")).toBe(
-      "a.md, b.md（dg の変更が戻された）, c.md",
+    expect(
+      trCoreMessage(
+        `Uncommitted changes: a.md, b.md (a dg change was reverted). Commit 2345678 "${subject}": (no file changes)`,
+      ),
+    ).toBe(
+      `未コミットの変更：a.md, b.md（dg の変更が戻された）。コミット 2345678「${subject}」：（ファイルの変更なし）`,
     );
   });
   it("dg serve が JSON で返すエラーの文は英語で、どれも CORE_MESSAGES の鍵にあって日本語の画面では訳す（t948）", () => {
@@ -844,6 +890,7 @@ describe("core の文の訳の表の引き方（t649）", () => {
         "deguboard-local/{0}: {1}": {},
         "Cannot parse JSON": { ja: "JSON を読めない" },
       },
+      CORE_MESSAGE_LISTS: {},
       CONFIG_DESCRIPTIONS: { "Git remote to sync with": { ja: "同期先のリモート" } },
       DEFAULT_VALUES: { "Default text": { ja: "既定の文" } },
     }));

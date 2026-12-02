@@ -394,8 +394,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
  * core が返すエラー・警告の決まった文の訳（trCoreMessage）。鍵は core の文の可変の部分（ID・項目名・値）を {0}・{1} にした形。
  * 範囲はファイルの冒頭のとおり、画面の操作に core が返すエラー・警告と dg serve の HTTP のエラー（server）で、設定の保存の拒否・本文の保存の拒否・
  * Plan と Run の警告・dg が Run を閉じた理由・読めないファイルの理由・作業中のチケットの Iteration の拒否と警告・Workflow と Core の固定の拒否・
- * 参照の拒否・属性の編集と受け入れ条件の印の拒否・Run を閉じた警告・書き込みの取り込みと push の警告とエラー・dg の外の変更・書き込みのロック・
- * 自動で解いた競合・Run を閉じるときの使用量の警告・git.data_remote を none にしたときの知らせと拒否を置く。表にない文は core の文のまま出す。
+ * 参照の拒否・属性の編集と受け入れ条件の印の拒否・Run を閉じた警告・書き込みの取り込みと push の警告とエラー・データのリモートがないときの警告・
+ * 途中の rebase のエラーと警告・dg の外の変更・書き込みのロック・自動で解いた競合・Run を閉じるときの使用量の警告・
+ * git.data_remote を none にしたときの知らせと拒否を置く。表にない文は core の文のまま出す。
  * 鍵の {0} 以外の部分が core か server のソースにあることと、server の JSON のエラーの文がどれも鍵にあることは l10n.test.ts が確かめる（文言が変われば気づく）
  */
 export const CORE_MESSAGES: CoreTextTable = {
@@ -629,9 +630,36 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "データのリモート {0}（config の git.data_remote）がこのクローンにないので、データを fetch も push もできない。git remote add {1} <データのリポジトリの URL> で足してから、コマンドをもう一度実行する",
     },
+  // 名指ししたデータのリモートがないまま済んだ操作（読むだけ・手元にだけ書く）の警告（core の commands/define.ts）
+  "The data remote {0} (config's git.data_remote) is not in this clone, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it with git remote add {1} <URL of the data repository>":
+    {
+      ja: "データのリモート {0}（config の git.data_remote）がこのクローンにないので、ここのデータは同期していない（fetch も push もせず、push するコマンドは止まる）。git remote add {1} <データのリポジトリの URL> で足す",
+    },
+  // 途中の rebase（core の git/rebase.ts・commands/define.ts）。書く操作はエラーで止まり、読む操作は警告を受ける。
+  // 人が始めた rebase の文は、後ろに扱い方（REBASE_REMEDY）を付けるので入れ子に訳す
+  "A rebase that an earlier dg left halfway (it was stopped or timed out) could not be aborted, so dg does not write. {0}":
+    {
+      ja: "前の dg が途中で残した rebase（止められたか時間切れになった）を中止できなかったので、dg は書き込まない。{0}",
+    },
+  "A rebase started outside dg is in progress in the deguboard worktree, so dg does not write. {0}":
+    {
+      ja: "dg の外で始めた rebase が deguboard の worktree で途中なので、dg は書き込まない。{0}",
+    },
+  "A rebase that an earlier dg left halfway (it was stopped or timed out) remains in the deguboard worktree, so what was read may be halfway. The next dg command that writes aborts it":
+    {
+      ja: "前の dg が途中で残した rebase（止められたか時間切れになった）が deguboard の worktree に残っているので、読んだものは途中の状態かもしれない。次に書き込む dg のコマンドが中止する",
+    },
+  "A rebase started outside dg is in progress in the deguboard worktree, so what was read may be halfway, and dg commands that write stop. {0}":
+    {
+      ja: "dg の外で始めた rebase が deguboard の worktree で途中なので、読んだものは途中の状態かもしれず、書き込む dg のコマンドは止まる。{0}",
+    },
+  'Do not continue or abort it yourself; tell the human. If the human is resolving a conflict by the steps in "When sync stops" in dg guide overview, they finish it with git rebase --continue in the deguboard worktree and make the current state the baseline with dg adopt. Otherwise they cancel it with git rebase --abort':
+    {
+      ja: "自分では続けも中止もせず、人に伝える。人が dg guide overview の「When sync stops」の手順で競合を解いているところなら、人が deguboard の worktree で git rebase --continue で終え、dg adopt で今の状態を基準にする。そうでなければ、人が git rebase --abort で取り消す",
+    },
   // dg の外の変更（core の git/outside.ts・commands/define.ts。SY-7）。書く操作はエラー（message に戻し方、detail に変更の一覧）で止まり、
   // 読む操作は警告（一覧と戻し方）を受ける。一覧は「未コミットの変更・コミットごと・履歴の書き換え」を「. 」でつなぐので、
-  // 後ろに続きのある形（. {1}）を続きのない形より先に置き、続きを入れ子に訳す。ファイルの並び（, で区切る）は trCoreMessage が項目ごとに訳す。
+  // 後ろに続きのある形（. {1}）を続きのない形より先に置き、続きを入れ子に訳す。ファイルの並び（, で区切る）は CORE_MESSAGE_LISTS の印で項目ごとに訳す。
   // 「{0} (a dg change was reverted)」はこの括弧で終わるどの文にも合うので、一覧の鍵（Uncommitted changes）より後ろに置く
   "The data repository has changes made outside dg, so {0} does not write. {1}": {
     ja: "データのリポジトリに dg の外で行った変更があるので、{0} は書き込まない。{1}",
@@ -665,7 +693,7 @@ export const CORE_MESSAGES: CoreTextTable = {
     ja: "ほかの dg が書き込んでいる（{0}）。残ったままのものなら消す（{1}.break も）",
   },
   // 取り込みで自動で解いた競合の知らせ（core の git/sync.ts。SY-4）。書き込みの結果の形と、dg sync の形（data.resolved を案内する）。
-  // 項目の並び（; で区切る）は trCoreMessage が項目ごとに訳す
+  // 項目の並び（; で区切る）は CORE_MESSAGE_LISTS の印で項目ごとに訳す
   "Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken): {0}.":
     {
       ja: "競合ではなく、自動で解いた（両側が同じ状態に着き、それに付く時刻だけが違うので、早いほうの時刻を採った）：{0}。",
@@ -779,6 +807,23 @@ export const CORE_MESSAGES: CoreTextTable = {
   "The request body is too large": { ja: "要求の本文が大きすぎる" },
   // 同じ Status への移動の拒否（ticket.move）。「 is already 」を含むどの文にも合うので、表の最後に置く
   "{0} is already {1}": { ja: "{0} は既に {1}" },
+};
+
+/**
+ * CORE_MESSAGES の鍵のうち、可変の部分が core の並べた一覧（項目の数が決まらず 1 つの鍵にできない）であるもの。
+ * arg はその部分の番号、separator は core が項目をつなぐ区切り。trCoreMessage はここに挙げた部分だけを区切りで切って項目ごとに訳す。
+ * ほかの可変の部分（コミットの題のような人の値）と表にない文（git の出力）は切らない：切れ端が広い鍵（{0} (a dg change was reverted) など）に
+ * 合うと、英語と日本語の混ざった文になる
+ */
+export const CORE_MESSAGE_LISTS: Readonly<Record<string, { arg: number; separator: string }>> = {
+  "Uncommitted changes: {0}. {1}": { arg: 0, separator: ", " },
+  "Uncommitted changes: {0}": { arg: 0, separator: ", " },
+  'Commit {0} "{1}": {2}. {3}': { arg: 2, separator: ", " },
+  'Commit {0} "{1}": {2}': { arg: 2, separator: ", " },
+  "Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken): {0}.":
+    { arg: 0, separator: "; " },
+  "Resolved automatically, not a conflict (both sides reached the same state and differ only in the time that goes with it, so the earlier time is taken; full values in data.resolved): {0}.":
+    { arg: 0, separator: "; " },
 };
 
 /**
