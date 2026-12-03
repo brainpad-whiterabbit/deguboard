@@ -334,7 +334,7 @@ describe("スキーマ", () => {
     expect(
       table.find((row) => row.startsWith("| `slicing` | `concurrent-overlap-rate` ")),
     ).toContain(
-      "`dg metrics sources --iteration <S> (tickets[].files, files_unknown)`; `dg ticket list --iteration <S> --include-abandoned (branch_at, pr)`; `gh pr view <PR> --json mergedAt`",
+      "`dg metrics sources --iteration <S> (tickets[].files, files_unknown)`; `dg ticket list --iteration <S> --include-abandoned (branch_at, pr, merged.at)`; `gh pr view <PR> --json mergedAt`",
     );
   });
 
