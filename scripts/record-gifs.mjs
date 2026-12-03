@@ -184,12 +184,16 @@ const TEXT = {
       ],
       others: ["  ○ 2. review · heavy-per-reviewed  s2: 0.4 (2/5)", "  ○ 3. Approve none"],
       recorded: "✓ Recorded stability · retries-per-ticket",
+      conclusion: [
+        "● Conclusion: stability C · cost B (worst metric)",
+        "  retries-per-ticket 1.8 · tokens-per-line 150",
+      ],
       trend: "● Trend s1 → s2",
       trendRows: [
         "  stability · retries-per-ticket  1.2 → 1.8  worse",
-        "  cost · tokens-per-line   output 380 → 310  better",
+        "  cost · tokens-per-line   output 190 → 150  better",
       ],
-      keep: "  Keep    cost · tokens-per-line: output 380 → 310",
+      keep: "  Keep    cost · tokens-per-line: output 190 → 150",
       problem: [
         "  Problem stability · retries-per-ticket 1.8:",
         "          t5 t7 retried for unclear criteria",
@@ -319,13 +323,17 @@ const TEXT = {
       ],
       others: ["  ○ 2. review · heavy-per-reviewed  s2：0.4（2/5）", "  ○ 3. 承認しない"],
       recorded: "✓ stability · retries-per-ticket を記録しました",
+      conclusion: [
+        "● 結論：stability C · cost B（一番悪い指標）",
+        "  retries-per-ticket 1.8 · tokens-per-line 150",
+      ],
       trend: "● 推移 s1 → s2",
       // 全角の文字は半角のちょうど 2 つ分の幅で描かれないので、数字の前には全角の文字を置かず（output は metrics show の欄の名前）、上の行の数字と揃える
       trendRows: [
         "  stability · retries-per-ticket  1.2 → 1.8  悪化",
-        "  cost · tokens-per-line   output 380 → 310  改善",
+        "  cost · tokens-per-line   output 190 → 150  改善",
       ],
-      keep: "  Keep    cost · tokens-per-line：output 380 → 310",
+      keep: "  Keep    cost · tokens-per-line：output 190 → 150",
       problem: [
         "  Problem stability · retries-per-ticket 1.8：",
         "          t5 t7 は条件があいまいでやり直した",
@@ -1035,8 +1043,9 @@ async function workFlow(rec, app, { work, t }) {
 /**
  * 履歴で閉じた Iteration の Retrospect を頼み、dg guide retro の流れで答える：数字の要約（20 秒に収めるため、工程ごとの割合は重い工程だけの 1 行）→
  * チームの観点（retro.perspectives）のうち定義のない観点にだけ推薦の指標を s2 の値と一緒に提案し（承認済みの cost · tokens-per-line には提案しない）、
- * 承認した stability · retries-per-ticket を dg retro metric で記録する → 定義のある指標の s1 → s2 の推移 →
- * 指標の ID と数字を根拠にした Keep / Problem / Try（Problem と Try は stability · retries-per-ticket の数字でつなぎ、Try はねらう指標と向きを書く）→
+ * 承認した stability · retries-per-ticket を dg retro metric で記録する → 結論（観点ごとの評価と一番悪い指標）→ 定義のある指標の s1 → s2 の推移 →
+ * 指標の ID と数字を根拠にした Keep / Problem / Try（評価の悪い指標から並べるので、C の stability の Problem と Try が B の cost の Keep より先。
+ * Problem と Try は stability · retries-per-ticket の数字でつなぎ、Try はねらう指標と向きを書く）→
  * 承認した Try を、ねらう指標の行（Target metric:）を概要に書いて起票。
  * 振り返りはチャットで答え、指標の結果もファイルも書かない（書くのは承認した指標の定義と起票だけ）
  */
@@ -1074,20 +1083,22 @@ async function retroFlow(rec, app, { work, t }) {
   await termBlock(
     rec,
     [
+      ["dot", t.retro.conclusion[0]],
+      ["dim", t.retro.conclusion[1]],
       ["dot", t.retro.trend],
       ["dim", t.retro.trendRows[0]],
       ["dim", t.retro.trendRows[1]],
     ],
-    1300,
+    1600,
   );
   await termBlock(
     rec,
     [
-      ["keep", t.retro.keep],
       ["prob", t.retro.problem[0]],
       ["prob", t.retro.problem[1]],
       ["try", t.retro.try[0]],
       ["try", t.retro.try[1]],
+      ["keep", t.retro.keep],
     ],
     1600,
   );
