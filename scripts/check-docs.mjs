@@ -1,4 +1,4 @@
-// 文書とコードの参照を検査する（docs/adr/ADR-001-doc-strategy.md）。大きさの予算は持たない。検査するのは、ADR 一覧の整合・「最後に使った番号」を超える ADR の番号と実在しない ADR の番号の参照（文書・CLAUDE.md・README・ルートの追跡ファイル・guide・packages・scripts の地の文・コメント・文字列と、test の先頭コメント）・packages・scripts・test の ADR 番号が先頭のコメントの外にあること（ファイルと行を出す）と、先頭のコメントの異なる番号が 2 つ以上ないこと・リンクと見出しアンカーの切れ・拡張と Walkthrough が指す README の見出しアンカー・英語版と日本語版（README.md と README.ja.md、docs/usage.md と docs/usage.ja.md、docs/how-it-works.md と docs/how-it-works.ja.md）の節の構成のずれ・コードとテストの要件 ID・packages のテスト以外の文字列（コメントの外）にある要件 ID（ファイルと行を出す）・要件の 1 項の上限（250 字）・コードとテストが指す置き換え済みの ADR・コードの先頭コメントの参照・`dg guide <topic>` の「節」と英語の "節" section of `dg guide <topic>` の参照（文書と packages の .ts・.tsx の文字列とコメント）・文書の重複・文書と packages のテスト以外の文字列（コメントの外）の Workflow の既定値の書き写し（「既定」「default」と権限の値を同じ文に書くこと。ADR の「採らなかった案」を除く）。
+// 文書とコードの参照を検査する（docs/adr/ADR-001-doc-strategy.md）。大きさの予算は持たない。検査するのは、ADR 一覧の整合・「最後に使った番号」を超える ADR の番号と実在しない ADR の番号の参照（文書・CLAUDE.md・README・ルートの追跡ファイル・guide・packages・scripts の地の文・コメント・文字列と、test の先頭コメント）・packages・scripts・test の ADR 番号が先頭のコメントの外にあること（ファイルと行を出す）と、先頭のコメントの異なる番号が 2 つ以上ないこと・リンクと見出しアンカーの切れ・拡張と Walkthrough が指す README と docs/usage の見出しアンカー・英語版と日本語版（README.md と README.ja.md、docs/usage.md と docs/usage.ja.md、docs/how-it-works.md と docs/how-it-works.ja.md）の節の構成のずれ・コードとテストの要件 ID・packages のテスト以外の文字列（コメントの外）にある要件 ID（ファイルと行を出す）・要件の 1 項の上限（250 字）・コードとテストが指す置き換え済みの ADR・コードの先頭コメントの参照・`dg guide <topic>` の「節」と英語の "節" section of `dg guide <topic>` の参照（文書と packages の .ts・.tsx の文字列とコメント）・文書の重複・文書と packages のテスト以外の文字列（コメントの外）の Workflow の既定値の書き写し（「既定」「default」と権限の値を同じ文に書くこと。ADR の「採らなかった案」を除く）。
 // 要件 ID は docs/requirements.md の箇条書き「- XX-N」で定義されたものに限る。接頭辞は定義と「要件の ID の接頭辞：」の一覧から取り、定義にない番号を参照していたら指摘する（一覧にない接頭辞は要件 ID と見なさない）。先頭コメントは最初の // の行（CSS などは先頭の /* の塊）で、requirements.md の節番号・ADR・docs のパス（#アンカー）・guide-*.md を照らす。
 // 要件の 1 項は字下げのない箇条書きの項目（「- XX-N」の項と ID のない項）とその下の字下げした行を、行のまま（記号「- 」と字下げ・ID とリンクの記法を含み、改行は 1 字）数える（節の前文は数えない）。置き換え済みかは各 ADR のステータスの「置き換え（ADR-0xx）」から読み、packages・scripts・test のコードの ADR-0xx の参照すべて（コメント・テスト名・文字列）を照らし、置き換えの先を置き換え済みでなくなるまでたどって今の判断を出す。
 // 文書の重複は、同じ見出しの節の本文が同じ guide どうし（正本を 1 本にする）、または同じ段落が 2 本以上の文書にあるときに指摘する。段落は 40 字以上で、空行・見出し・表・コードで切り、箇条書きの 1 項目も 1 段落にする。比べるのは guide・docs/requirements.md・docs の下のほかの文書（ADR を除く）・CLAUDE.md・README.md・README.ja.md・packages/*/README.md。ADR は判断の記録で、判断と理由を書き換えないので比べない。README.md と README.ja.md は訳どうしなので、この 2 つだけの組は指摘しない。frontmatter と ``` の中は除く。短い選択肢や定型句は同じ語でよいので対象にしない。指摘には段落の場所（ファイルと行）を出す。
@@ -121,21 +121,23 @@ for (const rel of docFiles) {
   }
 }
 
-// Walkthrough が指す README の見出し：media/walkthrough は README の見出しを「このリポジトリの GitHub の URL の #アンカー」で指す（手順を二重に書かないため）。
-// 上のリンクの検査は外部 URL を見ないので、ここで見る。見出しを変えると黙って切れるので、README.md の見出しのアンカーに照らす
-const readmeUrl =
-  /https:\/\/github\.com\/brainpad-whiterabbit\/deguboard(?:\/blob\/[^/\s"'`)]+\/README\.md)?#([^\s"'`)]+)/g;
-let readmeAnchorCount = 0;
-let readmeSlugs = null;
+// Walkthrough が指す README と docs/usage の見出し：media/walkthrough は README.md・docs/usage.md・docs/usage.ja.md の見出しを「このリポジトリの GitHub の URL の #アンカー」で指す（手順を二重に書かないため）。
+// 上のリンクの検査は外部 URL を見ないので、ここで見る。見出しを変えると黙って切れるので、指す文書の見出しのアンカーに照らす。ファイルのない URL は README.md を指す
+const repoDocUrl =
+  /https:\/\/github\.com\/brainpad-whiterabbit\/deguboard(?:\/blob\/[^/\s"'`)]+\/(README\.md|docs\/usage(?:\.ja)?\.md))?#([^\s"'`)]+)/g;
+let repoDocAnchorCount = 0;
+const repoDocSlugs = new Map();
 for (const rel of filesUnder(["packages/vscode/src", "packages/vscode/media"], [".ts", ".md"])) {
   const lines = (await readFile(path.join(root, rel), "utf8")).split("\n");
   for (const [i, line] of lines.entries()) {
-    for (const m of line.matchAll(readmeUrl)) {
-      readmeAnchorCount++;
-      readmeSlugs ??= await headingSlugs("README.md");
-      const anchor = decodeURIComponent(m[1]).toLowerCase();
-      if (!readmeSlugs.has(anchor)) {
-        errors.push(`${rel}:${i + 1}: README.md に見出しがない: #${m[1]}`);
+    for (const m of line.matchAll(repoDocUrl)) {
+      repoDocAnchorCount++;
+      const target = m[1] ?? "README.md";
+      const slugs = repoDocSlugs.get(target) ?? (await headingSlugs(target));
+      repoDocSlugs.set(target, slugs);
+      const anchor = decodeURIComponent(m[2]).toLowerCase();
+      if (!slugs.has(anchor)) {
+        errors.push(`${rel}:${i + 1}: ${target} に見出しがない: #${m[2]}`);
       }
     }
   }
@@ -590,7 +592,7 @@ if (errors.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check:docs: ADR ${adrFiles.length} 件（最後に使った番号 ADR-${lastUsed} 以内、${ADR_WARN_CHARS} 字超の警告 ${warnings.length} 件）、ADR 番号の参照 ${adrRefFileCount} 件が実在、文書 ${new Set(paragraphDocs).size} 件（guide ${guideFiles.length} 件を含む）に重複なし、リンク ${linkCount} 件に切れなし、日本語版の見出し（${pairHeadingCounts.join("・")}）が英語版と同じ構成、拡張と Walkthrough の README の見出しアンカー ${readmeAnchorCount} 件に切れなし、要件 ID ${requirementRefCount} 件が定義どおり、packages のコード ${requirementPlacementFiles.length} 件の文字列に要件 ID なし、要件 ${requirementItemCount} 項が ${REQUIREMENT_ITEM_MAX_CHARS} 字以内、コードとテストの ADR の参照 ${adrRefCount} 件に置き換え済みなし、先頭コメントの参照 ${topRefCount} 件に切れなし、dg guide の節の参照 ${guideRefCount} 件に切れなし、文書 ${workflowDefaultDocCount} 件と packages のコード ${workflowDefaultCodeCount} 件の文字列に Workflow の既定値の書き写しなし`,
+  `check:docs: ADR ${adrFiles.length} 件（最後に使った番号 ADR-${lastUsed} 以内、${ADR_WARN_CHARS} 字超の警告 ${warnings.length} 件）、ADR 番号の参照 ${adrRefFileCount} 件が実在、文書 ${new Set(paragraphDocs).size} 件（guide ${guideFiles.length} 件を含む）に重複なし、リンク ${linkCount} 件に切れなし、日本語版の見出し（${pairHeadingCounts.join("・")}）が英語版と同じ構成、拡張と Walkthrough の README と docs/usage の見出しアンカー ${repoDocAnchorCount} 件に切れなし、要件 ID ${requirementRefCount} 件が定義どおり、packages のコード ${requirementPlacementFiles.length} 件の文字列に要件 ID なし、要件 ${requirementItemCount} 項が ${REQUIREMENT_ITEM_MAX_CHARS} 字以内、コードとテストの ADR の参照 ${adrRefCount} 件に置き換え済みなし、先頭コメントの参照 ${topRefCount} 件に切れなし、dg guide の節の参照 ${guideRefCount} 件に切れなし、文書 ${workflowDefaultDocCount} 件と packages のコード ${workflowDefaultCodeCount} 件の文字列に Workflow の既定値の書き写しなし`,
 );
 
 /** ファイルの先頭のコメント（shebang を除く）。// の行と、先頭の /* … *\/ の塊（CSS の先頭コメント）を行ごとに返す。それ以外の行で止める */

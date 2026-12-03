@@ -2,6 +2,7 @@
 // 実在しない ADR の番号・「最後に使った番号」との食い違いで落ち、8,000 字を超える ADR は警告で落とさないことも確かめる（t634）。
 // README.md と README.ja.md の節の構成のずれで落ちることを確かめる（t464）。docs/usage と docs/how-it-works の英日の対のずれと、docs/images の SVG の ADR 番号も見る（t1002）。
 // 拡張と Walkthrough が指す README の見出しアンカーが切れたときも落ちる（t524）。
+// Walkthrough が指す docs/usage.md・docs/usage.ja.md の見出しアンカーが切れたときも落ちる（t1294）。
 // 要件 ID・先頭コメント・guide の重複の検査が落ちることも確かめる（t536）。
 // 節を消して定義がなくなった接頭辞の参照は、接頭辞の一覧から拾って落ちることも確かめる（t552）。
 // 段落の重複は guide だけでなく README・CLAUDE.md・docs の正本の外の文書も見る（t551）。
@@ -514,6 +515,34 @@ describe.concurrent("check-docs の拡張と Walkthrough が指す README の見
     const { code, stderr } = await run(dir);
     expect(code).toBe(1);
     expect(stderr).toMatch(/init\.md:\d+: README\.md に見出しがない: #security-and-privacy/);
+  });
+});
+
+describe.concurrent("check-docs の Walkthrough が指す docs/usage の見出しアンカー（t1294）", () => {
+  it("写したままならアンカーの指摘は出ない", async ({ dir, expect }) => {
+    const { stderr } = await run(dir);
+    expect(stderr).not.toMatch(/docs\/usage(\.ja)?\.md に見出しがない/);
+  });
+
+  it("docs/usage.md と docs/usage.ja.md の見出しを変えると、そこを指す Walkthrough の URL が切れて落ちる", async ({
+    dir,
+    expect,
+  }) => {
+    await rewrite(
+      dir,
+      "docs/usage.md",
+      /^## Write the agent instructions$/m,
+      "## Write the instructions",
+    );
+    await rewrite(dir, "docs/usage.ja.md", /^## エージェントへの指示を書く$/m, "## 指示を書く");
+    const { code, stderr } = await run(dir);
+    expect(code).toBe(1);
+    expect(stderr).toMatch(
+      /instructions\.md:\d+: docs\/usage\.md に見出しがない: #write-the-agent-instructions/,
+    );
+    expect(stderr).toMatch(
+      /instructions\.ja\.md:\d+: docs\/usage\.ja\.md に見出しがない: #エージェントへの指示を書く/,
+    );
   });
 });
 
