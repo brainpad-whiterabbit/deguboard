@@ -790,6 +790,32 @@ describe("dg guide", () => {
     );
   });
 
+  it("retro は guide.notes の各ファイルの決まりの外す条件を対象の回と前の回で測り、満たした決まりを消す Try を出し、測れない条件は未計測と理由にする。決まりを足す Try は決まりと根拠の 1 行で書く（t1287）", async () => {
+    const retro = await readGuide("retro");
+    // 外す手順がないと、guide.notes の決まりは振り返りのたびに足されるだけで外されない（t1036）
+    const rules = section(retro, "## Rules of guide.notes");
+    for (const word of [
+      "the files that `guide.notes` of `config show` points to",
+      "`Drop this rule when ...`",
+      "the values of `<S>` and the Iteration before it",
+      'the handling "File an improvement to the rules or guide" that deletes the rule and its Basis line',
+      'is not met: list it under the table as "unmeasured" with the reason',
+      "Do not change or delete a rule in the retrospective itself",
+    ])
+      expect(rules, word).toContain(word);
+    expect(step(section(retro, "## Retrospective steps"), 5)).toContain("Rules of guide.notes");
+    const add = lineWith(
+      section(retro, "## Keep / Problem / Try"),
+      "- A Try that adds a rule to a file of `guide.notes`",
+    );
+    for (const word of [
+      "the rule (1 or 2 sentences)",
+      "one Basis line (the Iteration, the value of the metric, and at most one representative ticket ID)",
+      "ends with its drop condition in one sentence",
+    ])
+      expect(add, word).toContain(word);
+  });
+
   it("guide は Workflow の値で決まる内容（操作ごとの既定値と、値ごとの場合分け）を書かず、承認の要否は overview の共通の規則 1 か所に任せる（t1145）", async () => {
     // 値の名前を挙げてよいのは、値の意味を 1 回だけ書く overview と、Workflow を人に説明する config だけ。
     // ask_unless_auto は --auto の意味そのものなので、--auto を説明する all にも出る
