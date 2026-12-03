@@ -165,6 +165,16 @@ describe("dg guide", () => {
     expect(tips).toMatch(/7 or more acceptance criteria[\s\S]*?recommend splitting[\s\S]*?9 of 10/);
   });
 
+  it("import は References のパスを lint が確かめ、これから作るファイルにはパスの直後に (new) を書くと案内する", async () => {
+    const tips = section(await readGuide("import"), "## How to write a good ticket");
+    const rule = lineWith(tips, "optional `## References` section");
+    for (const word of [
+      "`dg lint` flags a path that is not in the repository",
+      "write `(new)` right after the path of a file the ticket will create",
+    ])
+      expect(rule, word).toContain(word);
+  });
+
   it("import は値の形・文言・比べ方を変えるチケットで、読むところと同じ文言や比べ方のところを探して範囲か References に挙げると案内し、固有のパスは書かない", async () => {
     const tips = section(await readGuide("import"), "## How to write a good ticket");
     const rule = lineWith(tips, "When a ticket changes the shape of a value");
