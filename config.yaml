@@ -89,6 +89,12 @@ retro:
           sources:
             - dg metrics show --iteration <S> (total.output, total.input, total.cache_read, total.cache_write, total.runs, total.missing, total.estimated_runs)
           unmeasured: The tokens of the Runs with no count, of work done with no Run, and of the tickets carried over (their Runs follow the ticket's current Iteration)
+        tickets-and-lines:
+          definition: "The number of tickets of <S> by how they ended: done, abandoned, and carried over (the tickets taken out of <S> when it was closed), and the changed lines of the tickets of <S> that have lines (the sum of lines.additions and the sum of lines.deletions, with their total). Give the number of done tickets with no lines with it"
+          sources:
+            - dg iteration show <S> (progress.by_status.done, progress.by_status.abandoned, carried_over)
+            - dg ticket list --iteration <S> --include-abandoned (status, lines.additions, lines.deletions)
+          unmeasured: The changed lines of work with no merged PR (lines are recorded only from a merged PR, so every ticket has none when config's review.mode is local), the work done on the carried-over tickets, and how much of the lines is generated or moved text
     outcome:
       name: Outcome
       question: Was the goal met? What was finished, dropped, and carried over?
