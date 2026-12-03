@@ -1,7 +1,7 @@
 id: s48
 name: s48
 goal: s47 の振り返りの Try を進め、実装と合わない文を直し（t1276）、設定の値の形を変えるチケットの起票の規則を guide-notes に足す（t1277）。あわせて、振り返りの定義済みの指標を mise run retro:metrics で計算できるようにする（t1275）。導入のときに CLAUDE.md・AGENTS.md に書く数行を、Walkthrough とセットアップのチェックリストで案内する（t1278・t1279）。
-status: planned
+status: active
 checkpoints:
   - name: check
     at: 2026-12-03T02:10:01Z
@@ -9,3 +9,4 @@ checkpoints:
     approved_by: Eiki Kitajima
     basis:
       facts: ac4ab6b8996d58c6
+started_at: 2026-12-03T02:14:42Z
