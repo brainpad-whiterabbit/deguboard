@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import {
   computeRetroMetrics,
   GH_METRICS,
+  ghUsability,
   outOfScopeReason,
   selectIterations,
 } from "./lib/retro-metrics.mjs";
@@ -37,20 +38,15 @@ async function dg(/** @type {string[]} */ args) {
   }
 }
 
-/** gh を使えるか。review.mode が local なら PR がないので使わない */
+/** gh を使えるか（判定は ghUsability）。review.mode が local なら gh auth status も呼ばない */
 async function ghState(/** @type {string | undefined} */ reviewMode) {
-  if (reviewMode === "local")
-    return { usable: false, reason: "review.mode が local で、PR の mergedAt を読めない" };
+  if (reviewMode === "local") return ghUsability(reviewMode, "failed");
   try {
     await run("gh", ["auth", "status"], { cwd: root });
-    return { usable: true, reason: "" };
+    return ghUsability(reviewMode, "ok");
   } catch (e) {
     const code = /** @type {{code?: unknown}} */ (e).code;
-    return {
-      usable: false,
-      reason:
-        code === "ENOENT" ? "gh がない" : "gh にログインしていない（gh auth status が失敗した）",
-    };
+    return ghUsability(reviewMode, code === "ENOENT" ? "missing" : "failed");
   }
 }
 

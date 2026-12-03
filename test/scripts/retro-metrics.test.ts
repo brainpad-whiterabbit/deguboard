@@ -5,6 +5,7 @@ import type { IterationFacts, RetroInput } from "../../scripts/lib/retro-metrics
 import {
   computeRetroMetrics,
   EXPECTED_DEFINITIONS,
+  ghUsability,
   outOfScopeReason,
   selectIterations,
 } from "../../scripts/lib/retro-metrics.mjs";
@@ -64,31 +65,75 @@ function value(id: string, it: IterationFacts, over: Partial<RetroInput> = {}) {
 
 describe("回の選び方", () => {
   const list = [
-    { id: "s1", status: "closed" },
-    { id: "s2", status: "closed" },
-    { id: "s3", status: "closed" },
-    { id: "s4", status: "closed" },
-    { id: "s5", status: "closed" },
-    { id: "s6", status: "active" },
+    { id: "s1", status: "closed", closed_at: "2026-01-01T00:00:00Z" },
+    { id: "s2", status: "closed", closed_at: "2026-02-01T00:00:00Z" },
+    { id: "s3", status: "closed", closed_at: "2026-03-01T00:00:00Z" },
+    { id: "s4", status: "closed", closed_at: "2026-04-01T00:00:00Z" },
+    { id: "s5", status: "closed", closed_at: "2026-05-01T00:00:00Z" },
+    { id: "s6", status: "active", closed_at: null },
   ];
 
-  it("対象の回と、その前の閉じた回を最大 3 回、古い順に返し、前の回を添える", () => {
+  it("対象の回と、その前に閉じた回を最大 3 回、閉じた順に返し、前の回を添える", () => {
     expect(selectIterations(list, "s5")).toEqual({
       ids: ["s2", "s3", "s4", "s5"],
       prev: { s2: "s1", s3: "s2", s4: "s3", s5: "s4" },
     });
   });
 
-  it("前の閉じた回が 3 回に満たなければあるだけ返し、最初の回の前の回は null", () => {
+  it("前に閉じた回が 3 回に満たなければあるだけ返し、最初に閉じた回の前の回は null", () => {
     expect(selectIterations(list, "s2")).toEqual({
       ids: ["s1", "s2"],
       prev: { s1: null, s2: "s1" },
     });
   });
 
-  it("閉じていない回も対象にでき、ない回は投げる", () => {
+  it("閉じていない回も対象にでき（閉じたすべてから選ぶ）、ない回は投げる", () => {
     expect(selectIterations(list, "s6").ids).toEqual(["s3", "s4", "s5", "s6"]);
     expect(() => selectIterations(list, "s9")).toThrow("s9");
+  });
+
+  it("作った順と閉じた順が違えば、閉じた順で選ぶ（後に作って先に閉じた回を入れ、先に作って後に閉じた回は入れない）", () => {
+    const shuffled = [
+      { id: "s1", status: "closed", closed_at: "2026-01-01T00:00:00Z" },
+      // 再開して、s4 より後に閉じ直した
+      { id: "s2", status: "closed", closed_at: "2026-06-01T00:00:00Z" },
+      { id: "s3", status: "closed", closed_at: "2026-02-01T00:00:00Z" },
+      { id: "s4", status: "closed", closed_at: "2026-04-01T00:00:00Z" },
+      // s4 より後に作り、s4 より先に閉じた
+      { id: "s5", status: "closed", closed_at: "2026-03-01T00:00:00Z" },
+    ];
+    expect(selectIterations(shuffled, "s4")).toEqual({
+      ids: ["s1", "s3", "s5", "s4"],
+      prev: { s1: null, s3: "s1", s5: "s3", s4: "s5" },
+    });
+    expect(selectIterations(shuffled, "s2")).toEqual({
+      ids: ["s3", "s5", "s4", "s2"],
+      prev: { s3: "s1", s5: "s3", s4: "s5", s2: "s4" },
+    });
+  });
+});
+
+describe("gh を使えるかの判定", () => {
+  it("review.mode が local なら、gh auth status が通っても使わない", () => {
+    expect(ghUsability("local", "ok")).toEqual({
+      usable: false,
+      reason: "review.mode が local で、PR の mergedAt を読めない",
+    });
+  });
+
+  it("gh がなければ使わず、理由を出す", () => {
+    expect(ghUsability("pr", "missing")).toEqual({ usable: false, reason: "gh がない" });
+  });
+
+  it("gh にログインしていなければ使わず、理由を出す", () => {
+    expect(ghUsability("pr", "failed")).toEqual({
+      usable: false,
+      reason: "gh にログインしていない（gh auth status が失敗した）",
+    });
+  });
+
+  it("review.mode が local でなく gh auth status が通れば使う", () => {
+    expect(ghUsability(undefined, "ok")).toEqual({ usable: true, reason: "" });
   });
 });
 

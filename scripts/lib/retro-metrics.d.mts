@@ -47,9 +47,13 @@ export const EXPECTED_DEFINITIONS: Record<string, string>;
 export const RECENT_LIMIT: number;
 export const GH_METRICS: Set<string>;
 export function selectIterations(
-  iterations: { id: string; status: string }[],
+  iterations: { id: string; status: string; closed_at?: string | null }[],
   target: string,
 ): { ids: string[]; prev: Record<string, string | null> };
+export function ghUsability(
+  reviewMode: string | undefined,
+  authStatus: "ok" | "missing" | "failed",
+): { usable: boolean; reason: string };
 export function outOfScopeReason(id: string, definition: string | undefined): string | null;
 export function computeRetroMetrics(input: RetroInput): {
   target: string;

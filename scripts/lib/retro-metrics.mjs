@@ -39,25 +39,49 @@ const round = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
 const unmeasured = (/** @type {string} */ reason) => ({ value: null, unmeasured: reason });
 
 /**
- * dg iteration list の並び（作った順）から、対象の回と、その前の閉じた回（新しいほうから最大 RECENT_LIMIT 回）を古い順に返す。
- * 前の振り返りの回（prev）は、対象の回の 1 つ前の閉じた回
- * @param {{id: string, status: string}[]} iterations
+ * 対象の回と、その前に閉じた回（closed_at が対象の回の closed_at より前のもの。対象の回が閉じていなければ閉じたすべて）を
+ * closed_at の順に並べ、新しいほうから最大 RECENT_LIMIT 回を古い順に返す（dg guide retro の「直近の回」の定め）。
+ * 作った順ではなく閉じた順で選ぶのは、作った順と違う順に閉じた回や、再開して閉じ直した回があるため。
+ * 前の振り返りの回（prev）は、その回の直前に閉じた回
+ * @param {{id: string, status: string, closed_at?: string | null}[]} iterations
  * @param {string} target
  */
 export function selectIterations(iterations, target) {
-  const index = iterations.findIndex((it) => it.id === target);
-  if (index < 0) throw new Error(`Iteration ${target} がない`);
-  const closedBefore = iterations.slice(0, index).filter((it) => it.status === "closed");
-  const recent = closedBefore.slice(-RECENT_LIMIT).map((it) => it.id);
+  const self = iterations.find((it) => it.id === target);
+  if (!self) throw new Error(`Iteration ${target} がない`);
+  const closedTime = (/** @type {{status: string, closed_at?: string | null}} */ it) =>
+    it.status === "closed" && it.closed_at ? Date.parse(it.closed_at) : null;
+  const closed = iterations
+    .filter((it) => closedTime(it) !== null)
+    .sort((a, b) => /** @type {number} */ (closedTime(a)) - /** @type {number} */ (closedTime(b)));
+  /** その回より前に閉じた回（閉じた順） */
+  const closedBefore = (/** @type {typeof self} */ it) => {
+    const t = closedTime(it);
+    return closed.filter(
+      (c) => c.id !== it.id && (t === null || /** @type {number} */ (closedTime(c)) < t),
+    );
+  };
+  const recent = closedBefore(self).slice(-RECENT_LIMIT);
   /** @type {Record<string, string | null>} */
   const prev = {};
-  const ordered = [...recent, target];
-  for (const id of ordered) {
-    const i = iterations.findIndex((it) => it.id === id);
-    const before = iterations.slice(0, i).filter((it) => it.status === "closed");
-    prev[id] = before.length > 0 ? before[before.length - 1].id : null;
+  for (const it of [...recent, self]) {
+    const before = closedBefore(it);
+    prev[it.id] = before.length > 0 ? before[before.length - 1].id : null;
   }
-  return { ids: ordered, prev };
+  return { ids: [...recent.map((it) => it.id), target], prev };
+}
+
+/**
+ * gh を使えるかを、review.mode と gh auth status の結果から決める。review.mode が local なら PR がないので使わない
+ * @param {string | undefined} reviewMode
+ * @param {"ok" | "missing" | "failed"} authStatus gh auth status が通ったか・gh がない（ENOENT）か・ほかの理由で失敗したか
+ */
+export function ghUsability(reviewMode, authStatus) {
+  if (reviewMode === "local")
+    return { usable: false, reason: "review.mode が local で、PR の mergedAt を読めない" };
+  if (authStatus === "ok") return { usable: true, reason: "" };
+  if (authStatus === "missing") return { usable: false, reason: "gh がない" };
+  return { usable: false, reason: "gh にログインしていない（gh auth status が失敗した）" };
 }
 
 /** 見直しの記録が 1 件以上あるチケット（dg metrics show --by ticket の groups） */
