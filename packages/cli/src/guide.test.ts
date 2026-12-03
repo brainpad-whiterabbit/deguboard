@@ -442,22 +442,26 @@ describe("dg guide", () => {
     expect(proposing).toContain(recommendedRetroMetricsTable());
     const rows = proposing.split("\n").filter((line) => /^\| `[a-z-]+` \| `[a-z-]+` \|/.test(line));
     expect(rows.map((row) => row.split(" | ").slice(0, 2).join(" "))).toEqual([
-      "| `outcome` `done-rate`",
+      "| `outcome` `added-after-start-rate`",
       "| `review` `heavy-per-reviewed`",
-      "| `review` `first-pass-rate`",
-      "| `review` `rounds-per-reviewed`",
       "| `review` `escaped-defect-rate`",
-      "| `spec` `ticket-caused-rework-rate`",
-      "| `slicing` `size-spread`",
+      "| `spec` `escaped-spec-cause-rate`",
+      "| `slicing` `oversized-ticket-rate`",
       "| `slicing` `concurrent-overlap-rate`",
-      "| `stability` `failed-run-rate`",
+      "| `stability` `retries-per-ticket`",
+      "| `stability` `tool-errors-per-ticket`",
       "| `cost` `tokens-per-line`",
-      "| `improvement` `prev-try-done-rate`",
+      "| `improvement` `prev-try-moved-rate`",
     ]);
+    // どの推薦も評価の基準の出発点の値を持つ（評価の列が「—」の行はない。t1281）
+    for (const row of rows) expect(row, row).toMatch(/ is better: A [≥≤] [\d.]+, B [≥≤] [\d.]+, /);
+    expect(lineWith(proposing, "- The boundaries of the recommended grade criteria")).toContain(
+      "are starting values, not a standard",
+    );
     // 1 行あたりのトークン（t846）は output と input_cache を足さない
     expect(lineWith(proposing, "| `cost` ")).toContain("do not add them together");
-    // 前の表にあって推薦にない候補（spec のやり直しのない割合・stability のやり直しの数・cost の段階ごとの割合）は残さない
-    for (const gone of ["no retry and no heavy finding", "total.retries", "--by step"])
+    // 前の表にあって推薦にない候補（spec のやり直しのない割合・cost の段階ごとの割合）は残さない
+    for (const gone of ["no retry and no heavy finding", "--by step"])
       expect(proposing, gone).not.toContain(gone);
     // 推薦を出すのは、採用した指標が 1 つもない観点だけ
     for (const word of [
@@ -553,13 +557,14 @@ describe("dg guide", () => {
     expect(kinds).not.toContain("If no test was there to miss");
   });
 
-  it("retro の改善の追跡の推薦は、retro-<前の S> のラベルのチケットの状態から前回の Try が終わったかを数える", async () => {
+  it("retro の改善の追跡の推薦は、retro-<前の S> のラベルのチケットがねらった指標が、ねらった向きに動いたかを数える（終わったかの割合は動かなかったので数えない。t1281）", async () => {
     const proposing = section(await readGuide("retro"), "## Proposing metrics");
     const tries = lineWith(proposing, "| `improvement` ");
     for (const word of [
-      "ticket list --label retro-<previous S> --include-abandoned (status)",
-      "the share that is done",
-      "abandoned ones are in the denominator too",
+      "ticket list --label retro-<previous S> --include-abandoned (id, status)",
+      "ticket show <ID> (body: the Target metric line)",
+      "the share whose target metric moved in the direction aimed at from <previous S> to <S>",
+      "the number of those tickets that are not done",
     ])
       expect(tries, word).toContain(word);
     // ラベルのチケットがなければ、前の振り返りは Try を起票していない（割合にしない）
@@ -649,6 +654,37 @@ describe("dg guide", () => {
     // 対象は閉じた Iteration だけ。振り返りはチャットで返し、データに残さない（振り返りの数字を AI に書かせて残すと正確でないため）
     expect(section(retro, "## Deciding the target")).toContain("It should be closed");
     expect(retro).toContain("is not stored in the data");
+  });
+
+  it("retro の Try はねらう指標の ID と向きを行に書き、起票するチケットの本文に決まった形の 1 行で残す（次の振り返りがねらった向きに動いたかを読む。t1281）", async () => {
+    const retro = await readGuide("retro");
+    const aim = lineWith(
+      section(retro, "## Keep / Problem / Try"),
+      "- Name in each Try row the metric it aims at",
+    );
+    for (const word of [
+      "the perspective and the ID of a defined metric",
+      "the direction the value should move (`higher` or `lower`)",
+      "The next retrospective reads it",
+      "When no defined metric fits, say so in the row",
+    ])
+      expect(aim, word).toContain(word);
+    const line = lineWith(section(retro, "## Filing tickets"), "- For a Try that names a metric");
+    for (const word of [
+      "`Target metric: <perspective> <metric ID>, <direction>`",
+      "`higher` or `lower`",
+      "whatever language the body is in",
+      "the label `retro-<S>`",
+    ])
+      expect(line, word).toContain(word);
+    // 推薦の improvement の指標が読むのは、この行（形が合わないと数えられない）
+    const proposing = section(retro, "## Proposing metrics");
+    expect(lineWith(proposing, "| `improvement` | `prev-try-moved-rate` ")).toContain(
+      "`Target metric: <perspective> <metric ID>, <direction>`",
+    );
+    expect(lineWith(proposing, "- `<previous S>` is the Iteration")).toContain(
+      "If none of those tickets names a target metric",
+    );
   });
 
   it("guide は Workflow の値で決まる内容（操作ごとの既定値と、値ごとの場合分け）を書かず、承認の要否は overview の共通の規則 1 か所に任せる（t1145）", async () => {

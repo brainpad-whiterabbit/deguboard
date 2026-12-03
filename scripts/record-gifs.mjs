@@ -178,29 +178,33 @@ const TEXT = {
       counts: "  9 retries · 2 heavy findings · 1 failure",
       proposal: "● Metrics to propose (cost is already defined)",
       ask: "? Approve which metrics? (multi-select)",
-      spec: ["  ◉ 1. spec · ticket-caused-rework-rate", "        s2: 40% (2 / 5 reviewed tickets)"],
-      others: ["  ○ 2. review · first-pass-rate  s2: 60% (3/5)", "  ○ 3. Approve none"],
-      recorded: "✓ Recorded spec · ticket-caused-rework-rate",
+      pick: [
+        "  ◉ 1. stability · retries-per-ticket",
+        "        s2: 1.8 (9 retries / 5 tickets) · C",
+      ],
+      others: ["  ○ 2. review · heavy-per-reviewed  s2: 0.4 (2/5)", "  ○ 3. Approve none"],
+      recorded: "✓ Recorded stability · retries-per-ticket",
       trend: "● Trend s1 → s2",
       trendRows: [
-        "  spec · ticket-caused-rework-rate  33% → 40%  worse",
-        "  cost · tokens-per-line     output 380 → 310  better",
+        "  stability · retries-per-ticket  1.2 → 1.8  worse",
+        "  cost · tokens-per-line   output 380 → 310  better",
       ],
       keep: "  Keep    cost · tokens-per-line: output 380 → 310",
       problem: [
-        "  Problem spec · ticket-caused-rework-rate 40%:",
-        "          t5 t7 reworked for unclear criteria",
+        "  Problem stability · retries-per-ticket 1.8:",
+        "          t5 t7 retried for unclear criteria",
       ],
       try: [
-        "  Try #3  Write checkable acceptance criteria",
-        "          when filing (aim: below 20%) → File",
+        "  Try #3  Write checkable acceptance criteria when",
+        "          filing (aims at it, lower: 1.8) → File",
       ],
       reflect: "? Reflect which Try rows?",
       file: "#3 File",
       skip: "Do not reflect",
       ticket: "Write checkable acceptance criteria when filing",
-      ticketAccept:
-        "spec · ticket-caused-rework-rate is below 20% in the next Iteration (40% in s2)",
+      ticketSummary:
+        "stability · retries-per-ticket was 1.8 in s2: t5 and t7 were retried for unclear criteria.",
+      ticketAccept: "stability · retries-per-ticket is 1 or less in the next Iteration (1.8 in s2)",
       filed: "✓ Filed t11 (retro-s2)",
     },
   },
@@ -309,33 +313,34 @@ const TEXT = {
       counts: "  やり直し 9 回 · 重い指摘 2 件 · 失敗 1 回",
       proposal: "● 定義のない観点の指標の案（cost は承認済み）",
       ask: "? どの指標を承認しますか？（複数選択）",
-      spec: [
-        "  ◉ 1. spec · ticket-caused-rework-rate",
-        "        s2：40%（見直したチケット 5 件中 2 件）",
+      pick: [
+        "  ◉ 1. stability · retries-per-ticket",
+        "        s2：1.8（やり直し 9 回 / チケット 5 件）· C",
       ],
-      others: ["  ○ 2. review · first-pass-rate  s2：60%（3/5）", "  ○ 3. 承認しない"],
-      recorded: "✓ spec · ticket-caused-rework-rate を記録しました",
+      others: ["  ○ 2. review · heavy-per-reviewed  s2：0.4（2/5）", "  ○ 3. 承認しない"],
+      recorded: "✓ stability · retries-per-ticket を記録しました",
       trend: "● 推移 s1 → s2",
       // 全角の文字は半角のちょうど 2 つ分の幅で描かれないので、数字の前には全角の文字を置かず（output は metrics show の欄の名前）、上の行の数字と揃える
       trendRows: [
-        "  spec · ticket-caused-rework-rate  33% → 40%  悪化",
-        "  cost · tokens-per-line     output 380 → 310  改善",
+        "  stability · retries-per-ticket  1.2 → 1.8  悪化",
+        "  cost · tokens-per-line   output 380 → 310  改善",
       ],
       keep: "  Keep    cost · tokens-per-line：output 380 → 310",
       problem: [
-        "  Problem spec · ticket-caused-rework-rate 40%：",
+        "  Problem stability · retries-per-ticket 1.8：",
         "          t5 t7 は条件があいまいでやり直した",
       ],
       try: [
         "  Try #3  起票のときに確かめられる受け入れ条件",
-        "          を書く（目標 20% 未満）→ 起票",
+        "          を書く（ねらいは同じ指標を lower）→ 起票",
       ],
       reflect: "? どの Try を反映しますか？",
       file: "#3 を起票",
       skip: "反映しない",
       ticket: "起票のときに確かめられる受け入れ条件を書く",
-      ticketAccept:
-        "次の Iteration で spec · ticket-caused-rework-rate が 20% 未満になる（s2 は 40%）",
+      ticketSummary:
+        "s2 の stability · retries-per-ticket は 1.8 で、t5 と t7 は条件があいまいでやり直した。",
+      ticketAccept: "次の Iteration で stability · retries-per-ticket が 1 以下になる（s2 は 1.8）",
       filed: "✓ t11 を起票しました（retro-s2）",
     },
   },
@@ -1030,8 +1035,9 @@ async function workFlow(rec, app, { work, t }) {
 /**
  * 履歴で閉じた Iteration の Retrospect を頼み、dg guide retro の流れで答える：数字の要約（20 秒に収めるため、工程ごとの割合は重い工程だけの 1 行）→
  * チームの観点（retro.perspectives）のうち定義のない観点にだけ推薦の指標を s2 の値と一緒に提案し（承認済みの cost · tokens-per-line には提案しない）、
- * 承認した spec · ticket-caused-rework-rate を dg retro metric で記録する → 定義のある指標の s1 → s2 の推移 →
- * 指標の ID と数字を根拠にした Keep / Problem / Try（Problem と Try は spec · ticket-caused-rework-rate の数字でつなぐ）→ 承認した Try を起票。
+ * 承認した stability · retries-per-ticket を dg retro metric で記録する → 定義のある指標の s1 → s2 の推移 →
+ * 指標の ID と数字を根拠にした Keep / Problem / Try（Problem と Try は stability · retries-per-ticket の数字でつなぎ、Try はねらう指標と向きを書く）→
+ * 承認した Try を、ねらう指標の行（Target metric:）を概要に書いて起票。
  * 振り返りはチャットで答え、指標の結果もファイルも書かない（書くのは承認した指標の定義と起票だけ）
  */
 async function retroFlow(rec, app, { work, t }) {
@@ -1054,21 +1060,16 @@ async function retroFlow(rec, app, { work, t }) {
     [
       ["dot", t.retro.proposal],
       ["ask", t.retro.ask],
-      ["sel", t.retro.spec[0]],
-      ["sel", t.retro.spec[1]],
+      ["sel", t.retro.pick[0]],
+      ["sel", t.retro.pick[1]],
       ["dim", t.retro.others[0]],
       ["dim", t.retro.others[1]],
     ],
     1600,
   );
   await termChoose(rec, "1");
-  await dgSteps(rec, work, [retroMetricArgs("spec", "ticket-caused-rework-rate")]);
-  await termSay(
-    rec,
-    "tool",
-    "● Bash(<i>dg retro metric spec ticket-caused-rework-rate …</i>)",
-    300,
-  );
+  await dgSteps(rec, work, [retroMetricArgs("stability", "retries-per-ticket")]);
+  await termSay(rec, "tool", "● Bash(<i>dg retro metric stability retries-per-ticket …</i>)", 300);
   await termSay(rec, "ok", t.retro.recorded, 400);
   await termBlock(
     rec,
@@ -1107,6 +1108,9 @@ async function retroFlow(rec, app, { work, t }) {
       t.retro.ticket,
       "--label",
       "retro-s2",
+      // ねらう指標の行は、本文の言語によらずこの形で書く（次の振り返りが読む。dg guide retro の「Filing tickets」）
+      "--summary",
+      `${t.retro.ticketSummary}\n\nTarget metric: stability retries-per-ticket, lower`,
       "--acceptance",
       t.retro.ticketAccept,
     ],
