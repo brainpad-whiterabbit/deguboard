@@ -13,6 +13,7 @@
 mise trust          # このリポジトリの mise.toml を信頼する
 mise install        # node・pnpm を mise.toml の版で入れる
 mise run install    # 依存を入れ、dist と VSIX をビルドし、VSIX を VS Code に入れる
+mise run playwright:install    # 画面の検査（test:layout・Playwright MCP）が使う Chromium を入れる（clone ごとに一度。setup は入れない。大きいため）
 mise run dg -- skill install   # .claude/skills/ に Claude Code の Skill（dg*）を書く（clone ごとに一度。追跡しないので、git pull で guide が変わったらやり直す）
 mise run dg -- hooks install   # .claude/settings.local.json に、mise の node と dg.js の絶対パスでフックを書く（clone ごとに一度）
 mise run dg -- hooks check     # 新しいセッションで、フックが入っていて dg が受け取っていることを確かめる
