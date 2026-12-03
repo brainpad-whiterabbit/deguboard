@@ -375,7 +375,7 @@ describe("dg guide", () => {
     expect(lineWith(section(retro, "## Deciding the target"), "- Perspectives")).toContain(
       "propose and compute only for those",
     );
-    // 観点は dg が決め打ちせず、既定の 7 つはどれも定義を持たない。観点そのものを変えるのは人の指示があるときだけで、dg のコマンドで書く
+    // 観点は dg が決め打ちせず、既定の 8 つ（規模と、Agentic-Agile の 7 つ）はどれも定義を持たない。観点そのものを変えるのは人の指示があるときだけで、dg のコマンドで書く
     const perspectives = section(retro, "## Perspectives");
     for (const word of [
       "`retro.perspectives` of `config.yaml`",
@@ -389,8 +389,28 @@ describe("dg guide", () => {
       "Do not edit `config.yaml` directly",
     ])
       expect(perspectives, word).toContain(word);
-    for (const id of ["outcome", "review", "spec", "slicing", "stability", "cost", "improvement"])
-      expect(lineWith(perspectives, "The defaults are seven"), id).toContain(`\`${id}\``);
+    const defaults = lineWith(perspectives, "The defaults are eight");
+    for (const id of Object.keys(defaultConfig().retro.perspectives))
+      expect(defaults, id).toContain(`\`${id}\``);
+    expect(Object.keys(defaultConfig().retro.perspectives)).toHaveLength(8);
+    // 規模は良い向きのない数字で、評価しない（t1286）
+    expect(defaults).toContain(
+      "`scale` (how large the Iteration was: numbers with no better direction",
+    );
+    // チームの一覧は既定を置き換えるので、すでに一覧を持つボードには後から足した既定の規模が入らない。
+    // 足すことを提案し、承認の後に既定と同じ名前と問いで足す（t1286）
+    const scale = defaultConfig().retro.perspectives.scale;
+    const later = lineWith(perspectives, "- A team's list replaces the defaults");
+    for (const word of [
+      "When the list has no `scale`, propose adding it, in the question of step 3",
+      "after a human approves",
+      `retro perspective scale --name "${scale?.name}" --question "${scale?.question}"`,
+      "then propose its recommended metrics",
+    ])
+      expect(later, word).toContain(word);
+    expect(step(section(retro, "## Retrospective steps"), 3)).toContain(
+      'see the "Perspectives" section below',
+    );
   });
 
   it("retro は定義のない観点に、手元のデータで満たせる指標を数え方・出どころ・測れない部分つきで提案して承認を 1 回求め、承認された定義だけを dg retro metric で記録する（t847）", async () => {
@@ -442,6 +462,10 @@ describe("dg guide", () => {
     expect(proposing).toContain(recommendedRetroMetricsTable());
     const rows = proposing.split("\n").filter((line) => /^\| `[a-z-]+` \| `[a-z-]+` \|/.test(line));
     expect(rows.map((row) => row.split(" | ").slice(0, 2).join(" "))).toEqual([
+      "| `scale` `tokens-total`",
+      "| `scale` `tickets-and-lines`",
+      "| `scale` `lead-time`",
+      "| `scale` `label-breakdown`",
       "| `outcome` `added-after-start-rate`",
       "| `review` `heavy-per-reviewed`",
       "| `review` `escaped-defect-rate`",
@@ -453,8 +477,25 @@ describe("dg guide", () => {
       "| `cost` `tokens-per-line`",
       "| `improvement` `prev-try-moved-rate`",
     ]);
-    // どの推薦も評価の基準の出発点の値を持つ（評価の列が「—」の行はない。t1281）
-    for (const row of rows) expect(row, row).toMatch(/ is better: A [≥≤] [\d.]+, B [≥≤] [\d.]+, /);
+    // 規模の推薦は良い向きがないので評価の列が「—」（t1286）。ほかの推薦はどれも評価の基準の出発点の値を持つ（t1281）
+    for (const row of rows) {
+      if (row.startsWith("| `scale` ")) expect(row, row).toMatch(/ \| — \|$/);
+      else expect(row, row).toMatch(/ is better: A [≥≤] [\d.]+, B [≥≤] [\d.]+, /);
+    }
+    const ungraded = lineWith(proposing, "- The recommended metrics of `scale`");
+    for (const word of [
+      'have no grade criterion ("—")',
+      "with no better direction",
+      "record them with none of the three flags of the grade criterion",
+    ])
+      expect(ungraded, word).toContain(word);
+    // 規模の出どころ：ラベルの軸は label list から、PR を使わない形のマージの時刻はチケットの merged.at から読む
+    const computable = lineWith(proposing, "- Propose only what can be computed now");
+    for (const word of ["`label list`", "`merged.at` of the ticket", "no ticket has `lines`"])
+      expect(computable, word).toContain(word);
+    expect(lineWith(proposing, "| `scale` | `lead-time` ")).toContain(
+      "`gh pr view <PR> --json mergedAt`",
+    );
     expect(lineWith(proposing, "- The boundaries of the recommended grade criteria")).toContain(
       "are starting values, not a standard",
     );

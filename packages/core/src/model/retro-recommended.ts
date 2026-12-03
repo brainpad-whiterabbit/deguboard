@@ -1,9 +1,11 @@
-// 振り返りの推薦の指標（MT-7・ADR-035）。既定の観点ごとに、数え方・出どころ・測れないもの・評価の基準の出発点の値を英語で持つ。
+// 振り返りの推薦の指標（MT-7・ADR-035）。既定の観点ごとに、数え方・出どころ・測れないもの・（評価する指標は）評価の基準の出発点の値を英語で持つ。
 // 既定の観点の定義（config の retro.perspectives.*.metrics）には入れない：採用した指標が 1 つもない観点に、
 // 振り返り（dg guide retro の候補の表）がここを提示し、人が承認したものだけを dg retro metric が config.yaml に書く。
 // 形は承認した定義と同じ（retroMetricSchema）なので、承認されたらそのまま記録できる。
 // 推薦に置くのは、値が回ごとに動いて判断の材料になる指標（ほぼ動かない割合や、ほかの指標と同じ動きをする指標は置かない）。
-// 評価の基準（grade）の境目は出発点の値で、チームが直近の回の値を見て承認のときに直す
+// 評価の基準（grade）の境目は出発点の値で、チームが直近の回の値を見て承認のときに直す。
+// 規模（scale）の指標は良い向きがないので評価の基準を持たない（値だけを出す）。ほかの指標の評価を読む前提として置き、
+// 評価する指標に上げるときは、チームが dg retro metric で基準を足す
 
 import type { RetroGrade, RetroMetric } from "./config.js";
 
@@ -11,6 +13,48 @@ import type { RetroGrade, RetroMetric } from "./config.js";
 export const RECOMMENDED_RETRO_METRICS: Readonly<
   Record<string, Readonly<Record<string, RetroMetric>>>
 > = {
+  scale: {
+    "tokens-total": {
+      definition:
+        "The total tokens of the Runs of <S>, as two numbers: output (total.output) and input_cache (total.input + total.cache_read + total.cache_write). Show the two separately and do not add them together. Give the number of Runs (total.runs), the number of Runs with no count for each value (total.missing.input, output, cache_read, cache_write), and the number of Runs whose usage is estimated (total.estimated_runs) with it. Treat a number whose value is null as unmeasured, not 0",
+      sources: [
+        "dg metrics show --iteration <S> (total.output, total.input, total.cache_read, total.cache_write, total.runs, total.missing, total.estimated_runs)",
+      ],
+      unmeasured:
+        "The tokens of the Runs with no count, of work done with no Run, and of the tickets carried over (their Runs follow the ticket's current Iteration)",
+    },
+    "tickets-and-lines": {
+      definition:
+        "The number of tickets of <S> by how they ended: done, abandoned, and carried over (the tickets taken out of <S> when it was closed), and the changed lines of the tickets of <S> that have lines (the sum of lines.additions and the sum of lines.deletions, with their total). Give the number of done tickets with no lines with it",
+      sources: [
+        "dg iteration show <S> (progress.by_status.done, progress.by_status.abandoned, carried_over)",
+        "dg ticket list --iteration <S> --include-abandoned (status, lines.additions, lines.deletions)",
+      ],
+      unmeasured:
+        "The changed lines of work with no merged PR (lines are recorded only from a merged PR, so every ticket has none when config's review.mode is local), the work done on the carried-over tickets, and how much of the lines is generated or moved text",
+    },
+    "lead-time": {
+      definition:
+        "The lead time of each done ticket of <S> that has both a branch_at and a merge time: the hours from branch_at to the merge (mergedAt of the ticket's PR; for a ticket with no PR and a merge record, merged.at of the ticket, which is what dg merge records when config's review.mode is local). Give the median and the maximum, the ID of the ticket with the maximum, and the number of done tickets left out (no branch_at, or no merge time) with it. Treat an Iteration where every done ticket is left out as unmeasured",
+      sources: [
+        "dg ticket list --iteration <S> --include-abandoned (id, status, branch_at, pr, merged.at)",
+        "gh pr view <PR> --json mergedAt",
+      ],
+      unmeasured:
+        "The time from filing to the claim, the time of an earlier claim of a ticket that was claimed again (branch_at is the time the current branch was recorded), the tickets done with no branch, and how much of the time was waiting for a human",
+    },
+    "label-breakdown": {
+      definition:
+        "For each axis of the labels (axes[] of label list, when its state is on), the breakdown of the tickets of <S> by the labels of that axis: per label, the number of tickets that carry it (names compared in lowercase), the tokens of those tickets (output, and input_cache = input + cache_read + cache_write, shown separately), and their changed lines (lines.additions + lines.deletions). A ticket with two labels of one axis counts in both, and the tickets with no label of the axis are one row of their own. When the board has no axes (state is undecided or off), make one breakdown by each label that the tickets carry. Give the number of tickets with no Run and with no lines with it",
+      sources: [
+        "dg label list (state, axes[].name, axes[].labels[].name)",
+        "dg ticket list --iteration <S> --include-abandoned (id, labels, lines.additions, lines.deletions)",
+        "dg metrics show --iteration <S> --by ticket (groups[].key, groups[].output, groups[].input, groups[].cache_read, groups[].cache_write)",
+      ],
+      unmeasured:
+        "The tokens of the tickets with no Run and the lines of the tickets with no lines (left out of the sums, not 0), the labels that are not in the vocabulary (they belong to no axis), and how a ticket with several labels of one axis divides between them",
+    },
+  },
   outcome: {
     "added-after-start-rate": {
       definition:

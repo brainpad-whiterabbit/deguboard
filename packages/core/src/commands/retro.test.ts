@@ -16,7 +16,16 @@ import { configSet, configShow, configUnset, type ConfigShowView } from "./setup
 
 afterEach(runCleanups);
 
-const DEFAULT_IDS = ["outcome", "review", "spec", "slicing", "stability", "cost", "improvement"];
+const DEFAULT_IDS = [
+  "scale",
+  "outcome",
+  "review",
+  "spec",
+  "slicing",
+  "stability",
+  "cost",
+  "improvement",
+];
 
 const metric = {
   perspective: "spec",
@@ -36,7 +45,7 @@ describe("振り返りの観点と指標の定義", () => {
     const written = await runCommand(retroMetric, ctx, metric);
     // config.set と同じ書き込み（コミットは commit.mode に従う）
     expect(written.write).toBeDefined();
-    // 既定の 7 観点の並びのまま、書いた観点にだけ定義が入る
+    // 既定の 8 観点の並びのまま、書いた観点にだけ定義が入る
     expect(Object.keys(written.data.perspectives)).toEqual(DEFAULT_IDS);
     expect(written.data.perspectives["spec"]?.metrics).toEqual({
       "first-pass-rate": {

@@ -1929,8 +1929,9 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
         e.querySelector(".config-retro-question")!.textContent,
       ]);
 
-    it("既定の 7 観点は名前と問いのどちらも日本語の訳を持つ", () => {
-      expect(Object.keys(DEFAULTS)).toHaveLength(7);
+    it("既定の 8 観点は名前と問いのどちらも日本語の訳を持つ", () => {
+      expect(Object.keys(DEFAULTS)).toHaveLength(8);
+      expect(DEFAULT_VALUES[DEFAULTS["scale"]!.name]?.ja).toBe("規模");
       for (const [id, p] of Object.entries(DEFAULTS)) {
         expect(DEFAULT_VALUES[p.name]?.ja, id).toBeTruthy();
         expect(DEFAULT_VALUES[p.question]?.ja, id).toBeTruthy();

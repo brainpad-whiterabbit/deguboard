@@ -245,9 +245,11 @@ describe("スキーマ", () => {
     expect(configSchema.safeParse({ models: { codex: { heavy: 1 } } }).success).toBe(false);
   });
 
-  it("振り返りの観点の既定は Agentic-Agile の評価の枠組みにもとづく 7 つで、どれも名前と問いを持ち、指標の定義は空（t847）", () => {
+  it("振り返りの観点の既定は Agentic-Agile の評価の枠組みにもとづく 7 つと規模（scale）の 8 つで、どれも名前と問いを持ち、指標の定義は空（t847・t1286）", () => {
     const perspectives = defaultConfig().retro.perspectives;
     expect(Object.entries(perspectives).map(([id, p]) => [id, p.name])).toEqual([
+      // 規模は、ほかの観点の評価を読む前提なので先頭
+      ["scale", "Scale"],
       ["outcome", "Outcome"],
       ["review", "Review effectiveness"],
       ["spec", "Spec quality"],
@@ -274,10 +276,11 @@ describe("スキーマ", () => {
     }
   });
 
-  it("推薦の指標は既定の観点ごとの 10 指標で、承認した定義と同じ形（数え方・出どころ・測れないもの）を英語で持ち、既定の観点の定義には入れない（t939）。値が回ごとに動く指標だけを置く（t1281）", () => {
+  it("推薦の指標は既定の観点ごとの 14 指標で、承認した定義と同じ形（数え方・出どころ・測れないもの）を英語で持ち、既定の観点の定義には入れない（t939）。値が回ごとに動く指標だけを置く（t1281）。規模の 4 指標は評価の基準を持たない（t1286）", () => {
     expect(
       Object.entries(RECOMMENDED_RETRO_METRICS).map(([id, metrics]) => [id, Object.keys(metrics)]),
     ).toEqual([
+      ["scale", ["tokens-total", "tickets-and-lines", "lead-time", "label-breakdown"]],
       ["outcome", ["added-after-start-rate"]],
       ["review", ["heavy-per-reviewed", "escaped-defect-rate"]],
       ["spec", ["escaped-spec-cause-rate"]],
@@ -303,16 +306,24 @@ describe("スキーマ", () => {
           expect(text, metric).not.toMatch(JAPANESE);
         // 出どころは dg か gh のコマンド
         for (const source of m.sources) expect(source, metric).toMatch(/^(dg|gh) /);
-        // どの推薦も評価の基準の出発点の値を持つ（向きと境目の矛盾はスキーマの検査が上で弾く。t1281）
-        expect(m.grade, metric).toBeDefined();
+        // 規模の指標は良い向きがないので評価の基準を持たない（t1286）。ほかの推薦はどれも評価の基準の
+        // 出発点の値を持つ（向きと境目の矛盾はスキーマの検査が上で弾く。t1281）
+        if (id === "scale") expect(m.grade, metric).toBeUndefined();
+        else expect(m.grade, metric).toBeDefined();
       }
     }
+    // 観点の並びは既定の観点と同じ（推薦のない既定の観点はない）
+    expect(Object.keys(RECOMMENDED_RETRO_METRICS)).toEqual(Object.keys(perspectives));
     // 表は 1 指標 1 行で、出どころはコードの書式
     const table = recommendedRetroMetricsTable().split("\n");
     expect(table[0]).toBe(
       "| Perspective | Metric ID | How to count | Sources | Unmeasured part | Grade |",
     );
-    expect(table).toHaveLength(2 + 10);
+    expect(table).toHaveLength(2 + 14);
+    // 評価の基準のない指標の評価の列は「—」（評価しない）
+    for (const row of table.filter((row) => row.startsWith("| `scale` |")))
+      expect(row, row).toMatch(/ \| — \|$/);
+    expect(table.filter((row) => row.endsWith(" | — |"))).toHaveLength(4);
     // 評価の列は、良い向きと A・B の境目を 1 行の文にする
     expect(table.find((row) => row.startsWith("| `review` | `heavy-per-reviewed` "))).toBe(
       "| `review` | `heavy-per-reviewed` | The number of heavy findings per ticket that has one or more review records (the sum of reviews.heavy ÷ the number of tickets whose reviews.recorded is 1 or more) | `dg metrics show --iteration <S> --by ticket (reviews.heavy, reviews.recorded)` | Defects found after the merge | lower is better: A ≤ 0.2, B ≤ 0.5, otherwise C |",
@@ -400,6 +411,55 @@ describe("スキーマ", () => {
     expect(moved?.definition).toContain("name no target metric (left out of the share)");
   });
 
+  it("規模の推薦は、トークンの合計・チケット数と変更行・リードタイム・ラベルの内訳を今の dg と gh の出力から読み、読めない部分（PR のない形の変更行など）を測れないものに書く（t1286）", () => {
+    const scale = RECOMMENDED_RETRO_METRICS["scale"];
+    // トークンは output と input_cache を分け、足さない。数えのない Run は 0 にしない
+    const tokens = scale?.["tokens-total"];
+    expect(tokens?.sources).toEqual([
+      "dg metrics show --iteration <S> (total.output, total.input, total.cache_read, total.cache_write, total.runs, total.missing, total.estimated_runs)",
+    ]);
+    for (const word of [
+      "input_cache (total.input + total.cache_read + total.cache_write)",
+      "do not add them together",
+      "as unmeasured, not 0",
+    ])
+      expect(tokens?.definition, word).toContain(word);
+    // チケット数は done・abandoned・持ち越し。持ち越しは閉じたときに Iteration から外れるので iteration show から読む
+    const tickets = scale?.["tickets-and-lines"];
+    expect(tickets?.sources).toEqual([
+      "dg iteration show <S> (progress.by_status.done, progress.by_status.abandoned, carried_over)",
+      "dg ticket list --iteration <S> --include-abandoned (status, lines.additions, lines.deletions)",
+    ]);
+    expect(tickets?.definition).toContain("done, abandoned, and carried over");
+    // 変更行はマージされた PR からだけ記録するので、PR を使わない形では測れない
+    expect(tickets?.unmeasured).toContain("when config's review.mode is local");
+    // リードタイムは branch_at からマージまで。マージの時刻は PR の mergedAt、PR を使わない形ではチケットの merged.at
+    const lead = scale?.["lead-time"];
+    expect(lead?.sources).toEqual([
+      "dg ticket list --iteration <S> --include-abandoned (id, status, branch_at, pr, merged.at)",
+      "gh pr view <PR> --json mergedAt",
+    ]);
+    for (const word of [
+      "from branch_at to the merge",
+      "merged.at of the ticket",
+      "the median and the maximum, the ID of the ticket with the maximum",
+      "the number of done tickets left out",
+    ])
+      expect(lead?.definition, word).toContain(word);
+    // ラベルの内訳は軸ごと。軸のないボードではラベルごと
+    const labels = scale?.["label-breakdown"];
+    expect(labels?.sources).toEqual([
+      "dg label list (state, axes[].name, axes[].labels[].name)",
+      "dg ticket list --iteration <S> --include-abandoned (id, labels, lines.additions, lines.deletions)",
+      "dg metrics show --iteration <S> --by ticket (groups[].key, groups[].output, groups[].input, groups[].cache_read, groups[].cache_write)",
+    ]);
+    for (const word of [
+      "For each axis of the labels",
+      "When the board has no axes (state is undecided or off), make one breakdown by each label",
+    ])
+      expect(labels?.definition, word).toContain(word);
+  });
+
   it("すり抜けた不具合の割合は、記録した origin と origin_cause で数え、refs と本文からは数えず、記録のない古い Iteration は測れないものにする（t946）", () => {
     const m = RECOMMENDED_RETRO_METRICS["review"]?.["escaped-defect-rate"];
     expect(m?.sources).toEqual([
@@ -432,7 +492,7 @@ describe("スキーマ", () => {
         },
       },
     });
-    // チームが書いた一覧がそのまま全体になる（既定の 7 つは混ざらない）
+    // チームが書いた一覧がそのまま全体になる（既定の 8 つは混ざらない）
     expect(Object.keys(parsed.retro.perspectives)).toEqual(["outcome", "flow"]);
     expect(parsed.retro.perspectives["outcome"]?.metrics["done-rate"]).toEqual(metric);
     expect(parsed.retro.perspectives["flow"]?.metrics).toEqual({});
