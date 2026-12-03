@@ -50,7 +50,7 @@ depends = ["build"]
 run = "pnpm run test:vscode"
 
 [tasks."test:screens"]
-description = "変えたファイル（test:related と同じ読み方）に画面に関わるパス（Web と拡張の画面、packages/core/src/workflow/resolve.ts の既定値、test/layout と test/vscode の準備が呼ぶ core のコマンド、それぞれの検査のファイル）があるときだけ、build のあとに test:layout と test:vscode のうち関わるものを回す。どのタスクをどのファイルで回すかを 1 行ずつ出し、関わるファイルがなければ何も回さずに成功する。check:pre-review の最後の段（対象のパスと選び方の正本は scripts/lib/screen-tests.mjs）"
+description = "変えたファイル（test:related と同じ読み方）に画面に関わるパス（Web と拡張の画面、packages/core/src/workflow/resolve.ts の既定値、test/layout と test/vscode の準備が呼ぶ core のコマンド、それぞれの検査のファイル）があるときだけ、build のあとに test:layout と test:vscode のうち関わるものを回す。画面に関わるときは Chromium（先に mise run playwright:install）と VS Code 本体（test:vscode が初回に .vscode-test/ へ落とす。画面がなければ Xvfb も要る）が要る。どのタスクをどのファイルで回すかを 1 行ずつ出し、関わるファイルがなければ何も回さずに成功する。check:pre-review の最後の段（対象のパスと選び方の正本は scripts/lib/screen-tests.mjs）"
 run = "pnpm run test:screens"
 
 [tasks.build]
@@ -97,7 +97,7 @@ depends = ["build"]
 run = "pnpm run link:dg"
 
 [tasks."check:docs"]
-description = "文書の重複と参照の切れを検査する。guide の節の重複・文書どうしの同じ段落・ADR 一覧の整合と「最後に使った番号」・文書とコードの ADR 番号の実在・packages・scripts・test の ADR 番号が先頭のコメントの外にないことと、先頭のコメントの異なる番号が 2 つ以上ないこと（ADR 番号を検査するテストと check-docs 自身だけ例外）・字数を超える ADR の警告（落とさない。字数は scripts/check-docs.mjs の定数）・リンクとアンカーの切れ・拡張と Walkthrough が指す README の見出し・日本語版（README.ja.md・docs/usage.ja.md・docs/how-it-works.ja.md）と英語版の節の構成のずれ・コードの要件 ID と先頭コメントの参照・要件の 1 項の上限（字数は scripts/check-docs.mjs の定数）・コードとテストが指す置き換え済みの ADR・文書と packages の .ts・.tsx の文字列とコメントの「dg guide <topic> の「節」」と英語の「the \"節\" section of dg guide <topic>」の参照（guide の見出し（括弧の補足を除いた名前を含む）と、節の中の太字の項目・一覧の先頭のコードと照らす）・文書と packages のテスト以外の文字列（dg のヘルプ・エラー・警告）の Workflow の既定値の書き写し（「既定」「default」と権限の値を同じ文に書くこと。ADR の「採らなかった案」を除く）"
+description = "文書の重複と参照の切れを検査する。guide の節の重複・文書どうしの同じ段落・ADR 一覧の整合と「最後に使った番号」・文書とコードの ADR 番号の実在・packages・scripts・test の ADR 番号が先頭のコメントの外にないことと、先頭のコメントの異なる番号が 2 つ以上ないこと（ADR 番号を検査するテストと check-docs 自身だけ例外）・字数を超える ADR の警告（落とさない。字数は scripts/check-docs.mjs の定数）・リンクとアンカーの切れ・拡張と Walkthrough が指す README と docs/usage の見出し・日本語版（README.ja.md・docs/usage.ja.md・docs/how-it-works.ja.md）と英語版の節の構成のずれ・コードの要件 ID と先頭コメントの参照・要件の 1 項の上限（字数は scripts/check-docs.mjs の定数）・コードとテストが指す置き換え済みの ADR・文書と packages の .ts・.tsx の文字列とコメントの「dg guide <topic> の「節」」と英語の「the \"節\" section of dg guide <topic>」の参照（guide の見出し（括弧の補足を除いた名前を含む）と、節の中の太字の項目・一覧の先頭のコードと照らす）・文書と packages のテスト以外の文字列（dg のヘルプ・エラー・警告）の Workflow の既定値の書き写し（「既定」「default」と権限の値を同じ文に書くこと。ADR の「採らなかった案」を除く）"
 run = "pnpm run check:docs"
 
 # 軽い検査は文書を読むテストも回す。文書のテスト（check-docs.test.ts）は実際の docs・CLAUDE.md の値を確かめるので、
