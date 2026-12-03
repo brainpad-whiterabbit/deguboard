@@ -135,6 +135,16 @@ retro:
             better: lower
             a: 0.2
             b: 0.5
+        escaped-defect-rate:
+          definition: Of the tickets of <S> that have one or more review records, the share that is in the recorded origin of one or more other tickets (tickets[].origin of metrics sources with no filter). Do not count from refs or the bodies. Give the pairs of tickets counted and the count of each origin_cause with it. Tickets filed before origin was recorded have none, so treat an Iteration earlier than the Iteration of the first ticket with a recorded origin (the smallest ID whose origin is not empty) as unmeasured, not 0
+          sources:
+            - dg metrics sources --limit 1 (tickets[].origin, origin_cause, iteration; files is not read)
+            - dg metrics show --iteration <S> --by ticket (reviews.recorded)
+          unmeasured: Defects not found yet (the count can grow in later Iterations, so a recent Iteration comes out lower), defects fixed without being made a ticket, and fixes whose origin was not recorded
+          grade:
+            better: lower
+            a: 0.05
+            b: 0.15
     spec:
       name: Spec quality
       question: Did the tickets (acceptance criteria and scope) draw out a deliverable that passes without rework?
