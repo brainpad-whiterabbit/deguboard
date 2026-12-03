@@ -125,11 +125,12 @@ export const FALLBACK_BASE_REF = "origin/main";
 /**
  * 比べる相手（<git.remote>/<git.base_branch>）を `dg --json config show` の出力から決める。config を変えた repo で
  * origin/main と比べ続けないように config から読む（t1168）。出力が読めないとき（dg を build していないなど）は
- * FALLBACK_BASE_REF と比べ、そのことを message で知らせる
+ * FALLBACK_BASE_REF と比べ、そのことを message で知らせる。label は message の頭に付けるタスクの名前
  * @param {string | undefined} output
+ * @param {string} [label]
  * @returns {{ ref: string, message?: string }}
  */
-export function resolveBaseRef(output) {
+export function resolveBaseRef(output, label = "test:related") {
   try {
     const git = JSON.parse(output ?? "").data?.git;
     if (isName(git?.remote) && isName(git?.base_branch)) {
@@ -140,7 +141,7 @@ export function resolveBaseRef(output) {
   }
   return {
     ref: FALLBACK_BASE_REF,
-    message: `test:related: cannot read git.remote and git.base_branch from dg config show (run mise run build); comparing with ${FALLBACK_BASE_REF}`,
+    message: `${label}: cannot read git.remote and git.base_branch from dg config show (run mise run build); comparing with ${FALLBACK_BASE_REF}`,
   };
 }
 

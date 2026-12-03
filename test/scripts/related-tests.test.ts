@@ -348,4 +348,10 @@ describe("test:related の比べる相手（resolveBaseRef）", () => {
   ])("$name", ({ output, expected }) => {
     expect(resolveBaseRef(output)).toEqual(expected);
   });
+
+  it("知らせの頭は、渡したタスクの名前にする（test:screens も同じ読み方を使う）", () => {
+    expect(resolveBaseRef(undefined, "test:screens").message).toBe(
+      fallback.message.replace("test:related:", "test:screens:"),
+    );
+  });
 });

@@ -1,0 +1,91 @@
+// mise run test:screens（scripts/test-screens.mjs。mise run check:pre-review の最後の段）が、変えたファイルから
+// test:layout と test:vscode のどれを回すかを決める。どちらもブラウザか VS Code が要るので check に入らず、s45 で
+// ticket move の開始の規則を変えた PR（t1223）が test:layout を壊したまま入った（t1235）ため、見直しの前の検査で選ぶ（t1292）。
+// git もファイルも読まない。振る舞いは test/scripts/screen-tests.test.ts が確かめる。
+// import はたどらず、下の表のパスだけで選ぶ（test:related と同じく、たどると core を 1 つ変えただけで毎回回るため）。
+// 表にない経路で壊れたものは、版を上げる PR の検査（docs/development.md の「リリース」）が test:layout と test:vscode で見る
+
+import { isTestFile } from "./related-tests.mjs";
+
+/** 回すタスクの名前。この順で回す */
+export const SCREEN_SUITES = ["test:layout", "test:vscode"];
+
+/**
+ * 回すタスクを選ぶパスの表（対象のパスの正本）。
+ * - Web の画面：test:layout が開く packages/web/dist と、test:vscode の Webview が同梱する画面の元
+ * - 拡張：VS Code の実機の左パネル（Webview の器・訳・アイコン・manifest）
+ * - core：packages/core/src/workflow/resolve.ts の既定値と、test/layout・test/vscode の準備が呼ぶコマンドの定義と、
+ *   そのコマンドが何を拒み・始め・書くかを決める判定（準備の手順が通らなくなるため）。準備が直に import する
+ *   core のファイル（run/record.ts・git/write.ts・一時リポジトリを作る git-fixture.ts。src/index.ts を除く）も入れる。
+ *   準備が呼ぶコマンドを増やしたら、その定義のファイルをここに足す（直の import の漏れは test/scripts/screen-tests.test.ts が見る）
+ * - それぞれの検査のファイルと vitest の設定
+ */
+export const SCREEN_PATHS = [
+  {
+    pattern: /^packages\/web\/(?:src\/|index\.html$|vite\.config\.ts$)/,
+    suites: ["test:layout", "test:vscode"],
+  },
+  {
+    pattern:
+      /^packages\/vscode\/(?:src\/|media\/|l10n\/|package(?:\.nls(?:\.[a-z]+)?)?\.json$|vite\.config\.ts$)/,
+    suites: ["test:vscode"],
+  },
+  {
+    pattern:
+      /^packages\/core\/src\/(?:workflow\/resolve\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge)\.ts|run\/record\.ts|git\/write\.ts)$/,
+    suites: ["test:layout", "test:vscode"],
+  },
+  {
+    pattern: /^packages\/core\/test\/helpers\/git-fixture\.ts$/,
+    suites: ["test:layout", "test:vscode"],
+  },
+  { pattern: /^(?:test\/layout\/|vitest\.layout\.config\.ts$)/, suites: ["test:layout"] },
+  { pattern: /^(?:test\/vscode\/|vitest\.vscode\.config\.ts$)/, suites: ["test:vscode"] },
+];
+
+/** 画面を変えないファイルか（mise run test が回す単体のテスト・その snapshot・型の宣言） */
+function isIgnored(file) {
+  return isTestFile(file) || file.includes("/__snapshots__/") || /\.d\.[mc]?ts$/.test(file);
+}
+
+/** 知らせに並べるファイルの数の上限 */
+const LISTED = 3;
+
+/** ファイルの一覧を、上限までの名前と残りの数にした文 */
+function listFiles(files) {
+  const shown = files.slice(0, LISTED).join(", ");
+  return files.length > LISTED ? `${shown}, and ${files.length - LISTED} more` : shown;
+}
+
+/**
+ * 変えたファイル（changed。分岐点からの差分と未追跡のファイルで、消したファイルを含む）から回すタスクを決める。
+ * 消したファイルも画面を変えるので外さない。suites は SCREEN_SUITES の順で、messages は標準エラーに 1 行ずつ出す知らせ。
+ * suites が空なら何も回さずに成功で終わる
+ * @param {readonly string[]} changed
+ * @returns {{ suites: string[], messages: string[] }}
+ */
+export function planScreenRun(changed) {
+  /** @type {Map<string, string[]>} */
+  const reasons = new Map();
+  for (const file of changed) {
+    if (isIgnored(file)) continue;
+    for (const entry of SCREEN_PATHS) {
+      if (!entry.pattern.test(file)) continue;
+      for (const suite of entry.suites) {
+        const files = reasons.get(suite) ?? [];
+        if (!files.includes(file)) files.push(file);
+        reasons.set(suite, files);
+      }
+    }
+  }
+  const suites = SCREEN_SUITES.filter((suite) => reasons.has(suite));
+  const messages =
+    suites.length === 0
+      ? [
+          `test:screens: no changed file affects the screens; skipping ${SCREEN_SUITES.join(" and ")}`,
+        ]
+      : suites.map(
+          (suite) => `test:screens: running ${suite} for ${listFiles(reasons.get(suite) ?? [])}`,
+        );
+  return { suites, messages };
+}
