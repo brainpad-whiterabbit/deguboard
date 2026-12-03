@@ -859,7 +859,7 @@ describe("設定画面", () => {
       mount(remoteClient(KANBAN_HTTPS));
       await screen.findByText("コミットの仕方");
       expect(hintOf("git.data_remote")).toBe(
-        "URL なので、同じリポジトリを指すこのクローンのリモートはない（dg が足す）",
+        "URL で、同じリポジトリを指すリモートはこのクローンにない（dg が足す）",
       );
       cleanup();
       mount(remoteClient("upstream"));
