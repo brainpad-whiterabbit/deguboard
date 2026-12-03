@@ -31,3 +31,5 @@ rounds:
         line: 137
         reason: The table of core files is kept in step with what test/layout and test/vscode import only by the comment 'add it here when the preparation calls a new command'. Nothing checks that the direct imports of packages/core/src/** from test/layout/*.ts and test/vscode/*.ts are matched by SCREEN_PATHS, so the table can drift silently (as git/write.ts already has).
         fix: Add a test that reads the import lines of test/layout/*.ts and test/vscode/*.ts and asserts every imported packages/core file other than src/index.ts matches a SCREEN_PATHS pattern (the test may read files; planScreenRun itself stays pure).
+  - at: 2026-12-03T07:34:19Z
+    findings: []
