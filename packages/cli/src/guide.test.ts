@@ -1272,6 +1272,36 @@ describe("dg guide", () => {
     expect(await readGuide("import")).toContain("with `after` instead of running them in parallel");
   });
 
+  it("plan の手順 4 は、直近の閉じた回で同時に進んだチケットどうしがよく重なったファイルを数え、それを変えそうなチケットを参考節になくても after でつなぎ、理由を提案に示すと案内する（t1291）", async () => {
+    const order = step(await readGuide("plan"), 4);
+    const often = order.slice(order.indexOf("**Files that often overlapped**"));
+    expect(often).not.toBe("");
+    // 数え方：直近 2 回の閉じた回の metrics sources の files と、作業の期間（branch_at から mergedAt）が重なった組
+    for (const word of [
+      "last 2 closed Iterations",
+      "iteration list --status closed",
+      "metrics sources --iteration <S>",
+      "`tickets[].files`",
+      "`files` is null",
+      "`branch_at`",
+      "`mergedAt`",
+      "work periods overlapped",
+      "a file counts once per pair",
+      "2 or more pairs",
+    ])
+      expect(often, word).toContain(word);
+    // 変えそうかの見方：チケットが変える約束・コマンド・画面をそのファイルで探す。References になくてもつなぐ
+    for (const word of [
+      "search the file for the promises, commands, data, and screens the ticket changes",
+      "even when their References do not name the file",
+      "`after`",
+      "state each file treated as an overlap and why",
+    ])
+      expect(often, word).toContain(word);
+    // 参考節のないチケットも、よく重なったファイルの判断からは外さない
+    expect(order).toContain("the files that often overlapped below still apply");
+  });
+
   it("review は版上げの PR を人が low の段にする道を品質ゲートに書き、release はそこへ案内する", async () => {
     const gate = section(await readGuide("review"), "## Quality gate");
     for (const word of [
