@@ -50,7 +50,7 @@ depends = ["build"]
 run = "pnpm run test:vscode"
 
 [tasks."test:screens"]
-description = "変えたファイル（test:related と同じ読み方）に画面に関わるパス（Web と拡張の画面、packages/core/src/workflow/resolve.ts の既定値、test/layout と test/vscode の準備が呼ぶ core のコマンド、それぞれの検査のファイル）があるときだけ、build のあとに test:layout と test:vscode のうち関わるものを回す。どのタスクをどのファイルで回すかを 1 行ずつ出し、関わるファイルがなければ何も回さずに成功する。check:pre-review の最後の段（対象のパスと選び方の正本は scripts/lib/screen-tests.mjs）"
+description = "変えたファイル（test:related と同じ読み方）に画面に関わるパス（Web と拡張の画面、packages/core/src/workflow/resolve.ts の既定値、test/layout と test/vscode の準備が呼ぶ core のコマンド、それぞれの検査のファイル）があるときだけ、build のあとに test:layout と test:vscode のうち関わるものを回す。画面に関わるときは Chromium（先に mise run playwright:install）と VS Code 本体（test:vscode が初回に .vscode-test/ へ落とす。画面がなければ Xvfb も要る）が要る。どのタスクをどのファイルで回すかを 1 行ずつ出し、関わるファイルがなければ何も回さずに成功する。check:pre-review の最後の段（対象のパスと選び方の正本は scripts/lib/screen-tests.mjs）"
 run = "pnpm run test:screens"
 
 [tasks.build]
