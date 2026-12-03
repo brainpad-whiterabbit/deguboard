@@ -353,7 +353,9 @@ function RemoteHintLine({ hint }: { hint: RemoteHint }) {
     text = trNode("このクローンに {0} というリモートはない", <code>{hint.name}</code>);
   else if (hint.kind === "unsaved") text = tr("保存すると、この値が指すリモートを出す");
   else if (hint.kind === "by_url")
-    text = tr("URL で、同じリポジトリを指すリモートはこのクローンにない（dg が足す）");
+    text = tr(
+      "URL で、同じリポジトリを指すリモートはこのクローンにない（使うときに dg が足す。足せなければデータを同期しない）",
+    );
   else {
     const name = <code>{hint.name}</code>;
     const url = <code className="config-remote-url-value">{hint.url}</code>;
