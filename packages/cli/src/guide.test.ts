@@ -1276,7 +1276,8 @@ describe("dg guide", () => {
     const order = step(await readGuide("plan"), 4);
     const often = order.slice(order.indexOf("**Files that often overlapped**"));
     expect(often).not.toBe("");
-    // 数え方：直近 2 回の閉じた回の metrics sources の files と、作業の期間（branch_at から mergedAt）が重なった組
+    // 数え方：直近 2 回の閉じた回の metrics sources の files と、作業の期間（branch_at から mergedAt）が重なった組。
+    // 組は指標 concurrent-overlap-rate と同じく abandoned も含めて数え、review.mode が local の回は merged.at で期間を閉じる
     for (const word of [
       "last 2 closed Iterations",
       "iteration list --status closed",
@@ -1284,7 +1285,10 @@ describe("dg guide", () => {
       "`tickets[].files`",
       "`files` is null",
       "`branch_at`",
+      "ticket list --iteration <S> --include-abandoned",
       "`mergedAt`",
+      "`merged.at` of the ticket",
+      "`review.mode` is `local`",
       "work periods overlapped",
       "a file counts once per pair",
       "2 or more pairs",
