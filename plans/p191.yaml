@@ -10,7 +10,7 @@ after:
   t1299:
     - t1296
     - t1298
-pending_approval: true
+pending_approval: false
 details:
   t1293:
     scope: Mark values with a denominator under 5 as reference and the latest value of growing metrics as provisional, so they stay out of perspective grades
@@ -40,3 +40,5 @@ details:
     scope: Bump six dev tools to latest patch/minor, keep @types/node and @types/vscode
     approach: pnpm update the six, run mise run format and mise run check
     tier: standard
+approved_by: Eiki Kitajima/agent
+approved_at: 2026-12-03T13:20:04Z
