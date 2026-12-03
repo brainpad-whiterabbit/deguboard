@@ -148,7 +148,17 @@ retro:
     spec:
       name: Spec quality
       question: Did the tickets (acceptance criteria and scope) draw out a deliverable that passes without rework?
-      metrics: {}
+      metrics:
+        escaped-spec-cause-rate:
+          definition: "Of the escaped defects of <S> (the tickets whose recorded origin names one or more tickets of <S> that have one or more review records: the fixing tickets of the pairs of escaped-defect-rate), the share whose origin_cause is ticket or plan. A defect with no origin_cause stays in the denominator. Give the IDs counted and the count of each origin_cause with it. Treat an Iteration with no escaped defect, and an Iteration earlier than the Iteration of the first ticket with a recorded origin, as unmeasured, not 0"
+          sources:
+            - dg metrics sources --limit 1 (tickets[].origin, origin_cause, iteration; files is not read)
+            - dg metrics show --iteration <S> --by ticket (reviews.recorded)
+          unmeasured: Flaws of a ticket or a plan that the implementer or the review made up for before the merge, defects not found yet, and fixes whose origin_cause was not recorded
+          grade:
+            better: lower
+            a: 0.2
+            b: 0.5
     slicing:
       name: Slicing
       question: Was the work divided into sizes and boundaries that can advance side by side without colliding?
