@@ -95,8 +95,6 @@ export function expectedDefinitions(
 ): Record<string, string>;
 export const CALCULATED_METRICS: string[];
 export const GH_METRICS: Set<string>;
-export const SMALL_DENOMINATOR: number;
-export const GROWING_METRICS: Set<string>;
 export function valueMarks(id: string, result: unknown, isTarget: boolean): ValueMark[];
 export function perspectiveGrades(metrics: MetricResult[], target: string): PerspectiveGrade[];
 export function selectIterations(

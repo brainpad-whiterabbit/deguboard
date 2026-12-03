@@ -172,6 +172,10 @@ describe("スクリプト対象外の判定", () => {
       "Out of scope",
     );
     expect(outOfScopeReason("lead-time", undefined, EXPECTED)).toContain("Out of scope");
+    // 想定の文はビルド済みの core から読むので、古いビルドで違うと出たときの直し方を添える
+    expect(outOfScopeReason("lead-time", `${def("lead-time")}.`, EXPECTED)).toContain(
+      "rebuild with mise run setup",
+    );
     expect(outOfScopeReason("lead-time", def("lead-time"), EXPECTED)).toBeNull();
     // 推薦から外れた指標は、計算を持っていても知らない指標として扱う
     expect(outOfScopeReason("lead-time", def("lead-time"), {})).toContain(

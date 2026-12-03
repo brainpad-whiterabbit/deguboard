@@ -91,14 +91,14 @@ export function gradeLetter(grade, value) {
 }
 
 /** 分母（割る数のチケットや Run の数）がこれより小さい値は「判断できない」（dg guide retro の「Small numbers and provisional values」） */
-export const SMALL_DENOMINATOR = 5;
+const SMALL_DENOMINATOR = 5;
 
 /**
  * 後の回に値が増える指標（定義の unmeasured の文が、後で見つかる分で値が増えると書くもの）。対象の回の値は「暫定」。
  * 定義の文は推薦の指標の文と同じでなければ計算しないので、unmeasured の文を読まずに ID で持つ。
  * escaped-spec-cause-rate も後の回に分母が増えるが、比は上にも下にも動くので「増える」指標には入れない
  */
-export const GROWING_METRICS = new Set(["escaped-defect-rate"]);
+const GROWING_METRICS = new Set(["escaped-defect-rate"]);
 
 /**
  * 値の印。分母が SMALL_DENOMINATOR より小さければ cannot_judge、後の回に増える指標の対象の回の値なら provisional。
@@ -686,8 +686,10 @@ export const CALCULATED_METRICS = Object.keys(CALCULATORS);
 export function outOfScopeReason(id, definition, expected) {
   if (!Object.hasOwn(CALCULATORS, id) || !Object.hasOwn(expected, id))
     return "Out of scope: this script does not know the metric ID";
+  // 想定の文はビルド済みの core から読むので、retro-recommended.ts を変えてビルドし直していなければ、
+  // config の文が新しい定義と同じでも違うと出る。その直し方を理由に添える
   if (definition !== expected[id]) {
-    return "Out of scope: the definition differs from the text this script expects (compute it from the definition)";
+    return "Out of scope: the definition differs from the text this script expects, which is read from the built core (if the recommended definition changed, rebuild with mise run setup; otherwise compute it from the definition)";
   }
   return null;
 }
