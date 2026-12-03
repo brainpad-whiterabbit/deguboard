@@ -17,12 +17,5 @@ rounds:
         line: 96
         reason: 「Not used for decisions」の確かめは step 5 で行うのに、まだ作られていない step 6 の Try の行（and no Try row of step 6）を見ることになっており、手順の順序と合わない。
         fix: 括弧の参照を消すか、step 6 で Try の行ができた後に、その行がねらう指標に挙げた指標の案を取り下げる、と書き直す。
-  - at: 2026-12-03T09:29:28Z
-    findings:
-      - severity: heavy
-        category: guide left stale by a changed behavior
-        cause: implementation
-        file: packages/core/src/guide/guide-overview.md
-        line: 94
-        reason: The retro row of the topic table in guide-overview lists what dg guide retro does (summary, metric proposals for perspectives with no definition, defined metrics with trend, Keep / Problem / Try, filing Try). This PR added a new step that proposes removing or replacing adopted metrics and reflects approved ones with dg retro remove / dg retro metric, and updated the frontmatter description of guide-retro.md, but left this same-kind list unchanged, so the overview no longer describes the retro behavior fully.
-        fix: "Add the review of adopted metrics to the retro row, e.g. after 'the defined metrics with their trend': ', proposals to remove or replace adopted metrics that no longer tell anything', matching the frontmatter description of guide-retro.md."
+  - at: 2026-12-03T09:32:53Z
+    findings: []
