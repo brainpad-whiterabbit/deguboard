@@ -31,12 +31,12 @@ rounds:
         line: 356
         reason: In the new Japanese hint 「URL なので、同じリポジトリを指すこのクローンのリモートはない（dg が足す）」, 「なので」 makes being a URL the reason there is no matching remote, which does not follow. The English translation (A URL, and this clone has no remote ...) does not imply that cause
         fix: For example 「URL で、同じリポジトリを指すリモートはこのクローンにない（dg が足す）」, updating the l10n-en.ts key and config.test.tsx with it
-  - at: 2026-12-03T02:39:52Z
+  - at: 2026-12-03T02:47:24Z
     findings:
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: packages/web/src/pages/config.tsx
-        line: 356
-        reason: "The new by_url line says dg adds one: 「URL で、同じリポジトリを指すリモートはこのクローンにない（dg が足す）」 / \"(dg adds one)\". That does not match what happens when no remote matches. openContext (packages/core/src/commands/context.ts:179) runs resolveDataRemote -> bindUrlDataRemote for the value in effect every time a command opens, and that includes the config.show call behind this screen. So on the personal tab, by_url (data_remotes.config) shows almost only after dg tried and could not add a remote: the name is taken by a remote dg did not add (decideDataRemote 'taken'), or the URL carries credentials ('credentials'). Then the data is not synced, and dg will not add one. On the team tab, by_url shows when a personal value overrides the team URL, and dg does not add a remote for a value it does not use. The new VS Code screenshot step in test/vscode/sidebar.vscode.ts is exactly this case. The core doc comment on DataRemoteView (packages/core/src/model/config.ts:50) says 「dg が足す。足せないときは同期しない」, and the screen drops the second half. Acceptance criterion 1 asks the line to match the behaviour when no remote matches."
-        fix: Make the line say what happens in both cases, matching the core comment, for example 「URL で、同じリポジトリを指すリモートはこのクローンにない（使うときに dg が足す。足せなければデータを同期しない）」 / "A URL, and this clone has no remote that points to the same repository (dg adds one when it uses this value; if it cannot, the data is not synced)". Change the key and its English text in packages/web/src/l10n-en.ts:742-743, the expected strings in packages/web/src/pages/config.test.tsx (ja and en), and the toContain text in test/vscode/sidebar.vscode.ts if needed.
+      - severity: light
+        category: drift from before
+        cause: unknown
+        file: packages/core/src/guide/guide-config.md
+        line: 29
+        reason: "The guide's description of data_remotes by_url says only \"so dg adds one (deguboard-data)\". It drops the case the screen and the DataRemoteView comment (packages/core/src/model/config.ts:50) now state: dg adds one when it uses the value, and when it cannot (the name is taken by a remote dg did not add, or the URL carries credentials), the data is not synced. This PR did not change dg's behaviour, so this is older drift, not a heavy finding."
+        fix: In the Iteration's document review, make the by_url line in guide-config.md say that dg adds a remote when it uses the value, and that if it cannot, the data is not synced (matching config.ts:50 and the screen).
