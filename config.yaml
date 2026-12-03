@@ -162,7 +162,16 @@ retro:
     slicing:
       name: Slicing
       question: Was the work divided into sizes and boundaries that can advance side by side without colliding?
-      metrics: {}
+      metrics:
+        oversized-ticket-rate:
+          definition: "Of the tickets with one or more changed lines (additions + deletions), the share whose changed lines are more than 500 (a starting limit: write the size the team decides). Give the IDs of those tickets and their changed lines with it"
+          sources:
+            - dg metrics show --iteration <S> --by ticket (lines.additions, lines.deletions)
+          unmeasured: Whether the large tickets could have been divided, and whether the PRs collided
+          grade:
+            better: lower
+            a: 0.1
+            b: 0.25
     stability:
       name: Agent stability
       question: Did the agents' work finish stably, without failures, interruptions, or retries?
