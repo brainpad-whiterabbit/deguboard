@@ -1826,7 +1826,7 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     expect(screen.queryByRole("region", { name: "振り返り" })).toBeNull();
   });
 
-  it("検索は観点の名前・問いと指標の ID・数え方・出どころ・測れないものに当たり、当たった指標の「詳しく」を開いて出す", async () => {
+  it("検索は観点の名前・問いと指標の ID・数え方・出どころ・測れないもの・評価の基準に当たり、当たった指標の「詳しく」を開いて出す", async () => {
     mount(retroClient());
     await screen.findByText("コミットの仕方");
     const search = screen.getByLabelText("設定を検索");
@@ -1848,12 +1848,15 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     // 観点の名前（指標のない観点）
     fireEvent.change(search, { target: { value: "コスト" } });
     expect(shown()).toEqual({ perspectives: ["cost"], metrics: [] });
-    // 指標の出どころ・ID・数え方の 2 文目・測れないものに当たる：当たった指標だけを、「詳しく」を開いて出す
+    // 指標の出どころ・ID・数え方の 2 文目・測れないもの・評価の基準（画面に出す文。基準のない指標には当たらない）に当たる：
+    // 当たった指標だけを、「詳しく」を開いて出す
     for (const [query, key] of [
       ["GH PR", "review.fix-rounds"],
       ["first-pass", "review.first-pass-rate"],
       ["Run を数える", "review.first-pass-rate"],
       ["見逃した", "review.first-pass-rate"],
+      ["高いほど良い", "review.first-pass-rate"],
+      ["0.6 以上は B", "review.first-pass-rate"],
     ] as const) {
       fireEvent.change(search, { target: { value: query } });
       expect(shown()).toEqual({ perspectives: ["review"], metrics: [key] });
