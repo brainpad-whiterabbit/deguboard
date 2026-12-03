@@ -1,0 +1,19 @@
+id: p188
+tickets: [t1276, t1277, t1275]
+after:
+  t1275:
+    - t1276
+pending_approval: true
+details:
+  t1276:
+    scope: ticket に挙げた 4 か所（設定画面の by_url の文と英語の訳、mise.toml の gifs の説明、usage.md と usage.ja.md の印の説明、workflow-states.svg の aria-label）を実装に合わせる。挙げていない文には広げない
+    approach: core の by_url を返す条件と markAsDg を読んで文を決め、画面の文は config.test.tsx で確かめ、画面の変更のスクリーンショットを pr-screenshots に置く
+    tier: light
+  t1277:
+    scope: docs/guide-notes/import.md に規則 1 つと Basis 行を足す。既存の規則は変えない
+    approach: 既存の規則の書き方に合わせて英語で 1〜2 文と Basis 行を書き、mise run dg -- guide import の出力で題名の直後に出ることを確かめる
+    tier: light
+  t1275:
+    scope: このリポジトリの retro.perspectives の 11 指標を計算する scripts のスクリプトと mise のタスク、そのテスト、retro.md の規則 1 つ。dg 本体（packages）は変えない
+    approach: dg --json の出力を読む薄い入口と、指標ごとの計算と対象外の判定をする純粋な関数に分け、純粋な関数を test/scripts でテストし、想定の定義の文と config の文が一致しない指標は対象外にする
+    tier: standard
