@@ -111,7 +111,17 @@ retro:
     outcome:
       name: Outcome
       question: Was the goal met? What was finished, dropped, and carried over?
-      metrics: {}
+      metrics:
+        added-after-start-rate:
+          definition: "Of the tickets that were ever put into <S> (each ticket once, by its first entry: the first event of the ticket whose changes have the field iteration with to <S>), the share whose first entry is later than the started_at of <S>. Give the IDs of those tickets with it. Treat an Iteration with no started_at, or a history that is shallow or incomplete, as unmeasured"
+          sources:
+            - dg history --iteration <S> (events[].id, at, changes[].field, to; shallow, incomplete)
+            - dg iteration show <S> (started_at)
+          unmeasured: Whether the goal statement itself was met, and whether a ticket was added for a need found during the Iteration or for one that the planning missed
+          grade:
+            better: lower
+            a: 0.5
+            b: 0.7
     review:
       name: Review effectiveness
       question: Did the review find defects before the merge and converge in few rounds?
