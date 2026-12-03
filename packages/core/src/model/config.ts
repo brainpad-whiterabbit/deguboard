@@ -252,11 +252,19 @@ export const retroPerspectiveSchema = z.looseObject({
 export type RetroPerspective = z.output<typeof retroPerspectiveSchema>;
 
 /**
- * 振り返りの観点の既定。Agentic-Agile の評価の枠組み（microsoft/agentic-agile-template の docs/evaluation-framework.md）にもとづく 7 つで、
+ * 振り返りの観点の既定。Agentic-Agile の評価の枠組み（microsoft/agentic-agile-template の docs/evaluation-framework.md）にもとづく 7 つと、
+ * 規模（scale）の 8 つ。規模は良い向きのない数字（トークン・チケット数・変更行・リードタイム・ラベルの内訳）の置き場で、
+ * ほかの観点の指標の評価を読む前提になるので先頭に置く。
  * どれも指標の定義は空（測りたいものと測れるものは利用者ごとに違うので、指標は決め打ちしない。推薦の指標は retro-recommended.ts）。
  * 名前と問いは英語で持ち、画面は既定のままの観点だけを表示言語に訳す（web の DEFAULT_VALUES）
  */
 const DEFAULT_RETRO_PERSPECTIVES: Record<string, RetroPerspective> = {
+  scale: {
+    name: "Scale",
+    question:
+      "How large was the Iteration (tickets, changed lines, tokens, and lead time), and where did the work go?",
+    metrics: {},
+  },
   outcome: {
     name: "Outcome",
     question: "Was the goal met? What was finished, dropped, and carried over?",

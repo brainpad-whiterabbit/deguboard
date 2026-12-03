@@ -927,7 +927,13 @@ export const DEFAULT_VALUES: CoreTextTable = {
     {
       ja: "使われていないコードと依存・設定の重複・言い回しの揺れ・急がない調査と検討",
     },
-  // retro.perspectives.outcome（名前・問い）
+  // retro.perspectives.scale（名前・問い）
+  Scale: { ja: "規模" },
+  "How large was the Iteration (tickets, changed lines, tokens, and lead time), and where did the work go?":
+    {
+      ja: "Iteration はどれだけの大きさだったか（チケット・変更行・トークン・リードタイム）。作業はどこに向かったか",
+    },
+  // retro.perspectives.outcome
   Outcome: { ja: "成果" },
   "Was the goal met? What was finished, dropped, and carried over?": {
     ja: "目標は達成できたか。終えたもの・やめたもの・持ち越したものは何か",
