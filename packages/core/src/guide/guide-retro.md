@@ -90,7 +90,7 @@ Before the table of the metrics, give the conclusion, so that a reader does not 
 
 - A perspective's grade is the worst grade of its metrics for `<S>` (C is worse than B, and B than A). Count only the grades that can be judged: a provisional value and a value that cannot be judged (see "Small numbers and provisional values" below) are left out of the perspective's grade, and their own grade is shown with "(reference)", like "C (reference)". A perspective with no grade left to count is "—" (`scale`, whose metrics are not graded, included)
 - "Worst metric" is the metric ID that gave the perspective its grade, with its value
-- Under the table, a summary of up to three lines: the perspectives graded C first, then a metric that fell from A to C since the previous Iteration, then what held. Each line names the perspective and the metric ID it is read from
+- Under the table, a summary of up to three lines, in the order of the "Keep / Problem / Try" section below: a metric that fell from A to C since the previous Iteration first, then the other perspectives graded C, then what held. Each line names the perspective and the metric ID it is read from
 
 ## Small numbers and provisional values
 
@@ -144,7 +144,7 @@ Do not fill in a value that has a gap by guessing. For a metric or a finding tha
 | --- | ---- | ------- | ----- | -------- |
 
 - Kind is Keep (what went well and should continue), Problem (what went wrong), or Try (what to change next, for a Problem or to strengthen a Keep)
-- Order the rows from the worst graded metrics: first the metrics that fell from A to C since the previous Iteration, then the other metrics graded C, then B. A grade with "(reference)" does not count here
+- Order the rows from the worst graded metrics: first the metrics that fell from A to C since the previous Iteration, then the other metrics graded C, then B. Then the other rows (Keep rows, rows for metrics graded A, and rows whose basis is a metric with no grade or only ticket IDs). A grade with "(reference)" does not count here
 - Every metric graded C (not "(reference)") has a row of its own: a Problem, or a Try "Do not fix (reason)" that says why it is left as it is. Do not leave a C without a row
 - Every finding has a basis: a number (with the command and the field it came from) or ticket IDs. A number of a defined metric is given with the perspective and the metric ID. Drop a finding that has neither
 - Only Try rows have a handling, one of:

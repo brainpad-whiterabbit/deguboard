@@ -570,7 +570,12 @@ describe("dg guide", () => {
       '"C (reference)"',
     ])
       expect(grade, word).toContain(word);
-    expect(lineWith(conclusion, "- Under the table")).toContain("a summary of up to three lines");
+    // 要約の順は Keep / Problem / Try の行の順と揃える（A から C に落ちた指標が先）
+    const summary = lineWith(conclusion, "- Under the table");
+    expect(summary).toContain("a summary of up to three lines");
+    expect(summary).toContain(
+      "a metric that fell from A to C since the previous Iteration first, then the other perspectives graded C",
+    );
 
     const small = section(retro, "## Small numbers and provisional values");
     // 分母が小さいと 1 件で値が大きく動くので、1 件の違い以内は横ばいとし、5 件未満は判断しない
@@ -603,6 +608,8 @@ describe("dg guide", () => {
     const order = lineWith(table, "- Order the rows from the worst graded metrics");
     expect(order).toContain("first the metrics that fell from A to C");
     expect(order).toContain("then the other metrics graded C, then B");
+    // 評価の付いた指標に結び付かない行の置き場も決め、順をエージェント任せにしない
+    expect(order).toContain("Then the other rows (Keep rows, rows for metrics graded A");
     const c = lineWith(table, "- Every metric graded C");
     for (const word of ["a Problem", '"Do not fix (reason)"', "Do not leave a C without a row"])
       expect(c, word).toContain(word);
