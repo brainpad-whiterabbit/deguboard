@@ -794,11 +794,12 @@ function postSetup(): void {
 }
 
 /**
- * チェックリストのボタンの操作（UI-12）。フォルダを開く・dg コマンドを入れる・同期する・拡張の画面を開くほかは、deguboard のターミナルでコマンドを実行する。
+ * チェックリストのボタンの操作（UI-12）。フォルダを開く・dg コマンドを入れる・同期する・拡張の画面を開く・Walkthrough のステップを開くほかは、deguboard のターミナルでコマンドを実行する。
  * 流すコマンドは setup.ts の setupCommands が決める（dg init には、人がボードの項目で指定したデータの置き場所 board を渡す。
  * 画面が送らなければ、フォルダごとに持つ指定 setupBoards を渡す）。
  * sync（「アンインストール」の節の止める理由を片付ける）は終わるまで待って答え、画面が消すものを取り直す。
- * showExtension は拡張の画面を開くだけで、拡張は消さない（ほかのリポジトリでも使い、消すのは人が最後にする）
+ * showExtension は拡張の画面を開くだけで、拡張は消さない（ほかのリポジトリでも使い、消すのは人が最後にする）。
+ * openInstructions は Walkthrough の「エージェントの指示を書く」ステップ（package.json の deguboard.start.instructions）を開く
  */
 async function setupAct(
   context: vscode.ExtensionContext,
@@ -816,6 +817,17 @@ async function setupAct(
   }
   if (act === "showExtension") {
     await vscode.commands.executeCommand("extension.open", context.extension.id);
+    return;
+  }
+  if (act === "openInstructions") {
+    // Walkthrough の ID は「拡張の ID#package.json の walkthrough の id」。step は package.json のステップの id のまま渡す
+    // （VS Code が category の後ろに「#」で続ける。前に category を付けると二重になり、最初のステップが開く）。
+    // 第 3 引数の false は横に開かず、今のエディタ群に開く
+    await vscode.commands.executeCommand(
+      "workbench.action.openWalkthrough",
+      { category: `${context.extension.id}#deguboard.start`, step: "deguboard.start.instructions" },
+      false,
+    );
     return;
   }
   if (!folder) return;

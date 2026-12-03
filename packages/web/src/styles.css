@@ -4424,6 +4424,13 @@ button.ask-copy svg {
   font-size: 11.5px;
   color: var(--vscode-descriptionForeground);
 }
+/* Skill と hooks を満たした行の下の、エージェントの指示を書く案内 1 行。項目の名前の列にそろえる */
+.setup-instructions {
+  grid-column: 2;
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+}
 .setup-source {
   display: flex;
   flex-direction: column;

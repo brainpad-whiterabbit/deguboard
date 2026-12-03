@@ -7,6 +7,7 @@
 //   1. 状態（事実の 1 文） 2. すること（文・場所・ボタン 1 つ） 3. ターミナルで行うなら（同じことをするコマンド） 4. 条件を書いた別の道
 // ボタンは VS Code の中でだけ出る（拡張ホストに頼み、deguboard のターミナルで実行する）。dg serve のブラウザにはなく、コマンドをコピーするだけ（ADR-027）。
 // 確かめ直しは、拡張ホストの見張りと手のボタン（store.recheckSetup）が行う。
+// Skill と hooks を満たした行には、エージェントの指示を書く案内を 1 行添える（InstructionsHint。状態には数えない）。
 // 必須を満たした後の末尾には「アンインストール」の節を置く（setup-uninstall.tsx。VS Code の中でだけ出る）。
 // ボードの項目だけは、チームのボードが別のリポジトリにあるときのために、データのリポジトリとブランチを入れて確かめ直す道を持つ（BoardItemGuide。
 // 入れた値は store.setupBoard に持ち、確かめ直しとボタンの dg init の --data-remote・--data-branch に渡す）。
@@ -732,7 +733,49 @@ function Item({ item, view, open }: { item: SetupViewItem; view: SetupView; open
           <ItemGuide guide={guide} />
         )
       ) : null}
+      {item.id === "skills_hooks" && item.status === "ok" ? <InstructionsHint /> : null}
     </li>
+  );
+}
+
+/** usage.md の「Write the agent instructions」の節。拡張ホストのない入口（dg serve）は Walkthrough を開けないので、ここを開く */
+export const INSTRUCTIONS_DOC_URL =
+  "https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#write-the-agent-instructions";
+
+/**
+ * Skill と hooks を満たした後の、エージェントの指示を書く案内 1 行。Skill を通らない依頼をボードに載せるのは指示の数行で、dg はそれを書かない（usage.md）。
+ * 案内だけで、項目の状態（未完了の数・帯）には数えない（CLAUDE.md・AGENTS.md の有無や中身は確かめない）。
+ * VS Code の中は Walkthrough のステップを開き（拡張ホストに頼む）、dg serve は usage.md の節へのリンクにする
+ */
+function InstructionsHint() {
+  const host = useHost();
+  const store = useStore();
+  const label = tr("書き方を開く");
+  const { setupAct } = host;
+  return (
+    <p className="setup-instructions">
+      {tr(
+        "エージェントの指示（CLAUDE.md・AGENTS.md）に数行を書くと、Skill を通らない依頼もチケットで進みます。",
+      )}{" "}
+      {setupAct ? (
+        <button
+          type="button"
+          className="link"
+          onClick={() =>
+            void setupAct("openInstructions").catch((error: unknown) => {
+              const f = failureOf(error);
+              store.notify({ kind: "error", text: f.message, detail: f.detail });
+            })
+          }
+        >
+          {label}
+        </button>
+      ) : (
+        <a href={INSTRUCTIONS_DOC_URL} target="_blank" rel="noreferrer">
+          {label}
+        </a>
+      )}
+    </p>
   );
 }
 

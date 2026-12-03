@@ -383,6 +383,22 @@ describe("checkSetup：Skill と hooks", () => {
     expect(items.skills_hooks.message).toContain("dg hooks check");
   });
 
+  it("エージェントの指示（CLAUDE.md・AGENTS.md）の有無や中身では、どの項目の状態も変わらない（画面の案内は判定に数えない。t1279）", async () => {
+    const f = await fixture();
+    await openRepo(f.cloneA);
+    const env = await emptyEnv();
+    await installHooks({ cwd: f.cloneA, scope: "local", env, self: () => ["node", "dg.js"] });
+    await writeSkillFiles(path.join(f.cloneA, ".claude", "skills"), { force: false });
+    const without = await checkSetup({ cwd: f.cloneA, env });
+    expect(byId(without).skills_hooks.status).toBe("ok");
+    await writeFile(
+      path.join(f.cloneA, "CLAUDE.md"),
+      "## Tickets\n\n- Read and write tickets with `dg`.\n",
+    );
+    await writeFile(path.join(f.cloneA, "AGENTS.md"), "");
+    expect(await checkSetup({ cwd: f.cloneA, env })).toEqual(without);
+  });
+
   it("片方だけ入っているときは、足りない方のコマンドだけを返す", async () => {
     const f = await fixture();
     await openRepo(f.cloneA);

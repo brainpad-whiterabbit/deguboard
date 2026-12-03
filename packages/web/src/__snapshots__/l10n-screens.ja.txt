@@ -2237,3 +2237,29 @@ dg コマンド
 [aria-label] 満たしている
 ✓
 .claude/.gitignore
+
+## Skill と hooks を満たしたチェックリスト（エージェントの指示の案内）
+[aria-label] 画面
+カンバン
+バックログ
+履歴
+セットアップ
+[title] 確かめ直す
+[aria-label] 確かめ直す
+↻
+[aria-label] 満たしている
+✓
+必須の 5 項目
+推奨
+[aria-label] 満たしている
+✓
+Skill と hooks
+エージェントの指示（CLAUDE.md・AGENTS.md）に数行を書くと、Skill を通らない依頼もチケットで進みます。
+書き方を開く
+[aria-label] 満たしている
+✓
+dg コマンド
+1.8.0
+[aria-label] 満たしている
+✓
+.claude/.gitignore

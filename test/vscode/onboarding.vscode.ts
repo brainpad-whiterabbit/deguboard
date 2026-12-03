@@ -2,7 +2,8 @@
 // - Git リポジトリの項目が満たさず、ボタンとコマンドが出ること。人がターミナルの代わりに外で git init しても、見張りが拾ってボードの項目に進むこと
 // - ボードの項目でこのマシンだけに置く道を選んでボタンを押すと、deguboard のターミナルで起動ファイルの dg が init --no-data-remote を実行し、
 //   終わるといつもの画面（タブのあるサイドバー）に変わって、カンバンの上に「このマシンだけ」の印が出ること（t1207）
-// - いつもの画面の上に推奨の項目の帯が出て、開くと「Skill と hooks を入れる」でその場で入れられること
+// - いつもの画面の上に推奨の項目の帯が出て、開くと「Skill と hooks を入れる」でその場で入れられること。入れるとその行にエージェントの指示を書く
+//   案内が出て、押すと Walkthrough のそのステップが開くこと（t1279）
 // - タイトル行のセットアップのアイコンでチェックリストと来る前の画面を行き来でき、帯を出さないと決めた後も開けて、帯をまた出せること（t1021）
 // - 項目が欠けている間はそのアイコンが点付きになって件数をツールチップに出し、帯を出さないと決めた後も残り、すべて満たすと元に戻ること（t1084）
 // 途中の画面をライトとダークで撮る（test/vscode/screenshots/）。
@@ -154,6 +155,40 @@ describe("VS Code の実機の導入のチェックリスト", () => {
       .waitFor({ timeout: 60_000 });
     expect(await install.count()).toBe(0);
   }, 240_000);
+
+  it("Skill と hooks を満たすと、その行にエージェントの指示を書く案内が 1 行出て、押すと Walkthrough のそのステップが開く（t1279）", async () => {
+    const row = sidebar.locator(".setup-item.ok", { hasText: RECOMMENDED.skills_hooks });
+    const hint = row.locator(".setup-instructions");
+    await hint.waitFor();
+    expect(await hint.innerText()).toContain("agent instructions (CLAUDE.md, AGENTS.md)");
+    await shoot("setup-instructions-hint");
+    await hint.getByRole("button", { name: "Show how" }).click();
+    // Walkthrough が開き、そのステップが選ばれて（展開されて）いること。右の markdown はエディタ領域が狭いと隠れるので見ない
+    // （markdown の中身は sidebar.vscode.ts の t1278 の検査が見る）
+    const page = host.page;
+    const step = page.locator(".getting-started-step", { hasText: "Write the agent instructions" });
+    try {
+      await step.waitFor({ timeout: 60_000 });
+      await expect
+        .poll(() => step.getAttribute("class"), { timeout: 60_000 })
+        .toMatch(/\bexpanded\b/);
+    } finally {
+      for (const theme of ["dark", "light"] as const) {
+        await host.setTheme(theme);
+        await page.screenshot({
+          path: path.join(
+            ROOT,
+            "test/vscode/screenshots",
+            `setup-instructions-walkthrough-${theme}.png`,
+          ),
+        });
+      }
+    }
+    // 後の検査のために Walkthrough のタブを閉じる
+    await page.locator(".part.editor .tab.active", { hasText: "Welcome" }).click();
+    await page.keyboard.press("Control+W");
+    await step.waitFor({ state: "detached" });
+  }, 120_000);
 
   it("タイトル行のセットアップのアイコンでチェックリストと来る前の画面を行き来でき、帯を出さないと決めた後も開けて、帯をまた出せる（t1021）", async () => {
     // ビューのタイトル行（ワークベンチの側）の左端のアイコン。項目が欠けている間は点付きのアイコン（題が「Setup (1 item missing)」など）に替わる。

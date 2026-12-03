@@ -221,10 +221,13 @@ export function skillsHooksCommands(view: SetupView | undefined): string[] {
   return item.fix.filter((command) => !command.includes("--force"));
 }
 
-/** ボタンのうち、deguboard のターミナルでコマンドを流すもの（フォルダを開く・dg コマンドを入れる・同期する・拡張の画面を開くは拡張が自分で行う） */
+/**
+ * ボタンのうち、deguboard のターミナルでコマンドを流すもの（フォルダを開く・dg コマンドを入れる・同期する・拡張の画面を開く・
+ * Walkthrough のステップを開くは拡張が自分で行う）
+ */
 export type TerminalSetupAction = Exclude<
   SetupAction,
-  "openFolder" | "installDg" | "sync" | "showExtension"
+  "openFolder" | "installDg" | "sync" | "showExtension" | "openInstructions"
 >;
 
 /**
