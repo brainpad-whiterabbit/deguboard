@@ -1,6 +1,7 @@
 // mise run retro:metrics -- <S>：config の retro.perspectives の定義済みの指標を、<S> とその前の閉じた回（最大 3 回）について計算し、
-// JSON で出す（t1275。振り返りで使う規則は dg guide retro に差し込む補足にある）。ここは dg --json と gh の出力を読むだけの入口で、
-// 計算と対象外の判定は scripts/lib/retro-metrics.mjs の純粋な関数がする。dg はこの checkout のビルド済みの dist を使う
+// 各回の値に評価（A / B / C、基準がないか未計測なら —）を付けて JSON で出す（t1275・t1282。振り返りで使う規則は dg guide retro に
+// 差し込む補足にある）。ここは dg --json と gh の出力を読むだけの入口で、計算・評価・対象外の判定は scripts/lib/retro-metrics.mjs の
+// 純粋な関数がする。dg はこの checkout のビルド済みの dist を使う
 
 import { execFile } from "node:child_process";
 import path from "node:path";
@@ -88,6 +89,7 @@ const inScope = new Set(
   ),
 );
 
+/** @type {ReturnType<typeof selectIterations>} */
 let selected;
 try {
   selected = selectIterations(iterationList, target);
@@ -96,49 +98,72 @@ try {
   process.exit(1);
 }
 const gh = await ghState(config.review?.mode);
-const needsGh = gh.usable && [...GH_METRICS].some((id) => inScope.has(id));
+const needsMergedAt = gh.usable && [...GH_METRICS].some((id) => inScope.has(id));
+const needsSources = inScope.has("concurrent-overlap-rate");
+const needsHistory = inScope.has("added-after-start-rate");
+const needsPrevFacts = inScope.has("prev-try-moved-rate");
 
-const iterations = await Promise.all(
-  selected.ids.map(async (id) => {
-    const prevId = selected.prev[id] ?? null;
-    const [shown, byTicket, sources, tickets, prevTry] = await Promise.all([
-      dg(["metrics", "show", "--iteration", id]),
-      dg(["metrics", "show", "--iteration", id, "--by", "ticket"]),
-      needsGh ? dg(["metrics", "sources", "--iteration", id]) : null,
-      needsGh ? dg(["ticket", "list", "--iteration", id, "--include-abandoned"]) : null,
-      prevId ? dg(["ticket", "list", "--label", `retro-${prevId}`, "--include-abandoned"]) : null,
-    ]);
-    const mergedAt =
-      needsGh && tickets
-        ? await mergedAtOf(
-            tickets
-              .filter((/** @type {any} */ t) => t.pr != null)
-              .map((/** @type {any} */ t) => t.pr),
-          )
-        : null;
-    return {
-      id,
-      iteration: iterationList.find((/** @type {any} */ it) => it.id === id) ?? null,
-      total: shown?.total ?? null,
-      byTicket: byTicket?.groups ?? null,
-      sources: sources?.tickets ?? null,
-      tickets,
-      mergedAt,
-      prevId,
-      prevTry,
-    };
-  }),
-);
+/** retro-<前の S> のラベルのチケット。prev-try-moved-rate が本文の Target metric の行を読むので、そのときは 1 件ずつ show する */
+async function prevTryOf(/** @type {string} */ prevId) {
+  const list = await dg(["ticket", "list", "--label", `retro-${prevId}`, "--include-abandoned"]);
+  if (!list || !needsPrevFacts) return list;
+  const shown = await Promise.all(list.map((/** @type {any} */ t) => dg(["ticket", "show", t.id])));
+  return shown.some((t) => t === null) ? null : shown;
+}
 
-const allSources = inScope.has("escaped-defect-rate")
-  ? ((await dg(["metrics", "sources", "--limit", "1"]))?.tickets ?? null)
-  : null;
+/** 1 つの回の事実（IterationFacts） */
+async function factsOf(/** @type {string} */ id) {
+  const prevId = selected.prev[id] ?? null;
+  const [shown, byTicket, show, sources, tickets, history, prevTry] = await Promise.all([
+    dg(["metrics", "show", "--iteration", id]),
+    dg(["metrics", "show", "--iteration", id, "--by", "ticket"]),
+    dg(["iteration", "show", id]),
+    needsSources ? dg(["metrics", "sources", "--iteration", id]) : null,
+    dg(["ticket", "list", "--iteration", id, "--include-abandoned"]),
+    needsHistory ? dg(["history", "--iteration", id]) : null,
+    prevId ? prevTryOf(prevId) : null,
+  ]);
+  const mergedAt =
+    needsMergedAt && tickets
+      ? await mergedAtOf(
+          tickets
+            .filter((/** @type {any} */ t) => t.pr != null)
+            .map((/** @type {any} */ t) => t.pr),
+        )
+      : null;
+  return {
+    id,
+    iteration: iterationList.find((/** @type {any} */ it) => it.id === id) ?? null,
+    show,
+    total: shown?.total ?? null,
+    byTicket: byTicket?.groups ?? null,
+    sources: sources?.tickets ?? null,
+    tickets,
+    mergedAt,
+    history,
+    prevId,
+    prevTry,
+  };
+}
+
+const iterations = await Promise.all(selected.ids.map(factsOf));
+// 最も古い回の前の振り返りの回は出す回に入らないので、prev-try-moved-rate がその回の値を比べるために別に読む
+const earliestPrev = selected.prev[selected.ids[0] ?? ""] ?? null;
+const previous = needsPrevFacts && earliestPrev ? [await factsOf(earliestPrev)] : [];
+
+const allSources =
+  inScope.has("escaped-defect-rate") || inScope.has("escaped-spec-cause-rate")
+    ? ((await dg(["metrics", "sources", "--limit", "1"]))?.tickets ?? null)
+    : null;
+const labels = inScope.has("label-breakdown") ? await dg(["label", "list"]) : null;
 
 const result = computeRetroMetrics({
   target,
   perspectives,
   iterations,
+  previous,
   allSources,
+  labels,
   order: iterationList.map((/** @type {any} */ it) => it.id),
   gh,
 });

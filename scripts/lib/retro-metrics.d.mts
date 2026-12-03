@@ -1,10 +1,12 @@
 // 型検査用。実装は retro-metrics.mjs
 
-/** 1 つの回について、dg・gh から読んだ事実（読めなかったものは null） */
+/** 1 つの回について、dg・gh から読んだ事実（読めなかったもの・読まなかったものは null） */
 export interface IterationFacts {
   id: string;
   /** dg iteration list の要素（status・completed・carried_over） */
   iteration: { id: string; status: string; completed?: number; carried_over?: number } | null;
+  /** dg iteration show <S> の data（started_at・carried_over・progress.by_status） */
+  show: any | null;
   /** dg metrics show --iteration <S> の data.total */
   total: any | null;
   /** dg metrics show --iteration <S> --by ticket の data.groups */
@@ -15,20 +17,36 @@ export interface IterationFacts {
   tickets: any[] | null;
   /** PR 番号ごとの gh pr view の mergedAt（読めなければ null） */
   mergedAt: Record<string, string | null> | null;
+  /** dg history --iteration <S> の data（events・shallow・incomplete） */
+  history: any | null;
   /** 前の閉じた回の ID */
   prevId: string | null;
-  /** dg ticket list --label retro-<前の S> --include-abandoned の data */
+  /** retro-<前の S> のラベルのチケット（dg ticket show の data。本文の Target metric の行を読む） */
   prevTry: any[] | null;
+}
+
+/** config の retro.perspectives.*.metrics.*.grade */
+export interface RetroGrade {
+  better: "higher" | "lower";
+  a: number;
+  b: number;
 }
 
 export interface RetroInput {
   target: string;
   /** config の retro.perspectives */
-  perspectives: Record<string, { metrics?: Record<string, { definition?: string }> }>;
-  /** 古い順の回の事実 */
+  perspectives: Record<
+    string,
+    { metrics?: Record<string, { definition?: string; grade?: RetroGrade }> }
+  >;
+  /** 古い順の回の事実（出す回） */
   iterations: IterationFacts[];
+  /** 出す回の前の振り返りの回のうち、iterations にない回の事実（prev-try-moved-rate が前の回の値を計算するのに使う） */
+  previous?: IterationFacts[];
   /** dg metrics sources（絞り込みなし）の data.tickets */
   allSources: any[] | null;
+  /** dg label list の data（state・axes） */
+  labels?: any | null;
   /** dg iteration list の ID の並び */
   order: string[];
   /** gh を使えるか。使えないときはその理由 */
@@ -40,7 +58,10 @@ export interface MetricResult {
   id: string;
   status: "computed" | "out_of_scope";
   reason?: string;
-  values?: Record<string, Record<string, unknown>>;
+  /** config の評価の基準（ないときは null） */
+  grade_criterion?: RetroGrade | null;
+  /** 回ごとの値。grade は A / B / C、基準がないか未計測なら — */
+  values?: Record<string, Record<string, unknown> & { grade: "A" | "B" | "C" | "—" }>;
 }
 
 export const EXPECTED_DEFINITIONS: Record<string, string>;
@@ -54,6 +75,11 @@ export function ghUsability(
   reviewMode: string | undefined,
   authStatus: "ok" | "missing" | "failed",
 ): { usable: boolean; reason: string };
+export function gradeLetter(
+  grade: RetroGrade | undefined | null,
+  value: unknown,
+): "A" | "B" | "C" | "—";
+export function gradedNumber(id: string, result: unknown): number | null;
 export function outOfScopeReason(id: string, definition: string | undefined): string | null;
 export function computeRetroMetrics(input: RetroInput): {
   target: string;
