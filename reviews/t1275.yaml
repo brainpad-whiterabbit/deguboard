@@ -1,0 +1,18 @@
+ticket: t1275
+rounds:
+  - at: 2026-12-03T03:01:41Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: scripts/lib/retro-metrics.mjs
+        line: 47
+        reason: "selectIterations picks the recent Iterations and the previous retrospective's Iteration (prev, used by prev-try-done-rate) by position in dg iteration list (creation order), taking every Iteration listed before <S> that is closed now. guide-retro.md (section 'Computing the metrics and the trend') defines the recent Iterations as the ones closed just before <S>, ordered by closed_at. They differ when an Iteration is closed out of creation order or is reopened and closed again (dg allows reopening): an Iteration created before <S> but closed after it would be counted as 'recent' and as the previous retro, and an Iteration created after <S> but closed before it would be left out, so the columns and prev-try-done-rate would differ from what the guide says. With today's data the order matches, so the numbers in the PR body are not affected."
+        fix: Pass closed_at from dg iteration list into selectIterations, take the closed Iterations whose closed_at is before <S>'s closed_at (all closed ones when <S> is not closed), sort them by closed_at, and use the last up to 3 as recent and the last one as prev. Add a test where creation order and closed_at order differ.
+      - severity: light
+        category: test coverage
+        cause: implementation
+        file: scripts/retro-metrics.mjs
+        line: 150
+        reason: The decision that gh is not usable (review.mode local, gh missing, gh not logged in) lives in the I/O entry ghState and is not tested; the test only passes a ready-made gh object to computeRetroMetrics. The rule of AC4 for review.mode local is therefore checked only indirectly.
+        fix: Move the mapping (review.mode, result of gh auth status) -> {usable, reason} into a pure function in scripts/lib/retro-metrics.mjs and test the three cases.
