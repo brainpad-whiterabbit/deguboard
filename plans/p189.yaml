@@ -7,7 +7,7 @@ after:
     - t1276
   t1279:
     - t1278
-pending_approval: true
+pending_approval: false
 details:
   t1276:
     scope: ticket に挙げた 4 か所（設定画面の by_url の文と英語の訳、mise.toml の gifs の説明、usage.md と usage.ja.md の印の説明、workflow-states.svg の aria-label）を実装に合わせる。挙げていない文には広げない
@@ -29,3 +29,5 @@ details:
     scope: セットアップのチェックリストの skills_hooks の項目に、エージェントの指示を書く案内を 1 行と訳を足す。チェックリストの状態の判定は変えない
     approach: skills_hooks を満たしたときだけ案内を出し、t1278 の Walkthrough のステップか usage.md の節を開く導線にして、setup-checklist のテストで状態が変わらないことを確かめ、スクリーンショットを pr-screenshots に置く
     tier: standard
+approved_by: Eiki Kitajima
+approved_at: 2026-12-03T02:14:06Z
