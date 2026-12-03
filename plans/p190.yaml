@@ -23,7 +23,7 @@ after:
     - t1290
   t1291:
     - t1289
-pending_approval: true
+pending_approval: false
 details:
   t1280:
     scope: 指標の定義に良い向きと A / B の境目を任意で持たせ、retro metric・スキーマ・設定画面・guide の表・ADR-035・MT-7 を合わせる。値の評価の計算と推薦の値は含めない
@@ -64,3 +64,5 @@ details:
   t1283:
     scope: PR を作らず、人の手間のデータが読めるかを調べてチケットに書き残す
     tier: standard
+approved_by: Eiki Kitajima/agent
+approved_at: 2026-12-03T07:18:09Z
