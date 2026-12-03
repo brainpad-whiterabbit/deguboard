@@ -1,5 +1,6 @@
 // mise run retro:metrics -- <S>：config の retro.perspectives の定義済みの指標を、<S> とその前の閉じた回（最大 3 回）について計算し、
-// 各回の値に評価（A / B / C、基準がないか未計測なら —）を付けて JSON で出す（t1275・t1282。振り返りで使う規則は dg guide retro に
+// 各回の値に評価（A / B / C、基準がないか未計測なら —）と参考の印（分母が小さい cannot_judge・後で増える provisional）を付け、
+// 印のない値から出した観点の評価と合わせて JSON で出す（t1275・t1282・t1293。振り返りで使う規則は dg guide retro に
 // 差し込む補足にある）。ここは dg --json と gh の出力を読むだけの入口で、計算・評価・対象外の判定は scripts/lib/retro-metrics.mjs の
 // 純粋な関数がする。dg はこの checkout のビルド済みの dist を使う
 
