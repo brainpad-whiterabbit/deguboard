@@ -51,10 +51,10 @@ guide:
     import: docs/guide-notes/import.md
     assign: ""
     check: ""
-    plan: docs/guide-notes/plan.md
     work: docs/guide-notes/work.md
     run: ""
     parallel: ""
+    review: ""
     audit: ""
     release: ""
     done: ""
