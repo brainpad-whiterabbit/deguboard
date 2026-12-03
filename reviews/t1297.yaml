@@ -31,3 +31,5 @@ rounds:
         line: 29
         reason: 手順 3 の末尾の "Do not ask only when every target perspective has a definition and the list has `scale`" は、"only" が do not にかかるようにも読め（「その場合だけ聞かない」と「その場合に限っては聞かない、ではない」の 2 通り）、意図がとりにくい
         fix: '"When every target perspective has a definition and the list has `scale`, do not ask." のように条件を前に出した文にし、guide.test.ts の語と snapshot を合わせる'
+  - at: 2026-12-03T14:04:49Z
+    findings: []
