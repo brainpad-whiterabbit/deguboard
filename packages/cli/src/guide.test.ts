@@ -615,6 +615,52 @@ describe("dg guide", () => {
       expect(c, word).toContain(word);
   });
 
+  it("retro は採用した指標を直近の 4 回で 4 つの確かめにかけ、当たった指標を外すか定義つきで差し替える案を根拠の値と guide.notes の決まりと一緒に出し、承認したものだけを反映する（t1285）", async () => {
+    const retro = await readGuide("retro");
+    // 指標は足す流れしかなく、値の動かない指標や同じ動きをする指標が残り続けた（s40〜s47 の done-rate と first-pass-rate）
+    const steps = section(retro, "## Retrospective steps");
+    expect(step(steps, 5)).toContain('"Reviewing the adopted metrics"');
+    expect(step(steps, 7)).toContain("which Try rows and which proposals of step 5 to reflect");
+    const reflect = step(steps, 8);
+    for (const word of ["`dg retro remove`", "`dg retro metric`"])
+      expect(reflect, word).toContain(word);
+    expect(retro).toContain(
+      "Approval is asked at most twice: for the metric definitions (step 3) and for the Try rows and the proposals of the review (step 7)",
+    );
+    const review = section(retro, "## Reviewing the adopted metrics");
+    expect(review).toContain(
+      "| #   | Perspective | Metric ID | Check hit | Basis (the values) | Proposal | Rule of guide.notes |",
+    );
+    for (const word of [
+      "over the last four Iterations (`<S>` and the three before it",
+      "**Does not move**",
+      "**Moves with another metric**",
+      "**Stays unmeasured**: half or more of the four values",
+      "**Not used for decisions**",
+      '"Remove": with `dg --json --actor agent retro remove <perspective> <metric ID>`',
+      '"Replace": with the new definition written in full',
+      "Give in the Basis the values of the four Iterations",
+      "whose drop condition reads the metric to remove or replace",
+    ])
+      expect(review, word).toContain(word);
+    // 評価の基準のない指標（規模など）はねらう指標にしないので、「判断に使われない」だけを確かめない
+    const unused = lineWith(review, "**Not used for decisions**");
+    for (const word of [
+      "`Target metric:` line",
+      "A metric with no `grade` (the metrics of `scale`, for example) is not checked for this",
+    ])
+      expect(unused, word).toContain(word);
+    // 測れない部分を埋められる指標は、確かめに当たらなくても差し替えの案にする
+    expect(lineWith(review, "whose `unmeasured` part another metric can now fill")).toContain(
+      'propose "Replace"',
+    );
+    // 承認したものだけを反映し、指標のなくなった観点は推薦の流れに戻る
+    const approved = lineWith(review, "- Reflect only the proposals that the human approved");
+    expect(approved).toContain(
+      "A perspective left with no adopted metric goes back to the proposals of recommended metrics in step 3",
+    );
+  });
+
   it("retro の手戻りの原因は metrics show の原因ごとの数を読み、原因の数のない Run は未計測として数える", async () => {
     const causes = section(await readGuide("retro"), "## Causes of rework");
     for (const word of [
@@ -730,7 +776,7 @@ describe("dg guide", () => {
       '"Do not fix (reason)"',
     ])
       expect(table, word).toContain(word);
-    const approval = step(section(retro, "## Retrospective steps"), 6);
+    const approval = step(section(retro, "## Retrospective steps"), 7);
     for (const word of [
       "once, with multiple selection",
       "Write nothing until approval is obtained",
@@ -803,7 +849,7 @@ describe("dg guide", () => {
       "Do not change or delete a rule in the retrospective itself",
     ])
       expect(rules, word).toContain(word);
-    expect(step(section(retro, "## Retrospective steps"), 5)).toContain("Rules of guide.notes");
+    expect(step(section(retro, "## Retrospective steps"), 6)).toContain("Rules of guide.notes");
     const add = lineWith(
       section(retro, "## Keep / Problem / Try"),
       "- A Try that adds a rule to a file of `guide.notes`",
