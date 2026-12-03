@@ -193,13 +193,13 @@ dg init --data-remote git@github.com:acme/kanban.git --data-branch deguboard-api
 `/dgretro` は、閉じた Iteration をチームの観点で振り返る。観点はチームの `config.yaml` の `retro.perspectives` に置く。既定の観点は 8 つで、Scale（規模、`scale`）・Outcome（成果、`outcome`）・Review effectiveness（見直しの効き目、`review`）・Spec quality（仕様の質、`spec`）・Slicing（分け方、`slicing`）・Agent stability（エージェントの安定、`stability`）・Cost（コスト、`cost`）・Improvement tracking（改善の追跡、`improvement`）。規模は Iteration の大きさ（トークン・チケット数と変更行・リードタイム・ラベルごとの内訳）を置く観点で、良い向きのない数字なので評価せず、ほかの評価を読む前提にする。最初はどの観点にも指標はない。
 
 - **指標とは**：dg が計算する式ではなく、数え方の文と、数の出どころのコマンドの組。振り返りのたびに、エージェントが定義を読んでコマンドを実行し、対象の Iteration と直近の回の値を計算して傾向を出す。値は保存しない
-- **評価**：指標は評価の基準（良い向き higher / lower と、A と B の境目）を持てる。基準のある指標は、エージェントが値を A / B / C で出す。基準のない指標は評価せず、値だけを出す。基準は `dg retro metric --better <higher|lower> --grade-a <n> --grade-b <n>` で書く
+- **評価**：指標は評価の基準（良い向き higher / lower と、A と B の境目）を持てる。基準のある指標は、エージェントが値を A / B / C で出す。基準のない指標は評価せず、値だけを出す。観点の評価はその観点の指標で一番悪い段階で、「参考」の印の付いた評価（分母が 5 未満の値と、後の回に増えうる値の評価）は入れない。基準は `dg retro metric --better <higher|lower> --grade-a <n> --grade-b <n>` で書く
 - **指標の決め方**：指標のない観点には、エージェントが dg の持つ推薦の指標を参照して指標を提案する。記録するのは人が承認したものだけ。採用した指標も振り返りのたびに直近の回の値で見直し、役に立たない指標は外すか差し替える案を出す。反映するのは人が承認した案だけで、`dg retro remove` と `dg retro metric` で反映する。トークンを数える指標には `metrics.read_transcripts` が要る（[トークンを数える](#トークンを数える)）
 - **変える**：`dg retro perspective` で観点を足すか名前・問いを変え、`dg retro metric` で承認した指標を記録し、`dg retro remove` で指標か観点ごと消す。`dg config unset retro.perspectives` で既定の観点に戻る。`dg config set` と設定画面では書けない
 - **後から足された既定の観点**：チームの一覧は既定の観点を置き換えるので、すでに `retro.perspectives` を持つボードには、後から足された既定の観点（規模）が入らない。振り返りのときにエージェントが足すことを提案し、人が承認したら `dg retro perspective scale --name <name> --question <question>` で足す
 - **見る**：`dg config show` か、設定画面（読むだけ）
 
-推薦の指標とその定義、引数は `dg retro --help` と `dg guide retro` にある。
+推薦の指標とその定義は `dg guide retro` に、コマンドの引数は `dg retro --help` にある。
 
 ## ラベルの軸と語彙
 

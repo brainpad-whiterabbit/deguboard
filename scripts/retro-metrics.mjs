@@ -22,7 +22,9 @@ const dgBin = path.join(root, "packages", "cli", "bin", "dg.js");
 
 const target = process.argv[2];
 if (!target) {
-  console.error("retro-metrics: 対象の Iteration を渡す（例: mise run retro:metrics -- s47）");
+  console.error(
+    "retro-metrics: give the target Iteration (for example: mise run retro:metrics -- s47)",
+  );
   process.exit(1);
 }
 
@@ -77,7 +79,7 @@ const config = await dg(["config", "show"]);
 const iterationList = await dg(["iteration", "list"]);
 if (!config || !iterationList) {
   console.error(
-    "retro-metrics: dg config show か dg iteration list が読めない（先に mise run setup でビルドする）",
+    "retro-metrics: dg config show or dg iteration list could not be read (build first with mise run setup)",
   );
   process.exit(1);
 }

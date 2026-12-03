@@ -1,6 +1,6 @@
 # 4. エージェントへの指示を書く
 
-dg はエージェントへの指示（`CLAUDE.md`・`AGENTS.md`）を書かず、変えもしません。Skill と `dg guide` が作業をカンバンに載せるのは、頼みごとがそれらを通るときだけで、「このバグを直して」のようにどの Skill にも当たらない頼みは、claim もチケットもなしにそのまま進みます。エージェントへの指示に数行足すと、そうした作業もカンバンに載ります。
+エージェントへの指示（`CLAUDE.md`・`AGENTS.md`）に次のような行を足すと、どの Skill にも当たらない頼みもカンバンに載ります。
 
 ```markdown
 ## チケット
@@ -11,4 +11,4 @@ dg はエージェントへの指示（`CLAUDE.md`・`AGENTS.md`）を書かず�
 - リリース：<リリースの手順>
 ```
 
-エージェントの PATH に `dg` がないときは、呼び方も書きます。ほかに書くこと、エージェントへの指示に写さないことは、[エージェントへの指示を書く](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.ja.md#エージェントへの指示を書く)にあります。
+理由と、ほかに書くこと、写さないことは、[エージェントへの指示を書く](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.ja.md#エージェントへの指示を書く)にあります。

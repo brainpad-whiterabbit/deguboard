@@ -2,7 +2,8 @@
 // 分母の小さい値と暫定の値に印を付けて観点の評価から外す純粋な関数（t1275・t1282・t1293）。
 // dg・gh・ファイルは読まない。読むのは scripts/retro-metrics.mjs で、確かめるのは test/scripts/retro-metrics.test.ts。
 // 指標ごとに、このスクリプトが想定する定義の文を EXPECTED_DEFINITIONS に持つ。config の定義の文が 1 字でも違えば、
-// 計算の中身が定義とずれるおそれがあるので値を出さず「スクリプト対象外」とする（定義を変えたら、ここも直す）。
+// 計算の中身が定義とずれるおそれがあるので値を出さず対象外（status が out_of_scope）とする（定義を変えたら、ここも直す）。
+// 理由・未計測の理由・エラーの文は、エージェントと利用者が読む dg の出力と同じく英語で書く。
 // 想定の文は推薦の指標（packages/core/src/model/retro-recommended.ts）の定義と同じにし、テストがずれを見る
 
 /** このスクリプトが計算できる指標と、計算が前提にする定義の文（config の retro.perspectives.*.metrics.*.definition） */
@@ -26,7 +27,7 @@ export const EXPECTED_DEFINITIONS = {
   "oversized-ticket-rate":
     "Of the tickets with one or more changed lines (additions + deletions), the share whose changed lines are more than 500 (a starting limit: write the size the team decides). Give the IDs of those tickets and their changed lines with it",
   "concurrent-overlap-rate":
-    "Of the tickets of <S> whose PR's changed files could be read, the share that has another ticket of <S> with one or more changed files in common and an overlapping work period (from the ticket's branch_at to the PR's mergedAt). Leave out the tickets whose files is null and give their count with it. Give the overlapping pairs and the number of files in common with it",
+    "Of the tickets of <S> whose changed files could be read, the share that has another ticket of <S> with one or more changed files in common and an overlapping work period (from the ticket's branch_at to the merge: mergedAt of the ticket's PR; for a ticket with no PR and a merge record, merged.at of the ticket, which is what dg merge records when config's review.mode is local). Leave out the tickets whose files is null, and the tickets with no branch_at or no merge time, and give the two counts with it. Give the overlapping pairs and the number of files in common with it",
   "retries-per-ticket":
     "The number of retries per ticket that has one or more Runs (total.retries ÷ the number of groups of --by ticket). Give the three tickets with the most retries and their counts with it",
   "tool-errors-per-ticket":
@@ -40,7 +41,7 @@ export const EXPECTED_DEFINITIONS = {
 /** 対象の回の前に数える閉じた回の数の上限 */
 export const RECENT_LIMIT = 3;
 
-/** 計算に gh（PR の mergedAt）を使う指標（gh が使えないとき・review.mode が local のときは、PR の時刻を読まない） */
+/** 計算に gh（PR の mergedAt）を使う指標（gh が使えないとき・review.mode が local のときは、PR の時刻を読まない。PR のないチケットは merged.at で測る） */
 export const GH_METRICS = new Set(["concurrent-overlap-rate", "lead-time"]);
 
 /** 値が数でない指標で、評価と前の回との比べに使う数の項目（定義が「the grade reads output」と決める） */
@@ -59,7 +60,7 @@ const unmeasured = (/** @type {string} */ reason) => ({ value: null, unmeasured:
  */
 export function selectIterations(iterations, target) {
   const self = iterations.find((it) => it.id === target);
-  if (!self) throw new Error(`Iteration ${target} がない`);
+  if (!self) throw new Error(`Iteration ${target} does not exist`);
   const closedTime = (/** @type {{status: string, closed_at?: string | null}} */ it) =>
     it.status === "closed" && it.closed_at ? Date.parse(it.closed_at) : null;
   const closed = iterations
@@ -89,10 +90,10 @@ export function selectIterations(iterations, target) {
  */
 export function ghUsability(reviewMode, authStatus) {
   if (reviewMode === "local")
-    return { usable: false, reason: "review.mode が local で、PR の mergedAt を読めない" };
+    return { usable: false, reason: "review.mode is local, so there is no PR mergedAt to read" };
   if (authStatus === "ok") return { usable: true, reason: "" };
-  if (authStatus === "missing") return { usable: false, reason: "gh がない" };
-  return { usable: false, reason: "gh にログインしていない（gh auth status が失敗した）" };
+  if (authStatus === "missing") return { usable: false, reason: "gh is not installed" };
+  return { usable: false, reason: "gh is not logged in (gh auth status failed)" };
 }
 
 /**
@@ -214,7 +215,7 @@ function median(/** @type {number[]} */ sorted) {
 
 /** @param {any} f */
 function tokensTotal(f) {
-  if (!f.total) return unmeasured("dg metrics show が読めない");
+  if (!f.total) return unmeasured("dg metrics show could not be read");
   const t = f.total;
   const missing = {
     input: t.missing?.input ?? null,
@@ -226,7 +227,7 @@ function tokensTotal(f) {
   const ic = inputCache(t);
   if (output === null && ic === null) {
     return {
-      ...unmeasured("total.output と total.input・cache_read・cache_write が null"),
+      ...unmeasured("total.output and total.input, cache_read, cache_write are null"),
       runs: t.runs ?? null,
       missing,
       estimated_runs: t.estimated_runs ?? null,
@@ -243,10 +244,10 @@ function tokensTotal(f) {
 
 /** @param {any} f */
 function ticketsAndLines(f) {
-  if (!f.show) return unmeasured(`dg iteration show ${f.id} が読めない`);
-  if (!f.tickets) return unmeasured("dg ticket list --iteration が読めない");
+  if (!f.show) return unmeasured(`dg iteration show ${f.id} could not be read`);
+  if (!f.tickets) return unmeasured("dg ticket list --iteration could not be read");
   const byStatus = f.show.progress?.by_status;
-  if (!byStatus) return unmeasured("progress.by_status がない");
+  if (!byStatus) return unmeasured("progress.by_status is missing");
   let additions = 0;
   let deletions = 0;
   let doneNoLines = 0;
@@ -271,9 +272,9 @@ function ticketsAndLines(f) {
 
 /** @param {any} f @param {any} ctx */
 function leadTime(f, ctx) {
-  if (!f.tickets) return unmeasured("dg ticket list --iteration が読めない");
+  if (!f.tickets) return unmeasured("dg ticket list --iteration could not be read");
   const done = f.tickets.filter((/** @type {any} */ t) => t.status === "done");
-  if (done.length === 0) return unmeasured("done のチケットがない");
+  if (done.length === 0) return unmeasured("No ticket is done");
   /** @type {{ticket: string, hours: number}[]} */
   const known = [];
   for (const t of done) {
@@ -289,7 +290,7 @@ function leadTime(f, ctx) {
   if (known.length === 0) {
     const why = ctx.gh.usable ? "" : `（${ctx.gh.reason}）`;
     return {
-      ...unmeasured(`どの done のチケットにも branch_at とマージの時刻がそろわない${why}`),
+      ...unmeasured(`No done ticket has both a branch_at and a merge time${why}`),
       left_out: leftOut,
     };
   }
@@ -305,9 +306,9 @@ function leadTime(f, ctx) {
 
 /** @param {any} f @param {any} ctx */
 function labelBreakdown(f, ctx) {
-  if (!ctx.labels) return unmeasured("dg label list が読めない");
-  if (!f.tickets) return unmeasured("dg ticket list --iteration が読めない");
-  if (!f.byTicket) return unmeasured("dg metrics show --by ticket が読めない");
+  if (!ctx.labels) return unmeasured("dg label list could not be read");
+  if (!f.tickets) return unmeasured("dg ticket list --iteration could not be read");
+  if (!f.byTicket) return unmeasured("dg metrics show --by ticket could not be read");
   const groups = new Map(f.byTicket.map((/** @type {any} */ g) => [g.key, g]));
   const tickets = f.tickets.map((/** @type {any} */ t) => ({
     id: t.id,
@@ -360,14 +361,14 @@ function labelBreakdown(f, ctx) {
 
 /** @param {any} f */
 function addedAfterStartRate(f) {
-  if (!f.show) return unmeasured(`dg iteration show ${f.id} が読めない`);
-  if (!f.show.started_at) return unmeasured("started_at がない");
-  if (!f.history) return unmeasured(`dg history --iteration ${f.id} が読めない`);
+  if (!f.show) return unmeasured(`dg iteration show ${f.id} could not be read`);
+  if (!f.show.started_at) return unmeasured("started_at is missing");
+  if (!f.history) return unmeasured(`dg history --iteration ${f.id} could not be read`);
   // incomplete は履歴の欠けたもの（チケットなど）の ID の配列で、空なら欠けはない
   const incomplete = f.history.incomplete ?? [];
   if (f.history.shallow || incomplete.length > 0)
     return unmeasured(
-      `履歴が shallow か incomplete（${incomplete.join(", ")}）で、最初に入れた時刻がわからない`,
+      `The history is shallow or incomplete (${incomplete.join(", ")}), so the time of the first entry is not known`,
     );
   const start = Date.parse(f.show.started_at);
   /** @type {Map<string, number>} */
@@ -380,7 +381,8 @@ function addedAfterStartRate(f) {
     if ((e.changes ?? []).some((/** @type {any} */ c) => c.field === "iteration" && c.to === f.id))
       first.set(e.id, Date.parse(e.at));
   }
-  if (first.size === 0) return unmeasured("回に入れたチケットがない（分母が 0）");
+  if (first.size === 0)
+    return unmeasured("No ticket was put into the Iteration (the denominator is 0)");
   const after = [...first].filter(([, at]) => at > start).map(([id]) => id);
   return {
     value: round(after.length / first.size),
@@ -392,9 +394,9 @@ function addedAfterStartRate(f) {
 
 /** @param {any} f */
 function heavyPerReviewed(f) {
-  if (!f.byTicket) return unmeasured("dg metrics show --by ticket が読めない");
+  if (!f.byTicket) return unmeasured("dg metrics show --by ticket could not be read");
   const r = reviewed(f.byTicket);
-  if (r.length === 0) return unmeasured("見直しの記録があるチケットがない（分母が 0）");
+  if (r.length === 0) return unmeasured("No ticket has a review record (the denominator is 0)");
   const heavy = r.reduce((sum, g) => sum + (g.reviews.heavy ?? 0), 0);
   return { value: round(heavy / r.length), numerator: heavy, denominator: r.length };
 }
@@ -404,27 +406,27 @@ const ticketNumber = (/** @type {string} */ id) => Number(id.replace(/^t/, ""));
 
 /** @param {any} f @param {any} ctx */
 function escapedDefectRate(f, ctx) {
-  if (!ctx.allSources) return unmeasured("dg metrics sources（絞り込みなし）が読めない");
-  if (!f.byTicket) return unmeasured("dg metrics show --by ticket が読めない");
+  if (!ctx.allSources) return unmeasured("dg metrics sources (no filter) could not be read");
+  if (!f.byTicket) return unmeasured("dg metrics show --by ticket could not be read");
   const withOrigin = ctx.allSources.filter(
     (/** @type {any} */ t) => Array.isArray(t.origin) && t.origin.length > 0,
   );
-  if (withOrigin.length === 0) return unmeasured("origin を記録したチケットがまだない");
+  if (withOrigin.length === 0) return unmeasured("No ticket has a recorded origin yet");
   const first = withOrigin.reduce((/** @type {any} */ a, /** @type {any} */ t) =>
     ticketNumber(t.id) < ticketNumber(a.id) ? t : a,
   );
   if (!first.iteration)
     return unmeasured(
-      `origin を記録した最初のチケット ${first.id} に Iteration がなく、測れる回の始まりが決まらない`,
+      `The first ticket with a recorded origin, ${first.id}, has no Iteration, so the first Iteration that can be measured is not known`,
     );
   const firstIndex = ctx.order.indexOf(first.iteration);
   if (ctx.order.indexOf(f.id) < firstIndex) {
     return unmeasured(
-      `origin を記録した最初のチケット ${first.id} の回（${first.iteration}）より前の回で、origin が記録されていない`,
+      `This Iteration is earlier than the Iteration (${first.iteration}) of the first ticket with a recorded origin, ${first.id}, so origin was not recorded yet`,
     );
   }
   const r = reviewed(f.byTicket);
-  if (r.length === 0) return unmeasured("見直しの記録があるチケットがない（分母が 0）");
+  if (r.length === 0) return unmeasured("No ticket has a review record (the denominator is 0)");
   const reviewedIds = new Set(r.map((g) => g.key));
   /** @type {{ticket: string, fixed_by: string, origin_cause: string | null}[]} */
   const pairs = [];
@@ -469,7 +471,7 @@ function escapedSpecCauseRate(f, ctx) {
   const escaped = escapedDefectRate(f, ctx);
   if (escaped.value === null) return escaped;
   const fixers = fixersOf(/** @type {any} */ (escaped).pairs);
-  if (fixers.size === 0) return unmeasured("漏れた不具合がない（分母が 0）");
+  if (fixers.size === 0) return unmeasured("No escaped defect (the denominator is 0)");
   const spec = [...fixers].filter(([, c]) => c === "ticket" || c === "plan").map(([id]) => id);
   return {
     value: round(spec.length / fixers.size),
@@ -485,11 +487,11 @@ const OVERSIZED_LINES = 500;
 
 /** @param {any} f */
 function oversizedTicketRate(f) {
-  if (!f.byTicket) return unmeasured("dg metrics show --by ticket が読めない");
+  if (!f.byTicket) return unmeasured("dg metrics show --by ticket could not be read");
   const sized = f.byTicket
     .map((/** @type {any} */ g) => ({ ticket: g.key, lines: linesOf(g.lines) ?? 0 }))
     .filter((/** @type {{lines: number}} */ s) => s.lines >= 1);
-  if (sized.length === 0) return unmeasured("変更行のあるチケットがない（分母が 0）");
+  if (sized.length === 0) return unmeasured("No ticket has changed lines (the denominator is 0)");
   const over = sized.filter((/** @type {{lines: number}} */ s) => s.lines > OVERSIZED_LINES);
   return {
     value: round(over.length / sized.length),
@@ -501,9 +503,8 @@ function oversizedTicketRate(f) {
 
 /** @param {any} f @param {any} ctx */
 function concurrentOverlapRate(f, ctx) {
-  if (!ctx.gh.usable) return unmeasured(ctx.gh.reason);
-  if (!f.sources) return unmeasured("dg metrics sources --iteration が読めない");
-  if (!f.tickets) return unmeasured("dg ticket list --iteration が読めない");
+  if (!f.sources) return unmeasured("dg metrics sources --iteration could not be read");
+  if (!f.tickets) return unmeasured("dg ticket list --iteration could not be read");
   const byId = new Map(f.tickets.map((/** @type {any} */ t) => [t.id, t]));
   const filesNull = f.sources.filter((/** @type {any} */ t) => t.files == null).length;
   /** @type {{id: string, files: Set<string>, start: number, end: number}[]} */
@@ -511,7 +512,8 @@ function concurrentOverlapRate(f, ctx) {
   let noPeriod = 0;
   for (const s of f.sources.filter((/** @type {any} */ t) => t.files != null)) {
     const t = byId.get(s.id);
-    const merged = t?.pr != null ? f.mergedAt?.[t.pr] : null;
+    // 作業の期間の終わりは lead-time と同じ。PR のあるチケットは PR の mergedAt、PR がなく手元でマージした記録があるチケットは merged.at
+    const merged = t?.pr != null ? (f.mergedAt?.[t.pr] ?? null) : (t?.merged?.at ?? null);
     if (!t?.branch_at || !merged) {
       noPeriod++;
       continue;
@@ -525,7 +527,9 @@ function concurrentOverlapRate(f, ctx) {
   }
   if (known.length === 0) {
     return {
-      ...unmeasured("変えたファイルと作業の期間を読めたチケットがない（分母が 0）"),
+      ...unmeasured(
+        `No ticket has both its changed files and its work period (the denominator is 0)${ctx.gh.usable ? "" : ` (${ctx.gh.reason})`}`,
+      ),
       files_null: filesNull,
       no_period: noPeriod,
     };
@@ -557,9 +561,9 @@ function concurrentOverlapRate(f, ctx) {
 
 /** @param {any} f */
 function retriesPerTicket(f) {
-  if (!f.total || !f.byTicket) return unmeasured("dg metrics show --by ticket が読めない");
-  if (typeof f.total.retries !== "number") return unmeasured("total.retries がない");
-  if (f.byTicket.length === 0) return unmeasured("Run のあるチケットがない（分母が 0）");
+  if (!f.total || !f.byTicket) return unmeasured("dg metrics show --by ticket could not be read");
+  if (typeof f.total.retries !== "number") return unmeasured("total.retries is missing");
+  if (f.byTicket.length === 0) return unmeasured("No ticket has a Run (the denominator is 0)");
   const top = f.byTicket
     .filter((/** @type {any} */ g) => (g.retries ?? 0) > 0)
     .sort((/** @type {any} */ a, /** @type {any} */ b) => b.retries - a.retries)
@@ -575,12 +579,12 @@ function retriesPerTicket(f) {
 
 /** @param {any} f */
 function toolErrorsPerTicket(f) {
-  if (!f.total || !f.byTicket) return unmeasured("dg metrics show --by ticket が読めない");
+  if (!f.total || !f.byTicket) return unmeasured("dg metrics show --by ticket could not be read");
   const missing = f.total.missing?.tool_errors ?? null;
   const errors = f.total.tools?.errors;
   if (typeof errors !== "number")
-    return { ...unmeasured("total.tools.errors が null"), missing_tool_errors: missing };
-  if (f.byTicket.length === 0) return unmeasured("Run のあるチケットがない（分母が 0）");
+    return { ...unmeasured("total.tools.errors is null"), missing_tool_errors: missing };
+  if (f.byTicket.length === 0) return unmeasured("No ticket has a Run (the denominator is 0)");
   return {
     value: round(errors / f.byTicket.length),
     numerator: errors,
@@ -591,7 +595,7 @@ function toolErrorsPerTicket(f) {
 
 /** @param {any} f */
 function tokensPerLine(f) {
-  if (!f.total) return unmeasured("dg metrics show が読めない");
+  if (!f.total) return unmeasured("dg metrics show could not be read");
   const lines = f.total.lines;
   const perLine = lines?.per_line;
   const changed = linesOf(lines) ?? 0;
@@ -607,7 +611,9 @@ function tokensPerLine(f) {
   };
   if (!perLine || perLine.output == null || perLine.input_cache == null) {
     return {
-      ...unmeasured("total.lines.per_line が null（変更行かトークンが読めない）"),
+      ...unmeasured(
+        "total.lines.per_line is null (the changed lines or the tokens could not be read)",
+      ),
       ...extra,
     };
   }
@@ -619,10 +625,11 @@ const TARGET_METRIC_LINE = /^\s*Target metric:\s*([\w-]+)\s+([\w-]+),\s*(higher|
 
 /** @param {any} f @param {any} ctx */
 function prevTryMovedRate(f, ctx) {
-  if (!f.prevId) return unmeasured("前の閉じた回がない");
-  if (!f.prevTry) return unmeasured(`dg ticket list --label retro-${f.prevId} が読めない`);
+  if (!f.prevId) return unmeasured("There is no previous closed Iteration");
+  if (!f.prevTry) return unmeasured(`dg ticket list --label retro-${f.prevId} could not be read`);
   const label = `retro-${f.prevId}`;
-  if (f.prevTry.length === 0) return unmeasured(`${label} のラベルのチケットがない（分母が 0）`);
+  if (f.prevTry.length === 0)
+    return unmeasured(`No ticket has the label ${label} (the denominator is 0)`);
   const prevFacts = ctx.factsById.get(f.prevId);
   const tickets = [];
   let noTarget = 0;
@@ -651,7 +658,7 @@ function prevTryMovedRate(f, ctx) {
   }
   if (tickets.length === 0)
     return {
-      ...unmeasured(`${label} のどのチケットもねらう指標を書いていない`),
+      ...unmeasured(`No ticket with the label ${label} names a target metric`),
       no_target: noTarget,
     };
   const moved = tickets.filter((t) => t.moved).length;
@@ -691,9 +698,9 @@ const CALCULATORS = {
  */
 export function outOfScopeReason(id, definition) {
   if (!Object.hasOwn(EXPECTED_DEFINITIONS, id))
-    return "スクリプト対象外：このスクリプトが知らない指標 ID";
+    return "Out of scope: this script does not know the metric ID";
   if (definition !== EXPECTED_DEFINITIONS[/** @type {keyof typeof EXPECTED_DEFINITIONS} */ (id)]) {
-    return "スクリプト対象外：定義の文がスクリプトの想定と違う（定義から計算する）";
+    return "Out of scope: the definition differs from the text this script expects (compute it from the definition)";
   }
   return null;
 }

@@ -14,6 +14,8 @@ export const SCREEN_SUITES = ["test:layout", "test:vscode"];
  * 回すタスクを選ぶパスの表（対象のパスの正本）。
  * - Web の画面：test:layout が開く packages/web/dist と、test:vscode の Webview が同梱する画面の元
  * - 拡張：VS Code の実機の左パネル（Webview の器・訳・アイコン・manifest）
+ * - server：test:layout が startServer で直に立てる dg serve（コマンドの経路と packages/web/dist の静的な配信）。
+ *   test:vscode の Webview は server を通らないので test:layout だけ
  * - core：packages/core/src/workflow/resolve.ts の既定値と、test/layout・test/vscode の準備が呼ぶコマンドの定義と、
  *   そのコマンドが何を拒み・始め・書くかを決める判定（準備の手順が通らなくなるため）。準備が直に import する
  *   core のファイル（run/record.ts・git/write.ts・一時リポジトリを作る git-fixture.ts。src/index.ts を除く）も入れる。
@@ -35,6 +37,7 @@ export const SCREEN_PATHS = [
       /^packages\/core\/src\/(?:workflow\/resolve\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge)\.ts|run\/record\.ts|git\/write\.ts)$/,
     suites: ["test:layout", "test:vscode"],
   },
+  { pattern: /^packages\/server\/src\//, suites: ["test:layout"] },
   {
     pattern: /^packages\/core\/test\/helpers\/git-fixture\.ts$/,
     suites: ["test:layout", "test:vscode"],

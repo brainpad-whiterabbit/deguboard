@@ -111,10 +111,10 @@ export const RECOMMENDED_RETRO_METRICS: Readonly<
     },
     "concurrent-overlap-rate": {
       definition:
-        "Of the tickets of <S> whose PR's changed files could be read, the share that has another ticket of <S> with one or more changed files in common and an overlapping work period (from the ticket's branch_at to the PR's mergedAt). Leave out the tickets whose files is null and give their count with it. Give the overlapping pairs and the number of files in common with it",
+        "Of the tickets of <S> whose changed files could be read, the share that has another ticket of <S> with one or more changed files in common and an overlapping work period (from the ticket's branch_at to the merge: mergedAt of the ticket's PR; for a ticket with no PR and a merge record, merged.at of the ticket, which is what dg merge records when config's review.mode is local). Leave out the tickets whose files is null, and the tickets with no branch_at or no merge time, and give the two counts with it. Give the overlapping pairs and the number of files in common with it",
       sources: [
         "dg metrics sources --iteration <S> (tickets[].files, files_unknown)",
-        "dg ticket list --iteration <S> --include-abandoned (branch_at, pr)",
+        "dg ticket list --iteration <S> --include-abandoned (branch_at, pr, merged.at)",
         "gh pr view <PR> --json mergedAt",
       ],
       unmeasured:

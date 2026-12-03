@@ -1,6 +1,6 @@
 # 4. Write the agent instructions
 
-dg does not write or change your agent instructions (`CLAUDE.md`, `AGENTS.md`). The Skills and `dg guide` keep the work on the board only when a request goes through them. A request that matches no Skill, such as "fix this bug", is worked on directly, with no claim and no ticket. A few lines in the agent instructions keep such work on the board:
+Add lines like these to your agent instructions (`CLAUDE.md`, `AGENTS.md`), so that a request that matches no Skill goes on the board too:
 
 ```markdown
 ## Tickets
@@ -11,4 +11,4 @@ dg does not write or change your agent instructions (`CLAUDE.md`, `AGENTS.md`). 
 - Release: <your release steps>
 ```
 
-If `dg` is not on the agent's PATH, also write how to call it. What else to write, and what not to copy into the agent instructions, is in [Write the agent instructions](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#write-the-agent-instructions).
+Why, what else to write, and what not to copy are in [Write the agent instructions](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#write-the-agent-instructions).
