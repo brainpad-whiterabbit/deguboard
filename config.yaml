@@ -95,6 +95,12 @@ retro:
             - dg iteration show <S> (progress.by_status.done, progress.by_status.abandoned, carried_over)
             - dg ticket list --iteration <S> --include-abandoned (status, lines.additions, lines.deletions)
           unmeasured: The changed lines of work with no merged PR (lines are recorded only from a merged PR, so every ticket has none when config's review.mode is local), the work done on the carried-over tickets, and how much of the lines is generated or moved text
+        lead-time:
+          definition: "The lead time of each done ticket of <S> that has both a branch_at and a merge time: the hours from branch_at to the merge (mergedAt of the ticket's PR; for a ticket with no PR and a merge record, merged.at of the ticket, which is what dg merge records when config's review.mode is local). Give the median and the maximum, the ID of the ticket with the maximum, and the number of done tickets left out (no branch_at, or no merge time) with it. Treat an Iteration where every done ticket is left out as unmeasured"
+          sources:
+            - dg ticket list --iteration <S> --include-abandoned (id, status, branch_at, pr, merged.at)
+            - gh pr view <PR> --json mergedAt
+          unmeasured: The time from filing to the claim, the time of an earlier claim of a ticket that was claimed again (branch_at is the time the current branch was recorded), the tickets done with no branch, and how much of the time was waiting for a human
     outcome:
       name: Outcome
       question: Was the goal met? What was finished, dropped, and carried over?
