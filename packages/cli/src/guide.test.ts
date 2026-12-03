@@ -165,6 +165,24 @@ describe("dg guide", () => {
     expect(tips).toMatch(/7 or more acceptance criteria[\s\S]*?recommend splitting[\s\S]*?9 of 10/);
   });
 
+  it("import は値の形・文言・比べ方を変えるチケットで、読むところと同じ文言や比べ方のところを探して範囲か References に挙げると案内し、固有のパスは書かない", async () => {
+    const tips = section(await readGuide("import"), "## How to write a good ticket");
+    const rule = lineWith(tips, "When a ticket changes the shape of a value");
+    for (const word of [
+      "its keys, its type, or its allowed values",
+      "a wording",
+      "a way of comparing",
+      "search the repository",
+      "every place that reads that value",
+      "the same wording or the same comparison",
+      "the commands, the screens, comments, test names, the callers, and the documents that state it",
+      "in the scope or in `## References`",
+    ])
+      expect(rule, word).toContain(word);
+    // 一般の手順なので、このリポジトリのパスや名前（packages/・docs/・uninstall・init）を書かない
+    expect(rule).not.toMatch(/packages\/|docs\/|uninstall|\binit\b/);
+  });
+
   it("work と done は ticket check を案内し、本文全体を書き戻す手順を残さない", async () => {
     const work = await readGuide("work");
     const done = await readGuide("done");
