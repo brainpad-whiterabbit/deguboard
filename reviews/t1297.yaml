@@ -16,3 +16,18 @@ rounds:
         line: 29
         reason: 手順 3 の末尾の "Do not ask only when every target perspective has a definition and the list has `scale`" は、"only" が do not にかかるようにも読め（「その場合だけ聞かない」と「その場合に限っては聞かない、ではない」の 2 通り）、意図がとりにくい
         fix: '"When every target perspective has a definition and the list has `scale`, do not ask." のように条件を前に出した文にし、guide.test.ts の語と snapshot を合わせる'
+    handed:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: scripts/lib/retro-metrics.mjs
+        line: 291
+        reason: lead-time の未計測の理由は英語にしたが、gh の理由を添える括弧が全角の（）のままで、"...merge time（gh is not installed）" と英文に全角の括弧が混ざる。concurrent-overlap-rate（530 行あたり）は半角の " (...)" にしていて、2 つの指標で書き方もそろわない
+        fix: "`（${ctx.gh.reason}）` を ` (${ctx.gh.reason})` に直し、lead-time のテストの期待も合わせる"
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-retro.md
+        line: 29
+        reason: 手順 3 の末尾の "Do not ask only when every target perspective has a definition and the list has `scale`" は、"only" が do not にかかるようにも読め（「その場合だけ聞かない」と「その場合に限っては聞かない、ではない」の 2 通り）、意図がとりにくい
+        fix: '"When every target perspective has a definition and the list has `scale`, do not ask." のように条件を前に出した文にし、guide.test.ts の語と snapshot を合わせる'
