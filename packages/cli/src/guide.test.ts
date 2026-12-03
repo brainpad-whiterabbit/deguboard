@@ -414,7 +414,7 @@ describe("dg guide", () => {
     for (const word of [
       "it is optional",
       "`better`: `higher` or `lower`",
-      'A metric with no criterion (a recommended one whose cell is "—"',
+      "A metric with no criterion (a number with no better direction, such as a size)",
       'is written "—" and is not graded',
     ])
       expect(grade, word).toContain(word);
