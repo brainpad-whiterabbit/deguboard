@@ -1,0 +1,38 @@
+{
+  "id": "r20261203-080805-f3a0",
+  "ticket": "t1281",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-03T08:08:05Z",
+  "finished_at": "2026-12-03T08:17:10Z",
+  "result": "success",
+  "error": null,
+  "retries": 4,
+  "retry_reasons": [
+    "The retro GIFs were not recorded again after the retro script changed, so the READMEs show a metric that is no longer recommended",
+    "The retro guide still says the next retrospective reads the label to tell whether the Try was finished, not whether the target metric moved",
+    "The retro guide still names a recommended metric with a dash cell as an example of a metric with no grade",
+    "The help for the id argument of the retro metric command uses a metric that is no longer recommended as its example"
+  ],
+  "usage": {
+    "input": 36,
+    "output": 8714,
+    "cache_read": 916835,
+    "cache_write": 51105
+  },
+  "tools": {
+    "read": 4,
+    "search": 0,
+    "write": 4,
+    "bash": 15,
+    "other": 1,
+    "read_before_write": 2,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "66833c29-00cb-4955-b12c-64b8542fff77",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 196
+}
