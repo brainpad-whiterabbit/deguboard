@@ -1,0 +1,25 @@
+ticket: t1280
+rounds:
+  - at: 2026-12-03T07:40:10Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/adr/ADR-035-retro-perspectives.md
+        line: 37
+        reason: 新しい節に、境目の値を含むことなど A/B/C の割り当ての細部まで書いている。細部の正本は dg retro metric --help と guide-retro.md にある
+        fix: ADR には「任意の基準（良い向きと A・B の境目）で A/B/C に評価し、矛盾はスキーマが弾く」までを残し、境目を含むかどうかなどの割り当ての規則はヘルプとガイドに任せる
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-retro.md
+        line: 30
+        reason: 手順 4（定義済みの指標を計算して傾向を出す）は評価に触れておらず、評価の列は下の節にしか書かれていない
+        fix: 手順 4 に、grade のある指標は A/B/C で評価し、ない指標は「—」とすることを短く足す（あるいは「Computing the metrics and the trend」節を指す）
+      - severity: light
+        category: preference
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 1203
+        reason: retroMatches は ID・数え方・出どころ・測れないものを検索するが、新しく表示する評価の基準の文は検索しない
+        fix: 検索で評価の基準に当たる必要があるか決め、要るなら grade を描画した文を検索対象に足し、テストを加える
