@@ -1,0 +1,36 @@
+{
+  "id": "r20261203-073216-cca7",
+  "ticket": "t1292",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-opus-5-5",
+  "started_at": "2026-12-03T07:32:16Z",
+  "finished_at": "2026-12-03T07:33:21Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "準備が直接呼ぶ core のモジュールの一つが対象のパスの表に入っていない",
+    "テストと画面の検査の準備が読む core のファイルと対象のパスの表のずれを検査するテストがない"
+  ],
+  "usage": {
+    "input": 18,
+    "output": 4281,
+    "cache_read": 381978,
+    "cache_write": 35865
+  },
+  "tools": {
+    "read": 2,
+    "search": 0,
+    "write": 0,
+    "bash": 8,
+    "other": 1,
+    "read_before_write": 2,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "66833c29-00cb-4955-b12c-64b8542fff77",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 12
+}
