@@ -1,0 +1,18 @@
+ticket: t1285
+rounds:
+  - at: 2026-12-03T09:25:56Z
+    findings:
+      - severity: heavy
+        category: 文書の更新漏れ（利用者への約束）
+        cause: implementation
+        file: docs/usage.md
+        line: 197
+        reason: この PR は MT-7 の約束を「採用した指標には外すか差し替える案を出し、人が承認したものだけを反映する」に変えたが、usage.md の「How metrics are decided」（と docs/usage.ja.md:197 の「指標の決め方」）は、指標のない観点に推薦の指標を提案する流れしか書いておらず、採用した指標を振り返りで見直して外す・差し替える案を出すことが抜けている。
+        fix: docs/usage.md:197 と docs/usage.ja.md:197 の同じ項に、採用した指標は振り返りのたびに直近の回の値で見直され、役に立たない指標は外すか差し替える案が出て、人が承認したものだけが dg retro remove・dg retro metric で反映されることを 1 文で足す（確かめの細部は dg guide retro に任せる）。英語版と日本語版を同じ PR でそろえる。
+      - severity: light
+        category: 手順の順序の食い違い
+        cause: implementation
+        file: packages/core/src/guide/guide-retro.md
+        line: 96
+        reason: 「Not used for decisions」の確かめは step 5 で行うのに、まだ作られていない step 6 の Try の行（and no Try row of step 6）を見ることになっており、手順の順序と合わない。
+        fix: 括弧の参照を消すか、step 6 で Try の行ができた後に、その行がねらう指標に挙げた指標の案を取り下げる、と書き直す。
