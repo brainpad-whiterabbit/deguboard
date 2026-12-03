@@ -552,11 +552,13 @@ export class Store {
   private async readConfig(cached: CachedLoader): Promise<Issue[]> {
     const localPath = this.localConfigPath;
     const none = { raw: undefined, issues: [] as Issue[] };
-    const [team, local] = await Promise.all([
-      cached(CONFIG_FILE, () => loadTeamConfig(path.join(this.root, CONFIG_FILE))),
+    const loadLocal = async () =>
       localPath && (await this.stampOf(localPath))
         ? cached(localPath, () => loadLocalConfig(localPath))
-        : none,
+        : none;
+    const [team, local] = await Promise.all([
+      cached(CONFIG_FILE, () => loadTeamConfig(path.join(this.root, CONFIG_FILE))),
+      loadLocal(),
     ]);
     this.teamConfig = team.config;
     this.localRaw = local.raw;
