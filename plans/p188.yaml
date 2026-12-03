@@ -17,3 +17,4 @@ details:
     scope: このリポジトリの retro.perspectives の 11 指標を計算する scripts のスクリプトと mise のタスク、そのテスト、retro.md の規則 1 つ。dg 本体（packages）は変えない
     approach: dg --json の出力を読む薄い入口と、指標ごとの計算と対象外の判定をする純粋な関数に分け、純粋な関数を test/scripts でテストし、想定の定義の文と config の文が一致しない指標は対象外にする
     tier: standard
+closed_at: 2026-12-03T02:13:40Z
