@@ -432,7 +432,7 @@ describe("規模（scale）の指標", () => {
       }),
     ).toMatchObject({
       value: null,
-      unmeasured: expect.stringContaining("gh is not installed"),
+      unmeasured: expect.stringContaining("merge time (gh is not installed)"),
       left_out: 1,
     });
   });

@@ -288,7 +288,7 @@ function leadTime(f, ctx) {
   }
   const leftOut = done.length - known.length;
   if (known.length === 0) {
-    const why = ctx.gh.usable ? "" : `（${ctx.gh.reason}）`;
+    const why = ctx.gh.usable ? "" : ` (${ctx.gh.reason})`;
     return {
       ...unmeasured(`No done ticket has both a branch_at and a merge time${why}`),
       left_out: leftOut,
