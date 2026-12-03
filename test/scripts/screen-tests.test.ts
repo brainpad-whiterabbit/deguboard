@@ -1,7 +1,7 @@
 // scripts/lib/screen-tests.mjs（mise run test:screens が test:layout と test:vscode のどれを回すか）を確かめる（t1292）。
 // 選び方の理由はそのファイルの冒頭のコメント
 
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -28,6 +28,7 @@ const coreFiles = [
   "packages/core/src/commands/work-iteration-judge.ts",
   "packages/core/src/commands/run-close-judge.ts",
   "packages/core/src/run/record.ts",
+  "packages/core/src/git/write.ts",
   "packages/core/test/helpers/git-fixture.ts",
 ];
 
@@ -129,6 +130,34 @@ describe("対象のパスの表（SCREEN_PATHS）", () => {
       "vitest.vscode.config.ts",
     ];
     expect(listed.filter((file) => !existsSync(path.join(repoRoot, file)))).toEqual([]);
+  });
+
+  it("test/layout と test/vscode が直に import する core のファイルは、src/index.ts のほかはすべて表にある", () => {
+    // 準備が core の内部のファイルを直に呼ぶと、そのファイルの変更で準備が壊れうる。表に足し忘れないように見る
+    const imported = new Set<string>();
+    for (const dir of ["test/layout", "test/vscode"]) {
+      for (const name of readdirSync(path.join(repoRoot, dir))) {
+        if (!name.endsWith(".ts")) continue;
+        const source = readFileSync(path.join(repoRoot, dir, name), "utf8");
+        for (const match of source.matchAll(/\bfrom\s+["']([^"']+)["']/g)) {
+          const specifier = match[1] ?? "";
+          if (!specifier.startsWith(".")) continue;
+          const file = path
+            .relative(repoRoot, path.resolve(repoRoot, dir, specifier))
+            .split(path.sep)
+            .join("/")
+            .replace(/\.js$/, ".ts");
+          if (file.startsWith("packages/core/")) imported.add(file);
+        }
+      }
+    }
+    const unlisted = [...imported].filter(
+      (file) =>
+        file !== "packages/core/src/index.ts" &&
+        !SCREEN_PATHS.some((entry) => entry.pattern.test(file)),
+    );
+    expect(imported.size).toBeGreaterThan(0);
+    expect(unlisted).toEqual([]);
   });
 
   it("どの行も、どれかのタスクを回す", () => {
