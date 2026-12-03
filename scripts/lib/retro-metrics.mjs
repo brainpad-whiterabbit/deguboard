@@ -1,4 +1,5 @@
-// 振り返りの定義済みの指標（config の retro.perspectives）を、dg・gh の出力から計算し、評価の基準（grade）で A / B / C を付ける純粋な関数（t1275・t1282）。
+// 振り返りの定義済みの指標（config の retro.perspectives）を、dg・gh の出力から計算し、評価の基準（grade）で A / B / C を付け、
+// 分母の小さい値と暫定の値に印を付けて観点の評価から外す純粋な関数（t1275・t1282・t1293）。
 // dg・gh・ファイルは読まない。読むのは scripts/retro-metrics.mjs で、確かめるのは test/scripts/retro-metrics.test.ts。
 // 指標ごとに、このスクリプトが想定する定義の文を EXPECTED_DEFINITIONS に持つ。config の定義の文が 1 字でも違えば、
 // 計算の中身が定義とずれるおそれがあるので値を出さず「スクリプト対象外」とする（定義を変えたら、ここも直す）。
@@ -104,6 +105,75 @@ export function gradeLetter(grade, value) {
   if (!grade || typeof value !== "number" || !Number.isFinite(value)) return "—";
   if (grade.better === "higher") return value >= grade.a ? "A" : value >= grade.b ? "B" : "C";
   return value <= grade.a ? "A" : value <= grade.b ? "B" : "C";
+}
+
+/** 分母（割る数のチケットや Run の数）がこれより小さい値は「判断できない」（dg guide retro の「Small numbers and provisional values」） */
+export const SMALL_DENOMINATOR = 5;
+
+/**
+ * 後の回に値が増える指標（定義の unmeasured の文が、後で見つかる分で値が増えると書くもの）。対象の回の値は「暫定」。
+ * 定義の文は EXPECTED_DEFINITIONS で決まっているので、unmeasured の文を読まずに ID で持つ。
+ * escaped-spec-cause-rate も後の回に分母が増えるが、比は上にも下にも動くので「増える」指標には入れない
+ */
+export const GROWING_METRICS = new Set(["escaped-defect-rate"]);
+
+/**
+ * 値の印。分母が SMALL_DENOMINATOR より小さければ cannot_judge、後の回に増える指標の対象の回の値なら provisional。
+ * 印のある値の評価は「(reference)」で、観点の評価に入れない
+ * @param {string} id
+ * @param {any} result
+ * @param {boolean} isTarget 対象の回（<S>）の値か
+ * @returns {("cannot_judge" | "provisional")[]}
+ */
+export function valueMarks(id, result, isTarget) {
+  /** @type {("cannot_judge" | "provisional")[]} */
+  const marks = [];
+  if (typeof result?.denominator === "number" && result.denominator < SMALL_DENOMINATOR)
+    marks.push("cannot_judge");
+  if (isTarget && GROWING_METRICS.has(id) && result?.value != null) marks.push("provisional");
+  return marks;
+}
+
+const GRADE_ORDER = { A: 0, B: 1, C: 2 };
+
+/**
+ * 観点の評価：対象の回の、参考（reference）でない評価のうち最も悪いもの（C は B より、B は A より悪い。同じなら先の指標）。
+ * 数える評価がなければ「—」。スクリプト対象外の指標は数えず、その ID を out_of_scope に添える（定義から計算して足す）
+ * @param {any[]} metrics computeRetroMetrics の metrics
+ * @param {string} target
+ */
+export function perspectiveGrades(metrics, target) {
+  /** @type {Map<string, {perspective: string, grade: string, worst_metric: string | null, value: number | null, out_of_scope: string[]}>} */
+  const byPerspective = new Map();
+  for (const m of metrics) {
+    let p = byPerspective.get(m.perspective);
+    if (!p) {
+      p = {
+        perspective: m.perspective,
+        grade: "—",
+        worst_metric: null,
+        value: null,
+        out_of_scope: [],
+      };
+      byPerspective.set(m.perspective, p);
+    }
+    if (m.status === "out_of_scope") {
+      p.out_of_scope.push(m.id);
+      continue;
+    }
+    const v = m.values?.[target];
+    if (!v || v.reference || !Object.hasOwn(GRADE_ORDER, v.grade)) continue;
+    const rank = GRADE_ORDER[/** @type {keyof typeof GRADE_ORDER} */ (v.grade)];
+    const current = Object.hasOwn(GRADE_ORDER, p.grade)
+      ? GRADE_ORDER[/** @type {keyof typeof GRADE_ORDER} */ (p.grade)]
+      : -1;
+    if (rank > current) {
+      p.grade = v.grade;
+      p.worst_metric = m.id;
+      p.value = gradedNumber(m.id, v);
+    }
+  }
+  return [...byPerspective.values()];
 }
 
 /**
@@ -669,7 +739,14 @@ export function computeRetroMetrics(input) {
       const values = {};
       for (const it of input.iterations) {
         const result = calc(it, ctx);
-        values[it.id] = { ...result, grade: gradeLetter(grade, gradedNumber(id, result)) };
+        const letter = gradeLetter(grade, gradedNumber(id, result));
+        const marks = valueMarks(id, result, it.id === input.target);
+        values[it.id] = {
+          ...result,
+          grade: letter,
+          marks,
+          reference: letter !== "—" && marks.length > 0,
+        };
       }
       metrics.push({ perspective, id, status: "computed", grade_criterion: grade, values });
     }
@@ -679,5 +756,6 @@ export function computeRetroMetrics(input) {
     iterations: input.iterations.map((it) => it.id),
     gh: input.gh,
     metrics,
+    perspectives: perspectiveGrades(metrics, input.target),
   };
 }
