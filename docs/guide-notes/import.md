@@ -1,3 +1,6 @@
+When a ticket changes the shape of a setting's value (such as its keys, its type, or its allowed values), search the repository (Grep) for every place that reads that value, including the core commands, the screens, uninstall, init, and the ADRs that state it, and list each one in its scope or its references section.
+Basis: in s47, escaped-defect-rate was 14% (2/14), and the representative case was t1261. Drop this rule when, for 3 Iterations in a row, the same ticket is not the origin of 2 or more escaped defects in escaped-defect-rate.
+
 Before you write a ticket's acceptance criteria or its scope, open the files (Read, or search them with Grep) and confirm that every section number, file path, and function name you are about to write exists under that number, path, and name now. Write only what you confirmed, never from memory or copied from an earlier ticket.
 Basis: in s36, 10 light review findings were caused by the tickets themselves (t984 cited the config items as requirements section 5.1 instead of 5.10). Drop this rule when the light findings caused by tickets (reviews.causes.light.ticket) stay at 5 or fewer for 3 Iterations in a row.
 
