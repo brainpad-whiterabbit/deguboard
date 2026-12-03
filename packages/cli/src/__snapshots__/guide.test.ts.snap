@@ -883,7 +883,7 @@ The board's Workflow (\`workflow.yaml\`) decides who may change a ticket's Statu
 | discuss  | dgdiscuss | Settles the open points of tickets, an Epic, or an Iteration with a human through choices without changing data, then reflects the result after approval of before → after (writing by import or change) | When asked to discuss what a ticket, Epic, or Iteration should be |
 | status   | dgstatus  | Tells where an in-progress ticket is, why it has stopped, and the next step, from the ticket, \`next\`, Runs, and the PR, without changing data (recommends resuming, does not resume) | When asked how the work on a ticket is going |
 | explain  | dgexplain | Explains to a human what tickets, an Epic, or an Iteration are about (a one-sentence summary, text diagrams in the reply, an example, the terms reworded, the acceptance criteria as a plain checklist), from the ticket and the code and ADRs it involves, without changing data or files | When asked what a ticket, Epic, or Iteration is about |
-| retro    | dgretro   | Looks back on a closed Iteration: a summary of the numbers, metric proposals for the team's perspectives (\`retro.perspectives\`) that have no approved definition, the defined metrics with their trend, Keep / Problem / Try with a basis, and filing the approved Try with the label \`retro-<S>\` | When asked to look back on a closed Iteration |
+| retro    | dgretro   | Looks back on a closed Iteration: a summary of the numbers, metric proposals for the team's perspectives (\`retro.perspectives\`) that have no approved definition, the defined metrics with their trend, proposals to remove or replace adopted metrics that no longer tell anything, Keep / Problem / Try with a basis, and filing the approved Try with the label \`retro-<S>\` | When asked to look back on a closed Iteration |
 | config   | dgconfig  | Explains the settings (\`config.yaml\`) to a human (meaning, current value, default, scope; a recommended value only with a basis from the repository), and changes them with \`config set\` after approval of before → after and team or personal (\`--local\`); \`retro.perspectives\` goes to \`dg retro\`, and \`labels.axes\` to \`dg label axis\`. Also explains the Workflow (\`workflow.yaml\`), and changes it with \`workflow set\` after approval of before → after | When asked what a setting or a Workflow value means, or to change one |
 | all      | dgall     | Advances assign → check → plan → work → audit → release, taking the stage from the state (can resume with the same arguments)                  | When asked to "carry s3 through to the end"                        |
 
@@ -1054,7 +1054,7 @@ After reporting the result, ask with the following choices.
 exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > retro 1`] = `
 "# Retrospective (retro)
 
-Looks back on a closed Iteration from its numbers and tickets, by the team's perspectives, and gives Keep / Problem / Try. The retrospective itself, with the computed metrics, is answered in the chat and is not stored in the data. Only two things change data, both after a human approves: the metric definitions (recorded in the team's \`config.yaml\`) and the Try rows (they become tickets, which are advanced through a plan and PRs; the approval is recorded on the Iteration as the retro checkpoint). The form and writing of the tickets follow \`dg guide import\`.
+Looks back on a closed Iteration from its numbers and tickets, by the team's perspectives, and gives Keep / Problem / Try. The retrospective itself, with the computed metrics, is answered in the chat and is not stored in the data. Only two things change data, both after a human approves: the metric definitions (recorded in, or removed from, the team's \`config.yaml\`) and the Try rows (they become tickets, which are advanced through a plan and PRs; the approval is recorded on the Iteration as the retro checkpoint). The form and writing of the tickets follow \`dg guide import\`.
 
 ## Deciding the target
 
@@ -1077,11 +1077,12 @@ In the steps below, \`<S>\` is the ID of the target Iteration.
    - Gaps in the measurement, as notes (see the "Gaps in the measurement" section below)
 3. **Propose metrics for the perspectives with no definition**: for each target perspective whose \`metrics\` is empty, propose its recommended metrics with the value computed for \`<S>\` (for a perspective that has no recommended metric, metrics that the data at hand can fill), in the table of the "Proposing metrics" section below. A perspective that has one or more adopted metrics gets no proposal. Ask once, with multiple selection (\`#\`), which proposals to approve (include "Approve none"). Record only the approved ones, each with \`dg retro metric\` (see "Proposing metrics"). Write nothing until approval is obtained. If every target perspective has a definition, do not ask. When the team's list has no \`scale\`, propose adding it in the same question (see the "Perspectives" section below)
 4. **Compute the defined metrics and show the trend**: for each target perspective that has definitions (those just approved included), compute every metric by its definition, for \`<S>\` and for the recent Iterations. Show the conclusion of the "Conclusion first" section below first, and then the table of the "Computing the metrics and the trend" section below. Grade the value of \`<S>\` A / B / C for a metric that has a \`grade\`, and write "—" for one that has none. A perspective that still has no definition is one row, "unmeasured (no approved definition)"
-5. **Show Keep / Problem / Try**: in the table of the "Keep / Problem / Try" section below, with the notes on the gaps, and with the Try rows for the rules of \`guide.notes\` whose drop condition is met (see the "Rules of guide.notes" section below)
-6. **Get approval**: ask once, with multiple selection (\`#\`), which Try rows to reflect (include "Do not reflect"). Write nothing until approval is obtained. If there is no Try row to reflect, do not ask
-7. **Reflect and report**: when the human approved rows in step 6, first pass the retro checkpoint with \`dg --json --actor agent checkpoint retro <S> --approved-by human\` (the Workflow's \`flow.retro\` judges filing the improvements, and the checkpoint follows the approval rule of \`dg guide overview\`; when it is refused as limited to humans, give the human the exact command to run and wait). It records on \`<S>\` that the improvements were approved. When no row was approved, do not pass it. Then file the approved rows (see the "Filing tickets" section below), and report the metric definitions recorded, the tickets filed and updated, and the rows not reflected
+5. **Review the adopted metrics**: check each adopted metric by the four checks of the "Reviewing the adopted metrics" section below, with the values of step 4, and show a proposal to remove or replace each metric that a check hits, in its table. If no metric is hit and no replacement is found, say so in one line
+6. **Show Keep / Problem / Try**: in the table of the "Keep / Problem / Try" section below, with the notes on the gaps, and with the Try rows for the rules of \`guide.notes\` whose drop condition is met (see the "Rules of guide.notes" section below)
+7. **Get approval**: ask once, with multiple selection (\`#\`), which Try rows and which proposals of step 5 to reflect (include "Do not reflect"). Write nothing until approval is obtained. If there is no Try row and no proposal to reflect, do not ask
+8. **Reflect and report**: reflect the approved proposals of step 5 with \`dg retro remove\` and \`dg retro metric\` (see "Reviewing the adopted metrics"). When the human approved Try rows in step 7, first pass the retro checkpoint with \`dg --json --actor agent checkpoint retro <S> --approved-by human\` (the Workflow's \`flow.retro\` judges filing the improvements, and the checkpoint follows the approval rule of \`dg guide overview\`; when it is refused as limited to humans, give the human the exact command to run and wait). It records on \`<S>\` that the improvements were approved. When no Try row was approved, do not pass it. Then file the approved rows (see the "Filing tickets" section below), and report the metric definitions recorded and removed, the tickets filed and updated, and the rows and proposals not reflected
 
-Reading and computing proceed without waiting for approval. Approval is asked at most twice: for the metric definitions (step 3) and for the Try rows (step 6).
+Reading and computing proceed without waiting for approval. Approval is asked at most twice: for the metric definitions (step 3) and for the Try rows and the proposals of the review (step 7).
 
 ## Perspectives
 
@@ -1144,6 +1145,27 @@ Recommended metrics (dg holds them for the default perspectives; none is adopted
 - A value that cannot be computed is "unmeasured", with the reason (a source that failed, a field that is null or has \`missing\`, an Iteration with no Runs, \`gh\` not available). Do not fill it in by guessing, and do not make it 0
 - Under the table, give the \`unmeasured\` part of each definition as a note, so that the number is not read as the whole answer to the question
 - Do not store the results: not in a file, not in a ticket, not in \`config.yaml\`. They are computed again at the next retrospective
+
+## Reviewing the adopted metrics
+
+Metrics are added by the proposals of step 3, and without this review they are only added: a metric whose value never moves, or that moves with another, stays and makes the table longer without telling more.
+
+| #   | Perspective | Metric ID | Check hit | Basis (the values) | Proposal | Rule of guide.notes |
+| --- | ----------- | --------- | --------- | ------------------ | -------- | ------------------- |
+
+- Check every adopted metric of the target perspectives over the last four Iterations (\`<S>\` and the three before it, the values of step 4). With fewer than four values, a check cannot be judged and is not hit. The four checks:
+  - **Does not move**: its value (or its grade, for a metric with a \`grade\`) is the same in all four
+  - **Moves with another metric**: its grade and the grade of another adopted metric (the values, for metrics with no \`grade\`) rise and fall together at every step of the four, and move at least once. Propose for one of the pair, and name the other in the Basis
+  - **Stays unmeasured**: half or more of the four values are "unmeasured"
+  - **Not used for decisions**: no Try aims at it, that is, no ticket with the label \`retro-<S'>\` for any of the four Iterations names it in its \`Target metric:\` line. A metric with no \`grade\` (the metrics of \`scale\`, for example) is not checked for this: it is shown to read the other grades by, not to be aimed at. When none of those tickets has a \`Target metric:\` line at all, this check is "unmeasured" and is not hit. When a Try row of step 6 aims at a metric proposed by this check, withdraw that proposal before asking in step 7
+- For each metric that a check hits, propose one of:
+  - "Remove": with \`dg --json --actor agent retro remove <perspective> <metric ID>\`
+  - "Replace": with the new definition written in full as in the table of "Proposing metrics" (how to count, sources, unmeasured part, and grade) and its value for \`<S>\`. Record it with \`dg retro metric\` (see "Proposing metrics"). When the new metric has another ID, remove the old one with \`dg retro remove\` too
+- Also propose "Replace" for an adopted metric whose \`unmeasured\` part another metric can now fill (a recommended metric, or a source that dg returns now), even when no check hits it, with that metric's value for \`<S>\` as the basis. Write "unmeasured part filled" as the check hit
+- Give in the Basis the values of the four Iterations that hit the check (for example "1.0, 1.0, 1.0, 1.0")
+- In "Rule of guide.notes", show each rule of the files of \`guide.notes\` (see the "Rules of guide.notes" section below) whose drop condition reads the metric to remove or replace, with the file and the rule. Once the metric is gone, the condition cannot be measured, so the human decides the rule together with the proposal. Write "—" when there is none
+- Reflect only the proposals that the human approved in step 7. A perspective left with no adopted metric goes back to the proposals of recommended metrics in step 3 at the next retrospective
+- The values are not stored for this review either: it computes them again from the definitions each time
 
 ## Conclusion first
 
