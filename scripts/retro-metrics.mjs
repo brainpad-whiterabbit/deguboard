@@ -89,6 +89,7 @@ const inScope = new Set(
   ),
 );
 
+/** @type {ReturnType<typeof selectIterations>} */
 let selected;
 try {
   selected = selectIterations(iterationList, target);
@@ -147,7 +148,7 @@ async function factsOf(/** @type {string} */ id) {
 
 const iterations = await Promise.all(selected.ids.map(factsOf));
 // 最も古い回の前の振り返りの回は出す回に入らないので、prev-try-moved-rate がその回の値を比べるために別に読む
-const earliestPrev = selected.prev[selected.ids[0]] ?? null;
+const earliestPrev = selected.prev[selected.ids[0] ?? ""] ?? null;
 const previous = needsPrevFacts && earliestPrev ? [await factsOf(earliestPrev)] : [];
 
 const allSources =
