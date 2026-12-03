@@ -66,6 +66,8 @@ describe("VSIX に入るファイル", () => {
         "l10n/bundle.l10n.ja.json",
         "media/walkthrough/init.md",
         "media/walkthrough/init.ja.md",
+        "media/walkthrough/instructions.md",
+        "media/walkthrough/instructions.ja.md",
       ]),
     );
     expect(unexpectedFiles(files)).toEqual([]);

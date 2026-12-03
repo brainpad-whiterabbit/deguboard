@@ -30,7 +30,7 @@
   "command.uninstallDg.title": "Uninstall dg command",
   "command.uninstall.title": "Uninstall from This Repository",
   "walkthrough.start.title": "Get Started with deguboard",
-  "walkthrough.start.description": "From initializing a repository to creating a ticket and asking an agent to work on it.",
+  "walkthrough.start.description": "From initializing a repository to creating a ticket, asking an agent to work on it, and writing the agent instructions.",
   "walkthrough.start.init.title": "Initialize the repository",
   "walkthrough.start.init.description": "Run `dg init` to create the place where tickets are stored.",
   "walkthrough.start.init.markdown": "media/walkthrough/init.md",
@@ -40,6 +40,9 @@
   "walkthrough.start.agent.title": "Ask an agent",
   "walkthrough.start.agent.description": "Write a request and pass it to the agent.",
   "walkthrough.start.agent.markdown": "media/walkthrough/agent.md",
+  "walkthrough.start.instructions.title": "Write the agent instructions",
+  "walkthrough.start.instructions.description": "Add a few lines to CLAUDE.md or AGENTS.md so that every request stays on the board.",
+  "walkthrough.start.instructions.markdown": "media/walkthrough/instructions.md",
   "capabilities.untrustedWorkspaces.description": "deguboard runs git in the workspace repository. Because a repository's git configuration (such as core.fsmonitor) can run arbitrary commands, deguboard does not work in untrusted folders (Restricted Mode).",
   "capabilities.virtualWorkspaces.description": "deguboard uses the local file system and git commands, so it does not work in virtual workspaces."
 }

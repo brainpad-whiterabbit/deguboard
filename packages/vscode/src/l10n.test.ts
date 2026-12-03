@@ -143,13 +143,16 @@ const MANIFEST_JA: Record<string, string> = {
   "command.uninstall.title": "このリポジトリからアンインストール",
   "walkthrough.start.title": "deguboard を始める",
   "walkthrough.start.description":
-    "リポジトリの初期化から、チケットを起こしてエージェントに頼むまで。",
+    "リポジトリの初期化から、チケットを起こしてエージェントに頼み、エージェントへの指示を書くまで。",
   "walkthrough.start.init.title": "リポジトリを初期化する",
   "walkthrough.start.init.description": "`dg init` を実行して、チケットを置く場所を作ります。",
   "walkthrough.start.ticket.title": "チケットを起こす",
   "walkthrough.start.ticket.description": "やりたいことを 1 件のチケットにします。",
   "walkthrough.start.agent.title": "エージェントに頼む",
   "walkthrough.start.agent.description": "依頼文を作って、エージェントに渡します。",
+  "walkthrough.start.instructions.title": "エージェントへの指示を書く",
+  "walkthrough.start.instructions.description":
+    "CLAUDE.md・AGENTS.md に数行足して、どの頼みもカンバンに載せます。",
   "capabilities.untrustedWorkspaces.description":
     "deguboard はワークスペースのリポジトリで git を実行します。リポジトリの git の設定（core.fsmonitor など）は任意のコマンドを実行させ得るため、信頼していないフォルダー（制限モード）では動きません。",
   "capabilities.virtualWorkspaces.description":

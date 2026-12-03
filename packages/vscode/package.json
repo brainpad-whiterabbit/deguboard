@@ -539,6 +539,14 @@
             "media": {
               "markdown": "%walkthrough.start.agent.markdown%"
             }
+          },
+          {
+            "id": "deguboard.start.instructions",
+            "title": "%walkthrough.start.instructions.title%",
+            "description": "%walkthrough.start.instructions.description%",
+            "media": {
+              "markdown": "%walkthrough.start.instructions.markdown%"
+            }
           }
         ]
       }
