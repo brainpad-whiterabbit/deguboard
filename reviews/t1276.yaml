@@ -31,3 +31,5 @@ rounds:
         line: 356
         reason: In the new Japanese hint 「URL なので、同じリポジトリを指すこのクローンのリモートはない（dg が足す）」, 「なので」 makes being a URL the reason there is no matching remote, which does not follow. The English translation (A URL, and this clone has no remote ...) does not imply that cause
         fix: For example 「URL で、同じリポジトリを指すリモートはこのクローンにない（dg が足す）」, updating the l10n-en.ts key and config.test.tsx with it
+  - at: 2026-12-03T02:27:26Z
+    findings: []
