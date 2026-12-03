@@ -16,3 +16,18 @@ rounds:
         line: 137
         reason: The table of core files is kept in step with what test/layout and test/vscode import only by the comment 'add it here when the preparation calls a new command'. Nothing checks that the direct imports of packages/core/src/** from test/layout/*.ts and test/vscode/*.ts are matched by SCREEN_PATHS, so the table can drift silently (as git/write.ts already has).
         fix: Add a test that reads the import lines of test/layout/*.ts and test/vscode/*.ts and asserts every imported packages/core file other than src/index.ts matches a SCREEN_PATHS pattern (the test may read files; planScreenRun itself stays pure).
+    handed:
+      - severity: light
+        category: implementation gap
+        cause: implementation
+        file: scripts/lib/screen-tests.mjs
+        line: 17
+        reason: The comment says the table includes the core modules that the preparation calls directly (run/record.ts, git-fixture.ts), but test/vscode/sidebar.vscode.ts:42 also imports withWrite from packages/core/src/git/write.ts directly, and that file is not in SCREEN_PATHS. A change to git/write.ts that breaks the test:vscode preparation would not select test:vscode.
+        fix: Add packages/core/src/git/write.ts to the core pattern (and to coreFiles in test/scripts/screen-tests.test.ts), or narrow the comment to say which direct imports are covered.
+      - severity: light
+        category: maintainability
+        cause: implementation
+        file: test/scripts/screen-tests.test.ts
+        line: 137
+        reason: The table of core files is kept in step with what test/layout and test/vscode import only by the comment 'add it here when the preparation calls a new command'. Nothing checks that the direct imports of packages/core/src/** from test/layout/*.ts and test/vscode/*.ts are matched by SCREEN_PATHS, so the table can drift silently (as git/write.ts already has).
+        fix: Add a test that reads the import lines of test/layout/*.ts and test/vscode/*.ts and asserts every imported packages/core file other than src/index.ts matches a SCREEN_PATHS pattern (the test may read files; planScreenRun itself stays pure).
