@@ -51,4 +51,10 @@ checkpoints:
         - t1290
         - t1291
         - t1292
+  - name: check
+    at: 2026-12-03T13:17:51Z
+    by: Eiki Kitajima/agent
+    approved_by: Eiki Kitajima/agent
+    basis:
+      facts: 6aa74032c72f0075
 started_at: 2026-12-03T02:14:42Z
