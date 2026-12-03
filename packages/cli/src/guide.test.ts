@@ -397,6 +397,20 @@ describe("dg guide", () => {
     expect(defaults).toContain(
       "`scale` (how large the Iteration was: numbers with no better direction",
     );
+    // チームの一覧は既定を置き換えるので、すでに一覧を持つボードには後から足した既定の規模が入らない。
+    // 足すことを提案し、承認の後に既定と同じ名前と問いで足す（t1286）
+    const scale = defaultConfig().retro.perspectives.scale;
+    const later = lineWith(perspectives, "- A team's list replaces the defaults");
+    for (const word of [
+      "When the list has no `scale`, propose adding it, in the question of step 3",
+      "after a human approves",
+      `retro perspective scale --name "${scale?.name}" --question "${scale?.question}"`,
+      "then propose its recommended metrics",
+    ])
+      expect(later, word).toContain(word);
+    expect(step(section(retro, "## Retrospective steps"), 3)).toContain(
+      'see the "Perspectives" section below',
+    );
   });
 
   it("retro は定義のない観点に、手元のデータで満たせる指標を数え方・出どころ・測れない部分つきで提案して承認を 1 回求め、承認された定義だけを dg retro metric で記録する（t847）", async () => {
