@@ -14,4 +14,7 @@ export function planRelatedRun(
   files: readonly string[],
 ): { tests: string[]; messages: string[] };
 export const FALLBACK_BASE_REF: string;
-export function resolveBaseRef(output: string | undefined): { ref: string; message?: string };
+export function resolveBaseRef(
+  output: string | undefined,
+  label?: string,
+): { ref: string; message?: string };

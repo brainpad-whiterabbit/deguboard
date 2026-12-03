@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:locked": "sh scripts/test-locked.sh vitest run",
     "test:related": "node scripts/test-related.mjs",
+    "test:screens": "node scripts/test-screens.mjs",
     "test:layout": "vitest run --config vitest.layout.config.ts",
     "test:vscode": "vitest run --config vitest.vscode.config.ts",
     "test:docs": "vitest run test/scripts/check-docs.test.ts",
