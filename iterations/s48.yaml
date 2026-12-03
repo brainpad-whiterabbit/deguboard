@@ -27,4 +27,28 @@ checkpoints:
     approved_by: Eiki Kitajima
     basis:
       facts: 4764f9e13eed8c44
+  - name: audit
+    at: 2026-12-03T13:14:53Z
+    by: Eiki Kitajima/agent
+    approved_by: Eiki Kitajima
+    basis:
+      done:
+        - t1275
+        - t1276
+        - t1277
+        - t1278
+        - t1279
+        - t1280
+        - t1281
+        - t1282
+        - t1283
+        - t1284
+        - t1285
+        - t1286
+        - t1287
+        - t1288
+        - t1289
+        - t1290
+        - t1291
+        - t1292
 started_at: 2026-12-03T02:14:42Z
