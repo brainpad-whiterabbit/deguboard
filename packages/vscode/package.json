@@ -36,7 +36,7 @@
   "devDependencies": {
     "@types/vscode": "1.120.0",
     "@vscode/vsce": "4.1.1",
-    "vite": "8.3.8"
+    "vite": "8.4.1"
   },
   "l10n": "./l10n",
   "contributes": {

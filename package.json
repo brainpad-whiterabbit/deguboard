@@ -35,11 +35,11 @@
     "@types/node": "24.19.2",
     "@vscode/test-electron": "3.1.0",
     "gifenc": "1.0.3",
-    "oxfmt": "0.79.0",
-    "oxlint": "1.94.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
     "playwright-core": "1.66.0-alpha-2026-11-18",
     "typescript": "7.0.2",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": ">=24"
