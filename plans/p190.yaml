@@ -1,0 +1,66 @@
+id: p190
+tickets: [t1280, t1292, t1283, t1281, t1286, t1284, t1287, t1285, t1282, t1288, t1290, t1289, t1291]
+after:
+  t1281:
+    - t1280
+  t1286:
+    - t1281
+  t1284:
+    - t1286
+  t1287:
+    - t1284
+  t1285:
+    - t1287
+  t1282:
+    - t1286
+    - t1287
+    - t1292
+  t1288:
+    - t1285
+  t1290:
+    - t1288
+  t1289:
+    - t1290
+  t1291:
+    - t1289
+pending_approval: true
+details:
+  t1280:
+    scope: 指標の定義に良い向きと A / B の境目を任意で持たせ、retro metric・スキーマ・設定画面・guide の表・ADR-035・MT-7 を合わせる。値の評価の計算と推薦の値は含めない
+    tier: heavy
+  t1281:
+    scope: retro-recommended.ts の推薦の指標を差し替え、評価の基準の出発点の値と Try にねらう指標を書く決まりを入れる
+    tier: heavy
+  t1286:
+    scope: 既定の観点に scale を足し、評価しない推薦の指標 4 つと画面の訳と文書を合わせる
+    tier: heavy
+  t1284:
+    scope: guide-retro.md の結果の出し方（結論を先に・揺れ・暫定・評価と Problem のつなぎ）だけを変える。推移のグラフは出さない
+    tier: standard
+  t1287:
+    scope: guide-retro.md に guide.notes の決まりの外す条件の測り方と書き方を取り込み、docs/guide-notes/retro.md の 2 つの決まりを消す
+    tier: standard
+  t1285:
+    scope: guide-retro.md に採用した指標を外すか差し替える見直しの手順を足し、ADR-035 を直す
+    tier: standard
+  t1282:
+    scope: このリポジトリの retro.perspectives を新しい定義（scale を含む）に差し替え、retro-metrics のスクリプトとテストで評価も出す。境目は人の承認を得る
+    tier: standard
+  t1288:
+    scope: guide-import.md に読むところと同じ文言を探して References に書く決まりを一般化して入れ、guide-notes/import.md の 2 つの決まりを消す
+    tier: standard
+  t1290:
+    scope: dg lint に References のパスの存在の確かめを足す。コマンドとチケット ID は拾わない
+    tier: standard
+  t1289:
+    scope: guide-review.md の文書の直し漏れの範囲を広げ、guide-notes/review.md の 2 つの決まりを消す
+    tier: standard
+  t1291:
+    scope: guide-plan.md に過去によく重なったファイルを重なりとして扱う手順を足し、guide-notes/plan.md の決まりを消す
+    tier: standard
+  t1292:
+    scope: mise の check:pre-review の中で変えたパスから test:layout と test:vscode を選ぶ。製品の dg は変えない
+    tier: standard
+  t1283:
+    scope: PR を作らず、人の手間のデータが読めるかを調べてチケットに書き残す
+    tier: standard
