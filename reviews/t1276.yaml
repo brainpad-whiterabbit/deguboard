@@ -16,3 +16,18 @@ rounds:
         line: 356
         reason: In the new Japanese hint 「URL なので、同じリポジトリを指すこのクローンのリモートはない（dg が足す）」, 「なので」 makes being a URL the reason there is no matching remote, which does not follow. The English translation (A URL, and this clone has no remote ...) does not imply that cause
         fix: For example 「URL で、同じリポジトリを指すリモートはこのクローンにない（dg が足す）」, updating the l10n-en.ts key and config.test.tsx with it
+    handed:
+      - severity: light
+        category: wording
+        cause: ticket
+        file: docs/usage.md
+        line: 396
+        reason: The new text says a remote counts as added by dg only once dg used it for a URL in git.data_remote, but decideDataRemote (packages/core/src/model/remote-url.ts:139-140) also returns markAsDg for source init, so `dg init --data-remote <URL>` (packages/core/src/git/repo.ts:299 -> bindUrlDataRemote) marks such a remote too, including on an existing board where init records the remote name, not the URL, in local settings. Step 5's own previous sentence names both the git.data_remote URL and dg init --data-remote URL cases, so narrowing the marking to git.data_remote alone understates it. The ticket's acceptance criterion asked for this wording. The same applies to usage.md:141 and usage.ja.md:141/396
+        fix: Say that dg marks the remote when it uses it for a data-remote URL (git.data_remote, or dg init --data-remote), in usage.md and usage.ja.md steps 3 and 5
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 356
+        reason: In the new Japanese hint 「URL なので、同じリポジトリを指すこのクローンのリモートはない（dg が足す）」, 「なので」 makes being a URL the reason there is no matching remote, which does not follow. The English translation (A URL, and this clone has no remote ...) does not imply that cause
+        fix: For example 「URL で、同じリポジトリを指すリモートはこのクローンにない（dg が足す）」, updating the l10n-en.ts key and config.test.tsx with it
