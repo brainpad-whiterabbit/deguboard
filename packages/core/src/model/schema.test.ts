@@ -274,20 +274,17 @@ describe("スキーマ", () => {
     }
   });
 
-  it("推薦の指標は既定の観点ごとの 11 指標で、承認した定義と同じ形（数え方・出どころ・測れないもの）を英語で持ち、既定の観点の定義には入れない（t939）", () => {
+  it("推薦の指標は既定の観点ごとの 10 指標で、承認した定義と同じ形（数え方・出どころ・測れないもの）を英語で持ち、既定の観点の定義には入れない（t939）。値が回ごとに動く指標だけを置く（t1281）", () => {
     expect(
       Object.entries(RECOMMENDED_RETRO_METRICS).map(([id, metrics]) => [id, Object.keys(metrics)]),
     ).toEqual([
-      ["outcome", ["done-rate"]],
-      [
-        "review",
-        ["heavy-per-reviewed", "first-pass-rate", "rounds-per-reviewed", "escaped-defect-rate"],
-      ],
-      ["spec", ["ticket-caused-rework-rate"]],
-      ["slicing", ["size-spread", "concurrent-overlap-rate"]],
-      ["stability", ["failed-run-rate"]],
+      ["outcome", ["added-after-start-rate"]],
+      ["review", ["heavy-per-reviewed", "escaped-defect-rate"]],
+      ["spec", ["escaped-spec-cause-rate"]],
+      ["slicing", ["oversized-ticket-rate", "concurrent-overlap-rate"]],
+      ["stability", ["retries-per-ticket", "tool-errors-per-ticket"]],
       ["cost", ["tokens-per-line"]],
-      ["improvement", ["prev-try-done-rate"]],
+      ["improvement", ["prev-try-moved-rate"]],
     ]);
     const perspectives = defaultConfig().retro.perspectives;
     for (const [id, metrics] of Object.entries(RECOMMENDED_RETRO_METRICS)) {
@@ -306,6 +303,8 @@ describe("スキーマ", () => {
           expect(text, metric).not.toMatch(JAPANESE);
         // 出どころは dg か gh のコマンド
         for (const source of m.sources) expect(source, metric).toMatch(/^(dg|gh) /);
+        // どの推薦も評価の基準の出発点の値を持つ（向きと境目の矛盾はスキーマの検査が上で弾く。t1281）
+        expect(m.grade, metric).toBeDefined();
       }
     }
     // 表は 1 指標 1 行で、出どころはコードの書式
@@ -313,10 +312,13 @@ describe("スキーマ", () => {
     expect(table[0]).toBe(
       "| Perspective | Metric ID | How to count | Sources | Unmeasured part | Grade |",
     );
-    expect(table).toHaveLength(2 + 11);
-    // 評価の基準のない推薦は、評価の列を「—」にする
-    expect(table[2]).toBe(
-      "| `outcome` | `done-rate` | Of the tickets that were in the Iteration when it closed, the share that is done (completed ÷ (completed + carried_over)) | `dg iteration show <S> (completed, carried_over)` | Whether the goal statement itself was met | — |",
+    expect(table).toHaveLength(2 + 10);
+    // 評価の列は、良い向きと A・B の境目を 1 行の文にする
+    expect(table.find((row) => row.startsWith("| `review` | `heavy-per-reviewed` "))).toBe(
+      "| `review` | `heavy-per-reviewed` | The number of heavy findings per ticket that has one or more review records (the sum of reviews.heavy ÷ the number of tickets whose reviews.recorded is 1 or more) | `dg metrics show --iteration <S> --by ticket (reviews.heavy, reviews.recorded)` | Defects found after the merge | lower is better: A ≤ 0.2, B ≤ 0.5, otherwise C |",
+    );
+    expect(table.find((row) => row.startsWith("| `improvement` | `prev-try-moved-rate` "))).toMatch(
+      / \| higher is better: A ≥ 0\.7, B ≥ 0\.4, otherwise C \|$/,
     );
     expect(
       table.find((row) => row.startsWith("| `slicing` | `concurrent-overlap-rate` ")),
@@ -346,6 +348,56 @@ describe("スキーマ", () => {
       for (const option of words.filter((w) => w.startsWith("--")))
         expect(keys, `${source}: ${option}`).toContain(option.slice(2).replace(/-/g, "_"));
     }
+  });
+
+  it("推薦の指標は、動かなかった指標と同じ動きの指標を外し、やり直しとツールの失敗・始めた後に足したチケット・Try がねらった指標の動きを読む（t1281）", () => {
+    const all = Object.values(RECOMMENDED_RETRO_METRICS).flatMap((metrics) => Object.keys(metrics));
+    for (const gone of [
+      "done-rate",
+      "first-pass-rate",
+      "rounds-per-reviewed",
+      "ticket-caused-rework-rate",
+      "size-spread",
+      "failed-run-rate",
+      "prev-try-done-rate",
+    ])
+      expect(all, gone).not.toContain(gone);
+    // outcome：Iteration に入れた時刻は dg history、始めた時刻は dg iteration show から読む
+    const added = RECOMMENDED_RETRO_METRICS["outcome"]?.["added-after-start-rate"];
+    expect(added?.sources).toEqual([
+      "dg history --iteration <S> (events[].id, at, changes[].field, to; shallow, incomplete)",
+      "dg iteration show <S> (started_at)",
+    ]);
+    expect(added?.definition).toContain("later than the started_at of <S>");
+    expect(added?.definition).toContain("shallow or incomplete, as unmeasured");
+    // spec：漏れた不具合のうち、原因がチケットか計画のもの
+    const spec = RECOMMENDED_RETRO_METRICS["spec"]?.["escaped-spec-cause-rate"];
+    expect(spec?.definition).toContain("the share whose origin_cause is ticket or plan");
+    expect(spec?.definition).toContain("as unmeasured, not 0");
+    // slicing：決めた行数を超えたチケットの割合とその ID
+    const oversized = RECOMMENDED_RETRO_METRICS["slicing"]?.["oversized-ticket-rate"];
+    expect(oversized?.definition).toContain("more than 500");
+    expect(oversized?.definition).toContain("Give the IDs of those tickets");
+    // stability：チケット 1 件あたりの retries と tools.errors。数えのない Run は 0 にしない
+    const stability = RECOMMENDED_RETRO_METRICS["stability"];
+    expect(stability?.["retries-per-ticket"]?.sources.join()).toContain("total.retries");
+    const errors = stability?.["tool-errors-per-ticket"];
+    expect(errors?.sources.join()).toContain("total.tools.errors, total.missing.tool_errors");
+    expect(errors?.definition).toContain("total.tools.errors is null as unmeasured");
+    // cost：トークンに、変更行あたりの active_seconds と check_ratio を添える。評価は output で読む
+    const cost = RECOMMENDED_RETRO_METRICS["cost"]?.["tokens-per-line"];
+    for (const word of [
+      "do not add them together",
+      "the grade reads output",
+      "the active seconds per changed line",
+      "check_ratio",
+    ])
+      expect(cost?.definition, word).toContain(word);
+    // improvement：Try のチケットの本文の「Target metric:」の行を読み、ねらった向きに動いたかを数える
+    const moved = RECOMMENDED_RETRO_METRICS["improvement"]?.["prev-try-moved-rate"];
+    expect(moved?.definition).toContain("`Target metric: <perspective> <metric ID>, <direction>`");
+    expect(moved?.definition).toContain("moved in the direction aimed at");
+    expect(moved?.definition).toContain("name no target metric (left out of the share)");
   });
 
   it("すり抜けた不具合の割合は、記録した origin と origin_cause で数え、refs と本文からは数えず、記録のない古い Iteration は測れないものにする（t946）", () => {

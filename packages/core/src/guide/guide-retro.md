@@ -53,7 +53,7 @@ Reading and computing proceed without waiting for approval. Approval is asked at
 - "How to count" is one sentence: what is divided by what (or what is counted), and over which tickets or Runs. Write it so that another agent reading only the sentence and the sources gets the same number. Prefer a rate or a number per ticket to a bare count, because the Iterations differ in size
 - "Sources" are the commands with the fields to read, with `<S>` for the Iteration (for example `dg metrics show --iteration <S> --by ticket (retries, reviews.heavy)`)
 - "Unmeasured part" is the part of the perspective's question that the metric does not answer. Write it honestly; if no data at hand answers the question at all, propose nothing for that perspective and say what data would be needed
-- "Grade" is the grade criterion (`grade`), and it is optional: the better direction (`better`: `higher` or `lower`) and the boundaries of A and B (`a`, `b`), written like "higher is better: A ≥ 0.8, B ≥ 0.6, otherwise C". The boundaries are inclusive and in the unit of the value that the definition gives. A metric with no criterion (a recommended one whose cell is "—", or a number with no better direction, such as a size) is written "—" and is not graded. Do not make up boundaries that no data supports: propose a criterion of your own only with the values of the recent Iterations as its basis, and show them
+- "Grade" is the grade criterion (`grade`), and it is optional: the better direction (`better`: `higher` or `lower`) and the boundaries of A and B (`a`, `b`), written like "higher is better: A ≥ 0.8, B ≥ 0.6, otherwise C". The boundaries are inclusive and in the unit of the value that the definition gives. A metric with no criterion (a number with no better direction, such as a size) is written "—" and is not graded. Do not make up boundaries that no data supports: propose a criterion of your own only with the values of the recent Iterations as its basis, and show them
 - Keep your own proposals few: one or two metrics for a perspective. A perspective can get more later
 - Record an approved proposal with `dg --json --actor agent retro metric <perspective> <metric ID> --definition "<how to count>" --source "<command (fields)>" [--source ...] [--unmeasured "<unmeasured part>"] [--better <higher|lower> --grade-a <boundary of A> --grade-b <boundary of B>]`. Give the three flags of the grade criterion together, or none of them for a metric that is not graded. Write the definition in the words that were approved. It replaces a metric of the same ID as a whole
 - To change a definition that exists, propose the new one the same way and record it only after approval. The results are not stored, so the earlier Iterations are computed again by the new definition and stay comparable
@@ -62,8 +62,9 @@ Recommended metrics (dg holds them for the default perspectives; none is adopted
 
 {{recommended_metrics}}
 
-- `<previous S>` is the Iteration whose retrospective came just before (the one closed just before `<S>`). If no ticket has the label `retro-<previous S>`, the previous retrospective filed no Try: say so instead of giving a rate
-- How to read the fields that the recommended metrics use is in the sections "Causes of rework", "Files and references of the tickets", and "Tokens per changed line" below
+- The boundaries of the recommended grade criteria are starting values, not a standard. Show them next to the values of `<S>` and the recent Iterations, and when they do not separate those values (every Iteration gets the same grade), propose boundaries that do, with those values as the basis
+- `<previous S>` is the Iteration whose retrospective came just before (the one closed just before `<S>`). If no ticket has the label `retro-<previous S>`, the previous retrospective filed no Try: say so instead of giving a rate. If none of those tickets names a target metric (the `Target metric:` line of the "Filing tickets" section below), write "unmeasured" with that as the reason
+- How to read the fields that the recommended metrics use is in the sections "Files and references of the tickets", "Tokens per changed line", and "Gaps in the measurement" below, and in `dg metrics show --help` and `dg history --help`
 
 ## Computing the metrics and the trend
 
@@ -129,15 +130,17 @@ Do not fill in a value that has a gap by guessing. For a metric or a finding tha
   - "`ticket update <ID>`": when an unfinished ticket with the same aim exists
   - "File an improvement to the rules or guide": a ticket that changes the repository's rules (the agent instructions such as CLAUDE.md or AGENTS.md, development docs), `guide.notes`, or a guide, when the Try is about how the work is done
   - "Do not fix (reason)"
-- Write a Try so that it is one change whose effect can be seen in a number of the next Iteration, a defined metric where one fits. Keep the rows few (up to about 5 Try rows); put small ones into one row
+- Write a Try so that it is one change whose effect can be seen in a number of the next Iteration. Keep the rows few (up to about 5 Try rows); put small ones into one row
+- Name in each Try row the metric it aims at, in the Finding: the perspective and the ID of a defined metric, and the direction the value should move (`higher` or `lower`), with the value of `<S>` (for example "aims at `stability` `retries-per-ticket`, lower (1.7 in `<S>`)"). The next retrospective reads it to tell whether the value moved the way the Try aimed. Name one metric, the one the change should move first. When no defined metric fits, say so in the row instead of naming a metric that the change does not move
 
 ## Filing tickets
 
-- File the approved rows by the steps of `dg guide import`, and attach the label `retro-<S>` (for example `retro-s3`). The next retrospective reads this label to tell whether the Try was finished, so do not add or remove it except by this procedure
+- File the approved rows by the steps of `dg guide import`, and attach the label `retro-<S>` (for example `retro-s3`). The next retrospective reads this label (and the `Target metric:` line) to tell whether the Try moved the metric it aimed at, so do not add or remove it except by this procedure
 - Do not write `iteration` (`<S>` is closed). Putting the tickets into an Iteration is done with `dg guide assign`
 - Write each filed Try's `## References` as the "How to write a good ticket" section of `dg guide import` says. The files the Try is expected to change are the estimate to write
 - For a "`ticket update <ID>`" row, read the ticket with `ticket show <ID>` first, then add the finding as an acceptance item with `ticket update <ID> --acceptance` (`--acceptance` replaces the whole acceptance criteria section, so give the existing items and the new one) or in the body (`--body` replaces the whole body, so give the existing text and the addition), and add `retro-<S>` to its labels (`--label` replaces the whole list, so give the existing labels too)
 - In the summary, write the Problem, its basis (the number or the ticket IDs), and the number that should change. Do not decide how to fix it (decide it in planning)
+- For a Try that names a metric, write in the summary one line of its own, `Target metric: <perspective> <metric ID>, <direction>`, with `higher` or `lower` as the direction (for example `Target metric: stability retries-per-ticket, lower`). Write the line in this form whatever language the body is in, because the next retrospective looks for it in the tickets with the label `retro-<S>`. For a "`ticket update <ID>`" row, add the line to the body. A Try that names no metric gets no such line
 
 {{choices}}
 

@@ -137,7 +137,7 @@ beforeAll(async () => {
     { message: "frontend を web に統合した記録を書く" },
   );
   // 設定画面の振り返りの節を撮るため、review に推薦の指標を 2 つ記録し、cost の問いを書き換え（変更あり）、既定にない観点 flow を足す（変更あり・指標なし）
-  for (const id of ["first-pass-rate", "rounds-per-reviewed"] as const) {
+  for (const id of ["heavy-per-reviewed", "escaped-defect-rate"] as const) {
     const metric = RECOMMENDED_RETRO_METRICS["review"]![id]!;
     await runCommand(retroMetric, ctx, { perspective: "review", id, ...metric });
   }
@@ -607,7 +607,9 @@ describe("VS Code の実機の左パネル", () => {
     // 振り返りの節：観点の行と指標の子の行（1 つ目の指標の「詳しく」を開く）、下の方の変更ありの観点（問いを書き換えた cost・足した flow）を撮る。
     // 上に貼り付くタブの説明に観点の行の頭が隠れないよう、行の頭を説明の下に出す
     const review = sidebar.locator('[data-perspective="review"]');
-    await review.locator('[data-metric="review.first-pass-rate"] .config-more > summary').click();
+    await review
+      .locator('[data-metric="review.heavy-per-reviewed"] .config-more > summary')
+      .click();
     await sidebar.locator('[data-perspective="flow"].modified').waitFor();
     for (const [name, id] of [
       ["config-retro", "review"],
