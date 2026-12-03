@@ -40,14 +40,18 @@ description = "作業の途中に、変えたファイルに関わるテスト�
 run = "pnpm run test:related"
 
 [tasks."test:layout"]
-description = "画面の配置と吹き出しの一覧を Chromium で確かめる（サイドバーとパネルの幅、ライトとダーク、カンバン・バックログ・Iteration の詳細の吹き出しの一覧。中身は test/layout/）。ブラウザが要るので check には入れない（先に mise run playwright:install）"
+description = "画面の配置と吹き出しの一覧を Chromium で確かめる（サイドバーとパネルの幅、ライトとダーク、カンバン・バックログ・Iteration の詳細の吹き出しの一覧。中身は test/layout/）。ブラウザが要るので check には入れない（先に mise run playwright:install）。変えたファイルが画面に関わるときは check:pre-review（test:screens）が回す"
 depends = ["build"]
 run = "pnpm run test:layout"
 
 [tasks."test:vscode"]
-description = "VS Code の実機（拡張開発ホスト）で左パネルの Webview を確かめる（チケットの行・詳細のパネル・CSP 違反と例外の検出・ライトとダークのスクリーンショットを test/vscode/screenshots/ に出す。中身は test/vscode/）。VS Code 本体を .vscode-test/ に落とし、画面がなければ Xvfb を起動するので check には入れない"
+description = "VS Code の実機（拡張開発ホスト）で左パネルの Webview を確かめる（チケットの行・詳細のパネル・CSP 違反と例外の検出・ライトとダークのスクリーンショットを test/vscode/screenshots/ に出す。中身は test/vscode/）。VS Code 本体を .vscode-test/ に落とし、画面がなければ Xvfb を起動するので check には入れない。変えたファイルが画面に関わるときは check:pre-review（test:screens）が回す"
 depends = ["build"]
 run = "pnpm run test:vscode"
+
+[tasks."test:screens"]
+description = "変えたファイル（test:related と同じ読み方）に画面に関わるパス（Web と拡張の画面、packages/core/src/workflow/resolve.ts の既定値、test/layout と test/vscode の準備が呼ぶ core のコマンド、それぞれの検査のファイル）があるときだけ、build のあとに test:layout と test:vscode のうち関わるものを回す。どのタスクをどのファイルで回すかを 1 行ずつ出し、関わるファイルがなければ何も回さずに成功する。check:pre-review の最後の段（対象のパスと選び方の正本は scripts/lib/screen-tests.mjs）"
+run = "pnpm run test:screens"
 
 [tasks.build]
 description = "core・server・cli を tsc で、web と vscode を Vite で dist にビルドし、ビルドしたコミットを packages/cli/dist/build-info.json に書く（dg を動かすのに要る。dg.js はこのコミットが HEAD と違えば警告する）"
@@ -108,9 +112,9 @@ run = "pnpm run test:docs"
 
 # 見直しの前の検査は全体のテストを回さない。全体（check）は dg pr ready の検査が、開く前の先端で 1 回回す
 [tasks."check:pre-review"]
-description = "見直しの前の検査。文書の検査（check:docs）を先に回し、型・lint と、変えたファイルに関わるテスト（test:related）を順に回す。チケットの作業で、変えたファイルに config の actions.light_paths の外のものがあるときに dg gate <id> --only check（config の actions.pre_review_test）が push の前に回す。全体のテストと書式の検査は回さないので、check の代わりにはならない（check は dg pr ready・dg pr merge の検査が回す）"
+description = "見直しの前の検査。文書の検査（check:docs）を先に回し、型・lint と、変えたファイルに関わるテスト（test:related）と、変えたファイルが画面に関わるときの test:layout・test:vscode（test:screens）を順に回す。チケットの作業で、変えたファイルに config の actions.light_paths の外のものがあるときに dg gate <id> --only check（config の actions.pre_review_test）が push の前に回す。全体のテストと書式の検査は回さないので、check の代わりにはならない（check は dg pr ready・dg pr merge の検査が回す）"
 depends = ["check:docs"]
-run = ["pnpm run typecheck", "pnpm run lint", "pnpm run test:related"]
+run = ["pnpm run typecheck", "pnpm run lint", "pnpm run test:related", "pnpm run test:screens"]
 
 # テストの段（test:locked）は、別の worktree の全体のテストと重ならないように lock を取ってから回す。
 # lock の処理と理由は scripts/test-locked.sh

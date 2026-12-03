@@ -18,6 +18,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "test-related-"));
   await mkdir(join(dir, "scripts", "lib"), { recursive: true });
   await copyFile(join(ROOT, "scripts/test-related.mjs"), join(dir, "scripts/test-related.mjs"));
+  await copyFile(join(ROOT, "scripts/changed-files.mjs"), join(dir, "scripts/changed-files.mjs"));
   await copyFile(
     join(ROOT, "scripts/lib/related-tests.mjs"),
     join(dir, "scripts/lib/related-tests.mjs"),
