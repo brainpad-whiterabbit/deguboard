@@ -196,6 +196,15 @@ retro:
             better: lower
             a: 0.5
             b: 1
+        tool-errors-per-ticket:
+          definition: The number of failed tool calls per ticket that has one or more Runs (total.tools.errors ÷ the number of groups of --by ticket). Give the number of Runs with no count (total.missing.tool_errors) with it, and treat an Iteration whose total.tools.errors is null as unmeasured
+          sources:
+            - dg metrics show --iteration <S> --by ticket (total.tools.errors, total.missing.tool_errors, groups[].key)
+          unmeasured: Which failures cost time (a denied call and a failed test count the same), and the failures of the Runs with no count
+          grade:
+            better: lower
+            a: 1.5
+            b: 2.5
     cost:
       name: Cost
       question: Where were time and tokens spent, and were they worth the outcome?
