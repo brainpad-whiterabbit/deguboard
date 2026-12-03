@@ -859,7 +859,7 @@ describe("設定画面", () => {
       mount(remoteClient(KANBAN_HTTPS));
       await screen.findByText("コミットの仕方");
       expect(hintOf("git.data_remote")).toBe(
-        "URL なので、同じリポジトリを指すこのクローンのリモートを使う（なければ dg がリモートを足す）",
+        "URL で、同じリポジトリを指すリモートはこのクローンにない（使うときに dg が足す。足せなければデータを同期しない）",
       );
       cleanup();
       mount(remoteClient("upstream"));
@@ -885,6 +885,12 @@ describe("設定画面", () => {
         mount(remoteClient("upstream"));
         await screen.findByText("Commit mode");
         expect(hintOf("git.data_remote")).toBe("This clone has no remote named upstream");
+        cleanup();
+        mount(remoteClient(KANBAN_HTTPS));
+        await screen.findByText("Commit mode");
+        expect(hintOf("git.data_remote")).toBe(
+          "A URL, and this clone has no remote that points to the same repository (dg adds one when it uses this value; if it cannot, the data is not synced)",
+        );
       } finally {
         setLanguage("ja");
       }

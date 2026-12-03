@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="wfs" viewBox="0 0 920 350" role="img" aria-label="How a ticket's Status moves. The three forward moves, todo to in_progress, in_progress to review, and review to done, are the boundaries; each has requires (the Git facts it needs) and decide (who decides). The moves outside the flow are the exceptions: back to an earlier Status, reopen out of done, and abandon to abandoned. wip caps the tickets in a column">
+<svg xmlns="http://www.w3.org/2000/svg" class="wfs" viewBox="0 0 920 350" role="img" aria-label="How a ticket's Status moves. The three forward moves, todo to in_progress, in_progress to review, and review to done, are the boundaries; each has requires (the Git facts it needs) and decide (who decides). The moves outside the flow are the exceptions: back to an earlier Status, reopen out of done or abandoned, and abandon to abandoned. wip caps the tickets in a column">
   <style>
     .wfs .bg { fill: #ffffff; }
     .wfs text { font-size: 13px; fill: #1f2328; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }

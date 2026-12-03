@@ -566,6 +566,44 @@ describe("VS Code の実機の左パネル", () => {
     }
     await dataRemoteInput.press("Escape");
     await dataRemote.locator(".config-remote-url:has(code)").waitFor();
+    // 保存済みのチームのデータのリモートが URL で、それを指すリモートがこのクローンにないときの行（by_url。<code> を持たない）を撮る。
+    // 効く値の URL は開くたびに dg がリモートを足して結ぶので、自分の値を origin にしてからチームの値を URL にする（チームの値は結ばれずに残る）。
+    // チームの値はすぐ今の置き場所へ push するので、先に自分の値で置き場所を origin に保つ。途中で落ちても後のテストに残さないよう finally で戻す
+    // 設定画面は開いたときに読むので、外で書き換えたらカンバンに移ってから開き直す
+    const reopenConfig = async (): Promise<void> => {
+      await sidebar.locator("body").evaluate(() => {
+        location.hash = "#/board";
+      });
+      await input.waitFor({ state: "detached" });
+      await sidebar.locator("body").evaluate(() => {
+        location.hash = "#/config";
+      });
+      await input.waitFor({ timeout: 60_000 });
+    };
+    const ctx = await openContext({ cwd: fixture.cloneA });
+    await runCommand(configSet, ctx, { key: "git.data_remote", value: "origin", local: true });
+    try {
+      await runCommand(configSet, await openContext({ cwd: fixture.cloneA }), {
+        key: "git.data_remote",
+        value: "git@github.com:acme/kanban.git",
+      });
+      await reopenConfig();
+      const byUrl = dataRemote.locator(".config-remote-url:not(:has(code))");
+      await byUrl.waitFor();
+      expect(await byUrl.textContent()).toContain("no remote that points to the same repository");
+      await dataRemote.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      for (const theme of ["dark", "light"] as const) {
+        await host.setTheme(theme);
+        const shot = await host.screenshot("config-remote-by-url", theme);
+        await access(shot.sidebar);
+      }
+    } finally {
+      const restore = await openContext({ cwd: fixture.cloneA });
+      await runCommand(configUnset, restore, { key: "git.data_remote" });
+      await runCommand(configUnset, restore, { key: "git.data_remote", local: true });
+    }
+    await reopenConfig();
+    await dataRemote.locator(".config-remote-url:has(code)").waitFor();
     // 振り返りの節：観点の行と指標の子の行（1 つ目の指標の「詳しく」を開く）、下の方の変更ありの観点（問いを書き換えた cost・足した flow）を撮る。
     // 上に貼り付くタブの説明に観点の行の頭が隠れないよう、行の頭を説明の下に出す
     const review = sidebar.locator('[data-perspective="review"]');

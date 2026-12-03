@@ -67,7 +67,7 @@ description = "Playwright MCP（.mcp.json）と test:layout・gifs が使う Chr
 run = "pnpm run playwright:install"
 
 [tasks.gifs]
-description = "README の GIF（packages/vscode/images/ の import・assign・plan・work・retro の 5 本）を、英語の表示（README.md の *.gif）と日本語の表示（README.ja.md の *.ja.gif）の両方で録り直す。一時リポジトリの dg serve の左パネルを Chromium で操作し、ターミナルを模した外枠で dg のコマンドを流して撮る（台本と外枠は scripts/record-gifs.mjs）。幅は scripts/record-gifs.mjs の冒頭のコメントどおり（plan・work は左パネルを広げた幅）で撮る。秒数と大きさの上限（scripts/record-gifs.mjs の checkGif に渡す範囲）に収まらなければ失敗する。mise run gifs -- work.gif work.ja.gif のように名前を渡せばその分だけ録る（知らない名前は失敗）。先に mise run playwright:install"
+description = "README の GIF（packages/vscode/images/ の import・assign・plan・work・retro の 5 本）を、英語の表示（README.md の *.gif）と日本語の表示（README.ja.md の *.ja.gif）の両方で録り直す。一時リポジトリの dg serve の左パネルを Chromium で操作し、ターミナルを模した外枠で dg のコマンドを流して撮る（台本と外枠は scripts/record-gifs.mjs）。幅は scripts/record-gifs.mjs の冒頭のコメントどおり（plan・work は左パネルを広げた幅）で撮る。秒数の上限（scripts/record-gifs.mjs が checkGif に渡す範囲）と大きさの上限（scripts/lib/gif.mjs の checkGif）に収まらなければ失敗する。mise run gifs -- work.gif work.ja.gif のように名前を渡せばその分だけ録る（知らない名前は失敗）。先に mise run playwright:install"
 depends = ["build"]
 run = "pnpm run gifs"
 
