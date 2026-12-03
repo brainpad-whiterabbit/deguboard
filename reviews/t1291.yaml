@@ -38,3 +38,5 @@ rounds:
         line: 25
         reason: The step reads branch_at with `ticket list --iteration <S>` without `--include-abandoned`. The concurrent-overlap-rate source it mirrors (retro-recommended.ts) uses `--include-abandoned`, so the two can count different pairs for the same Iteration.
         fix: Add `--include-abandoned` so the step matches the metric's source, or say why abandoned tickets are left out.
+  - at: 2026-12-03T12:49:05Z
+    findings: []
