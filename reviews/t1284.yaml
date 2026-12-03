@@ -52,3 +52,5 @@ rounds:
         line: 147
         reason: The order rule covers only rows tied to graded metrics (A to C, then C, then B). It does not say where Keep rows, rows for A metrics, or rows based only on ticket IDs go, so the order of those rows is up to the agent.
         fix: "Add one clause, for example: rows with no graded metric, and Keep rows, come after them."
+  - at: 2026-12-03T09:07:39Z
+    findings: []
