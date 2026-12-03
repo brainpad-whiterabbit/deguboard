@@ -108,7 +108,7 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
 
   it("同じファイルは 1 度だけ並べ、4 つ目からは残りの数にする", () => {
     const files = ["a", "b", "c", "d", "e"].map((name) => `packages/vscode/src/${name}.ts`);
-    expect(planScreenRun([...files, files[0]])).toEqual({
+    expect(planScreenRun([...files, "packages/vscode/src/a.ts"])).toEqual({
       suites: ["test:vscode"],
       messages: [
         `test:screens: running test:vscode for ${files.slice(0, 3).join(", ")}, and 2 more`,
