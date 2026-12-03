@@ -186,7 +186,16 @@ retro:
     stability:
       name: Agent stability
       question: Did the agents' work finish stably, without failures, interruptions, or retries?
-      metrics: {}
+      metrics:
+        retries-per-ticket:
+          definition: The number of retries per ticket that has one or more Runs (total.retries ÷ the number of groups of --by ticket). Give the three tickets with the most retries and their counts with it
+          sources:
+            - dg metrics show --iteration <S> --by ticket (total.retries, groups[].key, groups[].retries)
+          unmeasured: The cause of the retries, and detours inside a Run that was not retried
+          grade:
+            better: lower
+            a: 0.5
+            b: 1
     cost:
       name: Cost
       question: Where were time and tokens spent, and were they worth the outcome?
