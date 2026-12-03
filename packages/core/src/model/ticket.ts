@@ -220,8 +220,10 @@ export function hasBodySection(body: string, section: BodySection): boolean {
   return bodyHeadingPattern(section, "m").test(body);
 }
 
-/** `## Acceptance criteria`（か `## 受け入れ条件`）の見出し行。節の切り出しで使う */
-const ACCEPTANCE_HEADING = bodyHeadingPattern("acceptance", "m");
+/** 節ごとの見出し行（`## Acceptance criteria` か `## 受け入れ条件` など）。節の切り出しで使う */
+const SECTION_HEADINGS = Object.fromEntries(
+  Object.keys(BODY_HEADINGS).map((s) => [s, bodyHeadingPattern(s as BodySection, "m")]),
+) as Record<BodySection, RegExp>;
 /** チェックリストの 1 行。[1] が印、[2] が文 */
 const CHECK_ITEM = /^- \[([ xX])\] (.*\S)[ \t]*$/gm;
 
@@ -236,17 +238,20 @@ export function ticketBodyTemplate(summary = "", acceptance: readonly string[] =
 }
 
 /**
- * 本文から受け入れ条件の節（見出しの次の行から、次の `## ` 見出しの手前か末尾まで）を返す。
- * 見出しがなければ undefined
+ * 本文から節（見出しの次の行から、次の `## ` 見出しの手前か末尾まで）を返す。見出しがなければ undefined。
+ * 受け入れ条件の読み書きも References のパスの拾い方（reference-paths.ts）も、節の切り出しはここを通す
  */
-export function acceptanceSection(body: string): string | undefined {
-  const range = acceptanceRange(body);
+export function bodySection(body: string, section: BodySection): string | undefined {
+  const range = bodySectionRange(body, section);
   return range && body.slice(range.start, range.end);
 }
 
 /** 節の本文の位置（見出しの次の文字から、次の見出しの手前か末尾まで） */
-function acceptanceRange(body: string): { start: number; end: number } | undefined {
-  const m = ACCEPTANCE_HEADING.exec(body);
+function bodySectionRange(
+  body: string,
+  section: BodySection,
+): { start: number; end: number } | undefined {
+  const m = SECTION_HEADINGS[section].exec(body);
   if (!m) return undefined;
   const start = m.index + m[0].length;
   const next = /^## /m.exec(body.slice(start));
@@ -259,7 +264,7 @@ function acceptanceRange(body: string): { start: number; end: number } | undefin
  * 足す見出しは英語の名前で、本文が日本語の `## 概要` で書かれていれば日本語の名前にそろえる
  */
 export function replaceAcceptance(body: string, items: readonly string[]): string {
-  const range = acceptanceRange(body);
+  const range = bodySectionRange(body, "acceptance");
   const current = range ? body.slice(range.start, range.end) : "";
   const checked = new Set(
     [...current.matchAll(CHECK_ITEM)].filter((m) => m[1] !== " ").map((m) => m[2]),
@@ -291,7 +296,7 @@ const CHECK_LINE = /^- \[([ xX])\] (.*?)\r?$/;
 
 /** 節を行に割り、文のある項目に番号を振る。節がなければ undefined */
 function scanAcceptance(body: string) {
-  const range = acceptanceRange(body);
+  const range = bodySectionRange(body, "acceptance");
   if (!range) return undefined;
   const lines = body.slice(range.start, range.end).split("\n");
   const items: (AcceptanceItem & { line: number })[] = [];

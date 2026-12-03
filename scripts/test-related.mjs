@@ -7,7 +7,7 @@ import path from "node:path";
 import { readChangedFiles, root } from "./changed-files.mjs";
 import { RELATED_ENV, planRelatedRun } from "./lib/related-tests.mjs";
 
-const { changed, files } = readChangedFiles("test:related");
+const { changed, files } = readChangedFiles("test:related", { withFiles: true });
 // 消したファイル（差分にあって今ないもの）は planRelatedRun が外す
 const plan = planRelatedRun(changed, files);
 

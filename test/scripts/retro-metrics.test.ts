@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 import { RECOMMENDED_RETRO_METRICS } from "../../packages/core/src/model/retro-recommended.js";
 import type { IterationFacts, RetroGrade, RetroInput } from "../../scripts/lib/retro-metrics.d.mts";
 import {
+  CALCULATED_METRICS,
   computeRetroMetrics,
-  EXPECTED_DEFINITIONS,
+  expectedDefinitions,
   ghUsability,
   gradeLetter,
   outOfScopeReason,
@@ -14,9 +15,12 @@ import {
   valueMarks,
 } from "../../scripts/lib/retro-metrics.mjs";
 
+/** スクリプトが想定する定義の文（入口がビルド済みの core から読むものを、テストは src から作る） */
+const EXPECTED = expectedDefinitions(RECOMMENDED_RETRO_METRICS);
+
 /** スクリプトが想定する定義の文 */
 function def(id: string): string {
-  const text = EXPECTED_DEFINITIONS[id];
+  const text = EXPECTED[id];
   if (text === undefined) throw new Error(`想定の定義がない：${id}`);
   return text;
 }
@@ -61,6 +65,7 @@ function input(id: string, it: IterationFacts, over: Partial<RetroInput> = {}): 
   return {
     target: it.id,
     perspectives: only(id),
+    expected: EXPECTED,
     iterations: [it],
     allSources: null,
     order: ["s1", "s2", "s3"],
@@ -150,20 +155,32 @@ describe("gh を使えるかの判定", () => {
 });
 
 describe("スクリプト対象外の判定", () => {
-  it("想定の定義の文は、推薦の指標の定義と同じで、推薦の指標をすべて持つ", () => {
-    const recommended = Object.fromEntries(
-      Object.values(RECOMMENDED_RETRO_METRICS).flatMap((metrics) =>
-        Object.entries(metrics).map(([id, m]) => [id, m.definition]),
-      ),
+  it("計算を持つ指標は、推薦の指標とそろう（推薦の指標をすべて計算し、推薦にない指標の計算を持たない）", () => {
+    expect([...CALCULATED_METRICS].sort()).toEqual(Object.keys(EXPECTED).sort());
+  });
+
+  it("想定の定義の文は、推薦の指標の ID ごとの定義の文", () => {
+    expect(EXPECTED["lead-time"]).toBe(RECOMMENDED_RETRO_METRICS.scale?.["lead-time"]?.definition);
+    expect(Object.keys(EXPECTED)).toHaveLength(
+      Object.values(RECOMMENDED_RETRO_METRICS).reduce((n, m) => n + Object.keys(m).length, 0),
     );
-    expect(EXPECTED_DEFINITIONS).toEqual(recommended);
   });
 
   it("知らない指標 ID と、定義の文が想定と違う指標は対象外にし、想定どおりなら対象にする", () => {
-    expect(outOfScopeReason("done-rate", "x")).toContain("Out of scope");
-    expect(outOfScopeReason("lead-time", `${def("lead-time")}.`)).toContain("Out of scope");
-    expect(outOfScopeReason("lead-time", undefined)).toContain("Out of scope");
-    expect(outOfScopeReason("lead-time", def("lead-time"))).toBeNull();
+    expect(outOfScopeReason("done-rate", "x", EXPECTED)).toContain("Out of scope");
+    expect(outOfScopeReason("lead-time", `${def("lead-time")}.`, EXPECTED)).toContain(
+      "Out of scope",
+    );
+    expect(outOfScopeReason("lead-time", undefined, EXPECTED)).toContain("Out of scope");
+    // 想定の文はビルド済みの core から読むので、古いビルドで違うと出たときの直し方を添える
+    expect(outOfScopeReason("lead-time", `${def("lead-time")}.`, EXPECTED)).toContain(
+      "rebuild with mise run setup",
+    );
+    expect(outOfScopeReason("lead-time", def("lead-time"), EXPECTED)).toBeNull();
+    // 推薦から外れた指標は、計算を持っていても知らない指標として扱う
+    expect(outOfScopeReason("lead-time", def("lead-time"), {})).toContain(
+      "does not know the metric ID",
+    );
   });
 
   it("対象外の指標には値を出さず、理由だけを出す", () => {
@@ -289,6 +306,7 @@ describe("参考（分母の小さい値・暫定の値）と観点の評価", (
     const result = computeRetroMetrics({
       target: "s2",
       perspectives: only("heavy-per-reviewed", lower),
+      expected: EXPECTED,
       iterations: [
         facts({ id: "s1", iteration: { id: "s1", status: "closed" }, byTicket: five }),
         facts({ byTicket: four }),
@@ -814,6 +832,7 @@ describe("評価する指標の計算", () => {
       const result = computeRetroMetrics({
         target: "s2",
         perspectives,
+        expected: EXPECTED,
         iterations: [s2],
         previous: [s1],
         allSources: null,
@@ -911,7 +930,7 @@ describe("未計測の扱い", () => {
   });
 
   it("dg の出力が読めない（null）ときは、どの指標も未計測にする", () => {
-    for (const id of Object.keys(EXPECTED_DEFINITIONS)) {
+    for (const id of Object.keys(EXPECTED)) {
       expect(value(id, facts({ iteration: null }))).toMatchObject({
         value: null,
         unmeasured: expect.any(String),

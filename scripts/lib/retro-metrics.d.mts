@@ -39,6 +39,8 @@ export interface RetroInput {
     string,
     { metrics?: Record<string, { definition?: string; grade?: RetroGrade }> }
   >;
+  /** 計算が前提にする定義の文（指標の ID → 文。推薦の指標を expectedDefinitions にしたもの） */
+  expected: Readonly<Record<string, string>>;
   /** 古い順の回の事実（出す回） */
   iterations: IterationFacts[];
   /** 出す回の前の振り返りの回のうち、iterations にない回の事実（prev-try-moved-rate が前の回の値を計算するのに使う） */
@@ -88,11 +90,11 @@ export interface PerspectiveGrade {
   out_of_scope: string[];
 }
 
-export const EXPECTED_DEFINITIONS: Record<string, string>;
-export const RECENT_LIMIT: number;
+export function expectedDefinitions(
+  recommended: Readonly<Record<string, Readonly<Record<string, { definition: string }>>>>,
+): Record<string, string>;
+export const CALCULATED_METRICS: string[];
 export const GH_METRICS: Set<string>;
-export const SMALL_DENOMINATOR: number;
-export const GROWING_METRICS: Set<string>;
 export function valueMarks(id: string, result: unknown, isTarget: boolean): ValueMark[];
 export function perspectiveGrades(metrics: MetricResult[], target: string): PerspectiveGrade[];
 export function selectIterations(
@@ -107,8 +109,11 @@ export function gradeLetter(
   grade: RetroGrade | undefined | null,
   value: unknown,
 ): "A" | "B" | "C" | "—";
-export function gradedNumber(id: string, result: unknown): number | null;
-export function outOfScopeReason(id: string, definition: string | undefined): string | null;
+export function outOfScopeReason(
+  id: string,
+  definition: string | undefined,
+  expected: Readonly<Record<string, string>>,
+): string | null;
 export function computeRetroMetrics(input: RetroInput): {
   target: string;
   iterations: string[];

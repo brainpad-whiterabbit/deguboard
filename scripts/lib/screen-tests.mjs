@@ -8,7 +8,7 @@
 import { isTestFile } from "./related-tests.mjs";
 
 /** 回すタスクの名前。この順で回す */
-export const SCREEN_SUITES = ["test:layout", "test:vscode"];
+const SCREEN_SUITES = ["test:layout", "test:vscode"];
 
 /**
  * 回すタスクを選ぶパスの表（対象のパスの正本）。
