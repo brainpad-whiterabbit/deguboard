@@ -1,0 +1,18 @@
+ticket: t1295
+rounds:
+  - at: 2026-12-03T13:24:00Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/development.md
+        line: 16
+        reason: The new line says Chromium is installed 'once per clone' (clone ごとに一度). playwright-core install puts the browser in the user cache (~/.cache/ms-playwright), shared by every clone and worktree on the machine, so it is really once per machine and again whenever the pinned playwright-core version changes (line 95 of the same file pins it to the @playwright/mcp version). A reader may think every worktree needs it, or may not know to rerun it after a version bump.
+        fix: "Change the note to say it is once per machine and must be rerun when the playwright-core version changes, for example: （マシンごとに一度、playwright-core の版を上げたらやり直す。setup は入れない。大きいため）"
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: docs/development.md
+        line: 16
+        reason: The ticket title says the setup section covers getting both Chromium and VS Code ready. But criterion 1 asks only for playwright:install, and the new line names only test:layout. test:vscode also needs Xvfb when there is no display. Xvfb is an OS package that no mise task installs (test/vscode/host.ts:111), so on a fresh headless machine the first change to a screen can still fail check:pre-review. Right now only the mise.toml description of test:screens mentions this.
+        fix: In 開発の始め方, add a short note that test:vscode downloads VS Code by itself on its first run and needs Xvfb on a machine with no display (apt install xvfb), or point to the test:vscode description.
