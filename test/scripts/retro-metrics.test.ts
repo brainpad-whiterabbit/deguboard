@@ -1,4 +1,4 @@
-// scripts/lib/retro-metrics.mjs（振り返りの定義済みの指標の計算・評価と、スクリプト対象外の判定）を確かめる（t1275・t1282）
+// scripts/lib/retro-metrics.mjs（振り返りの定義済みの指標の計算・評価・参考の印と観点の評価と、スクリプト対象外の判定）を確かめる（t1275・t1282・t1293）
 
 import { describe, expect, it } from "vitest";
 import { RECOMMENDED_RETRO_METRICS } from "../../packages/core/src/model/retro-recommended.js";
@@ -9,7 +9,9 @@ import {
   ghUsability,
   gradeLetter,
   outOfScopeReason,
+  perspectiveGrades,
   selectIterations,
+  valueMarks,
 } from "../../scripts/lib/retro-metrics.mjs";
 
 /** スクリプトが想定する定義の文 */
@@ -258,6 +260,97 @@ describe("評価（grade）", () => {
   });
 });
 
+describe("参考（分母の小さい値・暫定の値）と観点の評価", () => {
+  const lower = { better: "lower", a: 0.2, b: 0.5 } as const;
+
+  it("分母が 5 未満の値は cannot_judge、5 ちょうどは印なし、分母のない値は印なし", () => {
+    expect(valueMarks("heavy-per-reviewed", { value: 1, denominator: 4 }, false)).toEqual([
+      "cannot_judge",
+    ]);
+    expect(valueMarks("heavy-per-reviewed", { value: 1, denominator: 5 }, false)).toEqual([]);
+    expect(valueMarks("lead-time", { value: { median: 3 } }, true)).toEqual([]);
+  });
+
+  it("後の回に増える指標は、対象の回の値だけが provisional（前の回の値と未計測の値には付けない）", () => {
+    const result = { value: 0.2, denominator: 10 };
+    expect(valueMarks("escaped-defect-rate", result, true)).toEqual(["provisional"]);
+    expect(valueMarks("escaped-defect-rate", result, false)).toEqual([]);
+    expect(valueMarks("escaped-defect-rate", { value: null, unmeasured: "x" }, true)).toEqual([]);
+    expect(valueMarks("escaped-spec-cause-rate", result, true)).toEqual([]);
+    expect(valueMarks("escaped-defect-rate", { value: 0.5, denominator: 2 }, true)).toEqual([
+      "cannot_judge",
+      "provisional",
+    ]);
+  });
+
+  it("分母が 5 未満の値は評価を残して reference にし、観点の評価に入れない", () => {
+    const four = ["t1", "t2", "t3", "t4"].map((k) => group(k, { recorded: 1, heavy: 1 }));
+    const five = ["t1", "t2", "t3", "t4", "t5"].map((k) => group(k, { recorded: 1, heavy: 0 }));
+    const result = computeRetroMetrics({
+      target: "s2",
+      perspectives: only("heavy-per-reviewed", lower),
+      iterations: [
+        facts({ id: "s1", iteration: { id: "s1", status: "closed" }, byTicket: five }),
+        facts({ byTicket: four }),
+      ],
+      allSources: null,
+      order: ["s1", "s2"],
+      gh: { usable: true, reason: "" },
+    });
+    expect(result.metrics[0]?.values).toMatchObject({
+      s1: { value: 0, grade: "A", marks: [], reference: false },
+      s2: { value: 1, grade: "C", marks: ["cannot_judge"], reference: true },
+    });
+    expect(result.perspectives).toEqual([
+      { perspective: "p", grade: "—", worst_metric: null, value: null, out_of_scope: [] },
+    ]);
+  });
+
+  it("観点の評価は、参考でない評価のうち最も悪いもの。暫定と分母の小さい値の C は数えない", () => {
+    const metrics = [
+      {
+        perspective: "quality",
+        id: "heavy-per-reviewed",
+        status: "computed",
+        values: { s2: { value: 0.3, grade: "B", marks: [], reference: false } },
+      },
+      {
+        perspective: "quality",
+        id: "escaped-defect-rate",
+        status: "computed",
+        values: { s2: { value: 0.9, grade: "C", marks: ["provisional"], reference: true } },
+      },
+      {
+        perspective: "quality",
+        id: "oversized-ticket-rate",
+        status: "computed",
+        // 前の回の C は数えない
+        values: {
+          s1: { value: 0.9, grade: "C", marks: [], reference: false },
+          s2: { value: 0.1, grade: "A", marks: [], reference: false },
+        },
+      },
+      { perspective: "quality", id: "new-metric", status: "out_of_scope", reason: "x" },
+      {
+        perspective: "scale",
+        id: "tokens-total",
+        status: "computed",
+        values: { s2: { value: { output: 1 }, grade: "—", marks: [], reference: false } },
+      },
+    ] as const;
+    expect(perspectiveGrades(metrics as any, "s2")).toEqual([
+      {
+        perspective: "quality",
+        grade: "B",
+        worst_metric: "heavy-per-reviewed",
+        value: 0.3,
+        out_of_scope: ["new-metric"],
+      },
+      { perspective: "scale", grade: "—", worst_metric: null, value: null, out_of_scope: [] },
+    ]);
+  });
+});
+
 describe("規模（scale）の指標", () => {
   it("tokens-total：output と input_cache を分けて出し、Run の数・数のない Run・見積もりの Run を添える", () => {
     const total = {
@@ -275,6 +368,8 @@ describe("規模（scale）の指標", () => {
       missing: { input: 0, output: 1, cache_read: 0, cache_write: 0 },
       estimated_runs: 1,
       grade: "—",
+      marks: [],
+      reference: false,
     });
   });
 
@@ -366,6 +461,8 @@ describe("規模（scale）の指標", () => {
       no_run: 1,
       no_lines: 1,
       grade: "—",
+      marks: [],
+      reference: false,
     });
   });
 
@@ -589,6 +686,9 @@ describe("評価する指標の計算", () => {
       no_period: 0,
       pairs: [{ tickets: ["t1", "t2"], files: 2 }],
       grade: "—",
+      // 分母が 3 なので cannot_judge。基準がないので reference ではない
+      marks: ["cannot_judge"],
+      reference: false,
     });
   });
 
@@ -766,6 +866,8 @@ describe("未計測の扱い", () => {
         value: null,
         unmeasured: reason,
         grade: "—",
+        marks: [],
+        reference: false,
       });
     }
   });

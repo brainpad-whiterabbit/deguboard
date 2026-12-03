@@ -60,13 +60,41 @@ export interface MetricResult {
   reason?: string;
   /** config の評価の基準（ないときは null） */
   grade_criterion?: RetroGrade | null;
-  /** 回ごとの値。grade は A / B / C、基準がないか未計測なら — */
-  values?: Record<string, Record<string, unknown> & { grade: "A" | "B" | "C" | "—" }>;
+  /**
+   * 回ごとの値。grade は A / B / C、基準がないか未計測なら —。marks は分母が 5 未満（cannot_judge）と、
+   * 後の回に増える指標の対象の回の値（provisional）。reference は評価が「(reference)」で観点の評価に入らないこと
+   */
+  values?: Record<
+    string,
+    Record<string, unknown> & {
+      grade: "A" | "B" | "C" | "—";
+      marks: ValueMark[];
+      reference: boolean;
+    }
+  >;
+}
+
+export type ValueMark = "cannot_judge" | "provisional";
+
+/** 観点の評価（対象の回の、参考でない評価のうち最も悪いもの） */
+export interface PerspectiveGrade {
+  perspective: string;
+  grade: "A" | "B" | "C" | "—";
+  /** 評価を決めた指標の ID（数える評価がなければ null） */
+  worst_metric: string | null;
+  /** その指標の評価に使った数 */
+  value: number | null;
+  /** スクリプト対象外で数えなかった指標の ID */
+  out_of_scope: string[];
 }
 
 export const EXPECTED_DEFINITIONS: Record<string, string>;
 export const RECENT_LIMIT: number;
 export const GH_METRICS: Set<string>;
+export const SMALL_DENOMINATOR: number;
+export const GROWING_METRICS: Set<string>;
+export function valueMarks(id: string, result: unknown, isTarget: boolean): ValueMark[];
+export function perspectiveGrades(metrics: MetricResult[], target: string): PerspectiveGrade[];
 export function selectIterations(
   iterations: { id: string; status: string; closed_at?: string | null }[],
   target: string,
@@ -86,4 +114,5 @@ export function computeRetroMetrics(input: RetroInput): {
   iterations: string[];
   gh: { usable: boolean; reason: string };
   metrics: MetricResult[];
+  perspectives: PerspectiveGrade[];
 };
