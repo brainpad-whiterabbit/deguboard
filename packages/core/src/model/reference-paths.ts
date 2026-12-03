@@ -1,5 +1,5 @@
 // dg lint の References のパスの指摘：本文の `## References`（`## 参考`）からファイルのパスを拾い、今ないものを指摘する。
-// 起票の時に開いて確かめる決まり（docs/guide-notes/import.md）が守られたかを dg が見る（t1290）。
+// 起票の時に開いて確かめる決まり（dg guide import に差し込む補足）が守られたかを dg が見る（t1290）。
 // git もファイルも読まない（あるかを調べるのは commands/setup.ts の lint）
 
 import { bodyHeadingPattern } from "./ticket.js";

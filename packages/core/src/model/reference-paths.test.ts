@@ -77,7 +77,7 @@ describe("referencePaths", () => {
           "- `dg metrics show --help`（retries、tools.errors）、`dg config show`（guide.notes.plan）",
           "- `mise run dg -- ticket show t1` と `git show packages/core/src/x.ts`",
           "- t1036、t1280・t1281",
-          "- 要件 RN-10・SY-6・5.10、ADR-026、requirements IT-4",
+          "- 要件 RN-10・SY-6・5.10、requirements IT-4",
           "- ticket.update・requireIteration・config.set・lint.require_iteration",
           "- todo/in_progress の扱い、UI/UX",
           "- v1.2.3、e.g.、Node.js",
