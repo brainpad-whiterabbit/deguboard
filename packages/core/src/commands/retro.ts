@@ -126,7 +126,7 @@ export const retroMetric = defineCommand({
     perspective: slugSchema.describe(
       "ID of the perspective (see dg config show, retro.perspectives)",
     ),
-    id: slugSchema.describe("ID of the metric (a slug, such as first-pass-rate)"),
+    id: slugSchema.describe("ID of the metric (a slug, such as retries-per-ticket)"),
     definition: z
       .string()
       .min(1)
