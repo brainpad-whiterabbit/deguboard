@@ -36,7 +36,7 @@ Reading and computing proceed without waiting for approval. Approval is asked at
 
 ## Perspectives
 
-- The perspectives are the team's, in `retro.perspectives` of `config.yaml`: each has an ID, a name, a question, and the approved metric definitions (`metrics`: metric ID → `definition`, `sources`, and `unmeasured`). Show the name and the question as they are written
+- The perspectives are the team's, in `retro.perspectives` of `config.yaml`: each has an ID, a name, a question, and the approved metric definitions (`metrics`: metric ID → `definition`, `sources`, `unmeasured`, and an optional `grade`, the criterion that grades the value). Show the name and the question as they are written
 - The defaults are seven, from the evaluation framework of Agentic-Agile, and none has a definition: `outcome`, `review` (how well the review works), `spec` (the quality of the tickets), `slicing` (how the work was divided), `stability` (of the agents), `cost`, and `improvement` (whether the Try of the previous retrospectives worked)
 - dg adopts no metric by itself. It holds recommended metrics for the default perspectives (see "Proposing metrics"), but what to measure differs from team to team, so a metric is adopted only once a human has approved its definition
 - A definition is not a formula that dg runs. It is a sentence that says how to count, and the commands the numbers come from. Read it and compute from it each time
@@ -44,17 +44,18 @@ Reading and computing proceed without waiting for approval. Approval is asked at
 
 ## Proposing metrics
 
-| #   | Perspective | Metric ID | How to count | Sources | Unmeasured part |
-| --- | ----------- | --------- | ------------ | ------- | --------------- |
+| #   | Perspective | Metric ID | How to count | Sources | Unmeasured part | Grade |
+| --- | ----------- | --------- | ------------ | ------- | --------------- | ----- |
 
 - Propose only for a perspective that has no adopted metric (its `metrics` is empty). A perspective that has even one adopted metric is left as the team decided: do not show the recommended metrics for it
-- For such a perspective, propose its recommended metrics (the table "Recommended metrics" below) as they are written there: the metric ID, how to count, the sources, and the unmeasured part. Only when the perspective has no recommended metric (one the team added), or when a human asks for another metric, write a proposal of your own by the rules below
+- For such a perspective, propose its recommended metrics (the table "Recommended metrics" below) as they are written there: the metric ID, how to count, the sources, the unmeasured part, and the grade criterion. Only when the perspective has no recommended metric (one the team added), or when a human asks for another metric, write a proposal of your own by the rules below
 - Propose only what can be computed now from what dg and `gh` return: `metrics show`, `metrics sources`, `run list`, `ticket list`, `ticket show`, `iteration show`, `history`, and `gh pr view` (when config's `review.mode` is `local`, there is no PR and dg does not call `gh`, so leave out `gh pr view`). Run the sources for `<S>` before proposing, and show the value they give next to the proposal (a recommended metric included), so that the human approves a metric that is seen to work. A recommended metric whose sources give no value for `<S>` is shown as "unmeasured" with the reason
 - "How to count" is one sentence: what is divided by what (or what is counted), and over which tickets or Runs. Write it so that another agent reading only the sentence and the sources gets the same number. Prefer a rate or a number per ticket to a bare count, because the Iterations differ in size
 - "Sources" are the commands with the fields to read, with `<S>` for the Iteration (for example `dg metrics show --iteration <S> --by ticket (retries, reviews.heavy)`)
 - "Unmeasured part" is the part of the perspective's question that the metric does not answer. Write it honestly; if no data at hand answers the question at all, propose nothing for that perspective and say what data would be needed
+- "Grade" is the grade criterion (`grade`), and it is optional: the better direction (`better`: `higher` or `lower`) and the boundaries of A and B (`a`, `b`), written like "higher is better: A ≥ 0.8, B ≥ 0.6, otherwise C". The boundaries are inclusive and in the unit of the value that the definition gives. A metric with no criterion (a recommended one whose cell is "—", or a number with no better direction, such as a size) is written "—" and is not graded. Do not make up boundaries that no data supports: propose a criterion of your own only with the values of the recent Iterations as its basis, and show them
 - Keep your own proposals few: one or two metrics for a perspective. A perspective can get more later
-- Record an approved proposal with `dg --json --actor agent retro metric <perspective> <metric ID> --definition "<how to count>" --source "<command (fields)>" [--source ...] [--unmeasured "<unmeasured part>"]`. Write the definition in the words that were approved. It replaces a metric of the same ID as a whole
+- Record an approved proposal with `dg --json --actor agent retro metric <perspective> <metric ID> --definition "<how to count>" --source "<command (fields)>" [--source ...] [--unmeasured "<unmeasured part>"] [--better <higher|lower> --grade-a <boundary of A> --grade-b <boundary of B>]`. Give the three flags of the grade criterion together, or none of them for a metric that is not graded. Write the definition in the words that were approved. It replaces a metric of the same ID as a whole
 - To change a definition that exists, propose the new one the same way and record it only after approval. The results are not stored, so the earlier Iterations are computed again by the new definition and stay comparable
 
 Recommended metrics (dg holds them for the default perspectives; none is adopted until a human approves it):
@@ -66,12 +67,13 @@ Recommended metrics (dg holds them for the default perspectives; none is adopted
 
 ## Computing the metrics and the trend
 
-| Perspective | Metric | (earlier Iterations) | `<S>` | Trend |
-| ----------- | ------ | -------------------- | ----- | ----- |
+| Perspective | Metric | (earlier Iterations) | `<S>` | Grade | Trend |
+| ----------- | ------ | -------------------- | ----- | ----- | ----- |
 
 - Compute each metric by its `definition`, from its `sources`, with `<S>` replaced by each Iteration. Do not change the way of counting to fit the data; if the definition no longer fits, propose a new one (see "Proposing metrics")
 - The recent Iterations are the ones closed just before `<S>` (`iteration list --status closed`, by `closed_at`), up to three, one column each. If there is none, say so and show only `<S>`
 - Show each value with what it was computed from (for example "82% (14 / 17)"), and the trend against the earlier Iterations in a word (up, down, flat) with whether that is better or worse for the perspective's question
+- "Grade" is the value of `<S>` graded by the metric's `grade`. With `better: higher`, a value of `a` or more is A, of `b` or more is B, and anything below is C. With `better: lower`, a value of `a` or less is A, of `b` or less is B, and anything above is C. A metric with no `grade` is "—": show its value only, and do not grade it by a criterion of your own. An unmeasured value is "—" too
 - A value that cannot be computed is "unmeasured", with the reason (a source that failed, a field that is null or has `missing`, an Iteration with no Runs, `gh` not available). Do not fill it in by guessing, and do not make it 0
 - Under the table, give the `unmeasured` part of each definition as a note, so that the number is not read as the whole answer to the question
 - Do not store the results: not in a file, not in a ticket, not in `config.yaml`. They are computed again at the next retrospective

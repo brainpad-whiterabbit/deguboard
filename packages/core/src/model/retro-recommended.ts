@@ -1,9 +1,9 @@
 // 振り返りの推薦の指標（MT-7・ADR-035）。既定の観点ごとに、数え方・出どころ・測れないものを英語で持つ。
 // 既定の観点の定義（config の retro.perspectives.*.metrics）には入れない：採用した指標が 1 つもない観点に、
 // 振り返り（dg guide retro の候補の表）がここを提示し、人が承認したものだけを dg retro metric が config.yaml に書く。
-// 形は承認した定義と同じ（retroMetricSchema）なので、承認されたらそのまま記録できる
+// 形は承認した定義と同じ（retroMetricSchema）なので、承認されたらそのまま記録できる。評価の基準（grade）も同じ形で持てる
 
-import type { RetroMetric } from "./config.js";
+import type { RetroGrade, RetroMetric } from "./config.js";
 
 /** 推薦の指標。既定の観点の ID → 指標の ID → 定義（出す順に並べる） */
 export const RECOMMENDED_RETRO_METRICS: Readonly<
@@ -111,6 +111,16 @@ function cell(text: string): string {
 }
 
 /**
+ * 評価の基準を 1 行の文にする（dg guide retro の表の「Grade」の列）。基準のない指標は「—」（評価しない）。
+ * 境目はその値を含むので、higher は ≥、lower は ≤ で書く
+ */
+export function retroGradeText(grade: RetroGrade | undefined): string {
+  if (grade === undefined) return "—";
+  const sign = grade.better === "higher" ? "≥" : "≤";
+  return `${grade.better} is better: A ${sign} ${grade.a}, B ${sign} ${grade.b}, otherwise C`;
+}
+
+/**
  * 推薦の指標の表（Markdown）。dg guide retro の候補の表に差し込む（guide.ts の `{{recommended_metrics}}`）。
  * 1 行が 1 指標で、出どころはコマンドごとにコードの書式にして `;` で並べる
  */
@@ -120,12 +130,12 @@ export function recommendedRetroMetricsTable(): string {
       ([id, m]) =>
         `| \`${perspective}\` | \`${id}\` | ${cell(m.definition)} | ${m.sources
           .map((s) => `\`${cell(s)}\``)
-          .join("; ")} | ${cell(m.unmeasured ?? "")} |`,
+          .join("; ")} | ${cell(m.unmeasured ?? "")} | ${retroGradeText(m.grade)} |`,
     ),
   );
   return [
-    "| Perspective | Metric ID | How to count | Sources | Unmeasured part |",
-    "| ----------- | --------- | ------------ | ------- | --------------- |",
+    "| Perspective | Metric ID | How to count | Sources | Unmeasured part | Grade |",
+    "| ----------- | --------- | ------------ | ------- | --------------- | ----- |",
     ...rows,
   ].join("\n");
 }

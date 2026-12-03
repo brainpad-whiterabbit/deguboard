@@ -8,10 +8,15 @@ import {
   flattenConfig,
   nestedConfigValue,
   overlayLocalConfig,
+  retroGradeProblem,
 } from "./config.js";
 import { LABEL_AXIS_CANDIDATES, labelAxesState } from "./label-axes.js";
 import { planSchema } from "./plan.js";
-import { RECOMMENDED_RETRO_METRICS, recommendedRetroMetricsTable } from "./retro-recommended.js";
+import {
+  RECOMMENDED_RETRO_METRICS,
+  recommendedRetroMetricsTable,
+  retroGradeText,
+} from "./retro-recommended.js";
 import { emptyUsage, isRunId, newRunId, runSchema } from "./run.js";
 import { ticketSchema } from "./ticket.js";
 import { workflowDefinitionSchema } from "./workflow.js";
@@ -305,10 +310,13 @@ describe("スキーマ", () => {
     }
     // 表は 1 指標 1 行で、出どころはコードの書式
     const table = recommendedRetroMetricsTable().split("\n");
-    expect(table[0]).toBe("| Perspective | Metric ID | How to count | Sources | Unmeasured part |");
+    expect(table[0]).toBe(
+      "| Perspective | Metric ID | How to count | Sources | Unmeasured part | Grade |",
+    );
     expect(table).toHaveLength(2 + 11);
+    // 評価の基準のない推薦は、評価の列を「—」にする
     expect(table[2]).toBe(
-      "| `outcome` | `done-rate` | Of the tickets that were in the Iteration when it closed, the share that is done (completed ÷ (completed + carried_over)) | `dg iteration show <S> (completed, carried_over)` | Whether the goal statement itself was met |",
+      "| `outcome` | `done-rate` | Of the tickets that were in the Iteration when it closed, the share that is done (completed ÷ (completed + carried_over)) | `dg iteration show <S> (completed, carried_over)` | Whether the goal statement itself was met | — |",
     );
     expect(
       table.find((row) => row.startsWith("| `slicing` | `concurrent-overlap-rate` ")),
@@ -403,6 +411,61 @@ describe("スキーマ", () => {
     });
     expect(config.retro.perspectives["outcome"]?.name).toBe("Outcome");
     expect(ignored.map((i) => i.key)).toEqual(["retro.perspectives.outcome.name"]);
+  });
+
+  it("指標の定義は評価の基準（良い向きと A・B の境目）を任意で持て、向きと境目の矛盾をスキーマが弾く（t1280）", () => {
+    const withGrade = (grade: unknown) => ({
+      retro: {
+        perspectives: {
+          review: {
+            name: "n",
+            question: "q",
+            metrics: { m: { definition: "d", sources: ["dg metrics show"], grade } },
+          },
+        },
+      },
+    });
+    for (const grade of [
+      { better: "higher", a: 0.8, b: 0.6 },
+      { better: "lower", a: 0.5, b: 1.5 },
+      // 負の値と 0 も境目にできる
+      { better: "higher", a: 0, b: -1 },
+    ]) {
+      const parsed = configSchema.parse(withGrade(grade));
+      expect(parsed.retro.perspectives["review"]?.metrics["m"]?.grade).toEqual(grade);
+    }
+    // 基準のない定義は今までどおり書け、grade を足さない
+    const plain = configSchema.parse(withGrade(undefined));
+    expect(plain.retro.perspectives["review"]?.metrics["m"]).toEqual({
+      definition: "d",
+      sources: ["dg metrics show"],
+    });
+    for (const bad of [
+      // 向きと境目の矛盾（同じ値は B の幅がないので弾く）
+      { better: "higher", a: 0.6, b: 0.8 },
+      { better: "lower", a: 1.5, b: 0.5 },
+      { better: "higher", a: 1, b: 1 },
+      { better: "lower", a: 1, b: 1 },
+      // 3 つが揃わない・形が違う
+      { better: "higher", a: 0.8 },
+      { a: 0.8, b: 0.6 },
+      { better: "up", a: 0.8, b: 0.6 },
+      { better: "higher", a: "0.8", b: 0.6 },
+      { better: "higher", a: Number.NaN, b: 0.6 },
+    ])
+      expect(configSchema.safeParse(withGrade(bad)).success, JSON.stringify(bad)).toBe(false);
+    expect(retroGradeProblem({ better: "higher", a: 0.8, b: 0.6 })).toBeUndefined();
+    expect(retroGradeProblem({ better: "lower", a: 1.5, b: 0.5 })).toContain(
+      "With better: lower, the boundary of A (1.5) must be less than the boundary of B (0.5)",
+    );
+    // 表の評価の列：基準は 1 行の文、ない指標は「—」
+    expect(retroGradeText({ better: "higher", a: 0.8, b: 0.6 })).toBe(
+      "higher is better: A ≥ 0.8, B ≥ 0.6, otherwise C",
+    );
+    expect(retroGradeText({ better: "lower", a: 0.5, b: 1.5 })).toBe(
+      "lower is better: A ≤ 0.5, B ≤ 1.5, otherwise C",
+    );
+    expect(retroGradeText(undefined)).toBe("—");
   });
 
   it("ラベルの軸（labels.axes）は名前と説明の一覧をスキーマが検査し、書いていない・[]・一覧の 3 つの状態を読み分ける。個人の設定では上書きできない（t1181）", () => {

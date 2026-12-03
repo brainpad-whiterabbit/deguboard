@@ -169,6 +169,51 @@ const agentModelsSchema = z
   )
   .prefault({});
 
+/** 指標の値の良い向き。higher は大きいほど良く、lower は小さいほど良い */
+export const RETRO_GRADE_DIRECTIONS = ["higher", "lower"] as const;
+export type RetroGradeDirection = (typeof RETRO_GRADE_DIRECTIONS)[number];
+
+/**
+ * 評価の基準の向きと境目の矛盾。なければ undefined。
+ * 境目はその値を含む（higher なら a 以上が A、b 以上が B、ほかは C。lower なら a 以下が A、b 以下が B、ほかは C）ので、
+ * A の境目は B の境目より良い側になければならない。同じ値は B の幅がなくなるので弾く
+ */
+export function retroGradeProblem(grade: {
+  better: RetroGradeDirection;
+  a: number;
+  b: number;
+}): string | undefined {
+  if (grade.better === "higher" && grade.a <= grade.b)
+    return `With better: higher, the boundary of A (${grade.a}) must be greater than the boundary of B (${grade.b})`;
+  if (grade.better === "lower" && grade.a >= grade.b)
+    return `With better: lower, the boundary of A (${grade.a}) must be less than the boundary of B (${grade.b})`;
+  return undefined;
+}
+
+/**
+ * 指標の評価の基準（任意）。良い向きと、A と B の境目の値。値を A / B / C にするのはエージェント（dg guide retro）で、dg は計算しない。
+ * 基準のない指標は評価しない（良い向きのない指標もあるので、任意にする）
+ */
+export const retroGradeSchema = z
+  .looseObject({
+    better: z
+      .enum(RETRO_GRADE_DIRECTIONS)
+      .describe("Which way is better: higher (a larger value) or lower (a smaller value)"),
+    a: z
+      .number()
+      .describe("Boundary of A, inclusive: at least this value with higher, at most with lower"),
+    b: z
+      .number()
+      .describe(
+        "Boundary of B, inclusive: at least this value with higher, at most with lower. Anything worse is C",
+      ),
+  })
+  .superRefine((grade, ctx) => {
+    const problem = retroGradeProblem(grade);
+    if (problem !== undefined) ctx.addIssue({ code: "custom", message: problem, path: ["a"] });
+  });
+export type RetroGrade = z.output<typeof retroGradeSchema>;
+
 /**
  * 振り返りの指標の定義（1 つ）。dg が実行する式ではなく、エージェントが読んで計算する数え方の文と、
  * 数字の出どころのコマンド。人が承認したものだけを `dg retro metric` が書く
@@ -187,6 +232,11 @@ export const retroMetricSchema = z.looseObject({
     .min(1)
     .optional()
     .describe("The part of the perspective's question this metric cannot measure"),
+  grade: retroGradeSchema
+    .optional()
+    .describe(
+      "Criterion that grades the value A, B, or C (the better direction and the boundaries of A and B). A metric without it is not graded",
+    ),
 });
 export type RetroMetric = z.output<typeof retroMetricSchema>;
 

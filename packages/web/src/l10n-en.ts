@@ -780,6 +780,11 @@ export const EN: Readonly<Record<string, string>> = {
   数え方: "How to count",
   数字の出どころ: "Where the numbers come from",
   この指標で測れないもの: "What this metric cannot measure",
+  評価の基準: "Grade criterion",
+  "高いほど良い。{0} 以上は A、{1} 以上は B、ほかは C":
+    "Higher is better. {0} or more is A, {1} or more is B, and anything else is C",
+  "低いほど良い。{0} 以下は A、{1} 以下は B、ほかは C":
+    "Lower is better. {0} or less is A, {1} or less is B, and anything else is C",
   "チケットのラベルを付ける軸（触る部分・変更の種類など）。ここでは読むだけで、軸は {0} が書く":
     "Axes the labels of a ticket follow (such as the part it touches and the kind of change). Read-only here: {0} writes the axes",
   "軸をまだ決めていない（ラベルは自由に付けられる）":

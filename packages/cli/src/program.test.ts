@@ -694,6 +694,64 @@ describe("dg", () => {
     expect(help.out).toContain("retro.perspectives.<id>");
   });
 
+  it("retro --help と retro metric --help は評価の基準の書き方を出し、--better・--grade-a・--grade-b で基準つきの定義を書ける（t1280）", async () => {
+    const f = await fixture();
+    await dg(f.cloneA, ["init"]);
+    const group = await dg(f.cloneA, ["retro", "--help"]);
+    expect(group.code).toBe(0);
+    expect(group.out.replace(/\s+/g, " ")).toContain(
+      "dg retro metric --better <higher|lower> --grade-a <n> --grade-b <n>",
+    );
+    const help = await dg(f.cloneA, ["retro", "metric", "--help"]);
+    expect(help.code).toBe(0);
+    const text = help.out.replace(/\s+/g, " ");
+    for (const word of [
+      "--better",
+      "--grade-a",
+      "--grade-b",
+      "With --better higher, a value of --grade-a or more is A, of --grade-b or more is B, and anything below is C",
+      "with lower, a value of --grade-a or less is A, of --grade-b or less is B, and anything above is C",
+      "A metric with no criterion is not graded",
+    ])
+      expect(text, word).toContain(word);
+    const args = [
+      "--json",
+      "retro",
+      "metric",
+      "review",
+      "heavy-per-reviewed",
+      "--definition",
+      "heavy findings per reviewed ticket",
+      "--source",
+      "dg metrics show --iteration <S> --by ticket",
+    ];
+    const written = await dg(f.cloneA, [
+      ...args,
+      "--better",
+      "lower",
+      "--grade-a",
+      "0.5",
+      "--grade-b",
+      "1.5",
+    ]);
+    expect(written.code).toBe(0);
+    expect(
+      JSON.parse(written.out).data.perspectives.review.metrics["heavy-per-reviewed"].grade,
+    ).toEqual({ better: "lower", a: 0.5, b: 1.5 });
+    // 向きと境目の矛盾は弾く
+    const refused = await dg(f.cloneA, [
+      ...args,
+      "--better",
+      "lower",
+      "--grade-a",
+      "1.5",
+      "--grade-b",
+      "0.5",
+    ]);
+    expect(refused.code).not.toBe(0);
+    expect(JSON.parse(refused.out).error.code).toBe("VALIDATION_FAILED");
+  });
+
   it("群の中の群のコマンド（label.axis.set）は dg label axis set で呼べ、群のヘルプに並ぶ（t1181）", async () => {
     const f = await fixture();
     await dg(f.cloneA, ["init"]);

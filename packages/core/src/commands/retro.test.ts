@@ -11,7 +11,7 @@ import {
   runCleanups,
 } from "../../test/helpers/commands-context.js";
 import { runCommand } from "./define.js";
-import { retroMetric, retroPerspective, retroRemove } from "./retro.js";
+import { gradeOf, retroMetric, retroPerspective, retroRemove } from "./retro.js";
 import { configSet, configShow, configUnset, type ConfigShowView } from "./setup.js";
 
 afterEach(runCleanups);
@@ -85,6 +85,103 @@ describe("振り返りの観点と指標の定義", () => {
       await expect(runCommand(retroMetric, ctx, bad)).rejects.toMatchObject({
         code: "INVALID_INPUT",
       });
+    const shown = (await runCommand(configShow, ctx, {})).data as ConfigShowView["config"];
+    expect(shown.retro.perspectives["spec"]?.metrics).toEqual({});
+  });
+
+  it("retro.metric は評価の基準つきの定義と基準なしの定義の両方を書き、基準なしで書き直すと基準を残さない（t1280）", async () => {
+    const f = await initializedLocalFixture();
+    const ctx = await reopenInitialized(f);
+    const graded = await runCommand(retroMetric, ctx, {
+      ...metric,
+      better: "higher",
+      grade_a: 0.8,
+      grade_b: 0.6,
+    });
+    expect(graded.data.perspectives["spec"]?.metrics["first-pass-rate"]).toEqual({
+      definition: metric.definition,
+      sources: metric.sources,
+      unmeasured: metric.unmeasured,
+      grade: { better: "higher", a: 0.8, b: 0.6 },
+    });
+    // 基準なしの定義は同じ観点に並べて書ける
+    const both = await runCommand(retroMetric, ctx, {
+      perspective: "spec",
+      id: "rework-count",
+      definition: "手直しの数",
+      sources: ["dg metrics show --iteration <S>"],
+    });
+    expect(both.data.perspectives["spec"]?.metrics["rework-count"]).toEqual({
+      definition: "手直しの数",
+      sources: ["dg metrics show --iteration <S>"],
+    });
+    // ファイルに書いた形を読み直しても、スキーマの検査を通る
+    const reopened = await reopenInitialized(f);
+    const shown = (await runCommand(configShow, reopened, {})).data as ConfigShowView["config"];
+    expect(shown.retro.perspectives["spec"]?.metrics["first-pass-rate"]?.grade).toEqual({
+      better: "higher",
+      a: 0.8,
+      b: 0.6,
+    });
+    expect(shown.retro.perspectives["spec"]?.metrics["rework-count"]?.grade).toBeUndefined();
+    // 同じ ID は丸ごと置き換えるので、基準なしで書き直すと前の基準は残らない
+    const replaced = await runCommand(retroMetric, reopened, metric);
+    expect(replaced.data.perspectives["spec"]?.metrics["first-pass-rate"]).not.toHaveProperty(
+      "grade",
+    );
+  });
+
+  it("gradeOf は 3 つ揃った基準だけを作り、一部だけと、向きと境目の矛盾を弾く（t1280）", () => {
+    expect(gradeOf({})).toBeUndefined();
+    expect(gradeOf({ better: "higher", grade_a: 0.8, grade_b: 0.6 })).toEqual({
+      better: "higher",
+      a: 0.8,
+      b: 0.6,
+    });
+    expect(gradeOf({ better: "lower", grade_a: 0, grade_b: 2 })).toEqual({
+      better: "lower",
+      a: 0,
+      b: 2,
+    });
+    for (const partial of [
+      { better: "higher" as const },
+      { grade_a: 0.8, grade_b: 0.6 },
+      { better: "lower" as const, grade_a: 1 },
+      { better: "lower" as const, grade_b: 1 },
+    ])
+      expect(() => gradeOf(partial), JSON.stringify(partial)).toThrow(
+        "A grade criterion needs all of --better, --grade-a, and --grade-b",
+      );
+    for (const [contradiction, message] of [
+      [
+        { better: "lower", grade_a: 1.5, grade_b: 0.5 },
+        "With better: lower, the boundary of A (1.5) must be less than the boundary of B (0.5)",
+      ],
+      [
+        { better: "higher", grade_a: 0.6, grade_b: 0.8 },
+        "With better: higher, the boundary of A (0.6) must be greater than the boundary of B (0.8)",
+      ],
+      [
+        { better: "higher", grade_a: 1, grade_b: 1 },
+        "With better: higher, the boundary of A (1) must be greater than the boundary of B (1)",
+      ],
+    ] as const)
+      expect(() => gradeOf(contradiction), message).toThrow(message);
+  });
+
+  it("retro.metric は向きと境目の矛盾した基準と、揃っていない基準を弾き、何も書かない（t1280）", async () => {
+    const f = await initializedLocalFixture();
+    const ctx = await reopenInitialized(f);
+    for (const bad of [
+      { ...metric, better: "lower" as const, grade_a: 1.5, grade_b: 0.5 },
+      { ...metric, better: "higher" as const, grade_a: 0.8 },
+    ])
+      await expect(runCommand(retroMetric, ctx, bad)).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+      });
+    await expect(
+      runCommand(retroMetric, ctx, { ...metric, better: "up", grade_a: 1, grade_b: 0 } as never),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
     const shown = (await runCommand(configShow, ctx, {})).data as ConfigShowView["config"];
     expect(shown.retro.perspectives["spec"]?.metrics).toEqual({});
   });

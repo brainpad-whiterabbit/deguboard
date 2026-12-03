@@ -80,7 +80,7 @@ const GROUP_SUMMARY: Record<string, string> = {
   metrics:
     "Aggregate Runs (records of actual work), and read the per-ticket data behind retrospective metrics",
   retro:
-    "Perspectives of the retrospective and their approved metric definitions (the team's config.yaml)",
+    "Perspectives of the retrospective and their approved metric definitions (the team's config.yaml). A metric definition can carry a grade criterion that shows its value as A, B, or C: dg retro metric --better <higher|lower> --grade-a <n> --grade-b <n> (dg retro metric --help)",
   label: "Labels of tickets",
   "label axis":
     "Axes that the labels of a ticket follow, such as area and kind (the team's config.yaml)",

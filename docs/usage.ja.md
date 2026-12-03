@@ -193,6 +193,7 @@ dg init --data-remote git@github.com:acme/kanban.git --data-branch deguboard-api
 `/dgretro` は、閉じた Iteration をチームの観点で振り返る。観点はチームの `config.yaml` の `retro.perspectives` に置く。既定の観点は 7 つで、Outcome（成果、`outcome`）・Review effectiveness（見直しの効き目、`review`）・Spec quality（仕様の質、`spec`）・Slicing（分け方、`slicing`）・Agent stability（エージェントの安定、`stability`）・Cost（コスト、`cost`）・Improvement tracking（改善の追跡、`improvement`）。最初はどの観点にも指標はない。
 
 - **指標とは**：dg が計算する式ではなく、数え方の文と、数の出どころのコマンドの組。振り返りのたびに、エージェントが定義を読んでコマンドを実行し、対象の Iteration と直近の回の値を計算して傾向を出す。値は保存しない
+- **評価**：指標は評価の基準（良い向き higher / lower と、A と B の境目）を持てる。基準のある指標は、エージェントが値を A / B / C で出す。基準のない指標は評価せず、値だけを出す。基準は `dg retro metric --better <higher|lower> --grade-a <n> --grade-b <n>` で書く
 - **指標の決め方**：指標のない観点には、エージェントが dg の持つ推薦の指標を参照して指標を提案する。記録するのは人が承認したものだけ。トークンを数える指標には `metrics.read_transcripts` が要る（[トークンを数える](#トークンを数える)）
 - **変える**：`dg retro perspective` で観点を足すか名前・問いを変え、`dg retro metric` で承認した指標を記録し、`dg retro remove` で指標か観点ごと消す。`dg config unset retro.perspectives` で既定の観点に戻る。`dg config set` と設定画面では書けない
 - **見る**：`dg config show` か、設定画面（読むだけ）

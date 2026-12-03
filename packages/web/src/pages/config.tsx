@@ -1216,7 +1216,7 @@ export function retroMatches(
 /**
  * チームのタブの「振り返り」の節。読むだけで入力欄は置かない（観点と定義は振り返りの dg retro が検査して書く）。
  * 観点はほかの項目と同じ行（名前・ID・札、その下に問いを 1 行の説明として折り返して出す）、指標はその子の行（ID と数え方の最初の文）にし、
- * 指標の全文・出どころ・測れないものは「詳しく」（FieldDetail）に畳む。検索で当たった指標は「詳しく」を開いて出す。
+ * 指標の全文・出どころ・測れないもの・評価の基準（ある指標だけ）は「詳しく」（FieldDetail）に畳む。検索で当たった指標は「詳しく」を開いて出す。
  * changes は既定と違う観点（retroChanges）で、ほかの項目と同じ左の線と「変更あり」の札を付ける
  */
 function RetroSection({
@@ -1306,6 +1306,25 @@ function RetroSection({
                       <>
                         <dt>{tr("この指標で測れないもの")}</dt>
                         <dd>{m.metric.unmeasured}</dd>
+                      </>
+                    ) : null}
+                    {/* 評価の基準は任意。基準のない指標は評価しないので、見出しごと出さない */}
+                    {m.metric.grade !== undefined ? (
+                      <>
+                        <dt>{tr("評価の基準")}</dt>
+                        <dd className="config-retro-grade">
+                          {m.metric.grade.better === "higher"
+                            ? tr(
+                                "高いほど良い。{0} 以上は A、{1} 以上は B、ほかは C",
+                                m.metric.grade.a,
+                                m.metric.grade.b,
+                              )
+                            : tr(
+                                "低いほど良い。{0} 以下は A、{1} 以下は B、ほかは C",
+                                m.metric.grade.a,
+                                m.metric.grade.b,
+                              )}
+                        </dd>
                       </>
                     ) : null}
                   </dl>
