@@ -221,4 +221,15 @@ retro:
     improvement:
       name: Improvement tracking
       question: Was the Try of the previous retrospective finished, and did the numbers it aimed at move?
-      metrics: {}
+      metrics:
+        prev-try-moved-rate:
+          definition: "Of the tickets with the label retro-<previous S> of the previous retrospective that name a target metric (the line `Target metric: <perspective> <metric ID>, <direction>` in the body, where the direction is higher or lower), the share whose target metric moved in the direction aimed at from <previous S> to <S> (compare the two values computed by the metric's definition; a value that did not change or is unmeasured is not a move). Give each ticket with its metric and the two values, the number of those tickets that are not done, and the number of tickets with the label that name no target metric (left out of the share) with it"
+          sources:
+            - dg ticket list --label retro-<previous S> --include-abandoned (id, status)
+            - "dg ticket show <ID> (body: the Target metric line)"
+            - "dg config show (retro.perspectives: the definition of each target metric)"
+          unmeasured: Whether the Try caused the move (the other changes of the Iteration move the value too), and the Tries that name no target metric
+          grade:
+            better: higher
+            a: 0.7
+            b: 0.4
