@@ -1112,6 +1112,17 @@ describe("dg guide", () => {
     expect(multiple).toContain("`flow.release` judges closing");
   });
 
+  it("check は lint_reference_missing で、リポジトリを開いて正しいパスを探し、パスを直すか (new) を付ける案を本文全体の --body で書き戻すと案内する", async () => {
+    const reference = lineWith(await readGuide("check"), "lint_reference_missing");
+    for (const word of [
+      "open the repository to find the right path",
+      "Propose fixing the path in `## References`",
+      "writing `(new)` right after the path",
+      "passing the whole body with that change to `ticket update --body`",
+    ])
+      expect(reference, word).toContain(word);
+  });
+
   it("check は lint_iteration_not_active で、指摘の文の出口から人に選んでもらうと案内する（IT-4）。work は着手できない todo の wait_human も同じく人の選ぶ出口を打つと案内する", async () => {
     const inactive = lineWith(await readGuide("check"), "lint_iteration_not_active");
     expect(inactive).toContain("ask a human to choose one of the ways out that the message gives");
