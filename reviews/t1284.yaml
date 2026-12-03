@@ -1,0 +1,32 @@
+ticket: t1284
+rounds:
+  - at: 2026-12-03T08:56:47Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: implementation
+        file: scripts/record-gifs.mjs
+        line: 150
+        reason: The References section lists scripts/record-gifs.mjs (sample output of retro.gif) and docs/guide-notes/retro.md, but the diff touches neither. The retro.gif sample (en line 150, ja line 293, retroFlow around line 1043) says it follows dg guide retro, yet it shows no conclusion table before the trend, and it puts the Keep row before the Problem row for the C metric. The new guide puts the conclusion first and orders rows from the worst graded metric.
+        fix: Either add a short conclusion line (perspective grade and worst metric) before the trend, and put the Problem row before Keep in the retro.gif sample, or say in the PR why the sample is left as it is. Also confirm that docs/guide-notes/retro.md needs no change.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-retro.md
+        line: 93
+        reason: The three-line summary lists the perspectives graded C first and a metric that fell from A to C second. The Keep / Problem / Try order (line 147) puts the metrics that fell from A to C first. The two orders for the same idea disagree.
+        fix: Use the same order in both places, for example A-to-C drops first and then the other C perspectives.
+      - severity: light
+        category: wording
+        cause: ticket
+        file: packages/core/src/guide/guide-retro.md
+        line: 147
+        reason: The order rule covers only rows tied to graded metrics (A to C, then C, then B). It does not say where Keep rows, rows for A metrics, or rows based only on ticket IDs go, so the order of those rows is up to the agent.
+        fix: "Add one clause, for example: rows with no graded metric, and Keep rows, come after them."
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/usage.md
+        line: 196
+        reason: The Grades bullet in usage.md and usage.ja.md says only that the agent shows each value as A, B, or C. The retrospective now also gives a grade for each perspective (its worst metric), and shows provisional values and small-denominator values as 'C (reference)'. Nothing there is wrong, but a user of the retrospective would not learn about the perspective grade or the reference mark.
+        fix: "Optionally add one sentence to the Grades bullet in both languages: a perspective's grade is its worst metric, and provisional or small-denominator values are shown as reference and left out of it."
