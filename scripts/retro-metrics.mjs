@@ -1,5 +1,5 @@
 // mise run retro:metrics -- <S>：config の retro.perspectives の定義済みの指標を、<S> とその前の閉じた回（最大 3 回）について計算し、
-// JSON で出す（t1275。使い方は docs/guide-notes/retro.md）。ここは dg --json と gh の出力を読むだけの入口で、
+// JSON で出す（t1275。振り返りで使う規則は dg guide retro に差し込む補足にある）。ここは dg --json と gh の出力を読むだけの入口で、
 // 計算と対象外の判定は scripts/lib/retro-metrics.mjs の純粋な関数がする。dg はこの checkout のビルド済みの dist を使う
 
 import { execFile } from "node:child_process";
