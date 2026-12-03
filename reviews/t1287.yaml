@@ -1,0 +1,11 @@
+ticket: t1287
+rounds:
+  - at: 2026-12-03T09:16:37Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: docs/requirements.md
+        line: 281
+        reason: The ticket's References lists docs/requirements.md (MT-7 and the guide.notes item), but the PR does not touch it. MT-7 still says only that the retrospective computes and grades the metrics; it does not say that the retrospective also measures the drop conditions of guide.notes rules and proposes deleting the met ones. The guide is the source of the detail, so leaving it out is defensible, but the reference and the diff disagree.
+        fix: Either add one short clause to MT-7 (e.g. that the retrospective measures the drop condition of each guide.notes rule and proposes a Try to delete the ones met, details in dg guide retro), or leave requirements.md as is and accept the mismatch.
