@@ -165,6 +165,16 @@ describe("dg guide", () => {
     expect(tips).toMatch(/7 or more acceptance criteria[\s\S]*?recommend splitting[\s\S]*?9 of 10/);
   });
 
+  it("import は References のパスを lint が確かめ、これから作るファイルにはパスの直後に (new) を書くと案内する", async () => {
+    const tips = section(await readGuide("import"), "## How to write a good ticket");
+    const rule = lineWith(tips, "optional `## References` section");
+    for (const word of [
+      "`dg lint` flags a path that is not in the repository",
+      "write `(new)` right after the path of a file the ticket will create",
+    ])
+      expect(rule, word).toContain(word);
+  });
+
   it("import は値の形・文言・比べ方を変えるチケットで、読むところと同じ文言や比べ方のところを探して範囲か References に挙げると案内し、固有のパスは書かない", async () => {
     const tips = section(await readGuide("import"), "## How to write a good ticket");
     const rule = lineWith(tips, "When a ticket changes the shape of a value");
@@ -1100,6 +1110,17 @@ describe("dg guide", () => {
     const multiple = lineWith(await readGuide("check"), "lint_iteration_multiple_active");
     expect(multiple).toContain("ask a human which one to close");
     expect(multiple).toContain("`flow.release` judges closing");
+  });
+
+  it("check は lint_reference_missing で、リポジトリを開いて正しいパスを探し、パスを直すか (new) を付ける案を本文全体の --body で書き戻すと案内する", async () => {
+    const reference = lineWith(await readGuide("check"), "lint_reference_missing");
+    for (const word of [
+      "open the repository to find the right path",
+      "Propose fixing the path in `## References`",
+      "writing `(new)` right after the path",
+      "passing the whole body with that change to `ticket update --body`",
+    ])
+      expect(reference, word).toContain(word);
   });
 
   it("check は lint_iteration_not_active で、指摘の文の出口から人に選んでもらうと案内する（IT-4）。work は着手できない todo の wait_human も同じく人の選ぶ出口を打つと案内する", async () => {

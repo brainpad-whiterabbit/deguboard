@@ -598,6 +598,30 @@ describe("用意", () => {
     ]);
   });
 
+  it("lint は todo のチケットの References のうち、作業ツリーにないパスを指摘し、ある・印の付いたパスと done のチケットは指摘しない", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    await mkdir(path.join(ctx.repo.topLevel, "src"), { recursive: true });
+    await writeFile(path.join(ctx.repo.topLevel, "src", "here.ts"), "");
+    const body =
+      "## Summary\n\ns\n\n## Acceptance criteria\n\n- [ ] a\n\n## References\n\n- src/here.ts、src/gone.ts\n- src/made.ts (new)\n- `dg lint --help`、t1\n";
+    await runCommand(ticketCreate, ctx, { title: "A", body });
+    await runCommand(ticketCreate, ctx, { title: "B", body });
+    await runCommand(ticketMove, ctx, { ticket: "t2", status: "done", override: "PR なし" });
+    const l = await runCommand(lint, ctx, {});
+    expect(l.data.issues.map((i) => [i.id, i.code, i.message])).toEqual([
+      [
+        "t1",
+        "lint_reference_missing",
+        "## References names paths that are not in the repository: src/gone.ts. Fix the path, or write (new) right after a path that the ticket will create",
+      ],
+    ]);
+    // 印は dg lint --help にも書く（dg guide import と同じ印）
+    expect(lint.summary).toContain(
+      "Write (new) right after the path of a file that the ticket will create",
+    );
+  });
+
   it("lint は Plan を作った後の depends_on の変更でできた after とまたぐ循環を、開いた Plan だけ経路つきで指摘する", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);
