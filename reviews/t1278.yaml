@@ -23,3 +23,11 @@ rounds:
         line: 1
         reason: The ticket's References section names the new step files as media/walkthrough/agent.md and agent.ja.md (which already exist as step 3); the PR adds instructions.md and instructions.ja.md instead. The PR's choice is correct (a new step needs new files); only the References line is off.
         fix: No code change needed. Optionally correct the References line of t1278 to instructions.md / instructions.ja.md.
+    handed:
+      - severity: light
+        category: procedure
+        cause: implementation
+        file: docs/guide-notes/work.md
+        line: 4
+        reason: The work note asks a PR that changes a screen of packages/vscode to run both mise run test:layout and mise run test:vscode before dg pr ready. Only test:vscode was run. The PR is still a draft so it is not a violation yet, and test:layout (web layout) cannot be affected by a manifest/markdown Walkthrough change, so this is only a reminder.
+        fix: Run mise run test:layout once before dg pr ready (or note in the PR body why it is not relevant).
