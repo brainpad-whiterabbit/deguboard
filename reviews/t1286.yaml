@@ -1,14 +1,7 @@
 ticket: t1286
 rounds:
   - at: 2026-12-03T08:38:48Z
-    findings:
-      - severity: light
-        category: missing acceptance criteria
-        cause: ticket
-        file: packages/core/src/guide/guide-retro.md
-        line: 40
-        reason: A board whose config.yaml already holds retro.perspectives (written by the first dg retro metric / perspective; this repository's config has the 7 old perspectives) does not get the new default scale, because the team's list replaces the defaults. Neither the guide nor docs/usage.md says how such a board gets scale, so the new recommended metrics are never proposed there.
-        fix: "Add one line to guide-retro.md (Perspectives) and docs/usage.md / usage.ja.md: when the team's list lacks a default perspective added later (scale), propose adding it with dg retro perspective scale --name ... --question ... after approval; or leave it to a follow-up ticket."
+    findings: []
     handed:
       - severity: light
         category: missing acceptance criteria
@@ -17,3 +10,12 @@ rounds:
         line: 40
         reason: A board whose config.yaml already holds retro.perspectives (written by the first dg retro metric / perspective; this repository's config has the 7 old perspectives) does not get the new default scale, because the team's list replaces the defaults. Neither the guide nor docs/usage.md says how such a board gets scale, so the new recommended metrics are never proposed there.
         fix: "Add one line to guide-retro.md (Perspectives) and docs/usage.md / usage.ja.md: when the team's list lacks a default perspective added later (scale), propose adding it with dg retro perspective scale --name ... --question ... after approval; or leave it to a follow-up ticket."
+  - at: 2026-12-03T08:47:51Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-retro.md
+        line: 29
+        reason: Step 3 says 'If every target perspective has a definition, do not ask' and then 'When the team's list has no scale, propose adding it in the same question'. When every perspective has a definition there is no question, so the step alone reads as if no proposal is made; only the Perspectives section (line 41) says 'ask even when there is no metric to propose'.
+        fix: Reword step 3, e.g. 'If every target perspective has a definition and the list has scale, do not ask', or move the scale sentence before the do-not-ask sentence and state that it is asked even with no metric to propose.
