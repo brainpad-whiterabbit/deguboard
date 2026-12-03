@@ -388,6 +388,18 @@ const SCENES: Scene[] = [
     },
     extension: true,
   },
+  {
+    // Skill と hooks を満たした行の、エージェントの指示を書く案内 1 行
+    name: "Skill と hooks を満たしたチェックリスト（エージェントの指示の案内）",
+    surface: "sidebar",
+    hash: "#/setup",
+    client: () => {
+      const client = richClient();
+      client.setup = async () => setupView({ dg_command: { status: "ok", value: "1.8.0" } });
+      return client;
+    },
+    extension: true,
+  },
 ];
 
 /** 一覧を読めず（導入の途中）、導入のチェックリストとして view を返す client */

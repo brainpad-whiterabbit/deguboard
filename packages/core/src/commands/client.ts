@@ -68,6 +68,7 @@ export interface SetupView {
  * openFolder はフォルダを開く。gitInit・init・newBoard・localBoard・installSkillsHooks は deguboard のターミナルで git init・dg init・
  * dg init --new-board・dg init --no-data-remote（ボードをこのマシンだけに置く）・Skill と hooks を入れるコマンドを実行する
  * （dg は同梱の起動ファイルで呼ぶ）。installDg は ~/.local/bin/dg を起動ファイルへ張る。
+ * openInstructions は Walkthrough の「エージェントの指示を書く」ステップを開く（Skill と hooks を満たした後の案内）。
  * 残りは「アンインストール」の節の操作。uninstall・uninstallPersonal は deguboard のターミナルで dg uninstall・dg uninstall --personal を実行し、
  * sync は止める理由（送っていないデータ）を片付けるために同期し、showExtension は拡張の画面を開く（拡張は人が最後に消す）
  */
@@ -79,6 +80,7 @@ export const SETUP_ACTIONS = [
   "localBoard",
   "installSkillsHooks",
   "installDg",
+  "openInstructions",
   "uninstall",
   "uninstallPersonal",
   "sync",

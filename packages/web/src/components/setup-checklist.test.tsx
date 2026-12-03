@@ -20,6 +20,7 @@ import {
   DEFAULT_DATA_BRANCH,
   guideOf,
   initCommandLine,
+  INSTRUCTIONS_DOC_URL,
   SetupChecklist,
 } from "./setup-checklist.js";
 
@@ -620,6 +621,41 @@ describe("推奨の項目（帯から開いたとき）", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Skill と hooks を入れる" })).toBeNull();
     expect(screen.getByText("dg skill install --personal --force")).toBeTruthy();
+  });
+
+  it("Skill と hooks を満たした行にだけ、エージェントの指示を書く案内を 1 行添え、VS Code の中では Walkthrough のステップを開く", () => {
+    const acts: SetupAction[] = [];
+    mount(setupView({ dg_command: { status: "ok", value: "1.8.0" } }), vscodeHost(acts));
+    const skills = row("Skill と hooks");
+    const hints = skills.querySelectorAll(".setup-instructions");
+    expect(hints).toHaveLength(1);
+    expect(hints[0]!.textContent).toContain(
+      "エージェントの指示（CLAUDE.md・AGENTS.md）に数行を書くと、Skill を通らない依頼もチケットで進みます。",
+    );
+    fireEvent.click(within(skills).getByRole("button", { name: "書き方を開く" }));
+    expect(acts).toEqual(["openInstructions"]);
+    // ほかの項目の行には出さない
+    expect(document.querySelectorAll(".setup-instructions")).toHaveLength(1);
+    // 案内は状態ではない：項目は満たしたまま（✓）で、中身（setup-guide）を開かない
+    expect(within(skills).getByRole("img", { name: "満たしている" })).toBeTruthy();
+    expect(skills.querySelector(".setup-guide")).toBeNull();
+  });
+
+  it("dg serve のブラウザでは、エージェントの指示の案内は usage.md の節へのリンクになる", () => {
+    mount(setupView(), browserHost());
+    const link = within(row("Skill と hooks")).getByRole("link", { name: "書き方を開く" });
+    expect(link.getAttribute("href")).toBe(INSTRUCTIONS_DOC_URL);
+    expect(INSTRUCTIONS_DOC_URL).toMatch(/docs\/usage\.md#write-the-agent-instructions$/);
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("Skill と hooks を満たさない間は、エージェントの指示の案内を出さない", () => {
+    mount(setupView({ skills_hooks: { status: "unmet", fix: ["dg skill install"] } }));
+    expect(document.querySelector(".setup-instructions")).toBeNull();
+    cleanup();
+    // 必須を満たさない間は Skill と hooks を確かめない（待ち）ので出さない
+    mount(setupView({ board: { status: "unmet", state: "", fix: ["dg init"] } }));
+    expect(document.querySelector(".setup-instructions")).toBeNull();
   });
 
   it("dg コマンドは、PATH にないときは入れるボタンを、張ったが PATH にないときは足す 1 行を、メジャー版が違うときは両方の版を出す", () => {

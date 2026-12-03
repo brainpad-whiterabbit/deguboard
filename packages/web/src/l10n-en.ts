@@ -304,6 +304,9 @@ export const EN: Readonly<Record<string, string>> = {
   "{0} にコミットしていない変更があります。": "{0} has uncommitted changes.",
   "コミットすると、各自の設定と dg の Skill が、ほかの人のクローンで追跡の候補に出なくなります。リポジトリの最上位で、次のコマンドを実行します。":
     "Once it is committed, each person's settings and dg Skills stop showing up as untracked in other people's clones. Run these commands at the repository root.",
+  書き方を開く: "Show how",
+  "エージェントの指示（CLAUDE.md・AGENTS.md）に数行を書くと、Skill を通らない依頼もチケットで進みます。":
+    "Add a few lines to your agent instructions (CLAUDE.md, AGENTS.md) so that requests that use no Skill also go through tickets.",
   // components/setup-uninstall.tsx
   アンインストール: "Uninstall",
   "このクローンから deguboard を外します。リモートとチームで共有するものには触れないので、あとでボードを取り込み直せます。":

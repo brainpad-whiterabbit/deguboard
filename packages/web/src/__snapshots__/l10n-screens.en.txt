@@ -2235,3 +2235,29 @@ dg command
 [aria-label] Met
 ✓
 .claude/.gitignore
+
+## Skill と hooks を満たしたチェックリスト（エージェントの指示の案内）
+[aria-label] Views
+Board
+Backlog
+History
+Setup
+[title] Check again
+[aria-label] Check again
+↻
+[aria-label] Met
+✓
+5 required items
+Recommended
+[aria-label] Met
+✓
+Skills and hooks
+Add a few lines to your agent instructions (CLAUDE.md, AGENTS.md) so that requests that use no Skill also go through tickets.
+Show how
+[aria-label] Met
+✓
+dg command
+1.8.0
+[aria-label] Met
+✓
+.claude/.gitignore

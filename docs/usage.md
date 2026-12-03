@@ -254,6 +254,8 @@ While the board is open in VS Code, dg fetches the remote from time to time. Whe
 
 While items of the setup checklist are missing, the setup icon at the left of the sidebar title has a dot, and its tooltip shows how many are missing (for example, "Setup (2 items missing)").
 
+Once the Skills and hooks are installed, their row has one more line that opens the Walkthrough step on [writing the agent instructions](#write-the-agent-instructions). It is only a pointer: the checklist does not look at `CLAUDE.md` or `AGENTS.md`, and does not count them as missing.
+
 ## Use on Windows with WSL
 
 deguboard does not run natively on Windows. On Windows, use it inside WSL (Windows Subsystem for Linux):
