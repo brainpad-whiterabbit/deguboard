@@ -468,7 +468,8 @@ describe("dg guide", () => {
       '"Approve none"',
       "Record only the approved ones, each with `dg retro metric`",
       "Write nothing until approval is obtained",
-      "If every target perspective has a definition, do not ask",
+      "even when every target perspective has a definition",
+      "When every target perspective has a definition and the list has `scale`, do not ask",
     ])
       expect(propose, word).toContain(word);
     const proposing = section(retro, "## Proposing metrics");

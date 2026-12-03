@@ -129,18 +129,18 @@ describe("gh を使えるかの判定", () => {
   it("review.mode が local なら、gh auth status が通っても使わない", () => {
     expect(ghUsability("local", "ok")).toEqual({
       usable: false,
-      reason: "review.mode が local で、PR の mergedAt を読めない",
+      reason: "review.mode is local, so there is no PR mergedAt to read",
     });
   });
 
   it("gh がなければ使わず、理由を出す", () => {
-    expect(ghUsability("pr", "missing")).toEqual({ usable: false, reason: "gh がない" });
+    expect(ghUsability("pr", "missing")).toEqual({ usable: false, reason: "gh is not installed" });
   });
 
   it("gh にログインしていなければ使わず、理由を出す", () => {
     expect(ghUsability("pr", "failed")).toEqual({
       usable: false,
-      reason: "gh にログインしていない（gh auth status が失敗した）",
+      reason: "gh is not logged in (gh auth status failed)",
     });
   });
 
@@ -160,9 +160,9 @@ describe("スクリプト対象外の判定", () => {
   });
 
   it("知らない指標 ID と、定義の文が想定と違う指標は対象外にし、想定どおりなら対象にする", () => {
-    expect(outOfScopeReason("done-rate", "x")).toContain("スクリプト対象外");
-    expect(outOfScopeReason("lead-time", `${def("lead-time")}.`)).toContain("スクリプト対象外");
-    expect(outOfScopeReason("lead-time", undefined)).toContain("スクリプト対象外");
+    expect(outOfScopeReason("done-rate", "x")).toContain("Out of scope");
+    expect(outOfScopeReason("lead-time", `${def("lead-time")}.`)).toContain("Out of scope");
+    expect(outOfScopeReason("lead-time", undefined)).toContain("Out of scope");
     expect(outOfScopeReason("lead-time", def("lead-time"))).toBeNull();
   });
 
@@ -184,13 +184,13 @@ describe("スクリプト対象外の判定", () => {
         perspective: "a",
         id: "new-metric",
         status: "out_of_scope",
-        reason: expect.stringContaining("知らない指標"),
+        reason: expect.stringContaining("does not know the metric ID"),
       },
       {
         perspective: "a",
         id: "lead-time",
         status: "out_of_scope",
-        reason: expect.stringContaining("定義の文"),
+        reason: expect.stringContaining("the definition differs"),
       },
     ]);
   });
@@ -427,8 +427,14 @@ describe("規模（scale）の指標", () => {
   it("lead-time：どの done のチケットもマージの時刻がわからなければ未計測にし、gh が使えないときはその理由を添える", () => {
     const tickets = [{ id: "t1", status: "done", branch_at: "2026-01-01T00:00:00Z", pr: 1 }];
     expect(
-      value("lead-time", facts({ tickets }), { gh: { usable: false, reason: "gh がない" } }),
-    ).toMatchObject({ value: null, unmeasured: expect.stringContaining("gh がない"), left_out: 1 });
+      value("lead-time", facts({ tickets }), {
+        gh: { usable: false, reason: "gh is not installed" },
+      }),
+    ).toMatchObject({
+      value: null,
+      unmeasured: expect.stringContaining("merge time (gh is not installed)"),
+      left_out: 1,
+    });
   });
 
   it("label-breakdown：軸ごとに、ラベルのチケットの数・トークン・変更行を出し、軸のラベルがないチケットを 1 行にする", () => {
@@ -576,7 +582,7 @@ describe("評価する指標の計算", () => {
     ]) {
       expect(value("added-after-start-rate", facts({ show, history: h }))).toMatchObject({
         value: null,
-        unmeasured: expect.stringContaining("shallow か incomplete"),
+        unmeasured: expect.stringContaining("shallow or incomplete"),
       });
     }
   });
@@ -643,11 +649,14 @@ describe("評価する指標の計算", () => {
     const none = [{ id: "t9", iteration: "s2", origin: ["t99"], origin_cause: "plan" }];
     expect(
       value("escaped-spec-cause-rate", facts({ byTicket }), { allSources: none }),
-    ).toMatchObject({ value: null, unmeasured: expect.stringContaining("漏れた不具合がない") });
+    ).toMatchObject({ value: null, unmeasured: expect.stringContaining("No escaped defect") });
     const later = [{ id: "t9", iteration: "s3", origin: ["t1"], origin_cause: "plan" }];
     expect(
       value("escaped-spec-cause-rate", facts({ byTicket }), { allSources: later }),
-    ).toMatchObject({ value: null, unmeasured: expect.stringContaining("より前の回") });
+    ).toMatchObject({
+      value: null,
+      unmeasured: expect.stringContaining("earlier than the Iteration"),
+    });
   });
 
   it("oversized-ticket-rate：変更行が 1 行以上あるチケットのうち、500 行を超えるものの割合（500 ちょうどは含まない）", () => {
@@ -689,6 +698,31 @@ describe("評価する指標の計算", () => {
       // 分母が 3 なので cannot_judge。基準がないので reference ではない
       marks: ["cannot_judge"],
       reference: false,
+    });
+  });
+
+  it("concurrent-overlap-rate：PR がなく手元でマージした記録があるチケットは、merged.at で作業の期間を閉じる。gh が使えなくても測る", () => {
+    const sources = [
+      { id: "t1", files: ["a.ts"] },
+      { id: "t2", files: ["a.ts"] },
+      // branch_at がないチケットは期間がわからないので外し、数を添える
+      { id: "t3", files: ["a.ts"] },
+    ];
+    const tickets = [
+      { id: "t1", branch_at: "2026-01-01T00:00:00Z", merged: { at: "2026-01-01T02:00:00Z" } },
+      { id: "t2", branch_at: "2026-01-01T01:00:00Z", merged: { at: "2026-01-01T03:00:00Z" } },
+      { id: "t3", branch_at: null, merged: { at: "2026-01-01T03:00:00Z" } },
+    ];
+    expect(
+      value("concurrent-overlap-rate", facts({ sources, tickets }), {
+        gh: { usable: false, reason: "review.mode is local, so there is no PR mergedAt to read" },
+      }),
+    ).toMatchObject({
+      value: 1,
+      numerator: 2,
+      denominator: 2,
+      no_period: 1,
+      pairs: [{ tickets: ["t1", "t2"], files: 1 }],
     });
   });
 
@@ -830,7 +864,7 @@ describe("評価する指標の計算", () => {
       const noTarget = facts({ prevTry: [{ id: "t8", status: "done", body: "x" }] });
       expect(value("prev-try-moved-rate", noTarget)).toMatchObject({
         value: null,
-        unmeasured: expect.stringContaining("ねらう指標"),
+        unmeasured: expect.stringContaining("names a target metric"),
         no_target: 1,
       });
       expect(value("prev-try-moved-rate", facts({ prevTry: [] }))).toMatchObject({
@@ -838,18 +872,23 @@ describe("評価する指標の計算", () => {
         unmeasured: expect.stringContaining("retro-s1"),
       });
       expect(value("prev-try-moved-rate", facts({ prevId: null }))).toMatchObject({
-        unmeasured: "前の閉じた回がない",
+        unmeasured: "There is no previous closed Iteration",
       });
     });
   });
 });
 
 describe("未計測の扱い", () => {
-  it("gh が使えないときと review.mode が local のときは、gh を読む指標だけを未計測にして理由を出し、ほかは計算する", () => {
+  it("gh が使えないときと review.mode が local のときは、gh を読む指標で PR の時刻が要るチケットだけを外し、測れなければ理由を添えて未計測にし、ほかは計算する", () => {
     const byTicket = [group("t1", { recorded: 1, heavy: 1 })];
-    for (const reason of ["gh がない", "review.mode が local で、PR の mergedAt を読めない"]) {
+    const sources = [{ id: "t1", files: ["a.ts"] }];
+    const tickets = [{ id: "t1", branch_at: "2026-01-01T00:00:00Z", pr: 1 }];
+    for (const reason of [
+      "gh is not installed",
+      "review.mode is local, so there is no PR mergedAt to read",
+    ]) {
       const result = computeRetroMetrics(
-        input("heavy-per-reviewed", facts({ byTicket }), {
+        input("heavy-per-reviewed", facts({ byTicket, sources, tickets }), {
           perspectives: {
             a: {
               metrics: {
@@ -862,12 +901,11 @@ describe("未計測の扱い", () => {
         }),
       );
       expect(result.metrics[0]?.values?.s2).toMatchObject({ value: 1 });
-      expect(result.metrics[1]?.values?.s2).toEqual({
+      expect(result.metrics[1]?.values?.s2).toMatchObject({
         value: null,
-        unmeasured: reason,
+        unmeasured: expect.stringContaining(reason),
+        no_period: 1,
         grade: "—",
-        marks: [],
-        reference: false,
       });
     }
   });

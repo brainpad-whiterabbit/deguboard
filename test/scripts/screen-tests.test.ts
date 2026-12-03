@@ -47,6 +47,13 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
       file: "packages/vscode/package.nls.ja.json",
       suites: ["test:vscode"],
     },
+    {
+      name: "server のコマンドの経路",
+      file: "packages/server/src/app.ts",
+      suites: ["test:layout"],
+    },
+    { name: "server の静的な配信", file: "packages/server/src/static.ts", suites: ["test:layout"] },
+    { name: "server の入口", file: "packages/server/src/index.ts", suites: ["test:layout"] },
     { name: "test/layout の検査", file: "test/layout/sidebar.layout.ts", suites: ["test:layout"] },
     { name: "test/layout の準備", file: "test/layout/setup-override.ts", suites: ["test:layout"] },
     { name: "test:layout の設定", file: "vitest.layout.config.ts", suites: ["test:layout"] },
@@ -68,13 +75,13 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
     { name: "拡張の型の宣言", file: "packages/vscode/src/globals.d.ts" },
     { name: "test/vscode の単体のテスト", file: "test/vscode/host.test.ts" },
     { name: "拡張の CLI の束ね方", file: "packages/vscode/vite.cli.config.ts" },
+    { name: "server の単体のテスト", file: "packages/server/src/app.test.ts" },
     { name: "表にない core のコマンド", file: "packages/core/src/commands/gate-check.ts" },
     {
       name: "resolve.ts でない Workflow のファイル",
       file: "packages/core/src/workflow/conditions.ts",
     },
     { name: "core のテスト", file: "packages/core/src/commands/ticket.test.ts" },
-    { name: "server", file: "packages/server/src/index.ts" },
     { name: "文書", file: "docs/development.md" },
     { name: "mise の設定", file: "mise.toml" },
   ])("$name だけを変えたら、何も回さずにそのことを知らせる", ({ file }) => {
