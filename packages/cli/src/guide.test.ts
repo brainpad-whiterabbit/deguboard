@@ -325,6 +325,24 @@ describe("dg guide", () => {
       expect(back, word).toContain(word);
   });
 
+  it("review は約束・振る舞い・手順を変えた PR で、名前を出す節だけでなく同じ種類の一覧・拒否されたときの例・ほかの段の手順まで文書を見て、直し漏れを重い指摘にする", async () => {
+    // 名前を出す節だけを見て、同じ種類の一覧やほかの段の guide の直し漏れが見直しを抜けた（s45 の t1229・t1230）
+    const review = await readGuide("review");
+    const look = bullet(section(review, "## Review"), "Look at");
+    for (const word of [
+      "When the PR changes a promise, a behavior, or a procedure",
+      "the documents and guides that states it, not only the sections that name it",
+      "the lists of the same kind it reaches (such as the refusal codes)",
+      "the examples of what to do when that operation is refused",
+      "the steps of the other stages that reach the changed behavior",
+    ])
+      expect(look, word).toContain(word);
+    const back = bullet(section(review, "## Review"), "Return");
+    expect(back).toContain(
+      'without fixing the documents (including a part of the wider scope in "Look at" that was left unchanged',
+    );
+  });
+
   it("import は受け入れ条件に ADR や要件の書き足しを入れるのを判断の種類に当たるときだけにし、それ以外はテストとコメントで約束を示すと案内する", async () => {
     const criteria = lineWith(await readGuide("import"), "Add a requirement document or ADR");
     for (const word of ["migration to reverse", "tests and comments"])
