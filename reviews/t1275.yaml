@@ -16,3 +16,11 @@ rounds:
         line: 150
         reason: The decision that gh is not usable (review.mode local, gh missing, gh not logged in) lives in the I/O entry ghState and is not tested; the test only passes a ready-made gh object to computeRetroMetrics. The rule of AC4 for review.mode local is therefore checked only indirectly.
         fix: Move the mapping (review.mode, result of gh auth status) -> {usable, reason} into a pure function in scripts/lib/retro-metrics.mjs and test the three cases.
+    handed:
+      - severity: light
+        category: test coverage
+        cause: implementation
+        file: scripts/retro-metrics.mjs
+        line: 150
+        reason: The decision that gh is not usable (review.mode local, gh missing, gh not logged in) lives in the I/O entry ghState and is not tested; the test only passes a ready-made gh object to computeRetroMetrics. The rule of AC4 for review.mode local is therefore checked only indirectly.
+        fix: Move the mapping (review.mode, result of gh auth status) -> {usable, reason} into a pure function in scripts/lib/retro-metrics.mjs and test the three cases.
