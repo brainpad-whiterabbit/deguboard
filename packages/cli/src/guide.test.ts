@@ -648,6 +648,8 @@ describe("dg guide", () => {
     for (const word of [
       "`Target metric:` line",
       "A metric with no `grade` (the metrics of `scale`, for example) is not checked for this",
+      // step 5 の確かめはまだない step 6 の Try を読めないので、Try ができた後に案を取り下げる
+      "When a Try row of step 6 aims at a metric proposed by this check, withdraw that proposal before asking in step 7",
     ])
       expect(unused, word).toContain(word);
     // 測れない部分を埋められる指標は、確かめに当たらなくても差し替えの案にする
