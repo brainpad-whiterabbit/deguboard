@@ -3,3 +3,6 @@ Basis: in s39 rules were added at each retrospective but never removed (t1036). 
 
 A Try that adds a rule to docs/guide-notes writes it as the rule (1 or 2 sentences) and one Basis line (the Iteration, the value of the metric, and at most one representative ticket ID) that ends with its drop condition in one sentence.
 Basis: in s39 most of plan.md and import.md were paragraphs of basis (t1036). Drop this rule when docs/guide-notes holds no other rule.
+
+For the defined metrics, first use the output of `mise run retro:metrics -- <S>`, and compute from the definition only the metrics it gives as out of scope ("スクリプト対象外").
+Basis: in s47 the retrospective rebuilt the calculation of each metric every time (t1275). Drop this rule when the retro:metrics script in scripts is gone.
