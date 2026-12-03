@@ -125,7 +125,16 @@ retro:
     review:
       name: Review effectiveness
       question: Did the review find defects before the merge and converge in few rounds?
-      metrics: {}
+      metrics:
+        heavy-per-reviewed:
+          definition: The number of heavy findings per ticket that has one or more review records (the sum of reviews.heavy ÷ the number of tickets whose reviews.recorded is 1 or more)
+          sources:
+            - dg metrics show --iteration <S> --by ticket (reviews.heavy, reviews.recorded)
+          unmeasured: Defects found after the merge
+          grade:
+            better: lower
+            a: 0.2
+            b: 0.5
     spec:
       name: Spec quality
       question: Did the tickets (acceptance criteria and scope) draw out a deliverable that passes without rework?
