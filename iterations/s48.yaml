@@ -1,6 +1,6 @@
 id: s48
 name: s48
-goal: s47 の振り返りの Try を進め、実装と合わない文を直し（t1276）、設定の値の形を変えるチケットの起票の規則を guide-notes に足す（t1277）。あわせて、振り返りの定義済みの指標を mise run retro:metrics で計算できるようにする（t1275）。導入のときに CLAUDE.md・AGENTS.md に書く数行を、Walkthrough とセットアップのチェックリストで案内する（t1278・t1279）。
+goal: s47 の振り返りの Try を進め、実装と合わない文を直し（t1276）、設定の値の形を変えるチケットの起票の規則を guide-notes に足す（t1277）。あわせて、振り返りの定義済みの指標を mise run retro:metrics で計算できるようにする（t1275）。導入のときに CLAUDE.md・AGENTS.md に書く数行を、Walkthrough とセットアップのチェックリストで案内する（t1278・t1279）。さらに、振り返りの指標を値の動くものに差し替えて A / B / C の評価つきで読み取りやすく出し、指標そのものを見直せるようにする（t1280〜t1286）。guide-notes の決まりのうち、どのリポジトリにも効くものを dg の guide と検査に取り込む（t1287〜t1292）。
 status: active
 checkpoints:
   - name: check
