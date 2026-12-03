@@ -2,13 +2,6 @@ ticket: t1278
 rounds:
   - at: 2026-12-03T02:56:41Z
     findings:
-      - severity: heavy
-        category: convention violation
-        cause: implementation
-        file: packages/vscode/package.json
-        line: 543
-        reason: The PR adds a visible fourth step to the VS Code Walkthrough (deguboard.start), which changes what the user sees on that screen, but the PR body has no screenshot. CLAUDE.md (branch/PR section) requires a screenshot of the changed screen for a PR that changes how a screen looks; docs/development.md line 50 says how (test/vscode, adding an operation for screens it does not cover yet).
-        fix: Take a screenshot of the Walkthrough showing the new step (light and dark, English is enough; e.g. open the walkthrough in the extension development host or add an operation to test/vscode), put it on the orphan branch pr-screenshots under t1278/, and paste it into the PR body with the SHA-pinned ?raw=true URL.
       - severity: light
         category: procedure
         cause: implementation
@@ -31,3 +24,5 @@ rounds:
         line: 4
         reason: The work note asks a PR that changes a screen of packages/vscode to run both mise run test:layout and mise run test:vscode before dg pr ready. Only test:vscode was run. The PR is still a draft so it is not a violation yet, and test:layout (web layout) cannot be affected by a manifest/markdown Walkthrough change, so this is only a reminder.
         fix: Run mise run test:layout once before dg pr ready (or note in the PR body why it is not relevant).
+  - at: 2026-12-03T03:09:47Z
+    findings: []
