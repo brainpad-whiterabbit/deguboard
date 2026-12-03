@@ -16,7 +16,8 @@
 // 言語ごとに変わるのは、画面の表示言語（<html data-language>）・見本のチケットの文・ターミナルの文・外枠の文で、どれも TEXT に置く。台本の操作と時間は言語によらず同じ。
 // CSS の 760x460 を 1.5 倍の解像度で撮る（GIF は 1140x690。README の表示幅 560px の 2 倍で文字がにじまない。t458）。
 // plan.gif と work.gif だけは 3 段の依存グラフが収まるように左パネルを広げ、830x460（GIF は 1245x690、README の表示幅は 612px）で撮る（PLAN_SIDE）。
-// 先に mise run build（タスクが依存する）と mise run playwright:install が要る。各 GIF が 20 秒以下・1MB 以下に収まらなければ失敗する。
+// 先に mise run build（タスクが依存する）と mise run playwright:install が要り、.ja.gif には日本語のフォントが要る（fc-list で見つからなければ録る前に止まる）。
+// 一時リポジトリの dg は人として動かす（親の DEGUBOARD_ACTOR を引き継がない）。各 GIF が 20 秒以下・1MB 以下に収まらなければ失敗する。
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -27,6 +28,7 @@ import { chromium } from "playwright-core";
 import { RECOMMENDED_RETRO_METRICS } from "../packages/core/dist/model/retro-recommended.js";
 import { startServer } from "../packages/server/dist/index.js";
 import { checkGif, encodeGif } from "./lib/gif.mjs";
+import { cjkFontError, judgeCjkFont, recordEnv } from "./lib/record-env.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "packages", "vscode", "images");
@@ -365,9 +367,9 @@ function list(ids, lang) {
 // process.env を書き換える。この録画スクリプトは素の node で動き、ビルド済みの dg（dist）だけを呼ぶ。
 // また作るものも違い、こちらは clone 1 つに dg init と Skill の取り込みまで済ませた見本、あちらは clone 2 つの競合の検証用。
 // bare リモートの作成・clone・ユーザーの設定という数行は重なるが、共有のための層（ビルド・型・環境変数の扱い）の方が重いので別に持つ。
-// 開発者のグローバル設定（hooksPath・gpgsign など）に影響されないようにする（git-fixture と同じ）。
+// 開発者のグローバル設定（hooksPath・gpgsign など）に影響されないようにし、親の DEGUBOARD_ACTOR を外す（recordEnv）。
 // git-fixture が足す裏の maintenance・gc の停止（GIT_CONFIG_COUNT）は、ここでは要らないので足さない（一時ディレクトリの後片付けは rm の再試行で足りる）
-const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+const gitEnv = recordEnv(process.env);
 const git = (cwd, args) => run("git", args, { cwd, env: gitEnv });
 const dg = (cwd, args) =>
   run("node", [dgBin, "-C", cwd, "--json", "--user", "Sample", ...args], { env: gitEnv });
@@ -1181,6 +1183,15 @@ const SCENES = [
   { base: "retro", hash: "#/history", script: retroFlow, repo: retroRepo },
 ];
 
+/** fc-list の出力（フォントの名前の行）。fc-list が動かないとき（入っていない機械など）は null */
+async function fcList(pattern) {
+  try {
+    return (await run("fc-list", [pattern, "family"])).stdout;
+  } catch {
+    return null;
+  }
+}
+
 async function main() {
   const only = process.argv.slice(2);
   const jobs = SCENES.flatMap((scene) =>
@@ -1196,6 +1207,14 @@ async function main() {
       `知らない GIF の名前: ${unknown.join("、")}（${jobs.map((j) => j.name).join("・")} から選ぶ）`,
     );
   if (only.length) jobs.splice(0, jobs.length, ...jobs.filter((job) => only.includes(job.name)));
+  // 日本語のフォントがないと、.ja.gif の日本語が豆腐になる（t1281）。録画を始める前に止める（判定は record-env.mjs）
+  if (jobs.some((job) => job.lang === "ja")) {
+    const error = cjkFontError(
+      jobs.map((job) => job.name),
+      judgeCjkFont(await fcList(":lang=ja")),
+    );
+    if (error) throw new Error(error);
+  }
   const tmp = await realpath(await mkdtemp(path.join(os.tmpdir(), "deguboard-gifs-")));
   const servers = [];
   let browser;

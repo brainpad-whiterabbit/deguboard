@@ -156,7 +156,7 @@ VS Code 拡張。拡張ホストから core の `createLocalClient` を呼び、
 
 VSIX は `mise run vsix`（`@vscode/vsce`。判断は [ADR-008](adr/ADR-008-tech-stack.md)）で `packages/vscode/deguboard-vscode.vsix` にでき（依存は束ねてあるので `vsce` は `--no-dependencies` で、pnpm の node_modules の形に影響されない）、`mise run vsix:install`（`mise run install` の最後にも走る）で VS Code に入る（入れられないときは手で入れるコマンドを出す。条件は `scripts/install-vsix.mjs` の冒頭。リモート開発なら統合ターミナルから）。入れたらウィンドウを再読み込みする。拡張の ID が `deguboard.deguboard` だったころの拡張が入っていると、新しい拡張と並んで画面とコマンドが二重に出るので、一度 `code --uninstall-extension deguboard.deguboard` で外す。入るものは `.vscodeignore` が決め、入ってよいファイルの一覧は `packages/vscode/src/vsix-files.test.ts` が `vsce ls` と照らす（一覧にないものが入ると `mise run check` が落ちる。入れるファイルを増やす PR は一覧も直す）。拡張の README（Marketplace の紹介）はルートの README.md の全文を `scripts/vscode-readme.mjs` が写して作り、git には入れない。紹介はルートの README で直し（README.ja.md は拡張の README に入らない）、README.md のリンクはすべて絶対 URL にする（相対リンクがあると作れない）。
 
-README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise run gifs` で録り直す（台本は `scripts/record-gifs.mjs`）。英語の表示の `*.gif` を README.md が、日本語の表示の `*.ja.gif` を README.ja.md が引き、1 回で両方を録る。1.5 倍の解像度（1140px 幅。3 段の依存グラフを見せる plan・work は左パネルを広げて 1245px 幅）で撮る。
+README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise run gifs` で録り直す（台本は `scripts/record-gifs.mjs`）。英語の表示の `*.gif` を README.md が、日本語の表示の `*.ja.gif` を README.ja.md が引き、1 回で両方を録る。1.5 倍の解像度（1140px 幅。3 段の依存グラフを見せる plan・work は左パネルを広げて 1245px 幅）で撮る。`*.ja.gif` には日本語のフォントが要り、`fc-list :lang=ja` で見つからない機械では録る前に止まる（入れるものはそのエラーが出す）。
 
 ## guide.notes の文書（docs/guide-notes/）
 
