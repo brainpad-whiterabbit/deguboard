@@ -1,0 +1,11 @@
+ticket: t1286
+rounds:
+  - at: 2026-12-03T08:38:48Z
+    findings:
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: packages/core/src/guide/guide-retro.md
+        line: 40
+        reason: A board whose config.yaml already holds retro.perspectives (written by the first dg retro metric / perspective; this repository's config has the 7 old perspectives) does not get the new default scale, because the team's list replaces the defaults. Neither the guide nor docs/usage.md says how such a board gets scale, so the new recommended metrics are never proposed there.
+        fix: "Add one line to guide-retro.md (Perspectives) and docs/usage.md / usage.ja.md: when the team's list lacks a default perspective added later (scale), propose adding it with dg retro perspective scale --name ... --question ... after approval; or leave it to a follow-up ticket."
