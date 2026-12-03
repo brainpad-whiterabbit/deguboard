@@ -208,7 +208,16 @@ retro:
     cost:
       name: Cost
       question: Where were time and tokens spent, and were they worth the outcome?
-      metrics: {}
+      metrics:
+        tokens-per-line:
+          definition: The tokens per changed line. Show output and input_cache separately and do not add them together; the grade reads output. Give with it the number of tickets with no changed lines (lines.missing), the active seconds per changed line (total.active_seconds ÷ (lines.additions + lines.deletions); active_seconds also holds the Runs of the tickets with no lines and leaves out the Runs counted in missing.active_seconds, so give both counts), and check_ratio (the share of the active time spent running checks and tests)
+          sources:
+            - dg metrics show --iteration <S> (total.lines.per_line, total.lines.missing, total.lines.additions, total.lines.deletions, total.active_seconds, total.missing.active_seconds, total.check_ratio)
+          unmeasured: Whether it was worth the value of the outcome
+          grade:
+            better: lower
+            a: 120
+            b: 180
     improvement:
       name: Improvement tracking
       question: Was the Try of the previous retrospective finished, and did the numbers it aimed at move?
