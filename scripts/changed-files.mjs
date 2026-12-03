@@ -34,12 +34,14 @@ function readConfigOutput() {
 }
 
 /**
- * 変えたファイル（changed。消したファイルを含む）と今あるファイル（files。追跡しているものと未追跡のもの）を読む。
+ * 変えたファイル（changed。消したファイルを含む）を読み、withFiles のときは今あるファイル（files。追跡しているものと
+ * 未追跡のもの）も読む。files を使わない test:screens は、リポジトリ全体の一覧を作らないよう withFiles を渡さない。
  * 分岐点が取れなければ、label を頭に付けた 1 行を標準エラーに出して非 0 で終わる
  * @param {string} label 知らせの頭に付けるタスクの名前（test:related など）
- * @returns {{ changed: string[], files: string[] }}
+ * @param {{ withFiles?: boolean }} [options]
+ * @returns {{ changed: string[], files: string[] }} withFiles でなければ files は空
  */
-export function readChangedFiles(label) {
+export function readChangedFiles(label, { withFiles = false } = {}) {
   const baseRef = resolveBaseRef(readConfigOutput(), label);
   if (baseRef.message) console.error(baseRef.message);
   let base;
@@ -56,8 +58,10 @@ export function readChangedFiles(label) {
     process.exit(1);
   }
   const untracked = gitPaths(["ls-files", "-z", "--others", "--exclude-standard"]);
-  const files = [...gitPaths(["ls-files", "-z"]), ...untracked].filter((file) =>
-    existsSync(path.join(root, file)),
-  );
+  const files = withFiles
+    ? [...gitPaths(["ls-files", "-z"]), ...untracked].filter((file) =>
+        existsSync(path.join(root, file)),
+      )
+    : [];
   return { changed: [...gitPaths(["diff", "-z", "--name-only", base]), ...untracked], files };
 }

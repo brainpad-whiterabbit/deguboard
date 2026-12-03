@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildSkills, defaultConfig, recommendedRetroMetricsTable } from "@deguboard/core";
 import { cliEnv } from "../../core/test/helpers/env.js";
 import { createLocalOnlyRepo } from "../../core/test/helpers/git-fixture.js";
@@ -14,25 +14,29 @@ afterEach(async () => {
 });
 
 // 本文の組み立て（読み込み・choices・config の埋め込み・節の切り出し）を変えたときに出力が変わっていないかを確かめる。
-// 初期化していない一時ディレクトリで既定の config を使う。意図して本文を変えたときだけ snapshot を更新する
+// 初期化していない一時ディレクトリで既定の config を使う。意図して本文を変えたときだけ snapshot を更新する。
+// 話題と節ごとに別のテストにし、1 つがずれても残りの話題を確かめる
 describe("dg guide の出力（本文の組み立て）", () => {
-  it("トピックごとの本文と、節の本文が変わらない", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "dg-guide-golden-"));
-    cleanups.push(() => rm(dir, { recursive: true, force: true }));
-    for (const topic of GUIDE_TOPICS) {
-      const guide = await renderGuide(topic, dir);
-      expect(guide.warnings, topic).toEqual([]);
-      expect(guide.text, topic).toMatchSnapshot(topic);
-    }
-    expect((await renderGuide("work", dir, "Implement (up to a draft PR)")).text).toMatchSnapshot(
-      "work の節",
-    );
-    expect((await renderGuide("import", dir, "Choosing the next step")).text).toMatchSnapshot(
-      "import の節",
-    );
-    expect((await renderGuide("plan", dir, "Creating a Plan")).text).toMatchSnapshot(
-      "plan の節（見出し）",
-    );
+  let dir = "";
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "dg-guide-golden-"));
+  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it.each(GUIDE_TOPICS)("話題 %s の本文が変わらない", async (topic) => {
+    const guide = await renderGuide(topic, dir);
+    expect(guide.warnings).toEqual([]);
+    expect(guide.text).toMatchSnapshot();
+  });
+
+  it.each([
+    { topic: "work", section: "Implement (up to a draft PR)" },
+    { topic: "import", section: "Choosing the next step" },
+    { topic: "plan", section: "Creating a Plan" },
+  ] as const)("話題 $topic の節「$section」の本文が変わらない", async ({ topic, section }) => {
+    expect((await renderGuide(topic, dir, section)).text).toMatchSnapshot();
   });
 });
 

@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > all 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 all の本文が変わらない 1`] = `
 "# End to end (all)
 
 Advances an Iteration or tickets from assignment to release, in one flow. The current stage and the next step come from \`dg flow next\`, so this guide only describes how to do each step it returns.
@@ -90,7 +90,7 @@ When the flow stops, ask with the following choices, according to the reason it 
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > assign 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 assign の本文が変わらない 1`] = `
 "# Assignment (assign)
 
 Puts tickets into Iterations (a period of planning. \`sprint\` is an alias) and Epics (grouping by purpose).
@@ -155,7 +155,7 @@ After assigning, ask with these choices.
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > audit 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 audit の本文が変わらない 1`] = `
 "# Audit (audit)
 
 After all tickets of an Iteration are done, and before release, reviews the whole repository by viewpoint, and after approval files the findings as tickets. The review does not change files. What is found becomes tickets, which are fixed through a plan and PRs. The form and writing of the tickets follow \`dg guide import\`.
@@ -255,7 +255,7 @@ After showing the result (also when there were no findings), ask with the follow
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > change 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 change の本文が変わらない 1`] = `
 "# Change (change)
 
 Carries out one change that a human asked for: edit, close, reopen, abandon, or undo done. The change is the human's instruction, so the agent does not decide on its own whether to make it. It checks the preconditions, writes with one \`dg\` call per target, and reports before → after. Creating, splitting, assigning, and fixing tickets from a conversation are not here (\`dg guide import\`, \`dg guide assign\`).
@@ -313,7 +313,7 @@ After reporting, ask with the following choices only when there is a next step i
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > check 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 check の本文が変わらない 1`] = `
 "# Check (check)
 
 Finds mismatches among tickets, Epics, Iterations, and Plans, and fixes them after approval. What counts as a mismatch is decided by \`dg validate\` and \`dg lint\` (for what \`lint\` flags, see \`dg lint --help\`). These steps do not decide the criteria. They read the findings and decide how to fix them.
@@ -371,7 +371,7 @@ After reporting the result (including when there were no findings), ask with the
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > config 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 config の本文が変わらない 1`] = `
 "# Settings (config)
 
 Explains the settings of deguboard (\`config.yaml\`) and the board's Workflow (\`workflow.yaml\`) to a human, and changes them when a human asks. Reading and explaining proceed without approval. Every change is written only after a human approves its before → after, with \`dg config set\` (the Workflow: with \`dg workflow set\`, see "The Workflow" below). Do not edit \`config.yaml\`, the personal settings file (\`deguboard-local/config.yaml\`), or \`workflow.yaml\` directly. The perspectives of the retrospective (\`retro.perspectives\`) are not written here: they go to \`dg retro\` (see "The perspectives of the retrospective" below). The axes of the labels (\`labels.axes\`) are not written here either: they go to \`dg label axis\` (see "The axes of the labels" below).
@@ -453,7 +453,7 @@ When asked what axes to use, recommend them this way (\`dg guide check\` propose
 This guide asks no choices of its own for the next step. It ends with the explanation or the report. If the human asks for a change after an explanation, continue with "Changing". To propose metrics for the perspectives of the retrospective, name \`dg guide retro\` (if a Skill is available, \`/dgretro <S>\`) in one line, and do not start it here."
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > discuss 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 discuss の本文が変わらない 1`] = `
 "# Discussion (discuss)
 
 Discusses the targets with a human until the open points are settled, then reflects the conclusion. This guide covers the discussion and the approval. The steps of writing follow the existing guides: \`dg guide import\` for tickets, and \`dg guide change\` for an Epic or Iteration.
@@ -529,7 +529,7 @@ When the reflected tickets have a next step in the flow, ask with these choices 
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > done 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 done の本文が変わらない 1`] = `
 "# Done (done)
 
 Cleanup after a PR is merged, or, when config's \`review.mode\` is \`local\` (no PR), after \`dg merge\` squashed the work branch into base and recorded the merge on the ticket (\`sync\` then finds the recorded squash commit on base and moves the ticket to done). Work that needs no PR advances to done within \`dg guide work\`, so do not read this guide for it. Done is set by reconciling or by a human; the agent confirms and records. The marks on acceptance criteria are normally set in the \`dg guide work\` stage.
@@ -587,7 +587,7 @@ After cleaning up, report the result and ask with the following choices.
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > explain 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 explain の本文が変わらない 1`] = `
 "# Explain (explain)
 
 Explains to a human what a ticket, an Epic, or an Iteration is about: what it is for and what changes. The answer is written for a person who has not read the ticket or the code, with one or two diagrams drawn as text inside the reply. This guide only reads. It changes no data and no files: no \`dg\` write, no file (a diagram is not saved to a file or a page either), no branch, no commit, and no PR.
@@ -655,7 +655,7 @@ Where the ticket does not say something (no acceptance criteria, an empty summar
 This guide asks no choices of its own. It ends with the explanation. If the human then wants to change what the ticket says, name \`dg guide discuss\` (if a Skill is available, \`/dgdiscuss <t12>\`) in one line, and do not start it here. Without a Skill, read \`dg guide discuss\` and continue with that step when the human asks."
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > import 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 import の本文が変わらない 1`] = `
 "# Filing (import)
 
 Turns the requirements, research results, and review findings settled in the conversation into tickets.
@@ -780,7 +780,7 @@ When you have reported the result (including when you stopped), ask with these c
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > import の節 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 import の節「Choosing the next step」の本文が変わらない 1`] = `
 "## Choosing the next step
 
 When you have reported the result (including when you stopped), ask with these choices.
@@ -791,7 +791,7 @@ When you have reported the result (including when you stopped), ask with these c
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > overview 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 overview の本文が変わらない 1`] = `
 "# How to use deguboard (for agents)
 
 deguboard is a ticket tool that is managed with Git. You (the AI agent) call \`dg\` from Bash to read and write tickets. Humans decide "what to build", "in what order to proceed", and "whether to approve the deliverables". You carry out filing, planning, implementation, and review.
@@ -892,7 +892,7 @@ The board's Workflow (\`workflow.yaml\`) decides who may change a ticket's Statu
 Read with \`dg guide <topic>\`. Where the agent has Skills (such as Claude Code), the Skill that \`dg skill install\` installs (such as \`/dgimport\`) reads the topic. The only ask from the screen (\`dg ask\`) that has no Skill is free; its request text is plain text without a topic. A Skill is optional. Without one, read \`dg guide <topic>\` and proceed with the same steps. Where the agent has hooks (such as Claude Code), \`dg hooks install\` can also install hooks, and \`dg hooks check\` confirms whether they are installed, whether they work, and whether their input has the right shape (it warns when something is missing). It also warns when an installed dg Skill is older than this dg; update it with \`dg skill install\`. For the list of commands, see \`dg --help\`. For each command's options, see \`dg <group> <operation> --help\`."
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > parallel 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 parallel の本文が変わらない 1`] = `
 "# Advancing ready tickets in parallel (parallel)
 
 ## Advancing in parallel
@@ -908,7 +908,7 @@ When \`ready\` of \`dg --json --actor agent plan show <p>\` has two or more tick
 - **One ticket does not stop the others**: on \`CLAIM_LOST\`, skip that ticket. If implementation fails, \`ticket unclaim\` it back to todo, keep the worktree, and do not claim it again in the same flow. If a review or fix returns failure or does not return, follow the "How to finish" section of \`dg guide review\`. Wait only for tickets linked by \`after\`"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > plan 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 plan の本文が変わらない 1`] = `
 "# Plan (plan)
 
 Decides the order in which to advance several tickets. The plan is recorded in a Plan (\`p3\`). A Plan holds the order (\`after\`) and, for each ticket, the scope, approach, and tier (\`details\`'s \`scope\`, \`approach\`, and \`tier\`). It is created awaiting approval, and it becomes approved with \`plan approve\` after a human's approval.
@@ -983,7 +983,7 @@ After approving a Plan (including when an approved Plan was specified), ask with
 When you only show the order, ask with "Make a plan" (the steps of \`dg guide plan\`; if a Skill is available, \`/dgplan next <N>\`), "Assign" (if there are unassigned tickets, the steps of \`dg guide assign\`; if a Skill is available, \`/dgassign\`), and "Stop here"."
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > plan の節（見出し） 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 plan の節「Creating a Plan」の本文が変わらない 1`] = `
 "## Creating a Plan
 
 \`\`\`sh
@@ -1002,7 +1002,7 @@ dg --json --actor agent plan create t12 t13 t14 t15 \\
 - If new work is found while planning, do not advance it on your own. Propose filing it by the steps of \`dg guide import\`"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > release 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 release の本文が変わらない 1`] = `
 "# Release (release)
 
 Checks that the tickets of an Iteration are all done, proceeds by the repository's release steps, and closes the Iteration. The release processing (how the version is chosen, CHANGELOG, tags, destinations) is not kept in deguboard; it follows the repository's steps. These steps do not write how versions are assigned or the release commands. Whether the audit (\`dg guide audit\`) has been done is not checked, since it is not a condition for release.
@@ -1055,7 +1055,7 @@ After reporting the result, ask with the following choices.
 - **Stop here**"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > retro 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 retro の本文が変わらない 1`] = `
 "# Retrospective (retro)
 
 Looks back on a closed Iteration from its numbers and tickets, by the team's perspectives, and gives Keep / Problem / Try. The retrospective itself, with the computed metrics, is answered in the chat and is not stored in the data. Only two things change data, both after a human approves: the metric definitions (recorded in, or removed from, the team's \`config.yaml\`) and the Try rows (they become tickets, which are advanced through a plan and PRs; the approval is recorded on the Iteration as the retro checkpoint). The form and writing of the tickets follow \`dg guide import\`.
@@ -1283,7 +1283,7 @@ After showing the result (also when nothing was filed), ask with the following c
 - **Stop here** (recommended when nothing was filed)"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > review 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 review の本文が変わらない 1`] = `
 "# Review and quality gate (review)
 
 Checked before a PR is handed to a human (\`review\`, \`fix\`, and \`ready\` from \`dg next\`) and before it is merged (after a human's approval, or without asking under \`--auto\` of \`dg guide all\`). \`dg gate <id> --for ready\` and \`--for merge\` make the judgment (the source of the conditions is \`dg gate --help\`), and \`dg pr ready\` and \`dg pr merge\` put the PR out and merge it. Both judge first and then call gh. When the conditions are not met, they return \`GATE_FAILED\` with the unmet conditions and the reasons. Do not run \`gh pr ready\` or \`gh pr merge\` yourself (the hook refuses them). Advancing without meeting the gate is a human's decision: a merge follows "Merging without meeting the gate" below, and for ready a human runs \`gh pr ready\`.
@@ -1365,7 +1365,7 @@ The fixer does the following for each finding in "Findings to fix" in the text.
 - **Reviewer does not return**: close the Run by the "Stopped Run" section of \`dg guide run\`, and start the reviewer again. The PR stays a draft and the ticket stays in_progress. If it still does not return after starting again, it is "Cannot start a reviewer""
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > run 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 run の本文が変わらない 1`] = `
 "# Recording a Run (run)
 
 A Run is the record of one piece of work, and it keeps the usage (tokens). This guide covers only the claim and PR recording when the parent does the work itself, and cleaning up a stopped Run.
@@ -1386,7 +1386,7 @@ When dg hooks reach the session, implementation and fixes are always asked of a 
 Find a Run that is still open and has not returned with \`dg --json --actor agent run list --running --ticket <id>\`, and close it with \`run finish <Run ID> --result interrupted --error <reason>\`. After that, follow \`dg next\` for the next step."
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > status 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 status の本文が変わらない 1`] = `
 "# Status (status)
 
 Tells a human how the work on a ticket is going: where it is now, why it has stopped (if it has), and the next step. This guide only reads. It changes no data: no \`dg\` write, no file, no branch, no commit, and no PR.
@@ -1437,7 +1437,7 @@ Answer in 3 to 5 lines, in the words the human used: where the work is now (the 
 This guide asks no choices of its own. As the last line of the answer, it only recommends resuming a stopped ticket with \`dg guide work\` (if a Skill is available, \`/dgwork <t12>\`), and does not resume the work itself. Without a Skill, read \`dg guide work\` and continue with that step when the human asks."
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > work 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 work の本文が変わらない 1`] = `
 "# Work (work)
 
 Advances tickets through implementation and review to ready PRs, merges them after human approval, and cleans up after the merge. \`dg next\` decides the steps and their order. This guide describes only how to do each step.
@@ -1569,7 +1569,7 @@ After you open a PR (with \`review.mode: local\`, after the implementation is ha
 - **Stop here**: the Plan waits for merges and for humans. After each merge, \`dg guide done\`, and then advance the Plan again (if a Skill is available, \`/dgwork <p>\`)"
 `;
 
-exports[`dg guide の出力（本文の組み立て） > トピックごとの本文と、節の本文が変わらない > work の節 1`] = `
+exports[`dg guide の出力（本文の組み立て） > 話題 work の節「Implement (up to a draft PR)」の本文が変わらない 1`] = `
 "## Implement (up to a draft PR)
 
 The implementer works within the scope and approach of \`plan\` in \`next\`, and does the following.

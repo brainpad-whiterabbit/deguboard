@@ -1,45 +1,27 @@
 // 振り返りの定義済みの指標（config の retro.perspectives）を、dg・gh の出力から計算し、評価の基準（grade）で A / B / C を付け、
 // 分母の小さい値と暫定の値に印を付けて観点の評価から外す純粋な関数（t1275・t1282・t1293）。
 // dg・gh・ファイルは読まない。読むのは scripts/retro-metrics.mjs で、確かめるのは test/scripts/retro-metrics.test.ts。
-// 指標ごとに、このスクリプトが想定する定義の文を EXPECTED_DEFINITIONS に持つ。config の定義の文が 1 字でも違えば、
-// 計算の中身が定義とずれるおそれがあるので値を出さず対象外（status が out_of_scope）とする（定義を変えたら、ここも直す）。
-// 理由・未計測の理由・エラーの文は、エージェントと利用者が読む dg の出力と同じく英語で書く。
-// 想定の文は推薦の指標（packages/core/src/model/retro-recommended.ts）の定義と同じにし、テストがずれを見る
+// 計算が前提にする定義の文は、推薦の指標（packages/core/src/model/retro-recommended.ts）の定義の文で、ここには写さない。
+// 入口（scripts/retro-metrics.mjs）がビルド済みの core から読み、expectedDefinitions で ID → 文にして input.expected に渡す。
+// config の定義の文が 1 字でも違えば、計算の中身が定義とずれるおそれがあるので値を出さず対象外（status が out_of_scope）とする
+// （推薦の定義を変えたら、ここの計算も直す。推薦の指標と CALCULATORS の指標がそろうことはテストが見る）。
+// 理由・未計測の理由・エラーの文は、エージェントと利用者が読む dg の出力と同じく英語で書く
 
-/** このスクリプトが計算できる指標と、計算が前提にする定義の文（config の retro.perspectives.*.metrics.*.definition） */
-export const EXPECTED_DEFINITIONS = {
-  "tokens-total":
-    "The total tokens of the Runs of <S>, as two numbers: output (total.output) and input_cache (total.input + total.cache_read + total.cache_write). Show the two separately and do not add them together. Give the number of Runs (total.runs), the number of Runs with no count for each value (total.missing.input, output, cache_read, cache_write), and the number of Runs whose usage is estimated (total.estimated_runs) with it. Treat a number whose value is null as unmeasured, not 0",
-  "tickets-and-lines":
-    "The number of tickets of <S> by how they ended: done, abandoned, and carried over (the tickets taken out of <S> when it was closed), and the changed lines of the tickets of <S> that have lines (the sum of lines.additions and the sum of lines.deletions, with their total). Give the number of done tickets with no lines with it",
-  "lead-time":
-    "The lead time of each done ticket of <S> that has both a branch_at and a merge time: the hours from branch_at to the merge (mergedAt of the ticket's PR; for a ticket with no PR and a merge record, merged.at of the ticket, which is what dg merge records when config's review.mode is local). Give the median and the maximum, the ID of the ticket with the maximum, and the number of done tickets left out (no branch_at, or no merge time) with it. Treat an Iteration where every done ticket is left out as unmeasured",
-  "label-breakdown":
-    "For each axis of the labels (axes[] of label list, when its state is on), the breakdown of the tickets of <S> by the labels of that axis: per label, the number of tickets that carry it (names compared in lowercase), the tokens of those tickets (output, and input_cache = input + cache_read + cache_write, shown separately), and their changed lines (lines.additions + lines.deletions). A ticket with two labels of one axis counts in both, and the tickets with no label of the axis are one row of their own. When the board has no axes (state is undecided or off), make one breakdown by each label that the tickets carry. Give the number of tickets with no Run and with no lines with it",
-  "added-after-start-rate":
-    "Of the tickets that were ever put into <S> (each ticket once, by its first entry: the first event of the ticket whose changes have the field iteration with to <S>), the share whose first entry is later than the started_at of <S>. Give the IDs of those tickets with it. Treat an Iteration with no started_at, or a history that is shallow or incomplete, as unmeasured",
-  "heavy-per-reviewed":
-    "The number of heavy findings per ticket that has one or more review records (the sum of reviews.heavy ÷ the number of tickets whose reviews.recorded is 1 or more)",
-  "escaped-defect-rate":
-    "Of the tickets of <S> that have one or more review records, the share that is in the recorded origin of one or more other tickets (tickets[].origin of metrics sources with no filter). Do not count from refs or the bodies. Give the pairs of tickets counted and the count of each origin_cause with it. Tickets filed before origin was recorded have none, so treat an Iteration earlier than the Iteration of the first ticket with a recorded origin (the smallest ID whose origin is not empty) as unmeasured, not 0",
-  "escaped-spec-cause-rate":
-    "Of the escaped defects of <S> (the tickets whose recorded origin names one or more tickets of <S> that have one or more review records: the fixing tickets of the pairs of escaped-defect-rate), the share whose origin_cause is ticket or plan. A defect with no origin_cause stays in the denominator. Give the IDs counted and the count of each origin_cause with it. Treat an Iteration with no escaped defect, and an Iteration earlier than the Iteration of the first ticket with a recorded origin, as unmeasured, not 0",
-  "oversized-ticket-rate":
-    "Of the tickets with one or more changed lines (additions + deletions), the share whose changed lines are more than 500 (a starting limit: write the size the team decides). Give the IDs of those tickets and their changed lines with it",
-  "concurrent-overlap-rate":
-    "Of the tickets of <S> whose changed files could be read, the share that has another ticket of <S> with one or more changed files in common and an overlapping work period (from the ticket's branch_at to the merge: mergedAt of the ticket's PR; for a ticket with no PR and a merge record, merged.at of the ticket, which is what dg merge records when config's review.mode is local). Leave out the tickets whose files is null, and the tickets with no branch_at or no merge time, and give the two counts with it. Give the overlapping pairs and the number of files in common with it",
-  "retries-per-ticket":
-    "The number of retries per ticket that has one or more Runs (total.retries ÷ the number of groups of --by ticket). Give the three tickets with the most retries and their counts with it",
-  "tool-errors-per-ticket":
-    "The number of failed tool calls per ticket that has one or more Runs (total.tools.errors ÷ the number of groups of --by ticket). Give the number of Runs with no count (total.missing.tool_errors) with it, and treat an Iteration whose total.tools.errors is null as unmeasured",
-  "tokens-per-line":
-    "The tokens per changed line. Show output and input_cache separately and do not add them together; the grade reads output. Give with it the number of tickets with no changed lines (lines.missing), the active seconds per changed line (total.active_seconds ÷ (lines.additions + lines.deletions); active_seconds also holds the Runs of the tickets with no lines and leaves out the Runs counted in missing.active_seconds, so give both counts), and check_ratio (the share of the active time spent running checks and tests)",
-  "prev-try-moved-rate":
-    "Of the tickets with the label retro-<previous S> of the previous retrospective that name a target metric (the line `Target metric: <perspective> <metric ID>, <direction>` in the body, where the direction is higher or lower), the share whose target metric moved in the direction aimed at from <previous S> to <S> (compare the two values computed by the metric's definition; a value that did not change or is unmeasured is not a move). Give each ticket with its metric and the two values, the number of those tickets that are not done, and the number of tickets with the label that name no target metric (left out of the share) with it",
-};
+/**
+ * 推薦の指標（観点の ID → 指標の ID → 定義）を、指標の ID → 定義の文にする
+ * @param {Readonly<Record<string, Readonly<Record<string, { definition: string }>>>>} recommended
+ * @returns {Record<string, string>}
+ */
+export function expectedDefinitions(recommended) {
+  return Object.fromEntries(
+    Object.values(recommended).flatMap((metrics) =>
+      Object.entries(metrics).map(([id, m]) => [id, m.definition]),
+    ),
+  );
+}
 
 /** 対象の回の前に数える閉じた回の数の上限 */
-export const RECENT_LIMIT = 3;
+const RECENT_LIMIT = 3;
 
 /** 計算に gh（PR の mergedAt）を使う指標（gh が使えないとき・review.mode が local のときは、PR の時刻を読まない。PR のないチケットは merged.at で測る） */
 export const GH_METRICS = new Set(["concurrent-overlap-rate", "lead-time"]);
@@ -113,7 +95,7 @@ export const SMALL_DENOMINATOR = 5;
 
 /**
  * 後の回に値が増える指標（定義の unmeasured の文が、後で見つかる分で値が増えると書くもの）。対象の回の値は「暫定」。
- * 定義の文は EXPECTED_DEFINITIONS で決まっているので、unmeasured の文を読まずに ID で持つ。
+ * 定義の文は推薦の指標の文と同じでなければ計算しないので、unmeasured の文を読まずに ID で持つ。
  * escaped-spec-cause-rate も後の回に分母が増えるが、比は上にも下にも動くので「増える」指標には入れない
  */
 export const GROWING_METRICS = new Set(["escaped-defect-rate"]);
@@ -182,7 +164,7 @@ export function perspectiveGrades(metrics, target) {
  * @param {string} id
  * @param {any} result
  */
-export function gradedNumber(id, result) {
+function gradedNumber(id, result) {
   const v = result?.value;
   if (typeof v === "number") return v;
   const field = GRADED_FIELD[/** @type {keyof typeof GRADED_FIELD} */ (id)];
@@ -691,15 +673,20 @@ const CALCULATORS = {
   "prev-try-moved-rate": prevTryMovedRate,
 };
 
+/** このスクリプトが計算できる指標の ID（推薦の指標とそろうことはテストが見る） */
+export const CALCULATED_METRICS = Object.keys(CALCULATORS);
+
 /**
- * 指標がこのスクリプトの対象かを決める。対象外なら理由を返し、対象なら null
+ * 指標がこのスクリプトの対象かを決める。対象外なら理由を返し、対象なら null。
+ * 対象は、計算を持ち、定義の文が想定の文（expected。expectedDefinitions の結果）と同じ指標
  * @param {string} id
  * @param {string | undefined} definition
+ * @param {Readonly<Record<string, string>>} expected
  */
-export function outOfScopeReason(id, definition) {
-  if (!Object.hasOwn(EXPECTED_DEFINITIONS, id))
+export function outOfScopeReason(id, definition, expected) {
+  if (!Object.hasOwn(CALCULATORS, id) || !Object.hasOwn(expected, id))
     return "Out of scope: this script does not know the metric ID";
-  if (definition !== EXPECTED_DEFINITIONS[/** @type {keyof typeof EXPECTED_DEFINITIONS} */ (id)]) {
+  if (definition !== expected[id]) {
     return "Out of scope: the definition differs from the text this script expects (compute it from the definition)";
   }
   return null;
@@ -729,13 +716,14 @@ export function computeRetroMetrics(input) {
    */
   ctx.valueOf = (perspective, id, facts) => {
     const m = perspectives[perspective]?.metrics?.[id];
-    if (!m || id === "prev-try-moved-rate" || outOfScopeReason(id, m.definition)) return null;
+    if (!m || id === "prev-try-moved-rate" || outOfScopeReason(id, m.definition, input.expected))
+      return null;
     return gradedNumber(id, CALCULATORS[/** @type {keyof typeof CALCULATORS} */ (id)](facts, ctx));
   };
   const metrics = [];
   for (const [perspective, p] of Object.entries(perspectives)) {
     for (const [id, m] of Object.entries(p?.metrics ?? {})) {
-      const reason = outOfScopeReason(id, m?.definition);
+      const reason = outOfScopeReason(id, m?.definition, input.expected);
       if (reason) {
         metrics.push({ perspective, id, status: "out_of_scope", reason });
         continue;

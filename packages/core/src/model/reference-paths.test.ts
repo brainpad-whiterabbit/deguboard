@@ -2,26 +2,15 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  openTicketReferences,
   referencePathCandidates,
   referencePathFindings,
   referencePaths,
-  referencesSection,
 } from "./reference-paths.js";
 
 const body = (refs: string, heading = "References") =>
   `## Summary\n\ns\n\n## Acceptance criteria\n\n- [ ] a\n\n## ${heading}\n\n${refs}\n`;
 const texts = (refs: string) => referencePaths(body(refs)).map((r) => r.text);
-
-describe("referencesSection", () => {
-  it("英語と日本語の見出しの節を、次の見出しの手前まで切り出し、なければ undefined", () => {
-    expect(referencesSection(body("- a.md"))).toBe("\n\n- a.md\n");
-    expect(referencesSection(body("- a.md", "参考"))).toBe("\n\n- a.md\n");
-    expect(referencesSection("## References\n\n- a.md\n\n## Notes\n\n- b.md\n")).toBe(
-      "\n\n- a.md\n\n",
-    );
-    expect(referencesSection("## Summary\n\n- a.md\n")).toBeUndefined();
-  });
-});
 
 describe("referencePaths", () => {
   it("斜線を含み拡張子か末尾の斜線で終わる語と、斜線がなく決まった拡張子で終わる語をパスとして拾う", () => {
@@ -180,11 +169,11 @@ describe("referencePathFindings", () => {
 
   it("todo・in_progress・review のチケットで、印のないパスのどの候補もないものを、チケットごとに 1 件にまとめて指摘する", () => {
     const findings = referencePathFindings(
-      [
+      openTicketReferences([
         { id: "t1", status: "todo", body: body(refs) },
         { id: "t2", status: "in_progress", body: body("- docs/none.md", "参考") },
         { id: "t3", status: "review", body: body("- mise.toml") },
-      ],
+      ]),
       existing,
     );
     expect(findings.map((f) => [f.ticket, f.missing])).toEqual([
@@ -200,22 +189,36 @@ describe("referencePathFindings", () => {
   it("done・abandoned のチケットと、References のないチケットは指摘しない", () => {
     expect(
       referencePathFindings(
-        [
+        openTicketReferences([
           { id: "t1", status: "done", body: body("- docs/none.md") },
           { id: "t2", status: "abandoned", body: body("- docs/none.md") },
           { id: "t3", status: "todo", body: "## Summary\n\ndocs/none.md\n" },
-        ],
+        ]),
         existing,
       ),
     ).toEqual([]);
   });
 
+  it("解析するのは todo・in_progress・review のチケットだけで、1 件ずつ ID とパスを返す", () => {
+    const refs = openTicketReferences([
+      { id: "t1", status: "todo", body: body("- a/b.md") },
+      { id: "t2", status: "done", body: body("- d/e.md") },
+      { id: "t3", status: "review", body: "## Summary\n\ns\n" },
+    ]);
+    expect(refs.map((t) => [t.id, t.paths.map((r) => r.text)])).toEqual([
+      ["t1", ["a/b.md"]],
+      ["t3", []],
+    ]);
+  });
+
   it("あるかを調べる候補は、指摘するチケットのものだけを重ねずに返す", () => {
     expect(
-      referencePathCandidates([
-        { status: "todo", body: body("- a/b.md、c.md\n- a/b.md") },
-        { status: "done", body: body("- d/e.md") },
-      ]),
+      referencePathCandidates(
+        openTicketReferences([
+          { id: "t1", status: "todo", body: body("- a/b.md、c.md\n- a/b.md") },
+          { id: "t2", status: "done", body: body("- d/e.md") },
+        ]),
+      ),
     ).toEqual(["a/b.md", "a/c.md", "c.md"]);
   });
 });

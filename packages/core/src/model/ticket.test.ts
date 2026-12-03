@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Status } from "./common.js";
 import type { TicketId } from "./id.js";
 import {
-  acceptanceSection,
   BODY_HEADINGS,
   bodyHeadingPattern,
+  bodySection,
   hasBodySection,
   parseAcceptance,
   pendingDeps,
@@ -45,7 +45,7 @@ describe("チケットの本文", () => {
   it("英語の名前の受け入れ条件の節も、切り出し・置き換え・読み・印の書き換えをする", () => {
     const body =
       "## Summary\n\ns\n\n## Acceptance criteria\n\n- [x] done\n- [ ] gone\n\n## References\n\n- a.ts\n";
-    expect(acceptanceSection(body)).toBe("\n\n- [x] done\n- [ ] gone\n\n");
+    expect(bodySection(body, "acceptance")).toBe("\n\n- [x] done\n- [ ] gone\n\n");
     expect(parseAcceptance(body)).toEqual([
       { index: 1, text: "done", checked: true },
       { index: 2, text: "gone", checked: false },
@@ -57,15 +57,26 @@ describe("チケットの本文", () => {
   });
 
   it("受け入れ条件の節を、見出しの次から次の見出しの手前まで切り出す", () => {
-    expect(acceptanceSection("## 概要\n\n- [ ] x\n")).toBeUndefined();
-    expect(acceptanceSection("## 受け入れ条件")).toBe("");
+    expect(bodySection("## 概要\n\n- [ ] x\n", "acceptance")).toBeUndefined();
+    expect(bodySection("## 受け入れ条件", "acceptance")).toBe("");
     // 概要にチェックリストがあっても、受け入れ条件の節は空のまま
-    expect(acceptanceSection("## 概要\n\n- [ ] x\n\n## 受け入れ条件\n\n- [ ] \n")).toBe(
+    expect(bodySection("## 概要\n\n- [ ] x\n\n## 受け入れ条件\n\n- [ ] \n", "acceptance")).toBe(
       "\n\n- [ ] \n",
     );
-    expect(acceptanceSection("## 受け入れ条件\n\n- [ ] a\n\n## 備考\n\n- [ ] b\n")).toBe(
+    expect(bodySection("## 受け入れ条件\n\n- [ ] a\n\n## 備考\n\n- [ ] b\n", "acceptance")).toBe(
       "\n\n- [ ] a\n\n",
     );
+  });
+
+  it("References の節も、英語と日本語の見出しで次の見出しの手前まで切り出す", () => {
+    expect(bodySection("## Summary\n\ns\n\n## References\n\n- a.md\n", "references")).toBe(
+      "\n\n- a.md\n",
+    );
+    expect(bodySection("## 参考\n\n- a.md\n", "references")).toBe("\n\n- a.md\n");
+    expect(bodySection("## References\n\n- a.md\n\n## Notes\n\n- b.md\n", "references")).toBe(
+      "\n\n- a.md\n\n",
+    );
+    expect(bodySection("## Summary\n\n- a.md\n", "references")).toBeUndefined();
   });
 
   it("受け入れ条件の節だけを置き換え、同じ文の済みの印は保ち、他の節は変えない", () => {

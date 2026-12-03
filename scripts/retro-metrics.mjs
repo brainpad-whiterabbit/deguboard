@@ -2,14 +2,15 @@
 // 各回の値に評価（A / B / C、基準がないか未計測なら —）と参考の印（分母が小さい cannot_judge・後で増える provisional）を付け、
 // 印のない値から出した観点の評価と合わせて JSON で出す（t1275・t1282・t1293。振り返りで使う規則は dg guide retro に
 // 差し込む補足にある）。ここは dg --json と gh の出力を読むだけの入口で、計算・評価・対象外の判定は scripts/lib/retro-metrics.mjs の
-// 純粋な関数がする。dg はこの checkout のビルド済みの dist を使う
+// 純粋な関数がする。dg と、計算が前提にする推薦の指標の定義の文（retro-recommended.ts）は、この checkout のビルド済みの dist を使う
 
 import { execFile } from "node:child_process";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
   computeRetroMetrics,
+  expectedDefinitions,
   GH_METRICS,
   ghUsability,
   outOfScopeReason,
@@ -24,6 +25,27 @@ const target = process.argv[2];
 if (!target) {
   console.error(
     "retro-metrics: give the target Iteration (for example: mise run retro:metrics -- s47)",
+  );
+  process.exit(1);
+}
+
+// 推薦の指標はビルド済みの core から読む。dist がなければ、何が足りないかを 1 行で出して止める
+const recommendedPath = path.join(
+  root,
+  "packages",
+  "core",
+  "dist",
+  "model",
+  "retro-recommended.js",
+);
+/** @type {Record<string, string>} */
+let expected;
+try {
+  const { RECOMMENDED_RETRO_METRICS } = await import(pathToFileURL(recommendedPath).href);
+  expected = expectedDefinitions(RECOMMENDED_RETRO_METRICS);
+} catch {
+  console.error(
+    `retro-metrics: ${path.relative(root, recommendedPath)} could not be read (build first with mise run setup)`,
   );
   process.exit(1);
 }
@@ -87,7 +109,9 @@ const perspectives = config.retro?.perspectives ?? {};
 const inScope = new Set(
   Object.values(perspectives).flatMap((/** @type {any} */ p) =>
     Object.entries(p?.metrics ?? {})
-      .filter(([id, m]) => outOfScopeReason(id, /** @type {any} */ (m)?.definition) === null)
+      .filter(
+        ([id, m]) => outOfScopeReason(id, /** @type {any} */ (m)?.definition, expected) === null,
+      )
       .map(([id]) => id),
   ),
 );
@@ -163,6 +187,7 @@ const labels = inScope.has("label-breakdown") ? await dg(["label", "list"]) : nu
 const result = computeRetroMetrics({
   target,
   perspectives,
+  expected,
   iterations,
   previous,
   allSources,

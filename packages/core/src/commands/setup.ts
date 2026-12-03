@@ -80,7 +80,11 @@ import {
   type LabelAxisCandidate,
 } from "../model/label-axes.js";
 import { labelLintFindings } from "../model/label-lint.js";
-import { referencePathCandidates, referencePathFindings } from "../model/reference-paths.js";
+import {
+  openTicketReferences,
+  referencePathCandidates,
+  referencePathFindings,
+} from "../model/reference-paths.js";
 import {
   OPENED_STEPS,
   REVIEW_STEP,
@@ -1226,13 +1230,19 @@ export const lint = defineCommand({
       else
         issues.push({ severity: "warning", code: f.code, path: LABELS_FILE, message: f.message });
     }
-    // References のパスで今ないもの。拾い方と判定は model/reference-paths.ts。あるかは dg を呼んだ作業ツリーで調べる
-    const ticketBodies = tickets.map((t) => ({ id: t.id, status: t.data.status, body: t.body }));
-    const existing = new Set<string>();
-    for (const p of referencePathCandidates(ticketBodies))
-      if (await pathExists(path.join(ctx.repo.topLevel, p))) existing.add(p);
-    for (const f of referencePathFindings(ticketBodies, existing)) {
-      const doc = tickets.find((t) => t.id === f.ticket);
+    // References のパスで今ないもの。拾い方と判定は model/reference-paths.ts。本文はチケットごとに 1 回だけ解析し、
+    // あるかは dg を呼んだ作業ツリーで候補をまとめて調べる
+    const refs = openTicketReferences(
+      tickets.map((t) => ({ id: t.id, status: t.data.status, body: t.body })),
+    );
+    const candidates = referencePathCandidates(refs);
+    const found = await Promise.all(
+      candidates.map((p) => pathExists(path.join(ctx.repo.topLevel, p))),
+    );
+    const existing = new Set(candidates.filter((_, i) => found[i]));
+    const ticketById = new Map(tickets.map((t) => [t.id, t]));
+    for (const f of referencePathFindings(refs, existing)) {
+      const doc = ticketById.get(f.ticket);
       if (doc) warn(doc.path, doc.id, f.code, f.message);
     }
     // 実装の Run の抜け（RN-5・RN-6）。Run を開けなかった環境や手順の抜けで、agent の PR があるのに実装の Run がないもの、

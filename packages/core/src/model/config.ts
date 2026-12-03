@@ -194,7 +194,7 @@ export function retroGradeProblem(grade: {
  * 指標の評価の基準（任意）。良い向きと、A と B の境目の値。値を A / B / C にするのはエージェント（dg guide retro）で、dg は計算しない。
  * 基準のない指標は評価しない（良い向きのない指標もあるので、任意にする）
  */
-export const retroGradeSchema = z
+const retroGradeSchema = z
   .looseObject({
     better: z
       .enum(RETRO_GRADE_DIRECTIONS)

@@ -2,13 +2,13 @@
 // 起票の時に開いて確かめる決まり（dg guide import に差し込む補足）が守られたかを dg が見る（t1290）。
 // git もファイルも読まない（あるかを調べるのは commands/setup.ts の lint）
 
-import { bodyHeadingPattern } from "./ticket.js";
+import { bodySection } from "./ticket.js";
 
 /** 指摘する（これから変える）チケットの Status。done・abandoned は終わったので、後でファイルが動いても直さない */
 const OPEN_STATUSES = new Set(["todo", "in_progress", "review"]);
 
 /** これから作るファイルの印。パスの直後に `(new)`（全角の括弧も可）を書く */
-export const PLANNED_MARK = "(new)";
+const PLANNED_MARK = "(new)";
 const PLANNED_AFTER = /^[ \t]*[(（]new[)）]/i;
 
 /**
@@ -57,15 +57,6 @@ export interface ReferencePath {
   planned: boolean;
 }
 
-/** 本文の References の節（見出しの次の行から、次の `## ` 見出しの手前か末尾まで）。なければ undefined */
-export function referencesSection(body: string): string | undefined {
-  const m = bodyHeadingPattern("references", "m").exec(body);
-  if (!m) return undefined;
-  const rest = body.slice(m.index + m[0].length);
-  const next = /^## /m.exec(rest);
-  return next ? rest.slice(0, next.index) : rest;
-}
-
 /** 語の候補。日本語の文字・空白・区切り（、・括弧・コロン・引用符など）で切れる */
 const WORD = /[A-Za-z0-9_.\-/@+~*?#{}$[\]=!%&]+/g;
 /** URL（`https://…` など）。パスとみなさないので先に消す */
@@ -112,7 +103,7 @@ function insideParens(before: string): boolean {
  * グロブ、`@` で始まる語（npm のパッケージ）、コードブロックの中は拾わない。同じパスは 1 つにまとめる
  */
 export function referencePaths(body: string): ReferencePath[] {
-  const section = referencesSection(body);
+  const section = bodySection(body, "references");
   if (section === undefined) return [];
   const found = new Map<string, ReferencePath>();
   let fenced = false;
@@ -155,21 +146,42 @@ export interface ReferencePathFinding {
   message: string;
 }
 
+/** 指摘するチケットの、References から拾ったパス */
+export interface TicketReferences {
+  id: string;
+  paths: ReferencePath[];
+}
+
+/** todo・in_progress・review のチケットの References を 1 回ずつ解析する（候補と指摘はこの結果から作る） */
+export function openTicketReferences(
+  tickets: Iterable<{ id: string; status: string; body: string }>,
+): TicketReferences[] {
+  const result: TicketReferences[] = [];
+  for (const t of tickets) {
+    if (OPEN_STATUSES.has(t.status)) result.push({ id: t.id, paths: referencePaths(t.body) });
+  }
+  return result;
+}
+
+/** あるかを調べる先：パスの候補をすべて、重ねずに返す */
+export function referencePathCandidates(refs: readonly TicketReferences[]): string[] {
+  const all = new Set<string>();
+  for (const t of refs) for (const r of t.paths) for (const c of r.candidates) all.add(c);
+  return [...all];
+}
+
 /**
- * todo・in_progress・review のチケットの References のパスのうち、どの候補も existing にないものをチケットごとに 1 件にまとめて指摘する。
+ * References のパスのうち、どの候補も existing にないものをチケットごとに 1 件にまとめて指摘する。
  * 印（PLANNED_MARK）の付いたパスは指摘しない。existing はリポジトリの最上位からのパスで、ディレクトリは末尾の斜線の有無を問わない
  */
 export function referencePathFindings(
-  tickets: Iterable<{ id: string; status: string; body: string }>,
+  refs: readonly TicketReferences[],
   existing: ReadonlySet<string>,
 ): ReferencePathFinding[] {
   const has = (p: string) => existing.has(p) || existing.has(p.replace(/\/$/, ""));
   const findings: ReferencePathFinding[] = [];
-  for (const t of tickets) {
-    if (!OPEN_STATUSES.has(t.status)) continue;
-    const missing = referencePaths(t.body)
-      .filter((r) => !r.planned && !r.candidates.some(has))
-      .map((r) => r.text);
+  for (const t of refs) {
+    const missing = t.paths.filter((r) => !r.planned && !r.candidates.some(has)).map((r) => r.text);
     if (missing.length === 0) continue;
     findings.push({
       code: "lint_reference_missing",
@@ -179,16 +191,4 @@ export function referencePathFindings(
     });
   }
   return findings;
-}
-
-/** 本文の References のパスの候補をすべて返す（lint があるかを調べる先） */
-export function referencePathCandidates(
-  tickets: Iterable<{ status: string; body: string }>,
-): string[] {
-  const all = new Set<string>();
-  for (const t of tickets) {
-    if (!OPEN_STATUSES.has(t.status)) continue;
-    for (const r of referencePaths(t.body)) for (const c of r.candidates) all.add(c);
-  }
-  return [...all];
 }
