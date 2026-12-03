@@ -553,6 +553,61 @@ describe("dg guide", () => {
     expect(retro).toContain("Approval is asked at most twice");
   });
 
+  it("retro は観点ごとの評価と 3 行までの要約を指標の表より前に出し、件数の少ない値と後から増える値を観点の評価に入れない（t1284）", async () => {
+    const retro = await readGuide("retro");
+    // 結論は表より前に出す（人が数字の表から結論を組み立てなくて済むように）
+    const compute = step(section(retro, "## Retrospective steps"), 4);
+    expect(compute).toContain(
+      'Show the conclusion of the "Conclusion first" section below first, and then the table',
+    );
+    const conclusion = section(retro, "## Conclusion first");
+    expect(conclusion).toContain("| Perspective | Grade | Worst metric |");
+    const grade = lineWith(conclusion, "- A perspective's grade is");
+    for (const word of [
+      "the worst grade of its metrics for `<S>`",
+      "a provisional value and a value that cannot be judged",
+      "are left out of the perspective's grade",
+      '"C (reference)"',
+    ])
+      expect(grade, word).toContain(word);
+    expect(lineWith(conclusion, "- Under the table")).toContain("a summary of up to three lines");
+
+    const small = section(retro, "## Small numbers and provisional values");
+    // 分母が小さいと 1 件で値が大きく動くので、1 件の違い以内は横ばいとし、5 件未満は判断しない
+    const flat = bullet(small, "Flat within one ticket");
+    expect(flat).toContain("within the difference of one (1 ÷ the denominator of `<S>`)");
+    expect(flat).toContain('is "flat"');
+    expect(bullet(small, "Cannot judge")).toContain(
+      'a value whose denominator is less than 5 is "cannot judge"',
+    );
+    // 後の回に見つかる不具合で増える値は、直近の回ほど低く出るので暫定にする
+    const provisional = bullet(small, "Provisional");
+    for (const word of [
+      "a metric whose value grows in later Iterations",
+      "its `unmeasured` part says so",
+      "`escaped-defect-rate`",
+      'mark the value of `<S>` "provisional"',
+    ])
+      expect(provisional, word).toContain(word);
+    // 暫定を言う推薦の指標の測れない部分が、この案内の拠り所
+    expect(
+      lineWith(section(retro, "## Proposing metrics"), "| `review` | `escaped-defect-rate` "),
+    ).toContain("the count can grow in later Iterations");
+    expect(
+      lineWith(section(retro, "## Computing the metrics and the trend"), "the trend against"),
+    ).toContain("cannot judge");
+  });
+
+  it("retro の Keep / Problem / Try は評価の悪い指標から扱い、A から C に落ちた指標を先にし、C の指標に Problem か直さない理由の行を必ず置く（t1284）", async () => {
+    const table = section(await readGuide("retro"), "## Keep / Problem / Try");
+    const order = lineWith(table, "- Order the rows from the worst graded metrics");
+    expect(order).toContain("first the metrics that fell from A to C");
+    expect(order).toContain("then the other metrics graded C, then B");
+    const c = lineWith(table, "- Every metric graded C");
+    for (const word of ["a Problem", '"Do not fix (reason)"', "Do not leave a C without a row"])
+      expect(c, word).toContain(word);
+  });
+
   it("retro の手戻りの原因は metrics show の原因ごとの数を読み、原因の数のない Run は未計測として数える", async () => {
     const causes = section(await readGuide("retro"), "## Causes of rework");
     for (const word of [

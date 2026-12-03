@@ -27,7 +27,7 @@ In the steps below, `<S>` is the ID of the target Iteration.
    - Carry-overs: `carried_over` of `iteration show <S>`, and any ticket of `ticket list` that is neither done nor abandoned
    - Gaps in the measurement, as notes (see the "Gaps in the measurement" section below)
 3. **Propose metrics for the perspectives with no definition**: for each target perspective whose `metrics` is empty, propose its recommended metrics with the value computed for `<S>` (for a perspective that has no recommended metric, metrics that the data at hand can fill), in the table of the "Proposing metrics" section below. A perspective that has one or more adopted metrics gets no proposal. Ask once, with multiple selection (`#`), which proposals to approve (include "Approve none"). Record only the approved ones, each with `dg retro metric` (see "Proposing metrics"). Write nothing until approval is obtained. If every target perspective has a definition, do not ask. When the team's list has no `scale`, propose adding it in the same question (see the "Perspectives" section below)
-4. **Compute the defined metrics and show the trend**: for each target perspective that has definitions (those just approved included), compute every metric by its definition, for `<S>` and for the recent Iterations, and show the table of the "Computing the metrics and the trend" section below. Grade the value of `<S>` A / B / C for a metric that has a `grade`, and write "—" for one that has none. A perspective that still has no definition is one row, "unmeasured (no approved definition)"
+4. **Compute the defined metrics and show the trend**: for each target perspective that has definitions (those just approved included), compute every metric by its definition, for `<S>` and for the recent Iterations. Show the conclusion of the "Conclusion first" section below first, and then the table of the "Computing the metrics and the trend" section below. Grade the value of `<S>` A / B / C for a metric that has a `grade`, and write "—" for one that has none. A perspective that still has no definition is one row, "unmeasured (no approved definition)"
 5. **Show Keep / Problem / Try**: in the table of the "Keep / Problem / Try" section below, with the notes on the gaps
 6. **Get approval**: ask once, with multiple selection (`#`), which Try rows to reflect (include "Do not reflect"). Write nothing until approval is obtained. If there is no Try row to reflect, do not ask
 7. **Reflect and report**: when the human approved rows in step 6, first pass the retro checkpoint with `dg --json --actor agent checkpoint retro <S> --approved-by human` (the Workflow's `flow.retro` judges filing the improvements, and the checkpoint follows the approval rule of `dg guide overview`; when it is refused as limited to humans, give the human the exact command to run and wait). It records on `<S>` that the improvements were approved. When no row was approved, do not pass it. Then file the approved rows (see the "Filing tickets" section below), and report the metric definitions recorded, the tickets filed and updated, and the rows not reflected
@@ -75,11 +75,29 @@ Recommended metrics (dg holds them for the default perspectives; none is adopted
 
 - Compute each metric by its `definition`, from its `sources`, with `<S>` replaced by each Iteration. Do not change the way of counting to fit the data; if the definition no longer fits, propose a new one (see "Proposing metrics")
 - The recent Iterations are the ones closed just before `<S>` (`iteration list --status closed`, by `closed_at`), up to three, one column each. If there is none, say so and show only `<S>`
-- Show each value with what it was computed from (for example "82% (14 / 17)"), and the trend against the earlier Iterations in a word (up, down, flat) with whether that is better or worse for the perspective's question
+- Show each value with what it was computed from (for example "82% (14 / 17)"), and the trend against the earlier Iterations in a word (up, down, flat, or cannot judge, by the "Small numbers and provisional values" section below) with whether that is better or worse for the perspective's question. Mark a provisional value "(provisional)"
 - "Grade" is the value of `<S>` graded by the metric's `grade`. With `better: higher`, a value of `a` or more is A, of `b` or more is B, and anything below is C. With `better: lower`, a value of `a` or less is A, of `b` or less is B, and anything above is C. A metric with no `grade` is "—": show its value only, and do not grade it by a criterion of your own. An unmeasured value is "—" too
 - A value that cannot be computed is "unmeasured", with the reason (a source that failed, a field that is null or has `missing`, an Iteration with no Runs, `gh` not available). Do not fill it in by guessing, and do not make it 0
 - Under the table, give the `unmeasured` part of each definition as a note, so that the number is not read as the whole answer to the question
 - Do not store the results: not in a file, not in a ticket, not in `config.yaml`. They are computed again at the next retrospective
+
+## Conclusion first
+
+Before the table of the metrics, give the conclusion, so that a reader does not have to put it together from the numbers.
+
+| Perspective | Grade | Worst metric |
+| ----------- | ----- | ------------ |
+
+- A perspective's grade is the worst grade of its metrics for `<S>` (C is worse than B, and B than A). Count only the grades that can be judged: a provisional value and a value that cannot be judged (see "Small numbers and provisional values" below) are left out of the perspective's grade, and their own grade is shown with "(reference)", like "C (reference)". A perspective with no grade left to count is "—" (`scale`, whose metrics are not graded, included)
+- "Worst metric" is the metric ID that gave the perspective its grade, with its value
+- Under the table, a summary of up to three lines: the perspectives graded C first, then a metric that fell from A to C since the previous Iteration, then what held. Each line names the perspective and the metric ID it is read from
+
+## Small numbers and provisional values
+
+- **Flat within one ticket**: when a value is a share or a number per ticket over a denominator (the number of tickets or Runs it is divided by), a change from the earlier Iteration within the difference of one (1 ÷ the denominator of `<S>`) is "flat", not up or down. For example, 2 / 8 against 3 / 9 is flat
+- **Cannot judge**: a value whose denominator is less than 5 is "cannot judge". Show the value with its denominator, its grade with "(reference)", and its trend as "cannot judge"
+- **Provisional**: for a metric whose value grows in later Iterations (its `unmeasured` part says so, as `escaped-defect-rate` does: defects found later raise it), mark the value of `<S>` "provisional", and show its grade with "(reference)". Do not read its rise or fall from the earlier Iterations as a trend, because their values have had more time to grow
+- A grade with "(reference)" is left out of the perspective's grade, and is not by itself the basis of a Keep or a Problem
 
 ## Causes of rework
 
@@ -126,6 +144,8 @@ Do not fill in a value that has a gap by guessing. For a metric or a finding tha
 | --- | ---- | ------- | ----- | -------- |
 
 - Kind is Keep (what went well and should continue), Problem (what went wrong), or Try (what to change next, for a Problem or to strengthen a Keep)
+- Order the rows from the worst graded metrics: first the metrics that fell from A to C since the previous Iteration, then the other metrics graded C, then B. A grade with "(reference)" does not count here
+- Every metric graded C (not "(reference)") has a row of its own: a Problem, or a Try "Do not fix (reason)" that says why it is left as it is. Do not leave a C without a row
 - Every finding has a basis: a number (with the command and the field it came from) or ticket IDs. A number of a defined metric is given with the perspective and the metric ID. Drop a finding that has neither
 - Only Try rows have a handling, one of:
   - "File": a new ticket
