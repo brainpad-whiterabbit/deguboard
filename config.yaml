@@ -78,3 +78,42 @@ labels:
       description: どんな種類の変更か
     - name: impact
       description: 製品の利用者に何が届くか
+retro:
+  perspectives:
+    scale:
+      name: Scale
+      question: How large was the Iteration (tickets, changed lines, tokens, and lead time), and where did the work go?
+      metrics:
+        tokens-total:
+          definition: "The total tokens of the Runs of <S>, as two numbers: output (total.output) and input_cache (total.input + total.cache_read + total.cache_write). Show the two separately and do not add them together. Give the number of Runs (total.runs), the number of Runs with no count for each value (total.missing.input, output, cache_read, cache_write), and the number of Runs whose usage is estimated (total.estimated_runs) with it. Treat a number whose value is null as unmeasured, not 0"
+          sources:
+            - dg metrics show --iteration <S> (total.output, total.input, total.cache_read, total.cache_write, total.runs, total.missing, total.estimated_runs)
+          unmeasured: The tokens of the Runs with no count, of work done with no Run, and of the tickets carried over (their Runs follow the ticket's current Iteration)
+    outcome:
+      name: Outcome
+      question: Was the goal met? What was finished, dropped, and carried over?
+      metrics: {}
+    review:
+      name: Review effectiveness
+      question: Did the review find defects before the merge and converge in few rounds?
+      metrics: {}
+    spec:
+      name: Spec quality
+      question: Did the tickets (acceptance criteria and scope) draw out a deliverable that passes without rework?
+      metrics: {}
+    slicing:
+      name: Slicing
+      question: Was the work divided into sizes and boundaries that can advance side by side without colliding?
+      metrics: {}
+    stability:
+      name: Agent stability
+      question: Did the agents' work finish stably, without failures, interruptions, or retries?
+      metrics: {}
+    cost:
+      name: Cost
+      question: Where were time and tokens spent, and were they worth the outcome?
+      metrics: {}
+    improvement:
+      name: Improvement tracking
+      question: Was the Try of the previous retrospective finished, and did the numbers it aimed at move?
+      metrics: {}
