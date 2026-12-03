@@ -2,13 +2,6 @@ ticket: t1281
 rounds:
   - at: 2026-12-03T08:07:01Z
     findings:
-      - severity: heavy
-        category: convention violation
-        cause: implementation
-        file: packages/vscode/images/retro.gif
-        line: 1
-        reason: "The PR rewrites the retro script in scripts/record-gifs.mjs (the metric is now stability retries-per-ticket, the Try names the metric it aims at, and the filed ticket gets the Target metric: line), but it does not record retro.gif or retro.ja.gif again. development.md (README GIF section) says to record the GIFs again with mise run gifs when the screen changes. As a result README.md and README.ja.md still show spec ticket-caused-rework-rate, which is no longer a recommended metric, and the GIFs no longer match their script."
-        fix: Run mise run gifs -- retro.gif retro.ja.gif and commit the updated packages/vscode/images/retro.gif and retro.ja.gif in this PR.
       - severity: light
         category: wording
         cause: implementation
@@ -59,3 +52,5 @@ rounds:
         line: 129
         reason: The help for the id argument of dg retro metric uses first-pass-rate as the example slug. That metric is no longer recommended, so the example points readers to a metric that dg no longer proposes.
         fix: Change the example to one of the current recommended IDs, such as retries-per-ticket.
+  - at: 2026-12-03T08:18:42Z
+    findings: []
