@@ -79,6 +79,10 @@ run = "pnpm run release:version"
 description = "本番の依存（pnpm audit --prod）に既知の脆弱性がないか検査する。脆弱性があれば失敗する。ネットワークが要るので check には入れず、リリースの手順で実行する"
 run = "pnpm run audit"
 
+[tasks."retro:metrics"]
+description = "振り返りの定義済みの指標（config の retro.perspectives）を、渡した Iteration とその前の閉じた回（最大 3 回）について計算し、JSON で出す。例: mise run retro:metrics -- s47。値には分子・分母などの計算の元を、計算できない値には未計測の理由を付ける。スクリプトが知らない指標と、定義の文がスクリプトの想定と違う指標は計算せず「スクリプト対象外」と出す（想定の文と計算は scripts/lib/retro-metrics.mjs）。gh を読む指標は、gh が使えないときと review.mode が local のときは未計測にする。ビルド済みの dg を使う"
+run = "pnpm run --silent retro:metrics"
+
 [tasks.dg]
 description = "ビルド済みの dg を動かす。例: mise run dg -- ticket list"
 run = "pnpm run dg"
