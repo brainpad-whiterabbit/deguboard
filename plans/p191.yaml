@@ -1,0 +1,42 @@
+id: p191
+tickets: [t1293, t1294, t1295, t1296, t1297, t1298, t1299]
+after:
+  t1297:
+    - t1293
+    - t1294
+    - t1295
+  t1298:
+    - t1297
+  t1299:
+    - t1296
+    - t1298
+pending_approval: true
+details:
+  t1293:
+    scope: Mark values with a denominator under 5 as reference and the latest value of growing metrics as provisional, so they stay out of perspective grades
+    approach: Prefer adding marks to the script output (pure functions in scripts/lib/retro-metrics.mjs with tests) and align docs/guide-notes/retro.md
+    tier: standard
+  t1294:
+    scope: check:docs counts and verifies walkthrough links into docs/usage*.md headings
+    approach: Extend the walkthrough link check in scripts/check-docs.mjs to resolve usage anchors, with a test for a broken link
+    tier: standard
+  t1295:
+    scope: Document playwright:install in the development setup and the screen-test needs in mise task descriptions
+    approach: Edit docs/development.md and mise.toml descriptions; decide whether mise run setup runs playwright:install
+    tier: light
+  t1296:
+    scope: record-gifs refuses .ja.gif without a CJK font and drops DEGUBOARD_ACTOR for the throwaway repo
+    approach: Pure function judging font presence from fc-list output, tested; env filtering in scripts/record-gifs.mjs
+    tier: standard
+  t1297:
+    scope: Small wording and drift fixes listed in the acceptance criteria, one PR
+    approach: Edit each listed file; keep README/usage en and ja in step; update guide snapshots
+    tier: standard
+  t1298:
+    scope: Remove duplication and unused exports without changing behaviour; split guide snapshot tests
+    approach: Scripts read definitions from built core; shared section extraction in ticket.ts; it.each in guide.test.ts
+    tier: standard
+  t1299:
+    scope: Bump six dev tools to latest patch/minor, keep @types/node and @types/vscode
+    approach: pnpm update the six, run mise run format and mise run check
+    tier: standard
