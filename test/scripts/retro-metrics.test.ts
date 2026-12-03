@@ -1,11 +1,13 @@
-// scripts/lib/retro-metrics.mjs（振り返りの定義済みの指標の計算と、スクリプト対象外の判定）を確かめる（t1275）
+// scripts/lib/retro-metrics.mjs（振り返りの定義済みの指標の計算・評価と、スクリプト対象外の判定）を確かめる（t1275・t1282）
 
 import { describe, expect, it } from "vitest";
-import type { IterationFacts, RetroInput } from "../../scripts/lib/retro-metrics.d.mts";
+import { RECOMMENDED_RETRO_METRICS } from "../../packages/core/src/model/retro-recommended.js";
+import type { IterationFacts, RetroGrade, RetroInput } from "../../scripts/lib/retro-metrics.d.mts";
 import {
   computeRetroMetrics,
   EXPECTED_DEFINITIONS,
   ghUsability,
+  gradeLetter,
   outOfScopeReason,
   selectIterations,
 } from "../../scripts/lib/retro-metrics.mjs";
@@ -18,27 +20,35 @@ function def(id: string): string {
 }
 
 /** 指標 1 つだけを持つ perspectives（定義の文はスクリプトの想定どおり） */
-function only(id: string) {
-  return { p: { metrics: { [id]: { definition: def(id) } } } };
+function only(id: string, grade?: RetroGrade) {
+  return { p: { metrics: { [id]: { definition: def(id), ...(grade ? { grade } : {}) } } } };
 }
 
 function group(
   key: string,
   reviews: Record<string, unknown>,
   lines = { additions: 0, deletions: 0 },
+  over: Record<string, unknown> = {},
 ) {
-  return { key, reviews: { recorded: 0, passed: 0, heavy: 0, causes: null, ...reviews }, lines };
+  return {
+    key,
+    reviews: { recorded: 0, passed: 0, heavy: 0, causes: null, ...reviews },
+    lines,
+    ...over,
+  };
 }
 
 function facts(over: Partial<IterationFacts> = {}): IterationFacts {
   return {
     id: "s2",
     iteration: { id: "s2", status: "closed", completed: 3, carried_over: 1 },
+    show: null,
     total: null,
     byTicket: null,
     sources: null,
     tickets: null,
     mergedAt: null,
+    history: null,
     prevId: "s1",
     prevTry: null,
     ...over,
@@ -138,23 +148,30 @@ describe("gh を使えるかの判定", () => {
 });
 
 describe("スクリプト対象外の判定", () => {
-  it("知らない指標 ID と、定義の文が想定と違う指標は対象外にし、想定どおりなら対象にする", () => {
-    expect(outOfScopeReason("unknown-metric", "x")).toContain("スクリプト対象外");
-    expect(outOfScopeReason("done-rate", `${EXPECTED_DEFINITIONS["done-rate"]}。`)).toContain(
-      "スクリプト対象外",
+  it("想定の定義の文は、推薦の指標の定義と同じで、推薦の指標をすべて持つ", () => {
+    const recommended = Object.fromEntries(
+      Object.values(RECOMMENDED_RETRO_METRICS).flatMap((metrics) =>
+        Object.entries(metrics).map(([id, m]) => [id, m.definition]),
+      ),
     );
-    expect(outOfScopeReason("done-rate", undefined)).toContain("スクリプト対象外");
-    expect(outOfScopeReason("done-rate", EXPECTED_DEFINITIONS["done-rate"])).toBeNull();
+    expect(EXPECTED_DEFINITIONS).toEqual(recommended);
+  });
+
+  it("知らない指標 ID と、定義の文が想定と違う指標は対象外にし、想定どおりなら対象にする", () => {
+    expect(outOfScopeReason("done-rate", "x")).toContain("スクリプト対象外");
+    expect(outOfScopeReason("lead-time", `${def("lead-time")}.`)).toContain("スクリプト対象外");
+    expect(outOfScopeReason("lead-time", undefined)).toContain("スクリプト対象外");
+    expect(outOfScopeReason("lead-time", def("lead-time"))).toBeNull();
   });
 
   it("対象外の指標には値を出さず、理由だけを出す", () => {
     const result = computeRetroMetrics(
-      input("done-rate", facts(), {
+      input("lead-time", facts(), {
         perspectives: {
           a: {
             metrics: {
               "new-metric": { definition: "x" },
-              "done-rate": { definition: "変えた定義" },
+              "lead-time": { definition: "変えた定義" },
             },
           },
         },
@@ -169,7 +186,7 @@ describe("スクリプト対象外の判定", () => {
       },
       {
         perspective: "a",
-        id: "done-rate",
+        id: "lead-time",
         status: "out_of_scope",
         reason: expect.stringContaining("定義の文"),
       },
@@ -177,38 +194,295 @@ describe("スクリプト対象外の判定", () => {
   });
 });
 
-describe("各指標の計算", () => {
-  it("done-rate：completed ÷ (completed + carried_over)。閉じていない回は未計測", () => {
-    expect(value("done-rate", facts())).toMatchObject({
-      value: 0.75,
-      numerator: 3,
-      denominator: 4,
-    });
-    const active = facts({ iteration: { id: "s2", status: "active" } });
-    expect(value("done-rate", active)).toMatchObject({
-      value: null,
-      unmeasured: expect.stringContaining("閉じていない"),
+describe("評価（grade）", () => {
+  const lower = { better: "lower", a: 0.2, b: 0.5 } as const;
+  const higher = { better: "higher", a: 0.7, b: 0.4 } as const;
+
+  it("lower は a 以下で A、b 以下で B、それより上で C（境目を含む）", () => {
+    expect([0.1, 0.2, 0.3, 0.5, 0.51].map((v) => gradeLetter(lower, v))).toEqual([
+      "A",
+      "A",
+      "B",
+      "B",
+      "C",
+    ]);
+  });
+
+  it("higher は a 以上で A、b 以上で B、それより下で C（境目を含む）", () => {
+    expect([0.9, 0.7, 0.5, 0.4, 0.39].map((v) => gradeLetter(higher, v))).toEqual([
+      "A",
+      "A",
+      "B",
+      "B",
+      "C",
+    ]);
+  });
+
+  it("基準がない・値が数でない（未計測）ときは —", () => {
+    expect(gradeLetter(undefined, 0.1)).toBe("—");
+    expect(gradeLetter(null, 0.1)).toBe("—");
+    expect(gradeLetter(lower, null)).toBe("—");
+  });
+
+  const byTicket = [group("t1", { recorded: 1, heavy: 0 }), group("t2", { recorded: 1, heavy: 1 })];
+
+  it("各回の値に config の基準で評価を付け、基準を指標に添える", () => {
+    const result = computeRetroMetrics(
+      input("heavy-per-reviewed", facts({ byTicket }), {
+        perspectives: only("heavy-per-reviewed", lower),
+      }),
+    );
+    expect(result.metrics[0]).toMatchObject({
+      status: "computed",
+      grade_criterion: lower,
+      values: { s2: { value: 0.5, grade: "B" } },
     });
   });
 
+  it("基準のない指標と未計測の値は —", () => {
+    expect(value("heavy-per-reviewed", facts({ byTicket }))).toMatchObject({ grade: "—" });
+    expect(
+      value("heavy-per-reviewed", facts(), { perspectives: only("heavy-per-reviewed", lower) }),
+    ).toMatchObject({ value: null, grade: "—" });
+  });
+
+  it("tokens-per-line は output で評価する", () => {
+    const total = {
+      lines: { additions: 10, deletions: 0, per_line: { output: 150, input_cache: 9000 } },
+    };
+    expect(
+      value("tokens-per-line", facts({ total }), {
+        perspectives: only("tokens-per-line", { better: "lower", a: 120, b: 180 }),
+      }),
+    ).toMatchObject({ value: { output: 150 }, grade: "B" });
+  });
+});
+
+describe("規模（scale）の指標", () => {
+  it("tokens-total：output と input_cache を分けて出し、Run の数・数のない Run・見積もりの Run を添える", () => {
+    const total = {
+      runs: 4,
+      output: 100,
+      input: 10,
+      cache_read: 200,
+      cache_write: 30,
+      missing: { input: 0, output: 1, cache_read: 0, cache_write: 0 },
+      estimated_runs: 1,
+    };
+    expect(value("tokens-total", facts({ total }))).toEqual({
+      value: { output: 100, input_cache: 240 },
+      runs: 4,
+      missing: { input: 0, output: 1, cache_read: 0, cache_write: 0 },
+      estimated_runs: 1,
+      grade: "—",
+    });
+  });
+
+  it("tokens-total：null の値は 0 にせず null のまま出し、すべて null なら未計測", () => {
+    const partial = { runs: 1, output: 5, input: null, cache_read: 1, cache_write: 1, missing: {} };
+    expect(value("tokens-total", facts({ total: partial }))).toMatchObject({
+      value: { output: 5, input_cache: null },
+    });
+    const none = { runs: 1, output: null, input: null, cache_read: null, cache_write: null };
+    expect(value("tokens-total", facts({ total: none }))).toMatchObject({ value: null });
+  });
+
+  it("tickets-and-lines：終わり方ごとの数と、lines のあるチケットの変更行。lines のない done の数を添える", () => {
+    const show = { carried_over: 2, progress: { by_status: { done: 3, abandoned: 1 } } };
+    const tickets = [
+      { id: "t1", status: "done", lines: { additions: 10, deletions: 5 } },
+      { id: "t2", status: "done", lines: { additions: 1, deletions: 0 } },
+      { id: "t3", status: "done" },
+      { id: "t4", status: "abandoned" },
+    ];
+    expect(value("tickets-and-lines", facts({ show, tickets }))).toMatchObject({
+      value: { done: 3, abandoned: 1, carried_over: 2, additions: 11, deletions: 5, lines: 16 },
+      done_no_lines: 1,
+    });
+  });
+
+  it("lead-time：branch_at からマージまでの時間の中央値と最大。PR のないチケットは merged.at を使い、除いた数を添える", () => {
+    const tickets = [
+      { id: "t1", status: "done", branch_at: "2026-01-01T00:00:00Z", pr: 1 },
+      { id: "t2", status: "done", branch_at: "2026-01-01T00:00:00Z", pr: 2 },
+      // PR がなく、dg merge が手元でマージした記録がある
+      {
+        id: "t3",
+        status: "done",
+        branch_at: "2026-01-01T00:00:00Z",
+        merged: { at: "2026-01-01T06:00:00Z" },
+      },
+      { id: "t4", status: "done", branch_at: null, pr: 4 },
+      { id: "t5", status: "abandoned", branch_at: "2026-01-01T00:00:00Z", pr: 5 },
+    ];
+    const mergedAt = {
+      1: "2026-01-01T01:00:00Z",
+      2: "2026-01-01T03:00:00Z",
+      4: "2026-01-01T01:00:00Z",
+      5: "2026-01-02T00:00:00Z",
+    };
+    expect(value("lead-time", facts({ tickets, mergedAt }))).toMatchObject({
+      value: { median_hours: 3, max_hours: 6 },
+      max_ticket: "t3",
+      tickets: 3,
+      left_out: 1,
+    });
+  });
+
+  it("lead-time：どの done のチケットもマージの時刻がわからなければ未計測にし、gh が使えないときはその理由を添える", () => {
+    const tickets = [{ id: "t1", status: "done", branch_at: "2026-01-01T00:00:00Z", pr: 1 }];
+    expect(
+      value("lead-time", facts({ tickets }), { gh: { usable: false, reason: "gh がない" } }),
+    ).toMatchObject({ value: null, unmeasured: expect.stringContaining("gh がない"), left_out: 1 });
+  });
+
+  it("label-breakdown：軸ごとに、ラベルのチケットの数・トークン・変更行を出し、軸のラベルがないチケットを 1 行にする", () => {
+    const labels = {
+      state: "on",
+      axes: [{ name: "area", labels: [{ name: "core" }, { name: "UI" }] }],
+    };
+    const tickets = [
+      { id: "t1", labels: ["Core", "ui"], lines: { additions: 10, deletions: 0 } },
+      { id: "t2", labels: ["core"] },
+      { id: "t3", labels: ["bug"], lines: { additions: 1, deletions: 1 } },
+    ];
+    const byTicket = [
+      group("t1", {}, undefined, { output: 5, input: 1, cache_read: 2, cache_write: 3 }),
+      group("t3", {}, undefined, { output: 7, input: 0, cache_read: 0, cache_write: 1 }),
+    ];
+    expect(value("label-breakdown", facts({ tickets, byTicket }), { labels })).toEqual({
+      value: {
+        axes: [
+          {
+            axis: "area",
+            rows: [
+              { label: "core", tickets: 2, output: 5, input_cache: 6, lines: 10 },
+              { label: "ui", tickets: 1, output: 5, input_cache: 6, lines: 10 },
+              { label: "(none)", tickets: 1, output: 7, input_cache: 1, lines: 2 },
+            ],
+          },
+        ],
+      },
+      no_run: 1,
+      no_lines: 1,
+      grade: "—",
+    });
+  });
+
+  it("label-breakdown：軸がないボードは、チケットのラベルごとの内訳を 1 つ出す", () => {
+    const tickets = [
+      { id: "t1", labels: ["b", "a"] },
+      { id: "t2", labels: [] },
+    ];
+    const v = value("label-breakdown", facts({ tickets, byTicket: [] }), {
+      labels: { state: "undecided", axes: [] },
+    });
+    expect(v.value.axes).toEqual([
+      {
+        axis: null,
+        rows: [
+          { label: "a", tickets: 1, output: 0, input_cache: 0, lines: 0 },
+          { label: "b", tickets: 1, output: 0, input_cache: 0, lines: 0 },
+          { label: "(none)", tickets: 1, output: 0, input_cache: 0, lines: 0 },
+        ],
+      },
+    ]);
+  });
+});
+
+describe("評価する指標の計算", () => {
   const byTicket = [
     group(
       "t1",
-      { recorded: 1, passed: 1, heavy: 0, causes: { heavy: { ticket: 0 } } },
+      { recorded: 1, passed: 1, heavy: 0 },
       { additions: 10, deletions: 0 },
+      { retries: 0 },
     ),
     group(
       "t2",
-      { recorded: 3, passed: 1, heavy: 4, causes: { heavy: { ticket: 1 } } },
-      { additions: 30, deletions: 10 },
+      { recorded: 3, passed: 1, heavy: 4 },
+      { additions: 500, deletions: 10 },
+      { retries: 3 },
     ),
     group(
       "t3",
-      { recorded: 2, passed: 1, heavy: 2, causes: { heavy: { ticket: 0 } } },
-      { additions: 5, deletions: 15 },
+      { recorded: 2, passed: 1, heavy: 2 },
+      { additions: 400, deletions: 100 },
+      { retries: 1 },
     ),
-    group("t4", { recorded: 0 }, { additions: 0, deletions: 0 }),
+    group("t4", { recorded: 0 }, { additions: 0, deletions: 0 }, { retries: 2 }),
   ];
+
+  it("added-after-start-rate：最初に入れた時刻が started_at より後のチケットの割合（チケットごとに最初の 1 回）", () => {
+    const show = { started_at: "2026-01-02T00:00:00Z" };
+    const history = {
+      shallow: false,
+      incomplete: [],
+      events: [
+        {
+          kind: "ticket",
+          id: "t1",
+          at: "2026-01-01T00:00:00Z",
+          changes: [{ field: "iteration", to: "s2" }],
+        },
+        // 一度外して入れ直しても、最初に入れた時刻で数える
+        {
+          kind: "ticket",
+          id: "t1",
+          at: "2026-01-03T00:00:00Z",
+          changes: [{ field: "iteration", to: "s2" }],
+        },
+        {
+          kind: "ticket",
+          id: "t2",
+          at: "2026-01-03T00:00:00Z",
+          changes: [{ field: "iteration", to: "s2" }],
+        },
+        // 別の回に入れたものと、ほかの項目の変更は数えない
+        {
+          kind: "ticket",
+          id: "t3",
+          at: "2026-01-03T00:00:00Z",
+          changes: [{ field: "iteration", to: "s3" }],
+        },
+        {
+          kind: "ticket",
+          id: "t4",
+          at: "2026-01-03T00:00:00Z",
+          changes: [{ field: "status", to: "s2" }],
+        },
+        {
+          kind: "iteration",
+          id: "s2",
+          at: "2026-01-03T00:00:00Z",
+          changes: [{ field: "iteration", to: "s2" }],
+        },
+      ],
+    };
+    expect(value("added-after-start-rate", facts({ show, history }))).toMatchObject({
+      value: 0.5,
+      numerator: 1,
+      denominator: 2,
+      tickets: ["t2"],
+    });
+  });
+
+  it("added-after-start-rate：started_at がない回と、履歴が shallow か incomplete の回は未計測", () => {
+    const history = { shallow: false, incomplete: [], events: [] };
+    expect(value("added-after-start-rate", facts({ show: {}, history }))).toMatchObject({
+      unmeasured: expect.stringContaining("started_at"),
+    });
+    const show = { started_at: "2026-01-02T00:00:00Z" };
+    for (const h of [
+      { ...history, shallow: true },
+      { ...history, incomplete: ["t1"] },
+    ]) {
+      expect(value("added-after-start-rate", facts({ show, history: h }))).toMatchObject({
+        value: null,
+        unmeasured: expect.stringContaining("shallow か incomplete"),
+      });
+    }
+  });
 
   it("heavy-per-reviewed：見直しの記録があるチケットの重い指摘の合計 ÷ その数", () => {
     expect(value("heavy-per-reviewed", facts({ byTicket }))).toMatchObject({
@@ -218,123 +492,73 @@ describe("各指標の計算", () => {
     });
   });
 
-  it("first-pass-rate：recorded が 1 で passed が 1 のものの割合", () => {
-    expect(value("first-pass-rate", facts({ byTicket }))).toMatchObject({
-      value: 0.333,
-      numerator: 1,
-      denominator: 3,
-    });
-  });
-
-  it("rounds-per-reviewed：見直しの回数の平均に、最大の回数とそのチケットを添える", () => {
-    expect(value("rounds-per-reviewed", facts({ byTicket }))).toMatchObject({
-      value: 2,
-      numerator: 6,
-      denominator: 3,
-      max: { rounds: 3, ticket: "t2" },
-    });
-  });
-
-  it("ticket-caused-rework-rate：重い指摘の原因がチケットのものの割合に、原因の数のない Run の数を添える", () => {
-    const total = { missing: { review_causes: 1 } };
-    expect(value("ticket-caused-rework-rate", facts({ byTicket, total }))).toMatchObject({
-      value: 0.333,
-      numerator: 1,
-      denominator: 3,
-      missing_review_causes: 1,
-    });
-  });
-
-  it("size-spread：変更行が 1 行以上あるチケットの最大 ÷ 中央値（偶数個は小さい側）", () => {
-    // 10・20・40 の 3 件 → 中央値 20
-    expect(value("size-spread", facts({ byTicket }))).toMatchObject({
-      value: 2,
-      numerator: 40,
-      denominator: 20,
-      max_ticket: "t2",
-    });
-    const even = [...byTicket, group("t5", {}, { additions: 100, deletions: 0 })];
-    // 10・20・40・100 の 4 件 → 小さい側の中央 20
-    expect(value("size-spread", facts({ byTicket: even }))).toMatchObject({
-      value: 5,
-      denominator: 20,
-    });
-  });
-
-  it("failed-run-rate：(failure + interrupted) ÷ runs", () => {
-    const total = { runs: 10, results: { success: 7, failure: 2, interrupted: 1, unfinished: 0 } };
-    expect(value("failed-run-rate", facts({ total }))).toMatchObject({
-      value: 0.3,
-      numerator: 3,
-      denominator: 10,
-    });
-  });
-
-  it("tokens-per-line：output と input_cache を分けて出し、lines.missing を添える", () => {
-    const total = {
-      lines: {
-        additions: 90,
-        deletions: 10,
-        missing: 2,
-        per_line: { output: 12.5, input_cache: 900 },
-      },
-    };
-    expect(value("tokens-per-line", facts({ total }))).toMatchObject({
-      value: { output: 12.5, input_cache: 900 },
-      lines: 100,
-      lines_missing: 2,
-    });
-  });
-
-  it("prev-try-done-rate：retro-<前の回> のチケットのうち done の割合（abandoned も分母）", () => {
-    const prevTry = [
-      { status: "done" },
-      { status: "abandoned" },
-      { status: "done" },
-      { status: "todo" },
-    ];
-    expect(value("prev-try-done-rate", facts({ prevTry }))).toMatchObject({
-      value: 0.5,
-      numerator: 2,
-      denominator: 4,
-      label: "retro-s1",
-    });
-  });
+  const allSources = [
+    { id: "t1", iteration: "s2", origin: [] },
+    { id: "t9", iteration: "s3", origin: ["t2", "t3"], origin_cause: "plan" },
+    { id: "t10", iteration: "s3", origin: ["t2"], origin_cause: "tests" },
+    // 見直しの記録がない t4 と、自分自身は数えない
+    { id: "t11", iteration: "s3", origin: ["t4", "t11"], origin_cause: "implementation" },
+    { id: "t8", iteration: "s2", origin: ["t1"], origin_cause: "ticket" },
+    { id: "t12", iteration: "s3", origin: ["t1"] },
+  ];
 
   it("escaped-defect-rate：見直しのあったチケットのうち、別のチケットの origin にあるものの割合。組と origin_cause を添える", () => {
-    const allSources = [
-      { id: "t1", iteration: "s2", origin: [] },
-      { id: "t9", iteration: "s3", origin: ["t2", "t3"], origin_cause: "plan" },
-      { id: "t10", iteration: "s3", origin: ["t2"], origin_cause: "tests" },
-      // 見直しの記録がない t4 と、自分自身は数えない
-      { id: "t11", iteration: "s3", origin: ["t4", "t11"], origin_cause: "implementation" },
-      { id: "t8", iteration: "s2", origin: ["t1"], origin_cause: "implementation" },
-    ];
     const v = value("escaped-defect-rate", facts({ byTicket }), { allSources });
     expect(v).toMatchObject({ value: 1, numerator: 3, denominator: 3 });
     expect(v.pairs).toEqual([
       { ticket: "t2", fixed_by: "t9", origin_cause: "plan" },
       { ticket: "t3", fixed_by: "t9", origin_cause: "plan" },
       { ticket: "t2", fixed_by: "t10", origin_cause: "tests" },
-      { ticket: "t1", fixed_by: "t8", origin_cause: "implementation" },
+      { ticket: "t1", fixed_by: "t8", origin_cause: "ticket" },
+      { ticket: "t1", fixed_by: "t12", origin_cause: null },
     ]);
     // 2 件を直した t9 は 1 回だけ数える
-    expect(v.origin_causes).toEqual({ plan: 1, tests: 1, implementation: 1 });
+    expect(v.origin_causes).toEqual({ plan: 1, tests: 1, ticket: 1, null: 1 });
   });
 
   it("escaped-defect-rate：origin を記録した最初のチケット（番号の最も小さいもの）の回より前の回は 0 でなく未計測", () => {
-    const allSources = [
+    const sources = [
       { id: "t20", iteration: "s2", origin: ["t1"], origin_cause: "tests" },
       { id: "t15", iteration: "s3", origin: ["t1"], origin_cause: "tests" },
     ];
     const s1 = facts({ id: "s1", iteration: { id: "s1", status: "closed" }, byTicket });
-    expect(value("escaped-defect-rate", s1, { allSources })).toMatchObject({
+    expect(value("escaped-defect-rate", s1, { allSources: sources })).toMatchObject({
       value: null,
       unmeasured: expect.stringContaining("t15"),
     });
-    expect(value("escaped-defect-rate", facts({ byTicket }), { allSources })).toMatchObject({
-      value: null,
-      unmeasured: expect.stringContaining("s3"),
+    expect(
+      value("escaped-defect-rate", facts({ byTicket }), { allSources: sources }),
+    ).toMatchObject({ value: null, unmeasured: expect.stringContaining("s3") });
+  });
+
+  it("escaped-spec-cause-rate：漏れた不具合を直したチケットのうち、origin_cause が ticket か plan の割合（origin_cause のないものも分母）", () => {
+    // 直したチケットは t9（plan）・t10（tests）・t8（ticket）・t12（なし）の 4 件
+    expect(value("escaped-spec-cause-rate", facts({ byTicket }), { allSources })).toMatchObject({
+      value: 0.5,
+      numerator: 2,
+      denominator: 4,
+      tickets: ["t9", "t8"],
+      origin_causes: { plan: 1, tests: 1, ticket: 1, null: 1 },
+    });
+  });
+
+  it("escaped-spec-cause-rate：漏れた不具合がない回と、origin を記録する前の回は 0 でなく未計測", () => {
+    const none = [{ id: "t9", iteration: "s2", origin: ["t99"], origin_cause: "plan" }];
+    expect(
+      value("escaped-spec-cause-rate", facts({ byTicket }), { allSources: none }),
+    ).toMatchObject({ value: null, unmeasured: expect.stringContaining("漏れた不具合がない") });
+    const later = [{ id: "t9", iteration: "s3", origin: ["t1"], origin_cause: "plan" }];
+    expect(
+      value("escaped-spec-cause-rate", facts({ byTicket }), { allSources: later }),
+    ).toMatchObject({ value: null, unmeasured: expect.stringContaining("より前の回") });
+  });
+
+  it("oversized-ticket-rate：変更行が 1 行以上あるチケットのうち、500 行を超えるものの割合（500 ちょうどは含まない）", () => {
+    expect(value("oversized-ticket-rate", facts({ byTicket }))).toMatchObject({
+      value: 0.333,
+      numerator: 1,
+      denominator: 3,
+      tickets: [{ ticket: "t2", lines: 510 }],
     });
   });
 
@@ -364,41 +588,195 @@ describe("各指標の計算", () => {
       files_null: 1,
       no_period: 0,
       pairs: [{ tickets: ["t1", "t2"], files: 2 }],
+      grade: "—",
+    });
+  });
+
+  it("retries-per-ticket：total.retries ÷ Run のあるチケットの数。やり直しの多い 3 件を添える", () => {
+    const total = { retries: 6 };
+    expect(value("retries-per-ticket", facts({ total, byTicket }))).toMatchObject({
+      value: 1.5,
+      numerator: 6,
+      denominator: 4,
+      top: [
+        { ticket: "t2", retries: 3 },
+        { ticket: "t4", retries: 2 },
+        { ticket: "t3", retries: 1 },
+      ],
+    });
+  });
+
+  it("tool-errors-per-ticket：total.tools.errors ÷ Run のあるチケットの数。数のない Run を添え、errors が null なら未計測", () => {
+    const total = { tools: { errors: 10 }, missing: { tool_errors: 1 } };
+    expect(value("tool-errors-per-ticket", facts({ total, byTicket }))).toMatchObject({
+      value: 2.5,
+      numerator: 10,
+      denominator: 4,
+      missing_tool_errors: 1,
+    });
+    const none = { tools: { errors: null }, missing: { tool_errors: 4 } };
+    expect(value("tool-errors-per-ticket", facts({ total: none, byTicket }))).toMatchObject({
+      value: null,
+      missing_tool_errors: 4,
+    });
+  });
+
+  it("tokens-per-line：output と input_cache を分けて出し、lines.missing・変更行あたりの作業秒・check_ratio を添える", () => {
+    const total = {
+      active_seconds: 300,
+      check_ratio: 0.1,
+      missing: { active_seconds: 1 },
+      lines: {
+        additions: 90,
+        deletions: 10,
+        missing: 2,
+        per_line: { output: 12.5, input_cache: 900 },
+      },
+    };
+    expect(value("tokens-per-line", facts({ total }))).toMatchObject({
+      value: { output: 12.5, input_cache: 900 },
+      lines: 100,
+      lines_missing: 2,
+      active_seconds_per_line: 3,
+      missing_active_seconds: 1,
+      check_ratio: 0.1,
+    });
+  });
+
+  describe("prev-try-moved-rate", () => {
+    const perspectives = {
+      improvement: {
+        metrics: { "prev-try-moved-rate": { definition: def("prev-try-moved-rate") } },
+      },
+      review: { metrics: { "heavy-per-reviewed": { definition: def("heavy-per-reviewed") } } },
+      stability: { metrics: { "retries-per-ticket": { definition: def("retries-per-ticket") } } },
+    };
+    // 前の回 s1：heavy-per-reviewed は 1、retries-per-ticket は 0.5
+    const s1 = facts({
+      id: "s1",
+      prevId: null,
+      total: { retries: 1 },
+      byTicket: [group("t1", { recorded: 1, heavy: 1 }), group("t2", { recorded: 0 })],
+    });
+    // 対象の回 s2：heavy-per-reviewed は 0、retries-per-ticket は 1
+    const prevTry = [
+      {
+        id: "t5",
+        status: "done",
+        body: "## Summary\n\nTarget metric: review heavy-per-reviewed, lower\n",
+      },
+      { id: "t6", status: "todo", body: "Target metric: stability retries-per-ticket, lower" },
+      // config にない指標は動きを比べられず、動いていないとする
+      { id: "t7", status: "done", body: "Target metric: cost tokens-per-line, lower" },
+      { id: "t8", status: "done", body: "ねらう指標を書いていない" },
+    ];
+    const s2 = facts({
+      total: { retries: 2 },
+      byTicket: [group("t3", { recorded: 1, heavy: 0 }), group("t4", { recorded: 0 })],
+      prevTry,
+    });
+
+    it("ねらう指標を書いたチケットのうち、前の回からねらった向きに動いたものの割合。値の組・done でない数・書いていない数を添える", () => {
+      const result = computeRetroMetrics({
+        target: "s2",
+        perspectives,
+        iterations: [s2],
+        previous: [s1],
+        allSources: null,
+        order: ["s1", "s2"],
+        gh: { usable: true, reason: "" },
+      });
+      const v = result.metrics[0]?.values?.s2 as Record<string, any>;
+      expect(v).toMatchObject({
+        value: 0.333,
+        numerator: 1,
+        denominator: 3,
+        label: "retro-s1",
+        not_done: 1,
+        no_target: 1,
+      });
+      expect(v.tickets).toEqual([
+        {
+          ticket: "t5",
+          status: "done",
+          metric: "review heavy-per-reviewed",
+          direction: "lower",
+          before: 1,
+          after: 0,
+          moved: true,
+        },
+        {
+          ticket: "t6",
+          status: "todo",
+          metric: "stability retries-per-ticket",
+          direction: "lower",
+          before: 0.5,
+          after: 1,
+          moved: false,
+        },
+        {
+          ticket: "t7",
+          status: "done",
+          metric: "cost tokens-per-line",
+          direction: "lower",
+          before: null,
+          after: null,
+          moved: false,
+        },
+      ]);
+    });
+
+    it("どのチケットもねらう指標を書いていない回と、前の回のラベルのチケットがない回は未計測", () => {
+      const noTarget = facts({ prevTry: [{ id: "t8", status: "done", body: "x" }] });
+      expect(value("prev-try-moved-rate", noTarget)).toMatchObject({
+        value: null,
+        unmeasured: expect.stringContaining("ねらう指標"),
+        no_target: 1,
+      });
+      expect(value("prev-try-moved-rate", facts({ prevTry: [] }))).toMatchObject({
+        value: null,
+        unmeasured: expect.stringContaining("retro-s1"),
+      });
+      expect(value("prev-try-moved-rate", facts({ prevId: null }))).toMatchObject({
+        unmeasured: "前の閉じた回がない",
+      });
     });
   });
 });
 
 describe("未計測の扱い", () => {
   it("gh が使えないときと review.mode が local のときは、gh を読む指標だけを未計測にして理由を出し、ほかは計算する", () => {
+    const byTicket = [group("t1", { recorded: 1, heavy: 1 })];
     for (const reason of ["gh がない", "review.mode が local で、PR の mergedAt を読めない"]) {
       const result = computeRetroMetrics(
-        input("done-rate", facts(), {
+        input("heavy-per-reviewed", facts({ byTicket }), {
           perspectives: {
             a: {
               metrics: {
-                "done-rate": { definition: def("done-rate") },
-                "concurrent-overlap-rate": {
-                  definition: def("concurrent-overlap-rate"),
-                },
+                "heavy-per-reviewed": { definition: def("heavy-per-reviewed") },
+                "concurrent-overlap-rate": { definition: def("concurrent-overlap-rate") },
               },
             },
           },
           gh: { usable: false, reason },
         }),
       );
-      expect(result.metrics[0]?.values?.s2).toMatchObject({ value: 0.75 });
-      expect(result.metrics[1]?.values?.s2).toEqual({ value: null, unmeasured: reason });
+      expect(result.metrics[0]?.values?.s2).toMatchObject({ value: 1 });
+      expect(result.metrics[1]?.values?.s2).toEqual({
+        value: null,
+        unmeasured: reason,
+        grade: "—",
+      });
     }
   });
 
-  it("dg の出力が読めない（null）ときは、その出力を使う指標を未計測にする", () => {
-    for (const id of Object.keys(EXPECTED_DEFINITIONS).filter((id) => id !== "done-rate")) {
+  it("dg の出力が読めない（null）ときは、どの指標も未計測にする", () => {
+    for (const id of Object.keys(EXPECTED_DEFINITIONS)) {
       expect(value(id, facts({ iteration: null }))).toMatchObject({
         value: null,
         unmeasured: expect.any(String),
       });
     }
-    expect(value("done-rate", facts({ iteration: null }))).toMatchObject({ value: null });
   });
 
   it("per_line が null なら tokens-per-line を未計測にし、lines.missing は添える", () => {
@@ -410,55 +788,20 @@ describe("未計測の扱い", () => {
     });
   });
 
-  it("見直しの記録があるどのチケットにも原因の数がない回は、ticket-caused-rework-rate を測れないとする", () => {
-    const byTicket = [group("t1", { recorded: 2, causes: null })];
-    const total = { missing: { review_causes: 2 } };
-    expect(value("ticket-caused-rework-rate", facts({ byTicket, total }))).toMatchObject({
-      value: null,
-      unmeasured: expect.stringContaining("原因の数がない"),
-      missing_review_causes: 2,
-    });
-  });
-
-  it("分母が 0 のとき（Run・見直し・前の回のラベルのチケット・前の回がない）は 0 でなく未計測にする", () => {
+  it("分母が 0 のとき（Run のあるチケット・見直し・変更行・done のチケットがない）は 0 でなく未計測にする", () => {
     const empty = facts({
-      total: { runs: 0, results: {} },
-      byTicket: [group("t1", {})],
-      prevTry: [],
+      total: { retries: 0, tools: { errors: 0 }, missing: {} },
+      byTicket: [],
+      tickets: [],
     });
     for (const id of [
-      "failed-run-rate",
       "heavy-per-reviewed",
-      "first-pass-rate",
-      "rounds-per-reviewed",
-      "size-spread",
-      "prev-try-done-rate",
+      "oversized-ticket-rate",
+      "retries-per-ticket",
+      "tool-errors-per-ticket",
+      "lead-time",
     ]) {
       expect(value(id, empty)).toMatchObject({ value: null, unmeasured: expect.any(String) });
     }
-    expect(value("prev-try-done-rate", facts({ prevId: null, prevTry: null }))).toMatchObject({
-      unmeasured: "前の閉じた回がない",
-    });
-  });
-
-  it("作業の期間（branch_at か mergedAt）がわからないチケットは concurrent-overlap-rate の分母から除き、その数を添える", () => {
-    const sources = [
-      { id: "t1", files: ["a.ts"] },
-      { id: "t2", files: ["a.ts"] },
-    ];
-    const tickets = [
-      { id: "t1", branch_at: "2026-01-01T00:00:00Z", pr: 1 },
-      { id: "t2", branch_at: null, pr: 2 },
-    ];
-    expect(
-      value(
-        "concurrent-overlap-rate",
-        facts({ sources, tickets, mergedAt: { 1: "2026-01-01T01:00:00Z", 2: null } }),
-      ),
-    ).toMatchObject({
-      value: 0,
-      denominator: 1,
-      no_period: 1,
-    });
   });
 });
