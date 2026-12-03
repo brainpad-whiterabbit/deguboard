@@ -28,7 +28,7 @@ In the steps below, `<S>` is the ID of the target Iteration.
    - Gaps in the measurement, as notes (see the "Gaps in the measurement" section below)
 3. **Propose metrics for the perspectives with no definition**: for each target perspective whose `metrics` is empty, propose its recommended metrics with the value computed for `<S>` (for a perspective that has no recommended metric, metrics that the data at hand can fill), in the table of the "Proposing metrics" section below. A perspective that has one or more adopted metrics gets no proposal. Ask once, with multiple selection (`#`), which proposals to approve (include "Approve none"). Record only the approved ones, each with `dg retro metric` (see "Proposing metrics"). Write nothing until approval is obtained. If every target perspective has a definition, do not ask. When the team's list has no `scale`, propose adding it in the same question (see the "Perspectives" section below)
 4. **Compute the defined metrics and show the trend**: for each target perspective that has definitions (those just approved included), compute every metric by its definition, for `<S>` and for the recent Iterations. Show the conclusion of the "Conclusion first" section below first, and then the table of the "Computing the metrics and the trend" section below. Grade the value of `<S>` A / B / C for a metric that has a `grade`, and write "—" for one that has none. A perspective that still has no definition is one row, "unmeasured (no approved definition)"
-5. **Show Keep / Problem / Try**: in the table of the "Keep / Problem / Try" section below, with the notes on the gaps
+5. **Show Keep / Problem / Try**: in the table of the "Keep / Problem / Try" section below, with the notes on the gaps, and with the Try rows for the rules of `guide.notes` whose drop condition is met (see the "Rules of guide.notes" section below)
 6. **Get approval**: ask once, with multiple selection (`#`), which Try rows to reflect (include "Do not reflect"). Write nothing until approval is obtained. If there is no Try row to reflect, do not ask
 7. **Reflect and report**: when the human approved rows in step 6, first pass the retro checkpoint with `dg --json --actor agent checkpoint retro <S> --approved-by human` (the Workflow's `flow.retro` judges filing the improvements, and the checkpoint follows the approval rule of `dg guide overview`; when it is refused as limited to humans, give the human the exact command to run and wait). It records on `<S>` that the improvements were approved. When no row was approved, do not pass it. Then file the approved rows (see the "Filing tickets" section below), and report the metric definitions recorded, the tickets filed and updated, and the rows not reflected
 
@@ -154,6 +154,17 @@ Do not fill in a value that has a gap by guessing. For a metric or a finding tha
   - "Do not fix (reason)"
 - Write a Try so that it is one change whose effect can be seen in a number of the next Iteration. Keep the rows few (up to about 5 Try rows); put small ones into one row
 - Name in each Try row the metric it aims at, in the Finding: the perspective and the ID of a defined metric, and the direction the value should move (`higher` or `lower`), with the value of `<S>` (for example "aims at `stability` `retries-per-ticket`, lower (1.7 in `<S>`)"). The next retrospective reads it to tell whether the value moved the way the Try aimed. Name one metric, the one the change should move first. When no defined metric fits, say so in the row instead of naming a metric that the change does not move
+- A Try that adds a rule to a file of `guide.notes` writes it as the rule (1 or 2 sentences) and one Basis line (the Iteration, the value of the metric, and at most one representative ticket ID) that ends with its drop condition in one sentence (`Drop this rule when ...`). Do not write paragraphs of history, and do not write it as a heading (a file with headings is not inserted)
+
+## Rules of guide.notes
+
+The rules that a team adds to `guide.notes` are meant to be removed once they are no longer needed. Without this check they are only added, and the guides grow.
+
+- Read the files that `guide.notes` of `config show` points to (every topic, not only `retro`). Each rule ends its Basis line with a drop condition (`Drop this rule when ...`)
+- Measure each drop condition with the values of `<S>` and the Iteration before it, from the same sources as the metrics (`metrics show`, `metrics sources`, `ticket list`, and the files of the repository that the condition names)
+- For each rule whose condition is met, give a Try row with the handling "File an improvement to the rules or guide" that deletes the rule and its Basis line, with the measured values as the basis
+- A condition that cannot be measured (no source gives the value, a gap in the measurement, or a rule with no drop condition) is not met: list it under the table as "unmeasured" with the reason, and give no Try row for it
+- Do not change or delete a rule in the retrospective itself. The rule is deleted in the PR of the ticket that the Try files
 
 ## Filing tickets
 
