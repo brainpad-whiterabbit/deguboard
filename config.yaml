@@ -101,6 +101,13 @@ retro:
             - dg ticket list --iteration <S> --include-abandoned (id, status, branch_at, pr, merged.at)
             - gh pr view <PR> --json mergedAt
           unmeasured: The time from filing to the claim, the time of an earlier claim of a ticket that was claimed again (branch_at is the time the current branch was recorded), the tickets done with no branch, and how much of the time was waiting for a human
+        label-breakdown:
+          definition: "For each axis of the labels (axes[] of label list, when its state is on), the breakdown of the tickets of <S> by the labels of that axis: per label, the number of tickets that carry it (names compared in lowercase), the tokens of those tickets (output, and input_cache = input + cache_read + cache_write, shown separately), and their changed lines (lines.additions + lines.deletions). A ticket with two labels of one axis counts in both, and the tickets with no label of the axis are one row of their own. When the board has no axes (state is undecided or off), make one breakdown by each label that the tickets carry. Give the number of tickets with no Run and with no lines with it"
+          sources:
+            - dg label list (state, axes[].name, axes[].labels[].name)
+            - dg ticket list --iteration <S> --include-abandoned (id, labels, lines.additions, lines.deletions)
+            - dg metrics show --iteration <S> --by ticket (groups[].key, groups[].output, groups[].input, groups[].cache_read, groups[].cache_write)
+          unmeasured: The tokens of the tickets with no Run and the lines of the tickets with no lines (left out of the sums, not 0), the labels that are not in the vocabulary (they belong to no axis), and how a ticket with several labels of one axis divides between them
     outcome:
       name: Outcome
       question: Was the goal met? What was finished, dropped, and carried over?
