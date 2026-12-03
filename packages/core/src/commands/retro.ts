@@ -6,7 +6,13 @@ import { z } from "zod";
 import { OperationError } from "../errors.js";
 import { withWrite } from "../git/write.js";
 import { slugSchema } from "../model/common.js";
-import type { RetroPerspective } from "../model/config.js";
+import {
+  RETRO_GRADE_DIRECTIONS,
+  retroGradeProblem,
+  type RetroGrade,
+  type RetroGradeDirection,
+  type RetroPerspective,
+} from "../model/config.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 
 type Perspectives = Record<string, RetroPerspective>;
@@ -82,12 +88,40 @@ export const retroPerspective = defineCommand({
   },
 });
 
+/**
+ * retro.metric の入力から評価の基準を作る。3 つ（向きと A・B の境目）は揃って 1 つで、どれもなければ基準なし（undefined）。
+ * 一部だけと、向きと境目の矛盾は、何も書く前に弾く（スキーマも同じ矛盾を弾くが、ここで弾けば案内がフラグの名前になる）
+ */
+export function gradeOf(input: {
+  better?: RetroGradeDirection | undefined;
+  grade_a?: number | undefined;
+  grade_b?: number | undefined;
+}): RetroGrade | undefined {
+  const { better, grade_a: a, grade_b: b } = input;
+  if (better === undefined && a === undefined && b === undefined) return undefined;
+  if (better === undefined || a === undefined || b === undefined)
+    throw new OperationError(
+      "VALIDATION_FAILED",
+      "A grade criterion needs all of --better, --grade-a, and --grade-b",
+      "Give the three together, or none of them for a metric that is not graded",
+    );
+  const grade = { better, a, b };
+  const problem = retroGradeProblem(grade);
+  if (problem !== undefined)
+    throw new OperationError(
+      "VALIDATION_FAILED",
+      problem,
+      "A value at the boundary of A or better is A, at the boundary of B or better is B, and anything worse is C (--grade-a, --grade-b)",
+    );
+  return grade;
+}
+
 export const retroMetric = defineCommand({
   name: "retro.metric",
   positionals: ["perspective", "id"],
   group: "retro",
   summary:
-    "Record a metric definition that a person approved under a perspective of the retrospective, in the team's config.yaml (retro.perspectives.<perspective>.metrics.<id>). A definition is not a formula that dg runs: it is a sentence saying how to count (--definition) and the commands the numbers come from (--source, repeated), which the agent reads and computes from at each retrospective (dg guide retro). The results are not stored. An existing metric of the same ID is replaced as a whole. Remove one with dg retro remove",
+    "Record a metric definition that a person approved under a perspective of the retrospective, in the team's config.yaml (retro.perspectives.<perspective>.metrics.<id>). A definition is not a formula that dg runs: it is a sentence saying how to count (--definition) and the commands the numbers come from (--source, repeated), which the agent reads and computes from at each retrospective (dg guide retro). The results are not stored. A definition can also carry a grade criterion, which the agent uses to show the value as A, B, or C: the better direction (--better higher or lower) and the inclusive boundaries of A and B (--grade-a, --grade-b), all three together. With --better higher, a value of --grade-a or more is A, of --grade-b or more is B, and anything below is C; with lower, a value of --grade-a or less is A, of --grade-b or less is B, and anything above is C. Boundaries that contradict the direction are refused. A metric with no criterion is not graded and is shown with its value only. An existing metric of the same ID is replaced as a whole. Remove one with dg retro remove",
   input: z.object({
     perspective: slugSchema.describe(
       "ID of the perspective (see dg config show, retro.perspectives)",
@@ -109,10 +143,29 @@ export const retroMetric = defineCommand({
       .min(1)
       .optional()
       .describe("The part of the perspective's question this metric cannot measure"),
+    better: z
+      .enum(RETRO_GRADE_DIRECTIONS)
+      .optional()
+      .describe(
+        "Grade criterion: which way is better, higher (a larger value) or lower (a smaller value). Give it together with --grade-a and --grade-b, or give none of the three for a metric that is not graded",
+      ),
+    grade_a: z
+      .number()
+      .optional()
+      .describe(
+        "Grade criterion: boundary of A, inclusive (at least this value with --better higher, at most with lower), in the unit of the value that the definition gives",
+      ),
+    grade_b: z
+      .number()
+      .optional()
+      .describe(
+        "Grade criterion: boundary of B, inclusive, on the worse side of --grade-a. A value worse than it is C",
+      ),
   }),
   write: true,
   needs: "store",
   async run(ctx, input) {
+    const grade = gradeOf(input);
     const result = await writePerspectives(
       ctx,
       `Define retro metric ${input.perspective}.${input.id}`,
@@ -122,6 +175,7 @@ export const retroMetric = defineCommand({
           definition: input.definition,
           sources: input.sources,
           ...(input.unmeasured !== undefined ? { unmeasured: input.unmeasured } : {}),
+          ...(grade !== undefined ? { grade } : {}),
         };
         return {
           ...perspectives,

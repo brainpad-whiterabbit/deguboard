@@ -1183,9 +1183,16 @@ export interface RetroMatch {
   metrics: { id: string; metric: RetroMetric; open: boolean }[];
 }
 
+/** 評価の基準を画面に出す文（表示言語の訳）。検索もこの文に当てるので、出す文と検索する文を 1 か所で作る */
+function gradeText(grade: NonNullable<RetroMetric["grade"]>): string {
+  return grade.better === "higher"
+    ? tr("高いほど良い。{0} 以上は A、{1} 以上は B、ほかは C", grade.a, grade.b)
+    : tr("低いほど良い。{0} 以下は A、{1} 以下は B、ほかは C", grade.a, grade.b);
+}
+
 /**
  * 振り返りの節に出す観点と指標。検索語が空ならすべてを、「詳しく」を閉じて出す。検索語があれば、名前・問いに当たった観点は指標をすべて、
- * 指標の ID・数え方・出どころ・測れないものに当たった観点はその指標だけを出し、当たった指標の「詳しく」を開く（大文字小文字は区別しない）
+ * 指標の ID・数え方・出どころ・測れないもの・評価の基準（画面に出す文）に当たった観点はその指標だけを出し、当たった指標の「詳しく」を開く（大文字小文字は区別しない）
  */
 export function retroMatches(
   perspectives: Record<string, RetroPerspective>,
@@ -1200,7 +1207,13 @@ export function retroMatches(
       metric,
       open:
         q !== "" &&
-        [mid, metric.definition, metric.unmeasured, ...metric.sources].some((s) => hit(s)),
+        [
+          mid,
+          metric.definition,
+          metric.unmeasured,
+          ...metric.sources,
+          metric.grade !== undefined ? gradeText(metric.grade) : undefined,
+        ].some((s) => hit(s)),
     }));
     if (!q) {
       out.push({ id, perspective, metrics });
@@ -1216,7 +1229,7 @@ export function retroMatches(
 /**
  * チームのタブの「振り返り」の節。読むだけで入力欄は置かない（観点と定義は振り返りの dg retro が検査して書く）。
  * 観点はほかの項目と同じ行（名前・ID・札、その下に問いを 1 行の説明として折り返して出す）、指標はその子の行（ID と数え方の最初の文）にし、
- * 指標の全文・出どころ・測れないものは「詳しく」（FieldDetail）に畳む。検索で当たった指標は「詳しく」を開いて出す。
+ * 指標の全文・出どころ・測れないもの・評価の基準（ある指標だけ）は「詳しく」（FieldDetail）に畳む。検索で当たった指標は「詳しく」を開いて出す。
  * changes は既定と違う観点（retroChanges）で、ほかの項目と同じ左の線と「変更あり」の札を付ける
  */
 function RetroSection({
@@ -1306,6 +1319,13 @@ function RetroSection({
                       <>
                         <dt>{tr("この指標で測れないもの")}</dt>
                         <dd>{m.metric.unmeasured}</dd>
+                      </>
+                    ) : null}
+                    {/* 評価の基準は任意。基準のない指標は評価しないので、見出しごと出さない */}
+                    {m.metric.grade !== undefined ? (
+                      <>
+                        <dt>{tr("評価の基準")}</dt>
+                        <dd className="config-retro-grade">{gradeText(m.metric.grade)}</dd>
                       </>
                     ) : null}
                   </dl>

@@ -472,6 +472,10 @@ function retroMetricArgs(perspective, id) {
   const args = ["retro", "metric", perspective, id, "--definition", m.definition];
   for (const source of m.sources) args.push("--source", source);
   if (m.unmeasured) args.push("--unmeasured", m.unmeasured);
+  if (m.grade) {
+    const { better, a, b } = m.grade;
+    args.push("--better", better, "--grade-a", String(a), "--grade-b", String(b));
+  }
   return args;
 }
 

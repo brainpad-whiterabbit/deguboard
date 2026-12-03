@@ -407,7 +407,19 @@ describe("dg guide", () => {
       expect(propose, word).toContain(word);
     const proposing = section(retro, "## Proposing metrics");
     expect(proposing).toContain(
-      "| #   | Perspective | Metric ID | How to count | Sources | Unmeasured part |",
+      "| #   | Perspective | Metric ID | How to count | Sources | Unmeasured part | Grade |",
+    );
+    // 評価の基準は任意で、3 つのフラグを揃えて記録する。基準のない指標は「—」（t1280）
+    const grade = lineWith(proposing, '- "Grade" is the grade criterion');
+    for (const word of [
+      "it is optional",
+      "`better`: `higher` or `lower`",
+      'A metric with no criterion (a recommended one whose cell is "—"',
+      'is written "—" and is not graded',
+    ])
+      expect(grade, word).toContain(word);
+    expect(proposing).toContain(
+      "[--better <higher|lower> --grade-a <boundary of A> --grade-b <boundary of B>]",
     );
     for (const word of [
       "Propose only what can be computed now",
@@ -470,7 +482,17 @@ describe("dg guide", () => {
     ])
       expect(compute, word).toContain(word);
     const computing = section(retro, "## Computing the metrics and the trend");
-    expect(computing).toContain("| Perspective | Metric | (earlier Iterations) | `<S>` | Trend |");
+    expect(computing).toContain(
+      "| Perspective | Metric | (earlier Iterations) | `<S>` | Grade | Trend |",
+    );
+    // 評価の列は定義の grade で A / B / C にし、基準のない指標は「—」にして値だけを出す（t1280）
+    const grade = lineWith(computing, '- "Grade" is the value of `<S>` graded');
+    for (const word of [
+      "With `better: higher`, a value of `a` or more is A, of `b` or more is B, and anything below is C",
+      "With `better: lower`, a value of `a` or less is A, of `b` or less is B, and anything above is C",
+      'A metric with no `grade` is "—": show its value only',
+    ])
+      expect(grade, word).toContain(word);
     for (const word of [
       "Do not change the way of counting to fit the data",
       "closed just before `<S>`",

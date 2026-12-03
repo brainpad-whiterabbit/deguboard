@@ -1688,6 +1688,7 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
           definition: "最初の見直しで通ったチケットの割合。手直しの Run を数える",
           sources: ["dg metrics show --iteration <S>"],
           unmeasured: "見逃した不具合",
+          grade: { better: "higher", a: 0.8, b: 0.6 },
         },
         "fix-rounds": {
           definition: "手直しの回数の平均",
@@ -1784,6 +1785,31 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     expect(within(metricOf("review.fix-rounds")).queryByText("この指標で測れないもの")).toBeNull();
   });
 
+  it("評価の基準のある指標は「詳しく」に良い向きと A・B の境目を出し、基準のない指標は見出しごと出さない", async () => {
+    const { client, config } = configClient();
+    const perspectives = structuredClone(RETRO);
+    // 低いほど良い指標（境目は A が B より小さい）
+    perspectives["review"]!.metrics["heavy-per-reviewed"] = {
+      definition: "見直したチケット 1 件あたりの重い指摘の数",
+      sources: ["dg metrics show --iteration <S> --by ticket"],
+      grade: { better: "lower", a: 0.5, b: 1.5 },
+    };
+    Object.assign(config, { retro: { perspectives } });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const gradeOf = (key: string) =>
+      metricOf(key).querySelector(".config-retro-grade")?.textContent ?? null;
+    expect(gradeOf("review.first-pass-rate")).toBe(
+      "高いほど良い。0.8 以上は A、0.6 以上は B、ほかは C",
+    );
+    expect(gradeOf("review.heavy-per-reviewed")).toBe(
+      "低いほど良い。0.5 以下は A、1.5 以下は B、ほかは C",
+    );
+    expect(within(metricOf("review.first-pass-rate")).getByText("評価の基準")).toBeTruthy();
+    expect(gradeOf("review.fix-rounds")).toBeNull();
+    expect(within(metricOf("review.fix-rounds")).queryByText("評価の基準")).toBeNull();
+  });
+
   it("指標のない観点に「指標なし」の札と、振り返りで提案して承認すると出ることの 1 行を出す", async () => {
     mount(retroClient());
     await screen.findByText("コミットの仕方");
@@ -1800,7 +1826,7 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     expect(screen.queryByRole("region", { name: "振り返り" })).toBeNull();
   });
 
-  it("検索は観点の名前・問いと指標の ID・数え方・出どころ・測れないものに当たり、当たった指標の「詳しく」を開いて出す", async () => {
+  it("検索は観点の名前・問いと指標の ID・数え方・出どころ・測れないもの・評価の基準に当たり、当たった指標の「詳しく」を開いて出す", async () => {
     mount(retroClient());
     await screen.findByText("コミットの仕方");
     const search = screen.getByLabelText("設定を検索");
@@ -1822,12 +1848,15 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     // 観点の名前（指標のない観点）
     fireEvent.change(search, { target: { value: "コスト" } });
     expect(shown()).toEqual({ perspectives: ["cost"], metrics: [] });
-    // 指標の出どころ・ID・数え方の 2 文目・測れないものに当たる：当たった指標だけを、「詳しく」を開いて出す
+    // 指標の出どころ・ID・数え方の 2 文目・測れないもの・評価の基準（画面に出す文。基準のない指標には当たらない）に当たる：
+    // 当たった指標だけを、「詳しく」を開いて出す
     for (const [query, key] of [
       ["GH PR", "review.fix-rounds"],
       ["first-pass", "review.first-pass-rate"],
       ["Run を数える", "review.first-pass-rate"],
       ["見逃した", "review.first-pass-rate"],
+      ["高いほど良い", "review.first-pass-rate"],
+      ["0.6 以上は B", "review.first-pass-rate"],
     ] as const) {
       fireEvent.change(search, { target: { value: query } });
       expect(shown()).toEqual({ perspectives: ["review"], metrics: [key] });
@@ -1863,6 +1892,11 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
       const s = screen.getByRole("region", { name: "Retro" });
       expect(within(s).getByText("Metrics: 2")).toBeTruthy();
       expect(within(s).getByText("No metrics")).toBeTruthy();
+      expect(
+        within(s).getByText(
+          "Higher is better. 0.8 or more is A, 0.6 or more is B, and anything else is C",
+        ),
+      ).toBeTruthy();
       expect(within(s).getByText("コスト")).toBeTruthy();
     } finally {
       setLanguage("ja");
