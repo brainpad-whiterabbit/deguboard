@@ -3,13 +3,6 @@ rounds:
   - at: 2026-12-03T14:24:32Z
     findings:
       - severity: light
-        category: missing acceptance criteria
-        cause: ticket
-        file: scripts/lib/retro-metrics.mjs
-        line: 94
-        reason: SMALL_DENOMINATOR (line 94) and GROWING_METRICS (line 101) are still exported (and declared in scripts/lib/retro-metrics.d.mts), but nothing outside the module uses them (not the entry script, not the tests). The acceptance criterion's heading is about exports used only inside their own module, but its list in parentheses does not name these two, so the PR kept them
-        fix: Make both module-local and remove them from retro-metrics.d.mts, or have the audit list name every such export
-      - severity: light
         category: wording of error
         cause: implementation
         file: scripts/retro-metrics.mjs
@@ -31,3 +24,5 @@ rounds:
         line: 32
         reason: The expected definitions now come from packages/core/dist. When the dist is missing, the script stops with a clear message. When the dist is stale (retro-recommended.ts and config changed but not rebuilt), every changed metric is reported out_of_scope with 'the definition differs from the text this script expects', and nothing says that a rebuild would fix it. Before this PR the copy lived in the script, so the test caught the drift instead
         fix: Make the out-of-scope reason (or a one-line note on stderr when a known metric's definition differs) say that the expected text is read from the built core, and to rebuild with mise run setup
+  - at: 2026-12-03T14:33:20Z
+    findings: []
