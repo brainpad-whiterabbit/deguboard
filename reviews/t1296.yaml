@@ -24,3 +24,5 @@ rounds:
         line: 74
         reason: The gifs task description lists prerequisites ending with '先に mise run playwright:install', but this PR adds a new prerequisite (a Japanese font for *.ja.gif, checked with fc-list before recording). development.md and the script header were updated; the task description was not, so `mise run --help`/task listing readers do not see it. The error message itself tells what to install, so this is light.
         fix: Append to the gifs description something like '。*.ja.gif には日本語のフォントが要る（ないと録る前に止まる）'.
+  - at: 2026-12-03T13:36:57Z
+    findings: []
