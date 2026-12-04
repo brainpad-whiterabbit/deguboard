@@ -118,10 +118,12 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         : `Implement ticket ${id} "${f.title}" and create the PR as a draft.`,
       where,
       ...plan,
+      // local の形では、Run の開始より後の作業ブランチのコミットでフックが実装の Run を success で閉じる（t1305）。
+      // 途中でコミットして親に尋ねると、終わっていない実装が見直しへ進むため、コミットは終わってからに限る
       item(
         "Conventions",
         f.local
-          ? "Follow the agent instruction file at the repository root, and the steps below. Commit on the work branch, and push it when the code has a remote."
+          ? "Follow the agent instruction file at the repository root, and the steps below. Commit on the work branch, and push it when the code has a remote. Commit (and push) only when the implementation is finished; do not commit before you stop to ask a question, because a commit marks the implementation as done."
           : `Follow the agent instruction file at the repository root, and the steps below. Write the ticket ID (${id}) in the PR body.`,
       ),
       ...steps,
