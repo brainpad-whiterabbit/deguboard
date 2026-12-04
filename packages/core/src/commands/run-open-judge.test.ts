@@ -126,4 +126,13 @@ describe("Run を開くか・開かずに通すか・拒むか（RN-5）", () =>
     // 開くときは Run に書くので、決定は変わらない
     expect(decide({ operation: "reclaim", retryReasons: true })).toEqual({ kind: "open" });
   });
+
+  it("新しい claim と --without-branch の claim は、--retry-reason を渡されても手直しの文を警告に足さない", () => {
+    for (const operation of ["claim", "claim_without_branch"] as const) {
+      expect(decide({ operation, hooksReach: true, retryReasons: true })).toEqual({
+        kind: "skip",
+        warning: selfRunWarning("t1", "implement", operation),
+      });
+    }
+  });
 });

@@ -22,7 +22,7 @@ export interface RunOpenFacts {
   hooksReach: boolean;
   /** claim の --no-run（Run はフックに任せる）。run start にはない */
   noRun: boolean;
-  /** claim の --retry-reason を渡したか（もう一度の claim が開く手直しの Run に書く理由） */
+  /** claim の --retry-reason を渡したか（もう一度の claim が開く手直しの Run に書く理由。もう一度の claim のほかでは見ない） */
   retryReasons: boolean;
   ticket: string;
   /** 開く Run の step（文に書く） */
@@ -84,7 +84,13 @@ export function decideRunOpen(f: RunOpenFacts): RunOpenDecision {
   if (hooked)
     return {
       kind: "skip",
-      warning: selfRunWarning(f.ticket, f.step, f.operation, f.retryReasons),
+      // 理由を書くのは手直しの Run だけなので、もう一度の claim のほかでは、書けなかったことを知らせない
+      warning: selfRunWarning(
+        f.ticket,
+        f.step,
+        f.operation,
+        f.operation === "reclaim" && f.retryReasons,
+      ),
     };
   return { kind: "open" };
 }

@@ -1388,7 +1388,7 @@ export const ticketClaim = defineCommand({
     const retryReasonsGiven = input.retry_reasons?.length ? input.retry_reasons : undefined;
     if (retryReasonsGiven && (input.no_run || ctx.actor.kind !== "agent")) {
       throw new UsageError(
-        "retry_reason can be used only when an agent claims and opens a fix Run",
+        "retry_reason can be used only when an agent claims again, without no_run",
       );
     }
     // もう一度の claim（自分が claim 済みで PR のあるチケット。ST-9・RN-5）かは、書き込みの中で取り込んだ後の索引で決める。
