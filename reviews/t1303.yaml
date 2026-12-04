@@ -38,3 +38,5 @@ rounds:
         line: 74
         reason: 「If it is cut off midway, the claim and the implementation Run remain」は、フックが届くセッションでは claim が Run を開かないので当たらない（以前から --no-run の claim では当たらなかった前からのずれ）
         fix: 「the claim (and the implementation Run, when the claim opened one) remain」のように条件を付ける。Iteration の見直しに回してよい
+  - at: 2026-12-04T06:49:04Z
+    findings: []
