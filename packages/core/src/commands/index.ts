@@ -18,6 +18,8 @@ export * from "./run.js";
 export * from "./ask.js";
 export * from "./local.js";
 export { hookArgv } from "./hook-argv.js";
+// フックが実装の Run を閉じるときに error に書く文（画面の訳の表がこの文を鍵にする）。決める関数は公開しない
+export { NO_LOCAL_COMMIT_ERROR, NO_PR_ERROR, NO_PUSHED_COMMIT_ERROR } from "./hook-run-judge.js";
 // 照合と別のセッションの残りが Run を閉じるときに error に書く文（画面の訳の表がこの文を鍵にする）。決める関数は公開しない
 export {
   RECONCILE_TAKEN_ERROR,

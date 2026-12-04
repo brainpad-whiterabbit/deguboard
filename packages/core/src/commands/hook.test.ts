@@ -32,6 +32,7 @@ import { hooksOf } from "../agents/index.js";
 import { openContext, openContextFor } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { hook, hookTiming, parseMarker, type HookView } from "./hook.js";
+import { NO_LOCAL_COMMIT_ERROR } from "./hook-run-judge.js";
 import { readHookInput, recordHookWarnings } from "./hook-records.js";
 import { advancesPrOutsideDg, GH_PR_DENIED, touchesDataDir } from "./pre-tool-use.js";
 import {
@@ -1200,6 +1201,79 @@ describe("サブエージェントの止まりと再開（RN-7）", () => {
     await call(ctx, "SessionEnd", { session_id: SESSION });
     const [run] = (await runCommand(runList, ctx, { ticket: "t1" })).data as RunView[];
     expect(run).toMatchObject({ step: "implement", result: "success", running: false });
+  });
+
+  /** review.mode を local にし、t1 を作業ブランチ t1 で claim して（Run は開かない）checkout した文脈。コードのリモートはない */
+  async function preparedLocal() {
+    const base = await prepared();
+    await runCommand(configSet, asHuman(base.ctx), { key: "review.mode", value: "local" });
+    const ctx = await openContext({ cwd: base.ctx.repo.topLevel, actor: base.ctx.actor });
+    ctx.config = ctx.store.config;
+    ctx.env = base.ctx.env;
+    expect(ctx.repo.reviewMode).toBe("local");
+    expect(ctx.repo.codeRemote).toBeNull();
+    await runCommand(ticketClaim, ctx, {
+      approved_by: "human",
+      no_worktree: true,
+      ticket: "t1",
+      branch: "t1",
+      no_run: true,
+    });
+    await runGit(ctx.repo.topLevel, ["checkout", "-qb", "t1"]);
+    return { ...base, ctx };
+  }
+
+  /** 作業ブランチにコミッタの時刻を at にしたコミットを足す（時刻は比べる相手の Run の開始から取る） */
+  const commitAt = (ctx: CommandContext, at: string) =>
+    runGit(ctx.repo.topLevel, ["commit", "-q", "--allow-empty", "-m", "実装"], {
+      env: { GIT_COMMITTER_DATE: at, GIT_AUTHOR_DATE: at },
+    });
+
+  it("local の形では、印で頼んだ実装の Run を、開始より後の作業ブランチのコミットで success で閉じ、dg next が見直しの手を返す（t1305）", async () => {
+    const { ctx, parent, subagent } = await preparedLocal();
+    const prompt = "deguboard: ticket=t1 step=implement";
+    await call(ctx, "PostToolUse", launched(parent, "a1", prompt));
+    const opened = (await peekRunningRuns(ctx.repo))[0]!;
+    // 開始と同じ秒のコミット（秒までしか残らないので、同じ秒も開始より後とみなす）
+    await commitAt(ctx, opened.started_at);
+    await subagentRecord(subagent("a1"), prompt, 1);
+    const { view } = await call(ctx, "SubagentStop", {
+      session_id: SESSION,
+      transcript_path: parent,
+      agent_id: "a1",
+      agent_transcript_path: subagent("a1"),
+      last_assistant_message: "実装した",
+    });
+    expect(view.done).toContainEqual(expect.stringContaining("with success"));
+    const [run] = (await runCommand(runList, ctx, { ticket: "t1" })).data as RunView[];
+    expect(run).toMatchObject({ step: "implement", result: "success", running: false });
+    const step = (await runCommand(next, ctx, { ticket: "t1" })).data as NextStep;
+    expect(step).toMatchObject({ kind: "review", stage: { name: "implemented" } });
+  });
+
+  it("local の形で開始より後のコミットがなければ、SubagentStop は閉じずに待ちの印を付け、SessionEnd が failure で閉じる（t1305）", async () => {
+    const { ctx, parent, subagent } = await preparedLocal();
+    const prompt = "deguboard: ticket=t1 step=implement";
+    await call(ctx, "PostToolUse", launched(parent, "a1", prompt));
+    const opened = (await peekRunningRuns(ctx.repo))[0]!;
+    // 先端は開始より前のコミット（雛形の main のコミットが開始と同じ秒になりうるので、前の時刻のコミットを先端にする）
+    await commitAt(ctx, new Date(Date.parse(opened.started_at) - 60_000).toISOString());
+    await subagentRecord(subagent("a1"), prompt, 1);
+    await call(ctx, "SubagentStop", {
+      session_id: SESSION,
+      agent_id: "a1",
+      agent_transcript_path: subagent("a1"),
+      last_assistant_message: "質問がある",
+    });
+    expect((await peekRunningRuns(ctx.repo))[0]!.waiting_since).not.toBeNull();
+    await call(ctx, "SessionEnd", { session_id: SESSION });
+    const [run] = (await runCommand(runList, ctx, { ticket: "t1" })).data as RunView[];
+    expect(run).toMatchObject({
+      step: "implement",
+      result: "failure",
+      running: false,
+      error: NO_LOCAL_COMMIT_ERROR,
+    });
   });
 
   it("掃除は質問で止まって待っている Run を、事実がそろっても閉じない（再開を待つ）", async () => {

@@ -434,6 +434,12 @@ export const CORE_MESSAGES: CoreTextTable = {
     ja: "別のセッションで開いたままだった（落ちたセッションの残りとみなして閉じた）",
   },
   "No PR when the sub-agent ended": { ja: "サブエージェントが終わったとき PR がない" },
+  "No commit pushed to the work branch after the Run started, when the sub-agent ended": {
+    ja: "サブエージェントが終わったとき、Run の開始より後に作業ブランチへ push したコミットがない",
+  },
+  "No commit on the local work branch after the Run started, when the sub-agent ended": {
+    ja: "サブエージェントが終わったとき、Run の開始より後にローカルの作業ブランチへのコミットがない",
+  },
   "Still open when the session ended": { ja: "セッションが終わったとき開いたままだった" },
   "Returned to todo by ticket unclaim": { ja: "ticket unclaim で todo に戻した" },
   "Went back to todo during reconcile": { ja: "照合のとき todo に戻っていた" },

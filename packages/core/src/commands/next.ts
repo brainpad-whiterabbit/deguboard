@@ -558,7 +558,7 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
   const local = facts.local === true;
   // 実装を見直しに渡す手。PR を使う形は PR を記録し（実装の Run も閉じる）、local は実装の Run が success で閉じることで渡す（handedOver）
   const handOver = local
-    ? `Commit the implementation on the work branch (push it when the code has a remote; no PR is made because config's review.mode is local). The implementation Run closes when the sub-agent asked with the mark ends; if you implemented it yourself in the Run that claim opened, close it with ${dg("run finish <run> --result success")}`
+    ? `Commit the implementation on the work branch (push it when the code has a remote; no PR is made because config's review.mode is local). The implementation Run asked with the mark closes with success when the sub-agent ends with a commit on the work branch made after the Run started (on the remote branch when the code has a remote, otherwise on the local branch); with no such commit it stays open and waiting, and closes with failure at the end of the session. If you implemented it yourself in the Run that claim opened, close it with ${dg("run finish <run> --result success")}`
     : dg(`ticket update ${id} --pr <number>`);
   // 直した・取り込んだ作業ブランチを見直しに渡す文
   const pushNote = local ? "commit, and push when the code has a remote" : "push";
