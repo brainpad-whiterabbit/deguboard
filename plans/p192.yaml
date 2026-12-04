@@ -8,7 +8,7 @@ after:
     - t1305
     - t1303
     - t1304
-pending_approval: true
+pending_approval: false
 details:
   t1305:
     scope: local の形でフックが閉じる実装の Run の判定だけを直し、pr の形と run finish の道は変えない
@@ -26,3 +26,5 @@ details:
     scope: 手直しに渡す軽い指摘の既定と、それを前提にした guide とヘルプの文だけを直し、ゲートと dg next の判定は変えない
     approach: guide-review.md の Findings to fix を書き換え、guide-work.md と run handoff・brief の文を合わせて guide のスナップショットを更新する
     tier: standard
+approved_by: Eiki Kitajima
+approved_at: 2026-12-04T05:13:53Z
