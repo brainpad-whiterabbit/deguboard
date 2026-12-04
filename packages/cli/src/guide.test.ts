@@ -707,6 +707,16 @@ describe("dg guide", () => {
     expect(lineWith(review, "whose `unmeasured` part another metric can now fill")).toContain(
       'propose "Replace"',
     );
+    // 4 回とも A の指標は、動かないことと Try がねらわないことを理由に外さない（t1304）
+    expect(lineWith(review, "**Does not move**")).toContain("graded A in all four");
+    expect(unused).toContain(
+      "A metric graded A in all four Iterations is not checked for this either",
+    );
+    // 数え方から一緒に動く組は案を出さず、理由を 1 行で示す（t1304）
+    const moves = lineWith(review, "**Moves with another metric**");
+    expect(moves).toContain("follows from how both are counted");
+    expect(moves).toContain("gets no proposal");
+    expect(moves).toContain("give the pair and its reason in one line under the table");
     // 承認したものだけを反映し、指標のなくなった観点は推薦の流れに戻る
     const approved = lineWith(review, "- Reflect only the proposals that the human approved");
     expect(approved).toContain(
