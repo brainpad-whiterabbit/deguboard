@@ -174,72 +174,6 @@ async function transcriptSettled(transcript: string): Promise<boolean> {
   }
 }
 
-const RUN_ID = /^r\d{8}-\d{6}-[0-9a-f]{4}$/;
-
-/** dg の run start・ticket claim を呼んだ Bash のコマンドか（mise run dg -- を前に付けた形や、パス付きの dg.js を呼ぶ形も含む） */
-const OPENS_RUN = /(^|[\s/])(dg|deguboard|dg\.js)\b.*\s(run\s+start|ticket\s+claim)(\s|$)/;
-
-/** ツールの結果の中身を 1 つの文にする */
-const resultText = (content: unknown): string =>
-  typeof content === "string"
-    ? content
-    : Array.isArray(content)
-      ? content.map((b) => str(obj(b)["text"]) ?? "").join("\n")
-      : "";
-
-/**
- * run start・ticket claim の結果から開いた Run の ID を取る。--json なら data.id（run start）か data.run（claim）、
- * 人向けの出力なら行の頭の id: か run:。警告の文は見ない
- */
-function openedRunId(text: string): string | undefined {
-  const start = text.indexOf("{");
-  if (start >= 0) {
-    try {
-      const data = obj(obj(JSON.parse(text.slice(start)))["data"]);
-      // claim は data.id がチケットの ID で data.run が Run の ID、run start は data.id が Run の ID
-      const id = [str(data["run"]), str(data["id"])].find((v) => v !== null && RUN_ID.test(v));
-      if (id) return id;
-    } catch {
-      // JSON でない（人向けの出力）
-    }
-  }
-  const m = /^(?:id|run): (r\d{8}-\d{6}-[0-9a-f]{4})\s*$/m.exec(text);
-  return m?.[1];
-}
-
-/** サブエージェントの記録の中で、dg run start・dg ticket claim を呼んだ Bash の結果に出た、開いた Run の ID */
-async function selfOpenedRunIds(transcript: string): Promise<string[]> {
-  const calls = new Set<string>();
-  const ids: string[] = [];
-  try {
-    for await (const line of readLines(transcript)) {
-      let content: unknown;
-      try {
-        content = obj(obj(JSON.parse(line))["message"])["content"];
-      } catch {
-        continue;
-      }
-      if (!Array.isArray(content)) continue;
-      for (const b of content) {
-        const block = obj(b);
-        if (block["type"] === "tool_use" && block["name"] === "Bash") {
-          const command = str(obj(block["input"])["command"]) ?? "";
-          const id = str(block["id"]);
-          if (id && OPENS_RUN.test(command)) calls.add(id);
-        } else if (block["type"] === "tool_result") {
-          const id = str(block["tool_use_id"]);
-          if (!id || !calls.has(id)) continue;
-          const opened = openedRunId(resultText(block["content"]));
-          if (opened && !ids.includes(opened)) ids.push(opened);
-        }
-      }
-    }
-  } catch {
-    return ids;
-  }
-  return ids;
-}
-
 /**
  * 入力のうち parseHook が読む項目（t542）。PreToolUse はツールごとに違い、Bash は command、書くツールは file_path（NotebookEdit は notebook_path）。
  * ここと parseHook の読み方は同じにする（テストで、項目を外すと parseHook の結果が変わることを確かめる）
@@ -303,7 +237,6 @@ export const claudeCodeHooks: HookSupport = {
   inputFields: inputFieldsOf,
   parse: parseHook,
   firstPrompt,
-  selfOpenedRunIds,
   transcriptSettled,
   // PreToolUse の hookSpecificOutput で拒む。理由はエージェントに返る
   denyOutput: (event, reason) =>

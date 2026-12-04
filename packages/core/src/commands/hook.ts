@@ -12,8 +12,7 @@
 //   - subagent_stopped：記録の場所で Run を引き、記録の最初の文の印で照らしてから、step を終えた事実があれば記録の書き終わりを待って
 //     記録の全体から数えて閉じる。事実がなければ閉じずに止まって待っている印を付ける。
 //     前景のサブエージェントが Run のないうちに保留にした見直しの結果とやり直しの理由は、閉じる前の Run に結び付ける。
-//     印のある Run がなければ、サブエージェントが自分で開いた Run（記録に ID が出る。run start で開いたものなど）に記録の場所を結び付け、
-//     事実がなければ止まって待っている印を付ける（bindSelfOpened。消してよい条件はその関数のコメント）
+//     起動のフックが開いた Run がなければ何もしない（サブエージェントが自分で開いた Run は拾わない。理由は subagentStopped のコメント）
 //   - session_end：このセッションのサブエージェントの Run のうち開いたままのものをすべて閉じる。親が自分で開いた Run は残す
 //   - tool_requested：.git/deguboard/ への書き込みと、dg を経由しない gh pr ready・merge を粗く拒む（ストアを開かない。t554）。
 //     記録と判定は pre-tool-use.ts にあり、2 つの入口（bin/dg.js と同梱の dg.mjs の入口 cli/src/bundle.ts）の速い経路（fast-hook.ts）も
@@ -27,7 +26,6 @@
 //   どのフックの後も、前のフックで書き終わりを待ちきれずに残した Run を閉じる（dg sync も同じ）
 
 import { appendFile, readFile } from "node:fs/promises";
-import path from "node:path";
 import { z } from "zod";
 import {
   collectRunUsage,
@@ -49,7 +47,6 @@ import {
   REVIEW_STEP,
   waitedSeconds,
   type Run,
-  type RunId,
   type RunResult,
   type RunReview,
 } from "../model/run.js";
@@ -67,7 +64,7 @@ import {
   takePendingReviewEntry,
   takePendingRetryReasons,
 } from "../run/record.js";
-import { defineCommand, ok, runCommand, type CommandContext } from "./define.js";
+import { defineCommand, ok, type CommandContext } from "./define.js";
 import { recordAroundHook } from "./hook-records.js";
 import {
   pruneHookSessions,
@@ -85,7 +82,6 @@ import {
   OPEN_AT_SESSION_END_ERROR,
   openRun,
   REVIEW_UNRECORDED,
-  runRefresh,
   transcriptUnderRoot,
   usageContext,
 } from "./run.js";
@@ -136,7 +132,7 @@ export const hook = defineCommand({
   group: "hook",
   summary:
     "Called by the harness hooks (dg hooks install writes them into the settings; people do not run it). Reads the hook input (JSON) from stdin with --payload -. At the start of a session, puts the actor, session ID, and record path into the environment. For a sub-agent whose prompt starts with the marker `deguboard: ticket=<id> step=<step>`, opens a Run when it starts " +
-    "(if a Run for the same ticket and step is still open, it does not open one and warns. Before opening, it closes as interrupted the open Runs of the same ticket that are left over from a crashed session: for a review, a review Run from a different session; for any step, a Run of any step tied to the record of a sub-agent of a different session whose record has not been written for 30 minutes, closed at the time its record was last written so the time after the crash is not counted (a newer record is taken as a sub-agent still running in parallel, and a Run the parent opened itself, or one whose session is not known, is left open). A review result written to that Run after a foreground start is held and linked to the new Run. When a foreground reviewer returns and dg sync or dg pr ready has already written its held result as a review record (capture: none) in the same session after the start, it does not open a Run; it ties the transcript to that record, re-reads its usage, removes capture: none, and replaces its result with a result held after the record was written. In both cases, an earlier fix Run still open on the same ticket is closed at the start boundary, as run start does). When it stops, if the step was finished, it closes the Run (an implementation is finished when a PR exists, or, when config's review.mode is local, when the tip of the work branch has a commit at or after the Run's start: the remote tip when the code has a remote, otherwise the local tip; a review when its result is recorded; a fix when a push came after its start. Otherwise it marks the Run as stopped and waiting, and resuming continues it; a Run opened by the agent itself is the same). At the end of the session it closes the open Runs of that session's sub-agents. " +
+    "(if a Run for the same ticket and step is still open, it does not open one and warns. Before opening, it closes as interrupted the open Runs of the same ticket that are left over from a crashed session: for a review, a review Run from a different session; for any step, a Run of any step tied to the record of a sub-agent of a different session whose record has not been written for 30 minutes, closed at the time its record was last written so the time after the crash is not counted (a newer record is taken as a sub-agent still running in parallel, and a Run the parent opened itself, or one whose session is not known, is left open). A review result written to that Run after a foreground start is held and linked to the new Run. When a foreground reviewer returns and dg sync or dg pr ready has already written its held result as a review record (capture: none) in the same session after the start, it does not open a Run; it ties the transcript to that record, re-reads its usage, removes capture: none, and replaces its result with a result held after the record was written. In both cases, an earlier fix Run still open on the same ticket is closed at the start boundary, as run start does). When it stops, if the step was finished, it closes the Run (an implementation is finished when a PR exists, or, when config's review.mode is local, when the tip of the work branch has a commit at or after the Run's start: the remote tip when the code has a remote, otherwise the local tip; a review when its result is recorded; a fix when a push came after its start. Otherwise it marks the Run as stopped and waiting, and resuming continues it. Only the Run that the marker opened is handled: in a session that dg hooks have reached an agent cannot open a Run itself, see dg run start --help). At the end of the session it closes the open Runs of that session's sub-agents. " +
     "Before a tool is used (PreToolUse), it rejects writes under .git/deguboard/ by writing tools, and Bash containing the word .git/deguboard (including read-only commands, and text inside quotes or comments), and points to dg's read and write commands instead " +
     "(writes that do not show the word are not seen; a miss is found as a change outside dg the next time dg runs, and at Stop). " +
     "It rejects gh pr ready and gh pr merge run outside dg (including the same operations through gh api) and points to dg pr ready and dg pr merge " +
@@ -313,16 +309,6 @@ async function subagentLaunched(
     return;
   }
   if (event.transcript && !(await underRoot(ctx, agent, event.transcript, warnings))) return;
-  // 前景の起動で、先に来た終わりの出来事がサブエージェント自身の開いた Run をこの記録に結び付けていたら、もう 1 本は開かない
-  if (
-    event.transcript &&
-    [...(await readTranscriptPaths(ctx.repo)).values()].includes(event.transcript)
-  ) {
-    view.done.push(
-      `Does not open ${marker.step} for ${marker.ticket}, because a Run is already tied to this transcript`,
-    );
-    return;
-  }
   const now = ctx.now();
   // 前景の起動は終わってから返るので、かかった時間だけ開始を前にする。かかった時間が渡されなければ、サブエージェントの記録の
   // 最初の行（頼んだ文）の時刻を起動の時刻にする（今の時刻にすると、見直し役が古い Run に書いた結果を起動より前のものと見誤る）
@@ -595,40 +581,13 @@ async function firstLineTime(transcript: string): Promise<Date | undefined> {
 }
 
 /**
- * サブエージェントが自分で開いた Run（記録に ID が出る、実行中か閉じた Run）。同じセッションで、記録の最初の行より後に始まった
- * ものだけにする（一覧を読んだ・頼んだ文が前の Run の ID を含むだけの Run を結び付け直さない）
+ * サブエージェントが止まった。起動のフックが開いた Run（記録の場所がこのサブエージェントの記録）だけを扱う。
+ * 印のないサブエージェントと、前景の起動（Run は後から来る起動のフックが開いて閉じる）には Run がないので何もしない。
+ * サブエージェントが自分で開いた Run の受け皿は持たない（t1303）：フックが届くセッションでは agent の claim は Run を開かず、
+ * agent の run start は拒まれる（run-open-judge.ts）。残るのは、サブエージェントが --actor agent を付けずに（人として）run start を
+ * 呼ぶ経路と、agent を環境から判定できない経路だけで、どちらも手順の外なので拾わない。その Run は親が開いた Run と同じに扱われ、
+ * 記録の場所は結び付かず、止まって待っている印も付かない
  */
-async function mentionedRuns(
-  ctx: CommandContext,
-  transcript: string,
-  agent: string,
-  session: string,
-): Promise<RunId[]> {
-  const since = (await firstLineTime(transcript))?.getTime();
-  if (since === undefined) return [];
-  // run start・ticket claim の結果に出た、自分で開いた Run だけ（警告・一覧・詳細に出るほかの Run の ID は取らない）
-  const ids = new Set(await hooksOf(agent)!.selfOpenedRunIds(transcript));
-  // すでにほかのサブエージェントの記録に結び付いた Run（起動のフックが開いた兄弟の Run）は外す
-  const paths = await readTranscriptPaths(ctx.repo);
-  const boundElsewhere = (id: string) => {
-    const p = paths.get(id);
-    return p !== undefined && p !== transcript && path.basename(path.dirname(p)) === "subagents";
-  };
-  const running = (await readRunningRuns(ctx.repo)).runs.map((r) => r.data);
-  const known = (id: string) =>
-    running.find((r) => r.id === id) ?? ctx.store.runs.get(id as RunId)?.data;
-  return [...ids].filter((id) => {
-    const run = known(id);
-    // 開始は秒までなので、その秒の初めまで許す
-    return (
-      run?.agent === agent &&
-      run.session === session &&
-      Date.parse(run.started_at) >= since - 999 &&
-      !boundElsewhere(id)
-    );
-  }) as RunId[];
-}
-
 async function subagentStopped(
   ctx: CommandContext,
   agent: string,
@@ -649,10 +608,7 @@ async function subagentStopped(
     (r) =>
       r.data.agent === agent && paths.get(r.id) === transcript && r.data.session === event.session,
   );
-  if (!opened) {
-    await bindSelfOpened(ctx, agent, transcript, event.session, view, warnings);
-    return;
-  }
+  if (!opened) return;
   await stopSubagentRun(ctx, agent, opened.data, transcript, view, warnings);
 }
 
@@ -682,10 +638,7 @@ async function stopSubagentRun(
   const prompt = await hooksOf(agent)!.firstPrompt(transcript);
   const marker = prompt ? parseMarker(prompt) : undefined;
   let run = opened;
-  // 印は起動のフックが開いた Run を照らす。サブエージェントが自分で開いた Run（手直しを続きで頼んだあとの claim など）は、
-  // 記録の最初の文の印（実装の step）で直さない。直すと手直しが実装に書き換わる
-  const selfOpened = (await hooksOf(agent)!.selfOpenedRunIds(transcript)).includes(run.id);
-  if (marker && !selfOpened && (marker.ticket !== run.ticket || marker.step !== run.step)) {
+  if (marker && (marker.ticket !== run.ticket || marker.step !== run.step)) {
     // 並べて起動して取り違えた。記録の最初の文が正しい
     run = await amendRunning(ctx.repo, run.id, marker);
     warnings.push(
@@ -883,45 +836,6 @@ async function subagentStarted(
   view.done.push(
     `Uses the ${run.step} Run ${run.id} for ${run.ticket} as the continuation (removed the mark)`,
   );
-}
-
-/**
- * サブエージェントが自分で開いた Run に記録の場所を結び付ける（印のある Run がないときの受け皿。RN-5・RN-7）。
- * 対象は記録に ID が出る Run のうち、印で開いたものでないもの。主に、サブエージェントが `run start` や、印のない頼み方の
- * `ticket claim`（`--no-run` なし）で開いた Run。閉じていれば取り直し、開いたままで step を終えた事実がなければ
- * （手直しで push がないなど）止まって待っている印を付ける。事実があれば印は付けず、閉じない。
- * 消してよいのは、サブエージェントの記録から Run を開く経路がなくなったとき（run start と claim がサブエージェントに Run を開かせず、
- * 実装と手直しを印で頼む手順だけになったとき）。そのときは mentionedRuns とこの関数、テストを一緒に消す。
- */
-async function bindSelfOpened(
-  ctx: CommandContext,
-  agent: string,
-  transcript: string,
-  session: string,
-  view: HookView,
-  warnings: string[],
-): Promise<void> {
-  const ids = await mentionedRuns(ctx, transcript, agent, session);
-  const running = (await readRunningRuns(ctx.repo)).runs.map((r) => r.data);
-  const closed: RunId[] = [];
-  for (const id of ids) {
-    await bindTranscript(ctx.repo, id, transcript);
-    view.done.push(`Set the transcript of Run ${id} to the sub-agent's transcript`);
-    if (ctx.store.runs.has(id)) {
-      closed.push(id);
-      continue;
-    }
-    // 開いたままで返った Run にも、印のある Run と同じく、step を終えた事実がなければ止まって待っている印を付ける（RN-7）。
-    // 事実があれば印は付けず、閉じない（手直しは sync の区切り、ほかはセッションの終わりが閉じる）
-    const run = running.find((r) => r.id === id);
-    if (!run) continue;
-    const decided = await resultOf(ctx, run, ctx.store.tickets.get(run.ticket)?.data);
-    if (decided.result !== "success") await markWaiting(ctx, run, view);
-  }
-  if (closed.length === 0) return;
-  const refreshed = await runCommand(runRefresh, ctx, { runs: closed });
-  warnings.push(...refreshed.warnings);
-  view.done.push(`Re-read the usage and waits of the closed Runs ${closed.join(", ")}`);
 }
 
 /**

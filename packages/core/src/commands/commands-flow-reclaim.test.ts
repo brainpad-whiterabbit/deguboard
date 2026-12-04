@@ -528,11 +528,11 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     }
   });
 
-  it("lint は agent が PR まで進めたのに実装の Run がないチケットを指摘し、Run がある・人の claim は指摘しない（RN-5・RN-6）", async () => {
+  it("lint は agent が PR まで進めたのに実装の Run がないチケットを指摘し、Run がある・人の claim・ブランチなしの着手は指摘しない（RN-5・RN-6）", async () => {
     const f = await initializedFixture();
     let clock = new Date("2026-11-06T00:00:00Z");
     const human = await reopenInitialized(f, { now: () => clock });
-    for (const title of ["No run", "With run", "By human"])
+    for (const title of ["No run", "With run", "By human", "No branch"])
       await runCommand(ticketCreate, human, { title, summary: "s", acceptance: ["a"] });
     const agent = await agentWithRuns(f.cloneA, () => clock);
     // t1 は Run を開かずに claim した agent の PR（Run の抜け）。t2 は Run を開いて PR を記録した agent
@@ -554,6 +554,14 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     await runCommand(ticketUpdate, agent, { ticket: "t1", pr: 41 });
     await runCommand(ticketUpdate, agent, { ticket: "t2", pr: 42 });
     await runCommand(ticketUpdate, human, { ticket: "t3", pr: 43 });
+    // t4 は agent がブランチなしで着手し（Run を残さない作業。t1303）、PR の番号だけ記録した
+    await runCommand(ticketClaim, agent, {
+      approved_by: "human",
+      ticket: "t4",
+      without_branch: true,
+      no_run: true,
+    });
+    await runCommand(ticketUpdate, agent, { ticket: "t4", pr: 44 });
     const missing = async () =>
       (await runCommand(lint, agent, {})).data.issues
         .filter((i) => i.code === "lint_run_implement_missing")

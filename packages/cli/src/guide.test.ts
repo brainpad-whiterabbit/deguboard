@@ -242,6 +242,13 @@ describe("dg guide", () => {
     expect(lineWith(who, "**When dg hooks reach the session**")).toMatch(
       /always ask a subagent for `implement` and `fix`[\s\S]*even for a small fix[\s\S]*does not implement or fix it itself/,
     );
+    // フックが届くセッションで Run を持つのは印で頼んだサブエージェントだけ：claim は開かず、run start は拒まれる（t1303）
+    expect(lineWith(who, "**When dg hooks reach the session**")).toMatch(
+      /only a subagent asked with the mark has a Run: an agent's claim opens no Run[\s\S]*an agent's `run start` is refused/,
+    );
+    expect(lineWith(who, "Work that needs no PR")).toContain(
+      "When dg hooks reach the session, it keeps no Run",
+    );
     // 親が自分で進める手順（--no-run を外す）は、フックが届かないときの項にだけある
     expect(lineWith(who, "**When no dg hook reaches the session**")).toContain("Remove `--no-run`");
     // 届いていないと警告するのは claim（--no-run）と brief。dg next は警告しない
