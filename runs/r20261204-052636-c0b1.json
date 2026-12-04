@@ -1,0 +1,36 @@
+{
+  "id": "r20261204-052636-c0b1",
+  "ticket": "t1304",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-04T05:26:36Z",
+  "finished_at": "2026-12-04T05:27:38Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "ADR-035 の 4 回とも A の指標の一文が、組の例外を一部の指標にだけ当てはまるように読めるので、文を二つに分ける",
+    "guide の一緒に動く組の例を広げ、一方の値がもう一方を生む組（重い指摘と修正の再実行など）も外さない例にする"
+  ],
+  "usage": {
+    "input": 28,
+    "output": 7441,
+    "cache_read": 616470,
+    "cache_write": 54402
+  },
+  "tools": {
+    "read": 4,
+    "search": 0,
+    "write": 5,
+    "bash": 7,
+    "other": 1,
+    "read_before_write": 2,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "b7a78ec2-048d-4790-b929-c14db8c57734",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 14
+}
