@@ -1,0 +1,28 @@
+id: p192
+tickets: [t1305, t1304, t1303, t1302]
+after:
+  t1303:
+    - t1305
+    - t1304
+  t1302:
+    - t1305
+    - t1303
+    - t1304
+pending_approval: true
+details:
+  t1305:
+    scope: local の形でフックが閉じる実装の Run の判定だけを直し、pr の形と run finish の道は変えない
+    approach: resultOf の実装の分岐で prUnused を見て、reviewTip の先端の時刻と Run の開始を比べる判定を git を読まない関数に切り出す
+    tier: standard
+  t1304:
+    scope: guide-retro.md の Reviewing the adopted metrics の 2 つの点検と、ADR-035 の点検の要約だけを直す
+    approach: 点検の条件に 4 回とも A の指標と数え方で説明できる組の除外を足し、guide.test.ts で新しい文を確かめる
+    tier: light
+  t1303:
+    scope: フックが届くセッションの agent の claim と run start の Run の扱いと、関わる lint・metrics・文書を直し、フックが届かないセッションは変えない
+    approach: 開くか拒むかを読まない関数で決めて ticket.ts と run.ts はその結果を写し、bindSelfOpened はコメントの条件どおりテストと一緒に消す
+    tier: heavy
+  t1302:
+    scope: 手直しに渡す軽い指摘の既定と、それを前提にした guide とヘルプの文だけを直し、ゲートと dg next の判定は変えない
+    approach: guide-review.md の Findings to fix を書き換え、guide-work.md と run handoff・brief の文を合わせて guide のスナップショットを更新する
+    tier: standard
