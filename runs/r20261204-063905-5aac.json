@@ -1,0 +1,36 @@
+{
+  "id": "r20261204-063905-5aac",
+  "ticket": "t1303",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-04T06:39:05Z",
+  "finished_at": "2026-12-04T06:47:45Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "A new claim with a retry reason in a hook-reaching session gets a fix-oriented warning, and the usage error wording no longer matches a second claim that opens no Run",
+    "The work guide says the implementation Run remains after a cut-off claim, which is not true when the claim opened no Run"
+  ],
+  "usage": {
+    "input": 26,
+    "output": 6413,
+    "cache_read": 590805,
+    "cache_write": 47259
+  },
+  "tools": {
+    "read": 7,
+    "search": 0,
+    "write": 5,
+    "bash": 10,
+    "other": 1,
+    "read_before_write": 6,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "b7a78ec2-048d-4790-b929-c14db8c57734",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 228
+}
