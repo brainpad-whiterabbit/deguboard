@@ -14,3 +14,9 @@ checkpoints:
         - t1303
         - t1304
         - t1305
+  - name: check
+    at: 2026-12-04T08:40:27Z
+    by: Eiki Kitajima/agent
+    approved_by: Eiki Kitajima/agent
+    basis:
+      facts: ea20657899b6de46
