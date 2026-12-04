@@ -899,7 +899,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(stale.commands[0]).toContain("deguboard: ticket=t1 step=implement");
   });
 
-  it("自分で開いた手直しの Run が push なしで返った（止まって待っている印がある）ら、待たずに wait_human で続きを送るか人に聞く", async () => {
+  it("サブエージェントの手直しの Run が push なしで返った（止まって待っている印がある）ら、待たずに wait_human で続きを送るか人に聞く", async () => {
     const ctx = await prepared();
     const returned = run("fix", 7, {
       finished_at: null,
