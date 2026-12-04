@@ -7,7 +7,7 @@ after:
     - t1306
   t1311:
     - t1307
-pending_approval: true
+pending_approval: false
 details:
   t1306:
     scope: local の形でコードのリモートがないときの手直しの Run の閉じ方と、hook の Run の閉じ方の判定の集約、ADR-025 と hook のヘルプだけを直す
@@ -37,3 +37,5 @@ details:
     scope: ADR-025 と ADR-034 の細部を正本へ移すだけで、判断は変えない
     approach: コードの所在の一覧や端のケースをコードのコメント・テスト・ヘルプへ移し、ADR は決定と理由だけにする
     tier: light
+approved_by: Eiki Kitajima
+approved_at: 2026-12-04T08:04:05Z
