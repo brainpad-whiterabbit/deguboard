@@ -2,9 +2,11 @@
 
 A Run is the record of one piece of work, and it keeps the usage (tokens). This guide covers only the claim and PR recording when the parent does the work itself, and cleaning up a stopped Run.
 
-When dg hooks reach the session, implementation and fixes are always asked of a subagent with the mark, and the parent does not open their Runs (see "Who implements and fixes" in `dg guide work`). The parent opens a Run itself only for work that needs no PR, and for implementation and fixes when no dg hook reaches the session.
+When dg hooks reach the session, implementation and fixes are always asked of a subagent with the mark, and only those subagents have Runs: the parent's claim opens none, and work the parent does itself (such as work that needs no PR) keeps none (see "Who implements and fixes" in `dg guide work`). The parent opens a Run itself only when no dg hook reaches the session.
 
 ## When the parent opens the Run itself
+
+This section applies only when no dg hook reaches the session.
 
 - Call the claim that opens a Run alone, and do not chain other commands to it (if the ID shows up late in the conversation record, the responses of Runs stacked in the same conversation cannot be told apart correctly)
 - `ticket claim` opens the implementation Run. Its step is `implement`. The ID is in `data.run`. Pass `--approved-by human` or `--auto` on it as the "Before and after claim" section of `dg guide work` says (claiming again for a fix, below, needs neither)

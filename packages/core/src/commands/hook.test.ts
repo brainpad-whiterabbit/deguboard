@@ -137,18 +137,6 @@ function bashCall(command: string, output: string): unknown[] {
   ];
 }
 
-/** dg run start --json の結果。警告には開いたままのほかの Run の ID が出る */
-const startOutput = (run: Run, others: string[] = []) =>
-  JSON.stringify(
-    {
-      ok: true,
-      data: run,
-      warnings: others.map((o) => `このマシンで claude-code の Run ${o}（t2 review）が開いたまま`),
-    },
-    null,
-    2,
-  );
-
 /** サブエージェントの記録。最初の行が頼んだ文、続けて extra の行と応答 2 つ（開始の前の時刻も含む） */
 async function subagentRecord(
   file: string,
@@ -180,18 +168,6 @@ async function subagentRecord(
       .map((l) => JSON.stringify(l))
       .join("\n") + "\n",
   );
-}
-
-/**
- * 記録の最初の行（頼んだ文を受け取った時刻）を、Run の開始から offsetMs ずらした時刻にする。本物では頼んだ文を受け取ってから
- * Run を開くが、テストは Run を開いてから記録を書くので、そのままでは最初の行が開始の後になる。移行の経路は開始の秒の初めから
- * 999 ミリ秒までしか待たないので、開始の時刻を固めずに書くと、run start に掛かった時間と秒の繰り上がりしだいで落ちる
- */
-async function setFirstLineTime(file: string, run: Run, offsetMs: number) {
-  const lines = (await readFile(file, "utf8")).split("\n");
-  const first = JSON.parse(lines[0]!) as Record<string, unknown>;
-  first["timestamp"] = new Date(Date.parse(run.started_at) + offsetMs).toISOString();
-  await writeFile(file, [JSON.stringify(first), ...lines.slice(1)].join("\n"));
 }
 
 describe("フックの印", () => {
@@ -587,8 +563,9 @@ describe("dg hook（AG-9・RN-7）", () => {
     expect(run).toMatchObject({ step: "fix", result: "interrupted", running: false });
   });
 
-  it("印のある Run がなければ、サブエージェントが自分で開いた Run（記録に ID が出る）に記録の場所を結び付ける", async () => {
+  it("起動のフックが開いた Run がなければ、サブエージェントが自分で開いた Run（記録に ID が出る）を SubagentStop は拾わない（t1303）", async () => {
     const { ctx, parent, subagent } = await prepared();
+    // フックが届かない経路（人の run start など）で開いた Run。記録の場所は結び付かず、止まって待っている印も付かない
     const run = (
       await runCommand(runStart, ctx, {
         ticket: "t1",
@@ -601,10 +578,8 @@ describe("dg hook（AG-9・RN-7）", () => {
       subagent("a9"),
       "見直す",
       1,
-      bashCall("dg --json --actor agent run start t1 review --agent claude-code", startOutput(run)),
+      bashCall("dg --json run start t1 review --agent claude-code", JSON.stringify({ data: run })),
     );
-    // 頼んだ文を受け取ってから Run を開いた順にする
-    await setFirstLineTime(subagent("a9"), run, -500);
     const { view } = await call(ctx, "SubagentStop", {
       session_id: SESSION,
       transcript_path: parent,
@@ -612,43 +587,10 @@ describe("dg hook（AG-9・RN-7）", () => {
       agent_transcript_path: subagent("a9"),
       last_assistant_message: "ok",
     });
-    // 見直しの結果がないまま返ったので、記録の場所の結び付けのあとに止まって待っている印を付ける
-    expect(view.done).toEqual([
-      expect.stringContaining(`Set the transcript of Run ${run.id}`),
-      expect.stringContaining(`Run ${run.id} for t1 has stopped and is waiting`),
-    ]);
-    expect((await readTranscriptPaths(ctx.repo)).get(run.id)).toBe(subagent("a9"));
-  });
-
-  it("移行の経路は、記録の最初の行が Run の開始の秒の初めから 999 ミリ秒までなら結び付け、1 秒を過ぎたら結び付けない", async () => {
-    const { ctx, parent, subagent } = await prepared();
-    const run = (
-      await runCommand(runStart, ctx, {
-        ticket: "t1",
-        step: "review",
-        agent: "claude-code",
-        session: SESSION,
-      })
-    ).data as Run;
-    const stop = (id: string) =>
-      call(ctx, "SubagentStop", {
-        session_id: SESSION,
-        transcript_path: parent,
-        agent_id: id,
-        agent_transcript_path: subagent(id),
-        last_assistant_message: "ok",
-      });
-    const output = bashCall("dg --json run start t1 review", startOutput(run));
-    // run start が秒の終わり近くで始まり、記録の最初の行が次の秒の後に書かれた場面（直す前のテストが落ちた順序）
-    await subagentRecord(subagent("a8"), "見直す", 1, output);
-    await setFirstLineTime(subagent("a8"), run, 1000);
-    await stop("a8");
-    expect((await readTranscriptPaths(ctx.repo)).get(run.id)).toBeUndefined();
-    // 開始は秒までなので、その秒の中で最初の行が開始より後でも結び付ける
-    await subagentRecord(subagent("a9"), "見直す", 1, output);
-    await setFirstLineTime(subagent("a9"), run, 999);
-    await stop("a9");
-    expect((await readTranscriptPaths(ctx.repo)).get(run.id)).toBe(subagent("a9"));
+    expect(view.done).toEqual([]);
+    expect((await readTranscriptPaths(ctx.repo)).has(run.id)).toBe(false);
+    const [open] = await peekRunningRuns(ctx.repo);
+    expect(open).toMatchObject({ id: run.id, waiting_since: null });
   });
 
   it("SessionEnd はこのセッションのサブエージェントの開いた Run をすべて閉じ（見直しは interrupted、PR のない実装は failure）、親が自分で開いた Run とほかのセッションの Run は残す（RN-7）", async () => {
@@ -698,85 +640,6 @@ describe("dg hook（AG-9・RN-7）", () => {
 });
 
 describe("dg hook の見直しで直した場面（RN-7）", () => {
-  it("移行の経路は、同じセッションで記録の最初の行より後に始まった Run だけを結び付け、記録に ID が出るだけの Run は結び付け直さない", async () => {
-    const { ctx, parent, subagent } = await prepared();
-    // 開始の時刻は ctx.now で決める（実時間の待ちにしない）。old と mine は 2 秒ずらし、記録の最初の行をその間に置く
-    const t0 = Date.now();
-    // 前からある、ほかのセッションの Run（一覧で ID を見ただけ）
-    ctx.now = () => new Date(t0);
-    const old = (
-      await runCommand(runStart, ctx, {
-        ticket: "t2",
-        step: "review",
-        agent: "claude-code",
-        session: "s-other",
-      })
-    ).data as Run;
-    ctx.now = () => new Date(t0 + 2000);
-    const mine = (
-      await runCommand(runStart, ctx, {
-        ticket: "t1",
-        step: "review",
-        agent: "claude-code",
-        session: SESSION,
-      })
-    ).data as Run;
-    // どちらも run start の結果の形で出るが、old はほかのセッションで記録より前に始まった
-    await subagentRecord(subagent("a9"), "見直す", 1, [
-      ...bashCall("dg --json run start t2 review", startOutput(old)),
-      ...bashCall("dg --json run start t1 review", startOutput(mine)),
-    ]);
-    // 記録の最初の行の時刻を、自分の Run の開始より前に（old の開始より後に）する
-    await setFirstLineTime(subagent("a9"), mine, -500);
-    await call(ctx, "SubagentStop", {
-      session_id: SESSION,
-      transcript_path: parent,
-      agent_id: "a9",
-      agent_transcript_path: subagent("a9"),
-      last_assistant_message: "ok",
-    });
-    const paths = await readTranscriptPaths(ctx.repo);
-    expect(paths.get(mine.id)).toBe(subagent("a9"));
-    expect(paths.has(old.id)).toBe(false);
-  });
-
-  it("前景の起動で、先に来た終わりの出来事が自分で開いた Run を結び付けていたら、PostToolUse はもう 1 本開かない", async () => {
-    const { ctx, parent, subagent } = await prepared();
-    const prompt = "deguboard: ticket=t1 step=review";
-    const own = (
-      await runCommand(runStart, ctx, {
-        ticket: "t1",
-        step: "review",
-        agent: "claude-code",
-        session: SESSION,
-      })
-    ).data as Run;
-    await subagentRecord(
-      subagent("a1"),
-      prompt,
-      1,
-      bashCall("mise run dg -- --json run start t1 review", startOutput(own)),
-    );
-    await setFirstLineTime(subagent("a1"), own, -500);
-    await call(ctx, "SubagentStop", {
-      session_id: SESSION,
-      agent_id: "a1",
-      agent_transcript_path: subagent("a1"),
-      last_assistant_message: "ok",
-    });
-    const { view } = await call(ctx, "PostToolUse", {
-      ...launched(parent, "a1", prompt),
-      tool_response: {
-        status: "completed",
-        agentId: "a1",
-        content: [{ type: "text", text: "ok" }],
-      },
-    });
-    expect(view.done).toEqual([expect.stringContaining("Does not open")]);
-    const runs = (await runCommand(runList, ctx, { ticket: "t1" })).data as RunView[];
-    expect(runs.map((r) => r.id)).toEqual([own.id]);
-  });
-
   it("記録のパスが会話記録の置き場所の外なら、PostToolUse も SubagentStop も使わずに警告する", async () => {
     const { ctx, home } = await prepared();
     const outside = path.join(home, "outside", `${SESSION}.jsonl`);
@@ -793,180 +656,6 @@ describe("dg hook の見直しで直した場面（RN-7）", () => {
       agent_transcript_path: path.join(home, ".ssh", "id_rsa"),
     });
     expect(stopped.warnings).toEqual([expect.stringContaining("is not under the place where")]);
-  });
-});
-
-describe("dg hook の移行の経路と兄弟の Run（RN-7）", () => {
-  /** 印のない A が自分で run start した記録。最初の行の時刻は A の Run の開始より前 */
-  async function selfStarted(
-    ctx: CommandContext,
-    file: string,
-    extra: (mine: Run) => unknown[],
-    step = "review",
-  ) {
-    const mine = (
-      await runCommand(runStart, ctx, {
-        ticket: "t1",
-        step,
-        agent: "claude-code",
-        session: SESSION,
-      })
-    ).data as Run;
-    await subagentRecord(file, "見直す", 1, extra(mine));
-    await setFirstLineTime(file, mine, -500);
-    return mine;
-  }
-  const stopA = (ctx: CommandContext, file: string) =>
-    call(ctx, "SubagentStop", {
-      session_id: SESSION,
-      agent_id: "a1",
-      agent_transcript_path: file,
-      last_assistant_message: "ok",
-    });
-
-  it("run start の警告に出るだけの兄弟の Run と、ほかのサブエージェントの記録に結び付いた Run は奪わない", async () => {
-    const { ctx, parent, subagent } = await prepared();
-    // 印のある兄弟 B を起動のフックが開く
-    await call(ctx, "PostToolUse", launched(parent, "b1", "deguboard: ticket=t2 step=review"));
-    const [sibling] = await peekRunningRuns(ctx.repo);
-    const mine = await selfStarted(ctx, subagent("a1"), (m) =>
-      bashCall("dg --json run start t1 review", startOutput(m, [sibling!.id])),
-    );
-    const { view } = await stopA(ctx, subagent("a1"));
-    expect(view.done).toEqual([
-      expect.stringContaining(`Set the transcript of Run ${mine.id}`),
-      expect.stringContaining(`Run ${mine.id} for t1 has stopped and is waiting`),
-    ]);
-    const paths = await readTranscriptPaths(ctx.repo);
-    expect(paths.get(mine.id)).toBe(subagent("a1"));
-    expect(paths.get(sibling!.id)).toBe(subagent("b1"));
-  });
-
-  it("一覧（run list --json）に出た兄弟の Run は奪わない", async () => {
-    const { ctx, subagent } = await prepared();
-    let other: Run | undefined;
-    const mine = await selfStarted(ctx, subagent("a1"), (m) => [
-      ...bashCall("dg --json run start t1 review", startOutput(m)),
-      ...bashCall(
-        "dg --json run list --running",
-        JSON.stringify({ ok: true, data: [m, other] }, null, 2),
-      ),
-    ]);
-    // 印のない兄弟 B も同じセッションで自分で run start した（親の記録の場所のまま）
-    other = (
-      await runCommand(runStart, ctx, {
-        ticket: "t2",
-        step: "review",
-        agent: "claude-code",
-        session: SESSION,
-      })
-    ).data as Run;
-    await subagentRecord(subagent("a1"), "見直す", 1, [
-      ...bashCall("dg --json run start t1 review", startOutput(mine)),
-      ...bashCall(
-        "dg --json run list --running",
-        JSON.stringify({ ok: true, data: [mine, other] }, null, 2),
-      ),
-    ]);
-    await setFirstLineTime(subagent("a1"), mine, -500);
-    await stopA(ctx, subagent("a1"));
-    const paths = await readTranscriptPaths(ctx.repo);
-    expect(paths.get(mine.id)).toBe(subagent("a1"));
-    expect(paths.has(other.id)).toBe(false);
-  });
-
-  it("人向けの出力の run start（id: の行）と claim（run: の行）の ID も取る", async () => {
-    const { ctx, subagent } = await prepared();
-    const mine = await selfStarted(ctx, subagent("a1"), (m) =>
-      bashCall(
-        "dg run start t1 review",
-        `id: ${m.id}\nticket: t1\nstep: review\n警告: このマシンで claude-code の Run r20260101-000000-0000 が開いたまま`,
-      ),
-    );
-    const { view } = await stopA(ctx, subagent("a1"));
-    expect(view.done).toEqual([
-      expect.stringContaining(`Set the transcript of Run ${mine.id}`),
-      expect.stringContaining(`Run ${mine.id} for t1 has stopped and is waiting`),
-    ]);
-  });
-
-  it("自分で開いた手直しの Run が push なしで返ったら、止まって待っている印を付けて開いたままにする（RN-7）", async () => {
-    const { ctx, subagent } = await prepared();
-    const mine = await selfStarted(
-      ctx,
-      subagent("a1"),
-      (m) => bashCall("dg --json run start t1 fix", startOutput(m)),
-      "fix",
-    );
-    const { view } = await stopA(ctx, subagent("a1"));
-    expect(view.done).toEqual([
-      expect.stringContaining(`Set the transcript of Run ${mine.id}`),
-      expect.stringContaining("has stopped and is waiting"),
-    ]);
-    const [open] = await peekRunningRuns(ctx.repo);
-    expect(open).toMatchObject({ id: mine.id, step: "fix" });
-    expect(open!.waiting_since).not.toBeNull();
-  });
-
-  it("自分で開いた見直しの Run でも、step を終えた事実（見直しの結果）があれば印を付けない", async () => {
-    const { ctx, subagent } = await prepared();
-    const mine = await selfStarted(ctx, subagent("a1"), (m) =>
-      bashCall("dg --json run start t1 review", startOutput(m)),
-    );
-    await runCommand(runReviewResult, ctx, { ticket: "t1", heavy: 0, light: 1 });
-    await stopA(ctx, subagent("a1"));
-    const [open] = await peekRunningRuns(ctx.repo);
-    expect(open).toMatchObject({ id: mine.id, review: { heavy: 0, light: 1 } });
-    expect(open!.waiting_since).toBeNull();
-  });
-
-  it("手直しを続きで頼んだ会話で claim が開いた手直しの Run は、待ちの印から続けて止まっても印の step（実装）に直さず、push があれば fix のまま success で閉じる", async () => {
-    const { ctx, parent, subagent } = await prepared(true);
-    await runCommand(ticketClaim, ctx, {
-      approved_by: "human",
-      no_worktree: true,
-      ticket: "t1",
-      branch: "t1",
-      no_run: true,
-    });
-    await runGit(ctx.repo.topLevel, ["checkout", "-qb", "t1"]);
-    const mine = (
-      await runCommand(runStart, ctx, {
-        ticket: "t1",
-        step: "fix",
-        agent: "claude-code",
-        session: SESSION,
-      })
-    ).data as Run;
-    // 続きで頼まれた実装の会話の最初の文は印（step=implement）。claim の結果に、開いた手直しの Run の ID が出る
-    await subagentRecord(
-      subagent("a1"),
-      "deguboard: ticket=t1 step=implement",
-      1,
-      bashCall("dg --json ticket claim t1 --retry-reason 指摘", startOutput(mine)),
-    );
-    await setFirstLineTime(subagent("a1"), mine, -500);
-    // 1 回目の止まり：push がないので、結び付けて待ちの印を付ける
-    await stopA(ctx, subagent("a1"));
-    expect((await peekRunningRuns(ctx.repo))[0]!.waiting_since).not.toBeNull();
-    // 親が続きを送る（同じ agent_id の再開で印が消える）
-    await call(ctx, "SubagentStart", {
-      session_id: SESSION,
-      transcript_path: parent,
-      agent_id: "a1",
-      agent_type: "general-purpose",
-    });
-    expect((await peekRunningRuns(ctx.repo))[0]!.waiting_since).toBeNull();
-    // 続きで直して push してから、2 回目の止まり
-    await runGit(ctx.repo.topLevel, ["commit", "-q", "--allow-empty", "-m", "直した"]);
-    await runGit(ctx.repo.topLevel, ["push", "-q", "origin", "t1"]);
-    await stopA(ctx, subagent("a1"));
-    const runs = (await runCommand(runList, ctx, { ticket: "t1" })).data as RunView[];
-    expect(runs.find((r) => r.id === mine.id)).toMatchObject({
-      step: "fix",
-      result: "success",
-      running: false,
-    });
   });
 });
 
@@ -2375,8 +2064,8 @@ describe("フックの中の警告と、届かない SubagentStop を後から�
   });
 });
 
-describe("フックが届くセッションで親が自分で Run を開く claim の警告（t713）", () => {
-  const SELF = "dg hooks reach this session, so ask a sub-agent";
+describe("フックが届くセッションの agent の claim は Run を開かない（t713・t1303）", () => {
+  const SELF = "dg hooks reach this session, so this claim opened no";
   const selfIn = (warnings: string[]) => warnings.some((w) => w.includes(SELF));
   const reach = (ctx: CommandContext, parent: string) =>
     call(ctx, "PreToolUse", {
@@ -2387,7 +2076,7 @@ describe("フックが届くセッションで親が自分で Run を開く clai
       tool_input: { command: "ls" },
     });
 
-  it("フックが届いたセッションで --no-run なしの claim は、Run を開いたうえで警告する。--no-run・--without-branch では警告しない", async () => {
+  it("フックが届いたセッションの agent の claim は、新しい claim・--without-branch・もう一度の claim のどれも Run を開かず、印で頼む方法を警告する。--no-run と人の claim は警告しない", async () => {
     const { ctx, home, parent } = await prepared();
     await runCommand(ticketCreate, ctx, { title: "C", approved_by: "human" });
     await runCommand(ticketCreate, ctx, { title: "D", approved_by: "human" });
@@ -2400,9 +2089,11 @@ describe("フックが届くセッションで親が自分で Run を開く clai
       ticket: "t1",
       branch: "t1",
     });
-    expect(selfIn(self.warnings)).toBe(true);
-    // claim と Run の開き方は今のまま
-    expect((self.data as { run: string | null; status: string }).run).not.toBeNull();
+    expect(self.warnings.filter((w) => w.includes(SELF))).toEqual([
+      expect.stringContaining("put deguboard: ticket=t1 step=implement on the first line"),
+    ]);
+    // claim は今のまま取れ、Run だけ開かない
+    expect((self.data as { run: string | null; status: string }).run).toBeNull();
     expect((self.data as { status: string }).status).toBe("in_progress");
 
     const delegated = await runCommand(ticketClaim, ctx, {
@@ -2419,10 +2110,22 @@ describe("フックが届くセッションで親が自分で Run を開く clai
       ticket: "t3",
       without_branch: true,
     });
-    expect(selfIn(noPr.warnings)).toBe(false);
-    expect((noPr.data as { run: string | null }).run).not.toBeNull();
+    // PR の要らない作業の Run も残さない
+    expect(noPr.warnings.filter((w) => w.includes(SELF))).toEqual([
+      expect.stringContaining("Work that needs no PR and that the parent does itself keeps no Run"),
+    ]);
+    expect((noPr.data as { run: string | null }).run).toBeNull();
 
-    // もう一度の claim（手直し）も、--no-run なしなら手直しの Run を開いたうえで警告する
+    // 人の claim は今までどおり Run を開かず、知らせもしない
+    const person = await runCommand(ticketClaim, asHuman(ctx), {
+      no_worktree: true,
+      ticket: "t4",
+      branch: "t4",
+    });
+    expect(selfIn(person.warnings)).toBe(false);
+    expect((person.data as { run: string | null }).run).toBeNull();
+
+    // もう一度の claim（手直し）も手直しの Run を開かず、渡した理由が書かれなかったことも知らせる
     await runCommand(ticketUpdate, ctx, { ticket: "t2", pr: 9 });
     const reclaimed = await runCommand(ticketClaim, ctx, {
       approved_by: "human",
@@ -2430,8 +2133,12 @@ describe("フックが届くセッションで親が自分で Run を開く clai
       ticket: "t2",
       retry_reasons: ["親が直す"],
     });
-    expect(selfIn(reclaimed.warnings)).toBe(true);
-    expect((reclaimed.data as { run: string | null }).run).not.toBeNull();
+    expect(reclaimed.warnings.filter((w) => w.includes(SELF))).toEqual([
+      expect.stringMatching(
+        /put deguboard: ticket=t2 step=fix on the first line.*The retry reasons were not recorded/,
+      ),
+    ]);
+    expect((reclaimed.data as { run: string | null }).run).toBeNull();
     const reclaimedNoRun = await runCommand(ticketClaim, ctx, {
       approved_by: "human",
       no_worktree: true,
@@ -2439,9 +2146,11 @@ describe("フックが届くセッションで親が自分で Run を開く clai
       no_run: true,
     });
     expect(selfIn(reclaimedNoRun.warnings)).toBe(false);
+    // どの claim も Run を開いていない
+    expect(await peekRunningRuns(ctx.repo)).toEqual([]);
   });
 
-  it("フックが届いていないセッション・別のセッションに届いた記録・エージェントの外では警告しない", async () => {
+  it("フックが届いていないセッション・別のセッションに届いた記録・エージェントの外では、今までどおり Run を開いて警告しない", async () => {
     const { ctx, home, parent } = await prepared();
     await runCommand(ticketCreate, ctx, { title: "C", approved_by: "human" });
     await call(ctx, "SessionStart", { session_id: "s-other", transcript_path: parent });
@@ -2465,6 +2174,17 @@ describe("フックが届くセッションで親が自分で Run を開く clai
       agent: "claude-code",
     });
     expect(selfIn(outside.warnings)).toBe(false);
+    expect((outside.data as { run: string | null }).run).not.toBeNull();
+
+    // PR の要らない作業も、フックが届いていないセッションでは今までどおり実装の Run を開く
+    ctx.env = { HOME: home, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s-unreached" };
+    const noPr = await runCommand(ticketClaim, ctx, {
+      approved_by: "human",
+      ticket: "t3",
+      without_branch: true,
+    });
+    expect(selfIn(noPr.warnings)).toBe(false);
+    expect((noPr.data as { run: string | null }).run).not.toBeNull();
   });
 
   it("フックが届いたセッションの dg next は、implement の手でいつもサブエージェントに頼むと案内し、届く前は案内しない", async () => {
@@ -2479,9 +2199,8 @@ describe("フックが届くセッションで親が自分で Run を開く clai
   });
 });
 
-describe("フックが届くセッションで親が run start で実装・手直しの Run を開く警告と、CLAIM_LOST の案内（t717）", () => {
-  const SELF = "dg hooks reach this session, so ask a sub-agent";
-  const selfIn = (warnings: string[]) => warnings.some((w) => w.includes(SELF));
+describe("フックが届くセッションの agent の run start の拒否と、CLAIM_LOST の案内（t717・t1303）", () => {
+  const REFUSED = "dg hooks reach this session, so an agent cannot open a Run with run start";
   const reach = (ctx: CommandContext, parent: string) =>
     call(ctx, "PreToolUse", {
       session_id: SESSION,
@@ -2491,10 +2210,10 @@ describe("フックが届くセッションで親が run start で実装・手�
       tool_input: { command: "ls" },
     });
 
-  it("フックが届いたセッションの run start の implement・fix は、Run を開いたうえで警告する。review など別の step では警告しない", async () => {
+  it("フックが届いたセッションの agent の run start は、step とブランチの有無によらず、印で頼む方法を案内して拒む。人の run start は開く", async () => {
     const { ctx, home, parent } = await prepared();
     ctx.env = { HOME: home, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: SESSION };
-    // PR のあるチケット（branch あり）。--no-run の claim は Run を開かず branch だけ付ける
+    // t1 は作業ブランチのあるチケット、t2 はブランチのないチケット（PR の要らない作業）
     await runCommand(ticketClaim, ctx, {
       approved_by: "human",
       no_worktree: true,
@@ -2502,70 +2221,52 @@ describe("フックが届くセッションで親が run start で実装・手�
       ticket: "t1",
       branch: "t1",
     });
-    await runCommand(ticketClaim, ctx, {
-      approved_by: "human",
-      no_worktree: true,
-      no_run: true,
-      ticket: "t2",
-      branch: "t2",
-    });
     await reach(ctx, parent);
 
-    const impl = await runCommand(runStart, ctx, {
+    for (const [ticket, step] of [
+      ["t1", "implement"],
+      ["t1", "fix"],
+      ["t1", "review"],
+      ["t2", "implement"],
+      ["t2", "merge"],
+    ] as const)
+      await expect(
+        runCommand(runStart, ctx, { ticket, step, agent: "claude-code" }),
+        `${ticket} ${step}`,
+      ).rejects.toMatchObject({
+        code: "REJECTED",
+        message: expect.stringMatching(
+          new RegExp(`^${REFUSED}.*put deguboard: ticket=${ticket} step=${step} on the first line`),
+        ),
+      });
+    expect(await peekRunningRuns(ctx.repo)).toEqual([]);
+
+    const person = await runCommand(runStart, asHuman(ctx), {
       ticket: "t1",
       step: "implement",
       agent: "claude-code",
     });
-    expect(selfIn(impl.warnings)).toBe(true);
-    expect((impl.data as Run).step).toBe("implement");
-
-    const fix = await runCommand(runStart, ctx, {
-      ticket: "t2",
-      step: "fix",
-      agent: "claude-code",
-    });
-    expect(selfIn(fix.warnings)).toBe(true);
-    expect((fix.data as Run).step).toBe("fix");
-
-    const review = await runCommand(runStart, ctx, {
-      ticket: "t2",
-      step: "review",
-      agent: "claude-code",
-    });
-    expect(selfIn(review.warnings)).toBe(false);
-    expect((review.data as Run).step).toBe("review");
+    expect((person.data as Run).step).toBe("implement");
   });
 
-  it("フックが届いていないセッションの run start の implement では警告せず、Run を開く", async () => {
-    const { ctx, home } = await prepared();
-    ctx.env = { HOME: home };
-    const r = await runCommand(runStart, ctx, {
-      ticket: "t1",
-      step: "implement",
-      agent: "claude-code",
-    });
-    expect(selfIn(r.warnings)).toBe(false);
-    expect((r.data as Run).step).toBe("implement");
-  });
-
-  it("PR の要らない作業（branch なし）は、フックが届いても run start の implement・fix で警告しない", async () => {
+  it("フックが届いていないセッション・エージェントの外の agent の run start は、今までどおり Run を開く", async () => {
     const { ctx, home, parent } = await prepared();
+    // 別のセッションに届いた記録では拒まない
+    await call(ctx, "SessionStart", { session_id: "s-other", transcript_path: parent });
     ctx.env = { HOME: home, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: SESSION };
-    await reach(ctx, parent);
-    const impl = await runCommand(runStart, ctx, {
+    const unreached = await runCommand(runStart, ctx, {
       ticket: "t1",
       step: "implement",
       agent: "claude-code",
     });
-    expect(selfIn(impl.warnings)).toBe(false);
-    expect((impl.data as Run).step).toBe("implement");
-    const fix = await runCommand(runStart, ctx, {
+    expect((unreached.data as Run).step).toBe("implement");
+    ctx.env = { HOME: home };
+    const outside = await runCommand(runStart, ctx, {
       ticket: "t2",
       step: "fix",
       agent: "claude-code",
     });
-    expect(selfIn(fix.warnings)).toBe(false);
-    expect((fix.data as Run).step).toBe("fix");
+    expect((outside.data as Run).step).toBe("fix");
   });
 
   it("PR のない自分の claim をもう一度 claim すると、フックが届けば brief をサブエージェントに渡す案内を、届かなければ run start の案内を CLAIM_LOST で返す", async () => {
@@ -2600,7 +2301,7 @@ describe("フックが届くセッションで親が run start で実装・手�
     });
   });
 
-  it("PR の要らない作業（branch なし）の自分の claim をもう一度 claim すると、フックが届いていても run start の案内を CLAIM_LOST で返す", async () => {
+  it("PR の要らない作業（branch なし）の自分の claim をもう一度 claim すると、フックが届いていれば run start を勧めず、そのまま続ける案内を CLAIM_LOST で返す", async () => {
     const { ctx, home, parent } = await prepared();
     ctx.env = { HOME: home, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: SESSION };
     await reach(ctx, parent);
@@ -2613,7 +2314,9 @@ describe("フックが届くセッションで親が run start で実装・手�
       runCommand(ticketClaim, ctx, { approved_by: "human", ticket: "t1" }),
     ).rejects.toMatchObject({
       code: "CLAIM_LOST",
-      message: expect.stringContaining("To keep implementing, use run start"),
+      message: expect.stringContaining(
+        "Keep working on it yourself: dg hooks reach this session, so the work keeps no Run and run start is refused",
+      ),
     });
   });
 });

@@ -96,6 +96,7 @@ sequenceDiagram
 ### Cases not drawn
 
 - Tickets whose gate is `low` or `free` have no review or fix Runs ([Quality gate levels](usage.md#quality-gate-levels))
+- Where the hooks reach the session, only marked subagents have Runs: an agent's `ticket claim` opens no Run, an agent's `dg run start` is refused, and work the parent does itself (such as work that needs no PR) is in no Run
 - Where the hooks do not reach the agent, the Runs of marked subagents are not recorded; work the parent does itself gets its Run from the claim. Check with `dg hooks check` ([Use other agents](usage.md#use-other-agents))
 - A review result that no Run owns (no review Run is open and no hook has taken it, as when the hooks do not reach the agent) counts as a review Run closed when the result was written. `dg next` and `dg gate` count it, and `dg sync` and `dg pr ready` write it into Git and attach it to that Run ([ADR-025](adr/ADR-025-runs-by-hooks.md))
 - A fix Run still open when the next boundary comes (the next Run starts on the ticket, the PR is ready or merged, or the ticket ends) is closed with success at its last push, by the next start or by `dg sync` (details in `dg sync --help`)

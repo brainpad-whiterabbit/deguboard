@@ -250,17 +250,24 @@ describe("metrics show", () => {
     const ctx = await scenario();
     await runCommand(ticketCreate, ctx, { title: "C" });
     await runCommand(ticketCreate, ctx, { title: "D" });
+    await runCommand(ticketCreate, ctx, { title: "E" });
     await runCommand(iterationCreate, ctx, { name: "I" });
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t3"] });
     await runCommand(iterationStart, ctx, { iteration: "s1" });
     // 完了は dg の外の変更（ストアへの直接の書き込み）として記録する（scenario と同じ）。
-    // t4 は人が claim した done。人の claim は Run を開かないので、Run がなくても示さない（RN-5）
-    await ctx.store.update("ticket", "t3", { status: "done", assignee: "eiki/agent" });
-    await ctx.store.update("ticket", "t4", { status: "done", assignee: "eiki" });
+    // t4 は人が claim した done。人の claim は Run を開かないので、Run がなくても示さない（RN-5）。
+    // t5 は agent がブランチなしで着手した done（claim --without-branch）。Run を残さない作業なので示さない（t1303）
+    await ctx.store.update("ticket", "t3", {
+      status: "done",
+      assignee: "eiki/agent",
+      branch: "t3",
+    });
+    await ctx.store.update("ticket", "t4", { status: "done", assignee: "eiki", branch: "t4" });
+    await ctx.store.update("ticket", "t5", { status: "done", assignee: "eiki/agent" });
     await recordBaseline(ctx.repo);
     await runCommand(commit, ctx, {});
 
-    // t1 は実装の Run があり、t2 は done でないので示さない。t4 は人の claim なので示さない
+    // t1 は実装の Run があり、t2 は done でないので示さない。t4 は人の claim、t5 はブランチなしの着手なので示さない
     expect((await runCommand(metricsShow, ctx, {})).data.no_runs).toEqual(["t3"]);
     expect((await runCommand(metricsShow, ctx, {})).warnings).toEqual([
       "Done tickets with no implement Run: t3",
@@ -286,8 +293,16 @@ describe("metrics show", () => {
     await runCommand(ticketCreate, ctx, { title: "C" });
     await runCommand(ticketCreate, ctx, { title: "D" });
     // t3 は前の版が記録した build の Run しかなく（implement の Run がない）、t4 は implement の Run がある
-    await ctx.store.update("ticket", "t3", { status: "done", assignee: "eiki/agent" });
-    await ctx.store.update("ticket", "t4", { status: "done", assignee: "eiki/agent" });
+    await ctx.store.update("ticket", "t3", {
+      status: "done",
+      assignee: "eiki/agent",
+      branch: "t3",
+    });
+    await ctx.store.update("ticket", "t4", {
+      status: "done",
+      assignee: "eiki/agent",
+      branch: "t4",
+    });
     await ctx.store.create("run", {
       id: "r20261031-070000-0004",
       ticket: "t3",

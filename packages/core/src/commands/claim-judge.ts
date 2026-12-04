@@ -7,7 +7,8 @@
 //     予約の戻し方は decideReservationRollback。呼んだセッションの記録（予約と claim の記録）を書けるかは recordableSession
 //   - decideClaim：新しい claim に進むか・もう一度の claim か・拒否か。ticket.ts の ticketClaim が、書き込みの中（取り込みと索引の
 //     読み直しの後）で呼ぶ。push が拒否されて最新の状態からやり直す（git/write.ts の cas）たびに、やり直した後の値で決め直される
-//   - decideReclaim：もう一度の claim を拒むか（ブランチは変えられない）、手直しの始まりとして Run を開くか
+//   - decideReclaim：もう一度の claim を拒むか（ブランチは変えられない）、手直しの始まりとして進めるか
+//     （Run を開くかは run-open-judge.ts の decideRunOpen）
 // 境目の方針（requires・decide）と担当の付け替えの許可、ブランチ名が使えるかは、事実を読むので ticket.ts に残す。
 // 前の手直しの Run の閉じ方は run-close-judge.ts の decidePreviousFixRunClose。組み合わせは claim-judge.test.ts が git なしで確かめ、
 // git を通すテスト（commands-flow-reclaim.test.ts）は経路の代表だけを見る
@@ -114,13 +115,11 @@ export function decideClaim(f: ClaimFacts): ClaimDecision {
         kind: "reject",
         code: "CLAIM_LOST",
         message: `${ticket.id} is claimed by you (${owner}) and has no PR yet. To keep implementing, use run start. To stop, use ticket unclaim`,
-        // フックが届くセッションでは、親が run start で続けず、印の brief をサブエージェントに渡して続けさせる（t717）。
-        // PR の要らない作業（branch なし）は親が自分で進めるので、フックが届いても run start の案内のままにする
-        ...(ticket.branch
-          ? {
-              messageWithHooks: `${ticket.id} is claimed by you (${owner}) and has no PR yet. To keep implementing, ask a sub-agent with the brief from dg next (it has the mark, and the hook opens and closes the Run), not run start. To stop, use ticket unclaim`,
-            }
-          : {}),
+        // フックが届くセッションでは agent の run start は拒まれる（run-open-judge.ts）ので、run start を案内しない（t717・t1303）。
+        // ブランチのある作業は印の brief をサブエージェントに渡して続けさせ、PR の要らない作業（branch なし）は親がそのまま続ける
+        messageWithHooks: ticket.branch
+          ? `${ticket.id} is claimed by you (${owner}) and has no PR yet. To keep implementing, ask a sub-agent with the brief from dg next (it has the mark, and the hook opens and closes the Run), not run start. To stop, use ticket unclaim`
+          : `${ticket.id} is claimed by you (${owner}) and was started with no branch. Keep working on it yourself: dg hooks reach this session, so the work keeps no Run and run start is refused. To stop, use ticket unclaim`,
       };
     return {
       kind: "reject",
@@ -443,20 +442,16 @@ export interface ReclaimFacts {
   /** --branch の値（省いたら undefined）と --without-branch */
   branch: string | undefined;
   withoutBranch: boolean;
-  /** 呼んだ主体が人か AI か。手直しの Run を開くのは AI だけ（RN-5） */
-  actorKind: ActorKind;
-  /** --no-run（Run はフックに任せる） */
-  noRun: boolean;
 }
 
 /** もう一度の claim で行うこと */
 type ReclaimDecision =
   | ClaimRejection
-  /** 手直しの始まりとみなす。notice は warnings に入れる文、opensRun は手直しの Run（fix）を開くか */
-  | { kind: "fix"; notice: string; opensRun: boolean };
+  /** 手直しの始まりとみなす。notice は warnings に入れる文。手直しの Run（fix）を開くかは run-open-judge.ts の decideRunOpen が決める */
+  | { kind: "fix"; notice: string };
 
 /**
- * もう一度の claim を拒むか、手直しの始まりとして進めるかを決める（ST-9・RN-5）。チケットは変えないので、ブランチを変える指定
+ * もう一度の claim を拒むか、手直しの始まりとして進めるかを決める（ST-9）。チケットは変えないので、ブランチを変える指定
  * （--without-branch と、別の名前になる --branch）は拒む。--branch は最初の claim と同じ値（`fix-login`）でも通るように、
  * 組み立てた後の名前で比べる（ST-3）。記録済みの名前そのもの（`<id>-` を付ける前の版が記録した `feature/x` など）は、組み立てずに通す。
  * 名前に使えない値は、組み立ての規則の誤りとして workBranchName が UsageError を投げる
@@ -476,6 +471,5 @@ export function decideReclaim(f: ReclaimFacts): ReclaimDecision {
   return {
     kind: "fix",
     notice: `${ticket.id} is already claimed by you (${ticket.assignee}) and has PR #${ticket.pr}, so this is treated as the start of a fix and the ticket is not changed`,
-    opensRun: f.actorKind === "agent" && !f.noRun,
   };
 }

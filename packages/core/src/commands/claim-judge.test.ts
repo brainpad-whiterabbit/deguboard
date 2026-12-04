@@ -85,7 +85,7 @@ describe("claim の拒否と、もう一度の claim かどうか（ST-3・ST-9�
       });
   });
 
-  it("自分の claim でも PR のない in_progress・review は手直しにならず、続け方を案内して CLAIM_LOST。作業ブランチがあるときだけ、フックが届くセッションの案内を持つ", () => {
+  it("自分の claim でも PR のない in_progress・review は手直しにならず、続け方を案内して CLAIM_LOST。フックが届くセッションの案内は run start を勧めない", () => {
     for (const status of ["in_progress", "review"] as const) {
       expect(claim({ status, assignee: "eiki/agent", branch: "t1" }), status).toEqual({
         kind: "reject",
@@ -93,11 +93,13 @@ describe("claim の拒否と、もう一度の claim かどうか（ST-3・ST-9�
         message: NO_PR,
         messageWithHooks: NO_PR_WITH_HOOKS,
       });
-      // PR の要らない作業（branch なし）は親が自分で進めるので、run start の案内だけ
+      // PR の要らない作業（branch なし）は親が自分で進める。フックが届くセッションでは run start が拒まれるので、そのまま続けさせる
       expect(claim({ status, assignee: "eiki/agent" }), status).toEqual({
         kind: "reject",
         code: "CLAIM_LOST",
         message: NO_PR,
+        messageWithHooks:
+          "t1 is claimed by you (eiki/agent) and was started with no branch. Keep working on it yourself: dg hooks reach this session, so the work keeps no Run and run start is refused. To stop, use ticket unclaim",
       });
     }
   });
@@ -169,23 +171,15 @@ const reclaim = (over: Partial<ReclaimFacts> = {}) =>
     ticket: { id: "t1", branch: "t1-fix-login", pr: 41, assignee: "eiki/agent" },
     branch: undefined,
     withoutBranch: false,
-    actorKind: "agent",
-    noRun: false,
     ...over,
   });
 
 const NOTICE =
   "t1 is already claimed by you (eiki/agent) and has PR #41, so this is treated as the start of a fix and the ticket is not changed";
 
-describe("もう一度の claim（ST-9・RN-5）", () => {
-  it("手直しの始まりとして知らせ、AI の claim は手直しの Run を開く。人の claim と --no-run は開かない", () => {
-    expect(reclaim()).toEqual({ kind: "fix", notice: NOTICE, opensRun: true });
-    expect(reclaim({ actorKind: "human" })).toEqual({
-      kind: "fix",
-      notice: NOTICE,
-      opensRun: false,
-    });
-    expect(reclaim({ noRun: true })).toEqual({ kind: "fix", notice: NOTICE, opensRun: false });
+describe("もう一度の claim（ST-9）", () => {
+  it("手直しの始まりとして知らせる（Run を開くかは run-open-judge.ts が決める）", () => {
+    expect(reclaim()).toEqual({ kind: "fix", notice: NOTICE });
   });
 
   it("--branch は、最初の claim と同じ値（<id>- を付ける前の値）でも、記録済みの名前でも通る（ST-3）", () => {
@@ -197,8 +191,6 @@ describe("もう一度の claim（ST-9・RN-5）", () => {
         ticket: { id: "t1", branch: "feature/x", pr: 41, assignee: "eiki" },
         branch: "feature/x",
         withoutBranch: false,
-        actorKind: "human",
-        noRun: false,
       }),
     ).toMatchObject({ kind: "fix" });
   });
@@ -220,8 +212,6 @@ describe("もう一度の claim（ST-9・RN-5）", () => {
         ticket: { id: "t1", pr: 41, assignee: "eiki" },
         branch: "x",
         withoutBranch: false,
-        actorKind: "human",
-        noRun: false,
       }),
     ).toMatchObject({
       message:

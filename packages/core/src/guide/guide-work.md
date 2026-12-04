@@ -56,9 +56,9 @@ When config's `review.mode` is `local` (no PR), the same steps apply to the work
 
 ## Who implements and fixes
 
-- **When dg hooks reach the session** (an agent with hooks, such as Claude Code, where `dg hooks check` passes): always ask a subagent for `implement` and `fix` with the `brief` and the mark, even when `model` is `null` (the parent's model) and even for a small fix. The parent does not implement or fix it itself. A Run the parent opens itself counts the parent's long context in its usage, so it cannot be compared with the Runs of subagents. In such a session, a claim without `--no-run` and a `run start` for `implement` or `fix` warn
+- **When dg hooks reach the session** (an agent with hooks, such as Claude Code, where `dg hooks check` passes): always ask a subagent for `implement` and `fix` with the `brief` and the mark, even when `model` is `null` (the parent's model) and even for a small fix. The parent does not implement or fix it itself. In such a session only a subagent asked with the mark has a Run: an agent's claim opens no Run (without `--no-run` it also warns how to ask with the mark), and an agent's `run start` is refused. A Run the parent opens itself cannot count the time it waited, counts the parent's long context in its usage, and looks running while the parent waits for a human, so it cannot be compared with the Runs of subagents
 - **When no dg hook reaches the session** (an agent without hooks, or `ticket claim --no-run` and `brief` warn that no hook has reached it): the mark opens no Run, so the parent may implement or fix it itself. Remove `--no-run` from the claim (keep the approval flag it carries) and do "Implement" below (claim opens the implementation Run). For the Run, follow the "When the parent opens the Run itself" section of `dg guide run`
-- Work that needs no PR (`--without-branch`) is done by the parent (see "Work that needs no PR")
+- Work that needs no PR (`--without-branch`) is done by the parent (see "Work that needs no PR"). When dg hooks reach the session, it keeps no Run
 
 ## Gate level
 
@@ -104,7 +104,7 @@ Follow the order and contents of the approved Plan (`dg guide plan`).
 
 Work that does not change repository files (data maintenance, checks, research) makes no branch and no PR. It goes to done without relying on reconcile. (`next` assumes a PR, so do not use it.)
 
-1. `dg --json --actor agent ticket claim <id> --without-branch` (claim opens a Run). `next` gives no command here, so the claim follows the approval rule of `dg guide overview`: pass `--approved-by human` when a human instructed or approved starting the ticket (what counts is in "Approval to start" of "Before and after claim"). Treat `warnings` as in "Before and after claim"
+1. `dg --json --actor agent ticket claim <id> --without-branch` (when dg hooks reach the session, the claim opens no Run and warns so, and the work keeps no Run: go on; when no dg hook reaches it, claim opens a Run). `next` gives no command here, so the claim follows the approval rule of `dg guide overview`: pass `--approved-by human` when a human instructed or approved starting the ticket (what counts is in "Approval to start" of "Before and after claim"). Treat `warnings` as in "Before and after claim"
 2. Confirm the acceptance criteria one item at a time, and attach with `ticket check` only the items that are met
 3. When all of them are attached, `dg --json --actor agent ticket move <id> done`. The Workflow's review → done boundary judges the move, which follows the approval rule of `dg guide overview`: when a human instructed or approved finishing this ticket, add `--approved-by human`. The boundary's `requires` on branch and PR facts do not apply to a ticket started with `--without-branch`. If items that cannot be attached remain, `ticket move <id> review`, and report the remaining items and reasons to a human (a human sets done)
 4. If you need to change repository files midway, record it with `ticket update <id> --branch <short-english-words>` (the name is built as in "Before and after claim"), and move to the flow above. When the branch is no longer needed, use `--branch none`

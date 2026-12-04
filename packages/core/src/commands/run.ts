@@ -45,7 +45,8 @@ import {
 } from "../model/run.js";
 import { AbortWrite, withWrite } from "../git/write.js";
 import { lastPushedAt, localTip } from "../git/facts.js";
-import { selfRunWarning } from "./hook-sessions.js";
+import { hooksReachSession } from "./hook-sessions.js";
+import { decideRunOpen } from "./run-open-judge.js";
 import {
   closesFixRunBeforeOpening,
   decidePreviousFixRunClose,
@@ -601,7 +602,7 @@ export const runStart = defineCommand({
   positionals: ["ticket", "step"],
   group: "run",
   summary:
-    "Start a Run. The running record is kept only in deguboard-local/runs/ and is not put into Git. Rejected if a Run for the same ticket and step is running, or if the step is not one of the Run steps (investigate, implement, review, fix, merge). Warns and starts if a Run for the same agent is running on this machine. An agent name with no Adapter is recorded without rejection, with a warning. An open fix Run on the same ticket is closed with success at the last push after its start (or at this start's time if there is none), using this start as the boundary, and then this Run starts (when a fix step starts, an earlier fix Run from a different session is closed as interrupted). When this is rejected because a Run for the same ticket and step is running, the fix Run is not closed either. In a session that dg hooks have reached, an agent's run start of implement or fix still opens the Run, and warns to ask a sub-agent to implement or fix with the marker instead. If --agent is omitted, the Adapter detects the agent calling dg from environment variables (if it cannot, it is a usage error)",
+    "Start a Run. The running record is kept only in deguboard-local/runs/ and is not put into Git. Rejected if a Run for the same ticket and step is running, or if the step is not one of the Run steps (investigate, implement, review, fix, merge). Warns and starts if a Run for the same agent is running on this machine. An agent name with no Adapter is recorded without rejection, with a warning. An open fix Run on the same ticket is closed with success at the last push after its start (or at this start's time if there is none), using this start as the boundary, and then this Run starts (when a fix step starts, an earlier fix Run from a different session is closed as interrupted). When this is rejected because a Run for the same ticket and step is running, the fix Run is not closed either. In a session that dg hooks have reached, an agent's run start is rejected (REJECTED) for every step: in such a session only a sub-agent asked with the marker (deguboard: ticket=<id> step=<step> on the first line of the text it is given) has a Run, which the hook opens and closes, and work the parent does itself keeps no Run. A person's run start, and an agent's in a session that no dg hook has reached, open the Run. If --agent is omitted, the Adapter detects the agent calling dg from environment variables (if it cannot, it is a usage error)",
   input: z.object({
     ticket: ticketRef,
     step: token.describe("Step. One of investigate, implement, review, fix, merge"),
@@ -629,6 +630,20 @@ export const runStart = defineCommand({
       agent = detected.agent;
     }
     const ticket = ctx.store.require("ticket", input.ticket);
+    // フックが届くセッションの agent には開かせない（Run を持つのは印で頼んだサブエージェントだけ。t1303）。
+    // 決めるのは何も読まない run-open-judge.ts の decideRunOpen で、ここはフックが届いているかを読んで渡す
+    const decision = decideRunOpen({
+      operation: "run_start",
+      actorKind: ctx.actor.kind,
+      hooksReach:
+        ctx.actor.kind === "agent" &&
+        (await hooksReachSession(ctx.repo.localDir, ctx.env ?? process.env)),
+      noRun: false,
+      retryReasons: false,
+      ticket: ticket.id,
+      step: input.step,
+    });
+    if (decision.kind === "reject") throw new OperationError("REJECTED", decision.message);
     const { run, warnings } = await openRun(ctx, ticket.data, {
       step: input.step,
       agent,
@@ -636,18 +651,6 @@ export const runStart = defineCommand({
       session: input.session,
       transcript: input.transcript,
     });
-    // フックが届くセッションで親が自分で実装・手直しの Run を開いたときは、サブエージェントに頼むよう知らせる（t717）。Run の開き方は変えない。
-    // claim・reclaim が開く step（OPENED_STEPS）。PR の要らない作業（branch なし）は親が進めるので除く
-    const implementing = input.step === OPENED_STEPS.claim || input.step === OPENED_STEPS.reclaim;
-    if (ctx.actor.kind === "agent" && ticket.data.branch && implementing) {
-      const self = await selfRunWarning(
-        ctx.repo.localDir,
-        ctx.env ?? process.env,
-        ticket.id,
-        "run start",
-      );
-      if (self) warnings.push(self);
-    }
     return ok(run, undefined, warnings);
   },
 });

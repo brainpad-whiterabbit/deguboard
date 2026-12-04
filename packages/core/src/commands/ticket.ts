@@ -59,7 +59,8 @@ import {
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { parseDraftSource } from "./draft-source.js";
 import { matchesFilter, resolveLabelFilter, ticketFilterSchema } from "./filters.js";
-import { hooksReachSession, hooksSilentWarning, selfRunWarning } from "./hook-sessions.js";
+import { hooksReachSession, hooksSilentWarning } from "./hook-sessions.js";
+import { decideRunOpen } from "./run-open-judge.js";
 import { stageFactsOf, stageOf, type Stage } from "./next.js";
 import {
   ASSIGN_NOTE,
@@ -1211,12 +1212,39 @@ async function openClaimRun(
 }
 
 /**
+ * claim が Run を開くか。決めるのは何も読まない run-open-judge.ts の decideRunOpen で、ここはフックが届いているかを読んで渡し、
+ * 開かないときの知らせを warnings に入れる（RN-5）。フックが届くセッションの agent の claim は開かない（Run を持つのは
+ * 印で頼んだサブエージェントだけ。t1303）
+ */
+async function claimOpensRun(
+  ctx: CommandContext,
+  ticket: string,
+  opener: StepOpener | "claim_without_branch",
+  input: { no_run?: boolean | undefined; retry_reasons?: string[] | undefined },
+  warnings: string[],
+): Promise<boolean> {
+  const decision = decideRunOpen({
+    operation: opener,
+    actorKind: ctx.actor.kind,
+    hooksReach:
+      ctx.actor.kind === "agent" &&
+      (await hooksReachSession(ctx.repo.localDir, ctx.env ?? process.env)),
+    noRun: input.no_run === true,
+    retryReasons: (input.retry_reasons?.length ?? 0) > 0,
+    ticket,
+    step: OPENED_STEPS[opener === "reclaim" ? "reclaim" : "claim"],
+  });
+  if (decision.kind === "skip" && decision.warning) warnings.push(decision.warning);
+  return decision.kind === "open";
+}
+
+/**
  * もう一度の claim（自分が claim 済みで PR のあるチケット）。手直し（見直しの修正ループ・人のレビューの後）の開始とみなし、チケットは変えない（ST-9）。
- * agent なら手直しの Run（fix）を開く（RN-5）。開いたままの前の手直しの Run は、
+ * フックが届かないセッションの agent なら手直しの Run（fix）を開く（RN-5）。開いたままの前の手直しの Run は、
  * openRun が次の Run の開始を区切りとして閉じてから開く（RN-6）。前の Run が別のセッションで開いたものなら、
  * そのセッションが落ちた残りとみなして interrupted で閉じる（RN-6）。この claim のセッションは sessionOf で決め、
  * サブエージェントの claim でも起動した親のセッションになる。
- * 拒むか（ブランチは変えられない）・Run を開くかは、何も読まない claim-judge.ts の decideReclaim が決める。
+ * 拒むか（ブランチは変えられない）は、何も読まない claim-judge.ts の decideReclaim が決める（Run を開くかは claimOpensRun）。
  * 別のセッションが claim して進めているチケットなら拒み（SY-5。claim-sessions.ts）、通ったら呼んだセッションを記録する
  */
 async function reclaim(
@@ -1236,8 +1264,6 @@ async function reclaim(
     ticket: doc.data,
     branch: input.branch,
     withoutBranch: input.without_branch === true,
-    actorKind: ctx.actor.kind,
-    noRun: input.no_run === true,
   });
   if (decision.kind === "reject") throw claimRejectionError(decision, false);
   const sessionWarnings: string[] = [];
@@ -1250,10 +1276,7 @@ async function reclaim(
   if (sessionWarnings.length === 0) sessionWarnings.push(...reservedWarnings);
   warnings.push(decision.notice, ...sessionWarnings);
   await recordSessionClaim(ctx, doc.id, { session: input.session, fresh: false }, warnings);
-  if (!decision.opensRun) return null;
-  // フックが届くセッションでは手直しもサブエージェントに頼む。開き方は変えずに知らせる（t713）
-  const self = await selfRunWarning(ctx.repo.localDir, ctx.env ?? process.env, doc.id);
-  if (self) warnings.push(self);
+  if (!(await claimOpensRun(ctx, doc.id, "reclaim", input, warnings))) return null;
   // 開いたままの前の手直しの Run は、openRun が閉じてから開く
   return openClaimRun(
     ctx,
@@ -1277,9 +1300,9 @@ export const ticketClaim = defineCommand({
     "Start work on a ticket. Sets the assignee to yourself, records the branch and its start commit (branch_base: the tip of base, so that reconcile does not treat a branch with no commits as merged), and sets in_progress. Winning the push gives exclusive access. The Workflow's todo → in_progress boundary judges it, as for ticket move (see dg ticket move --help; dg workflow show gives its requires and decide): unmet requires reject it, and by the decide value an agent needs --approved-by or is rejected (when the value asks for a person's approval, an agent passes --approved-by after a person instructed or approved starting the ticket, where a person's approval of the Plan that includes it counts, or --auto in a flow that a person started with --auto, only when the value is ask_unless_auto; a person's claim is not asked). Claiming again (below) is not judged. Claiming a todo ticket assigned to another user changes the assignee with a warning, and the Workflow's governance.reassign judges it (dg workflow show gives its value). If the ticket is in a Plan awaiting approval, claim still succeeds and the warnings say to ask a person to approve it first. " +
     "If lint.require_iteration is true and the ticket has no Iteration, it goes into the active Iteration (or else the planned one, if there is only one). If there is no target, or there is no active one and several are planned, it goes into none and the warnings say to ask a person. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it): if the ticket's Iteration is planned and no other Iteration is active, it becomes active; if another Iteration is active, or the ticket's Iteration is closed, claim is rejected (REJECTED, also with --without-branch), and the message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A ticket with no Iteration is not judged. Adding and starting are pushed in the same write as the claim. " +
     "After the push, it creates the work branch's worktree at worktree.root/<branch name> (change with --worktree-path) from that start commit, and puts its path in worktree. If a worktree for that branch already exists, it uses that; if only the local branch exists, it checks it out. If it cannot be created, the failure goes into the warnings and claim still succeeds. In a worktree it created (not an existing one), it runs config's worktree.setup commands; a failure goes into the warnings and claim still succeeds. That setup can take several minutes, such as pnpm install (limit 10 minutes), and claim does not return until it finishes. It creates no worktree with --no-worktree or --without-branch. " +
-    "For an agent, it then opens an implementation Run (step implement) and prints its ID as run (on the last line of stdout in human output). The Run opens before the setup commands run. If it cannot be opened, only a warning is given and claim still succeeds. " +
-    "In a session that dg hooks have reached, an agent's claim without --no-run (other than --without-branch, and including claiming again) still opens the Run, and warns to ask a sub-agent to implement or fix with the marker instead. " +
-    "If you claim again a ticket that you (the same user, human or AI) already claimed and that has a PR (in_progress or review), it is treated as the start of a fix (the review fix loop, or after a person's review). The ticket is not changed; for an agent it opens a fix Run (step fix).For either an implementation Run or a fix Run, when it opens, any still-open earlier fix Run on the same ticket is first closed with success at the time of the last push after that Run started (or at this claim's time if there is none), using this claim as the boundary. If the earlier fix Run's session differs from this claim's session (--session, else DEGUBOARD_SESSION from the environment, else the session ID the calling agent sets in its environment; for a sub-agent's claim, the parent session that started it), it is treated as left over from a crashed session and closed as interrupted. If either session is unknown, it is closed with success. Claims by other actors are rejected. " +
+    "For an agent in a session that no dg hook has reached, it then opens an implementation Run (step implement) and prints its ID as run (on the last line of stdout in human output). The Run opens before the setup commands run. If it cannot be opened, only a warning is given and claim still succeeds. " +
+    "In a session that dg hooks have reached, an agent's claim opens no Run (run is null), whether it is a new claim, claiming again, or --without-branch: in such a session only a sub-agent asked with the marker has a Run, and work the parent does itself, such as work that needs no PR, keeps none. Without --no-run, the claim warns how to ask a sub-agent with the marker. " +
+    "If you claim again a ticket that you (the same user, human or AI) already claimed and that has a PR (in_progress or review), it is treated as the start of a fix (the review fix loop, or after a person's review). The ticket is not changed; for an agent in a session that no dg hook has reached it opens a fix Run (step fix). For either an implementation Run or a fix Run, when it opens, any still-open earlier fix Run on the same ticket is first closed with success at the time of the last push after that Run started (or at this claim's time if there is none), using this claim as the boundary. If the earlier fix Run's session differs from this claim's session (--session, else DEGUBOARD_SESSION from the environment, else the session ID the calling agent sets in its environment; for a sub-agent's claim, the parent session that started it), it is treated as left over from a crashed session and closed as interrupted. If either session is unknown, it is closed with success. Claims by other actors are rejected. " +
     "An agent's claim (a new one, or claiming again) records, in deguboard-local/claim-sessions/ on this machine and not in Git, that the calling session (decided as above) is working on the ticket. While that session is alive, an agent in another session of the same user cannot claim the ticket again or unclaim it (REJECTED; the message names the recorded session); --take-over passes it. The record is ignored once SessionEnd reaches the recorded session or 30 minutes pass since the last dg hook reached it (since the claim, if no hook has reached it). A person's claim and a claim whose session is unknown make no record and are not stopped (a warning is given when a live session holds the ticket). " +
     "A ticket that another live session of the same user reserved before claiming it (dg next <ticket> --reserve, or dg plan show <p> --reserve for the open Plan that includes it; kept in deguboard-local/reservations/) is judged the same way: an agent's claim, new or again, is rejected (REJECTED), and --take-over passes it and moves the reservation of the ticket to the calling session. An agent's new claim of a ticket that no live session has reserved reserves the ticket for the calling session before the push, so that another session cannot reserve or claim it while the claim is being pushed; if the claim fails, the reservation is put back as it was",
   input: z.object({
@@ -1319,12 +1342,12 @@ export const ticketClaim = defineCommand({
       .boolean()
       .optional()
       .describe(
-        "Do not open a Run. Use when passing implementation to a sub-agent (asked with the marker deguboard: ticket=<id> step=<step>; the hook opens the Run)",
+        "Do not open a Run. Use when passing implementation to a sub-agent (asked with the marker deguboard: ticket=<id> step=<step>; the hook opens the Run). In a session that dg hooks have reached, an agent's claim opens no Run either way, and this only leaves out the warning",
       ),
     retry_reasons: retryReasons
       .optional()
       .describe(
-        "Use only when claiming again (a fix made by a person or by the parent). One-line summary of the finding to fix, which goes into the fix Run's retry_reasons (see run finish --help for how to write it). A fix sub-agent asked with the marker does not claim; it writes with run retry-reason",
+        "Use only when claiming again (a fix made by the parent in a session that no dg hook has reached). One-line summary of the finding to fix, which goes into the fix Run's retry_reasons (see run finish --help for how to write it). When the claim opens no Run (a session that dg hooks have reached), the reasons are not recorded and a warning says so. A fix sub-agent asked with the marker does not claim; it writes with run retry-reason",
       ),
     take_over: z
       .boolean()
@@ -1500,32 +1523,32 @@ export const ticketClaim = defineCommand({
             result.value.data.branch_base,
           )
         : null;
-    // Run を開くのは claim が push で取れた後。人の claim と no_run では開かない（RN-5）
-    const run =
-      ctx.actor.kind === "agent" && !input.no_run
-        ? await openClaimRun(
-            ctx,
-            result.value,
-            "claim",
-            {
-              agent: input.agent,
-              retryReasons: undefined,
-              session: input.session,
-              transcript: input.transcript,
-            },
-            warnings,
-          )
-        : null;
+    // Run を開くのは claim が push で取れた後。人の claim・no_run・フックが届くセッションの agent の claim では開かない（RN-5）
+    const opens = await claimOpensRun(
+      ctx,
+      result.value.id,
+      input.without_branch ? "claim_without_branch" : "claim",
+      input,
+      warnings,
+    );
+    const run = opens
+      ? await openClaimRun(
+          ctx,
+          result.value,
+          "claim",
+          {
+            agent: input.agent,
+            retryReasons: undefined,
+            session: input.session,
+            transcript: input.transcript,
+          },
+          warnings,
+        )
+      : null;
     // --no-run は印で Run をフックに任せる。このセッションにフックが届いていなければ Run は残らないので知らせる（t697）
     if (ctx.actor.kind === "agent" && input.no_run) {
       const silent = await hooksSilentWarning(ctx.repo.localDir, ctx.env ?? process.env);
       if (silent) warnings.push(silent);
-    }
-    // フックが届くセッションで親が自分で Run を開く claim は、サブエージェントに頼むよう知らせる（t713）。
-    // PR の要らない作業（--without-branch）は親が自分で進めるので除く
-    if (ctx.actor.kind === "agent" && !input.no_run && !input.without_branch) {
-      const self = await selfRunWarning(ctx.repo.localDir, ctx.env ?? process.env, result.value.id);
-      if (self) warnings.push(self);
     }
     // 準備のコマンドは Run を開いた後に回す。pnpm install などで長くかかり、呼ぶ側の上限で切れても Run は残る（t621）
     if (made?.created) await runSetupInWorktree(ctx, made.path, warnings);
