@@ -15,7 +15,9 @@ import {
   flattenConfig,
   LABEL_AXIS_CANDIDATES,
   leftClosedIterationWarning,
+  NO_LOCAL_COMMIT_ERROR,
   NO_PR_ERROR,
+  NO_PUSHED_COMMIT_ERROR,
   OPEN_AT_SESSION_END_ERROR,
   outsideWarning,
   rebaseWarning,
@@ -470,7 +472,9 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     // 上の検査は表の鍵が core にあるかの向きだけなので、定数を足したり文を書き換えたりして表を直し忘れると、
     // 日本語の画面に英語の error が出る。core のソースで error に渡す定数の名前を拾い、ここの一覧と突き合わせて足し忘れにも気づく
     const constants: Record<string, string> = {
+      NO_LOCAL_COMMIT_ERROR,
       NO_PR_ERROR,
+      NO_PUSHED_COMMIT_ERROR,
       OPEN_AT_SESSION_END_ERROR,
       RECONCILE_TAKEN_ERROR,
       RECONCILE_TODO_ERROR,

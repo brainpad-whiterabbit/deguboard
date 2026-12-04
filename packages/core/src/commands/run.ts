@@ -266,10 +266,7 @@ export function sessionOf(ctx: CommandContext, session: string | undefined): str
 }
 
 // dg とフックが Run を閉じるときに書く error。dg の出力なので英語で書き（CL-8）、画面は web の CORE_MESSAGES で表示言語に訳す（UI-11）。
-// 前の版が日本語で書いた Run の error は、書き換えずにそのまま出す
-
-/** フックが実装の Run を閉じるとき、PR がなかったエラー（RN-7） */
-export const NO_PR_ERROR = "No PR when the sub-agent ended";
+// 前の版が日本語で書いた Run の error は、書き換えずにそのまま出す。フックが実装の Run を閉じるときの error は hook-run-judge.ts
 
 /** セッションの終わりに、step を終えた事実のないサブエージェントの Run を interrupted で閉じるときのエラー（RN-7） */
 export const OPEN_AT_SESSION_END_ERROR = "Still open when the session ended";

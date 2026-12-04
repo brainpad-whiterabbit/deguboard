@@ -127,6 +127,9 @@ describe("サブエージェントに渡す文の形（brief）", () => {
     expect(implement).toContain(
       "Commit on the work branch, and push it when the code has a remote.",
     );
+    expect(implement).toContain(
+      "Commit (and push) only when the implementation is finished; do not commit before you stop to ask a question",
+    );
     expect(implement).toContain("making the ticket ready (`dg ready`), merge (`dg merge`)");
     expect(implement).toContain("- Return: the latest commit of the work branch (hash)");
     const review = composeBrief("review", facts({ step: "review", local: true, pr: undefined }));

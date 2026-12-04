@@ -21,8 +21,8 @@ import {
 import { slowLock } from "../../test/helpers/slow-lock.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
+import { NO_PR_ERROR } from "./hook-run-judge.js";
 import {
-  NO_PR_ERROR,
   OPEN_AT_SESSION_END_ERROR,
   REVIEW_UNRECORDED,
   runFinish,
