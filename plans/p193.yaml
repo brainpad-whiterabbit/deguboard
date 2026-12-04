@@ -1,0 +1,39 @@
+id: p193
+tickets: [t1306, t1308, t1310, t1312, t1307, t1309, t1311]
+after:
+  t1307:
+    - t1306
+  t1309:
+    - t1306
+  t1311:
+    - t1307
+pending_approval: true
+details:
+  t1306:
+    scope: local の形でコードのリモートがないときの手直しの Run の閉じ方と、hook の Run の閉じ方の判定の集約、ADR-025 と hook のヘルプだけを直す
+    approach: hook-run-judge.ts に手直しと見直しの結果の判定を足し、hook.ts の resultOf は reviewTip などの事実を集めて渡すだけにする
+    tier: standard
+  t1308:
+    scope: lint の Run の抜けの判定と metrics の no_runs の規則の置き場所だけを変え、出力は変えない
+    approach: 判定を model か commands の読まない関数に移して setup.ts と metrics.ts から呼び、組み合わせをその関数のテストで網羅する
+    tier: standard
+  t1310:
+    scope: フックが届くかの確かめ方の共通化、hookReachedSession の export の削除、ヘルプの文のテストだけに限る
+    approach: hook-sessions.ts に agent でフックが届くかを返す関数を足して 3 か所から呼び、ヘルプの要の文を toContain で確かめる
+    tier: standard
+  t1312:
+    scope: media の 2 つのファイルの検査の対象の重なりと dg:link の名前だけを直す
+    approach: screen-tests.mjs か light_paths のどちらかから外し、package.json の script を dg:link に改めて mise.toml と link-dg.mjs を合わせる
+    tier: light
+  t1307:
+    scope: 受け入れ条件に挙げた文書のずれだけを直し、振る舞いは変えない
+    approach: 今の実装とヘルプを正として ST-9・ADR-029・ADR-025 の要約・ADR-035・how-it-works と usage（英語版と日本語版）・guide-overview・guide-work を合わせる
+    tier: light
+  t1309:
+    scope: transcript の最初の行の時刻を読む処理の置き場所だけを変え、振る舞いは変えない
+    approach: HookSupport に関数を足して claude-code-hooks.ts で transcript.ts の正規表現を使って実装し、hook.ts は hooksOf を通して呼ぶ
+    tier: standard
+  t1311:
+    scope: ADR-025 と ADR-034 の細部を正本へ移すだけで、判断は変えない
+    approach: コードの所在の一覧や端のケースをコードのコメント・テスト・ヘルプへ移し、ADR は決定と理由だけにする
+    tier: light
