@@ -57,4 +57,8 @@ checkpoints:
     approved_by: Eiki Kitajima/agent
     basis:
       facts: 6aa74032c72f0075
+  - name: release
+    at: 2026-12-04T00:10:04Z
+    by: Eiki Kitajima/agent
+    approved_by: Eiki Kitajima
 started_at: 2026-12-03T02:14:42Z
