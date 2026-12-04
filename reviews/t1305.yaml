@@ -1,0 +1,18 @@
+ticket: t1305
+rounds:
+  - at: 2026-12-04T05:37:49Z
+    findings:
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: packages/core/src/commands/hook-run-judge.ts
+        line: 44
+        reason: In local mode, any commit on the work branch made after the Run started counts as finished. An implementer that commits partway and then stops to ask the parent a question gets its Run closed with success at SubagentStop, and dg next moves on to review before the work is finished. In pr mode this does not happen because the draft PR is made last. The ticket's criteria do not cover this case, and the implement brief (brief.ts:116-124) does not tell the implementer to commit only when it is done.
+        fix: "Add one sentence to the local implement brief: commit (and push) only when the implementation is finished, and do not commit before stopping to ask. Or file a follow-up ticket if a stronger end signal is wanted."
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/web/src/l10n-core.ts
+        line: 437
+        reason: The diff also changes run.ts (moves NO_PR_ERROR out), commands/index.ts (export), web l10n-core.ts and l10n.test.ts (translations of the new errors). None of these are in the References section. ADR-038, facts.ts and review-mode.ts are listed but were only read, not changed. The spread is small and follows from the new error strings.
+        fix: No code change needed. When filing similar tickets, list the web translation table whenever a new error string is added.
