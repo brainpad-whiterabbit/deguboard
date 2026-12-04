@@ -45,7 +45,7 @@ import {
 } from "../model/run.js";
 import { AbortWrite, withWrite } from "../git/write.js";
 import { lastPushedAt, localTip } from "../git/facts.js";
-import { hooksReachSession } from "./hook-sessions.js";
+import { agentHooksReach } from "./hook-sessions.js";
 import { decideRunOpen } from "./run-open-judge.js";
 import {
   closesFixRunBeforeOpening,
@@ -635,9 +635,7 @@ export const runStart = defineCommand({
     const decision = decideRunOpen({
       operation: "run_start",
       actorKind: ctx.actor.kind,
-      hooksReach:
-        ctx.actor.kind === "agent" &&
-        (await hooksReachSession(ctx.repo.localDir, ctx.env ?? process.env)),
+      hooksReach: await agentHooksReach(ctx),
       noRun: false,
       retryReasons: false,
       ticket: ticket.id,

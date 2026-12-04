@@ -59,7 +59,7 @@ import {
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { parseDraftSource } from "./draft-source.js";
 import { matchesFilter, resolveLabelFilter, ticketFilterSchema } from "./filters.js";
-import { hooksReachSession, hooksSilentWarning } from "./hook-sessions.js";
+import { agentHooksReach, hooksSilentWarning } from "./hook-sessions.js";
 import { decideRunOpen } from "./run-open-judge.js";
 import { stageFactsOf, stageOf, type Stage } from "./next.js";
 import {
@@ -1226,9 +1226,7 @@ async function claimOpensRun(
   const decision = decideRunOpen({
     operation: opener,
     actorKind: ctx.actor.kind,
-    hooksReach:
-      ctx.actor.kind === "agent" &&
-      (await hooksReachSession(ctx.repo.localDir, ctx.env ?? process.env)),
+    hooksReach: await agentHooksReach(ctx),
     noRun: input.no_run === true,
     retryReasons: (input.retry_reasons?.length ?? 0) > 0,
     ticket,
@@ -1416,8 +1414,7 @@ export const ticketClaim = defineCommand({
         if (decision.kind === "reclaim") throw new ReclaimRequested(doc);
         if (decision.kind === "reject") {
           const hooksReach =
-            decision.messageWithHooks !== undefined &&
-            (await hooksReachSession(ctx.repo.localDir, ctx.env ?? process.env));
+            decision.messageWithHooks !== undefined && (await agentHooksReach(ctx));
           throw claimRejectionError(decision, hooksReach);
         }
         // 別のセッションが予約したチケット（予約した Plan のチケットを含む）は、agent には claim させない（PL-7。reservations.ts）。

@@ -136,7 +136,7 @@ export function decideClaim(f: ClaimFacts): ClaimDecision {
   return { kind: "claim", ...(owner && !own ? { reassignedFrom: owner } : {}) };
 }
 
-/** 拒否の決定を、dg のエラーにする。hooksReach は、このセッションに dg のフックが届いているか（messageWithHooks があるときだけ読む） */
+/** 拒否の決定を、dg のエラーにする。hooksReach は、呼んだ agent のセッションに dg のフックが届いているか（agentHooksReach。messageWithHooks があるときだけ読む） */
 export function claimRejectionError(
   rejection: ClaimRejection,
   hooksReach: boolean,
