@@ -23,3 +23,18 @@ rounds:
         line: 174
         reason: 参考の節にないファイルを変えている：packages/core/src/agents/adapters/claude-code-hooks.ts・packages/core/src/agents/define.ts（selfOpenedRunIds の削除）、packages/core/src/commands/metrics.ts（no_runs の help）、packages/core/src/guide/guide-overview.md・guide-run.md。どれも受け入れ条件 5・6・7 から自然に及ぶ範囲で、大きな広がりではない
         fix: 対応は不要。起票の時点で受け皿の削除が Adapter の selfOpenedRunIds に及ぶことと、guide-overview・guide-run も Run の開き方を書くことを参考に足しておけば照合が合う
+    handed:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/ticket.ts
+        line: 1527
+        reason: "新しい claim の経路も raw の input（retry_reasons を含む）を claimOpensRun に渡すので、フックが届くセッションで agent が新しい claim に --retry-reason を付けると、selfRunWarning が「The retry reasons were not recorded: the fix sub-agent writes them with run retry-reason」と手直しの文を足す。新しい claim では retry_reasons はもともと使われない（届かないセッションでは黙って捨てる）ので、手直しを前提にした文は誤解を招く。また 1389 行の UsageError の文「retry_reason can be used only when an agent claims and opens a fix Run」は、フックが届くセッションのもう一度の claim（Run を開かないが通る）とずれる"
+        fix: claimOpensRun に渡す retryReasons を operation が reclaim のときだけ true にする（または decideRunOpen で reclaim 以外は retryReasons を見ない）。UsageError の文を「only when an agent claims again」など今の振る舞いに合わせる
+      - severity: light
+        category: drift from before
+        cause: documents
+        file: packages/core/src/guide/guide-work.md
+        line: 74
+        reason: 「If it is cut off midway, the claim and the implementation Run remain」は、フックが届くセッションでは claim が Run を開かないので当たらない（以前から --no-run の claim では当たらなかった前からのずれ）
+        fix: 「the claim (and the implementation Run, when the claim opened one) remain」のように条件を付ける。Iteration の見直しに回してよい
