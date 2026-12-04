@@ -1082,14 +1082,15 @@ export const runRetryReason = defineCommand({
 
 /**
  * 親が手直しに渡す指摘を、作業ブランチの最新の見直しの回に記録する（t639）。渡した軽い指摘は、手直しの文の直す指摘に入り、
- * dg pr ready の「直さなかった軽い指摘」から外れる。一覧にない指摘は使い方の誤り（手直しの文と PR の本文を誤らせないため）
+ * dg pr ready の「直さなかった軽い指摘」から外れる。一覧にない指摘は使い方の誤り（手直しの文と PR の本文を誤らせないため）。
+ * 渡すのは人が頼んだ軽い指摘だけで、既定では渡さない（軽い指摘だけの往復を減らす。t1302）
  */
 export const runHandoff = defineCommand({
   name: "run.handoff",
   positionals: ["ticket"],
   group: "run",
   summary:
-    "Record the findings that the parent hands to the fix on the latest review of the work branch (in the review list on the data branch, reviews/<ticket>.yaml; see dg run review-result --help). The handed-over findings go into the findings to fix in the fix instructions (brief --role fix), and whether or not they were fixed, they drop out of the 'light findings not fixed' list that dg pr ready shows (the parent reports any it returned unfixed). A finding has the same form as one item in the review list (run review-result), and only findings in the latest review list are accepted (a finding that is not there, or no review list at all, is a usage error). Calling again replaces it",
+    "Record the findings that the parent hands to the fix on the latest review of the work branch (in the review list on the data branch, reviews/<ticket>.yaml; see dg run review-result --help). The heavy findings and the light findings about the wording of acceptance criteria go to the fix without it; use it only for other light findings that a human asked to have fixed, since by default they are not handed over and stay in the PR body (in the parent's report when config's review.mode is local) for the Iteration review (see dg guide review). The handed-over findings go into the findings to fix in the fix instructions (brief --role fix), and whether or not they were fixed, they drop out of the 'light findings not fixed' list that dg pr ready shows (the parent reports any it returned unfixed). A finding has the same form as one item in the review list (run review-result), and only findings in the latest review list are accepted (a finding that is not there, or no review list at all, is a usage error). Calling again replaces it",
   input: z.object({
     ticket: ticketRef,
     findings: z

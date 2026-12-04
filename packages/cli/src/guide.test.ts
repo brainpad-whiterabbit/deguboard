@@ -318,6 +318,20 @@ describe("dg guide", () => {
     ])
       expect(fix, word).toContain(word);
     expect(fix).not.toContain("gh pr edit");
+    // 手直しに渡す軽い指摘は受け入れ条件の文と人が頼んだものだけ。ほかは渡さず PR の本文（local は親の報告）に残す（t1302）
+    const toFix = bullet(fix, "Findings to fix");
+    for (const word of [
+      "Do not pass the other light findings",
+      "do not start a fix for them alone",
+      "with `review.mode: local`, in the parent's report to a human",
+      "Pass such a light finding to the fix only when a human asks for it",
+    ])
+      expect(toFix, word).toContain(word);
+    expect(toFix).not.toContain("the parent decides to pass to the fix");
+    expect(back).toContain("Other light findings go to the fix only when a human asks for them");
+    expect(lineWith(await readGuide("work"), "- `fix`:")).toContain(
+      "the light findings handed over with `run handoff` because a human asked for them",
+    );
     expect(await readGuide("parallel")).toContain(
       "light findings you did not fix are added to the PR body by `dg pr ready`",
     );

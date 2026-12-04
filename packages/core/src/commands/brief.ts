@@ -209,7 +209,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
     item(
       "Findings to fix",
       findings ??
-        "(paste the list of findings here: the heavy findings and the light ones you decided to fix, returned by the reviewer or the human reviewer, each with file and line, reason, and how to fix it)",
+        "(paste the list of findings here: the heavy findings, the light findings about the wording of acceptance criteria, and the light findings a human asked to have fixed, returned by the reviewer or the human reviewer, each with file and line, reason, and how to fix it)",
     ),
     item(
       "Before you start fixing",
@@ -217,7 +217,8 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
     ),
     item(
       "Scope of the fix",
-      "The heavy findings listed, and the light ones you decide to fix. For the other light findings, decide whether to fix them, and return the reasons for those you leave.",
+      // 手直しに渡す軽い指摘は受け入れ条件の文と人が頼んだものだけ。ほかは直さずに Iteration の見直しへ回し、往復を減らす（t1302）
+      `Only the findings listed. Do not fix other light findings from the review: they stay ${f.local ? "in the parent's report" : "in the PR body"} for the Iteration review. Return the reasons for the listed findings you leave unfixed.`,
     ),
     item(
       "Conventions",
@@ -237,7 +238,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         : "claim, unclaim, making the PR ready (`dg pr ready`), merge, `ticket update --pr`, `ticket check`, or work on other tickets.",
     ),
     returns(
-      "the commits you made (hash and summary) and whether you pushed; the light findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of `dg gate " +
+      "the commits you made (hash and summary) and whether you pushed; the listed findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of `dg gate " +
         id +
         " --only check` before the push (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know.",
     ),
@@ -325,7 +326,7 @@ export const brief = defineCommand({
   group: "brief",
   summary:
     "Compose the text to hand to a sub-agent (it writes nothing but the mark of reported hook warnings in deguboard-local). For each role (implement, review, fix), returns text whose first line is the marker `deguboard: ticket=<id> step=<step>` (the hook opens and closes the Run from the marker). " +
-    "The text includes the location (worktree and branch), the Plan's scope and approach, conventions, the role's steps (the body of the guide section), the acceptance criteria, tools (Read and Edit), how to treat the Run, what not to do, and what to return. For review it includes the call that records the result; for fix it includes the findings to fix (from the latest review record: the heavy findings and the light findings that match acceptance criteria wording; findings passed in are used instead) and the call that writes the reasons for the retry (run retry-reason). " +
+    "The text includes the location (worktree and branch), the Plan's scope and approach, conventions, the role's steps (the body of the guide section), the acceptance criteria, tools (Read and Edit), how to treat the Run, what not to do, and what to return. For review it includes the call that records the result; for fix it includes the findings to fix (from the latest review record: the heavy findings, the light findings that match acceptance criteria wording, and the light findings a human asked to have fixed and the parent handed over with run handoff; the other light findings are left out; findings passed in are used instead) and the call that writes the reasons for the retry (run retry-reason). " +
     "When config's review.mode is local (no PR is used), the text speaks of the work branch instead of a PR: the implementer commits on it and makes no PR, and the text names dg ready and dg merge instead of dg pr ready. " +
     "For a review of a ticket whose gate level is low or free, it warns that the flow skips the review (it still returns the text). " +
     "It also warns with the dg hook warnings not reported yet, and marks them reported in deguboard-local (see dg hook --help), and with the installed dg Skills that are older than this dg, or that a dg of the same version wrote with different contents (update them with dg skill install; Skills written by a newer dg are not reported). " +
@@ -339,7 +340,7 @@ export const brief = defineCommand({
       .string()
       .optional()
       .describe(
-        "List of findings to fix, for the fix text (what the reviewer or a person's review returned). When omitted, the heavy findings and the light findings that match acceptance criteria are taken from the latest review record; if there is no record, returns with a blank space to paste into",
+        "List of findings to fix, for the fix text (what the reviewer or a person's review returned). When omitted, the heavy findings, the light findings that match acceptance criteria, and the light findings handed over with run handoff are taken from the latest review record; if there is no record, returns with a blank space to paste into",
       ),
   }),
   write: false,

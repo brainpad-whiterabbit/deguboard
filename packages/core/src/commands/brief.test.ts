@@ -84,9 +84,9 @@ describe("サブエージェントに渡す文の形（brief）", () => {
       Fix the findings on the PR for ticket t12 "右の列を細くする". Fix them on the same branch and push.
       - PR: #7 (keep it as a draft; do not mark it ready)
       - Location: worktree /work/deguboard.worktrees/feat/t12, branch feat/t12. Edit files only inside this worktree.
-      - Findings to fix: (paste the list of findings here: the heavy findings and the light ones you decided to fix, returned by the reviewer or the human reviewer, each with file and line, reason, and how to fix it)
+      - Findings to fix: (paste the list of findings here: the heavy findings, the light findings about the wording of acceptance criteria, and the light findings a human asked to have fixed, returned by the reviewer or the human reviewer, each with file and line, reason, and how to fix it)
       - Before you start fixing: Run \`dg --json --actor agent run retry-reason t12 --reason <summary of finding 1> --reason <summary of finding 2> …\` once, as a standalone command, to write the retry reasons on the fix Run. Repeat --reason once per finding you fix (the number of reasons is the retry count). Write only the findings from the reviewer or the human reviewer, not fixes for failed checks. Each summary is one line and must not contain secrets, command strings, or paths.
-      - Scope of the fix: The heavy findings listed, and the light ones you decide to fix. For the other light findings, decide whether to fix them, and return the reasons for those you leave.
+      - Scope of the fix: Only the findings listed. Do not fix other light findings from the review: they stay in the PR body for the Iteration review. Return the reasons for the listed findings you leave unfixed.
       - Conventions: Follow the agent instruction file at the repository root, and the steps below. Before you push, run \`dg --json --actor agent gate t12 --only check\` and confirm it passes (the check before the review, on the latest commit; it also remembers the result for that commit. The whole check runs at \`dg pr ready\`).
       --- Steps: Fix findings ---
       1. 検査を通す
@@ -98,7 +98,7 @@ describe("サブエージェントに渡す文の形（brief）", () => {
       - Tools: read files with Read and edit them with Edit. Do not read or write source with Bash cat, heredoc, or sed -i.
       - Run: the marker on the first line makes the hook open and close the fix Run. Do not open or close a Run (do not use claim, \`run start\`, or \`run finish\`).
       - Do not: claim, unclaim, making the PR ready (\`dg pr ready\`), merge, \`ticket update --pr\`, \`ticket check\`, or work on other tickets.
-      - Return: the commits you made (hash and summary) and whether you pushed; the light findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of \`dg gate t12 --only check\` before the push (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know."
+      - Return: the commits you made (hash and summary) and whether you pushed; the listed findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of \`dg gate t12 --only check\` before the push (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know."
     `);
   });
 
@@ -140,6 +140,8 @@ describe("サブエージェントに渡す文の形（brief）", () => {
     );
     expect(fix).not.toContain("- PR:");
     expect(fix).toContain("The whole check runs at `dg ready`");
+    // 渡さなかった軽い指摘は PR の本文の代わりに親の報告に残る（t1302）
+    expect(fix).toContain("they stay in the parent's report for the Iteration review");
     for (const text of [implement, review, fix]) {
       expect(text).not.toMatch(/dg pr ready|ticket update --pr|draft|(the|this) PR/);
     }
