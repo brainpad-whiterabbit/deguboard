@@ -717,6 +717,8 @@ describe("dg guide", () => {
     expect(moves).toContain("follows from how both are counted");
     expect(moves).toContain("gets no proposal");
     expect(moves).toContain("give the pair and its reason in one line under the table");
+    // 一方の値がもう一方を生む組（重い指摘と修正の再実行など）も、数え方から動く組として外す（t1304）
+    expect(moves).toContain("heavy findings and the fix retries they cause");
     // 承認したものだけを反映し、指標のなくなった観点は推薦の流れに戻る
     const approved = lineWith(review, "- Reflect only the proposals that the human approved");
     expect(approved).toContain(
