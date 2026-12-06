@@ -1,4 +1,4 @@
-// dg を ~/.local/bin/dg にリンクする。mise run dg:link から pnpm run link:dg で呼ぶ（t668）。
+// dg を ~/.local/bin/dg にリンクする。mise run dg:link から pnpm run dg:link で呼ぶ（t668）。
 // 端末からほかのリポジトリでも dg を呼ぶためのもの。フックは dg hooks install が node と dg.js の絶対パスで書くので、このリンクに頼らない（t698）。
 // リンク先はこのリポジトリの packages/cli/bin/dg.js の絶対パス。一度張れば、git pull のあとの mise run install で更新される。
 // clone を移したときは張り直す。既存が通常のファイルなら消さずに止める（ほかの dg を壊さない）。既存のリンクは張り替える（ln -sf と同じ）。
