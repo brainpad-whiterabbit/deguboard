@@ -51,7 +51,7 @@ import {
   withWrite,
   withWriteLock,
 } from "../git/write.js";
-import { isAgentActorId, ownActorIds, type ActorKind, type UserSource } from "../model/actor.js";
+import { ownActorIds, type ActorKind, type UserSource } from "../model/actor.js";
 import { isFinishedSet, isTerminal } from "../model/common.js";
 import {
   DATA_REMOTE_NAME,
@@ -85,9 +85,9 @@ import {
   referencePathCandidates,
   referencePathFindings,
 } from "../model/reference-paths.js";
+import { inRunGapScope, runGapFindings, runGapNeedsCommits } from "../model/run-gaps.js";
 import {
   OPENED_STEPS,
-  REVIEW_STEP,
   type Run,
   type RunId,
   type RunResult,
@@ -1245,9 +1245,8 @@ export const lint = defineCommand({
       const doc = ticketById.get(f.ticket);
       if (doc) warn(doc.path, doc.id, f.code, f.message);
     }
-    // 実装の Run の抜け（RN-5・RN-6）。Run を開けなかった環境や手順の抜けで、agent の PR があるのに実装の Run がないもの、
-    // 閉じた実装の Run の後のコミットが、どの Run の期間（開始から終わりまで。実行中は今まで）にも入らないもの、
-    // 見直しの後のコミットに手直しの Run がないもの（t509）を拾う
+    // 実装・手直しの Run の抜け（RN-5・RN-6）。判定は model/run-gaps.ts。ここは記録済みと実行中の Run を重ねずに集め、
+    // 判定がコミットを要るチケットだけ作業ブランチのコミットを読む
     const runsByTicket = new Map<string, Run[]>();
     const seen = new Set<string>();
     for (const run of [
@@ -1258,81 +1257,19 @@ export const lint = defineCommand({
       seen.add(run.id);
       runsByTicket.set(run.ticket, [...(runsByTicket.get(run.ticket) ?? []), run]);
     }
-    // 終わったチケットは Run を後から作り直せないので対象にしない。閉じていない Iteration の done は直せるので残す
-    const inRunScope = (t: Doc<Ticket>) =>
-      !isTerminal(t.data.status) ||
-      (t.data.status === "done" &&
-        t.data.iteration !== undefined &&
-        ctx.store.iterations.get(t.data.iteration)?.data.status !== "closed");
-    for (const doc of tickets.filter(inRunScope)) {
-      const own = runsByTicket.get(doc.id) ?? [];
-      const implStep = OPENED_STEPS.claim;
-      const implRuns = own.filter((r) => r.step === implStep);
-      const agentClaimed = doc.data.assignee !== undefined && isAgentActorId(doc.data.assignee);
-      // フックが結ばなかった見直しの記録（capture: none）があるチケットは、フックが届かない環境で進めた作業。
-      // 実装や手直しの Run が残らないのは環境のせいなので、抜けとしては指摘しない（t702）
-      const hookless = own.some((r) => r.step === REVIEW_STEP && r.capture === "none");
-      // ブランチなしで着手したチケット（claim --without-branch）は親が自分で進める作業で、フックが届くセッションでは
-      // Run を残さない（RN-5。t1303）ので、PR の番号が記録されていても抜けとしては指摘しない
-      const branchless = doc.data.branch === undefined;
-      if (
-        doc.data.pr !== undefined &&
-        agentClaimed &&
-        implRuns.length === 0 &&
-        !hookless &&
-        !branchless
-      )
-        warn(
-          doc.path,
-          doc.id,
-          "lint_run_implement_missing",
-          `Reached PR ${doc.data.pr}, but there is no implementation Run (${implStep})`,
-        );
-      const closedAt = implRuns.flatMap((r) =>
-        r.finished_at === null ? [] : [Date.parse(r.finished_at)],
-      );
-      // 見直しの Run（review）が終わった時刻。その後のコミットには手直しの Run（fix）があるはず（t509）
-      const reviewedAt = own.flatMap((r) =>
-        r.step === REVIEW_STEP && r.finished_at !== null ? [Date.parse(r.finished_at)] : [],
-      );
-      if ((closedAt.length === 0 && reviewedAt.length === 0) || !doc.data.branch) continue;
-      const commits = await branchCommitTimes(ctx.repo, doc.data.branch);
-      if (closedAt.length > 0) {
-        const outside = (commits ?? []).filter((c) => {
-          const at = Date.parse(c.at);
-          return (
-            at > Math.max(...closedAt) &&
-            !own.some(
-              (r) =>
-                Date.parse(r.started_at) <= at &&
-                (r.finished_at === null || at <= Date.parse(r.finished_at)),
-            )
-          );
-        });
-        if (outside.length > 0)
-          warn(
-            doc.path,
-            doc.id,
-            "lint_commit_outside_run",
-            `${outside.length} commit(s) after a closed implementation Run (${outside[0]?.sha.slice(0, 7)} etc.) fall in no Run's period. Do not rewrite the Run records. Check the content of the commits (git show <sha>) and tell a person (this also happens with a push or rebase by a person, or with a Run opened on another machine)`,
-          );
-      }
-      // 見直しの後のコミットがあるのに、見直しの後に開いた手直しの Run（reclaim の step）がない。コミットが修正かは分からないので安全網として出す
-      if (reviewedAt.length > 0) {
-        const fixStep = OPENED_STEPS.reclaim;
-        const lastReview = Math.max(...reviewedAt);
-        const afterReview = (commits ?? []).filter((c) => Date.parse(c.at) > lastReview);
-        const fixedAfter = own.some(
-          (r) => r.step === fixStep && Date.parse(r.started_at) >= lastReview,
-        );
-        if (afterReview.length > 0 && !fixedAfter && !hookless)
-          warn(
-            doc.path,
-            doc.id,
-            "lint_run_fix_missing",
-            `${afterReview.length} commit(s) after the review (${afterReview[0]?.sha.slice(0, 7)} etc.), but no fix Run (${fixStep}) after them. Do not rewrite the Run records. Check the content of the commits (git show <sha>) and tell a person whether they are fixes (this also happens with a push by a person or a rebase after the review, or with a Run opened on another machine)`,
-          );
-      }
+    for (const doc of tickets) {
+      const iterationStatus =
+        doc.data.iteration === undefined
+          ? undefined
+          : ctx.store.iterations.get(doc.data.iteration)?.data.status;
+      if (!inRunGapScope(doc.data, iterationStatus)) continue;
+      const runs = runsByTicket.get(doc.id) ?? [];
+      const commits =
+        doc.data.branch !== undefined && runGapNeedsCommits(doc.data, runs)
+          ? await branchCommitTimes(ctx.repo, doc.data.branch)
+          : undefined;
+      for (const f of runGapFindings({ ticket: doc.data, runs, commits }))
+        warn(doc.path, doc.id, f.code, f.message);
     }
     return ok({ ok: issues.length === 0, issues });
   },
