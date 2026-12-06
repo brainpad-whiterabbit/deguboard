@@ -45,7 +45,7 @@
 ### 実装・見直し・手直しを別の Run にする
 
 - 実装・見直し・手直しを別の step の Run にし、`metrics show --step` で分けて比べる
-- 実装の Run は作業する主体のチケットの操作が開け閉めする（開く操作は RN-5、閉じる操作と結果は RN-6）
+- 実装の Run は作業する主体のチケットの操作が開け閉めする（開く条件は [ADR-025](ADR-025-runs-by-hooks.md)、約束は RN-5、閉じる操作と結果は RN-6）
 - サブエージェントの Run と、手直しの Run の開き方と閉じ方は [ADR-025](ADR-025-runs-by-hooks.md)
 - 手直しの Run には直した指摘を `retry_reasons` に 1 件 1 行で残す。`fix` の Run の数は手直しの回数の目安にとどまり、修正ループの回数は見直しの結果から数える（ADR-025・[ADR-011](ADR-011-procedure-in-code.md)）
 - 実装・手直しの Run の抜けは `dg lint` が指摘する（安全網）
@@ -86,7 +86,7 @@
 
 - `packages/core/src/agents/index.ts`（`detectAgent`・読む許可）・`packages/core/src/agents/adapters/`（製品ごとの Adapter の冒頭と、`transcript.ts` の `bindFile`・`OverlapClaims`）・`packages/core/src/agents/agents.test.ts`・`packages/core/src/agents/check-commands.ts`
 - `packages/core/src/model/run.ts`（Run の形）・`packages/core/src/commands/run.ts`（`run start`・`run finish`・`run refresh` と、その `--help`）・`packages/core/src/run/record.ts`
-- `packages/core/src/commands/ticket.ts`（`ticket update --pr`）・`claim-judge.ts`（claim と reclaim の拒否と、手直しの Run を開くか）・`setup.ts`（照合が閉じる Run と `dg lint`）・`reconcile-judge.ts`（照合が閉じる Run の結果と finished_at）・`run-close-judge.ts`（チケットの操作と照合が共に使う、閉じる Run の結果と手直しの finished_at）と、結合テストの `commands-flow-reconcile.test.ts`・`commands-flow-reclaim.test.ts`
+- `packages/core/src/commands/ticket.ts`（`ticket update --pr`）・`claim-judge.ts`（claim と reclaim の拒否と、もう一度の claim が手直しの始まりとして進むか）・`run-open-judge.ts`（claim と `run start` が Run を開くか）・`setup.ts`（照合が閉じる Run と `dg lint`）・`reconcile-judge.ts`（照合が閉じる Run の結果と finished_at）・`run-close-judge.ts`（チケットの操作と照合が共に使う、閉じる Run の結果と手直しの finished_at）と、結合テストの `commands-flow-reconcile.test.ts`・`commands-flow-reclaim.test.ts`
 - `packages/core/src/model/metrics.ts`・`packages/core/src/commands/metrics.ts`（`dg metrics show --help`・`dg metrics lines --help`・`dg metrics sources --help`）・`packages/core/src/git/facts.ts`（PR の行数と変えたファイル、`dg merge` の記録のコミットが変えたファイル）
 
 ## 理由
