@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { detectAgent, hooksOf, sessionFromEnv, type AgentEnv } from "../agents/index.js";
+import type { ActorKind } from "../model/actor.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { dirOf, fileOf, KIND_PREFIX, SESSION_ID, WARNINGS_SUFFIX } from "./hook-records.js";
 
@@ -174,7 +175,7 @@ export async function pruneHookSessions(localDir: string, now: Date): Promise<vo
 }
 
 /** このセッションにフックが届いたか */
-export async function hookReachedSession(localDir: string, session: string): Promise<boolean> {
+async function hookReachedSession(localDir: string, session: string): Promise<boolean> {
   if (!SESSION_ID.test(session)) return false;
   return stat(fileOf(localDir, session)).then(
     () => true,
@@ -222,6 +223,22 @@ export async function hooksReachSession(localDir: string, env: AgentEnv): Promis
   if (!agent || !hooksOf(agent)) return false;
   const session = sessionFromEnv(env);
   return session ? hookReachedSession(localDir, session) : false;
+}
+
+/**
+ * 呼んだ主体が agent で、そのセッションにフックが届いているか（t1310）。人の呼び出しは、フックが届いても Run の開き方と
+ * 案内を変えないので、ファイルを読まずに false。ticket claim・run start が Run を開くか（run-open-judge.ts）と、
+ * claim の拒否の文（claim-judge.ts の messageWithHooks）を選ぶのに使う
+ */
+export async function agentHooksReach(ctx: {
+  actor: { kind: ActorKind };
+  repo: { localDir: string };
+  env?: AgentEnv | undefined;
+}): Promise<boolean> {
+  return (
+    ctx.actor.kind === "agent" &&
+    (await hooksReachSession(ctx.repo.localDir, ctx.env ?? process.env))
+  );
 }
 
 /**

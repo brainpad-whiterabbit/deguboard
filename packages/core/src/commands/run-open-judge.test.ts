@@ -9,6 +9,8 @@ import {
   type RunOpenFacts,
   type RunOpening,
 } from "./run-open-judge.js";
+import { runStart } from "./run.js";
+import { ticketClaim } from "./ticket.js";
 
 const CLAIMS = ["claim", "reclaim", "claim_without_branch"] as const;
 const OPERATIONS: readonly RunOpening[] = [...CLAIMS, "run_start"];
@@ -134,5 +136,31 @@ describe("Run を開くか・開かずに通すか・拒むか（RN-5）", () =>
         warning: selfRunWarning("t1", "implement", operation),
       });
     }
+  });
+});
+
+describe("ticket claim と run start の --help が示す、フックが届くセッションでの Run の開き方（t1303）", () => {
+  it("ticket claim の --help は、フックが届くセッションの agent の claim が Run を開かず、--no-run は警告を省くだけと示す", () => {
+    expect(ticketClaim.summary).toContain(
+      "For an agent in a session that no dg hook has reached, it then opens an implementation Run",
+    );
+    expect(ticketClaim.summary).toContain(
+      "In a session that dg hooks have reached, an agent's claim opens no Run (run is null), whether it is a new claim, claiming again, or --without-branch",
+    );
+    expect(ticketClaim.input.shape.no_run.description).toContain(
+      "In a session that dg hooks have reached, an agent's claim opens no Run either way, and this only leaves out the warning",
+    );
+    expect(ticketClaim.input.shape.retry_reasons.description).toContain(
+      "When the claim opens no Run (a session that dg hooks have reached), the reasons are not recorded and a warning says so",
+    );
+  });
+
+  it("run start の --help は、フックが届くセッションの agent の run start がどの段でも拒まれ、人と届かないセッションは開くと示す", () => {
+    expect(runStart.summary).toContain(
+      "In a session that dg hooks have reached, an agent's run start is rejected (REJECTED) for every step",
+    );
+    expect(runStart.summary).toContain(
+      "A person's run start, and an agent's in a session that no dg hook has reached, open the Run",
+    );
   });
 });

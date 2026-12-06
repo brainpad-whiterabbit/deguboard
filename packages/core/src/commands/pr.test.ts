@@ -703,6 +703,15 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     expect(body).not.toContain("前の作業");
   });
 
+  it("run handoff の --help は、重い指摘と受け入れ条件の文の指摘は渡さなくても手直しに行き、ほかの軽い指摘は人が頼んだときだけ渡すと示す（t1302）", () => {
+    const help = runHandoff.summary;
+    expect(help).toContain(
+      "The heavy findings and the light findings about the wording of acceptance criteria go to the fix without it",
+    );
+    expect(help).toContain("use it only for other light findings that a human asked to have fixed");
+    expect(help).toContain("by default they are not handed over and stay in the PR body");
+  });
+
   it("手直しに渡す指摘は最新の見直しの一覧にあるものだけ。ないものは VALIDATION_FAILED で、一覧がなければ同じく止まる。渡した軽い指摘は手直しの文（brief --role fix）の直す指摘に入り、直したかによらず PR の本文に書かない。渡さなかった軽い指摘は本文に載る（t639）", async () => {
     const { ctx, editedBody } = await prepared();
     const none = await rejection(
