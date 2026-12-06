@@ -20,7 +20,7 @@
 
 import path from "node:path";
 import type { AgentEnv, HookEvent, HookSupport } from "../define.js";
-import { homeDir, readLines } from "./transcript.js";
+import { homeDir, readLines, TIMESTAMPS } from "./transcript.js";
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const obj = (v: unknown): Record<string, unknown> =>
@@ -145,6 +145,19 @@ async function firstPrompt(transcript: string): Promise<string | undefined> {
   }
 }
 
+/** サブエージェントの記録の最初の行の timestamp（入れ子の中も含めて最初に出たもの）。読めなければ undefined */
+async function firstLineTime(transcript: string): Promise<Date | undefined> {
+  try {
+    for await (const line of readLines(transcript)) {
+      const at = Date.parse(line.matchAll(TIMESTAMPS).next().value?.[1] ?? "");
+      return Number.isNaN(at) ? undefined : new Date(at);
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * 記録が書き終わっているか：最後の api-request の行の後に、使用量（message.usage）付きの assistant の行がある。
  * 応答が複数のブロックの行に分かれても、実機（2026-11-07、2.1.318）では最後の応答の行は止まってから 0.5 秒以内にまとめて書かれ、
@@ -237,6 +250,7 @@ export const claudeCodeHooks: HookSupport = {
   inputFields: inputFieldsOf,
   parse: parseHook,
   firstPrompt,
+  firstLineTime,
   transcriptSettled,
   // PreToolUse の hookSpecificOutput で拒む。理由はエージェントに返る
   denyOutput: (event, reason) =>

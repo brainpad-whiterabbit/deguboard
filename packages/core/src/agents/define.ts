@@ -163,6 +163,11 @@ export interface HookSupport {
   /** サブエージェントの記録の最初の文（頼んだ文）。読めなければ undefined。印を照らすのに使う */
   firstPrompt(transcript: string): Promise<string | undefined>;
   /**
+   * サブエージェントの記録の最初の行の時刻（頼んだ文を受け取った時刻）。読めなければ undefined。
+   * かかった時間の渡されない前景の起動で、Run の開始の時刻にする
+   */
+  firstLineTime(transcript: string): Promise<Date | undefined>;
+  /**
    * 記録が書き終わっているか。止まった瞬間には最後の応答がまだ書かれていないことがある（数え漏らさずに閉じるため。RN-7）。読めなければ true
    * （待っても変わらない）
    */
