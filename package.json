@@ -21,7 +21,7 @@
     "setup": "pnpm install --frozen-lockfile && pnpm run build",
     "build": "tsc -b tsconfig.build.json && mkdir -p packages/core/dist/guide && cp packages/core/src/guide/guide-*.md packages/core/dist/guide/ && node scripts/prune-dist.mjs && pnpm --filter @deguboard/web build && rm -rf packages/cli/web && cp -r packages/web/dist packages/cli/web && pnpm --filter deguboard-vscode build && node scripts/write-build-info.mjs",
     "dg": "node packages/cli/bin/dg.js",
-    "link:dg": "node scripts/link-dg.mjs",
+    "dg:link": "node scripts/link-dg.mjs",
     "vsix": "pnpm --filter deguboard-vscode package && node scripts/vsix-sha256.mjs",
     "vsix:install": "node scripts/install-vsix.mjs",
     "playwright:install": "playwright-core install chromium chromium-headless-shell",
