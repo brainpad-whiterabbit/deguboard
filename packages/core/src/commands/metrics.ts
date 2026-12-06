@@ -94,7 +94,7 @@ export const metricsShow = defineCommand({
     // 実装の Run の step は claim が開く step（RN-5。lint の確かめと同じ）。
     // フックが結ばなかった見直し（capture: none、t702）のチケットも示す。MT-3 は環境を問わず
     // 「実装の Run が 1 件もない done」を示すと決めており、lint は環境のせいとして外すが、ここでは外さない。
-    // ブランチなしで着手したチケットは、Run を残さない作業なので lint と同じく示さない（t1303）
+    // 実装の Run があるはずのチケットは lint と同じ規則（model/run-gaps.ts の expectsImplementRun）で決める
     const no_runs = doneTicketsWithoutImplementRun(
       [...ctx.store.tickets.values()].map((d) => d.data),
       [...ctx.store.runs.values()].map((d) => d.data),

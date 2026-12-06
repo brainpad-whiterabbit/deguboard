@@ -1,7 +1,7 @@
 // Run の集計（requirements.md 6.6 MT-3、ADR-029）。集計値は保存せず、表示のたびに Run から求める純粋関数
 
-import { isAgentActorId } from "./actor.js";
 import { idNumber } from "./id.js";
+import { expectsImplementRun } from "./run-gaps.js";
 import {
   emptyCauseCounts,
   FINDING_CAUSES,
@@ -344,8 +344,8 @@ export function filterRuns<P extends { at: RunPlacement }>(
 
 /**
  * 絞り込みに合う done のチケットのうち、エージェントが claim して、実装の Run（implementStepOf が返す step）が
- * 1 件もないもの（MT-3）。人の claim は Run を開かない（RN-5）ので、欠けたものには数えない。ブランチなしで着手したチケット
- * （claim --without-branch。branch の記録がない）も、親が自分で進める作業でフックが届くセッションでは Run を残さない（t1303）ので数えない。
+ * 1 件もないもの（MT-3）。実装の Run があるはずかは lint と同じ規則（run-gaps.ts の expectsImplementRun）で決め、
+ * 人の claim とブランチなしで着手したチケットは数えない。
  * Run の条件（run・agent・model・step）があれば、Run のないチケットはどれにも合わないので示さない。
  * 絞り込みは チケットの今の値（ticket・Epic・Iteration）で見る。欠けたのは Run なので、Run の数は足さない
  */
@@ -366,9 +366,7 @@ export function doneTicketsWithoutImplementRun(
     .filter(
       (t) =>
         t.status === "done" &&
-        t.assignee !== undefined &&
-        isAgentActorId(t.assignee) &&
-        t.branch !== undefined &&
+        expectsImplementRun(t) &&
         !stepsOf.get(t.id)?.has(implementStepOf(t)),
     )
     .filter(

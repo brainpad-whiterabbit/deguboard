@@ -940,6 +940,26 @@ describe("サブエージェントの止まりと再開（RN-7）", () => {
     expect(step).toMatchObject({ kind: "review", stage: { name: "implemented" } });
   });
 
+  it("local の形でコードのリモートがなければ、印で頼んだ手直しの Run を、開始より後の作業ブランチのコミットで success で閉じる（t1306）", async () => {
+    const { ctx, parent, subagent } = await preparedLocal();
+    const prompt = "deguboard: ticket=t1 step=fix";
+    await call(ctx, "PostToolUse", launched(parent, "a1", prompt));
+    const opened = (await peekRunningRuns(ctx.repo))[0]!;
+    expect(opened.step).toBe("fix");
+    await commitAt(ctx, opened.started_at);
+    await subagentRecord(subagent("a1"), prompt, 1);
+    const { view } = await call(ctx, "SubagentStop", {
+      session_id: SESSION,
+      transcript_path: parent,
+      agent_id: "a1",
+      agent_transcript_path: subagent("a1"),
+      last_assistant_message: "直した",
+    });
+    expect(view.done).toContainEqual(expect.stringContaining("with success"));
+    const [run] = (await runCommand(runList, ctx, { ticket: "t1" })).data as RunView[];
+    expect(run).toMatchObject({ step: "fix", result: "success", running: false });
+  });
+
   it("local の形で開始より後のコミットがなければ、SubagentStop は閉じずに待ちの印を付け、SessionEnd が failure で閉じる（t1305）", async () => {
     const { ctx, parent, subagent } = await preparedLocal();
     const prompt = "deguboard: ticket=t1 step=implement";

@@ -35,7 +35,7 @@ import {
   type HookEvent,
 } from "../agents/index.js";
 import { OperationError } from "../errors.js";
-import { collectBranchFacts, lastPushedAt, reviewTip } from "../git/facts.js";
+import { collectBranchFacts, reviewTip } from "../git/facts.js";
 import { prUnused } from "../model/review-mode.js";
 import { withWrite } from "../git/write.js";
 import { toIsoDateTime } from "../model/common.js";
@@ -81,12 +81,11 @@ import {
   isSubagentTranscript,
   OPEN_AT_SESSION_END_ERROR,
   openRun,
-  REVIEW_UNRECORDED,
   transcriptUnderRoot,
   usageContext,
 } from "./run.js";
 import { openedInOtherSession, STALE_SESSION_ERROR } from "./run-close-judge.js";
-import { implementRunResult } from "./hook-run-judge.js";
+import { hookRunResult, reviewRunResult } from "./hook-run-judge.js";
 
 /** 頼んだ文の先頭の印。最初の空でない行が `deguboard: ticket=<id> step=<step>` のとき */
 export function parseMarker(prompt: string): { ticket: TicketId; step: string } | undefined {
@@ -132,7 +131,7 @@ export const hook = defineCommand({
   group: "hook",
   summary:
     "Called by the harness hooks (dg hooks install writes them into the settings; people do not run it). Reads the hook input (JSON) from stdin with --payload -. At the start of a session, puts the actor, session ID, and record path into the environment. For a sub-agent whose prompt starts with the marker `deguboard: ticket=<id> step=<step>`, opens a Run when it starts " +
-    "(if a Run for the same ticket and step is still open, it does not open one and warns. Before opening, it closes as interrupted the open Runs of the same ticket that are left over from a crashed session: for a review, a review Run from a different session; for any step, a Run of any step tied to the record of a sub-agent of a different session whose record has not been written for 30 minutes, closed at the time its record was last written so the time after the crash is not counted (a newer record is taken as a sub-agent still running in parallel, and a Run the parent opened itself, or one whose session is not known, is left open). A review result written to that Run after a foreground start is held and linked to the new Run. When a foreground reviewer returns and dg sync or dg pr ready has already written its held result as a review record (capture: none) in the same session after the start, it does not open a Run; it ties the transcript to that record, re-reads its usage, removes capture: none, and replaces its result with a result held after the record was written. In both cases, an earlier fix Run still open on the same ticket is closed at the start boundary, as run start does). When it stops, if the step was finished, it closes the Run (an implementation is finished when a PR exists, or, when config's review.mode is local, when the tip of the work branch has a commit at or after the Run's start: the remote tip when the code has a remote, otherwise the local tip; a review when its result is recorded; a fix when a push came after its start. Otherwise it marks the Run as stopped and waiting, and resuming continues it. Only the Run that the marker opened is handled: in a session that dg hooks have reached an agent cannot open a Run itself, see dg run start --help). At the end of the session it closes the open Runs of that session's sub-agents. " +
+    "(if a Run for the same ticket and step is still open, it does not open one and warns. Before opening, it closes as interrupted the open Runs of the same ticket that are left over from a crashed session: for a review, a review Run from a different session; for any step, a Run of any step tied to the record of a sub-agent of a different session whose record has not been written for 30 minutes, closed at the time its record was last written so the time after the crash is not counted (a newer record is taken as a sub-agent still running in parallel, and a Run the parent opened itself, or one whose session is not known, is left open). A review result written to that Run after a foreground start is held and linked to the new Run. When a foreground reviewer returns and dg sync or dg pr ready has already written its held result as a review record (capture: none) in the same session after the start, it does not open a Run; it ties the transcript to that record, re-reads its usage, removes capture: none, and replaces its result with a result held after the record was written. In both cases, an earlier fix Run still open on the same ticket is closed at the start boundary, as run start does). When it stops, if the step was finished, it closes the Run (an implementation is finished when a PR exists, or, when config's review.mode is local, when the tip of the work branch has a commit at or after the Run's start: the remote tip when the code has a remote, otherwise the local tip; a review when its result is recorded; a fix when a push came after its start, or, when config's review.mode is local and the code has no remote, a commit on the local work branch.Otherwise it marks the Run as stopped and waiting, and resuming continues it. Only the Run that the marker opened is handled: in a session that dg hooks have reached an agent cannot open a Run itself, see dg run start --help). At the end of the session it closes the open Runs of that session's sub-agents. " +
     "Before a tool is used (PreToolUse), it rejects writes under .git/deguboard/ by writing tools, and Bash containing the word .git/deguboard (including read-only commands, and text inside quotes or comments), and points to dg's read and write commands instead " +
     "(writes that do not show the word are not seen; a miss is found as a change outside dg the next time dg runs, and at Stop). " +
     "It rejects gh pr ready and gh pr merge run outside dg (including the same operations through gh api) and points to dg pr ready and dg pr merge " +
@@ -755,7 +754,9 @@ async function closeSubagentRun(
     error: decided.error,
     // 見直しの成否は、閉じる直前にロックの中で読み直した記録の結果で決める（数えている間に書かれた結果を落とさない）
     decide:
-      run.step === REVIEW_STEP && decided.result !== "interrupted" ? reviewResultOf : undefined,
+      run.step === REVIEW_STEP && decided.result !== "interrupted"
+        ? (r: Run) => reviewRunResult(r.review !== null)
+        : undefined,
     model: collected.model ?? undefined,
     usage: collected.usage,
     tools: collected.tools,
@@ -839,9 +840,7 @@ async function subagentStarted(
 }
 
 /**
- * フックが閉じる Run の結果（RN-7）。step ごとの事実で決める。見直しは結果（run review-result）が記録されていれば success（RN-9）。
- * 実装は PR があれば success（PR を使わない形は、Run の開始より後に作業ブランチへコミットがあれば。hook-run-judge.ts）。
- * 手直しは開始より後の push があれば success。ほかの step は success
+ * フックが閉じる Run の結果（RN-7）。工程ごとに要る事実だけを読み、決めるのは hook-run-judge.ts の hookRunResult
  */
 async function resultOf(
   ctx: CommandContext,
@@ -849,33 +848,21 @@ async function resultOf(
   ticket: Ticket | undefined,
 ): Promise<{ result: RunResult; error?: string }> {
   if (!ticket) return { result: "success" };
-  const claimStep = OPENED_STEPS.claim;
-  const fixStep = OPENED_STEPS.reclaim;
-  if (run.step === claimStep) {
-    const local = prUnused(ctx.repo);
-    return implementRunResult({
-      local,
-      codeRemote: ctx.repo.codeRemote !== null,
-      startedAt: run.started_at,
-      hasPr: !local && (await hasPrOf(ctx, ticket)),
-      // 見直しの新しさと同じ先端（コードのリモートがあればリモートの先端、なければローカルの先端）
-      tipAt:
-        local && ticket.branch
-          ? (await reviewTip(ctx.repo, ticket.branch, { fetch: true }).catch(() => undefined))?.at
-          : undefined,
-    });
-  }
-  if (run.step === fixStep) {
-    const pushed = ticket.branch
-      ? await lastPushedAt(ctx.repo, ticket.branch, { fetch: true }).catch(() => undefined)
-      : undefined;
-    // 手直しの failure は Run に書かない（SubagentStop は止まって待つ印を付け、SessionEnd は OPEN_AT_SESSION_END_ERROR で閉じる）ので error を持たない
-    return pushed !== undefined && pushed >= run.started_at
-      ? { result: "success" }
-      : { result: "failure" };
-  }
-  if (run.step === REVIEW_STEP) return reviewResultOf(run);
-  return { result: "success" };
+  const local = prUnused(ctx.repo);
+  const implement = run.step === OPENED_STEPS.claim;
+  // 先端を見るのは local の形の実装と手直し。見直しの新しさと同じ先端（コードのリモートがあればリモートの先端、なければローカルの先端）
+  const needTip = ((implement && local) || run.step === OPENED_STEPS.reclaim) && ticket.branch;
+  return hookRunResult({
+    step: run.step,
+    local,
+    codeRemote: ctx.repo.codeRemote !== null,
+    startedAt: run.started_at,
+    hasPr: implement && !local && (await hasPrOf(ctx, ticket)),
+    tipAt: needTip
+      ? (await reviewTip(ctx.repo, ticket.branch!, { fetch: true }).catch(() => undefined))?.at
+      : undefined,
+    reviewRecorded: run.review !== null,
+  });
 }
 
 /** PR を使う形で、チケットの PR があるか。記録がなければ作業ブランチの PR を gh で読む（読めなければない） */
@@ -888,13 +875,6 @@ async function hasPrOf(ctx: CommandContext, ticket: Ticket): Promise<boolean> {
     since: ticket.branch_at,
   }).catch(() => undefined);
   return facts?.pr !== undefined;
-}
-
-/** 見直しの Run の結果。結果（run review-result）が記録されていれば success（RN-9） */
-function reviewResultOf(run: Run): { result: RunResult; error?: string } {
-  return run.review !== null
-    ? { result: "success" }
-    : { result: "failure", error: REVIEW_UNRECORDED };
 }
 
 /**
