@@ -1,0 +1,36 @@
+{
+  "id": "r20261207-001501-dd36",
+  "ticket": "t1311",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-07T00:15:01Z",
+  "finished_at": "2026-12-07T00:15:44Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "ADR-025 の起動の規則から『同じチケットで別のセッションの』の条件が抜けていたのを戻す",
+    "ADR-025 の理由の主語（記録の新しさで絞らずに落ちた残りとみなすのを見直しと手直しに限る）が抜けていたのを戻す"
+  ],
+  "usage": {
+    "input": 18,
+    "output": 4319,
+    "cache_read": 376540,
+    "cache_write": 39801
+  },
+  "tools": {
+    "read": 1,
+    "search": 0,
+    "write": 2,
+    "bash": 6,
+    "other": 1,
+    "read_before_write": 1,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "b7a78ec2-048d-4790-b929-c14db8c57734",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 13
+}
