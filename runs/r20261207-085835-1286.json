@@ -1,0 +1,35 @@
+{
+  "id": "r20261207-085835-1286",
+  "ticket": "t1315",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-07T08:58:35Z",
+  "finished_at": "2026-12-07T09:01:10Z",
+  "result": "success",
+  "error": null,
+  "retries": 1,
+  "retry_reasons": [
+    "The PR adds a visible merge.update_base row to the settings screen but its body has no screenshot of the changed screen"
+  ],
+  "usage": {
+    "input": 30,
+    "output": 7586,
+    "cache_read": 753294,
+    "cache_write": 55269
+  },
+  "tools": {
+    "read": 4,
+    "search": 0,
+    "write": 1,
+    "bash": 15,
+    "other": 1,
+    "read_before_write": 2,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "362f714a-f482-497e-b2aa-c13c561fb629",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 1
+}
