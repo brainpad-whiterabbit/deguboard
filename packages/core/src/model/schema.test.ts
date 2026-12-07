@@ -173,14 +173,15 @@ describe("スキーマ", () => {
       models: { heavy: "opus" },
       push: { mode: "なし" },
       merge: { delete_branch: true },
-      metrics: { read_transcripts: true },
+      metrics: { read_transcripts: false },
       nope: { x: 1 },
     });
     expect(config.commit.mode).toBe("each");
     expect(config.models).toMatchObject({ light: "haiku", standard: "", heavy: "opus" });
     expect(config.push.mode).toBe("auto");
     expect(config.merge.delete_branch).toBe(false);
-    expect(config.metrics.read_transcripts).toBe(false);
+    // チーム専用なので、個人の false は既定の true を外せない
+    expect(config.metrics.read_transcripts).toBe(true);
     expect(local).toEqual({ "commit.mode": "each", "models.heavy": "opus" });
     expect(ignored.map((i) => i.key)).toEqual([
       "push.mode",

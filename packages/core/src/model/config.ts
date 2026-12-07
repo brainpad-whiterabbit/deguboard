@@ -395,8 +395,8 @@ export const configSchema = z.looseObject({
     .prefault({}),
   metrics: z
     .looseObject({
-      // 会話記録を読んで使用量を補う設定（MT-2）
-      read_transcripts: described(z.boolean().default(false), {
+      // 会話記録を読んで使用量を補う設定（MT-2）。既定で読み、止めるのはチームが false と書くか個人の環境変数
+      read_transcripts: described(z.boolean().default(true), {
         summary: "Read conversation transcripts to fill in usage",
         description:
           "Whether run finish and run refresh read conversation transcripts through the Adapter to fill in usage. Machines with DEGUBOARD_NO_TRANSCRIPTS never read them, even when true",

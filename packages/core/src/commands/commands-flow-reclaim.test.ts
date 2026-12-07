@@ -505,7 +505,8 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       expect(claimed.warnings.filter((w) => w.includes(fix))).toEqual([
         `t1: closing the earlier fix Run ${fix} with the start of the next implement Run as the boundary, at the start time, since there was no push`,
         `Closed the fix Run ${fix} of t1 with success (finished_at 2026-11-06T03:00:00Z)`,
-        `Run ${fix}: metrics.read_transcripts is false, so the conversation record is not read. Usage is left as null`,
+        // 既定で会話記録を読むが、HOME は一時ディレクトリ（agentWithRuns）なのでセッションの記録がない
+        `Run ${fix}: The Claude Code conversation record has no session s-old for Run ${fix} (the record is on another machine, or it was deleted). Usage is left as null`,
       ]);
       expect(agent.store.runs.get(fix)!.data).toMatchObject({
         step: "fix",

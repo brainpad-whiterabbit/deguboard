@@ -1351,14 +1351,18 @@ describe("run review-result（見直しの結果。RN-9）", () => {
 });
 
 describe("run finish の使用量の取り込み（MT-1・MT-2・MT-4）", () => {
-  /** read_transcripts を決めてコミットごとに push する文脈。HOME は一時ディレクトリにして本物の ~/.claude を読まない */
-  async function withTranscripts(read: boolean, env: Record<string, string> = {}) {
+  /**
+   * read_transcripts を決めてコミットごとに push する文脈。HOME は一時ディレクトリにして本物の ~/.claude を読まない。
+   * read を省けば config に書かず、既定のまま
+   */
+  async function withTranscripts(read?: boolean, env: Record<string, string> = {}) {
     const ctx = await prepared();
     await runCommand(configSet, asHuman(ctx), { key: "commit.mode", value: "each" });
-    await runCommand(configSet, asHuman(ctx), {
-      key: "metrics.read_transcripts",
-      value: String(read),
-    });
+    if (read !== undefined)
+      await runCommand(configSet, asHuman(ctx), {
+        key: "metrics.read_transcripts",
+        value: String(read),
+      });
     await runCommand(commit, ctx, {});
     ctx.config = ctx.store.config;
     const home = await mkdtemp(path.join(os.tmpdir(), "dg-home-"));
@@ -1472,6 +1476,19 @@ describe("run finish の使用量の取り込み（MT-1・MT-2・MT-4）", () =>
       model: "model-from-transcript",
       usage: { input: 7, output: 14, cache_read: 700, cache_write: 70 },
       tools: TOOLS,
+    });
+  });
+
+  it("config に metrics.read_transcripts を書いていないリポジトリでも、既定で会話記録から使用量を読む（MT-2）", async () => {
+    const { ctx, projectDir } = await withTranscripts();
+    expect(ctx.store.config.metrics.read_transcripts).toBe(true);
+    const run = await start(ctx, "t1");
+    await transcript(projectDir, run);
+    const r = await runCommand(runFinish, ctx, { run: run.id, result: "success" });
+    expect(r.warnings).toEqual([]);
+    expect(r.data).toMatchObject({
+      model: "model-from-transcript",
+      usage: { input: 7, output: 14, cache_read: 700, cache_write: 70 },
     });
   });
 
@@ -1603,10 +1620,11 @@ describe("run finish の使用量の取り込み（MT-1・MT-2・MT-4）", () =>
     expect((fb.data as Run).usage.output).toBe(10);
   });
 
-  it("read_transcripts が false か DEGUBOARD_NO_TRANSCRIPTS=1 なら会話記録を読まず、null にして警告する", async () => {
+  it("config に read_transcripts を false と書くか DEGUBOARD_NO_TRANSCRIPTS=1 なら（config が既定のままでも）会話記録を読まず、null にして警告する", async () => {
     for (const [read, env] of [
       [false, {}],
       [true, { DEGUBOARD_NO_TRANSCRIPTS: "1" }],
+      [undefined, { DEGUBOARD_NO_TRANSCRIPTS: "1" }],
     ] as const) {
       const { ctx, projectDir } = await withTranscripts(read, env);
       const run = await start(ctx, "t1");

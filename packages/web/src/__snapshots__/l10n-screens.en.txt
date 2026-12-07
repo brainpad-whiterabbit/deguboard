@@ -571,13 +571,13 @@ Model for Plan tier heavy when the agent in this key calls dg next (it overrides
 Metrics
 Read usage from transcripts
 metrics.read_transcripts
-[title] Default: false
+[title] Default: true
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting metrics.read_transcripts)
 Read conversation transcripts to fill in usage
 Off
-[title] Reset to default false
+[title] Reset to default true
 Reset to Default
 Details
 Whether run finish and run refresh read conversation transcripts through the Adapter to fill in usage. Machines with DEGUBOARD_NO_TRANSCRIPTS never read them, even when true

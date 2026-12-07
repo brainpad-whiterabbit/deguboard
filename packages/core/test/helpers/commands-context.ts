@@ -177,7 +177,7 @@ export async function openForInit(opts: ContextOptions): Promise<CommandContext>
 
 /**
  * 実装の Run をチケットの操作で閉じるテストの agent の文脈。環境変数から claude-code と判定させる。
- * read_transcripts の既定は false で会話記録を読まない（使用量は null のまま警告になる）が、HOME も一時ディレクトリにして本物の ~/.claude に触れない
+ * read_transcripts の既定は true で会話記録を読むので、HOME を一時ディレクトリにして本物の ~/.claude に触れない（記録が見つからず、使用量は null のまま警告になる）
  */
 export async function agentWithRuns(cwd: string, now: () => Date): Promise<CommandContext> {
   const agent = await openContext({ cwd, actor: { kind: "agent", user: "eiki" }, now });
