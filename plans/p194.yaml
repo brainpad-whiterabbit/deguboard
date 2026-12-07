@@ -1,0 +1,31 @@
+id: p194
+tickets: [t1313, t1319, t1316, t1315, t1314]
+after:
+  t1316:
+    - t1313
+  t1315:
+    - t1316
+  t1314:
+    - t1315
+pending_approval: true
+details:
+  t1313:
+    scope: workflow.yaml の flow の段階に enter の値を読めるようにして show・validate・設定画面・文書に出すまで。流れの判定と既定の変更は含まない
+    approach: model/workflow.ts の flow のスキーマを省略形と {enter, decide} の和にし、resolve.ts と validate.ts と config-workflow.tsx が enter を扱う
+    tier: heavy
+  t1319:
+    scope: docs/guide-notes/plan.md の新設と config の guide.notes.plan の設定まで（config の変更は人の承認を得る）
+    approach: 規則 1〜2 文と根拠の行を書き、dg config set を人の承認のあとに実行し dg guide plan の出力で確かめる
+    tier: light
+  t1316:
+    scope: metrics.read_transcripts の既定を true にし、テスト・要件・ADR-029・利用者向け文書を合わせるまで
+    approach: config.ts の既定を変え、false と環境変数で読まないテストを残し、文書は止める手順の案内に直す
+    tier: standard
+  t1315:
+    scope: merge.update_base の設定と、pr merge と sync の照合の後のローカルの base の早送りまで。dg merge は変えない
+    approach: git/squash.ts の advanceLocalBase を使う関数を pr.merge と sync から呼び、判定は git を読まない関数に置く
+    tier: heavy
+  t1314:
+    scope: enter が anyone でない段階の入る関所を flow next と checkpoint に足し、audit と release の既定を ask_unless_auto にし、guide・要件・ADR-030・文書・図を直すまで
+    approach: flow.ts の段階の判定に入る関所を先に挟み、checkpoint に入る記録を足して flow-records.ts で reopen より後だけ数える
+    tier: heavy
