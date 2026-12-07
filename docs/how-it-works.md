@@ -91,7 +91,7 @@ sequenceDiagram
 
 - **Opens**: when the parent launches a subagent with the mark `deguboard: ticket=<id> step=<step>` on the first line of its request, the hook opens that Run. A launch without the mark (such as research) is not a Run
 - **Closes**: when the subagent stops and the fact that ends the step exists (a PR for implement, a recorded result for review, a push after the start for fix). When `review.mode` is `local` and the code has no remote, there is no PR and no push: implement closes on a commit on the work branch after the start, and fix on a commit there too. Without the fact, the Run stays open and waits, and the work after a resume counts in the same Run
-- **Usage**: counted only from that subagent's transcript, never from numbers the agent reports, and only when `metrics.read_transcripts` is true (it is false by default, so usage stays empty until it is set; see [Count tokens](usage.md#count-tokens)). The parent session's tokens are in no Run
+- **Usage**: counted only from that subagent's transcript, never from numbers the agent reports, and only when `metrics.read_transcripts` is true (the default; set it to false to stop, see [Count tokens](usage.md#count-tokens)). The parent session's tokens are in no Run
 
 ### Cases not drawn
 
@@ -101,7 +101,7 @@ sequenceDiagram
 - A review result that no Run owns (no review Run is open and no hook has taken it, as when the hooks do not reach the agent) counts as a review Run closed when the result was written. `dg next` and `dg gate` count it, and `dg sync` and `dg pr ready` write it into Git and attach it to that Run ([ADR-025](adr/ADR-025-runs-by-hooks.md))
 - A fix Run still open when the next boundary comes (the next Run starts on the ticket, the PR is ready or merged, or the ticket ends) is closed with success at its last push (or, with `review.mode: local` and no code remote, at the boundary time), by the next start or by `dg sync` (details in `dg sync --help`)
 - Before ready at gate `high` or `low`, when the work branch on the remote does not contain the current base, `dg next` returns a step to merge base into the work branch and push, and opens no Run. A conflict goes to a fix Run (details in `dg next --help`)
-- Usage, tool counts, the seconds a Run waited for its parent, and the seconds it ran checks and tests stay empty unless `metrics.read_transcripts` is true, which is false by default. The last three are counted only for Claude Code ([Count tokens](usage.md#count-tokens))
+- Usage, tool counts, the seconds a Run waited for its parent, and the seconds it ran checks and tests stay empty when `metrics.read_transcripts` is set to false (it is true by default) or the machine sets `DEGUBOARD_NO_TRANSCRIPTS`. The last three are counted only for Claude Code ([Count tokens](usage.md#count-tokens))
 - Edge cases, such as what a crashed session leaves, are in `dg hook --help` and [ADR-025](adr/ADR-025-runs-by-hooks.md)
 
 ## Compared with a ticket tool and MCP

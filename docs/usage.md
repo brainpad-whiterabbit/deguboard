@@ -196,7 +196,7 @@ dg init --data-remote git@github.com:acme/kanban.git --data-branch deguboard-api
 
 - **What a metric is**: not a formula that dg runs, but a pair of a sentence that says how to count and the commands the numbers come from. At each retrospective, the agent reads the definition, runs the commands, and computes the values for the Iteration and the recent ones to show the trend. The values are not stored.
 - **Grades**: a metric can carry a grade criterion, the better direction (higher or lower) and the boundaries of A and B. The agent then shows the value as A, B, or C. A metric without a criterion is not graded and shows its value only. A perspective's grade is the worst grade among its metrics, leaving out the grades marked "(reference)": those of a value whose denominator is under 5 and of a value that can still grow in later Iterations. Write the criterion with `dg retro metric --better <higher|lower> --grade-a <n> --grade-b <n>`.
-- **How metrics are decided**: for a perspective with no metric, the agent proposes metrics, referring to the recommended metrics that dg holds. Only the ones a person approves are recorded. At each retrospective, the agent also reviews the adopted metrics with the values of the recent Iterations and proposes removing or replacing the ones that do not help; only the proposals a person approves are reflected, with `dg retro remove` and `dg retro metric`. Metrics that count tokens need `metrics.read_transcripts` (see [Count tokens](#count-tokens)).
+- **How metrics are decided**: for a perspective with no metric, the agent proposes metrics, referring to the recommended metrics that dg holds. Only the ones a person approves are recorded. At each retrospective, the agent also reviews the adopted metrics with the values of the recent Iterations and proposes removing or replacing the ones that do not help; only the proposals a person approves are reflected, with `dg retro remove` and `dg retro metric`. Metrics that count tokens stay empty when `metrics.read_transcripts` is set to false (see [Count tokens](#count-tokens)).
 - **Change**: `dg retro perspective` adds a perspective or changes its name or question, `dg retro metric` records an approved metric, `dg retro remove` removes a metric or a whole perspective, and `dg config unset retro.perspectives` returns to the default perspectives. `dg config set` and the settings screen cannot write them.
 - **Defaults added later**: the team's list replaces the defaults, so a board that already holds `retro.perspectives` does not get a default perspective added later (Scale). The agent proposes adding it at the retrospective, and after a person approves, adds it with `dg retro perspective scale --name <name> --question <question>`.
 - **See**: `dg config show`, or the settings screen (read only).
@@ -221,7 +221,7 @@ The arguments and what is rejected are in `dg label --help` and the help of each
 
 ## Count tokens
 
-Some values of a Run are counted only when deguboard reads the agent's conversation transcript as the Run closes. Until you turn it on, they stay empty:
+Some values of a Run are counted from the agent's conversation transcript, which deguboard reads by default as the Run closes. Only the numbers and the model name are recorded, never the conversation itself. When the transcript is not read, these values stay empty:
 
 | Value                                                  | Agents whose transcripts give it    |
 | ------------------------------------------------------ | ----------------------------------- |
@@ -230,13 +230,13 @@ Some values of a Run are counted only when deguboard reads the agent's conversat
 | Seconds the Run waited for a request from its parent   | Claude Code                         |
 | Seconds the Run ran checks and tests in the foreground | Claude Code                         |
 
-To turn it on:
+To stop reading transcripts for your team:
 
 ```sh
-dg config set metrics.read_transcripts true
+dg config set metrics.read_transcripts false
 ```
 
-The setting is shared with your team. To turn it off on your own machine only, set `DEGUBOARD_NO_TRANSCRIPTS=1`.
+The setting is shared with your team. To stop on your own machine only, set `DEGUBOARD_NO_TRANSCRIPTS=1`.
 
 The checks and tests counted are `actions.test`, `actions.light_test`, `actions.pre_review_test`, and `dg gate --only check`. To count more commands, list them in `metrics.check_commands`, separated by commas (for example `dg config set metrics.check_commands "mise run test"`). How a command is matched is in the description of `metrics.check_commands` (`dg config show`). `dg metrics show` adds the values up.
 
