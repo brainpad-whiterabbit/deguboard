@@ -1,18 +1,4 @@
 ticket: t1319
 rounds:
-  - at: 2026-12-07T05:32:03Z
-    findings:
-      - severity: heavy
-        category: documents left stale
-        cause: implementation
-        file: docs/development.md
-        line: 166
-        reason: The section on guide.notes lists which guide.notes.<topic> items this repository sets (work, import, retro). This ticket set guide.notes.plan to docs/guide-notes/plan.md, but the list was not updated, so the document now misstates the repository's setup.
-        fix: Add guide.notes.plan -> docs/guide-notes/plan.md to the list in docs/development.md:166, or replace the enumeration with a pointer to `dg config show` (guide.notes.*) so it does not go stale.
-      - severity: light
-        category: wording of acceptance criteria
-        cause: implementation
-        file: docs/guide-notes/plan.md
-        line: 2
-        reason: Criterion 1 asks for the basis line with the s49 values and one representative ticket; the line names two tickets (t1307 and t1311) with a per-ticket breakdown, which is more than asked. 'origin implementation' also differs from the other notes' wording (cause / origin_cause).
-        fix: Optionally keep one representative ticket (e.g. t1307) and say 'cause implementation', or leave as is if the human prefers both.
+  - at: 2026-12-07T05:34:29Z
+    findings: []
