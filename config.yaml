@@ -110,10 +110,11 @@ retro:
       question: Was the goal met? What was finished, dropped, and carried over?
       metrics:
         added-after-start-rate:
-          definition: "Of the tickets that were ever put into <S> (each ticket once, by its first entry: the first event of the ticket whose changes have the field iteration with to <S>), the share whose first entry is later than the started_at of <S>. Give the IDs of those tickets with it. Treat an Iteration with no started_at, or a history that is shallow or incomplete, as unmeasured"
+          definition: "Of the tickets that were ever put into <S> (each ticket once, by its first entry: the first event of the ticket whose changes have the field iteration with to <S>), leaving out the tickets with the label audit-<S> or release-<S> (the audit and the release file them after the start by procedure), the share whose first entry is later than the started_at of <S>. Give the IDs of those tickets and the number of tickets left out by label with it. Treat an Iteration with no started_at, or a history that is shallow or incomplete, as unmeasured"
           sources:
             - dg history --iteration <S> (events[].id, at, changes[].field, to; shallow, incomplete)
             - dg iteration show <S> (started_at)
+            - dg ticket list --iteration <S> --include-abandoned (id, labels)
           unmeasured: Whether the goal statement itself was met, and whether a ticket was added for a need found during the Iteration or for one that the planning missed
           grade:
             better: lower
