@@ -1,0 +1,4 @@
+id: s50
+name: s50
+goal: flow の段階に入る操作を Workflow で決められるようにし（t1313・t1314）、PR のマージの後にローカルの base を早送りし（t1315）、会話記録から使用量を既定で読む（t1316）
+status: planned
