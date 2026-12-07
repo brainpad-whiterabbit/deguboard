@@ -54,6 +54,9 @@ export const FLOW_DECIDED_STAGES = [
   "retro",
 ] as const;
 export type FlowDecidedStage = (typeof FLOW_DECIDED_STAGES)[number];
+/** 「入る」の値（enter）を持つ同梱の段階。plan と work は持たない（独自の段階はどれも持つ） */
+export const FLOW_ENTER_STAGES = ["assign", "check", "audit", "release", "retro"] as const;
+export type FlowEnterStage = (typeof FLOW_ENTER_STAGES)[number];
 /** 同梱の流れの段階。独自の段階の after と skip に書ける（work は権限の値を持たない） */
 export const FLOW_BUNDLED_STAGES = [
   "assign",
@@ -81,8 +84,18 @@ export type GovernanceOperation = (typeof GOVERNANCE_OPERATIONS)[number];
 // 条件は形だけ見る（未知の名前は validate.ts が WF-3 の指摘にする）
 const conditionShape = z.string().regex(/^!?[a-z_]+$/, "A condition is a fact name or !fact-name");
 
-/** 独自の段階。after は同梱の段階、guide は手順の文書のリポジトリの中のパス */
+/**
+ * 同梱の段階の、鍵を書く形。enter はその段階に入るのを誰が決めるか、decide は終わりの関所を誰が決めるか。
+ * 値 1 つの書き方は decide の省略形。どちらも省け、省くと Core の既定。enter を持たない段階（plan・work）は validate.ts が指摘する
+ */
+const bundledStageSchema = z.strictObject({
+  enter: decisionSchema.optional(),
+  decide: decisionSchema.optional(),
+});
+
+/** 独自の段階。after は同梱の段階、guide は手順の文書のリポジトリの中のパス。enter は省ける（省くと Core の既定） */
 const customStageSchema = z.strictObject({
+  enter: decisionSchema.optional(),
   decide: decisionSchema,
   after: z.enum(FLOW_BUNDLED_STAGES),
   guide: z.string().min(1),
@@ -112,9 +125,12 @@ export const workflowDefinitionSchema = z.looseObject({
     .optional(),
   // 省略なら Core の既定。書けば書いた列だけに上限が付く
   wip: z.partialRecord(statusSchema, z.int().positive()).optional(),
-  // 段階の名前 → 権限の値（同梱の段階）か独自の段階。skip は流れから外す段階のリスト
+  // 段階の名前 → 同梱の段階（権限の値 1 つか {enter, decide}）か独自の段階。skip は流れから外す段階のリスト
   flow: z
-    .record(z.string(), z.union([decisionSchema, customStageSchema, z.array(z.string())]))
+    .record(
+      z.string(),
+      z.union([decisionSchema, bundledStageSchema, customStageSchema, z.array(z.string())]),
+    )
     .optional(),
   governance: z
     .strictObject({

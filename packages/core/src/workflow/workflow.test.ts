@@ -502,7 +502,8 @@ describe("定義の検証（WF-3）", () => {
       "workflow.yaml",
     );
     expect(issues).toEqual([]);
-    expect(workflow?.flow.custom).toEqual([{ id: "deploy-staging", ...custom }]);
+    // 独自の段階の省いた enter は既定で補う
+    expect(workflow?.flow.custom).toEqual([{ id: "deploy-staging", ...custom, enter: "anyone" }]);
     expect(workflow?.flow.skip).toEqual(["retro", "deploy-staging"]);
     expect(workflow?.flow.stages.audit).toBe("human_only");
 
@@ -516,6 +517,130 @@ describe("定義の検証（WF-3）", () => {
     expect(found({ flow: { skip: "retro" } })).toEqual([["workflow_schema", "error"]]);
     expect(found({ flow: { skip: ["nope"] } })).toEqual([["workflow_flow_skip", "error"]]);
     expect(found({ flow: { assign: ["retro"] } })).toEqual([["workflow_flow_stage", "error"]]);
+  });
+
+  it("同梱の段階は値 1 つ（decide の省略形）でも {enter, decide} でも読め、省いた鍵は既定になる。独自の段階も enter を持てる", () => {
+    const { issues, workflow } = validateWorkflow(
+      {
+        flow: {
+          // 値 1 つ：decide の省略形。enter は既定
+          assign: "human_only",
+          // 2 つとも書く
+          check: { enter: "always_ask", decide: "anyone" },
+          // 片方だけ書く：もう片方は既定
+          audit: { enter: "human_only" },
+          release: { decide: "agent_only" },
+          retro: {},
+          // enter を持たない plan も decide は鍵で書ける
+          plan: { decide: "human_only" },
+          verify: { enter: "ask_unless_auto", decide: "anyone", after: "work", guide: "docs/v.md" },
+        },
+      },
+      "workflow.yaml",
+    );
+    expect(issues).toEqual([]);
+    const d = DEFAULT_WORKFLOW.flow;
+    expect(workflow?.flow.stages).toEqual({
+      assign: "human_only",
+      check: "anyone",
+      plan: "human_only",
+      audit: d.stages.audit,
+      release: "agent_only",
+      retro: d.stages.retro,
+    });
+    expect(workflow?.flow.enter).toEqual({
+      assign: "anyone",
+      check: "always_ask",
+      audit: "human_only",
+      release: "anyone",
+      retro: "anyone",
+    });
+    expect(workflow?.flow.custom).toEqual([
+      {
+        id: "verify",
+        enter: "ask_unless_auto",
+        decide: "anyone",
+        after: "work",
+        guide: "docs/v.md",
+      },
+    ]);
+    // 2 つの書き方は同じ Workflow になる
+    expect(validateWorkflow({ flow: { assign: "human_only" } }, "workflow.yaml").workflow).toEqual(
+      validateWorkflow({ flow: { assign: { decide: "human_only" } } }, "workflow.yaml").workflow,
+    );
+    // 既定の enter はどの段階も anyone（enter を読む前の振る舞いと同じ）
+    expect(d.enter).toEqual({
+      assign: "anyone",
+      check: "anyone",
+      audit: "anyone",
+      release: "anyone",
+      retro: "anyone",
+    });
+  });
+
+  it("書く形（workflow show の definition）は、enter を持つ段階を {enter, decide}、plan を値 1 つ、独自の段階を enter つきで書く", () => {
+    const { workflow } = validateWorkflow(
+      {
+        flow: {
+          audit: { enter: "human_only" },
+          verify: { decide: "anyone", after: "work", guide: "docs/v.md" },
+        },
+      },
+      "workflow.yaml",
+    );
+    const d = DEFAULT_WORKFLOW.flow.stages;
+    expect(writtenForm(workflow!).flow).toEqual({
+      assign: { enter: "anyone", decide: d.assign },
+      check: { enter: "anyone", decide: d.check },
+      plan: d.plan,
+      audit: { enter: "human_only", decide: d.audit },
+      release: { enter: "anyone", decide: d.release },
+      retro: { enter: "anyone", decide: d.retro },
+      verify: { enter: "anyone", decide: "anyone", after: "work", guide: "docs/v.md" },
+      skip: [],
+    });
+  });
+
+  it("plan と work に書いた enter・enter の未知の値・同梱の段階の知らない鍵・独自の段階の鍵の不足を、名指しで誤りにする", () => {
+    const messages = (raw: unknown) =>
+      validateWorkflow(raw, "workflow.yaml")
+        .issues.filter((i) => i.code === "workflow_flow_stage")
+        .map((i) => i.message);
+    const noEnter = (stage: string) =>
+      `flow.${stage}.enter: the ${stage} stage has no enter to set. enter is for assign, check, audit, release, retro, and your own stages`;
+    expect(messages({ flow: { plan: { enter: "anyone" } } })).toEqual([noEnter("plan")]);
+    expect(messages({ flow: { plan: { enter: "anyone", decide: "human_only" } } })).toEqual([
+      noEnter("plan"),
+    ]);
+    expect(messages({ flow: { work: { enter: "anyone" } } })).toEqual([noEnter("work")]);
+    // work は decide も持たない
+    expect(messages({ flow: { work: { decide: "anyone" } } })).toEqual([
+      "flow.work: the work stage has no value to set",
+    ]);
+    // 形の誤り（未知の値・知らない鍵）には、どの鍵かの指摘が付く
+    const values = "human_only, always_ask, ask_unless_auto, anyone, agent_only";
+    for (const [raw, message] of [
+      [{ flow: { audit: { enter: "everyone" } } }, `flow.audit.enter: write one of ${values}`],
+      [
+        { flow: { verify: { enter: 1, decide: "anyone", after: "work", guide: "docs/v.md" } } },
+        `flow.verify.enter: write one of ${values}`,
+      ],
+      [
+        { flow: { audit: { enter: "anyone", entry: "anyone" } } },
+        "flow.audit: unknown entry. A bundled stage takes a value, or enter and decide",
+      ],
+    ] as const) {
+      const { issues, workflow } = validateWorkflow(raw, "workflow.yaml");
+      expect(workflow, message).toBeUndefined();
+      expect(issues.map((i) => [i.code, i.message])).toEqual([
+        ["workflow_schema", "The Workflow definition has the wrong shape"],
+        ["workflow_flow_stage", message],
+      ]);
+    }
+    // enter・decide だけでは独自の段階にならない
+    expect(messages({ flow: { verify: { enter: "anyone" } } })).toEqual([
+      "flow.verify: your own stage needs decide, after, guide",
+    ]);
   });
 
   it("独自の段階の after に書けるのは同梱の段階（work を含む）だけで、decide・after・guide の誤りを名指しで指摘する", () => {

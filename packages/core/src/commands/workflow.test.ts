@@ -218,7 +218,21 @@ describe("workflow show", () => {
       ]),
       ["exceptions.abandon", "exceptions.back", "exceptions.reopen"],
       ["wip.in_progress", "wip.review"],
-      ["assign", "check", "plan", "audit", "release", "retro", "skip"].map((s) => `flow.${s}`),
+      // 段階の行（decide）の次に、その段階に入る値（enter）の行。plan は enter を持たない
+      [
+        "flow.assign",
+        "flow.assign.enter",
+        "flow.check",
+        "flow.check.enter",
+        "flow.plan",
+        "flow.audit",
+        "flow.audit.enter",
+        "flow.release",
+        "flow.release.enter",
+        "flow.retro",
+        "flow.retro.enter",
+        "flow.skip",
+      ],
       ["delete", "config", "reassign", "epic", "create", "labels"].map((o) => `governance.${o}`),
     ]);
     for (const r of before.sections.flatMap((s) => s.rows))
@@ -230,6 +244,14 @@ describe("workflow show", () => {
       modified: false,
     });
     expect(before.row("flow.skip")).toMatchObject({ value: [], default: [], modified: false });
+    // enter の既定はどの段階も anyone
+    for (const s of ["assign", "check", "audit", "release", "retro"])
+      expect(before.row(`flow.${s}.enter`)).toEqual({
+        key: `flow.${s}.enter`,
+        value: "anyone",
+        default: "anyone",
+        modified: false,
+      });
 
     // 一部だけを書く：書いた値は既定と違う行になり、省いた値は既定のまま出る
     await runCommand(workflowSet, asHuman(ctx), {
@@ -237,8 +259,10 @@ describe("workflow show", () => {
         ...strict,
         wip: { todo: 8, review: 3 },
         flow: {
+          audit: { enter: "always_ask" },
           release: "human_only",
           "deploy-staging": { decide: "always_ask", after: "audit", guide: "docs/deploy.md" },
+          verify: { enter: "human_only", decide: "anyone", after: "work", guide: "docs/verify.md" },
           skip: ["retro"],
         },
         governance: { create: "always_ask" },
@@ -290,6 +314,37 @@ describe("workflow show", () => {
       value: "always_ask",
       modified: true,
       custom: { after: "audit", guide: "docs/deploy.md" },
+    });
+    // enter だけを書いた段階は、enter の行だけが既定と違い、decide は既定のまま
+    expect(after.row("flow.audit.enter")).toEqual({
+      key: "flow.audit.enter",
+      value: "always_ask",
+      default: "anyone",
+      modified: true,
+    });
+    expect(after.row("flow.audit")).toMatchObject({ modified: false });
+    expect(after.row("flow.release.enter")).toMatchObject({ value: "anyone", modified: false });
+    // 独自の段階の enter は既定を持つ行で、省けば既定のまま
+    expect(after.row("flow.deploy-staging.enter")).toEqual({
+      key: "flow.deploy-staging.enter",
+      value: "anyone",
+      default: "anyone",
+      modified: false,
+    });
+    expect(after.row("flow.verify.enter")).toEqual({
+      key: "flow.verify.enter",
+      value: "human_only",
+      default: "anyone",
+      modified: true,
+    });
+    // definition は enter を持つ段階を {enter, decide}、持たない plan を値 1 つで書く
+    const { definition } = (await runCommand(workflowShow, ctx, {})).data;
+    expect(definition.flow).toMatchObject({
+      assign: { enter: "anyone", decide: after.row("flow.assign")!.value },
+      audit: { enter: "always_ask", decide: after.row("flow.audit")!.value },
+      release: { enter: "anyone", decide: "human_only" },
+      plan: after.row("flow.plan")!.value,
+      verify: { enter: "human_only", decide: "anyone", after: "work", guide: "docs/verify.md" },
     });
     expect(after.row("flow.skip")).toMatchObject({ value: ["retro"], default: [], modified: true });
     // 既定と同じ値を書いた行は、既定と違わない
@@ -358,6 +413,37 @@ describe("workflow validate", () => {
     expect(warned.data).toMatchObject({ ok: true, exists: true });
     expect(warned.data.issues.map((i) => i.severity)).toEqual(["warning"]);
     expect(ctx.store.workflow?.resolved.wip).toEqual({ review: 2 });
+  });
+
+  it("flow の plan と work に書いた enter を誤りとして指摘し、enter を持つ段階の 2 つの書き方は指摘しない", async () => {
+    const f = await eachFixture();
+    const ctx = await openAgent(f);
+    await writeWorkflowFile(
+      ctx,
+      [
+        "flow:",
+        "  assign: { enter: always_ask, decide: always_ask }",
+        "  check: ask_unless_auto",
+        "  plan: { enter: anyone, decide: ask_unless_auto }",
+        "  work: { enter: anyone }",
+        "",
+      ].join("\n"),
+    );
+    const r = await runCommand(workflowValidate, ctx, {});
+    expect(r.data.ok).toBe(false);
+    expect(r.data.issues.map((i) => [i.code, i.severity, i.message])).toEqual([
+      [
+        "workflow_flow_stage",
+        "error",
+        "flow.plan.enter: the plan stage has no enter to set. enter is for assign, check, audit, release, retro, and your own stages",
+      ],
+      [
+        "workflow_flow_stage",
+        "error",
+        "flow.work.enter: the work stage has no enter to set. enter is for assign, check, audit, release, retro, and your own stages",
+      ],
+    ]);
+    expect(ctx.store.workflow).toBeUndefined();
   });
 });
 

@@ -5,6 +5,7 @@ import {
   BOUNDARIES,
   EXCEPTION_MOVES,
   FLOW_DECIDED_STAGES,
+  FLOW_ENTER_STAGES,
   FLOW_SKIP_KEY,
   GOVERNANCE_OPERATIONS,
   type Condition,
@@ -12,6 +13,7 @@ import {
   type Decision,
   type ExceptionMove,
   type FlowDecidedStage,
+  type FlowEnterStage,
   type GovernanceOperation,
   type WorkflowDefinition,
   type WorkflowDefinitionInput,
@@ -28,6 +30,8 @@ export interface Boundary {
 
 export interface CustomStage extends CustomStageDefinition {
   id: string;
+  /** 省いた enter は Core の既定で補う */
+  enter: Decision;
 }
 
 /** 省いた項目を Core の既定で補った Workflow */
@@ -40,7 +44,10 @@ export interface ResolvedWorkflow {
   /** 列ごとの上限。ない列は上限なし */
   wip: Partial<Record<Status, number>>;
   flow: {
+    /** 段階の終わりの関所を誰が決めるか（workflow.yaml の値 1 つの書き方か decide） */
     stages: Record<FlowDecidedStage, Decision>;
+    /** 段階に入るのを誰が決めるか（workflow.yaml の enter）。値を読んで見せるだけで、流れの判定にはまだ使わない */
+    enter: Record<FlowEnterStage, Decision>;
     custom: readonly CustomStage[];
     skip: readonly string[];
   };
@@ -84,6 +91,16 @@ const DEFAULT_FLOW_STAGES: Record<FlowDecidedStage, Decision> = {
   retro: "always_ask",
 };
 
+// 段階に入るのは誰でも決められる（enter を読む前の振る舞いと同じ）。独自の段階の enter も、省けばこの値
+const DEFAULT_ENTER: Decision = "anyone";
+const DEFAULT_FLOW_ENTER: Record<FlowEnterStage, Decision> = {
+  assign: DEFAULT_ENTER,
+  check: DEFAULT_ENTER,
+  audit: DEFAULT_ENTER,
+  release: DEFAULT_ENTER,
+  retro: DEFAULT_ENTER,
+};
+
 const DEFAULT_GOVERNANCE: Record<GovernanceOperation, Decision> = {
   delete: "human_only",
   config: "always_ask",
@@ -124,24 +141,37 @@ export function resolveWorkflow(def: WorkflowDefinition): ResolvedWorkflow {
       : d;
   });
   const stages = { ...DEFAULT_FLOW_STAGES };
+  const enter = { ...DEFAULT_FLOW_ENTER };
   const custom: CustomStage[] = [];
   let skip: string[] = [];
+  const isDecided = (key: string): key is FlowDecidedStage =>
+    (FLOW_DECIDED_STAGES as readonly string[]).includes(key);
   for (const [key, value] of Object.entries(def.flow ?? {})) {
     if (Array.isArray(value)) {
       if (key === FLOW_SKIP_KEY) skip = value;
     } else if (typeof value === "string") {
-      if ((FLOW_DECIDED_STAGES as readonly string[]).includes(key))
-        stages[key as FlowDecidedStage] = value;
-    } else custom.push({ id: key, ...value });
+      // 値 1 つの書き方は decide の省略形
+      if (isDecided(key)) stages[key] = value;
+    } else if ("after" in value) {
+      custom.push({ id: key, ...value, enter: value.enter ?? DEFAULT_ENTER });
+    } else {
+      // 同梱の段階の {enter, decide}。その段階が持たない鍵（plan の enter など）は読まない（validate.ts が指摘する）
+      if (isDecided(key) && value.decide !== undefined) stages[key] = value.decide;
+      if (isEnterStage(key) && value.enter !== undefined) enter[key] = value.enter;
+    }
   }
   return {
     labels,
     boundaries,
     exceptions: withDefaults(EXCEPTION_MOVES, DEFAULT_EXCEPTIONS, def.exceptions),
     wip: def.wip ?? DEFAULT_WIP,
-    flow: { stages, custom, skip },
+    flow: { stages, enter, custom, skip },
     governance: withDefaults(GOVERNANCE_OPERATIONS, DEFAULT_GOVERNANCE, def.governance),
   };
+}
+
+function isEnterStage(stage: string): stage is FlowEnterStage {
+  return (FLOW_ENTER_STAGES as readonly string[]).includes(stage);
 }
 
 /** 補った Workflow を workflow.yaml に書く形に戻す（どの項目も書いた形。dg workflow show の definition） */
@@ -152,7 +182,15 @@ export function writtenForm(wf: ResolvedWorkflow): WorkflowDefinitionInput {
     exceptions: wf.exceptions,
     wip: wf.wip,
     flow: {
-      ...wf.flow.stages,
+      // enter を持つ段階は {enter, decide}、持たない段階（plan）は値 1 つ（decide の省略形）で書く
+      ...Object.fromEntries(
+        FLOW_DECIDED_STAGES.map((s) => [
+          s,
+          isEnterStage(s)
+            ? { enter: wf.flow.enter[s], decide: wf.flow.stages[s] }
+            : wf.flow.stages[s],
+        ]),
+      ),
       ...Object.fromEntries(wf.flow.custom.map(({ id, ...stage }) => [id, stage])),
       [FLOW_SKIP_KEY]: [...wf.flow.skip],
     },
@@ -174,17 +212,18 @@ export type WorkflowRowValue = string | number | readonly string[] | null;
 /**
  * workflow.yaml の値 1 つ（dg workflow show の sections の行。設定画面は写すだけで、既定と違うかを自分で比べない）。
  * key は項目からの鍵を . でつないだもの（states.todo.label、exceptions.abandon、flow.assign）。配列の boundaries は
- * 境目の from と to を鍵にする（boundaries.todo.in_progress.requires）
+ * 境目の from と to を鍵にする（boundaries.todo.in_progress.requires）。flow の段階の行（flow.assign）は decide の値で、
+ * enter を持つ段階はその次に enter の行（flow.assign.enter）が続く
  */
 export interface WorkflowRow {
   key: string;
   /** 省いた値を Core の既定で補った、今効いている値 */
   value: WorkflowRowValue;
-  /** Core の既定の値。独自の段階には既定がないので持たない */
+  /** Core の既定の値。独自の段階の行（decide）には既定がないので持たない */
   default?: WorkflowRowValue;
-  /** 既定と違うか。独自の段階はいつも true */
+  /** 既定と違うか。独自の段階の行（decide）はいつも true */
   modified: boolean;
-  /** 独自の段階（flow の同梱でない鍵）の after と guide。value はその decide */
+  /** 独自の段階（flow の同梱でない鍵）の after と guide。value はその decide。enter は次の行（flow.<名前>.enter）に出す */
   custom?: { after: string; guide: string };
 }
 
@@ -223,15 +262,22 @@ export function workflowSections(wf: ResolvedWorkflow): WorkflowSection[] {
       workflowRow(`wip.${s}`, wf.wip[s] ?? null, d.wip[s] ?? null),
     ),
     flow: [
-      ...FLOW_DECIDED_STAGES.map((s) =>
+      ...FLOW_DECIDED_STAGES.flatMap((s) => [
         workflowRow(`flow.${s}`, wf.flow.stages[s], d.flow.stages[s]),
-      ),
-      ...wf.flow.custom.map((c) => ({
-        key: `flow.${c.id}`,
-        value: c.decide,
-        modified: true,
-        custom: { after: c.after, guide: c.guide },
-      })),
+        ...(isEnterStage(s)
+          ? [workflowRow(`flow.${s}.enter`, wf.flow.enter[s], d.flow.enter[s])]
+          : []),
+      ]),
+      ...wf.flow.custom.flatMap((c) => [
+        {
+          key: `flow.${c.id}`,
+          value: c.decide,
+          modified: true,
+          custom: { after: c.after, guide: c.guide },
+        },
+        // 独自の段階も enter には既定がある（省ける）
+        workflowRow(`flow.${c.id}.enter`, c.enter, DEFAULT_ENTER),
+      ]),
       workflowRow(`flow.${FLOW_SKIP_KEY}`, [...wf.flow.skip], [...d.flow.skip]),
     ],
     governance: GOVERNANCE_OPERATIONS.map((o) =>

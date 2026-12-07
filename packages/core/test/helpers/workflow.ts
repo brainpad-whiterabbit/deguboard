@@ -26,12 +26,12 @@ export const TEST_WORKFLOW_FILE = {
   exceptions: { abandon: "always_ask", back: "anyone", reopen: "always_ask" },
   wip: { in_progress: 5, review: 3 },
   flow: {
-    assign: "always_ask",
-    check: "ask_unless_auto",
+    assign: { enter: "anyone", decide: "always_ask" },
+    check: { enter: "anyone", decide: "ask_unless_auto" },
     plan: "ask_unless_auto",
-    audit: "always_ask",
-    release: "always_ask",
-    retro: "always_ask",
+    audit: { enter: "anyone", decide: "always_ask" },
+    release: { enter: "anyone", decide: "always_ask" },
+    retro: { enter: "anyone", decide: "always_ask" },
     skip: [],
   },
   governance: {
