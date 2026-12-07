@@ -150,6 +150,28 @@ async function setup(env: Record<string, string> = {}) {
 }
 
 describe("Claude Code の Adapter", () => {
+  it("フックの firstLineTime は記録の最初の行の timestamp を読み、2 行目以降は見ない。読めない・時刻のない記録は undefined", async () => {
+    const dir = await tempDir();
+    const hooks = claudeCodeAdapter.hooks!;
+    const file = path.join(dir, "agent-a.jsonl");
+    // 最初の行の時刻は、書いた行の時刻から期待値を取る
+    const first = {
+      type: "user",
+      timestamp: at(3),
+      message: { role: "user", content: "頼んだ文" },
+    };
+    await writeTranscript(file, [first, assistant("m1", 5, [1, 1, 1, 1])]);
+    expect(await hooks.firstLineTime(file)).toEqual(new Date(first.timestamp));
+    // 最初の行に時刻がなければ、2 行目に時刻があっても undefined
+    const noTime = path.join(dir, "agent-b.jsonl");
+    await writeTranscript(noTime, [{ type: "user" }, assistant("m1", 5, [1, 1, 1, 1])]);
+    expect(await hooks.firstLineTime(noTime)).toBeUndefined();
+    const empty = path.join(dir, "agent-c.jsonl");
+    await writeFile(empty, "");
+    expect(await hooks.firstLineTime(empty)).toBeUndefined();
+    expect(await hooks.firstLineTime(path.join(dir, "missing.jsonl"))).toBeUndefined();
+  });
+
   it("projects/ の下の名前は作業ディレクトリの英数字以外を - にしたもの", () => {
     expect(projectDirName("/home/a_b/deguboard.worktrees/feat/x")).toBe(
       "-home-a-b-deguboard-worktrees-feat-x",

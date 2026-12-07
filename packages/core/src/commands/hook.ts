@@ -25,7 +25,7 @@
 //   届いた出来事の種類と、フックの中で出た警告は deguboard-local/hook-sessions/ にセッションごとに残し、next・brief・hooks check が後で知らせる（t756）
 //   どのフックの後も、前のフックで書き終わりを待ちきれずに残した Run を閉じる（dg sync も同じ）
 
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile } from "node:fs/promises";
 import { z } from "zod";
 import {
   collectRunUsage,
@@ -316,7 +316,7 @@ async function subagentLaunched(
     : event.durationMs !== null
       ? new Date(now.getTime() - event.durationMs)
       : event.transcript
-        ? await firstLineTime(event.transcript)
+        ? await hooksOf(agent)!.firstLineTime(event.transcript)
         : undefined;
   // 前景の見直し役が動いている間に、その結果（保留）を別のプロセスの sync・pr ready が見直しの記録にしていたら、開かずに引き取る（t701）
   if (
@@ -569,14 +569,6 @@ async function underRoot(
     `The record path is not under the place where ${agent} keeps conversation records, so it is not used`,
   );
   return false;
-}
-
-/** 記録の最初の行の時刻（サブエージェントの記録では、頼んだ文を受け取った時刻）。読めなければ undefined */
-async function firstLineTime(transcript: string): Promise<Date | undefined> {
-  const text = await readFile(transcript, "utf8").catch(() => "");
-  const firstLine = text.slice(0, text.indexOf("\n") >>> 0);
-  const at = Date.parse(/"timestamp":"([^"]+)"/.exec(firstLine)?.[1] ?? "");
-  return Number.isNaN(at) ? undefined : new Date(at);
 }
 
 /**
