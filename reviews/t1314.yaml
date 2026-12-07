@@ -1,0 +1,32 @@
+ticket: t1314
+rounds:
+  - at: 2026-12-07T09:48:00Z
+    findings:
+      - severity: light
+        category: documents/wording
+        cause: implementation
+        file: packages/core/src/guide/guide-all.md
+        line: 47
+        reason: "The guide says that after a decline 'flow next returns the same entry checkpoint when the flow is started again'. In fact the stop memory (deguboard-local last) still holds the entry stage with the same facts, so the first flow next after a restart returns stop (repeated: audit, ask_human 'Show the state and stop'), and only the call after that returns the entry checkpoint again (flow.test.ts asserts exactly this sequence). With audit and release now asking by default, a human who declines and later says 'resume' gets an immediate stop first. This is the existing stop design, but the new text does not match it"
+        fix: Reword the line to match what happens (the first call after a restart may return stop for the same stage; calling flow next again returns the entry checkpoint), or, if resuming should land on the entry checkpoint straight away, do not count a returned entry checkpoint as the remembered last stage (or forget it), and adjust the test
+      - severity: light
+        category: tests
+        cause: implementation
+        file: packages/core/src/git/history.ts
+        line: 19
+        reason: CHECKPOINT_LINE now also matches '<stage>.enter', so dg history --iteration shows entry records. No test checks this (history.test.ts has no checkpoint case at all)
+        fix: "Add a case to history.test.ts that an added '- name: audit.enter' record shows up as a checkpoint change with to 'audit.enter'"
+      - severity: light
+        category: documents/preference
+        cause: implementation
+        file: docs/adr/ADR-030-flow-and-guide-in-core.md
+        line: 73
+        reason: The added reason 'audit and release alone ask by default, because the audit reads the whole repository and the release starts steps that fix user-visible promises' gives a reason for one default value. ADR-003 ('defaults follow the weight of the operation', line 92) says not to list per-item reasons for defaults in documents. The same reason is already in the resolve.ts comment (DEFAULT_FLOW_ENTER)
+        fix: Keep only the reason for judging entry by a separate value in ADR-030, and leave the reason for the audit and release defaults to the comment in resolve.ts (or point to ADR-003's principle)
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/guide/guide-overview.md
+        line: 64
+        reason: The diff also changes guide-overview.md, the dg workflow show help (packages/core/src/commands/workflow.ts), packages/core/src/git/history.ts, and the web config test. None of these is in the References section. They are small, necessary follow-ups (the stale 'does not judge it yet' text and the history pattern)
+        fix: Nothing to change in the PR. When filing tickets like this, list the help text of dg workflow show, guide-overview, and git/history.ts in the references
