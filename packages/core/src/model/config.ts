@@ -478,6 +478,12 @@ export const configSchema = z.looseObject({
         description:
           "Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done",
       }),
+      // 個人で上書きできる：触れるのはその人の clone のローカルの base だけで、PR の流れと記録は変わらない（LOCAL_KEYS）
+      update_base: described(z.boolean().default(true), {
+        summary: "Fast-forward the local base branch after a PR is merged",
+        description:
+          "Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge",
+      }),
     })
     .prefault({}),
   review: z
@@ -660,6 +666,8 @@ const LOCAL_KEYS: ReadonlySet<string> = new Set([
   "notify.approvals",
   // 同時に回せる数はマシンの重さと契約の上限で人ごとに違う
   "work.parallel",
+  // マージの後に自分の clone のローカルの base を進めるか。PR のマージと記録は変わらないので、人ごとに違ってよい
+  "merge.update_base",
 ]);
 
 /** 項目（ドット区切りの名前）の範囲。スキーマにない名前は team（個人のファイルでは無視する） */

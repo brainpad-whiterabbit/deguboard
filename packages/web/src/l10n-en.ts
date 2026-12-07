@@ -635,6 +635,7 @@ export const EN: Readonly<Record<string, string>> = {
   同時に進めるチケットの上限: "Most tickets advanced at the same time",
   マージの方法: "Merge method",
   マージしたら作業ブランチを消す: "Delete the work branch after merging",
+  "マージしたらローカルの base を最新にする": "Update the local base branch after merging",
   "Iteration に入れてから進める": "Require an Iteration before starting",
   見直しとマージの進め方: "How review and merge proceed",
   重いとみなす見直しの指摘の種類: "Review finding categories treated as heavy",

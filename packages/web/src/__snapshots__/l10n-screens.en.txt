@@ -415,6 +415,18 @@ Off
 Reset to Default
 Details
 Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done
+Update the local base branch after merging
+merge.update_base
+[title] Default: true
+Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting merge.update_base)
+Fast-forward the local base branch after a PR is merged
+Off
+[title] Reset to default true
+Reset to Default
+Details
+Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge
 How review and merge proceed
 review.mode
 [title] Default: pr

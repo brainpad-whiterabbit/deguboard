@@ -25,6 +25,7 @@ import {
   removedByMerge,
   type RemovedWork,
 } from "./branch-cleanup.js";
+import { updateLocalBase, type BaseUpdated } from "./base-update.js";
 import { setupFailureIn } from "./claim-setup.js";
 import { defineCommand, ok, outsideWarning, rebaseWarning, type CommandContext } from "./define.js";
 import { advancePolicy, passGate } from "./advance.js";
@@ -65,6 +66,8 @@ export interface PrAdvanceView {
   removed?: RemovedWork;
   /** マージの承認者（merge のときだけ。--approved-by で渡された人。--auto で聞かずにマージしたときは進めたエージェント。承認の要らない値なら null） */
   approved_by?: string | null;
+  /** マージの後に早送りしたローカルの base（merge のときだけ。進めなかった・config の merge.update_base が false なら null。base-update.ts） */
+  base_updated?: BaseUpdated | null;
 }
 
 /**
@@ -323,7 +326,7 @@ export const prMerge = defineCommand({
   summary:
     "Merge a ticket's PR with gh pr merge (squash by default), only when it meets the quality gate (dg gate <ticket> --for merge). It pins the merge to the commit the gate judged (sha in the gate's output, passed as --match-head-commit), so a commit pushed after the judgment is not merged. At high and low, that commit must contain the current tip of base (the gate's base condition): when base has moved on, merge base into the work branch, push, and run it again, and the check runs on the new tip (a check that passed on this commit, at dg pr ready, is reused). Nothing is checked after the merge. The conditions follow the ticket's gate level (a ticket with no gate is high; see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not call gh. This is the right way for an agent to merge. After the gate passes, the decide value of the Workflow's review → done boundary judges the call (dg workflow show gives its value; see dg ticket move --help for the values; the boundary's requires are not judged here, because the merge makes the fact and reconcile moves the ticket): when it asks for a person's approval, an agent merges after a person approved the merge, with --approved-by, which records the approver as a comment on the PR after the merge (data.approved_by; if the comment cannot be written, the merge stands and warnings say so), and without --approved-by the call returns TRANSITION_REJECTED and does not call gh. An agent merges without asking only with --auto, in a flow that a person started with --auto, when the value is ask_unless_auto (data.approved_by is the agent, and the comment on the PR says it was merged without asking; --auto on any other value is rejected), or, with neither flag, when the value is anyone or agent_only (data.approved_by is null and nothing is recorded). A value of human_only rejects an agent, and a person passes a value of agent_only with --override (the reason is recorded in the comment). gh pr merge run outside dg is rejected by the hook. Merging outside the conditions of the level is a person's decision, fixed in Core (neither the config nor workflow.yaml changes it): it always needs --approved-by, from a person's call too, and --auto does not skip it (with --auto an unmet gate stays GATE_FAILED). Ask a person, and only when approved, pass --approved-by, which lets the merge go ahead with unmet check, review, fix_rounds, and acceptance (data.overridden gives the ones overridden, and the comment on the PR records them with the approver). " +
     NEVER_OVERRIDDEN +
-    ", so they stay GATE_FAILED even with --approved-by (the merge is always pinned to the judged commit). Without --approved-by nothing is overridden. When the other unmet conditions are all overridden, the check still runs, so that its result is a fact. When it also deletes the work branch, data.removed shows what was deleted (worktree, local_branch, remote_branch; null for what was not deleted or did not exist), so do not delete them again. It does not write ticket data (moving to done happens at the next sync, which also deletes what remains when merge.delete_branch is true). When config's review.mode is local, it is refused with REJECTED before anything is judged: use dg merge",
+    ", so they stay GATE_FAILED even with --approved-by (the merge is always pinned to the judged commit). Without --approved-by nothing is overridden. When the other unmet conditions are all overridden, the check still runs, so that its result is a fact. When it also deletes the work branch, data.removed shows what was deleted (worktree, local_branch, remote_branch; null for what was not deleted or did not exist), so do not delete them again. After the merge, unless config's merge.update_base is false, it fetches the base branch and fast-forwards the local base branch to it: with git merge --ff-only in the worktree that has the base branch checked out, or only the ref when no worktree has it. data.base_updated gives { branch, from, to, worktree } when it advanced, and null when it did not (already up to date, no local base branch, merge.update_base is false, or it could not). When it cannot be fast-forwarded (the local base branch has unpushed commits, the worktree's uncommitted changes overlap, the base branch is in the middle of a rebase or a merge, or the fetch failed), nothing is changed, the merge still succeeds, and warnings give the reason and the command to do it by hand. It does not write ticket data (moving to done happens at the next sync, which also deletes what remains when merge.delete_branch is true). When config's review.mode is local, it is refused with REJECTED before anything is judged: use dg merge",
   input: z.object({
     ticket: ticketRef,
     method: z
@@ -398,6 +401,8 @@ export const prMerge = defineCommand({
     }
     // 承認者と強制の理由はマージできたときだけ残す（承認の要らない値でマージしたときは残さない）
     await noteGranted(ctx, pr, "merge", granted, overridden, warnings);
+    // マージで進んだリモートの base へ、ローカルの base を早送りする（config の merge.update_base）。進められなくてもマージは成功のまま
+    const baseUpdated = await updateLocalBase(ctx, warnings);
     const view: PrAdvanceView = {
       ticket: ticket.id,
       pr,
@@ -406,6 +411,7 @@ export const prMerge = defineCommand({
       overridden,
       method,
       approved_by: granted.approver,
+      base_updated: baseUpdated,
       ...(branch && before
         ? {
             removed: removedByMerge(ctx, branch, removedDir, before, await branchTips(ctx, branch)),

@@ -166,6 +166,11 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
     {
       ja: "dg pr merge が --delete-branch を省いたとき、リモートとローカルの作業ブランチも消すか。dg sync がチケットを done にしたとき、残った worktree と作業ブランチを消すか",
     },
+  // merge.update_base
+  "Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge":
+    {
+      ja: "dg pr merge がマージした後と、dg sync がチケットを done にしたときに、base を取り込んでローカルの base をそこまで早送りするか（base を checkout した worktree があればそこで、なければ ref だけを進める）。早送りにならないときは何も変えず、理由と手で進めるコマンドを warnings に出す。false ならローカルの base に触れない。dg merge（review.mode が local）は、マージの中でいつも進める",
+    },
   // review.mode
   "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused: in their place, dg ready moves a ticket to review and dg merge squashes its work branch into the base branch on this machine, after the same quality gate (dg merge --help). dg does not switch to local by itself when gh fails":
     {
@@ -289,6 +294,10 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   // merge.delete_branch
   "Delete the work branch when dg pr merge merges": {
     ja: "dg pr merge でマージしたら作業ブランチも消す",
+  },
+  // merge.update_base
+  "Fast-forward the local base branch after a PR is merged": {
+    ja: "PR がマージされたら、ローカルの base を早送りする",
   },
   // review.mode
   "Whether review and merge go through GitHub pull requests": {

@@ -311,6 +311,67 @@ describe("チケットの流れ（照合と claim）", () => {
     });
   });
 
+  it("照合が PR のマージを見てチケットを done にしたら、ローカルの base を base の worktree で早送りして base_updated に返す。worktree の変更と重なれば何も変えず、照合は成功のまま理由と手で進めるコマンドを警告する。done にしない sync には base_updated を付けない（t1315）", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    const one = await claimedAndPushed(ctx, "t1", "t1-one");
+    const two = await claimedAndPushed(ctx, "t2", "t2-two");
+    const rev = async (ref: string) => (await git(f.cloneA, ["rev-parse", ref])).stdout.trim();
+    /** 人が GitHub の画面で squash マージした形：別の clone が main にファイルを足して push し、その先端を返す */
+    const mergeOnRemote = async (file: string) => {
+      await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
+      await writeFile(path.join(f.cloneB, file), "マージした作業\n");
+      await git(f.cloneB, ["add", "--", file]);
+      await git(f.cloneB, ["commit", "-q", "-m", `squash マージ ${file}`]);
+      await git(f.cloneB, ["push", "-q", "origin", "main"]);
+      return (await git(f.cloneB, ["rev-parse", "HEAD"])).stdout.trim();
+    };
+    const mergedPr = (number: number, head: string) =>
+      JSON.stringify({ number, state: "MERGED", isDraft: false, headRefOid: head });
+    const notForwarded = (warnings: string[]) =>
+      warnings.filter((w) => w.startsWith("Local main was not fast-forwarded"));
+    // cloneA は main を checkout している（base の worktree）
+    const before = await rev("refs/heads/main");
+    const first = await mergeOnRemote("one.txt");
+    let restore = await fakeGh(f.root, { "t1-one": mergedPr(11, one.head) });
+    try {
+      const synced = await runCommand(sync, ctx, {});
+      expect(synced.data.reconciled).toMatchObject([{ id: "t1", to: "done", when: ["pr_merged"] }]);
+      expect(synced.data.base_updated).toEqual({
+        branch: "main",
+        from: before,
+        to: first,
+        worktree: ctx.repo.topLevel,
+      });
+      expect(notForwarded(synced.warnings)).toEqual([]);
+      expect(await rev("HEAD")).toBe(first);
+      expect(existsSync(path.join(f.cloneA, "one.txt"))).toBe(true);
+      // done にしない sync は base に触れず、base_updated も付けない
+      const idle = await runCommand(sync, ctx, {});
+      expect(idle.data.reconciled).toEqual([]);
+      expect(idle.data.base_updated).toBeUndefined();
+    } finally {
+      restore();
+    }
+
+    // 進むファイルと重なる、コミットしていないファイルが base の worktree にある
+    await writeFile(path.join(f.cloneA, "two.txt"), "手元\n");
+    await mergeOnRemote("two.txt");
+    restore = await fakeGh(f.root, { "t2-two": mergedPr(12, two.head) });
+    try {
+      const synced = await runCommand(sync, ctx, {});
+      expect(synced.data.reconciled).toMatchObject([{ id: "t2", to: "done", when: ["pr_merged"] }]);
+      expect(synced.data.base_updated).toBeNull();
+      const warned = notForwarded(synced.warnings);
+      expect(warned).toHaveLength(1);
+      expect(warned[0]).toContain(`git -C ${ctx.repo.topLevel} merge --ff-only origin/main`);
+      expect(await rev("HEAD")).toBe(first);
+      expect(ctx.store.tickets.get("t2")?.data.status).toBe("done");
+    } finally {
+      restore();
+    }
+  });
+
   it("コミットのない作業ブランチを push した後に main が進んでも done にせず、作業のあるブランチの ff マージと起点のない前からのチケットは done にする（t764）", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);

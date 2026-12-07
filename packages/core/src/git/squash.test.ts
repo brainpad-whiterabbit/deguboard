@@ -206,7 +206,7 @@ describe("ローカルの base を進めて戻す（advanceLocalBase・restoreLo
     // ローカルの base に squash のコミットにないコミットがあれば、早送りにならない
     const local = await commitFile(wt, "local.txt", "手元のコミット\n", "手元のコミット");
     expect(await advanceLocalBase(repo, commit)).toEqual({
-      reason: `local main (${local.slice(0, 8)}) cannot be fast-forwarded to the squash commit`,
+      reason: `local main (${local.slice(0, 8)}) cannot be fast-forwarded to ${commit.slice(0, 8)}`,
     });
     expect(await rev(a, "refs/heads/main")).toBe(local);
   });

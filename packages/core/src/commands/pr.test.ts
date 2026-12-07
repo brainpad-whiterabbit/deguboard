@@ -62,6 +62,8 @@ async function fakeGh(root: string, pr: () => string) {
   const deleteOnMerge = path.join(root, "gh-delete-on-merge");
   // このファイルがあると、承認者のコメントの書き込み（gh api の POST）だけ失敗する（t883）
   const failComment = path.join(root, "gh-fail-comment");
+  // このファイルがあると、gh pr merge はリモートの main を t1 の先端へ進める（本物のマージでリモートの base が進むのを写す。t1315）
+  const advanceMain = path.join(root, "gh-advance-main");
   const projectCards =
     'echo "GraphQL: Projects (classic) is being deprecated in favor of the new Projects experience (repository.pullRequest.projectCards)" >&2; exit 1';
   await mkdir(bin, { recursive: true });
@@ -91,7 +93,7 @@ async function fakeGh(root: string, pr: () => string) {
         // __TIP__ は今のリモートの先端（ls-remote。追跡 ref は fetch するまで古い）に置き換える（PR の先端が push で進むのを写す。t750）
         `  view) if [ "$5" = body ]; then ${projectCards}; fi; sed "s|__TIP__|$(git ls-remote origin refs/heads/t1 | cut -f1)|" '${viewFile}';;`,
         // gh pr merge は --match-head-commit の値がリモートの先端と違えば拒む（GitHub と同じく、判定していないコミットをマージしない。t750）
-        `  merge) if [ -f '${pushBeforeMerge}' ]; then rm -f '${pushBeforeMerge}'; git commit -q --allow-empty -m "gh の間の作業"; git push -q origin t1; fi; want=""; prev=""; for a in "$@"; do if [ "$prev" = --match-head-commit ]; then want="$a"; fi; prev="$a"; done; if [ -n "$want" ] && [ "$want" != "$(git ls-remote origin refs/heads/t1 | cut -f1)" ]; then echo "Head branch was modified. Review and try the merge again." >&2; exit 1; fi; if [ -f '${mergedThenFail}' ]; then cp '${mergedView}' '${viewFile}'; echo "gh の失敗" >&2; exit 1; fi; if [ -f '${failMerge}' ]; then echo "gh の失敗" >&2; exit 1; fi; echo "$@" >> '${log}'; if [ -f '${deleteOnMerge}' ]; then git push -q origin --delete t1; git branch -q -D t1; fi;;`,
+        `  merge) if [ -f '${pushBeforeMerge}' ]; then rm -f '${pushBeforeMerge}'; git commit -q --allow-empty -m "gh の間の作業"; git push -q origin t1; fi; want=""; prev=""; for a in "$@"; do if [ "$prev" = --match-head-commit ]; then want="$a"; fi; prev="$a"; done; if [ -n "$want" ] && [ "$want" != "$(git ls-remote origin refs/heads/t1 | cut -f1)" ]; then echo "Head branch was modified. Review and try the merge again." >&2; exit 1; fi; if [ -f '${mergedThenFail}' ]; then cp '${mergedView}' '${viewFile}'; echo "gh の失敗" >&2; exit 1; fi; if [ -f '${failMerge}' ]; then echo "gh の失敗" >&2; exit 1; fi; echo "$@" >> '${log}'; if [ -f '${advanceMain}' ]; then git push -q origin "$(git ls-remote origin refs/heads/t1 | cut -f1):refs/heads/main"; fi; if [ -f '${deleteOnMerge}' ]; then git push -q origin --delete t1; git branch -q -D t1; fi;;`,
         `  ready) echo "$@" >> '${log}';;`,
         `  edit) ${projectCards};;`,
         "  *) exit 1;;",
@@ -134,6 +136,7 @@ async function fakeGh(root: string, pr: () => string) {
     pushBeforeMerge: () => writeFile(pushBeforeMerge, "1"),
     deleteOnMerge: () => writeFile(deleteOnMerge, "1"),
     failCommentCall: () => writeFile(failComment, "1"),
+    advanceMainOnMerge: () => writeFile(advanceMain, "1"),
   };
 }
 
@@ -224,6 +227,7 @@ async function prepared(free = true) {
     pushBeforeMerge: gh.pushBeforeMerge,
     deleteOnMerge: gh.deleteOnMerge,
     failCommentCall: gh.failCommentCall,
+    advanceMainOnMerge: gh.advanceMainOnMerge,
   };
 }
 
@@ -1043,6 +1047,127 @@ describe("dg pr ready・dg pr merge（t545）", () => {
       .data as PrAdvanceView;
     expect(view.gate).toMatchObject({ passed: true, sha: merged });
     expect(await calls()).toEqual([`pr merge 7 --squash --match-head-commit ${merged}`]);
+  });
+
+  const notForwarded = (warnings: string[]) =>
+    warnings.filter((w) => w.startsWith("Local main was not fast-forwarded"));
+
+  it("dg pr merge はマージの後に base を取り込み、base を checkout した worktree がなければローカルの base の ref だけを早送りして、進めたものを base_updated に返す（t1315）", async () => {
+    const { ctx, f, tip, undraft, advanceMainOnMerge } = await prepared();
+    await passedReview(ctx);
+    await undraft();
+    await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
+    const rev = async (ref: string) => (await git(f.cloneA, ["rev-parse", ref])).stdout.trim();
+    const before = await rev("refs/heads/main");
+    expect(before).not.toBe(tip);
+    // リモートの base が進まないマージ（偽の gh の既定）では、進めるものがないので null で、警告もしない
+    const same = await runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false });
+    expect((same.data as PrAdvanceView).base_updated).toBeNull();
+    expect(notForwarded(same.warnings)).toEqual([]);
+    await advanceMainOnMerge();
+    const merged = await runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false });
+    expect((merged.data as PrAdvanceView).base_updated).toEqual({
+      branch: "main",
+      from: before,
+      to: tip,
+      worktree: null,
+    });
+    expect(notForwarded(merged.warnings)).toEqual([]);
+    expect(await rev("refs/heads/main")).toBe(tip);
+    expect(await rev("refs/remotes/origin/main")).toBe(tip);
+    // 呼んだ作業ツリー（t1 を checkout している）には触れない
+    expect(await rev("HEAD")).toBe(tip);
+    expect((await git(f.cloneA, ["status", "--porcelain"])).stdout.trim()).toBe("");
+  });
+
+  it("merge.update_base が false（個人の設定でも）ならローカルの base に触れない。未 push のコミット・rebase の途中・worktree の変更との重なりでは何も変えず、マージは成功のまま理由と手で進めるコマンドを警告する。早送りできれば base の worktree で ff-only で進める（t1315）", async () => {
+    const { ctx: first, f, calls, undraft, advanceMainOnMerge } = await prepared();
+    // マージで base に入るファイル（worktree の変更と重なるかを見る）
+    await writeFile(path.join(f.cloneA, "work.txt"), "作業\n");
+    await git(f.cloneA, ["add", "--", "work.txt"]);
+    await git(f.cloneA, ["commit", "-q", "-m", "ファイルを足す"]);
+    await git(f.cloneA, ["push", "-q", "origin", "t1"]);
+    const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    const wt = path.join(f.root, "wt-main");
+    await git(f.cloneA, ["worktree", "add", "-q", wt, "main"]);
+    const rev = async (ref: string) => (await git(wt, ["rev-parse", ref])).stdout.trim();
+    const before = await rev("HEAD");
+    await runCommand(configSet, asHuman(first), {
+      key: "merge.update_base",
+      value: "false",
+      local: true,
+    });
+    const off = await openContext({ cwd: first.repo.topLevel, actor: first.actor });
+    expect(off.config.merge.update_base).toBe(false);
+    await passedReview(off);
+    await undraft();
+    await runCommand(ticketCheck, off, { ticket: "t1", items: [1] });
+    await advanceMainOnMerge();
+    const merge = async (ctx: CommandContext) => {
+      const r = await runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false });
+      return { data: r.data as PrAdvanceView, warnings: notForwarded(r.warnings) };
+    };
+
+    // false：リモートの base が進んでも、ローカルの base に触れない
+    const untouched = await merge(off);
+    expect(untouched.data.base_updated).toBeNull();
+    expect(untouched.warnings).toEqual([]);
+    expect(await rev("refs/heads/main")).toBe(before);
+
+    await runCommand(configSet, asHuman(off), {
+      key: "merge.update_base",
+      value: "true",
+      local: true,
+    });
+    const ctx = await openContext({ cwd: first.repo.topLevel, actor: first.actor });
+
+    // ローカルの base に未 push のコミットがある
+    await git(wt, ["commit", "-q", "--allow-empty", "-m", "手元のコミット"]);
+    const local = await rev("HEAD");
+    const diverged = await merge(ctx);
+    expect(diverged.data).toMatchObject({ action: "merge", base_updated: null });
+    expect(diverged.warnings).toHaveLength(1);
+    expect(diverged.warnings[0]).toContain("unpushed commits");
+    expect(diverged.warnings[0]).toContain(`git -C ${wt} rebase origin/main`);
+    expect(await rev("refs/heads/main")).toBe(local);
+
+    // base を rebase している途中（HEAD が外れ、git の一覧は main を checkout していると答えない）
+    await rejection(git(wt, ["rebase", "-q", "--exec", "false", "HEAD~1"]));
+    expect((await git(wt, ["branch", "--show-current"])).stdout.trim()).toBe("");
+    const rebasing = await merge(ctx);
+    expect(rebasing.data.base_updated).toBeNull();
+    expect(rebasing.warnings).toHaveLength(1);
+    expect(rebasing.warnings[0]).toContain(`main is being rebased in ${wt}`);
+    expect(await rev("refs/heads/main")).toBe(local);
+    await git(wt, ["rebase", "--abort"]);
+    await git(wt, ["reset", "-q", "--hard", before]);
+
+    // 進むファイルと重なる、コミットしていない変更がある（git が拒む）
+    await writeFile(path.join(wt, "work.txt"), "手元\n");
+    const overlap = await merge(ctx);
+    expect(overlap.data.base_updated).toBeNull();
+    expect(overlap.warnings).toHaveLength(1);
+    expect(overlap.warnings[0]).toContain(`git -C ${wt} merge --ff-only origin/main`);
+    expect(await rev("HEAD")).toBe(before);
+    expect(await readFile(path.join(wt, "work.txt"), "utf8")).toBe("手元\n");
+    await rm(path.join(wt, "work.txt"));
+
+    // 早送りできる：worktree の作業ツリーごと進み、重ならない変更は残る
+    await writeFile(path.join(wt, "memo.txt"), "手元のメモ\n");
+    const advanced = await merge(ctx);
+    expect(advanced.data.base_updated).toEqual({
+      branch: "main",
+      from: before,
+      to: tip,
+      worktree: wt,
+    });
+    expect(advanced.warnings).toEqual([]);
+    expect(await rev("HEAD")).toBe(tip);
+    expect((await git(wt, ["branch", "--show-current"])).stdout.trim()).toBe("main");
+    expect(await readFile(path.join(wt, "work.txt"), "utf8")).toBe("作業\n");
+    expect((await git(wt, ["status", "--porcelain"])).stdout.trim()).toBe("?? memo.txt");
+    // どの回もマージは成功している
+    expect(await calls()).toHaveLength(5);
   });
 
   it("free のチケットで gh が PR の先端を返さなければ、dg pr merge は理由を head: で示して GATE_FAILED で止まる（判定できる条件がなくても理由が空にならない。t750）", async () => {

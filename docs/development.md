@@ -68,8 +68,10 @@ mise run dg -- guide done      # マージ後の後始末
 
   ```sh
   mise run dg -- pr merge <チケット ID> --approved-by human --delete-branch
-  git pull --ff-only && mise run build && mise run dg -- sync
+  mise run build && mise run dg -- sync
   ```
+
+  `dg pr merge` はマージの後に `main` の worktree を早送りするので、`git pull` は要らない。進められなかったときは warnings に理由と手で進めるコマンドが出る
 
   マージで消えなかった worktree とブランチ（人が GitHub の画面でマージしたときなど）は、チケットを done にする `dg sync` が消す。未コミットの変更やマージしていないコミットが残るものは消さず、理由と消し方を warnings に出すので、要るものを退避してから手で消す
 

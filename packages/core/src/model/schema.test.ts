@@ -90,6 +90,8 @@ describe("スキーマ", () => {
       "push.mode",
       "notify.approvals",
       "work.parallel",
+      // 自分の clone のローカルの base を進めるかは人ごとに違ってよい（t1315）
+      "merge.update_base",
       "models.light",
       "models.standard",
       "models.heavy",
@@ -666,6 +668,7 @@ describe("スキーマ", () => {
       "work.parallel",
       "merge.method",
       "merge.delete_branch",
+      "merge.update_base",
       "review.mode",
       "review.heavy_categories",
       "lint.require_iteration",
@@ -703,6 +706,12 @@ describe("スキーマ", () => {
       default: "batch",
     });
     expect(byKey.get("merge.delete_branch")).toMatchObject({ type: "boolean", default: false });
+    // マージを見た後のローカルの base の早送りは既定で行い、個人の設定で止められる（t1315）
+    expect(byKey.get("merge.update_base")).toMatchObject({
+      type: "boolean",
+      default: true,
+      scope: "local",
+    });
     expect(byKey.get("notify.approvals")).toMatchObject({ type: "boolean", default: true });
     expect(byKey.get("actions.test")).toMatchObject({ type: "list", default: [] });
     // 軽い検査とその対象のパスは既定で空（空ならいつも actions.test を回す。t632）
