@@ -1,0 +1,39 @@
+ticket: t1311
+rounds:
+  - at: 2026-12-07T00:14:27Z
+    findings:
+      - severity: heavy
+        category: ADR の誤り（この PR が判断の条件を落とした）
+        cause: implementation
+        file: docs/adr/ADR-025-runs-by-hooks.md
+        line: 47
+        reason: 「同じチケットで別のセッションの」を消したため、落ちた残りとして interrupted で閉じる対象が「サブエージェントの記録に結び付いた開いたままの Run で、記録が古いもの」すべてに広がって読める。コード（hook.ts の closeStaleRuns が stale.ticket === marker.ticket と openedInOtherSession を先に見る、run.ts の crashedSubagentRunAt も openedInOtherSession を要る）は同じチケット・別のセッションに限っており、理由（80 行目「別のセッションのものが開いたままなら落ちた残りと見てよい」）もその条件に立つ。細部でなく判断の条件なので、消すと ADR がコードと食い違う
+        fix: 「印の起動は step によらず、同じチケットで別のセッションのサブエージェントの記録に結び付いた開いたままの Run のうち、…」のように「同じチケットで別のセッションの」を戻す
+      - severity: heavy
+        category: ADR の誤り（理由の主語が抜けた）
+        cause: implementation
+        file: docs/adr/ADR-025-runs-by-hooks.md
+        line: 80
+        reason: 元は「記録の新しさで絞らずに落ちたセッションの残りとみなすのを見直しと手直しに限るのは」だったが、主語を消して「見直しと手直しに限るのは」で始め、続けて step によらないサブエージェントの落ちた残りの理由をつないだ。この形では、47 行目の『step によらず』閉じる規則まで見直しと手直しに限るように読め、決定と食い違う。何を限るのかという理由の対象が分からなくなった
+        fix: 「記録の新しさで絞らずに落ちた残りとみなすのを見直しと手直しに限るのは、…」と主語を戻すか、46 行目の規則の理由と 47 行目の規則の理由を別の項に分ける
+      - severity: light
+        category: 理由の削除
+        cause: implementation
+        file: docs/adr/ADR-025-runs-by-hooks.md
+        line: 76
+        reason: 「止まって待っている印は、人を待つ Run を事実から見分ける材料になる」を消したため、決定（32〜33 行目）の止まって待っている印を付ける判断の直接の理由がなくなった（78 行目から間接にしか読めない）。細部ではなく理由
+        fix: 76 行目の最後に「止まって待っている印は、人を待つ Run を事実から見分ける材料になる」を戻す
+      - severity: light
+        category: 理由の削除
+        cause: implementation
+        file: docs/adr/ADR-034-storage-and-id.md
+        line: 71
+        reason: 決定から「名前はリモートの URL から自動では決めず」を消したが、理由の「URL から決めないのは、…」は残っている。理由が指す決定が本文になくなった
+        fix: 25 行目の「最初の `dg init` が `--data-branch` で受ける」の前に「名前は URL から自動では決めず、」を戻すか、71 行目の理由をそれに合わせて直す
+      - severity: light
+        category: 文言
+        cause: implementation
+        file: docs/adr/ADR-025-runs-by-hooks.md
+        line: 24
+        reason: 「git が追跡しないリポジトリの設定」から「リポジトリの」を消したため、利用者の全体の設定（ホームの設定）にも書くように読める。書く先はリポジトリの追跡しない設定（hook-settings.ts の冒頭・AG-9）
+        fix: 「git が追跡しないリポジトリの設定に書く」に戻す
