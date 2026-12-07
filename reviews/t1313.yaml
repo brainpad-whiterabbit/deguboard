@@ -1,0 +1,32 @@
+ticket: t1313
+rounds:
+  - at: 2026-12-07T05:33:13Z
+    findings:
+      - severity: light
+        category: document mismatch
+        cause: implementation
+        file: packages/core/src/guide/guide-config.md
+        line: 68
+        reason: The Reading step describes the rows of workflow show (a stage of your own has custom and no default) but does not mention the new enter rows (flow.<stage>.enter, which do have a default, including for a stage of your own), nor that definition now writes a bundled stage as {enter, decide}. Not false, but dgconfig explaining or changing enter has no pointer.
+        fix: "Add one clause: the row after a stage's row (flow.<stage>.enter) is its enter, with a default also for a stage of your own; details in dg workflow show --help."
+      - severity: light
+        category: edge case of validation message
+        cause: implementation
+        file: packages/core/src/workflow/validate.ts
+        line: 127
+        reason: "For a bundled stage whose object fails the schema and also has after or guide (e.g. assign: {enter: anyone, after: work}), flowStageProblems skips after/guide as 'validateFlow will report it', but validateFlow only runs when the shape parses, so the user only gets the generic 'Invalid input at flow.assign'."
+        fix: In the bundled branch, also name after/guide when present ("after and guide are for your own stages"), or reword the comment; add a test case.
+      - severity: light
+        category: compatibility note
+        cause: ticket
+        file: packages/core/src/workflow/resolve.ts
+        line: 189
+        reason: writtenForm now writes every enter-bearing bundled stage as {enter, decide}, so dg init's default workflow.yaml and any dgconfig rewrite via workflow set produce a file that older dg versions reject as a shape error. The PR body notes it; the ticket does not say whether this is accepted.
+        fix: Have a human confirm it is acceptable (or write the short form when enter is the default); if kept, mention it in the release notes.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/requirements.md
+        line: 164
+        reason: To fit the length limit, WF-10 dropped the promises that dg flow next returns custom stages in written order until the checkpoint passes and warns when the document cannot be read, and its pointer to dg flow next --help. They remain in help and ADR-030, so acceptable, but the pointer now goes only to dg workflow show --help.
+        fix: Optionally keep the pointer to dg flow next --help alongside dg workflow show --help.
