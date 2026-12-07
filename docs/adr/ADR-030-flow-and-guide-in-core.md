@@ -24,6 +24,7 @@ Iteration の流れ（段階・次の 1 手・止まる判定・承認の要否�
 - Iteration（かチケットの束）の流れの段階、次の 1 手、止まる判定、承認の要否は Core のコマンド（`dg flow next`）が返す。`dg guide all` は段階の順と判定の規則を書かず、返った手の行い方だけを書く
 - 承認の要否は、Workflow の権限の値（[ADR-003](ADR-003-status-and-workflow.md)）をエージェントに当てて決める。段階ごとの値は `flow`（assign・check・plan・audit・release・retro）に、作業の段階のマージは review → done の境目の `decide` に書く。既定を決める原則は [ADR-003 の「既定の値は、操作の重さで決める」](ADR-003-status-and-workflow.md#既定の値は操作の重さで決める)、値は `core/workflow/resolve.ts` が正本で、`dg workflow show` が出す
 - `flow` の値のうち、コマンドで止められる操作（割り当て・Plan の承認・Iteration を閉じる・再開する）は dg がそのコマンドで判定する。止められない場面は、手順が関所を呼んで同じ値で判定する（次の節）。操作と値の対応は `dg workflow show --help` と `core/workflow/resolve.ts` が正本
+- 段階の値は、その段階に入るのを誰が決めるか（`enter`）と、終わりの関所を誰が決めるか（`decide`）に分けて書ける。同梱の段階の値 1 つの書き方は `decide` の省略形として残す。`enter` を持つのは assign・check・audit・release・retro と独自の段階で、今は値を読んで `dg workflow show` に出すだけで、判定には使わない
 - assign が判定するのは、すでにあるチケットの出し入れだけ。起票のときの指定と `claim` が自分で入れる Iteration は、ほかの値に従うので assign の外に置く（同じ操作を 2 つの値で判定しない）
 - 動かすのは引き続きエージェントで、dg はエージェントを起動も監視もしない（[ADR-028](ADR-028-agents-and-state.md)・EX-1）
 
@@ -51,7 +52,7 @@ Iteration の流れ（段階・次の 1 手・止まる判定・承認の要否�
 ### カスタマイズは Workflow の値と config の項目と guide.notes の枠で行う
 
 - 利用者が既定の手続きを変える入口は、`workflow.yaml` の値（[ADR-003](ADR-003-status-and-workflow.md)。流れから外す段階 `flow` の `skip` を含む）と、`config.yaml` の項目と、guide の決まった位置に文を差し込む `guide.notes.<topic>` と、下の独自の段階だけにする。値と項目はコードが読んで判定に効かせ、同梱の手順に文を足せるのは `guide.notes` だけ。`work.parallel` の扱いと、修正ループの回数を config に置かないことは [ADR-011](ADR-011-procedure-in-code.md) に従う
-- 同梱の段階にない段階は、`workflow.yaml` の `flow` に独自の段階（`decide`・`after`・`guide`）として足す。独自の段階はいつも関所で、`dg flow next` は同梱の段階と同じ形で返す
+- 同梱の段階にない段階は、`workflow.yaml` の `flow` に独自の段階（`decide`・`after`・`guide`。`enter` も書ける）として足す。独自の段階はいつも関所で、`dg flow next` は同梱の段階と同じ形で返す
 - `after` に書けるのは同梱の段階だけで、同じ `after` の段階は書いた順に行う。手順の文書が読めないときは、警告を出して段階は返す。細部は `core/commands/flow.ts` と `dg workflow show --help`・`dg flow next --help` が正本
 - SKILL.md と guide の書き換えはカスタマイズの前提にしない。Skill は `dg skill install` で最新に保てる形のままにする
 
@@ -67,6 +68,7 @@ Iteration の流れ（段階・次の 1 手・止まる判定・承認の要否�
 - `--auto` を各コマンドが受けるのは、dg は流れが `--auto` で始まったかを知らず、渡されなければ `ask_unless_auto` を `always_ask` か `anyone` と同じに扱うしかないため。受ければ、`always_ask`・`human_only`・Core の固定を `--auto` で越える呼び出しを拒否でき、聞かずに進めた跡も人の承認と区別して残る
 - 聞かない場面の `--auto` も拒否するのは、付けたままのコマンドが、値を厳しくした後もそのまま通るように見えるのを防ぎ、`--auto` が効いた操作だけに跡を残すため
 - 関所を通ったときにだけ記録を足せば、途中で止まった段階を飛ばさない。記録が Iteration にあるので、新しい会話や別の人が続けても割り当てと点検をやり直さない。根拠を添えるのは数日前の点検で飛ばさないため、消さないのは誰がいつ何を見て通したかを残すため
+- 値 1 つの書き方を `decide` の省略形として残すのは、すでにある `workflow.yaml` を書き換えずに同じ意味で読むため
 - コマンドで止められない判断も関所で判定すれば、段階の値がどれも dg の判定になり、手順で頼むだけの値がなくなる
 - 止まる判定は、このマシンのエージェントが同じことを回していないかを見るもので、共有する判断ではない
 - 読み込みを Core に置くのは、`dg next`・`dg brief` を CLI・HTTP・MCP が同じに写す（CL-6）ため。CLI に残すと節を足す処理が入口に入り、入口ごとに結果がずれる。guide は dg の版と一緒に変わる同梱の文書で、Core が読んでも外の仕組みに依存しない

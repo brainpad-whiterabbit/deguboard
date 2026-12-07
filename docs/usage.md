@@ -67,6 +67,8 @@ The board's Workflow (`workflow.yaml`) decides who may do what on the board: whi
 
 ![The stages of the flow in order, assign, check, plan, work, audit, release, retro: each stage except work has a key under flow that says who decides there, and the work follows the boundaries; stages in flow.skip are passed over; a stage of your own comes after the bundled stage named in its after](images/workflow-flow.svg)
 
+Under `flow`, a bundled stage takes one value, which says who decides at the stage's checkpoint (`release: human_only`), or the two keys `enter` and `decide` (`release: { enter: always_ask, decide: human_only }`). The single value is short for `decide`. `enter` says who decides entering the stage. `assign`, `check`, `audit`, `release`, `retro`, and a stage of your own take it; `plan` and `work` do not, and `dg workflow validate` reports an `enter` written there. For now dg only reads and shows `enter`: it does not yet stop an agent from entering a stage.
+
 `states` gives the display names of the five Statuses, which cannot be added or removed. `governance` says who may delete tickets (`delete`), change the team's settings (`config`), change another person's assignee or claim (`reassign`), close or reopen an Epic (`epic`), create tickets (`create`), and change the vocabulary of the labels (`labels`).
 
 The facts for `requires` are `deps_done` (the tickets it depends on are done), `branch_exists`, `branch_pushed`, `branch_merged`, `pr_open`, `pr_draft`, and `pr_merged`. A `!` in front, such as `!pr_draft`, requires the fact to be false.

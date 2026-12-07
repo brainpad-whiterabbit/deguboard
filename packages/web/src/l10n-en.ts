@@ -575,8 +575,8 @@ export const EN: Readonly<Record<string, string>> = {
   "列ごとのチケットの数の上限。超えると知らせるだけで、着手は止めない":
     "The most tickets per column. Going over only gives a notice; it does not stop a ticket from starting",
   流れの段階: "Flow stages",
-  "流れの段階ごとの決める人と、流れから外す段階（skip）。独自の段階も足せる":
-    "Who decides at each stage of the flow, and the stages left out of it (skip). You can add stages of your own",
+  "流れの段階ごとの、終わりの関所を決める人と段階に入るのを決める人（enter）、流れから外す段階（skip）。独自の段階も足せる":
+    "For each stage of the flow, who decides at its checkpoint and who decides entering it (enter), and the stages left out of the flow (skip). You can add stages of your own",
   カンバンの管理: "Board management",
   カンバンを管理する操作を決める人: "Who decides the operations that manage the board",
   "todo の表示名": "Display name of todo",
@@ -600,6 +600,12 @@ export const EN: Readonly<Record<string, string>> = {
   "review の列の上限": "Limit of the review column",
   "done の列の上限": "Limit of the done column",
   "abandoned の列の上限": "Limit of the abandoned column",
+  割り当てに入る: "Entering assign",
+  点検に入る: "Entering check",
+  リポジトリの見直しに入る: "Entering audit",
+  リリースに入る: "Entering release",
+  振り返りに入る: "Entering retro",
+  "{0} に入る": "Entering {0}",
   流れから外す段階: "Stages left out of the flow",
   チケットの削除: "Deleting a ticket",
   チームの設定の変更: "Changing the team's settings",

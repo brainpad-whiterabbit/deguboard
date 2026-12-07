@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 /**
- * 一部だけを書いた workflow.yaml：表示名を 1 つ、完了の境目の decide、リリースの段階、独自の段階、skip。ほかは省く。
+ * 一部だけを書いた workflow.yaml：表示名を 1 つ、完了の境目の decide、リリースの段階、見直しの段階の enter、独自の段階、skip。ほかは省く。
  * sections は core の workflowSections がこの定義から作る（dg workflow show と同じ。画面は写すだけ）
  */
 const WRITTEN: WorkflowDefinition = {
@@ -39,6 +39,7 @@ const WRITTEN: WorkflowDefinition = {
   boundaries: [{ from: "review", to: "done", requires: ["pr_merged"], decide: "human_only" }],
   wip: { in_progress: 5 },
   flow: {
+    audit: { enter: "ask_unless_auto", decide: "always_ask" },
     release: "human_only",
     "deploy-staging": { decide: "always_ask", after: "audit", guide: "docs/flow/deploy.md" },
     skip: ["retro"],
@@ -223,6 +224,40 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(rowOf("flow.audit").querySelector(".config-workflow-custom")).toBeNull();
   });
 
+  it("段階に入る値（enter）を、段階の行の次の行に出す。書いた値には「変更あり」と既定を付け、独自の段階の enter は札なしで出す", async () => {
+    const c = client(workflowView(WRITTEN_OVER_BASE));
+    await mount(c);
+    await waitFor(() => expect(sectionOf("flow")).toBeTruthy());
+    const marks = (key: string) => [
+      rowOf(key).classList.contains("modified"),
+      rowOf(key).querySelector(".config-modified")?.getAttribute("title") ?? null,
+    ];
+    const keys = c.data.workflow.sections!.find((s) => s.key === "flow")!.rows.map((r) => r.key);
+    expect(keys.slice(keys.indexOf("flow.audit"), keys.indexOf("flow.audit") + 2)).toEqual([
+      "flow.audit",
+      "flow.audit.enter",
+    ]);
+    // 省いた enter は既定のまま
+    expect(cells("flow.assign.enter")).toEqual(["割り当てに入る", "flow.assign.enter", "anyone"]);
+    expect(marks("flow.assign.enter")).toEqual([false, null]);
+    // 書いた enter
+    expect(cells("flow.audit.enter")).toEqual([
+      "リポジトリの見直しに入る",
+      "flow.audit.enter",
+      "ask_unless_auto変更あり",
+    ]);
+    expect(marks("flow.audit.enter")).toEqual([true, "既定は anyone"]);
+    // enter を持たない計画には行がない
+    expect(keys).not.toContain("flow.plan.enter");
+    // 独自の段階の enter は既定を持つ行で、「独自の段階」の札と after・guide は段階の行にだけ付く
+    expect(cells("flow.deploy-staging.enter")).toEqual([
+      "deploy-staging に入る",
+      "flow.deploy-staging.enter",
+      "anyone",
+    ]);
+    expect(rowOf("flow.deploy-staging.enter").querySelector(".config-custom-stage")).toBeNull();
+  });
+
   it("workflow.yaml がなければ、どの値も既定で出してそう知らせる。行のない応答（前の版の cache）では読み込み中を出す", async () => {
     await mount(client(workflowView({}, { exists: false })));
     await waitFor(() => expect(sectionOf("states")).toBeTruthy());
@@ -331,7 +366,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       );
     // 名前
     fireEvent.change(search, { target: { value: "リリース" } });
-    expect(shown()).toEqual(["flow.release"]);
+    expect(shown()).toEqual(["flow.release", "flow.release.enter"]);
     expect(
       [...document.querySelectorAll("section[data-section]")].map((s) =>
         s.getAttribute("data-section"),
@@ -352,6 +387,8 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     // 独自の段階は名前（ID）と guide でも当たる
     fireEvent.change(search, { target: { value: "docs/flow" } });
     expect(shown()).toEqual(["flow.deploy-staging"]);
+    fireEvent.change(search, { target: { value: "deploy-staging" } });
+    expect(shown()).toEqual(["flow.deploy-staging", "flow.deploy-staging.enter"]);
     // どれにも当たらない
     fireEvent.change(search, { target: { value: "当たらない語" } });
     expect(shown()).toEqual([]);
@@ -370,6 +407,8 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
         "Todo",
       ]);
       expect(cells("wip.review")[2]).toBe("No limitModified");
+      expect(cells("flow.audit.enter")[0]).toBe("Entering audit");
+      expect(cells("flow.deploy-staging.enter")[0]).toBe("Entering deploy-staging");
       expect(rowOf("flow.deploy-staging").querySelector(".config-custom-stage")!.textContent).toBe(
         "Your own stage",
       );
@@ -388,10 +427,16 @@ describe("Workflow のタブの部品", () => {
     );
     for (const s of all) {
       expect(workflowSectionName(s.key), s.key).not.toBe(s.key);
-      for (const r of s.rows) expect(workflowRowName(r.key), r.key).not.toBe(r.key);
+      for (const r of s.rows) {
+        expect(workflowRowName(r.key), r.key).not.toBe(r.key);
+        // 同梱の段階の enter の行は、鍵の最後の部分や独自の段階の形でなく、その行の名前を持つ
+        expect(workflowRowName(r.key), r.key).not.toBe("enter");
+        expect(workflowRowName(r.key), r.key).not.toBe(`${r.key.split(".")[1]} に入る`);
+      }
     }
     expect(workflowSectionName("unknown")).toBe("unknown");
     expect(workflowRowName("flow.deploy-staging")).toBe("deploy-staging");
+    expect(workflowRowName("flow.deploy-staging.enter")).toBe("deploy-staging に入る");
   });
 
   it("workflowMatches は検索語が空ならすべてを返し、行に当たった節は当たった行だけにする", () => {

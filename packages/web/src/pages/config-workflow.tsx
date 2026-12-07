@@ -36,7 +36,9 @@ const SECTIONS: Record<string, { label: string; summary: string }> = {
   },
   flow: {
     label: msg("流れの段階"),
-    summary: msg("流れの段階ごとの決める人と、流れから外す段階（skip）。独自の段階も足せる"),
+    summary: msg(
+      "流れの段階ごとの、終わりの関所を決める人と段階に入るのを決める人（enter）、流れから外す段階（skip）。独自の段階も足せる",
+    ),
   },
   governance: {
     label: msg("カンバンの管理"),
@@ -45,7 +47,8 @@ const SECTIONS: Record<string, { label: string; summary: string }> = {
 };
 
 /**
- * 行の名前。鍵は core の workflowSections の行の key。ない行（独自の段階）は key の最後の部分をそのまま出す
+ * 行の名前。鍵は core の workflowSections の行の key。flow の段階の行は終わりの関所の値（decide）で、.enter の行は段階に入る値。
+ * ない行（独自の段階）は key の最後の部分をそのまま出す
  * （core が返すどの行にも名前があることをテストが確かめる）
  */
 const ROW_NAMES: Record<string, string> = {
@@ -69,11 +72,16 @@ const ROW_NAMES: Record<string, string> = {
   "wip.done": msg("done の列の上限"),
   "wip.abandoned": msg("abandoned の列の上限"),
   "flow.assign": msg("割り当て"),
+  "flow.assign.enter": msg("割り当てに入る"),
   "flow.check": msg("点検"),
+  "flow.check.enter": msg("点検に入る"),
   "flow.plan": msg("計画"),
   "flow.audit": msg("リポジトリの見直し"),
+  "flow.audit.enter": msg("リポジトリの見直しに入る"),
   "flow.release": msg("リリース"),
+  "flow.release.enter": msg("リリースに入る"),
   "flow.retro": msg("振り返り"),
+  "flow.retro.enter": msg("振り返りに入る"),
   "flow.skip": msg("流れから外す段階"),
   "governance.delete": msg("チケットの削除"),
   "governance.config": msg("チームの設定の変更"),
@@ -89,10 +97,15 @@ export function workflowSectionName(key: string): string {
   return found === undefined ? key : tr(found.label);
 }
 
-/** 行の名前（今の言語）。知らない行（独自の段階）は key の最後の部分 */
+/** 独自の段階の enter の行（flow.<名前>.enter）。段階の名前には . が入らない */
+const CUSTOM_ENTER_ROW = /^flow\.([^.]+)\.enter$/;
+
+/** 行の名前（今の言語）。知らない行（独自の段階）は key の最後の部分で、その enter の行は「<名前> に入る」 */
 export function workflowRowName(key: string): string {
   const name = Object.hasOwn(ROW_NAMES, key) ? ROW_NAMES[key] : undefined;
-  return name === undefined ? (key.split(".").at(-1) ?? key) : tr(name);
+  if (name !== undefined) return tr(name);
+  const stage = CUSTOM_ENTER_ROW.exec(key)?.[1];
+  return stage === undefined ? (key.split(".").at(-1) ?? key) : tr("{0} に入る", stage);
 }
 
 /** 値の短い書き方。リストは [a, b]、空のリストは「空」、上限のない列（null）は「上限なし」 */

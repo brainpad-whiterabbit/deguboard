@@ -7,6 +7,7 @@ import {
   DECISIONS,
   FLOW_BUNDLED_STAGES,
   FLOW_DECIDED_STAGES,
+  FLOW_ENTER_STAGES,
   FLOW_SKIP_KEY,
   WORKFLOW_ITEMS,
   workflowDefinitionSchema,
@@ -44,7 +45,7 @@ export function validateWorkflow(raw: unknown, path: string): WorkflowValidation
           message: "The Workflow definition has the wrong shape",
           detail: z.prettifyError(parsed.error),
         },
-        ...customStageProblems(raw).map((message): Issue => ({
+        ...flowStageProblems(raw).map((message): Issue => ({
           severity: "error",
           code: "workflow_flow_stage",
           path,
@@ -100,12 +101,17 @@ export function validateWorkflow(raw: unknown, path: string): WorkflowValidation
   return { workflow: resolveWorkflow(def), definition: def, issues };
 }
 
+/** 同梱の段階に、値 1 つでない形で書ける鍵 */
+const BUNDLED_STAGE_KEYS: readonly string[] = ["enter", "decide"];
+/** 独自の段階に要る鍵（enter は省ける） */
+const CUSTOM_STAGE_REQUIRED: readonly string[] = ["decide", "after", "guide"];
+
 /**
- * 形の誤りのうち、独自の段階（flow の中の、decide・after・guide を持つ項目）の誤りを名指しで返す。
- * 形の検査（workflow_schema）は flow の値を 3 つの形の和で見るので、どの鍵が違うかを言えない（「Invalid input at flow.<名前>」になる）。
+ * 形の誤りのうち、flow の段階を鍵で書いた項目（同梱の段階の enter・decide、独自の段階の enter・decide・after・guide）の誤りを名指しで返す。
+ * 形の検査（workflow_schema）は flow の値をいくつかの形の和で見るので、どの鍵が違うかを言えない（「Invalid input at flow.<名前>」になる）。
  * after に書けるのは同梱の段階（work を含む）だけで、独自の段階の名前は書けない
  */
-function customStageProblems(raw: unknown): string[] {
+function flowStageProblems(raw: unknown): string[] {
   const flow = (raw as { flow?: unknown } | null)?.flow;
   if (flow === null || typeof flow !== "object" || Array.isArray(flow)) return [];
   const bundled: readonly string[] = FLOW_BUNDLED_STAGES;
@@ -114,11 +120,24 @@ function customStageProblems(raw: unknown): string[] {
   for (const [key, value] of Object.entries(flow)) {
     if (value === null || typeof value !== "object" || Array.isArray(value)) continue;
     const stage = value as Record<string, unknown>;
-    const missing = ["decide", "after", "guide"].filter((k) => stage[k] === undefined);
+    for (const k of BUNDLED_STAGE_KEYS) {
+      if (stage[k] !== undefined && !decisions.includes(stage[k] as string))
+        problems.push(`flow.${key}.${k}: write one of ${decisions.join(", ")}`);
+    }
+    if (bundled.includes(key)) {
+      // 同梱の段階に after・guide を書いた誤りは、形が合えば validateFlow が指摘する。ここは知らない鍵だけを見る
+      const unknown = Object.keys(stage).filter(
+        (k) => !BUNDLED_STAGE_KEYS.includes(k) && !CUSTOM_STAGE_REQUIRED.includes(k),
+      );
+      if (unknown.length > 0)
+        problems.push(
+          `flow.${key}: unknown ${unknown.join(", ")}. A bundled stage takes a value, or enter and decide`,
+        );
+      continue;
+    }
+    const missing = CUSTOM_STAGE_REQUIRED.filter((k) => stage[k] === undefined);
     if (missing.length > 0)
       problems.push(`flow.${key}: your own stage needs ${missing.join(", ")}`);
-    if (stage.decide !== undefined && !decisions.includes(stage.decide as string))
-      problems.push(`flow.${key}.decide: write one of ${decisions.join(", ")}`);
     if (stage.after !== undefined && !bundled.includes(stage.after as string))
       problems.push(
         `flow.${key}.after: write one of the bundled stages (${bundled.join(", ")}). A stage of your own cannot come after another stage of your own; stages with the same after run in the order written`,
@@ -132,8 +151,9 @@ function customStageProblems(raw: unknown): string[] {
 }
 
 /**
- * flow の鍵ごとの検査。同梱の段階は権限の値、独自の段階は decide・after・guide、skip は段階の名前のリスト。
- * 独自の段階の decide・after・guide の形（after が同梱の段階か）は形の検査が見て、customStageProblems が名指しで返す。
+ * flow の鍵ごとの検査。同梱の段階は権限の値（decide の省略形）か enter・decide、独自の段階は decide・after・guide（と enter）、
+ * skip は段階の名前のリスト。enter を書けるのは FLOW_ENTER_STAGES と独自の段階で、plan と work に書くと誤り。
+ * 鍵と値の形（after が同梱の段階か）は形の検査が見て、flowStageProblems が名指しで返す。
  * 独自の段階の guide の文書があるかは見ない（リポジトリの中のパスで、データの側からは読めない。読めなければ dg flow next が警告する）
  */
 function validateFlow(
@@ -143,6 +163,7 @@ function validateFlow(
   const flow = def.flow ?? {};
   const bundled: readonly string[] = FLOW_BUNDLED_STAGES;
   const decided: readonly string[] = FLOW_DECIDED_STAGES;
+  const entered: readonly string[] = FLOW_ENTER_STAGES;
   const custom = new Set<string>();
   for (const [key, value] of Object.entries(flow)) {
     if (key === FLOW_SKIP_KEY) {
@@ -150,16 +171,22 @@ function validateFlow(
     } else if (Array.isArray(value)) {
       issue(
         "workflow_flow_stage",
-        `flow.${key}: a stage takes a value or decide, after, and guide`,
+        `flow.${key}: a stage takes a value, enter and decide, or (your own stage) decide, after, and guide`,
       );
-    } else if (decided.includes(key)) {
-      if (typeof value !== "string")
+    } else if (bundled.includes(key)) {
+      if (typeof value !== "string" && "after" in value)
         issue(
           "workflow_flow_stage",
-          `flow.${key}: a bundled stage takes only a value. after and guide are for your own stages`,
+          `flow.${key}: a bundled stage takes a value, or enter and decide. after and guide are for your own stages`,
         );
-    } else if (bundled.includes(key)) {
-      issue("workflow_flow_stage", `flow.${key}: the ${key} stage has no value to set`);
+      // enter を持たない段階（plan・work）に書いた enter。黙って読み捨てない
+      else if (typeof value !== "string" && value.enter !== undefined && !entered.includes(key))
+        issue(
+          "workflow_flow_stage",
+          `flow.${key}.enter: the ${key} stage has no enter to set. enter is for ${entered.join(", ")}, and your own stages`,
+        );
+      else if (!decided.includes(key))
+        issue("workflow_flow_stage", `flow.${key}: the ${key} stage has no value to set`);
     } else if (!STAGE_NAME.test(key)) {
       issue("workflow_flow_stage", `flow.${key}: a stage name is lowercase letters, digits and -`);
     } else if (RESERVED_STAGE_NAMES.includes(key)) {
@@ -172,6 +199,10 @@ function validateFlow(
         "workflow_flow_stage",
         `flow.${key}: unknown stage. The bundled stages are ${decided.join(", ")}; your own stage needs decide, after, and guide`,
       );
+    } else if (!("after" in value)) {
+      // enter・decide だけの形は同梱の段階の書き方。独自の段階には位置と手順の文書が要る
+      const missing = CUSTOM_STAGE_REQUIRED.filter((k) => !(k in value));
+      issue("workflow_flow_stage", `flow.${key}: your own stage needs ${missing.join(", ")}`);
     } else custom.add(key);
   }
   const skip = flow[FLOW_SKIP_KEY];
