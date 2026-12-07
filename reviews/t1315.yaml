@@ -1,0 +1,25 @@
+ticket: t1315
+rounds:
+  - at: 2026-12-07T08:57:59Z
+    findings:
+      - severity: heavy
+        category: convention violation
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 90
+        reason: The PR adds a visible row (merge.update_base, with its name and description) to the settings screen (see packages/web/src/__snapshots__/l10n-screens.ja.txt and .en.txt, 12 lines each), so it changes how that screen looks. CLAUDE.md says a PR that changes a screen's look puts a screenshot of the changed screen in its body. The PR body says it left the screenshot out on purpose because the row comes from an existing component.
+        fix: Take a screenshot of the settings screen showing the new merge.update_base row (Japanese, and English if needed), put it on the orphan branch pr-screenshots, and link it in the PR body
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/base-update.ts
+        line: 1
+        reason: The References section lists reconcile-judge.ts and git/facts.ts, and the diff does not change them. The diff adds commands/base-update.ts, commands/base-update-judge.ts, and findRebasingWorktree in git/worktree.ts, which the section does not list. The guide-done.md and development.md edits are not listed either.
+        fix: No code change needed. Name the new files in the PR body, or leave it for the Iteration review
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/development.md
+        line: 74
+        reason: The new sentence says only that dg pr merge fast-forwards the worktree of main. When no worktree has main checked out, it moves only the ref, and dg sync also fast-forwards when it moves a ticket to done. The sentence is narrower than the behavior, though it is enough for this step.
+        fix: "Change it to something like: dg pr merge (and the dg sync that moves a ticket to done) fast-forwards the local main, so git pull is not needed"
