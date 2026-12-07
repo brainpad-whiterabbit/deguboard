@@ -415,7 +415,7 @@ Off
 Reset to Default
 Details
 Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done
-マージしたらローカルの base を最新にする
+Update the local base branch after merging
 merge.update_base
 [title] Default: true
 Modified
