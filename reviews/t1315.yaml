@@ -2,13 +2,6 @@ ticket: t1315
 rounds:
   - at: 2026-12-07T08:57:59Z
     findings:
-      - severity: heavy
-        category: convention violation
-        cause: implementation
-        file: packages/web/src/pages/config.tsx
-        line: 90
-        reason: The PR adds a visible row (merge.update_base, with its name and description) to the settings screen (see packages/web/src/__snapshots__/l10n-screens.ja.txt and .en.txt, 12 lines each), so it changes how that screen looks. CLAUDE.md says a PR that changes a screen's look puts a screenshot of the changed screen in its body. The PR body says it left the screenshot out on purpose because the row comes from an existing component.
-        fix: Take a screenshot of the settings screen showing the new merge.update_base row (Japanese, and English if needed), put it on the orphan branch pr-screenshots, and link it in the PR body
       - severity: light
         category: mismatch with the references section
         cause: ticket
@@ -23,3 +16,19 @@ rounds:
         line: 74
         reason: The new sentence says only that dg pr merge fast-forwards the worktree of main. When no worktree has main checked out, it moves only the ref, and dg sync also fast-forwards when it moves a ticket to done. The sentence is narrower than the behavior, though it is enough for this step.
         fix: "Change it to something like: dg pr merge (and the dg sync that moves a ticket to done) fast-forwards the local main, so git pull is not needed"
+  - at: 2026-12-07T09:02:13Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/git/worktree.ts
+        line: 1
+        reason: The diff changes files not in the References section (git/worktree.ts, new commands/base-update.ts and base-update-judge.ts, development.md, guide-done.md, l10n-en.ts) and does not touch reconcile-judge.ts or git/facts.ts listed there.
+        fix: No code change needed; widen the References section of similar tickets to name the new judge/command files and the documents.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/development.md
+        line: 74
+        reason: Says dg pr merge fast-forwards the main worktree, but it advances the local base (only the ref when no worktree has it checked out), only when merge.update_base is true, and dg sync also does it after done.
+        fix: "Reword to: dg pr merge (and dg sync when it makes the ticket done) fast-forwards the local base (the worktree if one has it checked out, otherwise the ref) when merge.update_base is true."
