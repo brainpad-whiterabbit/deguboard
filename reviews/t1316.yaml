@@ -1,0 +1,18 @@
+ticket: t1316
+rounds:
+  - at: 2026-12-07T08:06:10Z
+    findings:
+      - severity: heavy
+        category: documents not updated
+        cause: implementation
+        file: docs/usage.md
+        line: 314
+        reason: In the section on agents the hooks do not reach, the text still says "Turn on the setting described in Count tokens to count them." After this PR the setting is on by default, so this tells the reader to do something that is not needed, and it disagrees with the Count tokens section the PR rewrote. Acceptance criterion 5 asks for the docs in usage.md to point to how to stop reading instead of how to turn it on.
+        fix: 'Change it so it no longer asks the reader to turn the setting on, for example: "Tokens are counted only for agents that can read their conversation records: Claude Code, Codex, and Copilot CLI today (see Count tokens)."'
+      - severity: heavy
+        category: documents not updated
+        cause: implementation
+        file: docs/usage.ja.md
+        line: 314
+        reason: 'The Japanese version has the same stale line: "数えるには、トークンを数えるの設定を有効にする". With the new default (true) this is wrong, and it disagrees with the rewritten トークンを数える section.'
+        fix: 'Change it to match the English fix, for example: "トークン数は、会話記録を読めるエージェント（今は Claude Code・Codex・Copilot CLI）だけで集計される（トークンを数える）"'
