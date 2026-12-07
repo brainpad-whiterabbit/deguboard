@@ -2,27 +2,6 @@ ticket: t1307
 rounds:
   - at: 2026-12-07T00:00:45Z
     findings:
-      - severity: heavy
-        category: 文書の誤り（振る舞いと食い違う）
-        cause: implementation
-        file: docs/how-it-works.md
-        line: 102
-        reason: "区切りで閉じる手直しの Run の finished_at を「review.mode: local でコードのリモートがないときは作業ブランチへの最後のコミット」と書いたが、コードと合わない。区切りで閉じる経路（run.ts closePreviousFixRun と setup.ts の照合）は git/facts.ts の lastPushedAt を読み、これは remoteTip を通るのでコードのリモートがなければ undefined を返す。そのため run-close-judge.ts の fixRunFinishedAt は区切りの時刻で閉じる。t1306 が直したのはフックが閉じる経路（hook-run-judge.ts hookRunResult の reviewTip）だけ。日本語版の docs/how-it-works.ja.md:102 も同じ"
-        fix: 英語版と日本語版の両方から括弧の追記を消すか、「リモートがないときは区切りの時刻で閉じる」と書き直す（ローカルのコミットで閉じたいなら、文書ではなくコードを変える別のチケットにする）
-      - severity: heavy
-        category: 受け入れ条件の漏れ
-        cause: implementation
-        file: docs/adr/ADR-035-retro-perspectives.md
-        line: 60
-        reason: 受け入れ条件 5 は「例が新しい規則と食い違わない」ことを求める。ところが同じ動きの指標が残り続ける例に挙げた first-pass-rate（手直しも重い指摘もなかったチケット ÷ …）と heavy-per-reviewed（重い指摘 ÷ 見直したチケット）は、どちらも reviews.heavy を数える。一緒に動く理由が数え方から説明できる組なので、同じ文の後半の規則と決定の節では「残す・案を出さない」組に当たる。例が規則の反例になっている
-        fix: 一緒に動く理由が数え方から説明できない組を例にするか、例を消して理由だけを書く
-      - severity: heavy
-        category: 文書の誤り（手順と食い違う）
-        cause: implementation
-        file: packages/core/src/guide/guide-overview.md
-        line: 84
-        reason: "run の話題の説明に「with review.mode: local, the commit closes it」と書いたが、guide-run.md:13 の手順はコミットしてから run finish <Run ID> --result success で閉じる、である。フックが届かず親が自分で開いた Run は、コミットでは閉じない（コミットで閉じるのはフックの経路だけ）。概要を読んだエージェントが run finish を省くおそれがある。スナップショットの guide.test.ts.snap にも同じ文が入っている"
-        fix: "「the PR record closes it, or with review.mode: local, run finish after the commit」のように guide-run と合わせ、スナップショットを更新する"
       - severity: light
         category: 文言（不正確）
         cause: implementation
@@ -44,3 +23,5 @@ rounds:
         line: 91
         reason: 字数を 8,000 字以下に収めるために、理由から「Run が残らない。絶対パスはマシンごとに違うので、追跡しない設定に置く」を削った。この結果、決定（27 行目の、追跡しない設定に絶対パスで書く）のうち、追跡しない設定にする理由が ADR から読み取れなくなった。今は 7,979 字で、警告の閾値との差は 21 字しかない
         fix: 「絶対パスはマシンごとに違うので追跡しない設定に置く」を短く戻し、ほかの重複（背景の「この 1 本に書く」など）で字数を詰める
+  - at: 2026-12-07T00:04:22Z
+    findings: []
