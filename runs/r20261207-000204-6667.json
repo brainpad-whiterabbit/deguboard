@@ -1,0 +1,37 @@
+{
+  "id": "r20261207-000204-6667",
+  "ticket": "t1307",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-07T00:02:04Z",
+  "finished_at": "2026-12-07T00:03:25Z",
+  "result": "success",
+  "error": null,
+  "retries": 3,
+  "retry_reasons": [
+    "how-it-works の区切りで閉じる手直しの Run の finished_at の書き方がコードと合わない",
+    "ADR-035 の理由の例が新しい規則と食い違う",
+    "guide-overview の run の話題が review.mode local の閉じ方の手順と食い違う"
+  ],
+  "usage": {
+    "input": 30,
+    "output": 9038,
+    "cache_read": 770988,
+    "cache_write": 53916
+  },
+  "tools": {
+    "read": 7,
+    "search": 0,
+    "write": 6,
+    "bash": 10,
+    "other": 1,
+    "read_before_write": 5,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "b7a78ec2-048d-4790-b929-c14db8c57734",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 27
+}
