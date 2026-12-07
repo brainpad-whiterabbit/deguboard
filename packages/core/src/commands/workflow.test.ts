@@ -244,12 +244,18 @@ describe("workflow show", () => {
       modified: false,
     });
     expect(before.row("flow.skip")).toMatchObject({ value: [], default: [], modified: false });
-    // enter の既定はどの段階も anyone
-    for (const s of ["assign", "check", "audit", "release", "retro"])
+    // enter の既定は、見直しとリリースが ask_unless_auto、ほかは anyone
+    for (const [s, value] of [
+      ["assign", "anyone"],
+      ["check", "anyone"],
+      ["audit", "ask_unless_auto"],
+      ["release", "ask_unless_auto"],
+      ["retro", "anyone"],
+    ])
       expect(before.row(`flow.${s}.enter`)).toEqual({
         key: `flow.${s}.enter`,
-        value: "anyone",
-        default: "anyone",
+        value,
+        default: value,
         modified: false,
       });
 
@@ -319,11 +325,15 @@ describe("workflow show", () => {
     expect(after.row("flow.audit.enter")).toEqual({
       key: "flow.audit.enter",
       value: "always_ask",
-      default: "anyone",
+      default: "ask_unless_auto",
       modified: true,
     });
     expect(after.row("flow.audit")).toMatchObject({ modified: false });
-    expect(after.row("flow.release.enter")).toMatchObject({ value: "anyone", modified: false });
+    // 値 1 つで書いた段階（release: human_only）の enter は既定のまま
+    expect(after.row("flow.release.enter")).toMatchObject({
+      value: "ask_unless_auto",
+      modified: false,
+    });
     // 独自の段階の enter は既定を持つ行で、省けば既定のまま
     expect(after.row("flow.deploy-staging.enter")).toEqual({
       key: "flow.deploy-staging.enter",
@@ -342,7 +352,7 @@ describe("workflow show", () => {
     expect(definition.flow).toMatchObject({
       assign: { enter: "anyone", decide: after.row("flow.assign")!.value },
       audit: { enter: "always_ask", decide: after.row("flow.audit")!.value },
-      release: { enter: "anyone", decide: "human_only" },
+      release: { enter: "ask_unless_auto", decide: "human_only" },
       plan: after.row("flow.plan")!.value,
       verify: { enter: "human_only", decide: "anyone", after: "work", guide: "docs/verify.md" },
     });

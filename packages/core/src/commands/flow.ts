@@ -1,7 +1,7 @@
 // Iteration の流れの段階と次の手（EX-3・EX-8、ADR-030）。流れの 8 つの規則（ここが正本。guide-all は書かない）を、
 // チケット・Plan の事実と関所の記録（Iteration の checkpoints。dg checkpoint が足す）から都度求め、段階は保存しない（dg next と同じ考え）。
 // 段階を返すだけで、エージェントを起動も監視もしない（EX-1）。割り当て・点検・見直しを終えたかは、記録とその根拠（flow-records.ts）で決めるので、
-// 会話・人・マシンをまたいで続きから進む。止まる判定（同じ段階が事実も変わらずに続いた）だけは、前に返した段階を deguboard-local に覚えて行う
+// 会話・人・マシンをまたいで続きから進む。enter が anyone でない段階は、入る関所の記録があるまで、段階の中身の手より先に入る関所を返す（needsEnter）。止まる判定（同じ段階が事実も変わらずに続いた）だけは、前に返した段階を deguboard-local に覚えて行う
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -19,7 +19,7 @@ import {
 } from "../model/ticket.js";
 import type { Decision, FlowDecidedStage } from "../model/workflow.js";
 import { autoApplies, judgeDecisions, type Permission } from "../workflow/conditions.js";
-import { DEFAULT_WORKFLOW, type CustomStage } from "../workflow/resolve.js";
+import { DEFAULT_WORKFLOW, type CustomStage, type ResolvedWorkflow } from "../workflow/resolve.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import {
   askedCandidates,
@@ -27,6 +27,7 @@ import {
   auditedWith,
   checkFactsOf,
   checkedWith,
+  enteredStages,
   flowCandidates,
   iterationCheckpoints,
   passed,
@@ -94,6 +95,11 @@ export interface FlowFacts {
    * （iteration reopen のあとは空に戻る）
    */
   passedStages: readonly string[];
+  /**
+   * 数える入る関所の記録（dg checkpoint <段階> --enter）のある段階の名前（iteration reopen のあとは空に戻る）。
+   * enter が anyone でない段階は、ここに名前があるまで中身の手を返さない（needsEnter）
+   */
+  entered: readonly string[];
   /** 対象のチケットを含む承認待ちの Plan（番号順） */
   pendingPlans: readonly { id: string; tickets: readonly string[] }[];
   /**
@@ -293,8 +299,39 @@ export function flowStageOf(
 }
 
 /**
+ * 段階に入るのを誰が決めるかの値（workflow.yaml の enter）。同梱の段階は関所を持つ段階（assign・check・audit・release）、
+ * 独自の段階はその定義の値。enter を持たない段階（plan・work・close・stop）は undefined
+ */
+export function enterDecisionOf(
+  stage: Pick<FlowStage, "name" | "after">,
+  flow: Pick<ResolvedWorkflow["flow"], "enter" | "custom">,
+): Decision | undefined {
+  if (stage.after !== null) return flow.custom.find((c) => c.id === stage.name)?.enter;
+  const name = CHECKPOINT_OF[stage.name as FlowStageName];
+  return name === undefined ? undefined : flow.enter[name];
+}
+
+/**
+ * 段階の中身の手より先に、入る関所を返すか（純粋関数）。enter が anyone でない段階で、数える入る関所の記録がまだないとき。
+ * 人が断れば記録は足されないので、次の呼び出しも同じ入る関所を返す（段階を飛ばさない）。
+ * リリースの関所を通った後は聞かない。終わりの関所を通ったリリースは、もう中に入っている
+ * （入る関所のない版で通したリリースの途中で、版を上げても聞き直さない）
+ */
+export function needsEnter(
+  stage: Pick<FlowStage, "name" | "after">,
+  facts: Pick<FlowFacts, "entered" | "releasePassed">,
+  flow: Pick<ResolvedWorkflow["flow"], "enter" | "custom">,
+): boolean {
+  const decision = enterDecisionOf(stage, flow);
+  if (decision === undefined || decision === "anyone") return false;
+  if (stage.after === null && stage.name === "release" && facts.releasePassed) return false;
+  return !facts.entered.includes(stage.name);
+}
+
+/**
  * 同じ段階が続き、事実が変わらないか（止まる判定）。prev は前の呼び出しが返した段階と事実のハッシュ（deguboard-local に覚える）。
- * 続くのは、関所を呼び忘れた割り当て・点検・見直し・リリース・独自の段階（記録が足されないので同じ段階のまま）、承認が得られない計画、マージを待つ作業のとき
+ * 続くのは、関所（入る関所を含む）を呼び忘れた割り当て・点検・見直し・リリース・独自の段階（記録が足されないので同じ段階のまま）、
+ * 承認が得られない計画、マージを待つ作業のとき
  */
 export function isRepeated(
   prev: { stage: string; facts: string } | undefined,
@@ -349,6 +386,9 @@ export const FLOW_GUIDE: Record<FlowStageName, FlowGuideRef> = {
   stop: { topic: "all", sections: ["Choosing the next step"] },
 };
 
+/** 入る関所の手のやり方の節。段階の中身の手順は、入る関所を通った後の呼び出しが返す */
+export const ENTER_GUIDE: FlowGuideRef = { topic: "all", sections: ["Entering a stage"] };
+
 /** guide.command：返した本文を読み直す dg guide の呼び出し。空白を含む節の名前は引用する */
 function guideCommandOf(topic: string, sections: readonly string[]): string {
   const quote = (s: string) => (/\s/.test(s) ? `"${s}"` : s);
@@ -357,20 +397,20 @@ function guideCommandOf(topic: string, sections: readonly string[]): string {
 
 /**
  * 段階の手のやり方（FlowNext の guide）と、読めなかった文書の警告。同梱の段階は guide の節を composeGuide で組み、
- * 独自の段階は手順の文書（workflow.yaml の guide のパス）を読む
+ * 独自の段階は手順の文書（workflow.yaml の guide のパス）を読む。節の組（入る関所の ENTER_GUIDE）を渡せば、その節を組む
  */
 async function guideOf(
   ctx: CommandContext,
-  stage: FlowStageName | CustomStage,
+  stage: FlowStageName | CustomStage | FlowGuideRef,
 ): Promise<{ guide: FlowNext["guide"]; warnings: string[] }> {
-  if (typeof stage !== "string") {
+  if (typeof stage !== "string" && "after" in stage) {
     const doc = await readStageGuide(stage, ctx.repo.topLevel);
     return {
       guide: { topic: stage.id, sections: [], text: doc.text, command: null, path: stage.guide },
       warnings: doc.warnings,
     };
   }
-  const ref = FLOW_GUIDE[stage];
+  const ref = typeof stage === "string" ? FLOW_GUIDE[stage] : stage;
   const parts = [ref, ...(ref.also ? [ref.also] : [])];
   const texts = await Promise.all(
     parts.map((p) => composeGuide(p.topic, ctx.config, ctx.repo.topLevel, p.sections)),
@@ -458,6 +498,14 @@ export function customApprovalOf(
 ): FlowApproval {
   const what = `The decision of the ${stage.id} stage (its steps say what to ask)`;
   return judgedApproval(auto, `flow.${stage.id}.decide`, stage.decide, what, what);
+}
+
+/**
+ * 入る関所の承認の要否。段階の enter をエージェントに当てる（終わりの関所と同じ判定）。聞くのは、この段階に入るかの 1 つだけ
+ */
+export function enterApprovalOf(stage: string, enter: Decision, auto: boolean): FlowApproval {
+  const what = `Entering the ${stage} stage`;
+  return judgedApproval(auto, `flow.${stage}.enter`, enter, what, what);
 }
 
 /**
@@ -658,6 +706,8 @@ export function flowFactsOf(
     audited: s !== null && auditedWith(records, auditDoneOf(store, target)),
     releasePassed: passed(records, "release"),
     passedStages: passedStages(records),
+    // Iteration の決まらない流れの割り当ての入る関所は、このマシンの記録にある
+    entered: enteredStages([...records, ...localAssign]),
     pendingPlans: plans
       .filter((p) => p.data.pending_approval)
       .map((p) => ({ id: p.id, tickets: p.data.tickets })),
@@ -719,6 +769,12 @@ export interface FlowNext {
   /** 対象：Iteration（<S>）と、扱うチケット */
   target: { iteration: string | null; tickets: string[] };
   stage: FlowStage;
+  /**
+   * この返しが段階の入る関所か（段階の enter が anyone でなく、数える入る関所の記録がまだない）。true のとき、段階の中身の手は返さない：
+   * guide は入る関所のやり方（guide all の節）、commands は空、checkpoint は入る関所を通すコマンド（dg checkpoint <段階> … --enter）、
+   * approval は enter の値をエージェントに当てた結果（approval.value は flow.<段階>.enter: <値>）。通った後の呼び出しが段階の中身を返す
+   */
+  enter: boolean;
   /** 同じ段階が事実も変わらずに続いて止まったとき、続いた段階。ほかは null */
   repeated: string | null;
   /**
@@ -762,13 +818,14 @@ export const flowNext = defineCommand({
     "Check: a record holds a hash of the tickets (which tickets there are, and each one's title, body without the acceptance marks, priority, labels, dependencies, Epic, and Iteration; not its Status, assignee, branch, PR, or gate level), and it stops counting when they change. " +
     "Audit (audited): a record holds the done tickets, and it stops counting when a ticket that it did not see is done (tickets labeled audit-<S> or release-<S> are not looked at, so merging the audit's own fixes does not ask for another audit). " +
     "The stage's steps pass the checkpoint with the command in checkpoint (null when the stage has none, and for release once it is passed). If it is not passed, the same stage is returned again. " +
+    "Entering a stage: a stage whose enter value is not anyone (flow.<stage>.enter in dg workflow show; assign, check, audit, release, and a stage of your own have one) is returned first as its entry checkpoint, with enter true: guide is how to pass it (a section of dg guide all), commands is empty, checkpoint is dg checkpoint <stage> <target> --enter with the flags that fit the value, and approval comes from the enter value (approval.value is flow.<stage>.enter: <value>). The stage's own guide, commands, and checkpoint are returned only once an entry record of the stage counts; the record has no basis, so it counts until dg iteration reopen, and a stage that comes back (a check after the tickets changed, an audit after a merge) is not asked about again. While a person has not approved, or has declined, no record is added, so the same entry checkpoint is returned and the stage is not skipped. release is not asked about once its checkpoint is passed. " +
     "For a ticket or Plan target, <S> is the ticket's Iteration (only when it is a single one), and audit and release apply only when all tickets in that Iteration are finished. The records are kept on an Iteration, so when no single Iteration is determined, only rule 1 applies (the assign stage decides the Iteration, and its checkpoint is recorded on this machine only), and otherwise the flow stops. " +
     "Stages in skip under flow of workflow.yaml are skipped without reading their rules. " +
     "A stage of your own (a stage in flow of workflow.yaml with decide, after, and guide) is returned once the bundled stage in its after is finished or skipped, before the next bundled stage, until its checkpoint is passed (dg checkpoint <its name>; the record has no basis, so it counts until dg iteration reopen); stages with the same after come one at a time in the order written. " +
     "The bundled stage counts as finished like this: assign and check when their rules 1 and 2 do not apply; plan when no Plan waits for approval and every todo is in an open Plan (so before the work); work when all tickets of <S> are done or abandoned (before the audit); audit when it is audited (before the release); release when <S> is closed; retro when <S> is closed and the retro checkpoint is passed (flow next does not return the retrospective itself). On a closed <S>, only the stages after release and retro are returned. " +
     "For such a stage, stage.name is its name, stage.after its after, and stage.rule null; guide.text is the document in its guide as written (config values are not filled in), guide.path its path from the top of the repository (read that file to read it again; guide.command is null), commands is empty, checkpoint is its checkpoint command, and approval comes from its decide (approval.value is flow.<name>.decide: <value>). If the document is missing or cannot be read (outside the repository, not a regular file, or over 64 KiB), the stage is still returned with an empty guide.text and a warning. " +
     "If the facts (tickets, Plans, Runs, checkpoint records) have not changed for the same stage as the previous return, it returns stop (repeated is the stage). The previous return is remembered for each target on this machine (deguboard-local/flow/, not shared), and it is forgotten when stop is returned, so the call after a stop works the stage out again. Returns the stage's section (guide), the commands to call (commands; with --gate, the work stage sets the level on tickets whose level differs before next; when that lowers the level, the entry is a sentence to ask a person to run the command, because only a person can lower it), and whether approval is needed (approval). " +
-    "The Workflow's values decide approval (dg workflow show): flow.assign, flow.check, flow.plan, flow.audit, and flow.release for their stages, and the decide of the review → done boundary for the merges of the work stage. approval.value is that value, and approval.agent is what it means for an agent in this call: allow (go ahead without asking), approval (ask a person first; required is true), or reject (only a person does it; required is true). --auto goes ahead without asking only where the value is ask_unless_auto: auto_ok is then true, and the judged commands carry --auto (iteration add, plan approve, and the checkpoint), which records the agent as the approver. A value of always_ask is asked with --auto too. A judged command (in commands or checkpoint) that carries --approved-by human is run only after a person approves approval.what. In the check stage the value decides only the rows to fix; deletions, abandoned, and closing are always asked. " +
+    "The Workflow's values decide approval (dg workflow show): flow.assign, flow.check, flow.plan, flow.audit, and flow.release for their stages (the enter value for an entry checkpoint), and the decide of the review → done boundary for the merges of the work stage. approval.value is that value, and approval.agent is what it means for an agent in this call: allow (go ahead without asking), approval (ask a person first; required is true), or reject (only a person does it; required is true). --auto goes ahead without asking only where the value is ask_unless_auto: auto_ok is then true, and the judged commands carry --auto (iteration add, plan approve, and the checkpoint), which records the agent as the approver. A value of always_ask is asked with --auto too. A judged command (in commands or checkpoint) that carries --approved-by human is run only after a person approves approval.what. In the check stage the value decides only the rows to fix; deletions, abandoned, and closing are always asked. " +
     "When a column is over its WIP limit (wip in workflow.yaml), it warns the same way as dg next, and the work stage puts first in commands a step to advance tickets in the columns further along (starting is not refused). The work stage's plan show and next in commands carry --reserve, so that the session that runs them reserves the Plan and its tickets before claiming (see dg next --help). Writes no data (only the memory of the previous return, under deguboard-local)",
   input: z.object({
     targets: z
@@ -846,7 +903,13 @@ export const flowNext = defineCommand({
       stage.after === null ? undefined : workflow.flow.custom.find((c) => c.id === stage.name);
     // custom がなければ同梱の段階（flowStageOf は同じ定義から独自の段階を返すので、after を持つ段階はいつも見つかる）
     const bundled = stage.name as FlowStageName;
-    const guide = await guideOf(ctx, custom ?? bundled);
+    // 入る関所：enter が anyone でない段階は、中身の手（手順・コマンド・終わりの関所）より先に、入る関所だけを返す。
+    // 続いて止まったとき（stage は stop）は返さず、止まる手の文で入る関所を通していないことを伝える
+    const entering = needsEnter(found, facts, workflow.flow);
+    const enterDecision =
+      entering && repeated === null ? enterDecisionOf(found, workflow.flow) : undefined;
+    const enter = enterDecision !== undefined;
+    const guide = await guideOf(ctx, enter ? ENTER_GUIDE : (custom ?? bundled));
     warnings.push(...guide.warnings);
     // 着手の手を返すのは、作業の段階に todo のチケットがあるときだけ（どれも着手済みなら上限ちょうどは超えない）
     const starting =
@@ -854,13 +917,17 @@ export const flowNext = defineCommand({
       stage.tickets.some((id) => ctx.store.tickets.get(id as Ticket["id"])?.data.status === "todo");
     const wip = wipCheckOf(ctx, starting);
     warnings.push(...wip.warnings);
-    const approval = custom
-      ? customApprovalOf(custom, auto)
-      : approvalOf(bundled, {
-          auto,
-          flow: workflow.flow.stages,
-          merge: workflow.boundaries.find((b) => b.from === "review" && b.to === "done")!.decide,
-        });
+    const approval =
+      enterDecision !== undefined
+        ? enterApprovalOf(stage.name, enterDecision, auto)
+        : custom
+          ? customApprovalOf(custom, auto)
+          : approvalOf(bundled, {
+              auto,
+              flow: workflow.flow.stages,
+              merge: workflow.boundaries.find((b) => b.from === "review" && b.to === "done")!
+                .decide,
+            });
     // 続いた段階の関所の名前（関所を持つ同梱の段階か、独自の段階）
     const repeatedCheckpoint =
       repeated === null
@@ -871,31 +938,39 @@ export const flowNext = defineCommand({
     const result: FlowNext = {
       target: { iteration: facts.iteration, tickets: facts.targets.map((t) => t.id) },
       stage,
+      enter,
       repeated,
       guide: guide.guide,
       approval,
-      commands: [
-        // WIP の上限を超えた列があれば、作業の段階で着手する前に先の列を進める手を置く（要件 WF-8。拒否はしない。dg next と同じ判定）
-        ...(stage.name === "work" && wip.step !== null ? [wip.step] : []),
-        ...commandsOf(
-          stage,
-          facts.iteration,
-          approval,
-          input.gate === undefined
-            ? undefined
-            : {
-                level: input.gate,
-                of: (id) => gateLevelOf(ctx.store.tickets.get(id as Ticket["id"])?.data),
-              },
-        ),
-      ],
-      checkpoint: checkpointOf(stage, target, approval, facts.releasePassed),
+      commands: enter
+        ? []
+        : [
+            // WIP の上限を超えた列があれば、作業の段階で着手する前に先の列を進める手を置く（要件 WF-8。拒否はしない。dg next と同じ判定）
+            ...(stage.name === "work" && wip.step !== null ? [wip.step] : []),
+            ...commandsOf(
+              stage,
+              facts.iteration,
+              approval,
+              input.gate === undefined
+                ? undefined
+                : {
+                    level: input.gate,
+                    of: (id) => gateLevelOf(ctx.store.tickets.get(id as Ticket["id"])?.data),
+                  },
+            ),
+          ],
+      checkpoint: enter
+        ? judgedCommand(`checkpoint ${stage.name} ${target} --enter`, approval)
+        : checkpointOf(stage, target, approval, facts.releasePassed),
       ask_human:
         stage.name === "stop"
           ? `${stage.reason}. ${
-              // 関所を持つ段階が続いたのは、関所を通していないから（手順を終えて呼び忘れたか、承認が得られていない）
+              // 関所を持つ段階が続いたのは、関所を通していないから（手順を終えて呼び忘れたか、承認が得られていない）。
+              // 入る関所で続いたのは、人が入るのを断ったか、まだ答えていないから
               repeatedCheckpoint
-                ? `The ${repeated} checkpoint is not passed (dg checkpoint ${repeatedCheckpoint} ${target}): the stage ends only when its steps pass it. `
+                ? entering
+                  ? `The entry checkpoint of ${repeated} is not passed (dg checkpoint ${repeatedCheckpoint} ${target} --enter): the steps of the stage come only after it passes. `
+                  : `The ${repeated} checkpoint is not passed (dg checkpoint ${repeatedCheckpoint} ${target}): the stage ends only when its steps pass it. `
                 : ""
             }Show the state and stop. Starting again with the same target works it out again from the state`
           : null,

@@ -46,7 +46,10 @@ export interface ResolvedWorkflow {
   flow: {
     /** 段階の終わりの関所を誰が決めるか（workflow.yaml の値 1 つの書き方か decide） */
     stages: Record<FlowDecidedStage, Decision>;
-    /** 段階に入るのを誰が決めるか（workflow.yaml の enter）。値を読んで見せるだけで、流れの判定にはまだ使わない */
+    /**
+     * 段階に入るのを誰が決めるか（workflow.yaml の enter）。anyone でない段階は、dg flow next が中身の手より先に入る関所を返し、
+     * dg checkpoint <段階> --enter がこの値で判定する
+     */
     enter: Record<FlowEnterStage, Decision>;
     custom: readonly CustomStage[];
     skip: readonly string[];
@@ -91,13 +94,15 @@ const DEFAULT_FLOW_STAGES: Record<FlowDecidedStage, Decision> = {
   retro: "always_ask",
 };
 
-// 段階に入るのは誰でも決められる（enter を読む前の振る舞いと同じ）。独自の段階の enter も、省けばこの値
+// 段階に入るのは、既定では誰でも決められる（聞かずに入る）。独自の段階の enter も、省けばこの値
 const DEFAULT_ENTER: Decision = "anyone";
+// 見直しとリリースは、エージェントが人に聞いてから入る。見直しはリポジトリ全体をサブエージェントで読み、リリースは利用者に見える約束を
+// 確定させる手順を始めるので、作業を終えた流れがそのまま入らない。人が --auto で始めた流れでは聞かずに入る
 const DEFAULT_FLOW_ENTER: Record<FlowEnterStage, Decision> = {
   assign: DEFAULT_ENTER,
   check: DEFAULT_ENTER,
-  audit: DEFAULT_ENTER,
-  release: DEFAULT_ENTER,
+  audit: "ask_unless_auto",
+  release: "ask_unless_auto",
   retro: DEFAULT_ENTER,
 };
 
@@ -334,6 +339,8 @@ export interface Operation {
   stage?: FlowDecidedStage | undefined;
   /** 独自の段階の名前（関所 dg checkpoint <段階> が付ける）。値は workflow.yaml のその段階の decide */
   customStage?: string | undefined;
+  /** 入る関所（dg checkpoint <段階> --enter が付ける）。stage か customStage の、decide でなく enter の値で判定する */
+  enter?: boolean | undefined;
   governs?: GovernanceOperation | undefined;
 }
 
@@ -442,13 +449,21 @@ function flowPolicy(wf: ResolvedWorkflow, op: Operation): OperationPolicy | unde
     const custom = wf.flow.custom.find((c) => c.id === op.customStage);
     return {
       source: "flow",
-      name: `flow.${op.customStage}.decide`,
+      name: `flow.${op.customStage}.${op.enter ? "enter" : "decide"}`,
       // 定義にない段階は人だけにする（誰でもできる方針に落とさない。dg checkpoint は定義にない名前を先に断る）
-      decisions: [custom?.decide ?? "human_only"],
+      decisions: [(op.enter ? custom?.enter : custom?.decide) ?? "human_only"],
       requires: [],
     };
   }
   if (!op.stage) return undefined;
+  if (op.enter)
+    return {
+      source: "flow",
+      name: `flow.${op.stage}.enter`,
+      // enter を持たない段階（plan）の入る関所はない。誰でもできる方針に落とさず、人だけにする（dg checkpoint は plan を受けない）
+      decisions: [isEnterStage(op.stage) ? wf.flow.enter[op.stage] : "human_only"],
+      requires: [],
+    };
   return {
     source: "flow",
     name: `flow.${op.stage}`,

@@ -65,9 +65,11 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 **図 2.** 流れの段階（`flow`）
 
-![流れの段階は assign・check・plan・work・audit・release・retro の順に進む。work 以外の段階には誰が決めるかを書く flow の鍵があり、work は境目に従う。flow.skip に挙げた段階は飛ばす。独自の段階は after に書いた同梱の段階の後に入る](images/workflow-flow.ja.svg)
+![流れの段階は assign・check・plan・work・audit・release・retro の順に進む。work 以外の段階には誰が決めるかを書く flow の鍵があり、work は境目に従う。plan と work を除く段階には入る関所もあり、enter がその段階に入るのを誰が決めるかを決める。flow.skip に挙げた段階は飛ばす。独自の段階は after に書いた同梱の段階の後に入る](images/workflow-flow.ja.svg)
 
-`flow` の同梱の段階には、段階の終わりの関所を誰が決めるかの値を 1 つ書く（`release: human_only`）か、`enter` と `decide` の 2 つの鍵を書く（`release: { enter: always_ask, decide: human_only }`）。値 1 つの書き方は `decide` の省略形。`enter` は、その段階に入るのを誰が決めるかを表す。`enter` を書けるのは `assign`・`check`・`audit`・`release`・`retro` と独自の段階で、`plan` と `work` には書けず、書くと `dg workflow validate` が指摘する。今の dg は `enter` を読んで見せるだけで、エージェントが段階に入るのはまだ止めない。
+`flow` の同梱の段階には、段階の終わりの関所を誰が決めるかの値を 1 つ書く（`release: human_only`）か、`enter` と `decide` の 2 つの鍵を書く（`release: { enter: always_ask, decide: human_only }`）。値 1 つの書き方は `decide` の省略形。`enter` は、その段階に入るのを誰が決めるかを表す。`enter` を書けるのは `assign`・`check`・`audit`・`release`・`retro` と独自の段階で、`plan` と `work` には書けず、書くと `dg workflow validate` が指摘する。
+
+`enter` が `anyone` でない段階には、入る関所がある。`dg flow next` は段階の手順より先に入る関所を返し、エージェントは値が許すときだけ `dg checkpoint <段階> --enter` で通る（人が承認した後か、値が `ask_unless_auto` で人が `--auto` で始めた流れのとき）。人が断ると流れはそこで止まる。段階は飛ばさず、始め直した流れは同じ関所に戻る。通った記録は Iteration に残り、Iteration を再開するまで聞き直さない。段階ごとの今の値は `dg workflow show` が出す。
 
 `states` は 5 つの Status の表示名で、Status は増やせず、減らせない。`governance` は、チケットの削除（`delete`）、チームの設定の変更（`config`）、ほかの人の担当と claim の変更（`reassign`）、Epic を閉じる・再開する（`epic`）、起票（`create`）、ラベルの語彙の変更（`labels`）を誰が行えるかを決める。
 

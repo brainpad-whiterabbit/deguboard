@@ -14,12 +14,25 @@ export const CHECKPOINT_STAGES = ["assign", "check", "audit", "release", "retro"
 export type CheckpointStage = (typeof CHECKPOINT_STAGES)[number];
 
 /**
+ * 入る関所の記録の名前（dg checkpoint <段階> --enter が足す）。段階の名前に .enter を付ける（workflow.yaml の行の鍵 flow.<段階>.enter と同じ形）。
+ * 段階の名前に . は入らないので、終わりの関所の記録とも独自の段階の名前とも重ならない。
+ * 記録に印の欄を足さずに名前で分けるのは、入る関所を知らない版の dg が、段階の名前の記録を終わりの関所として数えるため
+ * （リリースの関所を通った・独自の段階を終えた、と読み違える）。知らない名前の記録は数えない
+ */
+const ENTER_SUFFIX = ".enter";
+export const enterCheckpointName = (stage: string) => `${stage}${ENTER_SUFFIX}`;
+/** 入る関所の記録なら、その段階の名前。終わりの関所の記録は undefined */
+export function enteredStageOf(name: string): string | undefined {
+  return name.endsWith(ENTER_SUFFIX) ? name.slice(0, -ENTER_SUFFIX.length) : undefined;
+}
+
+/**
  * 関所を通った記録（dg checkpoint が足す。EX-8）。basis は通ったときに見たもの（根拠）で、段階ごとに 1 つ：
- * assign は割り当ての候補、check はチケットの事実のハッシュ、audit は done だったチケット。release・retro は根拠を持たない。
+ * assign は割り当ての候補、check はチケットの事実のハッシュ、audit は done だったチケット。release・retro と入る関所の記録は根拠を持たない。
  * dg flow next は、根拠が今の事実に合う記録だけを数える（commands/flow-records.ts）
  */
 export const checkpointSchema = z.looseObject({
-  // 名前は文字列で読む（新しい版の dg が足した段階の記録で、古い版の読みを止めない）
+  // 名前は文字列で読む（新しい版の dg が足した段階の記録で、古い版の読みを止めない）。段階の名前か、入る関所の記録の名前（enterCheckpointName）
   name: z.string().min(1),
   at: isoDateTime,
   /** 関所を呼んだ主体（`eiki` か `eiki/agent`） */
