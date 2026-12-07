@@ -2,6 +2,8 @@
 // データのリモートでのブランチ名（git.data_branch。repo.dataBranch）は変えられるが、手元のブランチは名前によらず LOCAL_DATA_BRANCH にする。
 // なぜ：データのブランチ名を変える移行（dg config set git.data_branch）で、手元のブランチを付け替えずに、取り込みと push の先だけを変えれば済むように
 
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { dataRemoteRef, ensureLocalDir, type RepoPaths } from "./repo.js";
 import { pathExists } from "../storage/exists.js";
 import { OperationError } from "../errors.js";
@@ -48,6 +50,36 @@ export async function findBranchWorktree(paths: RepoPaths, branch: string): Prom
     }
     if (dir === null || prunable || dir === paths.dataDir) continue;
     if (checkedOut === `refs/heads/${branch}` && (await pathExists(dir))) return dir;
+  }
+  return null;
+}
+
+/**
+ * branch を rebase している途中の worktree のパス。なければ null。rebase の間は HEAD が外れ、git の一覧（findBranchWorktree）は
+ * そのブランチを checkout していると答えないので、git が rebase の状態に書いた元のブランチ名（head-name）で見分ける。
+ * なぜ要るか：途中のブランチの ref を進めると、rebase の終わりにその ref が rebase の結果で書き戻される。読むだけで、何も書かない
+ */
+export async function findRebasingWorktree(
+  paths: RepoPaths,
+  branch: string,
+): Promise<string | null> {
+  const listed = await runGit(paths.topLevel, ["worktree", "list", "--porcelain"], {
+    allowFailure: true,
+  });
+  if (listed.code !== 0) return null;
+  for (const block of listed.stdout.split("\n\n")) {
+    const lines = block.split("\n");
+    const dir = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+    if (dir === undefined || dir === paths.dataDir || !lines.includes("detached")) continue;
+    if (!(await pathExists(dir))) continue;
+    for (const state of ["rebase-merge", "rebase-apply"]) {
+      const at = await runGit(dir, ["rev-parse", "--git-path", `${state}/head-name`], {
+        allowFailure: true,
+      });
+      if (at.code !== 0) continue;
+      const name = await readFile(path.resolve(dir, at.stdout.trim()), "utf8").catch(() => "");
+      if (name.trim() === `refs/heads/${branch}`) return dir;
+    }
   }
   return null;
 }

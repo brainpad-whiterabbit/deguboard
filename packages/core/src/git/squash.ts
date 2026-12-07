@@ -108,7 +108,8 @@ export interface AdvancedBase {
 }
 
 /**
- * ローカルの base を commit へ早送りする。base を checkout した worktree があれば、そこで git merge --ff-only を回す
+ * ローカルの base を commit へ早送りする（dg merge の squash のコミットと、PR のマージを見た後のリモートの base の先端。
+ * commands/base-update.ts）。base を checkout した worktree があれば、そこで git merge --ff-only を回す
  * （作業ツリーも進める。コミットしていない変更は、進むファイルと重ならなければ残り、重なれば git が拒む）。なければ ref だけを
  * 前の値と比べて進める（その間に動いていれば拒まれる）。早送りにならない・拒まれたときは理由を返し、何も変えない
  */
@@ -121,7 +122,7 @@ export async function advanceLocalBase(
   const worktree = await findBranchWorktree(repo, repo.baseBranch);
   if (before !== undefined && (await isAncestor(repo, before, commit)) !== true)
     return {
-      reason: `local ${repo.baseBranch} (${before.slice(0, 8)}) cannot be fast-forwarded to the squash commit`,
+      reason: `local ${repo.baseBranch} (${before.slice(0, 8)}) cannot be fast-forwarded to ${commit.slice(0, 8)}`,
     };
   const r = worktree
     ? await runGit(worktree, ["merge", "--ff-only", "--quiet", commit], {

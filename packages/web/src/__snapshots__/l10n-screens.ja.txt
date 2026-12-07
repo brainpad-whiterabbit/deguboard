@@ -415,6 +415,18 @@ dg pr merge でマージしたら作業ブランチも消す
 既定に戻す
 詳しく
 merge.delete_branch
+マージしたらローカルの base を最新にする
+merge.update_base
+[title] 既定は true
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 merge.update_base）
+PR がマージされたら、ローカルの base を早送りする
+無効
+[title] 既定の true に戻す
+既定に戻す
+詳しく
+merge.update_base
 見直しとマージの進め方
 review.mode
 [title] 既定は pr
