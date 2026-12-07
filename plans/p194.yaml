@@ -7,7 +7,7 @@ after:
     - t1316
   t1314:
     - t1315
-pending_approval: true
+pending_approval: false
 details:
   t1313:
     scope: workflow.yaml の flow の段階に enter の値を読めるようにして show・validate・設定画面・文書に出すまで。流れの判定と既定の変更は含まない
@@ -29,3 +29,5 @@ details:
     scope: enter が anyone でない段階の入る関所を flow next と checkpoint に足し、audit と release の既定を ask_unless_auto にし、guide・要件・ADR-030・文書・図を直すまで
     approach: flow.ts の段階の判定に入る関所を先に挟み、checkpoint に入る記録を足して flow-records.ts で reopen より後だけ数える
     tier: heavy
+approved_by: Eiki Kitajima/agent
+approved_at: 2026-12-07T03:57:47Z
