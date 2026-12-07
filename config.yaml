@@ -157,6 +157,15 @@ retro:
             better: lower
             a: 0.2
             b: 0.5
+        ticket-cause-findings-per-reviewed:
+          definition: The number of review findings whose cause is ticket or plan, heavy and light together (the sum of reviews.causes.heavy.ticket, heavy.plan, light.ticket, and light.plan over the tickets of <S>), per ticket of <S> that has one or more review records (reviews.recorded is 1 or more). Give the count of each of the four with it, and the number of review Runs with no cause counts (total.missing.review_causes); when that number is not 0, treat the value as unmeasured
+          sources:
+            - dg metrics show --iteration <S> --by ticket (groups[].reviews.causes.heavy, groups[].reviews.causes.light, groups[].reviews.recorded, total.missing.review_causes)
+          unmeasured: Flaws of a ticket or a plan that the implementer made up for before the review, and defects found after the merge
+          grade:
+            better: lower
+            a: 0.2
+            b: 0.5
     slicing:
       name: Slicing
       question: Was the work divided into sizes and boundaries that can advance side by side without colliding?
