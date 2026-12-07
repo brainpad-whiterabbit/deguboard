@@ -1,0 +1,36 @@
+{
+  "id": "r20261207-053232-f705",
+  "ticket": "t1319",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-07T05:32:32Z",
+  "finished_at": "2026-12-07T05:33:44Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "docs/development.md の guide.notes の一覧に guide.notes.plan を足していない（文書が設定と食い違う）",
+    "docs/guide-notes/plan.md の根拠の行が 2 件のチケットを挙げ、受け入れ条件より多い。origin implementation の語も他の注記と合っていない"
+  ],
+  "usage": {
+    "input": 12,
+    "output": 4511,
+    "cache_read": 213891,
+    "cache_write": 47732
+  },
+  "tools": {
+    "read": 2,
+    "search": 0,
+    "write": 2,
+    "bash": 5,
+    "other": 1,
+    "read_before_write": 2,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "362f714a-f482-497e-b2aa-c13c561fb629",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 14
+}
