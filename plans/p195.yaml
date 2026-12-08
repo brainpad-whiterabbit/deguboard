@@ -1,0 +1,41 @@
+id: p195
+tickets: [t1320, t1322, t1323, t1324, t1321, t1325, t1326]
+after:
+  t1324:
+    - t1320
+  t1321:
+    - t1324
+  t1325:
+    - t1324
+  t1326:
+    - t1321
+pending_approval: true
+details:
+  t1320:
+    scope: 受け入れ条件の 6 か所の文書のずれを直すまで。振る舞いを直すのは guide-all の再開の件で文より振る舞いを直すと決めた場合だけ
+    approach: 各文書を実装とヘルプに合わせて直し、Workflow の既定値は写さず dg workflow show を指す
+    tier: standard
+  t1322:
+    scope: test:related の選び方を l10n と画面のファイルに広げ、テストと mise.toml の説明を合わせるまで
+    approach: selectRelatedTests がソースのファイルでも DATA_FILE_TESTS の一致を足すようにし、表に l10n-screens の行を足す
+    tier: standard
+  t1323:
+    scope: history.test.ts に checkpoint の行のケースを足すまで。history.ts の振る舞いは変えない
+    approach: 一時のリポジトリで Iteration に check と audit.enter の記録を足すコミットを作り、checkpointsIn の出力を確かめる
+    tier: standard
+  t1324:
+    scope: dg init と workflow show が書く workflow.yaml の互換を直すか、互換しないことを文書とリリースの本文の案に書くまで
+    approach: writtenForm で enter が既定の段階を 1 つの値で書く案を先に試し、無理なら文書に書く。どちらにしたかを PR に書く
+    tier: heavy
+  t1321:
+    scope: ADR-030 を 8000 字以内にするまで。判断は変えない
+    approach: 既定ごとの理由と端のケースの細部をコード・テスト・ヘルプへ移し、要るなら ADR を分ける
+    tier: standard
+  t1325:
+    scope: 同梱の段階に after・guide を書いた誤りの文を名前で出すまで
+    approach: flowStageProblems の同梱の段階の枝で after・guide を挙げ、validate のテストを足す
+    tier: standard
+  t1326:
+    scope: 振る舞いを変えずに 4 点の重複を整理するまで
+    approach: worktree 一覧の解析を 1 つの関数にまとめ、facts.ts に追跡 ref の先端を読む関数を足し、CHECKPOINT_OF と FLOW_ENTER_STAGES を結ぶテストを足す
+    tier: standard
