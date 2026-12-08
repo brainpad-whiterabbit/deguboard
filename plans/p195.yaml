@@ -9,7 +9,7 @@ after:
     - t1324
   t1326:
     - t1321
-pending_approval: true
+pending_approval: false
 details:
   t1320:
     scope: 受け入れ条件の 6 か所の文書のずれを直すまで。振る舞いを直すのは guide-all の再開の件で文より振る舞いを直すと決めた場合だけ
@@ -39,3 +39,5 @@ details:
     scope: 振る舞いを変えずに 4 点の重複を整理するまで
     approach: worktree 一覧の解析を 1 つの関数にまとめ、facts.ts に追跡 ref の先端を読む関数を足し、CHECKPOINT_OF と FLOW_ENTER_STAGES を結ぶテストを足す
     tier: standard
+approved_by: Eiki Kitajima/agent
+approved_at: 2026-12-08T05:08:11Z
