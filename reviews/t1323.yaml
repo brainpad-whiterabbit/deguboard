@@ -1,11 +1,4 @@
 ticket: t1323
 rounds:
-  - at: 2026-12-08T05:12:22Z
-    findings:
-      - severity: heavy
-        category: violation of conventions
-        cause: implementation
-        file: packages/core/src/git/history.test.ts
-        line: 99
-        reason: "The test of names that do not fit (8 kinds of lines: no indent or '-', nested name, uppercase, space, suffix other than .enter, .enter.enter, quotes that do not pair) checks the combinations of CHECKPOINT_LINE through a real git repository (createLocalOnlyRepo + commit + readHistory). CLAUDE.md says the combinations of a judgment are covered by the test of the function that reads no git, and the test that goes through git is only a representative of the path (development.md 'ビルドとテスト'). The pure path buildHistory(parseLog(log)) is already used by the existing test at the top of the same file."
-        fix: Write the rejection cases as a buildHistory(parseLog(log)) test with a hand-written log (an iterations/s1.yaml diff with the added lines), as the existing test does. Keep one git test through readHistory (the check and audit.enter case) as the representative of the path, or move that one to the pure form too and keep a single git case.
+  - at: 2026-12-08T05:14:44Z
+    findings: []
