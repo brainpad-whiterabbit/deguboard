@@ -649,12 +649,23 @@ export async function reviewTip(
  * 作業ブランチのローカルの先端（refs/heads/<branch>）の SHA。見直しの Run と保留の見直しの結果が、見直した状態として記録する（t763）。
  * fetch はしない。ブランチがない・読めないときは undefined
  */
-export async function localTip(repo: GitRepo, branch: string): Promise<string | undefined> {
-  const r = await runGit(
-    repo.dataDir,
-    ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`],
-    { allowFailure: true },
-  );
+export function localTip(repo: GitRepo, branch: string): Promise<string | undefined> {
+  return commitOf(repo, `refs/heads/${branch}`);
+}
+
+/**
+ * base の追跡 ref（baseRefName。リモートがなければローカルの base）の先端の SHA。fetch はしない（呼ぶ側が fetchBase で取り込む）。
+ * ref がない・読めないときは undefined
+ */
+export function trackedBaseTip(repo: GitRepo): Promise<string | undefined> {
+  return commitOf(repo, baseRefName(repo));
+}
+
+/** ref が指すコミットの SHA。ref がない・コミットでない・読めないときは undefined */
+async function commitOf(repo: GitRepo, ref: string): Promise<string | undefined> {
+  const r = await runGit(repo.dataDir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
+    allowFailure: true,
+  });
   const out = r.stdout.trim();
   return r.code === 0 && out ? out : undefined;
 }

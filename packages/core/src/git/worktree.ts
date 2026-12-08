@@ -27,31 +27,46 @@ export async function hasWorktree(paths: RepoPaths): Promise<boolean> {
   return out.split("\n").some((line) => line === `worktree ${paths.dataDir}`);
 }
 
+/** 作業に使える worktree の 1 件。branch は checkout している ref（refs/heads/...）で、HEAD が外れていれば null */
+interface ListedWorktree {
+  dir: string;
+  branch: string | null;
+  detached: boolean;
+}
+
 /**
- * 作業ブランチ branch を checkout している worktree のパス（絶対パス）。なければ null。
- * 場所は `config.worktree.root` とは限らない（手で作った worktree もある）ので、置き場所を決めつけず git の一覧で引く。
- * ディレクトリが消えた登録（prunable）と、deguboard の専用 worktree は対象にしない。読むだけで、何も書かない
+ * `git worktree list --porcelain` を読んで、作業に使える worktree を返す。一覧を読めなければ空にする（ticket.show ごと落とさない）。
+ * ディレクトリが消えた登録（prunable）・なくなった場所と、deguboard の専用 worktree は対象にしない。読むだけで、何も書かない
  */
-export async function findBranchWorktree(paths: RepoPaths, branch: string): Promise<string | null> {
+async function listWorktrees(paths: RepoPaths): Promise<ListedWorktree[]> {
   const listed = await runGit(paths.topLevel, ["worktree", "list", "--porcelain"], {
     allowFailure: true,
   });
-  // 一覧を読めなければ「なし」とする（ticket.show ごと落とさない）
-  if (listed.code !== 0) return null;
-  const out = listed.stdout;
-  for (const block of out.split("\n\n")) {
+  if (listed.code !== 0) return [];
+  const found: ListedWorktree[] = [];
+  for (const block of listed.stdout.split("\n\n")) {
     let dir: string | null = null;
-    let checkedOut: string | null = null;
+    let branch: string | null = null;
+    let detached = false;
     let prunable = false;
     for (const line of block.split("\n")) {
       if (line.startsWith("worktree ")) dir = line.slice("worktree ".length);
-      else if (line.startsWith("branch ")) checkedOut = line.slice("branch ".length);
+      else if (line.startsWith("branch ")) branch = line.slice("branch ".length);
+      else if (line === "detached") detached = true;
       else if (line === "prunable" || line.startsWith("prunable ")) prunable = true;
     }
-    if (dir === null || prunable || dir === paths.dataDir) continue;
-    if (checkedOut === `refs/heads/${branch}` && (await pathExists(dir))) return dir;
+    if (dir === null || prunable || dir === paths.dataDir || !(await pathExists(dir))) continue;
+    found.push({ dir, branch, detached });
   }
-  return null;
+  return found;
+}
+
+/**
+ * 作業ブランチ branch を checkout している worktree のパス（絶対パス）。なければ null。
+ * 場所は `config.worktree.root` とは限らない（手で作った worktree もある）ので、置き場所を決めつけず git の一覧（listWorktrees）で引く
+ */
+export async function findBranchWorktree(paths: RepoPaths, branch: string): Promise<string | null> {
+  return (await listWorktrees(paths)).find((w) => w.branch === `refs/heads/${branch}`)?.dir ?? null;
 }
 
 /**
@@ -63,15 +78,8 @@ export async function findRebasingWorktree(
   paths: RepoPaths,
   branch: string,
 ): Promise<string | null> {
-  const listed = await runGit(paths.topLevel, ["worktree", "list", "--porcelain"], {
-    allowFailure: true,
-  });
-  if (listed.code !== 0) return null;
-  for (const block of listed.stdout.split("\n\n")) {
-    const lines = block.split("\n");
-    const dir = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
-    if (dir === undefined || dir === paths.dataDir || !lines.includes("detached")) continue;
-    if (!(await pathExists(dir))) continue;
+  for (const { dir, detached } of await listWorktrees(paths)) {
+    if (!detached) continue;
     for (const state of ["rebase-merge", "rebase-apply"]) {
       const at = await runGit(dir, ["rev-parse", "--git-path", `${state}/head-name`], {
         allowFailure: true,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  baseUpdateByHand,
+  baseUpdateWarning,
   decideBaseUpdate,
   updatesBase,
   type BaseUpdateFacts,
@@ -88,9 +88,11 @@ describe("ローカルの base を早送りするか（decideBaseUpdate。t1315�
 
   it("手で進めるコマンドは、worktree があればそこでの ff-only のマージ、なければ ref だけを進める fetch", () => {
     const f = { branch: "main", remote: "origin" };
-    expect(baseUpdateByHand({ ...f, worktree: "/repo" })).toBe(
-      "git -C /repo merge --ff-only origin/main",
+    expect(baseUpdateWarning({ ...f, worktree: "/repo" }, "refused")).toMatch(
+      /by hand: git -C \/repo merge --ff-only origin\/main$/,
     );
-    expect(baseUpdateByHand({ ...f, worktree: null })).toBe("git fetch origin main:main");
+    expect(baseUpdateWarning({ ...f, worktree: null }, "refused")).toMatch(
+      /by hand: git fetch origin main:main$/,
+    );
   });
 });

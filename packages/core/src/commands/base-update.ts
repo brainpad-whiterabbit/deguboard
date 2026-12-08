@@ -4,8 +4,8 @@
 // base-update-judge.ts の読まない関数が決める。dg merge（PR を使わない形）は自分で作った squash のコミットへ進めるので、ここを通らない
 
 import { firstLine } from "../errors.js";
-import { baseRefName, fetchBase, localTip } from "../git/facts.js";
-import { GitError, runGit } from "../git/run.js";
+import { fetchBase, localTip, trackedBaseTip } from "../git/facts.js";
+import { GitError } from "../git/run.js";
 import { advanceLocalBase, isAncestor } from "../git/squash.js";
 import { findBranchWorktree, findRebasingWorktree } from "../git/worktree.js";
 import { prUnused } from "../model/review-mode.js";
@@ -42,13 +42,7 @@ export async function updateLocalBase(
   try {
     worktree = await findBranchWorktree(repo, branch);
     const fetchFailed = (await fetchBase(repo))?.reason;
-    const tracking = await runGit(
-      repo.dataDir,
-      ["rev-parse", "--verify", "--quiet", `${baseRefName(repo)}^{commit}`],
-      { allowFailure: true },
-    );
-    const remoteTip =
-      tracking.code === 0 && tracking.stdout.trim() !== "" ? tracking.stdout.trim() : undefined;
+    const remoteTip = await trackedBaseTip(repo);
     const local = await localTip(repo, branch);
     const comparable = local !== undefined && remoteTip !== undefined && local !== remoteTip;
     const decision = decideBaseUpdate({
