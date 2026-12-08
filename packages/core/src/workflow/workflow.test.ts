@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { overTestWorkflow, TEST_WORKFLOW } from "../../test/helpers/workflow.js";
 import {
   ACTORS,
@@ -578,28 +579,67 @@ describe("定義の検証（WF-3）", () => {
     });
   });
 
-  it("書く形（workflow show の definition）は、enter を持つ段階を {enter, decide}、plan を値 1 つ、独自の段階を enter つきで書く", () => {
+  it("書く形（workflow show の definition）は、enter が既定と違う段階だけを {enter, decide} と enter つきで書き、ほかは enter を書かない", () => {
     const { workflow } = validateWorkflow(
       {
         flow: {
           audit: { enter: "human_only" },
+          // 既定と同じ enter を書いても、書く形では省く
+          release: { enter: DEFAULT_WORKFLOW.flow.enter.release, decide: "human_only" },
           verify: { decide: "anyone", after: "work", guide: "docs/v.md" },
+          deploy: { enter: "always_ask", decide: "anyone", after: "audit", guide: "docs/d.md" },
         },
       },
       "workflow.yaml",
     );
     const d = DEFAULT_WORKFLOW.flow.stages;
-    const e = DEFAULT_WORKFLOW.flow.enter;
-    expect(writtenForm(workflow!).flow).toEqual({
-      assign: { enter: e.assign, decide: d.assign },
-      check: { enter: e.check, decide: d.check },
+    const written = writtenForm(workflow!);
+    expect(written.flow).toEqual({
+      assign: d.assign,
+      check: d.check,
       plan: d.plan,
       audit: { enter: "human_only", decide: d.audit },
-      release: { enter: e.release, decide: d.release },
-      retro: { enter: e.retro, decide: d.retro },
-      verify: { enter: "anyone", decide: "anyone", after: "work", guide: "docs/v.md" },
+      release: "human_only",
+      retro: d.retro,
+      verify: { decide: "anyone", after: "work", guide: "docs/v.md" },
+      deploy: { enter: "always_ask", decide: "anyone", after: "audit", guide: "docs/d.md" },
       skip: [],
     });
+    // 省いた enter は読み直すと既定に戻るので、同じ Workflow になる
+    expect(validateWorkflow(written, "workflow.yaml")).toMatchObject({ issues: [], workflow });
+  });
+
+  it("enter を書いていないボードの書く形（dg init の既定のファイルを含む）は、enter を知らない版（v1.10.0）の flow の形で読める", () => {
+    // v1.10.0 の workflowDefinitionSchema の flow の写し（packages/core/src/model/workflow.ts）。同梱の段階は値 1 つだけで、
+    // 独自の段階は decide・after・guide だけの strictObject。この版は {enter, decide} も独自の段階の enter も形の誤りにする
+    const decision = z.enum(DECISIONS);
+    const v1_10_0Flow = z.record(
+      z.string(),
+      z.union([
+        decision,
+        z.strictObject({
+          decide: decision,
+          after: z.enum(FLOW_BUNDLED_STAGES),
+          guide: z.string().min(1),
+        }),
+        z.array(z.string()),
+      ]),
+    );
+    expect(v1_10_0Flow.safeParse(defaultWorkflowFile().flow).success).toBe(true);
+    const { workflow } = validateWorkflow(
+      {
+        flow: {
+          release: "human_only",
+          verify: { decide: "anyone", after: "work", guide: "docs/v.md" },
+          skip: ["retro"],
+        },
+      },
+      "workflow.yaml",
+    );
+    expect(v1_10_0Flow.safeParse(writtenForm(workflow!).flow).success).toBe(true);
+    // 既定と違う enter は書くしかなく、その版では読めない（利用者向けの文書が言う）
+    const changed = validateWorkflow({ flow: { audit: { enter: "anyone" } } }, "workflow.yaml");
+    expect(v1_10_0Flow.safeParse(writtenForm(changed.workflow!).flow).success).toBe(false);
   });
 
   it("plan と work に書いた enter・enter の未知の値・同梱の段階の知らない鍵・独自の段階の鍵の不足を、名指しで誤りにする", () => {
