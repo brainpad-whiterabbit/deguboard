@@ -1,0 +1,11 @@
+ticket: t1322
+rounds:
+  - at: 2026-12-08T05:15:13Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: scripts/lib/related-tests.mjs
+        line: 68
+        reason: selectRelatedTests の JSDoc で、書き直した行だけが周りの行より長く 1 行に続き、折り返しの幅がそろっていない
+        fix: 周りの行と同じ幅で折り返す
