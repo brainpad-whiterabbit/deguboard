@@ -1,7 +1,7 @@
 id: s50
 name: s50
 goal: flow の段階に入る操作を Workflow で決められるようにし（t1313・t1314）、PR のマージの後にローカルの base を早送りし（t1315）、会話記録から使用量を既定で読む（t1316）。振り返りの Try として、ADR・requirements を変えるチケットの tier を standard にする（t1319）
-status: active
+status: closed
 checkpoints:
   - name: check
     at: 2026-12-07T03:56:21Z
@@ -35,3 +35,6 @@ checkpoints:
     by: Eiki Kitajima/agent
     approved_by: Eiki Kitajima
 started_at: 2026-12-07T03:58:04Z
+closed_at: 2026-12-08T11:36:02Z
+completed: 14
+carried_over: 0
