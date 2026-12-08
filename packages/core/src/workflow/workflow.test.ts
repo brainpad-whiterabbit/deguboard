@@ -642,7 +642,7 @@ describe("定義の検証（WF-3）", () => {
     expect(v1_10_0Flow.safeParse(writtenForm(changed.workflow!).flow).success).toBe(false);
   });
 
-  it("plan と work に書いた enter・enter の未知の値・同梱の段階の知らない鍵・独自の段階の鍵の不足を、名指しで誤りにする", () => {
+  it("plan と work に書いた enter・enter の未知の値・同梱の段階の知らない鍵と after・guide・独自の段階の鍵の不足を、名指しで誤りにする", () => {
     const messages = (raw: unknown) =>
       validateWorkflow(raw, "workflow.yaml")
         .issues.filter((i) => i.code === "workflow_flow_stage")
@@ -670,6 +670,19 @@ describe("定義の検証（WF-3）", () => {
         { flow: { audit: { enter: "anyone", entry: "anyone" } } },
         "flow.audit: unknown entry. A bundled stage takes a value, or enter and decide",
       ],
+      // 同梱の段階に書いた after・guide は、独自の段階の形にも合わないので形の検査だけが落ちる。書いた鍵を名指しする
+      [
+        { flow: { assign: { enter: "anyone", after: "work" } } },
+        "flow.assign: after is for your own stages. A bundled stage takes a value, or enter and decide",
+      ],
+      [
+        { flow: { audit: { decide: "anyone", guide: "docs/a.md" } } },
+        "flow.audit: guide is for your own stages. A bundled stage takes a value, or enter and decide",
+      ],
+      [
+        { flow: { check: { after: "work", guide: "docs/c.md" } } },
+        "flow.check: after and guide are for your own stages. A bundled stage takes a value, or enter and decide",
+      ],
     ] as const) {
       const { issues, workflow } = validateWorkflow(raw, "workflow.yaml");
       expect(workflow, message).toBeUndefined();
@@ -678,6 +691,12 @@ describe("定義の検証（WF-3）", () => {
         ["workflow_flow_stage", message],
       ]);
     }
+    // 独自の段階の形に合うと形の検査は通り、同じ文で指摘する
+    expect(
+      messages({ flow: { audit: { decide: "anyone", after: "work", guide: "docs/a.md" } } }),
+    ).toEqual([
+      "flow.audit: after and guide are for your own stages. A bundled stage takes a value, or enter and decide",
+    ]);
     // enter・decide だけでは独自の段階にならない
     expect(messages({ flow: { verify: { enter: "anyone" } } })).toEqual([
       "flow.verify: your own stage needs decide, after, guide",
