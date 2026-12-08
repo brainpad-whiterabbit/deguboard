@@ -397,7 +397,8 @@ function guideCommandOf(topic: string, sections: readonly string[]): string {
 
 /**
  * 段階の手のやり方（FlowNext の guide）と、読めなかった文書の警告。同梱の段階は guide の節を composeGuide で組み、
- * 独自の段階は手順の文書（workflow.yaml の guide のパス）を読む。節の組（入る関所の ENTER_GUIDE）を渡せば、その節を組む
+ * 独自の段階は手順の文書（workflow.yaml の guide のパス）を読む。節の組（入る関所の ENTER_GUIDE）を渡せば、その節を組む。
+ * 独自の段階の文書が読めなくても段階は返して警告にとどめる。段階を落とすと、関所を通さずに次の段階へ進むため
  */
 async function guideOf(
   ctx: CommandContext,
