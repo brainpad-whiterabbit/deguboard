@@ -96,23 +96,34 @@ describe("経過の読み取り", () => {
         ],
       ]);
     });
+  });
 
-    it("形に合わない名前の行（字下げや - のない行・大文字や空白・.enter 以外の接尾辞・引用符の対が合わない）は拾わない", async () => {
-      const events = await historyOf([
-        "  - name: check",
-        "    at: 2026-01-02T00:00:00Z",
-        "    basis:",
-        "      name: inner",
-        "name: top",
-        "  - name: Audit",
-        "  - name: audit enter",
-        "  - name: audit.exit",
-        "  - name: audit.enter.enter",
-        `  - name: "audit'`,
-      ]);
-      expect(events.map((e) => e.changes)).toEqual([
-        [{ field: "checkpoint", from: null, to: "check" }],
-      ]);
-    });
+  it("形に合わない名前の行（字下げや - のない行・入れ子の name・大文字や空白・.enter 以外の接尾辞・引用符の対が合わない）は checkpoint の変更として拾わない", () => {
+    const added = [
+      "  - name: check",
+      "    at: 2026-01-02T00:00:00Z",
+      "    basis:",
+      "      name: inner",
+      "name: top",
+      "  - name: Audit",
+      "  - name: audit enter",
+      "  - name: audit.exit",
+      "  - name: audit.enter.enter",
+      `  - name: "audit'`,
+    ];
+    const log = [
+      `${M}c1${S}2026-01-02T00:00:00Z${S}a${S}Checkpoint s1`,
+      "",
+      "diff --git a/iterations/s1.yaml b/iterations/s1.yaml",
+      "--- a/iterations/s1.yaml",
+      "+++ b/iterations/s1.yaml",
+      `@@ -4,0 +5,${added.length} @@ checkpoints:`,
+      ...added.map((l) => `+${l}`),
+      "",
+    ].join("\n");
+    const events = buildHistory(parseLog(log)).events;
+    expect(events.map((e) => [e.kind, e.id, e.changes])).toEqual([
+      ["iteration", "s1", [{ field: "checkpoint", from: null, to: "check" }]],
+    ]);
   });
 });
