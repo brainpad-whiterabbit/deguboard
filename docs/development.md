@@ -71,7 +71,7 @@ mise run dg -- guide done      # マージ後の後始末
   mise run build && mise run dg -- sync
   ```
 
-  `dg pr merge` はマージの後に `main` の worktree を早送りするので、`git pull` は要らない。進められなかったときは warnings に理由と手で進めるコマンドが出る
+  config の `merge.update_base` が true のとき、`dg pr merge` はマージの後に、チケットを done にする `dg sync` は done にしたときに、ローカルの `main` を取り込んだリモートの先端へ早送りする（`main` を checkout した worktree があればその worktree を、なければ ref だけを進める）ので、`git pull` は要らない。進められなかったときは warnings に理由と手で進めるコマンドが出る（細部は `dg pr merge --help`）
 
   マージで消えなかった worktree とブランチ（人が GitHub の画面でマージしたときなど）は、チケットを done にする `dg sync` が消す。未コミットの変更やマージしていないコミットが残るものは消さず、理由と消し方を warnings に出すので、要るものを退避してから手で消す
 
