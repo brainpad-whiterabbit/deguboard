@@ -1,0 +1,11 @@
+ticket: t1327
+rounds:
+  - at: 2026-12-08T08:01:53Z
+    findings:
+      - severity: light
+        category: flaky check
+        cause: environment
+        file: test/vscode/sidebar.vscode.ts
+        line: 941
+        reason: "dg gate t1327 --only check (pre-review) failed on 97bd473d in test:vscode: the workbench reported the error 'Found unexpected null'. The PR only changes the version field of the five packages/*/package.json, which cannot cause a workbench error, and the parent's test:vscode passed on the same commit, so this looks like a flaky failure of the VS Code host."
+        fix: Run the fixed check (dg gate t1327 --only check) again on 97bd473d; if it fails again with the same error, file a separate ticket for the flaky sidebar.vscode.ts check instead of changing this PR.
