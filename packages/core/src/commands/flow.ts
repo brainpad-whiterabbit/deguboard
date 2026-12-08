@@ -56,8 +56,11 @@ export const FLOW_STAGES = [
 ] as const;
 export type FlowStageName = (typeof FLOW_STAGES)[number];
 
-/** 関所を持つ流れの段階（dg flow next が返す段階のうち。retro は流れの外で、手順が関所を呼ぶ） */
-const CHECKPOINT_OF: Partial<Record<FlowStageName, CheckpointStage>> = {
+/**
+ * 関所を持つ流れの段階（dg flow next が返す段階のうち。retro は流れの外で、手順が関所を呼ぶ）。
+ * 関所を持つ段階は enter を持つ段階（FLOW_ENTER_STAGES）でもある。export はそれを確かめるテストのため
+ */
+export const CHECKPOINT_OF: Partial<Record<FlowStageName, CheckpointStage>> = {
   assign: "assign",
   check: "check",
   audit: "audit",

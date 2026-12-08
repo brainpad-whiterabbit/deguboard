@@ -53,9 +53,7 @@ export type BaseUpdateDecision =
 /**
  * 手で進めるコマンド。worktree があればそこで ff-only のマージ、なければ ref だけを進める fetch（どちらも早送りでなければ git が拒む）
  */
-export function baseUpdateByHand(
-  f: Pick<BaseUpdateFacts, "branch" | "remote" | "worktree">,
-): string {
+function baseUpdateByHand(f: Pick<BaseUpdateFacts, "branch" | "remote" | "worktree">): string {
   return f.worktree !== null
     ? `git -C ${f.worktree} merge --ff-only ${f.remote}/${f.branch}`
     : `git fetch ${f.remote} ${f.branch}:${f.branch}`;

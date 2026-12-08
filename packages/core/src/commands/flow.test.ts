@@ -11,12 +11,13 @@ import { composeGuide } from "../guide/guide.js";
 import { findGuideSection, guideSections } from "../guide/sections.js";
 import { configSchema } from "../model/config.js";
 import { countedCheckpoints, enterCheckpointName, type Checkpoint } from "../model/iteration.js";
-import type { Decision } from "../model/workflow.js";
+import { FLOW_ENTER_STAGES, type Decision } from "../model/workflow.js";
 import { TEST_WORKFLOW } from "../../test/helpers/workflow.js";
 import { DEFAULT_WORKFLOW, type CustomStage } from "../workflow/resolve.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { checkpoint, type CheckpointResult } from "./checkpoint.js";
 import {
+  CHECKPOINT_OF,
   ENTER_GUIDE,
   FLOW_GUIDE,
   approvalOf,
@@ -553,6 +554,14 @@ describe("needsEnter・enterApprovalOf（入る関所を返すかと、その承
     ] satisfies CustomStage[],
   });
   const none = { entered: [], releasePassed: false };
+
+  it("関所を持つ段階（CHECKPOINT_OF）は、どれも enter を持つ段階（FLOW_ENTER_STAGES）に入っている", () => {
+    const entered: readonly string[] = FLOW_ENTER_STAGES;
+    for (const [name, checkpointName] of Object.entries(CHECKPOINT_OF)) {
+      expect(entered, name).toContain(name);
+      expect(entered, name).toContain(checkpointName);
+    }
+  });
 
   it("enter が anyone の段階は入る関所を返さず、ほかの値の段階は、数える入る関所の記録があるまで返す", () => {
     for (const name of ["assign", "check", "audit", "release"] as const) {
