@@ -44,7 +44,7 @@ When `flow next` returns `enter` true, the result is the entry checkpoint of `st
 
 - `approval.required` is true: ask a human whether to enter the stage (`approval.what`), with "Stop here" among the choices, and show `stage.reason` as the material. When the human approves, run `checkpoint` as given (it carries `--approved-by human`). When `approval.agent` is `reject`, `checkpoint` is a sentence asking a human to run the command: pass it on and wait
 - `approval.required` is false: run `checkpoint` as given, without asking (in a flow started with `--auto` it carries `--auto` where the value lets it, and records you as the approver)
-- **When the human declines, or does not answer, stop**: do not run `checkpoint`, do not start the stage, and do not go on to a later stage. The stage is not skipped: no record is added, so `flow next` returns the same entry checkpoint when the flow is started again. Report where the flow stopped
+- **When the human declines, or does not answer, stop**: do not run `checkpoint`, do not start the stage, and do not go on to a later stage. The stage is not skipped: no record is added. When the flow is started again, the first `flow next` returns `stop` with `repeated` set to the stage (nothing changed), and the next call returns the same entry checkpoint (step 5 of "Running the flow"). Report where the flow stopped
 - After `checkpoint` passes, call `flow next` again: it now returns the stage's step. The entry is asked about once for the Iteration (until `dg iteration reopen`), so a stage that comes back later is not asked about again
 
 ## Running the flow

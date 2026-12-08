@@ -161,7 +161,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - WF-7 チケットを消す・チームの設定の変更・ほかのユーザの担当と claim を替える・Epic の開閉・起票・語彙を書く（`governance.labels`）は `governance` で ST-2 と同じく判定する。フックと dg を外す・段を下げる・`workflow set`・品質ゲートを越えるマージは Core の固定で緩められない（値は `dg workflow show`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - WF-8 `wip` は列ごとのチケットの数の上限で、config の `work.parallel`（同時に動かすサブエージェントの数）とは別のもの。上限を超える列があると `dg next` と `dg flow next` は警告し、着手の手の前に先の列を進める手を返すが、着手は拒否しない（細部は `dg next --help`）
 - WF-9 Iteration・Epic への出し入れは `flow.assign`、Plan の承認は `flow.plan`、Iteration の開閉は `flow.release` の値で、ST-2 と同じく判定する。コマンドのない判断と段階に入ること（`enter`）は、関所 `dg checkpoint` が判定する（EX-8。既定は `dg workflow show`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
-- WF-10 `flow` に独自の段階を `decide`・`after`・`guide` で足せ、`dg flow next` が `after` のあとに返す。段階は値 1 つ（`decide` の省略形）か `enter`・`decide` で書く。`enter`（入るのを決める人。WF-9）は plan と work に書けない（`dg workflow show --help`、[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
+- WF-10 `flow` に独自の段階を `decide`・`after`・`guide` で足せ、`dg flow next` が `after` のあとに返す。段階は値 1 つか `enter`・`decide` で書き、`enter`（WF-9）は plan と work に書けない（`dg flow next --help`・`dg workflow show --help`、[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 
 ### 5.9 Run（`runs/`）
 
