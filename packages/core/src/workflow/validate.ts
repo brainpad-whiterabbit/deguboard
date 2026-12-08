@@ -105,9 +105,16 @@ export function validateWorkflow(raw: unknown, path: string): WorkflowValidation
 const BUNDLED_STAGE_KEYS: readonly string[] = ["enter", "decide"];
 /** 独自の段階に要る鍵（enter は省ける） */
 const CUSTOM_STAGE_REQUIRED: readonly string[] = ["decide", "after", "guide"];
+/** 独自の段階にだけ書ける鍵 */
+const CUSTOM_ONLY_KEYS: readonly string[] = ["after", "guide"];
+
+/** 同梱の段階に、独自の段階にだけ書ける鍵（after・guide）を書いた誤りの文。書いた鍵を名指しする */
+function customKeysOnBundledStage(stage: string, keys: readonly string[]): string {
+  return `flow.${stage}: ${keys.join(" and ")} ${keys.length > 1 ? "are" : "is"} for your own stages. A bundled stage takes a value, or enter and decide`;
+}
 
 /**
- * 形の誤りのうち、flow の段階を鍵で書いた項目（同梱の段階の enter・decide、独自の段階の enter・decide・after・guide）の誤りを名指しで返す。
+ * 形の誤りのうち、flow の段階を鍵で書いた項目（同梱の段階の enter・decide と書けない after・guide、独自の段階の enter・decide・after・guide）の誤りを名指しで返す。
  * 形の検査（workflow_schema）は flow の値をいくつかの形の和で見るので、どの鍵が違うかを言えない（「Invalid input at flow.<名前>」になる）。
  * after に書けるのは同梱の段階（work を含む）だけで、独自の段階の名前は書けない
  */
@@ -125,7 +132,10 @@ function flowStageProblems(raw: unknown): string[] {
         problems.push(`flow.${key}.${k}: write one of ${decisions.join(", ")}`);
     }
     if (bundled.includes(key)) {
-      // 同梱の段階に after・guide を書いた誤りは、形が合えば validateFlow が指摘する。ここは知らない鍵だけを見る
+      // 同梱の段階に書いた after・guide。{enter, after} のように独自の段階の形にも合わないと形の検査だけが落ちるので、ここで名指しする
+      // （独自の段階の形に合うときは形の検査が通り、validateFlow が同じ文で指摘する）
+      const misplaced = CUSTOM_ONLY_KEYS.filter((k) => stage[k] !== undefined);
+      if (misplaced.length > 0) problems.push(customKeysOnBundledStage(key, misplaced));
       const unknown = Object.keys(stage).filter(
         (k) => !BUNDLED_STAGE_KEYS.includes(k) && !CUSTOM_STAGE_REQUIRED.includes(k),
       );
@@ -175,10 +185,7 @@ function validateFlow(
       );
     } else if (bundled.includes(key)) {
       if (typeof value !== "string" && "after" in value)
-        issue(
-          "workflow_flow_stage",
-          `flow.${key}: a bundled stage takes a value, or enter and decide. after and guide are for your own stages`,
-        );
+        issue("workflow_flow_stage", customKeysOnBundledStage(key, CUSTOM_ONLY_KEYS));
       // enter を持たない段階（plan・work）に書いた enter。黙って読み捨てない
       else if (typeof value !== "string" && value.enter !== undefined && !entered.includes(key))
         issue(
