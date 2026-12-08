@@ -1,0 +1,11 @@
+ticket: t1321
+rounds:
+  - at: 2026-12-08T07:00:00Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/adr/ADR-030-flow-and-guide-in-core.md
+        line: 100
+        reason: The PR removed the rejected option 「版を印と別の行に書く」 from 採らなかった案 and moved its reason to the MARKER comment in packages/core/src/commands/skill-files.ts. The decision does not change, but this is an option someone may propose again, and CLAUDE.md asks for such options to stay in 採らなかった案 as one line. The comment now holds the reason, so the ADR is not wrong.
+        fix: "If the 8000-character budget allows, put back a one-line entry in 採らなかった案 (for example: 「**版を印と別の行に書く**：前の拡張が上書きする（理由は skill-files.ts の MARKER）」). Otherwise leave it as it is."
