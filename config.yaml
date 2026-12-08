@@ -201,8 +201,8 @@ retro:
           unmeasured: Which failures cost time (a denied call and a failed test count the same), and the failures of the Runs with no count
           grade:
             better: lower
-            a: 1.5
-            b: 2.5
+            a: 1.9
+            b: 2.35
     cost:
       name: Cost
       question: Where were time and tokens spent, and were they worth the outcome?
