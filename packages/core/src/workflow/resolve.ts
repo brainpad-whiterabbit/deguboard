@@ -179,7 +179,12 @@ function isEnterStage(stage: string): stage is FlowEnterStage {
   return (FLOW_ENTER_STAGES as readonly string[]).includes(stage);
 }
 
-/** 補った Workflow を workflow.yaml に書く形に戻す（どの項目も書いた形。dg workflow show の definition） */
+/**
+ * 補った Workflow を workflow.yaml に書く形に戻す（dg workflow show の definition、dg init が置く既定のファイル）。
+ * enter だけは、Core の既定と同じなら書かない。enter を知らない版の dg（v1.10.0 まで）は、同梱の段階の {enter, decide} も
+ * 独自の段階の enter も形の誤りにして Workflow を使えなくなるので、enter を変えていないボードのファイルをその版でも読める形にする。
+ * 既定と違う enter は書くしかなく、そのファイルは enter を知らない版では読めない
+ */
 export function writtenForm(wf: ResolvedWorkflow): WorkflowDefinitionInput {
   return {
     states: Object.fromEntries(STATUSES.map((s) => [s, { label: wf.labels[s] }])),
@@ -187,23 +192,28 @@ export function writtenForm(wf: ResolvedWorkflow): WorkflowDefinitionInput {
     exceptions: wf.exceptions,
     wip: wf.wip,
     flow: {
-      // enter を持つ段階は {enter, decide}、持たない段階（plan）は値 1 つ（decide の省略形）で書く
+      // 同梱の段階は、enter が既定と違うときだけ {enter, decide}、ほかは値 1 つ（decide の省略形）で書く
       ...Object.fromEntries(
         FLOW_DECIDED_STAGES.map((s) => [
           s,
-          isEnterStage(s)
+          isEnterStage(s) && wf.flow.enter[s] !== DEFAULT_FLOW_ENTER[s]
             ? { enter: wf.flow.enter[s], decide: wf.flow.stages[s] }
             : wf.flow.stages[s],
         ]),
       ),
-      ...Object.fromEntries(wf.flow.custom.map(({ id, ...stage }) => [id, stage])),
+      ...Object.fromEntries(
+        wf.flow.custom.map(({ id, enter, ...stage }) => [
+          id,
+          enter === DEFAULT_ENTER ? stage : { enter, ...stage },
+        ]),
+      ),
       [FLOW_SKIP_KEY]: [...wf.flow.skip],
     },
     governance: wf.governance,
   };
 }
 
-/** dg init が置く既定の workflow.yaml。6 つの項目を Core の既定の値で書く（書き換える場所が見えるように） */
+/** dg init が置く既定の workflow.yaml。6 つの項目を Core の既定の値で書く（書き換える場所が見えるように。enter は既定なので書かない） */
 export function defaultWorkflowFile(): WorkflowDefinitionInput {
   return writtenForm(DEFAULT_WORKFLOW);
 }

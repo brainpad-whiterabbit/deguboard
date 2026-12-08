@@ -109,6 +109,8 @@ describe("init", () => {
     // dg がファイルに書くコメントも dg の出力なので英語（CL-8）
     const text = await workflowText(first);
     expect(text.startsWith("# The board's Workflow. Placed by dg init")).toBe(true);
+    // 置くファイルは enter を書かない（enter を知らない版の dg が読める形。workflow/resolve.ts の writtenForm）
+    expect(text).not.toContain("enter");
     // 置いた既定は Core の既定と同じ Workflow で、指摘もない
     expect(first.store.workflow).toMatchObject({ exists: true, resolved: DEFAULT_WORKFLOW });
     expect(first.store.issues).toEqual([]);
@@ -347,14 +349,19 @@ describe("workflow show", () => {
       default: "anyone",
       modified: true,
     });
-    // definition は enter を持つ段階を {enter, decide}、持たない plan を値 1 つで書く
+    // definition は enter が既定と違う段階だけを {enter, decide} と enter つきで書き、ほかは enter を書かない
+    // （enter を知らない版の dg が読める形。workflow/resolve.ts の writtenForm）
     const { definition } = (await runCommand(workflowShow, ctx, {})).data;
-    expect(definition.flow).toMatchObject({
-      assign: { enter: "anyone", decide: after.row("flow.assign")!.value },
-      audit: { enter: "always_ask", decide: after.row("flow.audit")!.value },
-      release: { enter: "ask_unless_auto", decide: "human_only" },
+    expect(definition.flow).toEqual({
+      assign: after.row("flow.assign")!.value,
+      check: after.row("flow.check")!.value,
       plan: after.row("flow.plan")!.value,
+      audit: { enter: "always_ask", decide: after.row("flow.audit")!.value },
+      release: "human_only",
+      retro: after.row("flow.retro")!.value,
+      "deploy-staging": { decide: "always_ask", after: "audit", guide: "docs/deploy.md" },
       verify: { enter: "human_only", decide: "anyone", after: "work", guide: "docs/verify.md" },
+      skip: ["retro"],
     });
     expect(after.row("flow.skip")).toMatchObject({ value: ["retro"], default: [], modified: true });
     // 既定と同じ値を書いた行は、既定と違わない
