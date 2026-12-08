@@ -1,0 +1,11 @@
+ticket: t1320
+rounds:
+  - at: 2026-12-08T05:14:08Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/requirements.md
+        line: 164
+        reason: 'WF-10 was shortened to bring back the `dg flow next --help` pointer, and in doing so it lost what the single value means: "段階は値 1 つか `enter`・`decide` で書き" no longer says that the single value stands for `decide` (it used to say 「`decide` の省略形」). A reader of the requirement can no longer tell whether one value sets `enter` or `decide`.'
+        fix: Write 「値 1 つ（`decide`）か `enter`・`decide` で書き」, or another short form that keeps the meaning of the single value and stays within the item limit.
