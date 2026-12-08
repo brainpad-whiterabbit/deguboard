@@ -171,6 +171,74 @@ describe("test:related が回すテストの選び方", () => {
     });
   });
 
+  it("画面の文言の表・主な画面・そのスナップショットを変えたら、l10n-screens.test.tsx を名前で対になるテストに足して選ぶ", () => {
+    const screens = "packages/web/src/l10n-screens.test.tsx";
+    const webTests = [
+      ...tests,
+      "packages/web/src/app.test.tsx",
+      "packages/web/src/pages/board.test.ts",
+    ];
+    const webSources = [
+      ...sources,
+      "packages/web/src/l10n-en.ts",
+      "packages/web/src/app.tsx",
+      "packages/web/src/pages/board.tsx",
+      "packages/web/src/pages/epics.tsx",
+    ];
+    expect(
+      selectRelatedTests(
+        [
+          "packages/web/src/l10n-en.ts",
+          "packages/web/src/l10n-core.ts",
+          "packages/web/src/app.tsx",
+          "packages/web/src/pages/board.tsx",
+          "packages/web/src/pages/epics.tsx",
+          "packages/web/src/__snapshots__/l10n-screens.en.txt",
+          "packages/web/src/__snapshots__/l10n-screens.ja.txt",
+        ],
+        webTests,
+        webSources,
+      ),
+    ).toEqual({
+      tests: [
+        screens,
+        "packages/web/src/app.test.tsx",
+        "packages/web/src/pages/board.test.ts",
+      ].sort(),
+      unpaired: [],
+      untested: [],
+    });
+    // 一つずつ変えても選ぶ
+    for (const file of [
+      "packages/web/src/l10n-en.ts",
+      "packages/web/src/l10n-core.ts",
+      "packages/web/src/app.tsx",
+      "packages/web/src/pages/epics.tsx",
+      "packages/web/src/__snapshots__/l10n-screens.en.txt",
+    ]) {
+      expect(selectRelatedTests([file], webTests, webSources).tests).toContain(screens);
+    }
+  });
+
+  it("画面の文言に関わらない web のファイルと、pages の下のテストやさらに下のフォルダは l10n-screens.test.tsx を選ばない", () => {
+    expect(
+      selectRelatedTests(
+        [
+          "packages/web/src/components/Board.tsx",
+          "packages/web/src/pages/board.test.ts",
+          "packages/web/src/pages/x/y.tsx",
+          "packages/web/src/__snapshots__/other.txt",
+        ],
+        [...tests, "packages/web/src/pages/board.test.ts"],
+        [...sources, "packages/web/src/pages/x/y.tsx"],
+      ),
+    ).toEqual({
+      tests: ["packages/web/src/components/Board.test.tsx", "packages/web/src/pages/board.test.ts"],
+      unpaired: ["packages/web/src/pages/x/y.tsx"],
+      untested: ["packages/web/src/__snapshots__/other.txt"],
+    });
+  });
+
   it("表に載せたテストがリポジトリになければ選ばず、テストを選べないファイルとして返す", () => {
     expect(
       selectRelatedTests(

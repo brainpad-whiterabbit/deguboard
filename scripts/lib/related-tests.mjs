@@ -21,10 +21,14 @@ export function isSourceFile(file) {
 }
 
 /**
- * ソースでもテストでもないのにテストが読むファイルと、それを読むテストの対応。名前では対にできないので表に書く。
+ * 名前では対にできないのにテストが読むファイルと、それを読むテストの対応。ソースでないファイルにも、ソースのファイルにも
+ * 使い、ソースのファイルでは名前で対になるテストに足す。
  * guide の本文（guide-*.md）は、readGuide を確かめる core の guide.test.ts、dg guide の snapshot を持つ cli の
  * guide.test.ts、guide の frontmatter から Skill を組み立てる 2 つの skill のテストが読む（t1168。見直しの前の検査が
  * 古い snapshot を見逃したため）。dg next・dg brief のように guide を間接に読むテストは、全体のテストが見る。
+ * 画面の文言は、l10n-screens.test.tsx が l10n の表（l10n-en.ts・l10n-core.ts）と主な画面（app.tsx・pages/*.tsx）を
+ * 描いてスナップショット（__snapshots__/l10n-screens.*.txt）と突き合わせる（t1322。t1315 で英語のスナップショットが
+ * 古いまま見直しの前の検査を通り、全体の検査で初めて落ちたため）。
  * 載せたテストがリポジトリにあることは test/scripts/related-tests.test.ts が確かめる
  */
 export const DATA_FILE_TESTS = [
@@ -37,7 +41,19 @@ export const DATA_FILE_TESTS = [
       "packages/core/src/guide/guide.test.ts",
     ],
   },
+  {
+    pattern:
+      /^packages\/web\/src\/(?:l10n-en\.ts|l10n-core\.ts|app\.tsx|pages\/[^/]+\.tsx|__snapshots__\/l10n-screens\.[^/]+\.txt)$/,
+    tests: ["packages/web/src/l10n-screens.test.tsx"],
+  },
 ];
+
+/** DATA_FILE_TESTS で file を読むテストのうち、リポジトリにあるもの */
+function dataFileReaders(file, testSet) {
+  return DATA_FILE_TESTS.filter((entry) => entry.pattern.test(file)).flatMap((entry) =>
+    entry.tests.filter((test) => testSet.has(test)),
+  );
+}
 
 /** 拡張子を除いたパス（a/b/foo.ts → a/b/foo） */
 function stem(file) {
@@ -48,8 +64,8 @@ function stem(file) {
  * 変えたファイル（changed）から回すテストを選ぶ。tests はリポジトリにあるテストファイルの一覧、sources はソースのファイルの
  * 一覧（どちらもルートからの / 区切りのパス）。変えたテストファイルと、変えたソースのファイルと名前で対になるテスト
  * （同じディレクトリの <名前>.test.ts(x)、同じディレクトリの <名前>-*.test.ts(x) のうち同じ名前のソースを持たないもの、
- * test/ の下の <名前>.test.ts）と、DATA_FILE_TESTS で変えたファイルを読むテストを返す。対になるテストがないソースの
- * ファイルは unpaired に、ソースでもテストでもなく DATA_FILE_TESTS でテストを選べないファイル（文書・設定など）は
+ * test/ の下の <名前>.test.ts）と、DATA_FILE_TESTS で変えたファイル（ソースのファイルを含む）を読むテストを返す。
+ * 名前で対になるテストも DATA_FILE_TESTS で読むテストもないソースのファイルは unpaired に、ソースでもテストでもなく DATA_FILE_TESTS でテストを選べないファイル（文書・設定など）は
  * untested に返す。
  * <名前>-*.test.ts(x) を選ぶのは、flow-permission.test.ts のように 1 つのソースのテストを分けたファイルがあるため。
  * hook-settings.test.ts のように hook-settings.ts を持つものは、そのソースの対なので hook.ts では選ばない
@@ -68,9 +84,7 @@ export function selectRelatedTests(changed, tests, sources) {
     if (!isSourceFile(file)) {
       // 型の宣言（.d.ts）は型検査が見るので、テストを選べなくても知らせない
       if (/\.d\.[mc]?ts$/.test(file)) continue;
-      const readers = DATA_FILE_TESTS.filter((entry) => entry.pattern.test(file)).flatMap((entry) =>
-        entry.tests.filter((test) => testSet.has(test)),
-      );
+      const readers = dataFileReaders(file, testSet);
       if (readers.length === 0) untested.push(file);
       for (const test of readers) selected.add(test);
       continue;
@@ -78,13 +92,16 @@ export function selectRelatedTests(changed, tests, sources) {
     const slash = file.lastIndexOf("/");
     const dir = slash === -1 ? "" : file.slice(0, slash + 1);
     const name = file.slice(slash + 1).replace(/\.[^.]+$/, "");
-    const paired = tests.filter(
-      (test) =>
-        test === `${dir}${name}.test.ts` ||
-        test === `${dir}${name}.test.tsx` ||
-        (test.startsWith("test/") && test.endsWith(`/${name}.test.ts`)) ||
-        isSplitTest(test, `${dir}${name}-`, sourceStems),
-    );
+    const paired = [
+      ...tests.filter(
+        (test) =>
+          test === `${dir}${name}.test.ts` ||
+          test === `${dir}${name}.test.tsx` ||
+          (test.startsWith("test/") && test.endsWith(`/${name}.test.ts`)) ||
+          isSplitTest(test, `${dir}${name}-`, sourceStems),
+      ),
+      ...dataFileReaders(file, testSet),
+    ];
     if (paired.length === 0) unpaired.push(file);
     for (const test of paired) selected.add(test);
   }
