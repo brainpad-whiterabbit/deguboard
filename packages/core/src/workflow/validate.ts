@@ -109,7 +109,8 @@ const CUSTOM_STAGE_REQUIRED: readonly string[] = ["decide", "after", "guide"];
 /**
  * 形の誤りのうち、flow の段階を鍵で書いた項目（同梱の段階の enter・decide、独自の段階の enter・decide・after・guide）の誤りを名指しで返す。
  * 形の検査（workflow_schema）は flow の値をいくつかの形の和で見るので、どの鍵が違うかを言えない（「Invalid input at flow.<名前>」になる）。
- * after に書けるのは同梱の段階（work を含む）だけで、独自の段階の名前は書けない
+ * after に書けるのは同梱の段階（work を含む）だけで、独自の段階の名前は書けない。独自の段階どうしの順（循環・ない名前）の
+ * 検査を持たずに済ませるためで、同じ after の段階の順は書いた順で足りる
  */
 function flowStageProblems(raw: unknown): string[] {
   const flow = (raw as { flow?: unknown } | null)?.flow;

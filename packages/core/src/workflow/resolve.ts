@@ -155,7 +155,7 @@ export function resolveWorkflow(def: WorkflowDefinition): ResolvedWorkflow {
     if (Array.isArray(value)) {
       if (key === FLOW_SKIP_KEY) skip = value;
     } else if (typeof value === "string") {
-      // 値 1 つの書き方は decide の省略形
+      // 値 1 つの書き方は decide の省略形。enter を足す前からある workflow.yaml を、書き換えずに同じ意味で読むため
       if (isDecided(key)) stages[key] = value;
     } else if ("after" in value) {
       custom.push({ id: key, ...value, enter: value.enter ?? DEFAULT_ENTER });

@@ -24,7 +24,8 @@ Iteration の流れ（段階・次の 1 手・止まる判定・承認の要否�
 - Iteration（かチケットの束）の流れの段階、次の 1 手、止まる判定、承認の要否は Core のコマンド（`dg flow next`）が返す。`dg guide all` は段階の順と判定の規則を書かず、返った手の行い方だけを書く
 - 承認の要否は、Workflow の権限の値（[ADR-003](ADR-003-status-and-workflow.md)）をエージェントに当てて決める。段階ごとの値は `flow`（assign・check・plan・audit・release・retro）に、作業の段階のマージは review → done の境目の `decide` に書く。既定を決める原則は [ADR-003 の「既定の値は、操作の重さで決める」](ADR-003-status-and-workflow.md#既定の値は操作の重さで決める)、値は `core/workflow/resolve.ts` が正本で、`dg workflow show` が出す
 - `flow` の値のうち、コマンドで止められる操作（割り当て・Plan の承認・Iteration を閉じる・再開する）は dg がそのコマンドで判定する。止められない場面は、手順が関所を呼んで同じ値で判定する（次の節）。操作と値の対応は `dg workflow show --help` と `core/workflow/resolve.ts` が正本
-- 段階の値は、その段階に入るのを誰が決めるか（`enter`）と、終わりの関所を誰が決めるか（`decide`）に分けて書ける。同梱の段階の値 1 つの書き方は `decide` の省略形として残す。`enter` を持つのは assign・check・audit・release・retro と独自の段階。`enter` が `anyone` でない段階は、`dg flow next` が段階の中身の手より先に入る関所を返し、関所が `enter` の値で判定する（下の関所の節）。見直しとリリースは、既定でエージェントが人に聞いてから入る。`dg init` と `dg workflow show` の definition は、既定と違う `enter` だけを書く。`enter` を知らない版（v1.10.0 まで）は `enter` のあるファイルを形の誤りにするので、`enter` を変えていないボードをその版でも読めるようにする（`enter` を書いたボードは読めない）
+- 段階の値は、その段階に入るのを誰が決めるか（`enter`）と、終わりの関所を誰が決めるか（`decide`）に分けて書ける。同梱の段階の値 1 つの書き方は `decide` の省略形として残す。`enter` を持つのは assign・check・audit・release・retro と独自の段階。`enter` が `anyone` でない段階は、`dg flow next` が段階の中身の手より先に入る関所を返し、関所が `enter` の値で判定する（下の関所の節）
+- `dg init` と `dg workflow show` の definition は、既定と違う `enter` だけを書く。細部は `core/workflow/resolve.ts` の `writtenForm` が正本
 - assign が判定するのは、すでにあるチケットの出し入れだけ。起票のときの指定と `claim` が自分で入れる Iteration は、ほかの値に従うので assign の外に置く（同じ操作を 2 つの値で判定しない）
 - 動かすのは引き続きエージェントで、dg はエージェントを起動も監視もしない（[ADR-028](ADR-028-agents-and-state.md)・EX-1）
 
@@ -46,15 +47,15 @@ Iteration の流れ（段階・次の 1 手・止まる判定・承認の要否�
 
 ### guide の読み込みは Core に置く
 
-- guide の本文（guide-*.md）と読み込み（節の切り出し・共通の節と表の差し込み・config の値と `guide.notes` の埋め込み。細部は `core/guide/guide.ts`）は Core に置く。`dg next`・`dg brief`・`dg flow next` は、指す節の本文を Core の中で読んで返す
+- guide の本文（guide-*.md）と読み込み（細部は `core/guide/guide.ts`）は Core に置く。`dg next`・`dg brief`・`dg flow next` は、指す節の本文を Core の中で読んで返す
 - `dg guide` と `dg skill install` は CLI だけの操作のまま（AG-4）で、Core の読み込みを写す
 - Core が読むのは同梱の静的な文書だけで、VS Code API・HTTP・React には依存しない（ADR-033 の依存の向きは変えない）
 
 ### カスタマイズは Workflow の値と config の項目と guide.notes の枠で行う
 
-- 利用者が既定の手続きを変える入口は、`workflow.yaml` の値（[ADR-003](ADR-003-status-and-workflow.md)。流れから外す段階 `flow` の `skip` を含む）と、`config.yaml` の項目と、guide の決まった位置に文を差し込む `guide.notes.<topic>` と、下の独自の段階だけにする。値と項目はコードが読んで判定に効かせ、同梱の手順に文を足せるのは `guide.notes` だけ。`work.parallel` の扱いと、修正ループの回数を config に置かないことは [ADR-011](ADR-011-procedure-in-code.md) に従う
+- 利用者が既定の手続きを変える入口は、`workflow.yaml` の値（[ADR-003](ADR-003-status-and-workflow.md)。流れから外す段階 `flow` の `skip` を含む）と、`config.yaml` の項目と、guide の決まった位置に文を差し込む `guide.notes.<topic>` と、下の独自の段階だけにする。値と項目はコードが読んで判定に効かせ、同梱の手順に文を足せるのは `guide.notes` だけ。`work.parallel` と修正ループの回数は [ADR-011](ADR-011-procedure-in-code.md)
 - 同梱の段階にない段階は、`workflow.yaml` の `flow` に独自の段階（`decide`・`after`・`guide`。`enter` も書ける）として足す。独自の段階はいつも関所で、`dg flow next` は同梱の段階と同じ形で返す
-- `after` に書けるのは同梱の段階だけで、同じ `after` の段階は書いた順に行う。手順の文書が読めないときは、警告を出して段階は返す。細部は `core/commands/flow.ts` と `dg workflow show --help`・`dg flow next --help` が正本
+- `after` に書けるのは同梱の段階だけ。順と手順の文書が読めないときの扱いは `core/commands/flow.ts` と `dg workflow show --help`・`dg flow next --help` が正本
 - SKILL.md と guide の書き換えはカスタマイズの前提にしない。Skill は `dg skill install` で最新に保てる形のままにする
 
 ### Skill の印は書いた dg の版を持ち、自動の更新と警告は版で新旧を比べる
@@ -69,15 +70,13 @@ Iteration の流れ（段階・次の 1 手・止まる判定・承認の要否�
 - `--auto` を各コマンドが受けるのは、dg は流れが `--auto` で始まったかを知らず、渡されなければ `ask_unless_auto` を `always_ask` か `anyone` と同じに扱うしかないため。受ければ、`always_ask`・`human_only`・Core の固定を `--auto` で越える呼び出しを拒否でき、聞かずに進めた跡も人の承認と区別して残る
 - 聞かない場面の `--auto` も拒否するのは、付けたままのコマンドが、値を厳しくした後もそのまま通るように見えるのを防ぎ、`--auto` が効いた操作だけに跡を残すため
 - 関所を通ったときにだけ記録を足せば、途中で止まった段階を飛ばさない。記録が Iteration にあるので、新しい会話や別の人が続けても割り当てと点検をやり直さない。根拠を添えるのは数日前の点検で飛ばさないため、消さないのは誰がいつ何を見て通したかを残すため
-- 値 1 つの書き方を `decide` の省略形として残すのは、すでにある `workflow.yaml` を書き換えずに同じ意味で読むため
-- 入るのを `decide` と別の値で判定するのは、`decide` だけでは、作業を終えた流れが人に聞かずに次の段階の手順を始めるため。見直しとリリースだけを既定で聞くのは、見直しはリポジトリ全体を読み、リリースは利用者に見える約束を確定させる手順を始めるため
-- 入る関所の記録を名前で分けるのは、入る関所を知らない版の dg が終わりの関所の記録と読み違えないため
+- 入るのを `decide` と別の値で判定するのは、`decide` だけでは、作業を終えた流れが人に聞かずに次の段階の手順を始めるため
+- 既定と違う `enter` だけを書くのは、`enter` を知らない版の dg でも、変えていないボードを読めるようにするため
 - コマンドで止められない判断も関所で判定すれば、段階の値がどれも dg の判定になり、手順で頼むだけの値がなくなる
 - 止まる判定は、このマシンのエージェントが同じことを回していないかを見るもので、共有する判断ではない
 - 読み込みを Core に置くのは、`dg next`・`dg brief` を CLI・HTTP・MCP が同じに写す（CL-6）ため。CLI に残すと節を足す処理が入口に入り、入口ごとに結果がずれる。guide は dg の版と一緒に変わる同梱の文書で、Core が読んでも外の仕組みに依存しない
 - 判定に効かせる Workflow の値と config の項目はコードが読むので、効くかが LLM 次第にならない。文を足す口を、dg が形を知る `guide.notes` の 1 つに限れば、SKILL.md と guide を書き換える理由がなくなり、更新を受け取り続けられる
-- 独自の段階を同梱の段階と同じ形で返すのは、流れを回す Skill（dgall）を作り直さず、段階・位置・誰が決めるかを dg が判定するため。文書が読めなくても段階を返すのは、落とすと関所を通さずに次へ進むため
-- `after` を同梱の段階に限るのは、独自の段階どうしの順（循環・ない名前）の検査を持たずに済ませるため。順は書いた順で足りる
+- 独自の段階を同梱の段階と同じ形で返すのは、流れを回す Skill（dgall）を作り直さず、段階・位置・誰が決めるかを dg が判定するため
 - 印に版を持たせるのは、中身の違いだけでは新旧が分からず、PATH の dg が拡張より新しいときに、拡張が Skill を古いものに戻し、dg がそれを古いと警告して書き換え合うため
 
 ## 採らなかった案
@@ -99,4 +98,3 @@ Iteration の流れ（段階・次の 1 手・止まる判定・承認の要否�
 - **SKILL.md・guide・CLAUDE.md の書き換えでカスタマイズする**：Skill と guide は更新を受け取れなくなり、CLAUDE.md は dg が形を読めない
 - **独自の段階の手順を `guide.notes` に書く**：`guide.notes` は同梱のトピックの決まった位置に差し込む枠で、同梱にない段階には差し込む先がない。段階の定義（`decide`・`after`）と手順の場所が 2 つのファイルに分かれる
 - **Skill を追跡して共有する**：人によって版が違うと書き戻し合う。共有する文は `guide.notes` に置く
-- **版を印と別の行に書く**：版を知らない前の拡張が、手を加えていない違う Skill と読んで上書きする。印の行を変えれば、前の拡張は手を加えたものと読んで残す
