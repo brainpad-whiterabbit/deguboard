@@ -160,8 +160,8 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - WF-6 `dg workflow set` は `workflow.yaml` を作るか置き換え、WF-3 の誤りがあれば何も書かず、前と後を返す。エージェントにはいつも人の承認（`--approved-by`）を求め、承認者を履歴に残す（WF-7。細部は `dg workflow set --help`）。前の版の `workflows/` は読まず、`workflow.yaml` がないのに残っていれば警告する
 - WF-7 チケットを消す・チームの設定の変更・ほかのユーザの担当と claim を替える・Epic の開閉・起票・語彙を書く（`governance.labels`）は `governance` で ST-2 と同じく判定する。フックと dg を外す・段を下げる・`workflow set`・品質ゲートを越えるマージは Core の固定で緩められない（値は `dg workflow show`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - WF-8 `wip` は列ごとのチケットの数の上限で、config の `work.parallel`（同時に動かすサブエージェントの数）とは別のもの。上限を超える列があると `dg next` と `dg flow next` は警告し、着手の手の前に先の列を進める手を返すが、着手は拒否しない（細部は `dg next --help`）
-- WF-9 Iteration・Epic への出し入れは `flow.assign`、Plan の承認は `flow.plan`、Iteration を閉じる/再開するは `flow.release` の値で、ST-2 と同じく判定する。コマンドで止められない判断は、関所 `dg checkpoint` が同じ値で判定する（EX-8。既定は `dg workflow show`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
-- WF-10 `flow` に独自の段階を `decide`・`after`・`guide` で足せ、`dg flow next` が `after` のあとに返す。段階は値 1 つ（`decide` の省略形）か `enter`・`decide` で書く。`enter`（入るのを決める人。今は見せるだけ）は plan と work に書けない（`dg workflow show --help`、[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
+- WF-9 Iteration・Epic への出し入れは `flow.assign`、Plan の承認は `flow.plan`、Iteration の開閉は `flow.release` の値で、ST-2 と同じく判定する。コマンドのない判断と段階に入ること（`enter`）は、関所 `dg checkpoint` が判定する（EX-8。既定は `dg workflow show`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
+- WF-10 `flow` に独自の段階を `decide`・`after`・`guide` で足せ、`dg flow next` が `after` のあとに返す。段階は値 1 つ（`decide` の省略形）か `enter`・`decide` で書く。`enter`（入るのを決める人。WF-9）は plan と work に書けない（`dg workflow show --help`、[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 
 ### 5.9 Run（`runs/`）
 
@@ -291,7 +291,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - EX-5 `dg next` はデータを書かず、次の 1 手・開く step・呼ぶコマンド・人に聞くことを返す。委ねる手は頼む文（brief）を、implement・fix は `model` も返す。low・free の段（TK-9）は見直しを飛ばし、人の判断は人を待つ。ready の前に base を取り込む手も返す（EX-11）。PR を使わない形（5.10）は実装の Run の終わりで見直しに進む。着手順は PL-6 と `ticket list --ready` に従う（EX-3）
 - EX-6 `dg pr ready`・`dg pr merge` は段（TK-9）の条件を満たすときだけ gh を呼び、ほかは `GATE_FAILED` で返す。ready は残した軽い指摘を本文に足す。PR のない形（5.10）は EX-12。通すコミットは EX-11、条件の外は EX-10 と人（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-7 `--auto` は、Workflow の値が `ask_unless_auto` の場面だけを聞かずに進める。操作のコマンドが `--auto` を受け、その場面でだけ通して承認者に agent を記録し、ほかの場面の `--auto` は拒否する。`always_ask`・`human_only`・Core の固定は越えない（細部は `dg guide all`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
-- EX-8 `dg flow next` は流れの段階と、その手のやり方の節・呼ぶコマンド・関所・承認の要否を返す。割り当て・点検・見直しを終えたかは、`dg checkpoint` が段階の値で判定して Iteration に足した記録と根拠で決め、根拠が変わった記録と再開より前の記録は数えない。`flow` の `skip` の段階は返さず、同じ段階が事実も変わらずに続けば止まる手を返す（規則は `dg flow next --help`、EX-3）
+- EX-8 `dg flow next` は流れの段階と手のやり方の節・呼ぶコマンド・関所・承認の要否を返す。`enter` が `anyone` でない段階は入る関所を通るまでそれだけを返す。段階を終えたかは、`dg checkpoint` が段階の値で判定して Iteration に足した記録と根拠で決め、根拠が変わった記録と再開より前の記録は数えない。`skip` の段階は返さず、同じ段階が事実も変わらず続けば止まる手を返す（規則は `dg flow next --help`、EX-3）
 - EX-9 `dg gate <id> --only check` は、作業ブランチの worktree の HEAD（push の前のコミットも）を検査し、`actions.pre_review_test` があれば `actions.test` の代わりにそれを回す。ready と merge のコマンド（EX-6・EX-12）は、同じコミットの結果が自分の回す検査のものであるときだけ、回し直さずに使う（細部は `dg gate --help`）
 - EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg pr merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg pr merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし、マージの後の検査はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）

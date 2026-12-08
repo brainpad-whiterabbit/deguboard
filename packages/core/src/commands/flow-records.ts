@@ -12,6 +12,7 @@ import { compareIds, parseId, type IterationId } from "../model/id.js";
 import {
   checkpointSchema,
   countedCheckpoints,
+  enteredStageOf,
   type Checkpoint,
   type CheckpointStage,
 } from "../model/iteration.js";
@@ -138,7 +139,7 @@ export function auditDoneOf(store: Store, target: FlowTarget): string[] {
     .sort(compareIds);
 }
 
-/** 関所を通るときに記録に添える根拠（段階ごとに 1 つ。release・retro・独自の段階は根拠を持たない） */
+/** 終わりの関所を通るときに記録に添える根拠（段階ごとに 1 つ。release・retro・独自の段階は根拠を持たない。入る関所の記録にも添えない） */
 export function basisOf(stage: string, store: Store, target: FlowTarget): Checkpoint["basis"] {
   switch (stage) {
     case "assign":
@@ -178,9 +179,23 @@ export function passed(records: readonly Checkpoint[], name: CheckpointStage): b
   return records.some((c) => c.name === name);
 }
 
-/** 記録のある段階の名前（並べ替えて重複を除く）。根拠を持たない段階（retro・独自の段階）を終えたかを、名前があるかで決める */
+/**
+ * 終わりの関所の記録のある段階の名前（並べ替えて重複を除く）。根拠を持たない段階（retro・独自の段階）を終えたかを、名前があるかで決める。
+ * 入る関所の記録は入れない（enteredStages が数える）
+ */
 export function passedStages(records: readonly Checkpoint[]): string[] {
-  return [...new Set(records.map((c) => c.name))].sort();
+  return [
+    ...new Set(records.map((c) => c.name).filter((n) => enteredStageOf(n) === undefined)),
+  ].sort();
+}
+
+/**
+ * 入る関所の記録（dg checkpoint <段階> --enter）のある段階の名前（並べ替えて重複を除く）。記録は根拠を持たないので、
+ * 渡した記録（iteration reopen より後のもの）にあれば、その段階には入ったものとする。段階をやり直しても（チケットが変わった後の点検、
+ * マージの後の見直し）聞き直さない
+ */
+export function enteredStages(records: readonly Checkpoint[]): string[] {
+  return [...new Set(records.flatMap((c) => enteredStageOf(c.name) ?? []))].sort();
 }
 
 /** 対象の Iteration の、数える関所の記録（iteration reopen より前は数えない）。Iteration がなければ空 */
@@ -194,7 +209,7 @@ export function iterationCheckpoints(store: Store, iteration: string | null): Ch
 const flowLocalSchema = z.object({
   /** 止まる判定：前に返した段階と、そのときの事実のハッシュ */
   last: z.object({ stage: z.string(), facts: z.string() }).optional(),
-  /** Iteration の決まらない流れの割り当ての記録 */
+  /** Iteration の決まらない流れの割り当ての記録（終わりの関所と入る関所） */
   assign: z.array(checkpointSchema).optional(),
 });
 export type FlowLocal = z.output<typeof flowLocalSchema>;

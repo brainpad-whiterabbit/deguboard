@@ -170,8 +170,87 @@ describe("dg checkpoint は段階の値で判定し、通ったら Iteration の
 
   it("計画の段階は関所を持たない（Plan の承認の記録が受け持つ）。知らない段階も受けない", async () => {
     const { human, pass } = await humanAndAgent();
-    for (const stage of ["plan", "work", "deploy"])
+    for (const stage of ["plan", "work", "deploy"]) {
       expect(await rejected(pass(human, stage))).toMatchObject({ code: "INVALID_INPUT" });
+      // 入る関所も同じ（enter を持たない段階）
+      expect(await rejected(pass(human, stage, { enter: true }))).toMatchObject({
+        code: "INVALID_INPUT",
+      });
+    }
+  });
+
+  it("--enter は段階の enter の値で判定し、<段階>.enter の名前で根拠のない記録を足す。拒否された呼び出しは何も書かない", async () => {
+    const { human, agent, workflow, subject, records, pass } = await humanAndAgent();
+    await workflow(
+      "flow:",
+      "  audit: { enter: ask_unless_auto, decide: always_ask }",
+      "  release: { enter: human_only, decide: always_ask }",
+      "  deploy: { enter: always_ask, decide: anyone, after: audit, guide: docs/deploy.md }",
+    );
+    const enter = { enter: true };
+    // ask_unless_auto：承認がなければ拒否される。human_only は承認があっても人だけ。always_ask は --auto でも承認が要る
+    expect(await rejected(pass(agent, "audit", enter))).toMatchObject({
+      code: "TRANSITION_REJECTED",
+      message:
+        "The Workflow asks for a person's approval for passing the entry checkpoint of audit (flow.audit.enter: ask_unless_auto)",
+    });
+    expect(
+      await rejected(pass(agent, "release", { ...enter, approved_by: "human" })),
+    ).toMatchObject({
+      code: "TRANSITION_REJECTED",
+      message:
+        "The Workflow limits passing the entry checkpoint of release to a person (flow.release.enter: human_only)",
+    });
+    expect(await rejected(pass(agent, "deploy", { ...enter, auto: true }))).toMatchObject({
+      code: "TRANSITION_REJECTED",
+      message:
+        "--auto goes ahead without asking only where the value is ask_unless_auto, and passing the entry checkpoint of deploy is not such a place (flow.deploy.enter: always_ask)",
+    });
+    // 拒否された呼び出しは何も書かない
+    expect(records()).toEqual([]);
+
+    // --auto の流れでは聞かずに入り、承認者に進めたエージェントを記録する。記録は根拠を持たない
+    const audit = await pass(agent, "audit", { ...enter, auto: true });
+    expect(audit).toMatchObject({ stage: "audit", enter: true, iteration: "s1", local: false });
+    expect(audit.checkpoint).toEqual({
+      name: "audit.enter",
+      at: toIsoDateTime(NOW),
+      by: "claude/agent",
+      approved_by: "claude/agent",
+    });
+    expect(await subject()).toBe(
+      "Checkpoint audit.enter of s1 (approved by claude/agent with --auto)",
+    );
+    // 人の承認があれば --approved-by で通り、承認した人が残る。人は承認なしで通る
+    const deploy = await pass(agent, "deploy", { ...enter, approved_by: "human" });
+    expect(deploy.checkpoint).toEqual({
+      name: "deploy.enter",
+      at: toIsoDateTime(NOW),
+      by: "claude/agent",
+      approved_by: "claude",
+    });
+    const release = await pass(human, "release", enter);
+    expect(release.checkpoint).toEqual({
+      name: "release.enter",
+      at: toIsoDateTime(NOW),
+      by: "eiki",
+    });
+    expect(records()).toEqual([audit.checkpoint, deploy.checkpoint, release.checkpoint]);
+    // 終わりの関所は、入る関所を通った後も decide の値で判定する（enter の値では通らない）
+    expect(await rejected(pass(agent, "audit", { auto: true }))).toMatchObject({
+      code: "TRANSITION_REJECTED",
+    });
+    expect(await rejected(pass(agent, "audit"))).toMatchObject(
+      asks("audit", "flow.audit: always_ask"),
+    );
+    expect((await pass(agent, "deploy")).checkpoint).toEqual({
+      name: "deploy",
+      at: toIsoDateTime(NOW),
+      by: "claude/agent",
+    });
+    // ファイルには、終わりの関所と同じ形の 1 つの項目として書かれる
+    const yaml = await readFile(path.join(agent.repo.dataDir, "iterations", "s1.yaml"), "utf8");
+    expect(yaml).toMatch(/^ {2}- name: audit\.enter\n {4}at: /m);
   });
 
   it("独自の段階の関所は、workflow.yaml のその段階の decide で判定し、根拠のない記録を足す。定義にない名前は受けない", async () => {

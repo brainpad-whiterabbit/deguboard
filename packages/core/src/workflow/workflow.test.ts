@@ -552,7 +552,7 @@ describe("定義の検証（WF-3）", () => {
       assign: "anyone",
       check: "always_ask",
       audit: "human_only",
-      release: "anyone",
+      release: d.enter.release,
       retro: "anyone",
     });
     expect(workflow?.flow.custom).toEqual([
@@ -568,12 +568,12 @@ describe("定義の検証（WF-3）", () => {
     expect(validateWorkflow({ flow: { assign: "human_only" } }, "workflow.yaml").workflow).toEqual(
       validateWorkflow({ flow: { assign: { decide: "human_only" } } }, "workflow.yaml").workflow,
     );
-    // 既定の enter はどの段階も anyone（enter を読む前の振る舞いと同じ）
+    // 既定の enter は、見直しとリリースが ask_unless_auto（エージェントは聞いてから入り、--auto の流れでは聞かずに入る）、ほかは anyone
     expect(d.enter).toEqual({
       assign: "anyone",
       check: "anyone",
-      audit: "anyone",
-      release: "anyone",
+      audit: "ask_unless_auto",
+      release: "ask_unless_auto",
       retro: "anyone",
     });
   });
@@ -589,13 +589,14 @@ describe("定義の検証（WF-3）", () => {
       "workflow.yaml",
     );
     const d = DEFAULT_WORKFLOW.flow.stages;
+    const e = DEFAULT_WORKFLOW.flow.enter;
     expect(writtenForm(workflow!).flow).toEqual({
-      assign: { enter: "anyone", decide: d.assign },
-      check: { enter: "anyone", decide: d.check },
+      assign: { enter: e.assign, decide: d.assign },
+      check: { enter: e.check, decide: d.check },
       plan: d.plan,
       audit: { enter: "human_only", decide: d.audit },
-      release: { enter: "anyone", decide: d.release },
-      retro: { enter: "anyone", decide: d.retro },
+      release: { enter: e.release, decide: d.release },
+      retro: { enter: e.retro, decide: d.retro },
       verify: { enter: "anyone", decide: "anyone", after: "work", guide: "docs/v.md" },
       skip: [],
     });

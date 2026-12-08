@@ -39,7 +39,7 @@ const WRITTEN: WorkflowDefinition = {
   boundaries: [{ from: "review", to: "done", requires: ["pr_merged"], decide: "human_only" }],
   wip: { in_progress: 5 },
   flow: {
-    audit: { enter: "ask_unless_auto", decide: "always_ask" },
+    audit: { enter: "always_ask", decide: "always_ask" },
     release: "human_only",
     "deploy-staging": { decide: "always_ask", after: "audit", guide: "docs/flow/deploy.md" },
     skip: ["retro"],
@@ -244,9 +244,9 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(cells("flow.audit.enter")).toEqual([
       "リポジトリの見直しに入る",
       "flow.audit.enter",
-      "ask_unless_auto変更あり",
+      "always_ask変更あり",
     ]);
-    expect(marks("flow.audit.enter")).toEqual([true, "既定は anyone"]);
+    expect(marks("flow.audit.enter")).toEqual([true, "既定は ask_unless_auto"]);
     // enter を持たない計画には行がない
     expect(keys).not.toContain("flow.plan.enter");
     // 独自の段階の enter は既定を持つ行で、「独自の段階」の札と after・guide は段階の行にだけ付く

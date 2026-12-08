@@ -10,23 +10,27 @@ import { git } from "../../test/helpers/git-fixture.js";
 import { composeGuide } from "../guide/guide.js";
 import { findGuideSection, guideSections } from "../guide/sections.js";
 import { configSchema } from "../model/config.js";
+import { countedCheckpoints, enterCheckpointName, type Checkpoint } from "../model/iteration.js";
 import type { Decision } from "../model/workflow.js";
 import { TEST_WORKFLOW } from "../../test/helpers/workflow.js";
-import type { CustomStage } from "../workflow/resolve.js";
+import { DEFAULT_WORKFLOW, type CustomStage } from "../workflow/resolve.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { checkpoint, type CheckpointResult } from "./checkpoint.js";
 import {
+  ENTER_GUIDE,
   FLOW_GUIDE,
   approvalOf,
+  enterApprovalOf,
   flowNext,
   flowStageOf,
+  needsEnter,
   type FlowApproval,
   type FlowDecisions,
   type FlowFacts,
   type FlowNext,
   type FlowStageName,
 } from "./flow.js";
-import { flowLocalPath } from "./flow-records.js";
+import { enteredStages, flowLocalPath, passedStages } from "./flow-records.js";
 import { history } from "./history.js";
 import { iterationAdd, iterationClose, iterationCreate, iterationReopen } from "./iteration.js";
 import { planApprove, planClose, planCreate } from "./plan.js";
@@ -48,6 +52,7 @@ const facts = (over: Partial<FlowFacts> = {}): FlowFacts => ({
   audited: false,
   releasePassed: false,
   passedStages: [],
+  entered: [],
   pendingPlans: [],
   approvedPlans: [],
   unplanned: [],
@@ -535,6 +540,142 @@ describe("approvalOf（承認の要否は Workflow の値から決まる）", ()
   });
 });
 
+describe("needsEnter・enterApprovalOf（入る関所を返すかと、その承認の要否）", () => {
+  const stage = (name: string, after: string | null = null) => ({ name, after });
+  /** enter の値を書いた流れの定義。独自の段階 verify は audit のあと */
+  const flowOf = (
+    enter: Partial<Record<"assign" | "check" | "audit" | "release", Decision>>,
+    verify: Decision = "anyone",
+  ) => ({
+    enter: { ...TEST_WORKFLOW.flow.enter, ...enter },
+    custom: [
+      { id: "verify", enter: verify, decide: "anyone", after: "audit", guide: "docs/v.md" },
+    ] satisfies CustomStage[],
+  });
+  const none = { entered: [], releasePassed: false };
+
+  it("enter が anyone の段階は入る関所を返さず、ほかの値の段階は、数える入る関所の記録があるまで返す", () => {
+    for (const name of ["assign", "check", "audit", "release"] as const) {
+      expect(needsEnter(stage(name), none, flowOf({})), name).toBe(false);
+      for (const value of ["always_ask", "ask_unless_auto", "human_only", "agent_only"] as const) {
+        const flow = flowOf({ [name]: value });
+        expect(needsEnter(stage(name), none, flow), `${name} ${value}`).toBe(true);
+        // その段階の記録があれば返さない。ほかの段階の記録では返したまま
+        expect(needsEnter(stage(name), { ...none, entered: [name] }, flow)).toBe(false);
+        expect(needsEnter(stage(name), { ...none, entered: ["verify"] }, flow)).toBe(true);
+      }
+    }
+  });
+
+  it("enter を持たない段階（plan・work・close・stop）は、どの値でも入る関所を返さない", () => {
+    const strict = flowOf(
+      { assign: "human_only", check: "human_only", audit: "human_only", release: "human_only" },
+      "human_only",
+    );
+    for (const name of ["plan", "work", "close", "stop"])
+      expect(needsEnter(stage(name), none, strict), name).toBe(false);
+  });
+
+  it("独自の段階は、その段階の enter で決まる（同じ名前の同梱の段階の値は読まない）", () => {
+    expect(needsEnter(stage("verify", "audit"), none, flowOf({}, "always_ask"))).toBe(true);
+    expect(needsEnter(stage("verify", "audit"), none, flowOf({ audit: "always_ask" }))).toBe(false);
+    expect(
+      needsEnter(
+        stage("verify", "audit"),
+        { ...none, entered: ["verify"] },
+        flowOf({}, "always_ask"),
+      ),
+    ).toBe(false);
+  });
+
+  it("リリースの関所を通った後は、入る関所の記録がなくても聞かない（入る関所のない版で通したリリースの途中）", () => {
+    const flow = flowOf({ release: "always_ask", audit: "always_ask" });
+    expect(needsEnter(stage("release"), { entered: [], releasePassed: true }, flow)).toBe(false);
+    // ほかの段階は、リリースの関所の記録では入ったことにならない
+    expect(needsEnter(stage("audit"), { entered: [], releasePassed: true }, flow)).toBe(true);
+  });
+
+  it("既定は、見直しとリリースが入る関所を返し（--auto の流れでは聞かずに入る）、割り当てと点検は返さない", () => {
+    const d = DEFAULT_WORKFLOW.flow;
+    expect(
+      ["assign", "check", "audit", "release"].filter((name) => needsEnter(stage(name), none, d)),
+    ).toEqual(["audit", "release"]);
+    for (const name of ["audit", "release"] as const) {
+      expect(enterApprovalOf(name, d.enter[name], false)).toMatchObject({
+        required: true,
+        agent: "approval",
+      });
+      expect(enterApprovalOf(name, d.enter[name], true)).toMatchObject({
+        required: false,
+        auto_ok: true,
+        agent: "allow",
+      });
+    }
+  });
+
+  it("承認の要否は enter の値をエージェントに当てて決まる：聞くのは段階に入るかだけ", () => {
+    const what = "Entering the audit stage";
+    expect(enterApprovalOf("audit", "always_ask", true)).toEqual({
+      required: true,
+      what,
+      auto: null,
+      auto_ok: false,
+      value: "flow.audit.enter: always_ask",
+      agent: "approval",
+    });
+    expect(enterApprovalOf("audit", "ask_unless_auto", false)).toMatchObject({
+      required: true,
+      what,
+      agent: "approval",
+    });
+    expect(enterApprovalOf("audit", "ask_unless_auto", true)).toEqual({
+      required: false,
+      what: null,
+      auto: what,
+      auto_ok: true,
+      value: "flow.audit.enter: ask_unless_auto",
+      agent: "allow",
+    });
+    expect(enterApprovalOf("audit", "human_only", true)).toMatchObject({
+      required: true,
+      agent: "reject",
+      auto_ok: false,
+    });
+    expect(enterApprovalOf("audit", "agent_only", false)).toMatchObject({
+      required: false,
+      agent: "allow",
+      auto_ok: false,
+    });
+  });
+});
+
+describe("入る関所の記録の数え方（flow-records）", () => {
+  const record = (name: string): Checkpoint => ({
+    name,
+    at: "2026-01-01T00:00:00Z",
+    by: "eiki",
+  });
+  const records = ["check", "audit.enter", "audit", "verify.enter", "audit.enter", "retro"].map(
+    record,
+  );
+
+  it("入る関所の記録（<段階>.enter）は入った段階に数え、終わりの関所の記録には数えない", () => {
+    expect(enteredStages(records)).toEqual(["audit", "verify"]);
+    expect(passedStages(records)).toEqual(["audit", "check", "retro"]);
+    expect(enterCheckpointName("audit")).toBe("audit.enter");
+  });
+
+  it("iteration reopen より前の入る関所の記録は数えない（記録は消さない）。再開と同じ秒からは数える", () => {
+    // 期待値は、テストが用意した記録の時刻と再開の時刻から求める
+    const reopened_at = "2026-01-01T00:10:00Z";
+    const before = { ...record("audit.enter"), at: "2026-01-01T00:09:59Z" };
+    const same = { ...record("release.enter"), at: reopened_at };
+    const checkpoints = [before, same];
+    expect(enteredStages(countedCheckpoints({ checkpoints }))).toEqual(["audit", "release"]);
+    expect(enteredStages(countedCheckpoints({ checkpoints, reopened_at }))).toEqual(["release"]);
+  });
+});
+
 describe("FLOW_GUIDE（段階の節）", () => {
   type Part = { topic: string; sections: readonly string[] };
   // 段階が返す本文の節の組。also があれば、そのトピックの節が後ろに続く
@@ -545,8 +686,11 @@ describe("FLOW_GUIDE（段階の節）", () => {
   const bodyOf = (topic: string) =>
     readFile(new URL(`../guide/guide-${topic}.md`, import.meta.url), "utf8");
 
+  /** 段階の節と、入る関所の節（どちらも dg flow next が guide に返す） */
+  const GUIDES = { ...FLOW_GUIDE, enter: ENTER_GUIDE };
+
   it("段階ごとに指す guide の節が core の guide-*.md にある", async () => {
-    for (const [stage, ref] of Object.entries(FLOW_GUIDE))
+    for (const [stage, ref] of Object.entries(GUIDES))
       for (const part of partsOf(ref)) {
         const body = await bodyOf(part.topic);
         for (const section of part.sections)
@@ -559,7 +703,7 @@ describe("FLOW_GUIDE（段階の節）", () => {
     (await composeGuide(part.topic, configSchema.parse({}), process.cwd(), part.sections)).text;
 
   it("返す本文が「」で指す同じトピックの節は、返す本文の中にある（参照が閉じている）", async () => {
-    for (const [stage, ref] of Object.entries(FLOW_GUIDE))
+    for (const [stage, ref] of Object.entries(GUIDES))
       for (const part of partsOf(ref)) {
         const body = await bodyOf(part.topic);
         const all = guideSections(body);
@@ -593,6 +737,19 @@ describe("FLOW_GUIDE（段階の節）", () => {
     expect(await textOf(FLOW_GUIDE.audit)).toContain(
       "Attach the label `audit-<S>` (for example `audit-s3`)",
     );
+  });
+
+  it("入る関所の本文に、人が断ったら段階を飛ばさずに止まることが入る", async () => {
+    const text = await textOf(ENTER_GUIDE);
+    expect(text.startsWith("## Entering a stage")).toBe(true);
+    expect(text).toContain("When the human declines, or does not answer, stop");
+    expect(text).toContain("The stage is not skipped");
+  });
+
+  it("dgall の Skill の説明（guide-all の先頭）は、段階の間で止まらないと言わず、入る関所で止まることを言う", async () => {
+    const description = /^description: (.*)$/m.exec(await bodyOf("all"))![1]!;
+    expect(description).not.toContain("does not stop between stages");
+    expect(description).toContain("stops only at a stage's entry checkpoint");
   });
 });
 
@@ -1365,6 +1522,202 @@ describe("dg flow next", () => {
     expect(verify.guide.text).toBe("Verify it.");
   });
 
+  it("enter が anyone でない段階は、中身の手より先に入る関所を返す。通すまで中身の手を返さず、断られて止まった後も同じ関所から続く", async () => {
+    const ctx = await ready();
+    await runCommand(iterationCreate, ctx, { name: "S1" });
+    await runCommand(ticketCreate, ctx, { title: "A" });
+    await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
+    await runCommand(workflowSet, ctx, {
+      definition: {
+        flow: {
+          audit: { enter: "always_ask", decide: "always_ask" },
+          release: { enter: "ask_unless_auto", decide: "always_ask" },
+          verify: {
+            enter: "human_only",
+            decide: "anyone",
+            after: "audit",
+            guide: "docs/verify.md",
+          },
+        },
+      },
+    });
+    await mkdir(path.join(ctx.repo.topLevel, "docs"), { recursive: true });
+    await writeFile(path.join(ctx.repo.topLevel, "docs/verify.md"), "Verify it.\n");
+    await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "PR なし" });
+    // enter が anyone の点検は、入る関所なしで中身の手を返す
+    expect(await flow(ctx, {})).toMatchObject({ stage: { name: "check" }, enter: false });
+    await pass(ctx, "check");
+
+    // 見直し（always_ask）：中身の手（手順・コマンド・終わりの関所）でなく、入る関所だけを返す。--auto でも聞く
+    const entering = await flow(ctx, { auto: true });
+    expect(entering).toMatchObject({
+      stage: { name: "audit", rule: 6 },
+      enter: true,
+      repeated: null,
+      guide: {
+        topic: "all",
+        sections: ["Entering a stage"],
+        command: 'dg guide all --section "Entering a stage"',
+        path: null,
+      },
+      commands: [],
+      checkpoint: "dg --json --actor agent checkpoint audit s1 --enter --approved-by human",
+      approval: {
+        required: true,
+        what: "Entering the audit stage",
+        auto_ok: false,
+        value: "flow.audit.enter: always_ask",
+        agent: "approval",
+      },
+      ask_human: null,
+    });
+    expect(entering.guide.text.startsWith("## Entering a stage")).toBe(true);
+    expect(entering.guide.text).not.toContain("## Audit steps");
+    // 人が断ると記録は足されない：次の呼び出しは同じ入る関所で、事実も変わらないので止まる（見直しを飛ばしてリリースに進まない）
+    const stopped = await flow(ctx, { auto: true });
+    expect(stopped).toMatchObject({ stage: { name: "stop" }, enter: false, repeated: "audit" });
+    expect(stopped.ask_human).toContain(
+      "The entry checkpoint of audit is not passed (dg checkpoint audit s1 --enter)",
+    );
+    // 再開すると、同じ入る関所から続く
+    expect(await flow(ctx, { auto: true })).toMatchObject({
+      stage: { name: "audit" },
+      enter: true,
+      checkpoint: entering.checkpoint,
+    });
+    // 終わりの関所の記録では入ったことにならない。入る関所を通すと、段階の中身の手を返す
+    expect((await pass(ctx, "audit", { enter: true })).checkpoint.name).toBe("audit.enter");
+    const audit = await flow(ctx, { auto: true });
+    expect(audit).toMatchObject({
+      stage: { name: "audit", rule: 6 },
+      enter: false,
+      repeated: null,
+      guide: { topic: "audit" },
+      commands: ["dg --json --actor agent ticket list --label audit-s1"],
+      checkpoint: "dg --json --actor agent checkpoint audit s1 --approved-by human",
+      approval: { what: "Findings table", value: "flow.audit: always_ask" },
+    });
+    await pass(ctx, "audit");
+
+    // 独自の段階（human_only）：入る関所は人に頼む文で、手順の文書は入った後に返す
+    const custom = await flow(ctx, {});
+    expect(custom).toMatchObject({
+      stage: { name: "verify", after: "audit" },
+      enter: true,
+      guide: { topic: "all", path: null },
+      commands: [],
+      approval: { required: true, value: "flow.verify.enter: human_only", agent: "reject" },
+      warnings: [],
+    });
+    expect(custom.checkpoint).toMatch(/^Ask a person to run dg checkpoint verify s1 --enter /);
+    await pass(ctx, "verify", { enter: true });
+    expect(await flow(ctx, {})).toMatchObject({
+      stage: { name: "verify" },
+      enter: false,
+      guide: { topic: "verify", text: "Verify it.", path: "docs/verify.md" },
+      checkpoint: "dg --json --actor agent checkpoint verify s1",
+    });
+    await pass(ctx, "verify");
+
+    // リリース（ask_unless_auto）：--auto がなければ聞き、--auto の流れでは聞かずに入る（コマンドに --auto が付く）
+    expect(await flow(ctx, {})).toMatchObject({
+      stage: { name: "release", rule: 7 },
+      enter: true,
+      checkpoint: "dg --json --actor agent checkpoint release s1 --enter --approved-by human",
+      approval: { required: true, what: "Entering the release stage", agent: "approval" },
+    });
+    expect(await flow(ctx, { auto: true })).toMatchObject({
+      stage: { name: "release" },
+      enter: true,
+      checkpoint: "dg --json --actor agent checkpoint release s1 --enter --auto",
+      approval: {
+        required: false,
+        auto: "Entering the release stage",
+        auto_ok: true,
+        value: "flow.release.enter: ask_unless_auto",
+        agent: "allow",
+      },
+    });
+    await pass(ctx, "release", { enter: true });
+    expect(await flow(ctx, {})).toMatchObject({
+      stage: { name: "release" },
+      enter: false,
+      commands: ["dg --json --actor agent iteration show s1"],
+      checkpoint: "dg --json --actor agent checkpoint release s1 --approved-by human",
+    });
+    expect(ctx.store.require("iteration", "s1").data.checkpoints?.map((c) => c.name)).toEqual([
+      "check",
+      "audit.enter",
+      "audit",
+      "verify.enter",
+      "verify",
+      "release.enter",
+    ]);
+  });
+
+  it("iteration reopen より前の入る関所の記録は数えず、再開のあとはもう一度入る関所を返す", async () => {
+    const base = await ready();
+    // 時刻を進めながら操作する（記録と再開の前後を、同じ秒に入れない）
+    let clock = Date.parse("2026-01-01T00:00:00Z");
+    const ctx: CommandContext = { ...base, now: () => new Date((clock += 60_000)) };
+    await runCommand(iterationCreate, ctx, { name: "S1" });
+    await runCommand(ticketCreate, ctx, { title: "A" });
+    await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
+    await runCommand(workflowSet, ctx, {
+      definition: { flow: { audit: { enter: "always_ask", decide: "always_ask" } } },
+    });
+    await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "PR なし" });
+    await pass(ctx, "check");
+    await pass(ctx, "audit", { enter: true });
+    expect(await flow(ctx, {})).toMatchObject({ stage: { name: "audit" }, enter: false });
+    await runCommand(iterationClose, ctx, { iteration: "s1" });
+    await runCommand(iterationReopen, ctx, { iteration: "s1" });
+    const reopened = ctx.store.require("iteration", "s1").data;
+    // 記録は残り、どれも再開より前（期待値は、書かれた記録と再開の時刻から求める）
+    expect(reopened.checkpoints?.map((c) => c.name)).toEqual(["check", "audit.enter"]);
+    expect(reopened.checkpoints!.every((c) => c.at < reopened.reopened_at!)).toBe(true);
+    await pass(ctx, "check");
+    expect(await flow(ctx, {})).toMatchObject({ stage: { name: "audit" }, enter: true });
+    await pass(ctx, "audit", { enter: true });
+    expect(await flow(ctx, {})).toMatchObject({ stage: { name: "audit" }, enter: false });
+  });
+
+  it("Iteration の決まらない流れの割り当ての入る関所は、このマシンに記録して数える", async () => {
+    const ctx = await ready();
+    await runCommand(ticketCreate, ctx, { title: "A" });
+    await runCommand(ticketCreate, ctx, { title: "B" });
+    await runCommand(workflowSet, ctx, {
+      definition: { flow: { assign: { enter: "always_ask", decide: "always_ask" } } },
+    });
+    const loose = { targets: ["t1", "t2"] };
+    expect(await flow(ctx, loose)).toMatchObject({
+      target: { iteration: null },
+      stage: { name: "assign", rule: 1 },
+      enter: true,
+      commands: [],
+      checkpoint: "dg --json --actor agent checkpoint assign t1 t2 --enter --approved-by human",
+    });
+    const head = async () => (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
+    const before = await head();
+    const entered = (await runCommand(checkpoint, ctx, { stage: "assign", enter: true, ...loose }))
+      .data as CheckpointResult;
+    expect(entered).toMatchObject({
+      stage: "assign",
+      enter: true,
+      iteration: null,
+      local: true,
+      checkpoint: { name: "assign.enter", by: "eiki" },
+    });
+    // 入っただけで、まだ候補を見ていないので、根拠は添えない（候補は聞き直す）
+    expect(entered.checkpoint).not.toHaveProperty("basis");
+    expect(await head()).toBe(before);
+    expect(await flow(ctx, loose)).toMatchObject({
+      stage: { name: "assign", rule: 1, tickets: ["t1", "t2"] },
+      enter: false,
+      checkpoint: "dg --json --actor agent checkpoint assign t1 t2 --approved-by human",
+    });
+  });
+
   it("registry に flow.next として載り、読み取りだけ。関所は checkpoint として載る", () => {
     expect(findCommand("flow.next")).toMatchObject({ write: false, group: "flow" });
     expect(findCommand("checkpoint")).toMatchObject({ write: true, group: "checkpoint" });
@@ -1376,6 +1729,7 @@ describe("dg flow next", () => {
     await runCommand(ticketCreate, ctx, { title: "A" });
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
     await pass(ctx, "check");
+    await pass(ctx, "audit", { enter: true });
     await pass(ctx, "audit");
     const log = (await runCommand(history, ctx, { iteration: "s1" })).data;
     const passedStages = log.events
@@ -1385,6 +1739,8 @@ describe("dg flow next", () => {
       );
     expect(passedStages).toEqual([
       ["check", "Checkpoint check of s1"],
+      // 入る関所の記録は <段階>.enter の名前で出る
+      ["audit.enter", "Checkpoint audit.enter of s1"],
       ["audit", "Checkpoint audit of s1"],
     ]);
   });
