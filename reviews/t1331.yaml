@@ -1,0 +1,39 @@
+ticket: t1331
+rounds:
+  - at: 2026-12-11T12:04:36Z
+    findings:
+      - severity: heavy
+        category: documents not updated
+        cause: implementation
+        file: packages/core/src/guide/guide-review.md
+        line: 3
+        reason: "The Quality gate section says dg pr ready judges first and, when conditions are not met, returns GATE_FAILED. This PR adds a second refusal of dg pr ready (REJECTED when the PR's base is not git.base_branch or cannot be read), but the review guide (and its 'Passed' and 'Cannot start a reviewer' items at lines 75-76, which tell the parent what to do with the result of dg pr ready) does not mention it or what to do: the parent may treat it like GATE_FAILED and ask a human to run gh pr ready, which would put out a PR aimed at the wrong branch."
+        fix: "Add one clause to the Quality gate intro (or the 'Passed' item): after the gate passes, dg pr ready also refuses with REJECTED a PR whose base is not git.base_branch (or whose base cannot be read); point the PR at base as error.detail says (gh pr edit <pr> --base <base>) and run dg pr ready again, and do not have a human run gh pr ready for it. Update the guide snapshot."
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/pr-base.ts
+        line: 27
+        reason: The mismatch detail always says 'A PR made without --base targets the repository's default branch', but a mismatch also happens when the PR was made with a wrong --base or retargeted later, so the explanation can be wrong for the case at hand.
+        fix: Phrase it as a likely cause, e.g. 'This happens when the PR was made without --base (GitHub then targets the default branch).'
+      - severity: light
+        category: preference
+        cause: implementation
+        file: packages/core/src/commands/pr.ts
+        line: 289
+        reason: The base is read with a separate gh pr view call after passGate, which already reads the PR via gh (fetchPrGateFacts). It also runs after the whole check, so a mismatched base is found only after actions.test (the result is reused on retry, so this costs only time on the first run).
+        fix: Optionally add baseRefName to the fields fetchPrGateFacts reads and pass it through, or judge the base before passGate so the refusal comes before the whole check.
+      - severity: light
+        category: documents drift
+        cause: documents
+        file: docs/usage.md
+        line: 303
+        reason: usage.md says that when dg refuses an operation with REJECTED, ask a person to run it or choose the way out; the new base refusal of dg pr ready is meant to be fixed by the agent with gh pr edit --base per error.detail. Older general wording, not wrong enough to block.
+        fix: At the Iteration's document review, consider saying to follow error.detail first when it gives a fix.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/requirements.md
+        line: 292
+        reason: EX-6 dropped the reference '（5.10）' from 'PR のない形（5.10）は EX-12' to make room, so the term 'PR のない形' no longer points to where it is defined.
+        fix: Keep the pointer if the length limit allows, or rely on EX-12 to point to 5.10.
