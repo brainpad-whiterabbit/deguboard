@@ -1,0 +1,39 @@
+ticket: t1332
+rounds:
+  - at: 2026-12-11T12:55:36Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: ticket
+        file: packages/core/src/commands/ticket.ts
+        line: 1498
+        reason: claim records base (e.g. release/1.x from git.label_bases) but still cuts the work branch and worktree from git.base_branch (start = baseTip(ctx.repo), which reads config's git.base_branch; branch_base is that tip). ADR-039 and TK-15 define base as the branch the work branch starts from and is merged into, and ADR-039's reason says claim records it so the start and the merge target agree; after this PR a ticket with a non-default base has a branch cut from a different branch than its recorded base. ADR-039 'Decision' only says judgments still read git.base_branch, not the start point.
+        fix: Either cut the work branch from the recorded base (baseTip for base.base, decided before start) in this PR, or state explicitly in ADR-039 (the line on what still reads git.base_branch), TK-15 and the claim help that the start point and worktree still come from git.base_branch until the follow-up ticket, so the docs do not promise a start point the code does not give.
+      - severity: heavy
+        category: documents not updated
+        cause: implementation
+        file: docs/requirements.md
+        line: 229
+        reason: ST-7 enumerates the fields unclaim removes (assignee, branch, branch_at, branch_base, merged, pr). This PR makes unclaim (and move to todo, ST-8) also remove the base that claim recorded from a rule, but the list was not updated, so it now under-states the promise.
+        fix: Add to ST-7 (and the todo case of ST-8) that the base claim recorded from a rule is also removed while the ticket's own base stays, with a reference to TK-15, without adding further detail.
+      - severity: light
+        category: wording / compatibility
+        cause: implementation
+        file: packages/core/src/commands/ticket.ts
+        line: 599
+        reason: ticket.update and ticket.check rename the optimistic-lock input from base to expected_body. A caller (CLI/MCP/HTTP script) still passing --base <body> to ticket update now gets it read as a base branch name (VALIDATION_FAILED or, for a single-word body, a wrong base). No warning or note in help.
+        fix: Mention the rename in the release notes as a compatibility change; optionally note in the expected_body help that it was formerly base.
+      - severity: light
+        category: preference
+        cause: ticket
+        file: packages/core/src/commands/ticket.ts
+        line: 771
+        reason: ticket update --base on an in_progress/review ticket changes the recorded base silently even though its branch/worktree already exist and were cut from another branch.
+        fix: Add a warning when the base of a ticket with a branch changes, telling that the branch was cut from the earlier base.
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/web/src/pages/ticket.tsx
+        line: 48
+        reason: The diff changes packages/web (ticket.tsx, config.tsx, l10n-core.ts, l10n-en.ts, test-helpers.ts, snapshots, app.test.tsx) for the expected_body rename and the new config item's labels; none are in the References section.
+        fix: No code change; list the web files in the ticket's References when similar renames are planned.
