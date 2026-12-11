@@ -1,0 +1,37 @@
+id: p196
+tickets: [t1331, t1329, t1330, t1332, t1333, t1334, t1335]
+after:
+  t1332:
+    - t1331
+  t1335:
+    - t1334
+pending_approval: true
+details:
+  t1331:
+    scope: guide work の PR の作り方に --base を足し、PR を見直しへ出す操作（EX-6）が PR の向き先と git.base_branch の違いを拒む。チケットごとの base は t1333 で付け替える
+    approach: 向き先の一致の判定を GitHub を読まない関数に置き、見直しへ出す操作は PR の向き先を読んでその関数に渡すだけにする
+    tier: standard
+  t1329:
+    scope: docs/guide-notes/import.md に参考の節の規則と Basis の行を足すだけ。コードは変えない
+    approach: 既存の guide-notes の規則と同じ形（規則 1〜2 文、Basis、Drop this rule when）で書く
+    tier: light
+  t1330:
+    scope: test:vscode の Found unexpected null の出どころを突き止め、拡張か検査の側なら直し、VS Code 本体なら理由を書いて無視する
+    approach: まず出どころを特定してから直す範囲を決め、調べた結果は PR の本文に残す
+    tier: heavy
+  t1332:
+    scope: チケット・Epic・Iteration の base 欄、config のラベルの決まり、claim での記録、update --base、config set での既存チケットへの書き込み、ADR-039 と requirements。判定の付け替えは含めない
+    approach: 優先順で base を決める純粋な関数を置いてテストで網羅し、claim と update はそれを呼ぶだけにする
+    tier: heavy
+  t1333:
+    scope: repo.baseBranch を読む判定をチケットの記録した base に付け替え、sync が使われている base をまとめて取り込む。長く続くブランチの作成は含めない
+    approach: 判定の関数に base を引数で渡す形に変え、組み合わせは関数のテスト、git を通す結合テストは base の違う 2 枚の代表 1 本にする
+    tier: heavy
+  t1334:
+    scope: Epic・Iteration の base がリモートにないとき最初の claim で作って push し、作ったことを記録する。消す処理は含めない（t1337）
+    approach: 作る・既にある・作れないの判定を純粋な関数に置き、claim の準備（claim-setup）がその結果に従って git を呼ぶ
+    tier: heavy
+  t1335:
+    scope: ラベルの決まりに接頭辞を足し、claim が <接頭辞>/<id>-<値> で記録する。--branch の値は / を拒んだまま
+    approach: workBranchName に接頭辞を渡す形に広げ、取り違えの検査は接頭辞を除いた部分で行う。ST-3 と guide work を直す
+    tier: heavy
