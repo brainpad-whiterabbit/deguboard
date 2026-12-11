@@ -5,7 +5,7 @@ after:
     - t1331
   t1335:
     - t1334
-pending_approval: true
+pending_approval: false
 details:
   t1331:
     scope: guide work の PR の作り方に --base を足し、PR を見直しへ出す操作（EX-6）が PR の向き先と git.base_branch の違いを拒む。チケットごとの base は t1333 で付け替える
@@ -35,3 +35,5 @@ details:
     scope: ラベルの決まりに接頭辞を足し、claim が <接頭辞>/<id>-<値> で記録する。--branch の値は / を拒んだまま
     approach: workBranchName に接頭辞を渡す形に広げ、取り違えの検査は接頭辞を除いた部分で行う。ST-3 と guide work を直す
     tier: heavy
+approved_by: Eiki Kitajima
+approved_at: 2026-12-11T11:56:11Z
