@@ -13,7 +13,7 @@ import {
   type TipMerge,
 } from "./facts-judge.js";
 import { baseRef, type BaseFetch, type BranchTip } from "./facts.js";
-import type { GitRepo } from "./repo.js";
+import type { BaseRepo, GitRepo } from "./repo.js";
 import { runGit } from "./run.js";
 
 type MergeRepo = Pick<GitRepo, "topLevel" | "localDir">;
@@ -147,7 +147,7 @@ async function readMergeCommit(
  * autoMerge は自動マージを作る関数の差し替え（テストが呼んだ回数と引数を見る）
  */
 export async function readTipMerge(
-  repo: GitRepo,
+  repo: BaseRepo,
   sha: string,
   reviewed: readonly string[],
   opts: { fetch?: BaseFetch | undefined; autoMerge?: typeof autoMergeTree } = {},
@@ -183,7 +183,7 @@ export async function readTipMerge(
  * fetch は base の取り込み（同じ判定の base の今の先端の読み取りと 1 回にまとめる fetchBaseOnce。facts.ts）。渡さなければ取り込まない
  */
 export async function withTipMerge(
-  repo: GitRepo,
+  repo: BaseRepo,
   tip: BranchTip,
   runs: ReadonlyArray<{ head?: string | undefined }>,
   opts: { fetch?: BaseFetch | undefined } = {},

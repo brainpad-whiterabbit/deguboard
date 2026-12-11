@@ -4,12 +4,14 @@
 import { describe, expect, it } from "vitest";
 import {
   BASE_SOURCES,
+  basesInUse,
   decideTicketBase,
   designatedBase,
   labelBasesProblem,
   needsBasePin,
   parseLabelBase,
   releasedBasePatch,
+  ticketBaseOf,
   type BaseSource,
 } from "./ticket-base.js";
 
@@ -130,5 +132,50 @@ describe("チケットの指定と記録の見分け（designatedBase・released
     }
     for (const status of ["todo", "done", "abandoned"])
       expect(needsBasePin({ status }), status).toBe(false);
+  });
+});
+
+describe("チケットが使う base（ticketBaseOf・basesInUse）", () => {
+  it("記録した base があればそれを、なければ既定を使う", () => {
+    expect(ticketBaseOf({ base: "release/1.x" }, "main")).toBe("release/1.x");
+    expect(ticketBaseOf({}, "main")).toBe("main");
+    // 既定と同じ名前を記録したチケットも、記録のほうを読む（既定を変えても動かない）
+    expect(ticketBaseOf({ base: "main" }, "develop")).toBe("main");
+  });
+
+  it("照合の前に取り込む base は、作業ブランチを持つ終わっていないチケットの base を、重複なく名前の順に並べたもの", () => {
+    const t = (status: string, branch: string | undefined, base?: string) => ({
+      status,
+      branch,
+      base,
+    });
+    expect(
+      basesInUse(
+        [
+          t("in_progress", "t1", "release/1.x"),
+          t("review", "t2", "develop"),
+          t("in_progress", "t3", "release/1.x"),
+          // base の記録がないチケットは既定を使う
+          t("in_progress", "t4"),
+          // todo に戻したがブランチの記録が残るチケットも、照合の対象なので数える
+          t("todo", "t5", "feature/x"),
+        ],
+        "main",
+      ),
+    ).toEqual(["develop", "feature/x", "main", "release/1.x"]);
+  });
+
+  it("終わったチケットと、作業ブランチのないチケットの base は取り込まない（照合の対象でない）", () => {
+    expect(
+      basesInUse(
+        [
+          { status: "done", branch: "t1", base: "release/1.x" },
+          { status: "abandoned", branch: "t2", base: "release/2.x" },
+          { status: "in_progress", branch: undefined, base: "develop" },
+          { status: "todo", branch: undefined },
+        ],
+        "main",
+      ),
+    ).toEqual([]);
   });
 });

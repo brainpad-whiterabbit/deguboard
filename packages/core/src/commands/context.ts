@@ -104,7 +104,6 @@ async function storelessContext(
         ? { value: target.dataBranch, enumerable: true }
         : unread("repo.dataBranch"),
       codeRemote: unread("repo.codeRemote"),
-      baseBranch: unread("repo.baseBranch"),
       reviewMode: unread("repo.reviewMode"),
     },
   ) as GitRepo;
@@ -179,7 +178,6 @@ export async function openContext(opts: ContextOptions): Promise<CommandContext>
             await resolveDataRemote(paths, dataName),
     // データのブランチ名も、init が受けた値 > config の git.data_branch（省けば deguboard）の順に決める
     dataBranch: initDataBranch ?? store.config.git.data_branch,
-    baseBranch: store.config.git.base_branch,
     reviewMode: store.config.review.mode,
   };
   const kind = opts.actor?.kind ?? "human";

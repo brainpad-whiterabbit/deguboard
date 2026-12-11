@@ -112,6 +112,30 @@ export function releasedBasePatch(ticket: BaseFields): {
 }
 
 /**
+ * チケットが使う base：記録した base、なければ既定（config の git.base_branch。base を記録する前の版で claim したチケットと、
+ * まだ claim していないチケット）。作業ブランチを切る元・品質ゲート・マージ・照合・片付けは、どれもこの値で判定する
+ */
+export function ticketBaseOf(ticket: { base?: string | undefined }, fallback: string): string {
+  return ticket.base ?? fallback;
+}
+
+/**
+ * 照合の前に取り込む base：作業ブランチを持つ終わっていないチケットが使う base を、重複なく名前の順に並べる。
+ * sync はこの一覧を 1 回でまとめて取り込む（チケットごとに取り込まない）
+ */
+export function basesInUse(
+  tickets: Iterable<{ status: string; branch?: string | undefined; base?: string | undefined }>,
+  fallback: string,
+): string[] {
+  const bases = new Set<string>();
+  for (const t of tickets) {
+    if (t.branch === undefined || t.status === "done" || t.status === "abandoned") continue;
+    bases.add(ticketBaseOf(t, fallback));
+  }
+  return [...bases].sort();
+}
+
+/**
  * 既定の base（git.base_branch）を変える前に、前の値を書き込むチケットか：作業中（in_progress・review）で base の記録がないもの
  * （base を記録する前の版で claim したチケットと、ticket move で着手したチケット）。書かないと、変えた後の既定を base として読んでしまう
  */

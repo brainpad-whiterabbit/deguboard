@@ -21,6 +21,7 @@ import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateLevelOf, parseAcceptance, type Ticket } from "../model/ticket.js";
 import { readRunningRuns } from "../run/record.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
+import { repoOfTicket } from "./ticket-base.js";
 import { judgeCheck, latestCommit } from "./gate-check.js";
 import {
   FIX_ROUNDS_LIMIT,
@@ -115,22 +116,25 @@ async function readReviewFacts(
   if (unlinked) warnings.push(unlinked);
   // 先端が base を取り込んだだけのマージコミットかを決める事実を足す（dg next と同じ関数。tip-merge.ts）
   return {
-    tip: tip ? await withTipMerge(ctx.repo, tip, runs, { fetch: fetchBase }) : null,
+    tip: tip
+      ? await withTipMerge(repoOfTicket(ctx, ticket), tip, runs, { fetch: fetchBase })
+      : null,
     runs,
     ...(ctx.repo.codeRemote ? {} : { local: true }),
   };
 }
 
 /**
- * base の今の先端（fetch して読む）を、作業ブランチの最新のコミットが含むか。fetchBase を渡せば、同じ判定の中で
+ * チケットの base の今の先端（fetch して読む）を、作業ブランチの最新のコミットが含むか。fetchBase を渡せば、同じ判定の中で
  * もう取り込んでいればそれを使う（fetchBaseOnce）。渡さなければ取り込み直す（検査の後の読み直し。t1152）
  */
 async function readBaseFact(
   ctx: CommandContext,
+  ticket: Pick<Ticket, "base">,
   latest: string,
   fetchBase?: BaseFetch,
 ): Promise<BaseFact> {
-  const read = await baseContainment(ctx.repo, latest, fetchBase);
+  const read = await baseContainment(repoOfTicket(ctx, ticket), latest, fetchBase);
   return "reason" in read ? { kind: "unreadable", reason: read.reason } : { kind: "read", ...read };
 }
 
@@ -148,8 +152,9 @@ export async function collectGateFacts(
 ): Promise<GateFacts> {
   const level = gateLevelOf(ticket);
   const reads = gateReads(level, stage, prUnused(ctx.repo));
-  // base の取り込みは、先端のマージコミットを読むときと base の今の先端を読むときで 1 回にまとめる
-  const fetchBase = fetchBaseOnce(ctx.repo);
+  // 判定はチケットの base で行う（TK-15）。base の取り込みは、先端のマージコミットを読むときと base の今の先端を読むときで 1 回にまとめる
+  const baseRepo = repoOfTicket(ctx, ticket);
+  const fetchBase = fetchBaseOnce(baseRepo);
   // PR は最初に読む（mergeable が UNKNOWN の間に待つので、待った後の事実をほかの読みより前に揃える）
   const { pr, waitedMs } = await readSettledPrFact(ctx, ticket, stage);
   const acceptance = reads.acceptance
@@ -171,12 +176,12 @@ export async function collectGateFacts(
   // PR を使わない形のマージの前は、最新のコミットを base の今の先端に手元でマージできるかを読む（mergeable。dg merge が同じ
   // 読み方で squash のコミットを作る）。base の今の先端を含むか（base の条件）も同じ読み取りから採り、base を 2 回読まない
   const squash =
-    reads.localMerge && latest !== null ? await readSquash(ctx.repo, latest, fetchBase) : null;
+    reads.localMerge && latest !== null ? await readSquash(baseRepo, latest, fetchBase) : null;
   // base の今の先端は、比べる相手の最新のコミットを読めたときだけ読む（base の fetch はここで必ず行う。見直しの事実がもう取り込んでいれば、それを使う）
   const base =
     reads.base && latest !== null
       ? squash === null
-        ? await readBaseFact(ctx, latest, fetchBase)
+        ? await readBaseFact(ctx, ticket, latest, fetchBase)
         : squash.kind === "read"
           ? ({ kind: "read", sha: squash.base, contained: squash.contained } satisfies BaseFact)
           : squash
@@ -225,7 +230,7 @@ export async function judgeGate(
   const check = await judgeCheck(ctx, ticket);
   const latest = facts.latest;
   return latest !== null && rereadsBase(draft, check)
-    ? concludeGate(draft, check, { latest, base: await readBaseFact(ctx, latest) })
+    ? concludeGate(draft, check, { latest, base: await readBaseFact(ctx, ticket, latest) })
     : concludeGate(draft, check);
 }
 
@@ -241,7 +246,7 @@ export const gate = defineCommand({
     "(a review result held with no review Run, while the ticket has no open review Run and no running sub-agent, counts as a review closed when the result was written; when several are held after the same push, only the latest counts) · " +
     `fix_rounds (reviews that raised heavy findings on this branch are at most ${FIX_ROUNDS_LIMIT} times) · mergeable (with --for merge, gh's mergeable is MERGEABLE. While gh returns UNKNOWN for an open PR that is not a draft (GitHub is still computing it, as just after a push), dg waits and reads the PR again, up to ${MERGEABLE_REREAD_DELAYS_MS.length} times over ${MERGEABLE_REREAD_DELAYS_MS.reduce((a, b) => a + b, 0) / 1000} s in all, and judges the value it settles on; if it is still UNKNOWN after that, mergeable is unmet, and detail says how long dg waited) · ` +
     "head (with --for merge at high and low, the PR's head commit (sha in the output, which dg pr merge pins with --match-head-commit) is the latest commit of the work branch, the commit that review and check judge) · " +
-    "base (with --for merge at high and low, the latest commit of the work branch contains the current tip of base, which dg fetches before it compares, and again after a check that it ran (not reused), since base can move while the check runs, so that the check has seen what the merge puts on base. When it is unmet, merge base into the work branch, push, and judge again: the check runs on the new tip, and a merge commit that only brings base in keeps the review. Merge base in before dg pr ready, and dg pr merge reuses the check of that tip unless base has moved since. Nothing is checked after the merge) · " +
+    "base (with --for merge at high and low, the latest commit of the work branch contains the current tip of base, which dg fetches before it compares; base here and in the other conditions is the ticket's base branch, base of dg ticket show, or config's git.base_branch for a ticket with none recorded, and again after a check that it ran (not reused), since base can move while the check runs, so that the check has seen what the merge puts on base. When it is unmet, merge base into the work branch, push, and judge again: the check runs on the new tip, and a merge commit that only brings base in keeps the review. Merge base in before dg pr ready, and dg pr merge reuses the check of that tip unless base has moved since. Nothing is checked after the merge) · " +
     "check (config's actions.test passes when run in a worktree with no uncommitted changes, checked out at the latest commit of the work branch (remote tip). When the last commit whose actions.test passed is an ancestor of the latest commit, no merge commit came after it, actions.test is unchanged, and every file changed since then falls under actions.light_paths, the lighter check actions.light_test runs instead (with no such record yet, the diff against base decides the same way). Otherwise actions.test runs. detail gives which one ran and why. When actions.test is empty, it passes without judging and detail says so. When it fails, detail gives the exit code and the tail of the output. A passing result is remembered per commit and per command in deguboard-local and is not rerun for the same commit (it still counts after the worktree is removed, e.g. after a merge. A failing result is not remembered; the next check reruns it). It takes time, so it runs only when all the other conditions are met; not_run: true marks a check skipped because they were not met). " +
     "A condition that gh or Git cannot read is treated as unmet. " +
     "Which conditions are judged depends on the ticket's gate level (gate in the output; a ticket with no gate is high). " +

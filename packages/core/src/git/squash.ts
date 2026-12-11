@@ -5,7 +5,7 @@
 
 import { firstLine } from "../errors.js";
 import { baseContainment, baseRefName, localTip, type BaseFetch } from "./facts.js";
-import type { GitRepo } from "./repo.js";
+import type { BaseRepo, GitRepo } from "./repo.js";
 import { GitError, runGit } from "./run.js";
 import { autoMergeTree } from "./tip-merge.js";
 import { findBranchWorktree } from "./worktree.js";
@@ -25,7 +25,7 @@ export type SquashRead =
  * autoMergeTree。利用者の hooks と rerere を使わない）。fetch は同じ判定の中で base の取り込みを 1 回にまとめるもの（fetchBaseOnce）
  */
 export async function readSquash(
-  repo: GitRepo,
+  repo: BaseRepo,
   commit: string,
   fetch?: BaseFetch,
 ): Promise<SquashRead> {
@@ -114,7 +114,7 @@ export interface AdvancedBase {
  * 前の値と比べて進める（その間に動いていれば拒まれる）。早送りにならない・拒まれたときは理由を返し、何も変えない
  */
 export async function advanceLocalBase(
-  repo: GitRepo,
+  repo: BaseRepo,
   commit: string,
 ): Promise<AdvancedBase | { reason: string }> {
   const ref = baseRefName(repo, true);
@@ -142,7 +142,7 @@ export async function advanceLocalBase(
  * worktree では git reset --keep で戻す（コミットしていない変更を残す）。戻せなければ理由を返す
  */
 export async function restoreLocalBase(
-  repo: GitRepo,
+  repo: BaseRepo,
   commit: string,
   advanced: AdvancedBase,
 ): Promise<{ reason: string } | undefined> {
@@ -163,7 +163,7 @@ export async function restoreLocalBase(
  * ローカルの base をコードのリモートへ push する（強制しない。リモートの base が進んでいれば拒まれる）。利用者の pre-push の
  * フックは回す（base への push を止めるフックは、その意図のとおりに止める）。リモートがなければ呼ばない。拒まれたら理由を返す
  */
-export async function pushBase(repo: GitRepo): Promise<{ reason: string } | undefined> {
+export async function pushBase(repo: BaseRepo): Promise<{ reason: string } | undefined> {
   if (!repo.codeRemote) return undefined;
   const ref = baseRefName(repo, true);
   try {

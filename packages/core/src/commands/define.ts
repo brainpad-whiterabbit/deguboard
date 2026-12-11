@@ -41,7 +41,7 @@ export interface CommandContext extends WriteContext {
   env?: Readonly<Record<string, string | undefined>> | undefined;
   /**
    * ストアを開いていない文脈（コマンドの storeless が真のとき openContextFor が作る）。repo の場所（topLevel・commonDir・dataDir・localDir）と
-   * now・env だけを持ち、store・config・actor・repo.baseBranch を読むと例外になる。repo.dataRemote は storelessRemote が真のときだけ読める（repo.codeRemote は読めない）
+   * now・env だけを持ち、store・config・actor を読むと例外になる。repo.dataRemote は storelessRemote が真のときだけ読める（repo.codeRemote は読めない）
    */
   storeless?: boolean | undefined;
   /** 経過の読み手。プロセス内の CommandClient が HEAD で使い回す読み手を入れる（local.ts）。省けば毎回 git log を読む readHistory */

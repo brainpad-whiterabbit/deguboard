@@ -65,6 +65,7 @@ import {
   takePendingRetryReasons,
 } from "../run/record.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
+import { repoOfTicket } from "./ticket-base.js";
 import { recordAroundHook } from "./hook-records.js";
 import {
   pruneHookSessions,
@@ -861,7 +862,7 @@ async function resultOf(
 async function hasPrOf(ctx: CommandContext, ticket: Ticket): Promise<boolean> {
   if (ticket.pr !== undefined) return true;
   if (!ticket.branch) return false;
-  const facts = await collectBranchFacts(ctx.repo, ticket.branch, {
+  const facts = await collectBranchFacts(repoOfTicket(ctx, ticket), ticket.branch, {
     needPr: true,
     status: ticket.status,
     since: ticket.branch_at,

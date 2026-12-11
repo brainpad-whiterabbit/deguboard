@@ -1760,8 +1760,10 @@ describe("dg guide", () => {
     expect(byName.out).toBe(byHeading.out);
     expect(byName.out.startsWith("## Implement (up to a draft PR)")).toBe(true);
     expect(byName.out).toContain("gh pr create --draft");
-    // PR の向き先は config の git.base_branch の値で埋める（t1331）
-    expect(byName.out).toContain("gh pr create --draft --base main");
+    // PR の向き先はチケットの base（TK-15）。guide はどのチケットにも同じ文なので、base の読み方と、記録のないチケットが使う
+    // config の git.base_branch の値を書く（チケットの base そのものは dg brief の文が名指しする）
+    expect(byName.out).toContain("gh pr create --draft --base <base>");
+    expect(byName.out).toContain("config's `git.base_branch` (current setting: `main`)");
     expect(byName.out).not.toContain("Receive the implementation result");
     expect(full.out).toContain(byName.out);
   });

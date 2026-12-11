@@ -3,10 +3,11 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { OperationError } from "../errors.js";
+import { firstLine, OperationError } from "../errors.js";
 import {
   branchCommitTimes,
   collectBranchFacts,
+  fetchBases,
   fetchPrCreatedAt,
   lastPushedAt,
   type BranchFacts,
@@ -15,6 +16,7 @@ import {
 import { withLock } from "../git/lock.js";
 import { checkOutside, describeOutside, dirtyFiles, recordBaseline } from "../git/outside.js";
 import { settleRebase } from "../git/rebase.js";
+import { GitError } from "../git/run.js";
 import {
   findDataRemote,
   findDataRemoteView,
@@ -94,6 +96,7 @@ import {
   type StepOpener,
 } from "../model/run.js";
 import { hasBodySection, parseAcceptance, type Ticket } from "../model/ticket.js";
+import { basesInUse } from "../model/ticket-base.js";
 import { dropRunning, peekRunningRuns, readRunningRuns } from "../run/record.js";
 import { removeReviewList, reviewListIssues } from "../run/review-list.js";
 import type { Doc } from "../storage/documents.js";
@@ -135,7 +138,7 @@ import {
   type LastPushFact,
   type RunAction,
 } from "./reconcile-judge.js";
-import { pinDefaultBase } from "./ticket-base.js";
+import { baseOfTicket, pinDefaultBase, repoOfTicket } from "./ticket-base.js";
 import { workIterationDecision, workIterationFactsOf } from "./work-iteration.js";
 import { WORK_ITERATION_RULE, WORK_STATUSES } from "./work-iteration-judge.js";
 import { closeOpenedRunUnlessClosed, describeClosedRuns, sessionOf } from "./run.js";
@@ -430,8 +433,11 @@ function reconcileTargets(ctx: CommandContext): BranchTicket[] {
   );
 }
 
-/** collectBranchFacts に渡す入力と、その入力を比べる鍵。ロックの中で鍵が変わっていれば、集めた事実はもう今のチケットのものでない */
-function branchFactsInput(doc: BranchTicket) {
+/**
+ * collectBranchFacts に渡す入力と、その入力を比べる鍵。ロックの中で鍵が変わっていれば、集めた事実はもう今のチケットのものでない。
+ * base はチケットが使う base（事実はこの base と比べて集めるので、鍵に入れる）
+ */
+function branchFactsInput(doc: BranchTicket, base: string) {
   const opts: BranchFactsOptions = {
     pr: doc.data.pr,
     // 照合のきっかけは PR の事実を見るので、いつも gh を呼ぶ
@@ -443,6 +449,7 @@ function branchFactsInput(doc: BranchTicket) {
   };
   const key = JSON.stringify([
     doc.data.branch,
+    base,
     opts.pr ?? null,
     opts.needPr,
     opts.status ?? null,
@@ -456,18 +463,40 @@ function branchFactsInput(doc: BranchTicket) {
 /**
  * 照合の事実を、書き込みのロックを持たずに集める（t758）。gh はチケットごとに直列に呼ぶので遅く、ロックを持つとほかの書き込み
  * （フックの Run の記録・claim・画面からの書き込み）がロックの待ち時間の上限で落ちる。ここでは何も書かない。
- * 照合はロックの中で最新の状態を読み直し、集めたときと入力の変わったチケットはこの事実で判定しない
+ * 照合はロックの中で最新の状態を読み直し、集めたときと入力の変わったチケットはこの事実で判定しない。
+ * codeFetched は sync の取り込みがコードのリモートに届いたか。届いていれば、事実を集める前に、対象のチケットが使う base を
+ * まとめて取り込む（base はチケットごとに違う。TK-15。git/facts.ts の fetchBases）。取り込めなければ warnings に足し、手元の ref で集める
  */
-async function collectReconcileFacts(ctx: CommandContext): Promise<CollectedFacts> {
+async function collectReconcileFacts(
+  ctx: CommandContext,
+  codeFetched: boolean,
+  warnings: string[],
+): Promise<CollectedFacts> {
   const collected: CollectedFacts = {
     branches: new Map(),
     prCreated: new Map(),
     pushes: new Map(),
   };
+  if (codeFetched) {
+    const bases = basesInUse(
+      reconcileTargets(ctx).map((doc) => doc.data),
+      ctx.config.git.base_branch,
+    );
+    const failed = await fetchBases(ctx.repo, bases).catch((error: unknown) => {
+      if (error instanceof GitError) return { reason: firstLine(error.message) };
+      throw error;
+    });
+    if (failed)
+      warnings.push(
+        `Cannot fetch the base branches of the tickets in progress, so their work branches are reconciled from what is already fetched: ${failed.reason}`,
+      );
+  }
   for (const doc of reconcileTargets(ctx)) {
     if (!ctx.store.workflow) continue;
-    const { opts, key } = branchFactsInput(doc);
-    const result = await collectBranchFacts(ctx.repo, doc.data.branch, opts);
+    // branch_merged は、チケットの base に入ったかで決まる（自分の base に入ったら done。TK-15）
+    const repo = repoOfTicket(ctx, doc.data);
+    const { opts, key } = branchFactsInput(doc, repo.baseBranch);
+    const result = await collectBranchFacts(repo, doc.data.branch, opts);
     collected.branches.set(doc.id, { key, result });
   }
   const running = await peekRunningRuns(ctx.repo);
@@ -554,7 +583,7 @@ async function reconcileAll(
     // 事実を集めた後に claim・update・move などで入力が変わったチケットと、集めたときに対象でなかった（ロックの間に claim した・
     // Workflow を読めなかった）チケットは、その事実で判定しない（ロックの中で gh を呼ばない）。どちらか分からないので文言は中立にする
     const got = collected.branches.get(doc.id);
-    if (got?.key !== branchFactsInput(doc).key) {
+    if (got?.key !== branchFactsInput(doc, baseOfTicket(ctx, doc.data)).key) {
       warnings.push(
         `${doc.id}: the facts of its work branch were not read for its current state, so it is reconciled at the next sync`,
       );
@@ -605,7 +634,12 @@ async function reconcileAll(
           break;
         }
         case "remove_merged_work":
-          merged.push({ id: doc.id, branch: action.branch, mergedHead: action.mergedHead });
+          merged.push({
+            id: doc.id,
+            branch: action.branch,
+            base: baseOfTicket(ctx, doc.data),
+            mergedHead: action.mergedHead,
+          });
           break;
         case "record_reviews": {
           // dg next・dg gate と同じ判定（t700）。今回閉じた Run は開いたものとして見ない
@@ -653,7 +687,7 @@ export const sync = defineCommand({
   name: "sync",
   group: "setup",
   summary:
-    "Fetch deguboard from the remote, send unpushed commits, and advance ticket states from the facts of the work branches (reconcile). The triggers of reconcile are fixed: a work branch exists → in_progress, a PR that is not a draft is open → review, the PR or the work branch is merged → done (a work branch that dg merge squashed locally counts as merged once the squash commit recorded on the ticket, merged.commit, is in the base branch). Reconcile counts as an agent and advances a ticket only when the requires of the boundaries it crosses are met (for a ticket with no PR, or whose PR facts could not be read because gh is unavailable or is not called (config's review.mode is local), the conditions on PR facts are not applied, so a merged branch reaches done) and no decide of them is human_only; a value that asks for a person's approval does not stop it, because the operation that made the fact (pr ready, pr merge, merge) was already judged. A todo ticket whose Iteration is not active is not advanced into in_progress or review (a ticket at work must be in the active Iteration; reconcile does not start a planned Iteration). A ticket it does not advance is named in warnings with the reason. The data is fetched from and pushed to the data branch (config's git.data_branch, deguboard by default) of the data remote (config's git.data_remote, or git.remote when it is empty; when it is none there is no data remote, so the data is neither fetched nor pushed and only the work branches are reconciled); other branches of that remote, such as other repositories' kanbans, are not taken in. The work branches are fetched from git.remote. When the config names a data remote that this clone does not have, sync fails with DATA_REMOTE_MISSING and tells how to add it; when the config just fetched changed the data remote or the data branch, sync stops with DATA_REMOTE_CHANGED before pushing, and running it again uses the new one; when the data branch on the data remote shares no history with the local kanban and both hold data (it holds another kanban), sync stops with DATA_HISTORY_UNRELATED before taking anything in and tells how to give this kanban its own branch. When config's merge.delete_branch is true and a ticket becomes done, the worktree and the local and remote work branch that remain are deleted, and each data.reconciled entry gets removed: { worktree, local_branch, remote_branch } (null for what was not deleted or did not exist). Nothing is deleted when the worktree has uncommitted changes, when sync is called from that worktree, or when a branch tip is neither the commit that was merged (the head of the merged PR, or the tip that dg merge squashed) nor in the base branch; the reason and the commands to delete by hand are in warnings. When a ticket becomes done on a board that uses pull requests (the merge was seen, including a PR merged outside dg), unless config's merge.update_base is false, the base branch is fetched and the local base branch is fast-forwarded to it, as dg pr merge does (dg pr merge --help): data.base_updated gives { branch, from, to, worktree } when it advanced and null when it did not, and it is absent when no ticket became done. When it cannot be fast-forwarded, nothing is changed, the reconcile stands, and warnings give the reason and the command to do it by hand. When a work branch's PR is found, the implementation Run running on this machine is closed with success (finished_at is the PR's creation time). When the PR is merged, its added and deleted lines are recorded on the ticket as lines (data.lines_recorded; a ticket that already has lines is not rewritten; done tickets with no lines are filled by dg metrics lines). An open fix Run is closed with success at the last push before the next boundary is seen: the next Run's start on the same ticket (including the same second as the fix Run's start), the PR's ready or merge, or the ticket's end. The next Run's start is preceded by closing the earlier Run in the claim, run start, or hook that opened it; reconciliation picks up any that were missed. An implementation Run still open on a finished ticket is closed with the same result as ticket move (abandoned is failure; done with no PR is success; done with a PR is success at the PR's creation time). An implementation Run on a ticket moved back to todo, or claimed by another actor, is closed with failure. " +
+    "Fetch deguboard from the remote, send unpushed commits, and advance ticket states from the facts of the work branches (reconcile). The triggers of reconcile are fixed: a work branch exists → in_progress, a PR that is not a draft is open → review, the PR or the work branch is merged → done (a work branch counts as merged when it is in the ticket's base branch: base of dg ticket show, or config's git.base_branch for a ticket with none recorded; a work branch that dg merge squashed locally counts as merged once the squash commit recorded on the ticket, merged.commit, is in that base branch). Reconcile counts as an agent and advances a ticket only when the requires of the boundaries it crosses are met (for a ticket with no PR, or whose PR facts could not be read because gh is unavailable or is not called (config's review.mode is local), the conditions on PR facts are not applied, so a merged branch reaches done) and no decide of them is human_only; a value that asks for a person's approval does not stop it, because the operation that made the fact (pr ready, pr merge, merge) was already judged. A todo ticket whose Iteration is not active is not advanced into in_progress or review (a ticket at work must be in the active Iteration; reconcile does not start a planned Iteration). A ticket it does not advance is named in warnings with the reason. The data is fetched from and pushed to the data branch (config's git.data_branch, deguboard by default) of the data remote (config's git.data_remote, or git.remote when it is empty; when it is none there is no data remote, so the data is neither fetched nor pushed and only the work branches are reconciled); other branches of that remote, such as other repositories' kanbans, are not taken in. The work branches are fetched from git.remote, and so are the base branches of the tickets that are not finished (the ones the remote's fetch settings in this clone leave out are fetched together, by name; one that cannot be fetched is named in warnings). When the config names a data remote that this clone does not have, sync fails with DATA_REMOTE_MISSING and tells how to add it; when the config just fetched changed the data remote or the data branch, sync stops with DATA_REMOTE_CHANGED before pushing, and running it again uses the new one; when the data branch on the data remote shares no history with the local kanban and both hold data (it holds another kanban), sync stops with DATA_HISTORY_UNRELATED before taking anything in and tells how to give this kanban its own branch. When config's merge.delete_branch is true and a ticket becomes done, the worktree and the local and remote work branch that remain are deleted, and each data.reconciled entry gets removed: { worktree, local_branch, remote_branch } (null for what was not deleted or did not exist). Nothing is deleted when the worktree has uncommitted changes, when sync is called from that worktree, or when a branch tip is neither the commit that was merged (the head of the merged PR, or the tip that dg merge squashed) nor in the base branch; the reason and the commands to delete by hand are in warnings. When a ticket becomes done on a board that uses pull requests (the merge was seen, including a PR merged outside dg), unless config's merge.update_base is false, the ticket's base branch is fetched and the local base branch is fast-forwarded to it, as dg pr merge does (dg pr merge --help): data.base_updated gives { branch, from, to, worktree } when it advanced and null when it did not, and it is absent when no ticket became done. When tickets on different base branches became done in the same sync, each of those base branches is fast-forwarded: data.bases_updated lists the ones that advanced, and data.base_updated is the first of them. When it cannot be fast-forwarded, nothing is changed, the reconcile stands, and warnings give the reason and the command to do it by hand. When a work branch's PR is found, the implementation Run running on this machine is closed with success (finished_at is the PR's creation time). When the PR is merged, its added and deleted lines are recorded on the ticket as lines (data.lines_recorded; a ticket that already has lines is not rewritten; done tickets with no lines are filled by dg metrics lines). An open fix Run is closed with success at the last push before the next boundary is seen: the next Run's start on the same ticket (including the same second as the fix Run's start), the PR's ready or merge, or the ticket's end. The next Run's start is preceded by closing the earlier Run in the claim, run start, or hook that opened it; reconciliation picks up any that were missed. An implementation Run still open on a finished ticket is closed with the same result as ticket move (abandoned is failure; done with no PR is success; done with a PR is success at the PR's creation time). An implementation Run on a ticket moved back to todo, or claimed by another actor, is closed with failure. " +
     "A review result held with no Run (run review-result with no review Run, left by an environment the hook does not reach) that dg next and dg gate count as a review is written as a closed review Run marked capture: none (started and finished at the time the result was written, usage null), and the held result is linked to it (data.reviews_recorded). " +
     "A sub-agent Run left open because its record was not finished being written (one with a settling_since mark) is also closed once it has finished writing. Review Runs from a session other than the sync's are not closed; the next review start closes them. " +
     "When the import stops on a conflict, data.conflicts lists the files and data.conflict_fields lists each conflicting field as { file, field, base, local, remote }, found by running the merge driver's rule on the fork point, the local head, and the remote head (so it includes conflicts in commits after the one the rebase stopped at). For a body, field is body and each colliding block of lines is one entry. Files outside the merge driver (config.yaml and workflow.yaml) appear only in data.conflicts." +
@@ -679,8 +713,25 @@ export const sync = defineCommand({
     }
     // 照合がチケットを done にした（PR のマージを見た。dg の外でマージした PR を含む）ら、ローカルの base を取り込んだリモートの
     // base の先端へ早送りする（config の merge.update_base。ST-4）。リモートを待つので、これもロックの外で行う。進められなくても照合は成功のまま
-    if (synced.data.reconciled.some((r) => r.to === "done"))
-      synced.data.base_updated = await updateLocalBase(ctx, cleanup);
+    // 進めるのは done にしたチケットの base（TK-15）。base の違うチケットを同じ sync で done にしたら、base ごとに進める
+    const doneBases = [
+      ...new Set(
+        synced.data.reconciled
+          .filter((r) => r.to === "done")
+          .map((r) => ctx.store.tickets.get(r.id as Ticket["id"])?.data)
+          .filter((t): t is Ticket => t !== undefined)
+          .map((t) => baseOfTicket(ctx, t)),
+      ),
+    ].sort();
+    if (doneBases.length > 0) {
+      const updated: BaseUpdated[] = [];
+      for (const base of doneBases) {
+        const result = await updateLocalBase(ctx, base, cleanup);
+        if (result) updated.push(result);
+      }
+      synced.data.base_updated = updated[0] ?? null;
+      if (doneBases.length > 1) synced.data.bases_updated = updated;
+    }
     // 記録の書き終わりを待ちきれずに残したサブエージェントの Run を閉じる（RN-7）。閉じる書き込みは write のロックを取るので、外してから行う。
     // 別のセッションの見直しの Run は閉じない（前景の見直し役が今回の結果を書いているかもしれない）。
     // セッションの分からない sync（人が端末や画面から呼ぶもの）は閉じるので、人が前景の見直しの最中に呼ぶ場合は防げない
@@ -707,7 +758,14 @@ export const sync = defineCommand({
  */
 async function syncLocked(ctx: CommandContext, resolve?: ResolveSide) {
   const pulled = await withWriteLock(ctx.repo, (entry) => pullLocked(ctx, resolve, entry));
-  const collected = pulled.conflicts.length === 0 ? await collectReconcileFacts(ctx) : undefined;
+  const collected =
+    pulled.conflicts.length === 0
+      ? await collectReconcileFacts(
+          ctx,
+          pulled.fetched.ok && !pulled.fetched.codeDetail,
+          pulled.warnings,
+        )
+      : undefined;
   // ロックを取った後（照合を始めた後）の失敗は、照合が作業ツリーに書いた後かもしれないので握りつぶさずに投げる。
   // 握ると、コミットされない照合の書き込みが withWriteLock の基準に入り、次の sync の照合のコミットからも外れる
   let entered = false;
@@ -1017,6 +1075,8 @@ async function syncResult(
       // 照合がチケットを done にした後に早送りしたローカルの base（base-update.ts）。done にしたときだけ sync が付ける
       // （進めなかったら null）。done にしなければ付けない
       base_updated: undefined as BaseUpdated | null | undefined,
+      // done にしたチケットの base が 2 つ以上のときだけ sync が付ける、早送りした base のすべて（base_updated はその最初の 1 つ）
+      bases_updated: undefined as BaseUpdated[] | undefined,
       // 取り込みの中（pullLocked）でも同期状態を聞いているが、その後に push・ロックを放した間のほかの dg の書き込み・照合の書き込みと
       // コミットがあるので、結果に返す状態は最後に聞き直す
       status: await syncStatus(ctx.repo),
@@ -1275,7 +1335,7 @@ export const lint = defineCommand({
       const runs = runsByTicket.get(doc.id) ?? [];
       const commits =
         doc.data.branch !== undefined && runGapNeedsCommits(doc.data, runs)
-          ? await branchCommitTimes(ctx.repo, doc.data.branch)
+          ? await branchCommitTimes(repoOfTicket(ctx, doc.data), doc.data.branch)
           : undefined;
       for (const f of runGapFindings({ ticket: doc.data, runs, commits }))
         warn(doc.path, doc.id, f.code, f.message);
