@@ -46,7 +46,7 @@ interface Step {
   rejected?: string;
 }
 
-/** 最初の手順で起票する t1 の本文（ticket.check の base に渡す） */
+/** 最初の手順で起票する t1 の本文（ticket.check の expected_body に渡す） */
 const T1_BODY = "## Summary\n\n\n\n## Acceptance criteria\n\n- [ ] a\n- [ ] b\n";
 
 const STEPS: Step[] = [
@@ -94,18 +94,18 @@ const STEPS: Step[] = [
     input: { ticket: "t2", priority: "low", depends_on: ["t1"] },
     argv: ["ticket", "update", "t2", "--priority", "low", "--depends-on", "t1"],
   },
-  // 受け入れ条件の印：画面が読んだ本文（base）と今の本文が違えば 3 経路とも拒否し、書かない
+  // 受け入れ条件の印：画面が読んだ本文（expected_body）と今の本文が違えば 3 経路とも拒否し、書かない
   {
     name: "ticket.check",
-    input: { ticket: "t1", items: [2], base: "古い本文" },
-    argv: ["ticket", "check", "t1", "2", "--base", "古い本文"],
+    input: { ticket: "t1", items: [2], expected_body: "古い本文" },
+    argv: ["ticket", "check", "t1", "2", "--expected-body", "古い本文"],
     rejected: "REJECTED",
   },
-  // base が今の本文（起票の雛形のまま）と一致すれば書ける
+  // expected_body が今の本文（起票の雛形のまま）と一致すれば書ける
   {
     name: "ticket.check",
-    input: { ticket: "t1", items: [2], base: T1_BODY },
-    argv: ["ticket", "check", "t1", "2", "--base", T1_BODY],
+    input: { ticket: "t1", items: [2], expected_body: T1_BODY },
+    argv: ["ticket", "check", "t1", "2", "--expected-body", T1_BODY],
   },
   {
     name: "ticket.create",

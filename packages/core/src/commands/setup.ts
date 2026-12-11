@@ -135,6 +135,7 @@ import {
   type LastPushFact,
   type RunAction,
 } from "./reconcile-judge.js";
+import { pinDefaultBase } from "./ticket-base.js";
 import { workIterationDecision, workIterationFactsOf } from "./work-iteration.js";
 import { WORK_ITERATION_RULE, WORK_STATUSES } from "./work-iteration-judge.js";
 import { closeOpenedRunUnlessClosed, describeClosedRuns, sessionOf } from "./run.js";
@@ -1514,12 +1515,17 @@ function teamWriteOptions(input: PermissionInput & { key: string }): { immediate
 const TEAM_CONFIG_NOTE =
   "Changing the team's config.yaml is judged by the Workflow's governance.config (dg workflow show gives its value; see dg workflow show --help for the values): an agent passes --approved-by after a person approved the change, and the approver is recorded in the commit message (--auto goes ahead without asking only when the value is ask_unless_auto). Personal settings (--local) are not judged";
 
+/** config.set と config.unset のヘルプに足す、git.base_branch を変えるときの書き込みの案内（pinBaseBeforeChange） */
+const BASE_PIN_NOTE =
+  "A change to the team's git.base_branch also writes, in the same commit, the previous value as base to the tickets in progress or in review that have no base recorded, so that work already started keeps its base (the result's warnings list them). ";
+
 export const configSet = defineCommand({
   name: "config.set",
   positionals: ["key", "value"],
   group: "setup",
   summary:
     "Change one item of config.yaml (point to it with dots, like commit.mode). Separate array items with commas, and set an empty string to empty the list. For a non-empty string default (such as priority.*; clears_to_default is true in config show --fields), an empty string returns it to the default. For items with choices (such as commit.mode), empty, null, and omitted values are rejected. For number items (such as work.parallel), a string of digits is turned into a number, and values out of range are rejected. --local writes to personal settings. The perspectives of the retrospective (retro.perspectives) are not written here but with dg retro perspective and dg retro metric, and the axes of the labels (labels.axes) with dg label axis set. Returns the value that was written: the team value, or the value layered with personal settings. " +
+    BASE_PIN_NOTE +
     TEAM_CONFIG_NOTE,
   input: z.object({
     key: z.string().min(1).describe("Item. Example: commit.mode"),
@@ -1572,6 +1578,7 @@ export const configSet = defineCommand({
         // 取り込んだ後（即時の書き込みは mutate の前に fetch する）の追跡 ref で、データのブランチがリモートにあるかを見る
         notes = await requireDataRemoteNoneAllowed(ctx, input.key, leaf, "team");
         const value = nestedConfigValue((team as Record<string, unknown>)[top], rest, leaf);
+        notes = [...notes, ...(await pinBaseBeforeChange(ctx, input.key, leaf))];
         return ctx.store.writeConfig({ [top]: value });
       },
       {
@@ -1624,12 +1631,34 @@ async function requireDataRemoteNoneAllowed(
   return decision.kind === "allow" ? decision.warnings : [];
 }
 
+/**
+ * チームの git.base_branch を変える書き込みの中で、base の記録がない作業中のチケットに前の値を書き込み、知らせを返す（TK-15）。
+ * 記録のないチケットは既定を base として読むので、書かずに変えると、始めた作業の base が新しい既定へ動く。
+ * 同じ書き込み（同じコミット）に入れ、設定だけが先に届くことをなくす。ほかの項目と、値が変わらない書き込みでは何もしない
+ */
+async function pinBaseBeforeChange(
+  ctx: CommandContext,
+  key: string,
+  next: unknown,
+): Promise<string[]> {
+  if (key !== "git.base_branch") return [];
+  const previous = ctx.store.teamConfig.git.base_branch;
+  if (next === previous) return [];
+  const pinned = await pinDefaultBase(ctx.store, previous);
+  return pinned.length === 0
+    ? []
+    : [
+        `Recorded the previous git.base_branch (${previous}) as the base of the tickets in progress or in review that had none: ${pinned.join(", ")}. To move one to another base, use dg ticket update <ticket> --base`,
+      ];
+}
+
 export const configUnset = defineCommand({
   name: "config.unset",
   positionals: ["key"],
   group: "setup",
   summary:
     "Remove one item from config.yaml and return it to the default (point to it with dots, like commit.mode). With --local, remove the personal override and return to the team value. Returns the value that was written: the team value, or the value layered with personal settings. " +
+    BASE_PIN_NOTE +
     TEAM_CONFIG_NOTE,
   input: z.object({
     key: z.string().min(1).describe("Item. Example: commit.mode"),
@@ -1647,12 +1676,16 @@ export const configUnset = defineCommand({
       });
       return ok(config);
     }
+    // 変更からやり直すと mutate がもう一度走るので、知らせは最後に通った回のものを使う
+    let notes: string[] = [];
     const result = await withWrite(
       ctx,
       async () => {
         const { top, rest } = splitKey(input.key, false);
         requireTeamConfig(ctx, "config.unset", input);
         const team = ctx.store.teamConfig as Record<string, unknown>;
+        // 既定に戻すのも git.base_branch を変える書き込み（config.set と同じ）
+        notes = await pinBaseBeforeChange(ctx, input.key, defaultConfig().git.base_branch);
         return ctx.store.writeConfig({ [top]: nestedConfigValue(team[top], rest, undefined) });
       },
       {
@@ -1660,7 +1693,7 @@ export const configUnset = defineCommand({
         ...teamWriteOptions(input),
       },
     );
-    return ok(result.value, result.write);
+    return ok(result.value, result.write, notes);
   },
 });
 

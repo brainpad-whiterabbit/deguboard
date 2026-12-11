@@ -54,6 +54,8 @@ const iterationFields = z.looseObject({
   name: z.string().min(1),
   goal: z.string().default(""),
   status: z.enum(ITERATION_STATUSES).default("planned"),
+  /** 中のチケットの base（IT-5）。チケットの指定・ラベルの決まり・Epic の base がないときに claim が使う（model/ticket-base.ts） */
+  base: z.string().min(1).optional(),
   // 期間は実績だけを持つ：active になった日時（iteration start と、着手（claim・ticket move）の自動の開始で書き、reopen では変えない）と閉じた日時。
   // started_at を書く前に始めた Iteration にはない
   started_at: isoDateTime.optional(),

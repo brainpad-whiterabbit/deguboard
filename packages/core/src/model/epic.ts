@@ -18,6 +18,8 @@ const epicFrontmatter = z.looseObject({
   id: epicIdSchema,
   title: z.string().min(1),
   status: z.enum(EPIC_STATUSES),
+  /** 中のチケットの base（EP-6）。チケットの指定とラベルの決まりがないときに claim が使う（model/ticket-base.ts） */
+  base: z.string().min(1).optional(),
   created_at: isoDateTime,
   updated_at: isoDateTime,
   closed_at: isoDateTime.optional(),

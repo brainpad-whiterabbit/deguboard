@@ -9,6 +9,7 @@ import { progressOf, type Progress, type Ticket } from "../model/ticket.js";
 import { defineCommand, ok } from "./define.js";
 import { epicRef, nowIso, sortedDocs, ticketRef, ticketsInEpic, withBody } from "./helpers.js";
 import { ASSIGN_NOTE, hasRecord, permissionFields, recordNote } from "./permission.js";
+import { basePatchValue, groupBaseHelp } from "./ticket-base.js";
 
 // Epic のラベルはやめた（model/epic.ts の RETIRED_EPIC_KEYS）。渡されたら黙って捨てずに伝える
 const RETIRED_EPIC_INPUTS = {
@@ -112,6 +113,15 @@ export const epicUpdate = defineCommand({
     epic: epicRef,
     title: z.string().min(1).optional().describe("Title"),
     body: z.string().optional().describe("Replace the whole body"),
+    // 要件 EP-6
+    base: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        groupBaseHelp("Epic", "neither the ticket's own base nor config's git.label_bases"),
+      ),
   }),
   retiredInputs: RETIRED_EPIC_INPUTS,
   write: true,
@@ -123,6 +133,7 @@ export const epicUpdate = defineCommand({
         const doc = ctx.store.require("epic", input.epic);
         const patch: Record<string, unknown> = { updated_at: nowIso(ctx) };
         if (input.title !== undefined) patch["title"] = input.title;
+        if (input.base !== undefined) patch["base"] = basePatchValue(input.base);
         return ctx.store.update("epic", doc.id, patch, input.body);
       },
       { message: (doc) => `Update ${doc.id}: ${doc.data.title}` },

@@ -23,6 +23,7 @@ import {
   type AcceptanceItem,
   type Ticket,
 } from "../model/ticket.js";
+import { designatedBase, releasedBasePatch } from "../model/ticket-base.js";
 import type { Condition, FactName } from "../model/workflow.js";
 import { unresolvedFindings, type UnresolvedFindings } from "../run/findings.js";
 import { dropRunning, peekRunningRuns, readRunningRuns, runAgentByTicket } from "../run/record.js";
@@ -47,8 +48,10 @@ import {
 import {
   leftClosedIteration,
   leftClosedIterationWarning,
+  WORK_STATUSES,
   workRouteOfMove,
 } from "./work-iteration-judge.js";
+import { BASE_NAME_HELP, basePatchValue, decideBaseFor } from "./ticket-base.js";
 import { dropSessionClaim, guardSessionClaim, recordSessionClaim } from "./claim-sessions.js";
 import {
   dropReservation,
@@ -593,7 +596,7 @@ export const ticketUpdate = defineCommand({
       .describe(
         "Acceptance items. Replaces only the ## Acceptance criteria (or ## 受け入れ条件) section, and keeps the check marks of items with the same text. Appends the section at the end if there is none. Cannot be given together with body",
       ),
-    base: z
+    expected_body: z
       .string()
       .optional()
       .describe(
@@ -653,6 +656,15 @@ export const ticketUpdate = defineCommand({
       .describe(
         `Work branch name. ${BRANCH_NAME_HELP}. Removing it makes this a task with no PR, which is left out of reconciliation. Names in use, and names whose tip is still a true ancestor of base, are rejected (BRANCH_IN_USE)`,
       ),
+    // 要件 TK-15
+    base: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        `Base branch of this ticket: the branch its work branch starts from and is merged into. It is the ticket's own base, which comes before every other source when dg ticket claim records the base (see dg ticket claim --help). ${BASE_NAME_HELP}. Removing it (none) drops the ticket's own base: a ticket in progress or in review then records the base that the other sources give now, and any other ticket has none until it is claimed`,
+      ),
     assignee: actorRef
       .nullable()
       .optional()
@@ -677,8 +689,8 @@ export const ticketUpdate = defineCommand({
         if (input.body !== undefined && input.acceptance !== undefined) {
           throw new UsageError("body and acceptance cannot be given together");
         }
-        // 画面は編集を始めたときの本文を base で送る。読んだ後に本文が変わっていれば、上書きせずに拒否する（書き込みのロックの中で照らす）
-        if (input.base !== undefined && input.base !== doc.body) {
+        // 画面は編集を始めたときの本文を expected_body で送る。読んだ後に本文が変わっていれば、上書きせずに拒否する（書き込みのロックの中で照らす）
+        if (input.expected_body !== undefined && input.expected_body !== doc.body) {
           throw new OperationError(
             "REJECTED",
             `The body of ${doc.id} changed after it was read. Nothing was written. Read it again, then apply the change again`,
@@ -755,6 +767,29 @@ export const ticketUpdate = defineCommand({
           // 作業中のチケットは active でない Iteration に入れない（IT-4。iteration add と同じ）。外すのは規則の外
           if (iteration) requireWorkAssignment(ctx, t, store.require("iteration", iteration).data);
           patch["iteration"] = iteration;
+        }
+        // base の指定（TK-15）。ラベル・Epic・Iteration を重ねた後に置く：指定を外した作業中のチケットは、
+        // この操作で書く値で決め直す（作業中のチケットは base の記録を持ち続ける）
+        if (input.base !== undefined) {
+          const designated = basePatchValue(input.base);
+          const decided =
+            designated !== undefined || WORK_STATUSES.includes(t.status)
+              ? decideBaseFor(
+                  store,
+                  store.config,
+                  {
+                    labels: (patch["labels"] as string[] | undefined) ?? t.labels,
+                    epic: "epic" in patch ? (patch["epic"] as Ticket["epic"]) : t.epic,
+                    iteration:
+                      "iteration" in patch
+                        ? (patch["iteration"] as Ticket["iteration"])
+                        : t.iteration,
+                  },
+                  designated,
+                )
+              : undefined;
+          patch["base"] = decided?.base;
+          patch["base_from"] = decided?.from;
         }
         if (input.depends_on !== undefined) {
           const ids = input.depends_on.map((ref) => store.require("ticket", ref).data.id);
@@ -844,7 +879,7 @@ export const ticketCheck = defineCommand({
       .describe("Item numbers (starting at 1). The index in ticket show's acceptance"),
     all: z.boolean().optional().describe("Apply to all items"),
     undo: z.boolean().optional().describe("Remove the mark and return to not done"),
-    base: z
+    expected_body: z
       .string()
       .optional()
       .describe(
@@ -864,7 +899,7 @@ export const ticketCheck = defineCommand({
       ctx,
       async () => {
         const doc = ctx.store.require("ticket", input.ticket);
-        if (input.base !== undefined && input.base !== doc.body) {
+        if (input.expected_body !== undefined && input.expected_body !== doc.body) {
           throw new OperationError(
             "REJECTED",
             `The body of ${doc.id} changed after it was read. Read it again, then check the items again`,
@@ -960,8 +995,9 @@ async function requireBranchAvailable(
 }
 
 /** 遷移に伴う担当者とブランチの扱い（ST-8）。旧名の claimed_by も消す */
-function transitionSideEffects(to: Status): Record<string, unknown> {
-  // todo に戻すと前の作業の PR も外す（次の claim を手直しに見せない。ST-7）。abandoned は PR の記録を残す
+function transitionSideEffects(to: Status, ticket: Ticket): Record<string, unknown> {
+  // todo に戻すと前の作業の PR も外す（次の claim を手直しに見せない。ST-7）。abandoned は PR の記録を残す。
+  // claim が決まりから記録した base も消し、次の claim が決め直す（チケットの指定は残す。TK-15）。abandoned は作業の記録として残す
   if (to === "todo")
     return {
       assignee: undefined,
@@ -969,6 +1005,7 @@ function transitionSideEffects(to: Status): Record<string, unknown> {
       branch: undefined,
       branch_at: undefined,
       branch_base: undefined,
+      ...releasedBasePatch(ticket),
       merged: undefined,
       pr: undefined,
       lines: undefined,
@@ -1075,7 +1112,7 @@ export const ticketMove = defineCommand({
       if (left) warnings.push(leftClosedIterationWarning(doc.id, left));
       const updated = await ctx.store.update("ticket", doc.id, {
         status: input.status,
-        ...transitionSideEffects(input.status),
+        ...transitionSideEffects(input.status, doc.data),
         ...(left ? { iteration: undefined } : {}),
         updated_at: nowIso(ctx),
       });
@@ -1296,6 +1333,7 @@ export const ticketClaim = defineCommand({
   group: "ticket",
   summary:
     "Start work on a ticket. Sets the assignee to yourself, records the branch and its start commit (branch_base: the tip of base, so that reconcile does not treat a branch with no commits as merged), and sets in_progress. Winning the push gives exclusive access. The Workflow's todo → in_progress boundary judges it, as for ticket move (see dg ticket move --help; dg workflow show gives its requires and decide): unmet requires reject it, and by the decide value an agent needs --approved-by or is rejected (when the value asks for a person's approval, an agent passes --approved-by after a person instructed or approved starting the ticket, where a person's approval of the Plan that includes it counts, or --auto in a flow that a person started with --auto, only when the value is ask_unless_auto; a person's claim is not asked). Claiming again (below) is not judged. Claiming a todo ticket assigned to another user changes the assignee with a warning, and the Workflow's governance.reassign judges it (dg workflow show gives its value). If the ticket is in a Plan awaiting approval, claim still succeeds and the warnings say to ask a person to approve it first. " +
+    "It also records the ticket's base branch (base) and where it came from (base_from), taking the first of: the ticket's own base (dg ticket update --base; base_from ticket), the first entry of config's git.label_bases whose label the ticket carries (label), the base of its Epic (epic), the base of its Iteration (iteration), and config's git.base_branch (default). The recorded base does not change when the config, the Epic, or the Iteration changes later; change it with dg ticket update --base. For now the recorded base does not move where the work starts: the work branch and the worktree are still cut from config's git.base_branch, whatever base is recorded. " +
     "If lint.require_iteration is true and the ticket has no Iteration, it goes into the active Iteration (or else the planned one, if there is only one). If there is no target, or there is no active one and several are planned, it goes into none and the warnings say to ask a person. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it): if the ticket's Iteration is planned and no other Iteration is active, it becomes active; if another Iteration is active, or the ticket's Iteration is closed, claim is rejected (REJECTED, also with --without-branch), and the message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A ticket with no Iteration is not judged. Adding and starting are pushed in the same write as the claim. " +
     "After the push, it creates the work branch's worktree at worktree.root/<branch name> (change with --worktree-path) from that start commit, and puts its path in worktree. If a worktree for that branch already exists, it uses that; if only the local branch exists, it checks it out. If it cannot be created, the failure goes into the warnings and claim still succeeds. In a worktree it created (not an existing one), it runs config's worktree.setup commands; a failure goes into the warnings and claim still succeeds. That setup can take several minutes, such as pnpm install (limit 10 minutes), and claim does not return until it finishes. It creates no worktree with --no-worktree or --without-branch. " +
     "For an agent in a session that no dg hook has reached, it then opens an implementation Run (step implement) and prints its ID as run (on the last line of stdout in human output). The Run opens before the setup commands run. If it cannot be opened, only a warning is given and claim still succeeds. " +
@@ -1461,9 +1499,19 @@ export const ticketClaim = defineCommand({
         const start = branch ? await baseTip(ctx.repo) : undefined;
         // Iteration への追加と開始は claim と同じ書き込みに入れ、claim の push で一緒に決まるようにする（ST-3）
         const iteration = await prepareIterationForClaim(ctx, doc, iterationWarnings);
+        // base は優先順で決めて記録する（TK-15）。決めるのは claim のこのときだけで、後で config・Epic・Iteration を
+        // 変えても記録は動かない。Iteration は、この claim が入れた後のもので見る
+        const base = decideBaseFor(
+          ctx.store,
+          ctx.store.config,
+          { ...doc.data, iteration },
+          designatedBase(doc.data),
+        );
         const now = nowIso(ctx);
         return ctx.store.update("ticket", doc.id, {
           iteration,
+          base: base.base,
+          base_from: base.from,
           status: "in_progress",
           assignee: ctx.actor.id,
           claimed_by: undefined,
@@ -1562,7 +1610,7 @@ export const ticketUnclaim = defineCommand({
   positionals: ["ticket"],
   group: "ticket",
   summary:
-    "Remove the claim and return to todo. Also removes branch, branch_at, branch_base, merged, and pr (the PR record of the earlier work). Only your own claim (same user, human or AI) or a claim with no record; others' claims need force, and the Workflow's governance.reassign also judges removing them (when the value asks for a person's approval, an agent passes --approved-by after a person approved it). It is a move back, so the Workflow's exceptions.back judges it as for ticket move (see dg ticket move --help). dg workflow show gives both values. Implementation and fix Runs running on this machine are closed with failure (to keep a reason, close them first with run finish --result failure --error). An agent cannot unclaim a ticket that another live session of the same user claimed on this machine (REJECTED; --take-over passes it; see dg ticket claim --help). The record of the session that claimed the ticket and the reservation of the ticket are removed, and so is the ticket's review list on the data branch (reviews/<ticket>.yaml; see dg run review-result --help). As for ticket move to todo, a ticket whose Iteration is closed is taken out of that Iteration, and the warnings say how to add it to another Iteration",
+    "Remove the claim and return to todo. Also removes branch, branch_at, branch_base, merged, and pr (the PR record of the earlier work), and the base that claim recorded (the ticket's own base, given with dg ticket update --base, stays). Only your own claim (same user, human or AI) or a claim with no record; others' claims need force, and the Workflow's governance.reassign also judges removing them (when the value asks for a person's approval, an agent passes --approved-by after a person approved it). It is a move back, so the Workflow's exceptions.back judges it as for ticket move (see dg ticket move --help). dg workflow show gives both values. Implementation and fix Runs running on this machine are closed with failure (to keep a reason, close them first with run finish --result failure --error). An agent cannot unclaim a ticket that another live session of the same user claimed on this machine (REJECTED; --take-over passes it; see dg ticket claim --help). The record of the session that claimed the ticket and the reservation of the ticket are removed, and so is the ticket's review list on the data branch (reviews/<ticket>.yaml; see dg run review-result --help). As for ticket move to todo, a ticket whose Iteration is closed is taken out of that Iteration, and the warnings say how to add it to another Iteration",
   input: z.object({
     ticket: ticketRef,
     force: z.boolean().optional().describe("Also remove other people's claims"),
@@ -1642,6 +1690,8 @@ export const ticketUnclaim = defineCommand({
           branch: undefined,
           branch_at: undefined,
           branch_base: undefined,
+          // claim が決まりから記録した base は消し、チケットの指定は残す（TK-15）
+          ...releasedBasePatch(doc.data),
           merged: undefined,
           updated_at: nowIso(ctx),
         });

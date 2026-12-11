@@ -124,6 +124,17 @@ const ticketFrontmatter = z.looseObject({
     .regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/, "branch_base is a commit SHA")
     .optional(),
   /**
+   * チケットの base（作業ブランチの元で、マージの向き先になるブランチの名前。TK-15）。`ticket update --base` が指定として付け、
+   * claim が優先順（model/ticket-base.ts の decideTicketBase）で決めた値を記録する。記録した値は、後で config・Epic・Iteration を
+   * 変えても動かない。前の版で claim したチケットにはなく、ないときは config の git.base_branch
+   */
+  base: z.string().min(1).optional(),
+  /**
+   * `base` を決めた出どころ（model/ticket-base.ts の BASE_SOURCES）。ticket は指定で、ほかは claim が決まりから記録したもの。
+   * 文字列で読む（新しい版の dg が足した出どころで、古い版の読みを止めない）
+   */
+  base_from: z.string().min(1).optional(),
+  /**
    * dg merge（PR を使わない形。commands/merge.ts）が手元で squash マージした記録（TK-14）。照合はこの記録のコミットが base に
    * 入っていれば done にする（ST-4）：squash のコミットは作業ブランチの先端を親に持たず、祖先かどうかではマージを取れないため。
    * PR を使う形で PR のコメントに残す承認者と越えた条件も、PR がないのでここに置く。`branch` を変えるか消す操作が消す

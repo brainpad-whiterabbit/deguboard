@@ -4,7 +4,7 @@
 // VS Code のパネルに出し、タイトルの下に Status・優先度・Iteration・担当・PR の 1 行と編集のボタンを置いてスクロールしても上に残す。
 // 依存先が終わっていなければ本文の上の帯で知らせる（右の列の下の知らせは見落とす）。
 // 右の列（属性）は components/ticket-props-panel.tsx（値を押してその場で直す）。編集のボタンはタイトルと本文だけを入力欄にする。
-// 本文の受け入れ条件のチェックボックスは、押すとその項目だけを ticket.check で付け外しする（読んだ本文を base に渡し、間に書き込みがあれば拒否されて戻す）
+// 本文の受け入れ条件のチェックボックスは、押すとその項目だけを ticket.check で付け外しする（読んだ本文を expected_body に渡し、間に書き込みがあれば拒否されて戻す）
 
 import { useState } from "react";
 import { useCommandData } from "../command-data.js";
@@ -37,7 +37,7 @@ export function TicketPage({ id }: { id: string }) {
   if (error) return <p className="error">{error}</p>;
   if (!ticket) return <p className="muted">{tr("読み込み中…")}</p>;
 
-  // 編集はタイトルと本文だけ（属性は右の列でその場で直す）。編集を始めたときの本文（base）を渡し、
+  // 編集はタイトルと本文だけ（属性は右の列でその場で直す）。編集を始めたときの本文（expected_body）を渡し、
   // 読んだ後に本文が変わっていれば拒否されるので、その変更は消さない。拒否の理由は store.run が通知に出し、入力は欄に残す
   const save = async () => {
     if (!draft) return;
@@ -45,7 +45,7 @@ export function TicketPage({ id }: { id: string }) {
       ticket: ticket.id,
       title: draft.title,
       body: draft.body,
-      base: draft.base,
+      expected_body: draft.base,
     });
     if (r.ok) setDraft(null);
   };
@@ -57,7 +57,7 @@ export function TicketPage({ id }: { id: string }) {
       ticket: ticket.id,
       items: [index],
       undo: !checked,
-      base: ticket.body,
+      expected_body: ticket.body,
     });
     if (r.ok) {
       const { body, updated_at } = r.data;

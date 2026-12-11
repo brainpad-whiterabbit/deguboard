@@ -714,7 +714,12 @@ describe("画面", () => {
       expect(screen.queryByRole("checkbox", { name: "受け入れ条件 3" })).toBeNull();
       fireEvent.click(box(2));
       await waitFor(() => expect(checks(client)).toHaveLength(1));
-      expect(checks(client)[0]).toEqual({ ticket: "t3", items: [2], undo: true, base: BODY });
+      expect(checks(client)[0]).toEqual({
+        ticket: "t3",
+        items: [2],
+        undo: true,
+        expected_body: BODY,
+      });
       await waitFor(() => expect(box(2).checked).toBe(false));
       expect(box(1).checked).toBe(false);
       expect(screen.getByText("概要の印")).toBeTruthy();
@@ -756,7 +761,12 @@ describe("画面", () => {
       expect(all.filter((c) => !c.getAttribute("aria-label"))).toHaveLength(3);
       fireEvent.click(box(1));
       await waitFor(() => expect(checks(client)).toHaveLength(1));
-      expect(checks(client)[0]).toEqual({ ticket: "t3", items: [1], undo: false, base: english });
+      expect(checks(client)[0]).toEqual({
+        ticket: "t3",
+        items: [1],
+        undo: false,
+        expected_body: english,
+      });
     });
 
     it("保存の間に別の書き込みがあって拒否されたら、理由を出して印を元に戻す", async () => {
@@ -777,7 +787,7 @@ describe("画面", () => {
           ticket: "t3",
           items: [1],
           undo: false,
-          base: "## 概要\n\n本文\n\n## 受け入れ条件\n\n- [ ] a\n",
+          expected_body: "## 概要\n\n本文\n\n## 受け入れ条件\n\n- [ ] a\n",
         },
       ]);
       // 拒否の後は押す前の印に戻し、また押せる
@@ -967,7 +977,7 @@ describe("画面", () => {
             ticket: "t3",
             title: "新しい題",
             body: "新しい本文",
-            base: "## 概要\n\n本文\n\n## 受け入れ条件\n\n- [ ] a\n",
+            expected_body: "## 概要\n\n本文\n\n## 受け入れ条件\n\n- [ ] a\n",
           },
         ]),
       );
@@ -987,7 +997,7 @@ describe("画面", () => {
       expect((screen.getByLabelText("タイトル") as HTMLInputElement).value).toBe("新しい題");
       // 渡したのは編集を始めたときの本文で、拒否されて書き込みは起きない
       expect(updates().at(-1)).toMatchObject({
-        base: "## 概要\n\n本文\n\n## 受け入れ条件\n\n- [ ] a\n",
+        expected_body: "## 概要\n\n本文\n\n## 受け入れ条件\n\n- [ ] a\n",
       });
       const shown = (await client.run<{ body: string }>("ticket.show", { ticket: "t3" })).data;
       expect(shown.body).toContain("- [x] a");
