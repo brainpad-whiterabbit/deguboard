@@ -51,11 +51,17 @@ const passedByList: RunReview = {
 // 判定の組み合わせ（待ちの印・書き終わりの待ち・動いているサブエージェント・push の区切り）は orphan-review-judge.test.ts が
 // git なしで確かめる。ここは事実を集める経路（会話記録の live の印・保留の回・コミットの時刻を読む）と、数えて書く通しの代表を見る
 
-/** 偽の gh。PR #7 は開いた draft でない PR */
+/** 偽の gh。PR #7 は base（main）へ向いた、開いた draft でない PR（dg pr ready は向き先も読む。t1331） */
 async function fakeGh(root: string) {
   const bin = path.join(root, "fake-bin");
   await mkdir(bin, { recursive: true });
-  const json = JSON.stringify({ number: 7, state: "OPEN", isDraft: false, mergeable: "MERGEABLE" });
+  const json = JSON.stringify({
+    number: 7,
+    state: "OPEN",
+    isDraft: false,
+    mergeable: "MERGEABLE",
+    baseRefName: "main",
+  });
   await writeFile(
     path.join(bin, "gh"),
     [

@@ -187,7 +187,12 @@ async function prepared(free = true) {
   cleanups.push(f.cleanup);
   const actor = { kind: "agent" as const, user: "eiki" };
   const ctx: CommandContext = await openContext({ cwd: f.cloneA, actor });
-  const state = { draft: true, noHead: false };
+  // base は PR の向き先（gh の baseRefName）。undefined なら JSON から外す（読めない gh。t1331）
+  const state: { draft: boolean; noHead: boolean; base: string | undefined } = {
+    draft: true,
+    noHead: false,
+    base: "main",
+  };
   // 今の push した先端（PR の headRefOid。偽の gh が __TIP__ をリモートの先端に置き換える）
   const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
   const prJson = (merged: boolean) =>
@@ -198,6 +203,7 @@ async function prepared(free = true) {
       mergeable: "MERGEABLE",
       // headRefOid を返さない gh（JSON から外す）
       headRefOid: state.noHead ? undefined : "__TIP__",
+      baseRefName: state.base,
       body: "## 概要\n\n元の本文\n",
     });
   const gh = await fakeGh(f.root, () => prJson(false));
@@ -207,6 +213,10 @@ async function prepared(free = true) {
   };
   const withoutHead = async () => {
     state.noHead = true;
+    await gh.write();
+  };
+  const retarget = async (base: string | undefined) => {
+    state.base = base;
     await gh.write();
   };
   // gh pr merge がマージを済ませた後に失敗する状態（PR の state が MERGED になって gh が非 0 で終わる）
@@ -223,6 +233,7 @@ async function prepared(free = true) {
     allowMergeCall: gh.allowMergeCall,
     undraft,
     withoutHead,
+    retarget,
     mergedThenFail,
     pushBeforeMerge: gh.pushBeforeMerge,
     deleteOnMerge: gh.deleteOnMerge,
@@ -323,6 +334,24 @@ describe("dg pr ready・dg pr merge（t545）", () => {
       "pr ready 7",
       `pr merge 7 --squash --match-head-commit ${tip} --delete-branch`,
     ]);
+  });
+
+  it("dg pr ready は PR の向き先が git.base_branch と違う・読めないとき、理由と gh pr edit --base の直し方を示して REJECTED で拒み、gh pr ready を呼ばない（t1331）", async () => {
+    const { ctx, calls, retarget } = await prepared();
+    await passedReview(ctx);
+    await retarget("develop");
+    const other = await rejection(runCommand(prReady, ctx, { ticket: "t1" }));
+    expect(other!.code).toBe("REJECTED");
+    expect(other!.message).toContain("PR #7 targets develop, not main");
+    expect(other!.detail).toContain("gh pr edit 7 --base main");
+    await retarget(undefined);
+    const unread = await rejection(runCommand(prReady, ctx, { ticket: "t1" }));
+    expect(unread!.code).toBe("REJECTED");
+    expect(unread!.message).toContain("Could not read the base branch of PR #7");
+    expect(await calls()).toEqual([]);
+    await retarget("main");
+    await runCommand(prReady, ctx, { ticket: "t1" });
+    expect(await calls()).toEqual(["pr ready 7"]);
   });
 
   it("--approved-by を渡すと、マージの後に誰が承認してマージしたかを PR のコメントに残す。承認の要らない値で渡さずにマージしたときは残さない。agent の ID を渡すと VALIDATION_FAILED で止まり、gh を呼ばない。マージに失敗したら承認者を残さず、コメントを書けなければマージは成功のまま警告する（t883）", async () => {

@@ -1,0 +1,29 @@
+// PR の向き先（base）が config の git.base_branch と合っているかの判定（EX-6。t1331）。gh は読まず、pr.ts が読んだ向き先を渡す。
+// --base を渡さずに作った PR は GitHub の既定のブランチへ向くので、base_branch を既定のブランチ以外にしたリポジトリでは、
+// 見直しへ出す前（dg pr ready）に止めないと、品質ゲートを通した変更が別のブランチへマージされる
+
+/** gh で読んだ PR の向き先。読めなければ理由 */
+export type PrBaseRead = { base: string } | { reason: string };
+
+/** 向き先の判定。合わなければ、拒む理由（message）と直し方（detail） */
+export type PrBaseJudgement = { ok: true } | { ok: false; message: string; detail: string };
+
+/**
+ * PR の向き先が base と同じなら通し、違う・読めないなら拒む。読めないときに通すと、違う向き先の PR を見直しへ出しうるので拒む
+ */
+export function judgePrBase(pr: number, read: PrBaseRead, base: string): PrBaseJudgement {
+  // gh pr edit は環境によって GraphQL の projectCards で失敗する（pr.ts の noteUnfixedLight。t637）ので、REST の手も添える
+  const edit = `gh pr edit ${pr} --base ${base} (or gh api --method PATCH repos/{owner}/{repo}/pulls/${pr} -f base=${base})`;
+  if ("reason" in read)
+    return {
+      ok: false,
+      message: `Could not read the base branch of PR #${pr} (${read.reason}), so it was not made ready (its base must be ${base}, config's git.base_branch)`,
+      detail: `Confirm that PR #${pr} targets ${base} (point it there with ${edit} if it does not), then run dg pr ready again`,
+    };
+  if (read.base === base) return { ok: true };
+  return {
+    ok: false,
+    message: `PR #${pr} targets ${read.base}, not ${base} (config's git.base_branch), so it was not made ready`,
+    detail: `A PR made without --base targets the repository's default branch. Point it at ${base} with ${edit}, then run dg pr ready again`,
+  };
+}
