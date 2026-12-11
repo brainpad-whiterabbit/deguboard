@@ -2,13 +2,6 @@ ticket: t1333
 rounds:
   - at: 2026-12-11T14:10:59Z
     findings:
-      - severity: heavy
-        category: stale documents for a changed promise
-        cause: implementation
-        file: packages/core/src/model/config.ts
-        line: 349
-        reason: "git.base_branch's summary and description (dg config show / config --help, and the screen's translation in packages/web/src/l10n-core.ts:98-100) still say it is the 'Base for work branches and for deciding what is merged'. This PR changes that promise: work branches are now cut from the ticket's recorded base, and the gate, merge, and reconcile judge against it. git.base_branch is only the default for tickets with no base recorded (requirements.md line 23 and line 196 already say so)."
-        fix: "Rewrite summary and description to say git.base_branch is the default base: the base claim records when nothing else gives one, and the base used for tickets with no base recorded. Update the matching key and Japanese text in packages/web/src/l10n-core.ts in the same PR."
       - severity: light
         category: wording
         cause: implementation
@@ -37,3 +30,33 @@ rounds:
         line: 463
         reason: "The References section lists merge-judge.ts and reconcile-judge.ts, which the diff does not change. The diff changes many files that are not listed: setup.ts (sync), gate.ts, pr.ts, pr-base.ts, ticket.ts, ticket-base.ts, hook.ts, orphan-review.ts, context.ts, define.ts, uninstall.ts, fast-hook.ts, tip-merge.ts, model/ticket-base.ts, guide-review.md, requirements.md, and ADR-039. Most of the spread comes from removing baseBranch from GitRepo (the BaseRepo type)."
         fix: No code change needed. When writing similar tickets, list the entry points (sync in setup.ts, gate.ts, pr.ts, ticket.ts) and the repo type change in References.
+  - at: 2026-12-11T14:21:03Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/gate.ts
+        line: 249
+        reason: "Carried over from review 1 (not fixed): the inserted clause about which branch base means splits the base condition's sentence, so 'and again after a check that it ran (not reused)' now reads as part of that clause instead of following 'which dg fetches before it compares'."
+        fix: Move the clause 'base here and in the other conditions is the ticket's base branch ...' to its own sentence at the start or end of the base condition, so that 'and again after a check that it ran' follows 'which dg fetches before it compares'.
+      - severity: light
+        category: stale comment
+        cause: implementation
+        file: packages/core/src/git/facts.ts
+        line: 118
+        reason: "Carried over from review 1 (not fixed): fetchBase's comment says 'base の fetch はここにだけ置く', but this PR adds fetchBases in the same file, which also fetches base branches."
+        fix: Say that base fetches live only in fetchBase and fetchBases (in this file).
+      - severity: light
+        category: older drift
+        cause: documents
+        file: packages/web/src/pages/config.tsx
+        line: 187
+        reason: "Carried over from review 1: the confirmation note for changing git.base_branch says 'マージ済みの判定の基準が変わる'. Tickets in progress get the previous value pinned, so the change only affects the default base of tickets claimed later. The gap predates this PR (t1332) but this PR widens it."
+        fix: In the Iteration review, reword it as a change to the default base of tickets claimed later.
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/setup.ts
+        line: 463
+        reason: "Carried over from review 1: References lists merge-judge.ts and reconcile-judge.ts, which the diff does not change, and omits many changed files (setup.ts sync, gate.ts, pr.ts, pr-base.ts, ticket.ts, ticket-base.ts, hook.ts, orphan-review.ts, context.ts, define.ts, uninstall.ts, fast-hook.ts, tip-merge.ts, model/ticket-base.ts, guide-review.md, requirements.md, ADR-039). Most of the spread comes from removing baseBranch from GitRepo (BaseRepo)."
+        fix: No code change. When writing similar tickets, list the entry points and the repo type change in References.
