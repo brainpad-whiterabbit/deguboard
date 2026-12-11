@@ -39,3 +39,5 @@ rounds:
         line: 76
         reason: The hook's refusal message for running gh pr ready directly says that dg pr ready refuses only when the gate is not met, and then tells the agent to 'ask a person to run gh pr ready'. After this PR, guide-review.md:3 tells the agent not to have a human run gh pr ready when dg pr ready refuses with REJECTED because of the base. An agent that tries gh pr ready after the base refusal gets advice that conflicts with the guide. The guide states the base case explicitly and the hook wording is framed around 'without meeting the gate', so this is light.
         fix: Add to the hook message that a base refusal (REJECTED) is fixed with gh pr edit <pr> --base <base> followed by dg pr ready again, not by a human running gh pr ready. Update the assertion in hook.test.ts:1515 to match.
+  - at: 2026-12-11T12:21:41Z
+    findings: []
