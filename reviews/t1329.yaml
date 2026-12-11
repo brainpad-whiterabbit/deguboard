@@ -1,0 +1,11 @@
+ticket: t1329
+rounds:
+  - at: 2026-12-11T12:00:37Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/guide-notes/import.md
+        line: 8
+        reason: The Basis line calls 0.462 'the ticket-caused review findings', but the metric ticket-cause-findings-per-reviewed (config retro.perspectives.spec) counts findings whose cause is ticket or plan, heavy and light together. The value is right; the label is narrower than the metric.
+        fix: Say 'the review findings caused by tickets or plans' (or just name the metric without restating its meaning).
