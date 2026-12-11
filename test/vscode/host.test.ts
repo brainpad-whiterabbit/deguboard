@@ -1,10 +1,10 @@
-// host.ts の VS Code に触れない部分（環境変数の掃除・CSP 違反の判定・ディスプレイ番号の選び方）と、
+// host.ts の VS Code に触れない部分（環境変数の掃除・CSP 違反の判定・例外の文とスタック・ディスプレイ番号の選び方）と、
 // 落とした VS Code とスクリーンショットが git に入らないことを確かめる（t439）。実機を起動する検査は sidebar.vscode.ts（mise run test:vscode）
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { cleanEnv, isCspViolation, pickDisplay, ROOT } from "./host.js";
+import { cleanEnv, describeError, isCspViolation, pickDisplay, ROOT } from "./host.js";
 
 describe("cleanEnv", () => {
   it("エージェントと dg の変数（DEGUBOARD_ACTOR=agent など）を外し、extra で渡した DEGUBOARD_USER は残す", () => {
@@ -80,6 +80,22 @@ describe("isCspViolation", () => {
   it("ほかの Console の error は違反にしない", () => {
     expect(isCspViolation("Uncaught TypeError: x is not a function")).toBe(false);
     expect(isCspViolation("Failed to load resource: net::ERR_FILE_NOT_FOUND")).toBe(false);
+  });
+});
+
+describe("describeError", () => {
+  it("スタックを残し、投げた場所がわかるようにする", () => {
+    const stack =
+      "Error: Found unexpected null\n    at assertIsDefined (vscode-webview://abc/index.html:94:11)";
+    expect(describeError({ message: "Found unexpected null", stack })).toBe(stack);
+  });
+
+  it("スタックが文を含まなければ文を先頭に足し、スタックがなければ文だけにする", () => {
+    expect(describeError({ message: "boom", stack: "    at f (x.js:1:1)" })).toBe(
+      "boom\n    at f (x.js:1:1)",
+    );
+    expect(describeError({ message: "boom" })).toBe("boom");
+    expect(describeError({ message: "boom", stack: "" })).toBe("boom");
   });
 });
 
