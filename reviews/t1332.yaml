@@ -53,3 +53,12 @@ rounds:
         line: 48
         reason: (Carried over) The diff changes packages/web (ticket.tsx, config.tsx, l10n-core.ts, l10n-en.ts, test-helpers.ts, snapshots, app.test.tsx) for the expected_body rename and the new config item's labels; none are in the References section.
         fix: No code change; list web files in References when similar renames are planned.
+  - at: 2026-12-11T13:15:33Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/web/src/components/ticket-props.tsx
+        line: 18
+        reason: Draft の読んだ本文のフィールド名が base のまま。この PR でチケットの base（ブランチ名）が入り、ticket.update/check の入力は expected_body に改めたので、画面側の base は別の意味と紛れる
+        fix: Draft.base を expectedBody などに改め、コメントも「ticket.update の expected_body に渡し」と書く
