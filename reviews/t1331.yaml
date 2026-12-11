@@ -2,13 +2,6 @@ ticket: t1331
 rounds:
   - at: 2026-12-11T12:04:36Z
     findings:
-      - severity: heavy
-        category: documents not updated
-        cause: implementation
-        file: packages/core/src/guide/guide-review.md
-        line: 3
-        reason: "The Quality gate section says dg pr ready judges first and, when conditions are not met, returns GATE_FAILED. This PR adds a second refusal of dg pr ready (REJECTED when the PR's base is not git.base_branch or cannot be read), but the review guide (and its 'Passed' and 'Cannot start a reviewer' items at lines 75-76, which tell the parent what to do with the result of dg pr ready) does not mention it or what to do: the parent may treat it like GATE_FAILED and ask a human to run gh pr ready, which would put out a PR aimed at the wrong branch."
-        fix: "Add one clause to the Quality gate intro (or the 'Passed' item): after the gate passes, dg pr ready also refuses with REJECTED a PR whose base is not git.base_branch (or whose base cannot be read); point the PR at base as error.detail says (gh pr edit <pr> --base <base>) and run dg pr ready again, and do not have a human run gh pr ready for it. Update the guide snapshot."
       - severity: light
         category: wording
         cause: implementation
@@ -37,3 +30,12 @@ rounds:
         line: 292
         reason: EX-6 dropped the reference '（5.10）' from 'PR のない形（5.10）は EX-12' to make room, so the term 'PR のない形' no longer points to where it is defined.
         fix: Keep the pointer if the length limit allows, or rely on EX-12 to point to 5.10.
+  - at: 2026-12-11T12:07:16Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/pre-tool-use.ts
+        line: 76
+        reason: The hook's refusal message for running gh pr ready directly says that dg pr ready refuses only when the gate is not met, and then tells the agent to 'ask a person to run gh pr ready'. After this PR, guide-review.md:3 tells the agent not to have a human run gh pr ready when dg pr ready refuses with REJECTED because of the base. An agent that tries gh pr ready after the base refusal gets advice that conflicts with the guide. The guide states the base case explicitly and the hook wording is framed around 'without meeting the gate', so this is light.
+        fix: Add to the hook message that a base refusal (REJECTED) is fixed with gh pr edit <pr> --base <base> followed by dg pr ready again, not by a human running gh pr ready. Update the assertion in hook.test.ts:1515 to match.
