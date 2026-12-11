@@ -1760,6 +1760,8 @@ describe("dg guide", () => {
     expect(byName.out).toBe(byHeading.out);
     expect(byName.out.startsWith("## Implement (up to a draft PR)")).toBe(true);
     expect(byName.out).toContain("gh pr create --draft");
+    // PR の向き先は config の git.base_branch の値で埋める（t1331）
+    expect(byName.out).toContain("gh pr create --draft --base main");
     expect(byName.out).not.toContain("Receive the implementation result");
     expect(full.out).toContain(byName.out);
   });

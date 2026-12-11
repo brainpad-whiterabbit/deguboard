@@ -467,6 +467,38 @@ export async function fetchPrGateFacts(
   }
 }
 
+/**
+ * PR の向き先（gh の baseRefName）を番号で読む（dg pr ready が commands/pr-base.ts の judgePrBase に渡す。t1331）。
+ * gh がない・読めない・PR を使わない形のときは理由を返す
+ */
+export async function fetchPrBase(
+  repo: GitRepo,
+  pr: number,
+): Promise<{ base: string } | { reason: string }> {
+  if (prUnused(repo)) return { reason: PR_UNUSED_REASON };
+  if (!(await hasGh(repo.topLevel))) return { reason: "gh is not installed" };
+  try {
+    const result = await runGh(repo.topLevel, ["pr", "view", String(pr), "--json", "baseRefName"], {
+      allowFailure: true,
+      timeoutMs: 30_000,
+    });
+    if (result.code !== 0)
+      return { reason: `Cannot read the PR with gh (${firstLine(result.stderr)})` };
+    let data: { baseRefName?: unknown };
+    try {
+      data = JSON.parse(result.stdout) as typeof data;
+    } catch {
+      return { reason: "Cannot read the output of gh" };
+    }
+    return typeof data.baseRefName === "string" && data.baseRefName !== ""
+      ? { base: data.baseRefName }
+      : { reason: "Cannot read the base branch from gh" };
+  } catch (error) {
+    if (error instanceof GitError) return { reason: `Cannot call gh (${error.message})` };
+    throw error;
+  }
+}
+
 /** 時刻の文字列だけを採る（gh は null を返しうる） */
 const isoOrUndefined = (value: unknown): string | undefined =>
   typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : undefined;
