@@ -120,7 +120,7 @@ updated_at: 2026-10-31T05:10:00Z
 - TK-12 不具合を直すチケットは、`origin`（不具合を生んだ変更のチケット ID の配列）と `origin_cause`（見直しの指摘と同じ原因の種類）を持てる。`create`・`import`・`update` で付け、ないチケットと自身の ID、`origin` のない `origin_cause` は拒む（細部は `dg ticket update --help`、理由は [ADR-036](adr/ADR-036-rework-causes-and-origin.md)）
 - TK-13 `labels` は文字列の配列。`dg label merge` はラベルを統合先にまとめ、元の名前のチケットも 1 回の書き込みで書き換える。`create`・`import`・`update` が書くときと `ticket list --label` と画面で絞るときは、名前を小文字にそろえ、統合済みの名前を統合先へ読み替えて警告する（細部は `dg label merge --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）
 - TK-14 `merged` は `dg merge`（EX-12）が手元でマージした記録で、squash のコミット・マージした先端・時刻・主体と、あれば承認者・承認で越えた条件を持つ。照合は、このコミットが base にあればマージ済みとして done に進める（ST-4）。`branch` を変えるか消すと消える（項目は `packages/core/src/model/ticket.ts`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
-- TK-15 `base` はチケットの base のブランチ名。claim が、チケットの指定（`update --base`）＞ラベルの決まり（5.10）＞Epic＞Iteration＞`git.base_branch` の順で決めて、出どころ（`base_from`）と記録する。記録は後で設定を変えても動かず、todo に戻すと指定だけが残る（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- TK-15 `base` はチケットの base のブランチ名。claim が、チケットの指定（`update --base`）＞ラベルの決まり（5.10）＞Epic＞Iteration＞`git.base_branch` の順で決めて、出どころ（`base_from`）と記録する。記録は後で設定を変えても動かず、todo に戻すと指定だけが残る。今は記録だけで、作業ブランチと worktree は `git.base_branch` から切る（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 
 ### 5.5 Epic（`epics/e3.md`）
 
@@ -226,8 +226,8 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - ST-4 照合は `dg sync` と画面の同期で、`branch` のあるチケットを固定のきっかけで進める。越える境目の `requires` と `decide` はエージェント側で判定する（PR がないか読めないチケットに `pr_*` は当てず、終端には触れない）。先端が起点（TK-10）のままのブランチはマージ済みにしない。done にしたら `merge.*`（5.10）に従い、worktree とブランチを消し（作業が残れば警告する）、ローカルの base を早送りする
 - ST-5 後退を指す事実（消えたブランチ・マージされずに閉じた PR）は書き換えず警告する。取れなかった事実は不明とし、前進の判定では偽と読む。結果（`reconciled`）には根拠の条件（`when`）を含める。細部は `packages/core/src/git/facts.ts`・`workflow/reconcile.ts`、理由は [ADR-028](adr/ADR-028-agents-and-state.md)
 - ST-6 PR の事実は、PR を使う形（5.10 の `review.mode`）で `gh` が使えるときだけ取る（なくても照合は Git の事実で成り立つ）。ブランチ名で見つけた PR の番号を `pr` に記録し（記録済みは書き換えない）、実装の Run を閉じる（RN-6）。`branch_at` より前に作られた、開いていない（マージ済みか閉じた）PR は前の作業のものとして使わず警告する（細部は `packages/core/src/git/facts-judge.ts`）
-- ST-7 `unclaim` は in_progress のチケットの、自分（同じユーザの人と AI）の claim か記録のない claim だけを外して todo に戻し、`assignee`・`branch`・`branch_at`・`branch_base`・`merged`・`pr` を消す（前の作業の PR を次の claim に残さない。実装・手直しの Run は RN-6）。ほかの claim は強制の指定で外す（判定は WF-7）。生存監視はしない
-- ST-8 `abandoned` にすると claim を外し、Iteration の完了件数と Epic の進捗には数えない。todo に戻すときも claim と `pr` を外す（`abandoned` は `pr` を残す）。誰が行えるかは Workflow の `exceptions` の値で決まる（ST-2）
+- ST-7 `unclaim` は in_progress のチケットの、自分（同じユーザの人と AI）の claim か記録のない claim だけを外して todo に戻し、`assignee`・`branch`・`branch_at`・`branch_base`・`merged`・`pr` を消す（前の作業の PR を次の claim に残さない。実装・手直しの Run は RN-6）。claim が決まりから記録した base も消し、チケットの指定は残す（TK-15）。ほかの claim は強制の指定で外す（判定は WF-7）。生存監視はしない
+- ST-8 `abandoned` にすると claim を外し、Iteration の完了件数と Epic の進捗には数えない。todo に戻すときも claim と `pr` と、claim が決まりから記録した base を外す（TK-15。`abandoned` は `pr` と base を残す）。誰が行えるかは Workflow の `exceptions` の値で決まる（ST-2）
 - ST-9 自分（同じユーザの人と AI）が claim 済みで `pr` のある in_progress・review のチケットのもう一度の claim は手直しの開始とみなし、チケットを変えずに、フックが届かないセッションの AI の手直しの Run だけ開く（人と、フックが届くセッションの AI は開かず、後者には印で頼む方法を警告する。RN-5、細部は `ticket claim --help`）
 - ST-10 ブランチなしで着手したチケット（`claim --without-branch`）には、境目の `requires` のうちブランチと PR の事実の条件を当てない。PR の要らない作業は `decide` の値だけで done に進む（ST-2、細部は `dg ticket move --help`）
 
