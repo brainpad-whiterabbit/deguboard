@@ -13,6 +13,7 @@ import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
+import { BASE_VALUE_FORM, labelBasesProblem } from "./ticket-base.js";
 
 const COMMIT_MODES = ["each", "batch", "manual"] as const;
 export type CommitMode = (typeof COMMIT_MODES)[number];
@@ -346,8 +347,26 @@ export const configSchema = z.looseObject({
       ),
       base_branch: described(z.string().min(1).default("main"), {
         summary: "Base for work branches and for deciding what is merged",
-        description: "Base for work branches and for deciding what is merged",
+        description:
+          "Base for work branches and for deciding what is merged. It is also the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order). Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base",
       }),
+      // ラベルの決まり（チケットの base を決める 2 番目の出どころ。model/ticket-base.ts）。チーム専用：人ごとに違うと、
+      // 同じチケットの base が claim した人で変わる
+      label_bases: described(
+        z
+          .array(z.string().min(1))
+          .superRefine((entries, ctx) => {
+            const problem = labelBasesProblem(entries);
+            if (problem) ctx.addIssue({ code: "custom", message: problem });
+          })
+          .default([]),
+        {
+          summary: "Base branch for tickets that carry a label, as <label>=<branch>",
+          description: `Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is ${BASE_VALUE_FORM} (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change`,
+          example: ["hotfix=release/1.x"],
+          empty: "No ticket gets its base from a label",
+        },
+      ),
     })
     .prefault({}),
   worktree: z

@@ -95,9 +95,15 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "データのリモートで、このリポジトリのカンバンを置くブランチ。このブランチだけを fetch・取り込み・push するので、1 つの専用のデータのリポジトリに、リポジトリごとのブランチで別々のカンバンを置ける（deguboard-<名前> を勧める）。/ を含む名前は拒む。データのリポジトリを読める人は、そこのどのカンバンも読める。新しいクローンは dg init --data-branch で渡す（config はデータの中にある）。チームの値の変更は、すぐコミットして今のブランチへ push する（そのブランチを使うクローンに移ったことを知らせるため）。移す手順は dg guide overview",
     },
   // git.base_branch
-  "Base for work branches and for deciding what is merged": {
-    ja: "作業ブランチの元と「マージ済み」の判定の基準",
-  },
+  "Base for work branches and for deciding what is merged. It is also the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order). Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base":
+    {
+      ja: "作業ブランチの元と「マージ済み」の判定の基準。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base でもある（チケットの指定、git.label_bases、Epic の base、Iteration の base の順に先に見る）。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
+    },
+  // git.label_bases
+  "Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is a branch name without the remote name (such as release/1.x) (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change":
+    {
+      ja: "ラベルでチケットの base のブランチを決める決まり。1 項目に 1 つ、<label>=<branch> の形で書く（<branch> はリモートの名前を付けないブランチ名。例 hotfix=release/1.x）。dg ticket claim がチケットの base を記録するとき、チケットが持つラベルに最初に当たった項目を使う。チケットの指定（dg ticket update --base）の次、Epic の base・Iteration の base・git.base_branch の前に見る。同じラベルは 1 回だけ書ける。チケットに記録済みの base は、決まりを変えても変わらない",
+    },
   // worktree.root
   "Where work worktrees go. A path relative to the repository": {
     ja: "作業 worktree の置き場所。リポジトリからの相対パス",
@@ -249,6 +255,14 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Branch of the data remote that holds this repository's kanban": {
     ja: "データのリモートで、このリポジトリのカンバンを置くブランチ",
   },
+  // git.base_branch
+  "Base for work branches and for deciding what is merged": {
+    ja: "作業ブランチの元と「マージ済み」の判定の基準",
+  },
+  // git.label_bases
+  "Base branch for tickets that carry a label, as <label>=<branch>": {
+    ja: "ラベルを持つチケットの base のブランチ（<label>=<branch> の形）",
+  },
   // worktree.root
   "Where work worktrees go": { ja: "作業 worktree の置き場所" },
   // worktree.setup
@@ -347,6 +361,8 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   },
   // git.data_remote
   "Uses git.remote": { ja: "git.remote を使う" },
+  // git.label_bases
+  "No ticket gets its base from a label": { ja: "ラベルから base を決めるチケットはない" },
   // worktree.setup
   "Runs nothing": { ja: "何も回さない" },
   // metrics.check_commands
@@ -426,7 +442,7 @@ export const CORE_MESSAGES: CoreTextTable = {
   "A value is required. Options: {0}": { ja: "値を省けない。選択肢：{0}" },
   "The config update does not match the schema": { ja: "config の更新がスキーマに合わない" },
   "Items that cannot be set in personal settings": { ja: "個人の設定に書けない項目" },
-  // 本文の保存の拒否（ticket.update の base）
+  // 本文の保存の拒否（ticket.update の expected_body）
   "The body of {0} changed after it was read. Nothing was written. Read it again, then apply the change again":
     {
       ja: "{0} の本文は読んだ後に変わった。何も書いていない。読み直してから、変更をもう一度入れる",

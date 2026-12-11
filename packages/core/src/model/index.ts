@@ -7,6 +7,7 @@ export * from "./retro-recommended.js";
 export * from "./label-axes.js";
 export * from "./labels.js";
 export * from "./ticket.js";
+export * from "./ticket-base.js";
 export * from "./epic.js";
 export * from "./iteration.js";
 export * from "./plan.js";

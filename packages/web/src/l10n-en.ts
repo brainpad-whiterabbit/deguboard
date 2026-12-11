@@ -655,6 +655,7 @@ export const EN: Readonly<Record<string, string>> = {
   データのリモート: "Data remote",
   データのブランチ: "Data branch",
   基準のブランチ: "Base branch",
+  "ラベルごとの base のブランチ": "Base branch by label",
   "worktree の置き場所": "Worktree location",
   "worktree の準備のコマンド": "Setup command for worktrees",
   "優先度 high の判断基準": "Criteria for priority high",

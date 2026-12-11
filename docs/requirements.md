@@ -20,7 +20,7 @@ deguboard は、Agentic-Agile の考え方（[マニフェスト](https://github
 - **利用者**：個人、および同じ Git リポジトリを共有する小規模チーム
 - **実行環境**：Linux / macOS（Windows は WSL）。`dg` は拡張に同梱し、ターミナルから使うときは「dg コマンドを入れる」で張る。画面は VS Code 1.123 以上（デスクトップ）の拡張だけ。`dg serve` は開発用（配置の確認とスクリーンショット）で、利用者の入口ではない（[ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）
 - **必須ツール**：git 2.30 以上。GitHub CLI（`gh`）は、PR を使う形（5.10 の `review.mode`）の `dg pr ready`・`dg pr merge` と、PR の事実を照合に使うときに要る（ST-6・EX-6）
-- **リポジトリ**：Git リポジトリ。リモートは任意（なければ同期なしで動く）。`git.base_branch` を作業ブランチの元と「マージ済み」の判定に使う
+- **リポジトリ**：Git リポジトリ。リモートは任意（なければ同期なしで動く）。`git.base_branch` を作業ブランチの元と「マージ済み」の判定に使う。チケットは自分の base を記録し（TK-15）、`git.base_branch` はその既定になる
 - **エージェント**：`dg` を Bash から呼べるものなら何でも。Skill は Claude Code 向けに配る
 
 ## 3. 用語
@@ -120,6 +120,7 @@ updated_at: 2026-10-31T05:10:00Z
 - TK-12 不具合を直すチケットは、`origin`（不具合を生んだ変更のチケット ID の配列）と `origin_cause`（見直しの指摘と同じ原因の種類）を持てる。`create`・`import`・`update` で付け、ないチケットと自身の ID、`origin` のない `origin_cause` は拒む（細部は `dg ticket update --help`、理由は [ADR-036](adr/ADR-036-rework-causes-and-origin.md)）
 - TK-13 `labels` は文字列の配列。`dg label merge` はラベルを統合先にまとめ、元の名前のチケットも 1 回の書き込みで書き換える。`create`・`import`・`update` が書くときと `ticket list --label` と画面で絞るときは、名前を小文字にそろえ、統合済みの名前を統合先へ読み替えて警告する（細部は `dg label merge --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）
 - TK-14 `merged` は `dg merge`（EX-12）が手元でマージした記録で、squash のコミット・マージした先端・時刻・主体と、あれば承認者・承認で越えた条件を持つ。照合は、このコミットが base にあればマージ済みとして done に進める（ST-4）。`branch` を変えるか消すと消える（項目は `packages/core/src/model/ticket.ts`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
+- TK-15 `base` はチケットの base のブランチ名。claim が、チケットの指定（`update --base`）＞ラベルの決まり（5.10）＞Epic＞Iteration＞`git.base_branch` の順で決めて、出どころ（`base_from`）と記録する。記録は後で設定を変えても動かず、todo に戻すと指定だけが残る（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 
 ### 5.5 Epic（`epics/e3.md`）
 
@@ -130,6 +131,7 @@ updated_at: 2026-10-31T05:10:00Z
 - EP-3 進捗は保存しない。done の件数と abandoned を除く件数をチケットから都度求める。`epic show` と `iteration show` は同じ形の `progress` を返す
 - EP-4 閉じる・再開するのは Workflow の `governance.epic` で判定し、既定ではエージェントは人の承認があるときだけ行える（WF-7）。done・abandoned 以外のチケットが残るときは、強制の指定がなければ閉じない。閉じた Epic にはチケットを足せない（TK-6）
 - EP-5 Epic の状態はチケットの遷移を縛らない。Epic に削除はない（閉じて残す）
+- EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外しする。claim がチケットの base を決めるときに使う（優先順は TK-15）。記録済みのチケットの base は変えない
 
 ### 5.6 Iteration（`iterations/s3.yaml`）
 
@@ -137,6 +139,7 @@ updated_at: 2026-10-31T05:10:00Z
 - IT-2 所属はチケットの `iteration` で表し、Iteration 側にチケットの一覧は持たない。閉じた Iteration には入れられない。閉じるときに done・abandoned 以外のチケットの `iteration` を外し、閉じた後に todo に戻したチケットも外す。進捗は都度求める（EP-3）
 - IT-3 `iteration show` は次の操作 `next` と中のチケットを含む Plan `plans` を返し、画面はこれを読む（形は `packages/core/src/commands/iteration.ts`、並びは `commands/helpers.ts` の `ticketsInIteration`）
 - IT-4 作業中（`in_progress`・`review`）のチケットの Iteration は active に限る（IT-1）。着手は planned の Iteration を開始し、できなければ拒む。active でない Iteration に作業中のチケットを入れる操作は拒み、照合は進めずに警告し、外れたものは lint が指摘し、`dg next` は拒まれる着手を人に問う。`--override` で越えられず、Iteration のないチケットは対象外（細部は各ヘルプ）
+- IT-5 `base` は中のチケットの base のブランチ名で、`iteration update --base` で付け外しする。claim がチケットの base を決めるときに使う（優先順は TK-15）。記録済みのチケットの base は変えない
 
 ### 5.7 Plan（`plans/p7.yaml`）
 
@@ -190,6 +193,8 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `git.data_remote` で名指ししたリモートがクローンで使えないときは、push する操作は止まって次の手を示し、ほかの操作は警告して続く。push する操作が自分で取り込んだ config でこの値が変わったときは push せずに止まり、画面の自動の取り込みが先に取り込んだときは止まらずに新しいリモートを使う（エラーと戻し方は `dg guide overview`）
 - `git.data_remote` を `none` にすると、データのリモートをなしにして、データを手元だけに置く（SY-6）。データのブランチがデータのリモートにあるボードでは、チームの値を `none` にする変更を拒み、個人の設定だけ通して警告する。空か、リモートの名前か URL に戻して同期すると、それまでの履歴を push する。画面は `none` の間、カンバンの上の印で知らせる（使い方は [usage.ja.md](usage.ja.md#データを手元だけに置く)）
 - `git.data_branch`：データのリモートでのデータのブランチ名（省けば `deguboard`。5.1）。このブランチだけを取り込み・push する。取り込んだ config でこの値が変わったときは `git.data_remote` と同じく扱い、別のカンバンのブランチを指したときは取り込まずに止まる（エラーと戻し方は `dg guide overview`）
+- `git.base_branch`：チケットの base の既定（TK-15）。変える `config set`・`config unset` は、base の記録がない in_progress・review のチケットに、前の値を同じ書き込みで記録する（細部は `dg config set --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- `git.label_bases`：ラベルからチケットの base を決める決まり（`<label>=<branch>` の一覧。TK-15）。チームだけが持ち、個人の設定（`--local`）では書けない（値の形は `packages/core/src/model/ticket-base.ts`）
 - `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg pr ready`・`dg pr merge`（EX-6）は `REJECTED` で拒む。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
 - `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）

@@ -1105,18 +1105,22 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringContaining("4") });
   });
 
-  it("check と update は base が今の本文と同じなら書き、読んだ後に本文が変わっていれば REJECTED で書かない。update は base を渡さなければ今までどおり書く", async () => {
+  it("check と update は expected_body が今の本文と同じなら書き、読んだ後に本文が変わっていれば REJECTED で書かない。update は expected_body を渡さなければ今までどおり書く", async () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);
     await runCommand(ticketCreate, ctx, { title: "A", summary: "s", acceptance: ["a", "b"] });
     const read = (await runCommand(ticketShow, ctx, { ticket: "t1" })).data.body;
-    const checked = await runCommand(ticketCheck, ctx, { ticket: "t1", items: [2], base: read });
+    const checked = await runCommand(ticketCheck, ctx, {
+      ticket: "t1",
+      items: [2],
+      expected_body: read,
+    });
     expect(checked.data.body).toBe(
       "## Summary\n\ns\n\n## Acceptance criteria\n\n- [ ] a\n- [x] b\n",
     );
     // 画面が古い本文（read）のまま 1 を押した：間に 2 の書き込みがあったので拒否し、本文は変えない
     await expect(
-      runCommand(ticketCheck, ctx, { ticket: "t1", items: [1], base: read }),
+      runCommand(ticketCheck, ctx, { ticket: "t1", items: [1], expected_body: read }),
     ).rejects.toMatchObject({
       code: "REJECTED",
       message: expect.stringContaining("Read it again"),
@@ -1128,20 +1132,20 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
       ticket: "t1",
       items: [2],
       undo: true,
-      base: shown.data.body,
+      expected_body: shown.data.body,
     });
     expect(undone.data.body).toBe(read);
 
-    // update も base が今の本文と違えば REJECTED で書かない。本文は外した後の read に戻っている
+    // update も expected_body が今の本文と違えば REJECTED で書かない。本文は外した後の read に戻っている
     // 画面が読んだ後に、別の書き込み（エージェントの印）が本文を変えた
     const changed = await runCommand(ticketCheck, ctx, { ticket: "t1", items: [2] });
-    // 読んだ本文（read）を base にして題を直そうとすると、書き込まずに拒否する
+    // 読んだ本文（read）を expected_body にして題を直そうとすると、書き込まずに拒否する
     await expect(
       runCommand(ticketUpdate, ctx, {
         ticket: "t1",
         title: "B",
         body: "## Summary\n\n上書き\n",
-        base: read,
+        expected_body: read,
       }),
     ).rejects.toMatchObject({
       code: "REJECTED",
@@ -1150,16 +1154,16 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     const reread = await runCommand(ticketShow, ctx, { ticket: "t1" });
     expect(reread.data.title).toBe("A");
     expect(reread.data.body).toBe(changed.data.body);
-    // 読み直した本文を base にすれば書ける
+    // 読み直した本文を expected_body にすれば書ける
     const saved = await runCommand(ticketUpdate, ctx, {
       ticket: "t1",
       title: "B",
       body: "## Summary\n\n直した\n",
-      base: reread.data.body,
+      expected_body: reread.data.body,
     });
     expect(saved.data.title).toBe("B");
     expect(saved.data.body).toBe("## Summary\n\n直した\n");
-    // base を渡さない呼び出し（CLI など）は今までどおり書ける
+    // expected_body を渡さない呼び出し（CLI など）は今までどおり書ける
     const plain = await runCommand(ticketUpdate, ctx, { ticket: "t1", priority: "low" });
     expect(plain.data.priority).toBe("low");
   });

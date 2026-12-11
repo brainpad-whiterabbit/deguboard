@@ -99,6 +99,8 @@ describe("スキーマ", () => {
     ]);
     for (const key of [
       "git.base_branch",
+      // ラベルの決まりが人ごとに違うと、同じチケットの base が claim した人で変わる（ADR-039）
+      "git.label_bases",
       "metrics.read_transcripts",
       "merge.delete_branch",
       "review.mode",
@@ -654,6 +656,7 @@ describe("スキーマ", () => {
       "git.data_remote",
       "git.data_branch",
       "git.base_branch",
+      "git.label_bases",
       "worktree.root",
       "worktree.setup",
       "commit.mode",

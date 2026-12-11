@@ -658,6 +658,24 @@ git.base_branch
 Base for work branches and for deciding what is merged
 [value] main
 When empty: Returns to the default (in personal settings, to the team's value)
+Details
+Base for work branches and for deciding what is merged. It is also the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order). Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base
+Base branch by label
+git.label_bases
+[title] Default: Empty
+Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting git.label_bases)
+Base branch for tickets that carry a label, as <label>=<branch>
+Empty
+[aria-label] Items
+[placeholder] e.g. hotfix=release/1.x
+Add
+[title] Reset to default Empty
+Reset to Default
+When empty: No ticket gets its base from a label
+Details
+Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is a branch name without the remote name (such as release/1.x) (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change
 Worktree location
 worktree.root
 [title] Default: ../<repo>.worktrees

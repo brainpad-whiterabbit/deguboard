@@ -15,6 +15,7 @@ import { plansContaining, type PlanBrief } from "./plan.js";
 import type { AskAction } from "./ask.js";
 import { iterationRef, nowIso, sortedDocs, ticketRef, ticketsInIteration } from "./helpers.js";
 import { ASSIGN_NOTE, hasRecord, permissionFields, recordNote } from "./permission.js";
+import { basePatchValue, groupBaseHelp } from "./ticket-base.js";
 import { otherActiveIn, requireWorkAssignment } from "./work-iteration.js";
 
 /** active の Iteration はカンバンに 1 つ（IT-1）。ほかに active があれば拒否する */
@@ -196,11 +197,23 @@ export const iterationUpdate = defineCommand({
   name: "iteration.update",
   positionals: ["iteration"],
   group: "iteration",
-  summary: "Edit an Iteration's name and goal. A closed Iteration can also be edited",
+  summary: "Edit an Iteration's name, goal, and base. A closed Iteration can also be edited",
   input: z.object({
     iteration: iterationRef,
     name: z.string().min(1).optional().describe("Name"),
     goal: z.string().optional().describe("Goal. An empty string clears it"),
+    // 要件 IT-5
+    base: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        groupBaseHelp(
+          "Iteration",
+          "none of the ticket's own base, config's git.label_bases, and its Epic's base",
+        ),
+      ),
   }),
   write: true,
   needs: "store",
@@ -212,6 +225,7 @@ export const iterationUpdate = defineCommand({
         const patch: Record<string, unknown> = {};
         if (input.name !== undefined) patch["name"] = input.name;
         if (input.goal !== undefined) patch["goal"] = input.goal;
+        if (input.base !== undefined) patch["base"] = basePatchValue(input.base);
         return ctx.store.update("iteration", it.id, patch);
       },
       { message: (doc) => `Update ${doc.id}: ${doc.data.name}` },
