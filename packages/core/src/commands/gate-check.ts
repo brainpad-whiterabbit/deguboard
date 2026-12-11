@@ -18,6 +18,7 @@ import { ACTIONS_TEST_TIMEOUT_MS, type Config } from "../model/config.js";
 import type { Ticket } from "../model/ticket.js";
 import { writeFileAtomic } from "../storage/atomic.js";
 import type { CommandContext } from "./define.js";
+import { repoOfTicket } from "./ticket-base.js";
 
 /** 通らなかったときに detail に出す出力の末尾の行数 */
 const TAIL_LINES = 30;
@@ -250,9 +251,13 @@ const KIND_LABELS: Record<PlannedCheck["kind"], string> = {
   pre_review: "pre-review check actions.pre_review_test",
 };
 
-/** base（リモートがあればリモートの base_branch）と sha の分岐点からの差分のファイル。改名は元と先の両方を数える。読めなければ undefined */
-async function changedFiles(ctx: CommandContext, sha: string): Promise<string[] | undefined> {
-  const base = baseRefName(ctx.repo);
+/** チケットの base（リモートがあればリモートの追跡ブランチ）と sha の分岐点からの差分のファイル。改名は元と先の両方を数える。読めなければ undefined */
+async function changedFiles(
+  ctx: CommandContext,
+  ticket: Pick<Ticket, "base">,
+  sha: string,
+): Promise<string[] | undefined> {
+  const base = baseRefName(repoOfTicket(ctx, ticket));
   const out = await runGit(
     ctx.repo.topLevel,
     ["diff", "--name-only", "--no-renames", "-z", `${base}...${sha}`],
@@ -283,9 +288,10 @@ async function changesSince(ctx: CommandContext, from: string, sha: string): Pro
   };
 }
 
-/** 回す検査を選ぶ。前回の全体の検査（full）があれば、そこからの変化で選ぶ（t741）。なければ base との差分で選ぶ（t632） */
+/** 回す検査を選ぶ。前回の全体の検査（full）があれば、そこからの変化で選ぶ（t741）。なければチケットの base との差分で選ぶ（t632） */
 async function chooseFor(
   ctx: CommandContext,
+  ticket: Pick<Ticket, "base">,
   sha: string,
   full: FullCheck | undefined,
 ): Promise<CheckChoice> {
@@ -293,7 +299,7 @@ async function chooseFor(
   if (actions.light_test.length === 0 || actions.light_paths.length === 0)
     return { command: actions.test, light: false, why: "" };
   if (full) return chooseCheckSince(actions, full, await changesSince(ctx, full.sha, sha));
-  return chooseCheck(actions, await changedFiles(ctx, sha));
+  return chooseCheck(actions, await changedFiles(ctx, ticket, sha));
 }
 
 async function hasUncommittedChanges(dir: string): Promise<boolean> {
@@ -345,7 +351,7 @@ export async function judgeCheck(
   const choice = planCheck(
     actions,
     options.local ? "pre_review" : "gate",
-    await chooseFor(ctx, sha, record.full),
+    await chooseFor(ctx, ticket, sha, record.full),
     record.results.some((r) => r.sha === sha && sameCommand(r.command, actions.test)),
   );
   const command = choice.command;

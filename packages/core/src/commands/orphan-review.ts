@@ -18,6 +18,7 @@ import {
 } from "../run/record.js";
 import { dropListedRounds } from "../run/review-list.js";
 import type { CommandContext } from "./define.js";
+import { repoOfTicket } from "./ticket-base.js";
 import { countOrphanReviews } from "./orphan-review-judge.js";
 
 /**
@@ -26,7 +27,7 @@ import { countOrphanReviews } from "./orphan-review-judge.js";
  */
 export async function orphanReviewRuns(
   ctx: CommandContext,
-  ticket: Pick<Ticket, "id" | "branch" | "branch_at">,
+  ticket: Pick<Ticket, "id" | "branch" | "branch_at" | "base">,
   running: readonly Run[],
 ): Promise<Run[]> {
   const live = new Set<RunId>();
@@ -39,7 +40,9 @@ export async function orphanReviewRuns(
   // fetch はしない（next と gate は先に remoteTip で取り込む）。読めなければ区切りなし（最新の 1 件だけ）
   const commits =
     ticket.branch && rounds.some((r) => r.run === null)
-      ? ((await branchCommitTimes(ctx.repo, ticket.branch).catch(() => undefined)) ?? [])
+      ? ((await branchCommitTimes(repoOfTicket(ctx, ticket), ticket.branch).catch(
+          () => undefined,
+        )) ?? [])
       : [];
   return countOrphanReviews(ticket.id, {
     running,

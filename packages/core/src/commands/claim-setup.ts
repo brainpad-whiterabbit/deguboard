@@ -33,16 +33,16 @@ export function iterationTargetFor(
 }
 
 /**
- * claim の書き込みの中で、チケットの Iteration を決めて返し、planned なら開始する（lint.require_iteration・IT-1）。
- * require_iteration が false なら Iteration には入れないが、入っている Iteration の開始は行う。
- * 入れ先がない・planned が複数で決まらないときは、何もせず warnings に人への頼みを書く。
- * チケットの Iteration を active にできないとき（planned でほかに active がある・closed）は REJECTED を投げる
+ * claim がチケットを入れる Iteration を決めて返す（lint.require_iteration・IT-1）。何も書かない：claim は、この Iteration で
+ * チケットの base を決め、ブランチ名が使えるかを確かめた後に、startIterationForClaim で開始する。
+ * require_iteration が false なら Iteration には入れない（入っている Iteration をそのまま返す）。
+ * 入れ先がない・planned が複数で決まらないときは、warnings に人への頼みを書く
  */
-export async function prepareIterationForClaim(
+export function chooseIterationForClaim(
   ctx: CommandContext,
   ticket: Doc<Ticket>,
   warnings: string[],
-): Promise<Ticket["iteration"]> {
+): Ticket["iteration"] {
   let iterationId = ticket.data.iteration;
   if (!iterationId && ctx.config.lint.require_iteration) {
     const found = iterationTargetFor(ctx.store.iterations.values());
@@ -60,8 +60,20 @@ export async function prepareIterationForClaim(
       warnings.push(`Added ${ticket.id} to ${target.id}`);
     }
   }
-  await startIterationForWork(ctx, "claim", ticket.id, iterationId, warnings);
   return iterationId;
+}
+
+/**
+ * claim の書き込みの中で、チケットの Iteration（chooseIterationForClaim が決めたもの）が planned なら開始する。
+ * active にできないとき（planned でほかに active がある・closed）は REJECTED を投げる
+ */
+export async function startIterationForClaim(
+  ctx: CommandContext,
+  ticket: Doc<Ticket>,
+  iteration: Ticket["iteration"],
+  warnings: string[],
+): Promise<void> {
+  await startIterationForWork(ctx, "claim", ticket.id, iteration, warnings);
 }
 
 /** 準備のコマンドの上限。pnpm install と build が入るので、普通の検査より長く待つ */
@@ -127,7 +139,7 @@ export async function prepareWorktreeForClaim(
   branch: string,
   requestedPath: string | undefined,
   warnings: string[],
-  start?: string | undefined,
+  from: { base: string; start?: string | undefined },
 ): Promise<{ path: string; created: boolean } | null> {
   const repo = ctx.repo;
   // 作れなかったときの警告に場所を出すので、try の外で決める（依頼の path か既定の場所。t617）
@@ -136,7 +148,7 @@ export async function prepareWorktreeForClaim(
     requestedPath ?? defaultWorktreePath(repo, ctx.config.worktree.root, branch),
   );
   try {
-    return await ensureBranchWorktree(repo, { branch, base: repo.baseBranch, dir, start });
+    return await ensureBranchWorktree(repo, { branch, base: from.base, dir, start: from.start });
   } catch (error) {
     const reason = errorLine(error);
     warnings.push(

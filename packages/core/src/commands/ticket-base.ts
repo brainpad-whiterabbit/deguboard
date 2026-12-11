@@ -1,17 +1,21 @@
 // チケットの base を決める判定（model/ticket-base.ts の decideTicketBase）へ、索引から読んだ事実を渡す（TK-15。判断は ADR-039）。
-// 決めるのは model の関数で、ここは Epic・Iteration・config の値を引くだけ。claim・ticket update・config set が呼ぶ
+// 決めるのは model の関数で、ここは Epic・Iteration・config の値を引くだけ。claim・ticket update・config set が呼ぶ。
+// 記録した base で git を読む入口（repoOfTicket）もここに置く
 
 import { OperationError } from "../errors.js";
+import { onBase, type BaseRepo } from "../git/repo.js";
 import { isSafeBranchName } from "../model/common.js";
 import type { Config } from "../model/config.js";
 import {
   BASE_VALUE_FORM,
   decideTicketBase,
   needsBasePin,
+  ticketBaseOf,
   type TicketBase,
 } from "../model/ticket-base.js";
 import type { Ticket } from "../model/ticket.js";
 import type { Store } from "../storage/store.js";
+import type { CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
 
 /** `--base` の説明に足す、値の形と外し方の案内（ticket・epic・iteration の update で同じ文） */
@@ -58,6 +62,22 @@ export function decideBaseFor(
         : store.iterations.get(ticket.iteration)?.data.base,
     fallback: config.git.base_branch,
   });
+}
+
+/** チケットが使う base のブランチ名（model/ticket-base.ts の ticketBaseOf に、config の既定を渡す） */
+export function baseOfTicket(ctx: Pick<CommandContext, "config">, ticket: Pick<Ticket, "base">) {
+  return ticketBaseOf(ticket, ctx.config.git.base_branch);
+}
+
+/**
+ * チケットの base で読む repo。base を読む git の関数（取り込み・照合の事実・品質ゲート・マージ・片付け）には、これを渡す。
+ * ctx.repo は base を持たない（git/repo.ts の BaseRepo）
+ */
+export function repoOfTicket(
+  ctx: Pick<CommandContext, "config" | "repo">,
+  ticket: Pick<Ticket, "base">,
+): BaseRepo {
+  return onBase(ctx.repo, baseOfTicket(ctx, ticket));
 }
 
 /**

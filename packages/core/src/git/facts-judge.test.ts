@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Status } from "../model/common.js";
 import {
   autoMergeRoute,
+  basesOutsideRefspecs,
   baseMergeChain,
   baseMergeParents,
   branchAncestryNeeded,
@@ -295,5 +296,50 @@ describe("自動マージの tree を作る経路の選び方", () => {
   it("版を読めない出力は、動かす条件の git でも動く一時の worktree を選ぶ", () => {
     expect(autoMergeRoute("")).toBe("worktree");
     expect(autoMergeRoute("git version unknown")).toBe("worktree");
+  });
+});
+
+describe("sync が名指しで取り込む base（basesOutsideRefspecs）", () => {
+  const bases = ["develop", "main", "release/1.x"];
+
+  it("既定の refspec（すべてのブランチ）なら、どの base ももう取り込んであるので空", () => {
+    expect(basesOutsideRefspecs(bases, "origin", ["+refs/heads/*:refs/remotes/origin/*"])).toEqual(
+      [],
+    );
+    // + のない refspec も取り込む
+    expect(basesOutsideRefspecs(bases, "origin", ["refs/heads/*:refs/remotes/origin/*"])).toEqual(
+      [],
+    );
+  });
+
+  it("1 つのブランチだけを追う clone では、ほかの base が残る（並びは渡した順）", () => {
+    expect(
+      basesOutsideRefspecs(bases, "origin", ["+refs/heads/main:refs/remotes/origin/main"]),
+    ).toEqual(["develop", "release/1.x"]);
+  });
+
+  it("refspec が 2 つ以上あれば、どれかが取り込む base を除く。前置きの付いた * も読む", () => {
+    expect(
+      basesOutsideRefspecs(bases, "origin", [
+        "+refs/heads/main:refs/remotes/origin/main",
+        "+refs/heads/release/*:refs/remotes/origin/release/*",
+      ]),
+    ).toEqual(["develop"]);
+  });
+
+  it("refspec がない・別のリモートの追跡ブランチへ入れる・別の名前へ入れる・除外・読めない形は、取り込まないものとして数える", () => {
+    expect(basesOutsideRefspecs(bases, "origin", [])).toEqual(bases);
+    expect(
+      basesOutsideRefspecs(bases, "origin", ["+refs/heads/*:refs/remotes/upstream/*"]),
+    ).toEqual(bases);
+    expect(
+      basesOutsideRefspecs(["main"], "origin", ["+refs/heads/main:refs/remotes/origin/trunk"]),
+    ).toEqual(["main"]);
+    expect(basesOutsideRefspecs(["main"], "origin", ["^refs/heads/main"])).toEqual(["main"]);
+    expect(basesOutsideRefspecs(["main"], "origin", ["refs/heads/main"])).toEqual(["main"]);
+    // タグだけを取り込む refspec はブランチを取り込まない
+    expect(basesOutsideRefspecs(["main"], "origin", ["+refs/tags/*:refs/tags/*"])).toEqual([
+      "main",
+    ]);
   });
 });

@@ -95,9 +95,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "データのリモートで、このリポジトリのカンバンを置くブランチ。このブランチだけを fetch・取り込み・push するので、1 つの専用のデータのリポジトリに、リポジトリごとのブランチで別々のカンバンを置ける（deguboard-<名前> を勧める）。/ を含む名前は拒む。データのリポジトリを読める人は、そこのどのカンバンも読める。新しいクローンは dg init --data-branch で渡す（config はデータの中にある）。チームの値の変更は、すぐコミットして今のブランチへ push する（そのブランチを使うクローンに移ったことを知らせるため）。移す手順は dg guide overview",
     },
   // git.base_branch
-  "Base for work branches and for deciding what is merged. It is also the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order). Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base":
+  "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base":
     {
-      ja: "作業ブランチの元と「マージ済み」の判定の基準。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base でもある（チケットの指定、git.label_bases、Epic の base、Iteration の base の順に先に見る）。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
+      ja: "チケットの base の既定。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base（チケットの指定、git.label_bases、Epic の base、Iteration の base の順に先に見る）で、base の記録がないチケットに使う base でもある。チケットの作業ブランチはチケットの base から切り、「マージ済み」もその base で判定する。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
     },
   // git.label_bases
   "Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is a branch name without the remote name (such as release/1.x) (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change":
@@ -256,8 +256,8 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
     ja: "データのリモートで、このリポジトリのカンバンを置くブランチ",
   },
   // git.base_branch
-  "Base for work branches and for deciding what is merged": {
-    ja: "作業ブランチの元と「マージ済み」の判定の基準",
+  "Default base branch of a ticket": {
+    ja: "チケットの base の既定",
   },
   // git.label_bases
   "Base branch for tickets that carry a label, as <label>=<branch>": {

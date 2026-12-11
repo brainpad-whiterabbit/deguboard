@@ -10,12 +10,14 @@ import {
   collectBranchFacts,
   fetchBase,
   fetchBaseOnce,
+  fetchBases,
   fetchPrGateFacts,
   remoteTip,
   resetGhCache,
   reviewTip,
 } from "./facts.js";
 import type { GitRepo } from "./repo.js";
+import { runGit } from "./run.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -255,6 +257,41 @@ describe("base の取り込み（fetchBase・fetchBaseOnce）", () => {
     expect(await fetchBase({ ...a.repo, baseBranch: "no-such-branch" })).toMatchObject({
       reason: expect.stringContaining(`git fetch ${a.repo.codeRemote} no-such-branch failed:`),
     });
+  });
+
+  it("fetchBases は、リモートの設定の refspec が取り込まない base だけをまとめて取り込み、リモートにない base があってもほかを取り込む", async () => {
+    const f = await fixture();
+    const a = await openRepo(f.cloneA);
+    const tracked = async (branch: string) =>
+      (
+        await runGit(a.repo.dataDir, ["rev-parse", "--verify", "--quiet", `origin/${branch}`], {
+          allowFailure: true,
+        })
+      ).stdout.trim();
+    /** cloneB から branch にコミットを積んで push し、その SHA を返す */
+    const pushTo = async (branch: string): Promise<string> => {
+      await git(f.cloneB, ["checkout", "-q", "-B", branch]);
+      await git(f.cloneB, ["commit", "-q", "--allow-empty", "-m", `${branch} が進む`]);
+      await git(f.cloneB, ["push", "-q", "origin", branch]);
+      return (await git(f.cloneB, ["rev-parse", "HEAD"])).stdout.trim();
+    };
+    const release = await pushTo("release/1.x");
+    const develop = await pushTo("develop");
+    // 既定の refspec はすべてのブランチを取り込むので、fetchBases は取り込まない（sync の取り込みに任せる）
+    expect(await fetchBases(a.repo, ["develop", "release/1.x"])).toBeUndefined();
+    expect(await tracked("release/1.x")).toBe("");
+    // main だけを追う clone では、sync の取り込みが追わない base を名指しで取り込む。リモートにない base は外して続ける
+    await git(f.cloneA, [
+      "config",
+      "remote.origin.fetch",
+      "+refs/heads/main:refs/remotes/origin/main",
+    ]);
+    expect(await fetchBases(a.repo, ["develop", "no-such-branch", "release/1.x"])).toBeUndefined();
+    expect(await tracked("release/1.x")).toBe(release);
+    expect(await tracked("develop")).toBe(develop);
+    expect(await tracked("no-such-branch")).toBe("");
+    // リモートがなければ何もしない
+    expect(await fetchBases({ ...a.repo, codeRemote: null }, ["develop"])).toBeUndefined();
   });
 });
 

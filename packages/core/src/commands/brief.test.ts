@@ -47,6 +47,7 @@ describe("サブエージェントに渡す文の形（brief）", () => {
       "deguboard: ticket=t12 step=implement
       Implement ticket t12 "右の列を細くする" and create the PR as a draft.
       - Location: worktree /work/deguboard.worktrees/feat/t12, branch feat/t12. Edit files only inside this worktree.
+      - Base: main (the ticket's base branch: the work branch was cut from it, so make the PR with \`--base main\`).
       - Plan p3 scope: 右の列の CSS だけ
       - Approach: 幅の変数を 1 つ足す
       - Conventions: Follow the agent instruction file at the repository root, and the steps below. Write the ticket ID (t12) in the PR body.
@@ -197,6 +198,19 @@ describe("dg brief と dg next の文（EX-3）", () => {
     expect(fix).toMatchObject({ step: "fix" });
     expect(fix.text.split("\n")[0]).toBe("deguboard: ticket=t1 step=fix");
     expect(fix.text).toContain("1. 直す指摘");
+  });
+
+  it("実装の文の PR の向き先と、見直しの文の差分は、チケットの base を使う。base のないチケットは config の git.base_branch（TK-15）", async () => {
+    const ctx = await prepared();
+    await runCommand(ticketUpdate, ctx, { ticket: "t2", base: "release/1.x" });
+    const text = async (ticket: string, role: "implement" | "review") =>
+      (await runCommand(brief, ctx, { ticket, role })).data.text;
+    expect(await text("t2", "implement")).toContain(
+      "- Base: release/1.x (the ticket's base branch: the work branch was cut from it, so make the PR with `--base release/1.x`).",
+    );
+    expect(await text("t2", "review")).toContain("look at `git diff release/1.x...");
+    expect(await text("t1", "implement")).toContain("- Base: main (the ticket's base branch");
+    expect(await text("t1", "review")).toContain("look at `git diff main...");
   });
 
   it("段が low・free のチケットで見直しの文を求めると、文を返したうえで警告する。high・段なし・ほかの役では警告しない", async () => {

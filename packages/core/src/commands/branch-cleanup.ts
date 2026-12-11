@@ -6,6 +6,7 @@
 import path from "node:path";
 import { firstLine } from "../errors.js";
 import { baseTip, localTip } from "../git/facts.js";
+import { onBase } from "../git/repo.js";
 import { runGit } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
 import type { CommandContext } from "./define.js";
@@ -24,6 +25,8 @@ export interface RemovedWork {
 export interface MergedWork {
   id: string;
   branch: string;
+  /** チケットの base のブランチ名（commands/ticket-base.ts の baseOfTicket）。先端がマージ済みかは、この base に入っているかで確かめる */
+  base: string;
   /**
    * マージされた先端のコミット：マージされた PR の先端（gh の headRefOid）か、dg merge が手元で squash した作業ブランチの先端
    * （チケットの merged.head）。どちらもない・読めないときは undefined（base に入っているかだけで判定する）
@@ -117,7 +120,7 @@ export function removedByMerge(
  * 作業を失わないよう、次のどれかに当たれば何も消さず、理由と手で消すコマンドを warnings に出す：
  *   - 呼んだ作業ツリーがそのブランチの worktree
  *   - worktree にコミットしていない変更がある（追跡していないファイルを含む。無視されたファイルは見ない）
- *   - ローカルかリモートの先端が、マージされた PR の先端と違い、base にも入っていない（マージされていないコミットがある）
+ *   - ローカルかリモートの先端が、マージされた PR の先端と違い、チケットの base にも入っていない（マージされていないコミットがある）
  * 書き込みのロックの外で呼ぶ（リモートを待つ間、ほかの書き込みを止めない）
  */
 export async function removeMergedWork(
@@ -146,7 +149,7 @@ export async function removeMergedWork(
     ...(remoteTip !== undefined && remote ? [`git push ${remote} --delete ${branch}`] : []),
   ].join(", ");
 
-  const base = await baseTip(ctx.repo);
+  const base = await baseTip(onBase(ctx.repo, work.base));
   /** 先端がマージ済みか（マージされた PR の先端と同じか、base に入っている）。消しても失うコミットがない */
   const merged = async (tip: string): Promise<boolean> => {
     if (work.mergedHead !== undefined && tip === work.mergedHead) return true;
@@ -159,7 +162,7 @@ export async function removeMergedWork(
   const unmerged = (where: string, tip: string) =>
     work.mergedHead !== undefined
       ? `the tip of the ${where} branch (${tip.slice(0, 7)}) differs from the commit that was merged (${work.mergedHead.slice(0, 7)})`
-      : `the tip of the ${where} branch (${tip.slice(0, 7)}) is not in ${ctx.repo.baseBranch}`;
+      : `the tip of the ${where} branch (${tip.slice(0, 7)}) is not in ${work.base}`;
 
   const reasons: string[] = [];
   if (dir !== null && path.resolve(dir) === path.resolve(ctx.repo.topLevel)) {

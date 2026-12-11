@@ -41,7 +41,6 @@ export interface GitRepo {
    * 手元のデータの worktree のブランチは名前によらず LOCAL_DATA_BRANCH（worktree.ts）で、push は LOCAL_DATA_BRANCH:dataBranch
    */
   dataBranch: string;
-  baseBranch: string;
   /**
    * 見直しとマージの進め方（config の review.mode）。local なら PR を使わず、gh を呼ばない。
    * gh を呼ぶかの分かれ目はこの値だけで、gh を呼ぶ関数が先に見る（model/review-mode.ts の prUnused）
@@ -49,11 +48,22 @@ export interface GitRepo {
   reviewMode: ReviewMode;
 }
 
-/** リモート・データのブランチ名・base_branch・進め方は後から決める（config を読む前に呼ぶため） */
-export type RepoPaths = Omit<
-  GitRepo,
-  "codeRemote" | "dataRemote" | "dataBranch" | "baseBranch" | "reviewMode"
->;
+/**
+ * base（作業ブランチの元で、マージの向き先になるブランチ）を決めた repo。base はリポジトリに 1 つではなくチケットごとに違う
+ * （TK-15）ので、GitRepo は base を持たず、base を読む git の関数はこの型を受ける：呼ぶ側が、どのチケットの base で
+ * 読むかを onBase で決めないと呼べない
+ */
+export interface BaseRepo extends GitRepo {
+  baseBranch: string;
+}
+
+/** repo を、base（ブランチ名）で読む形にする */
+export function onBase(repo: GitRepo, base: string): BaseRepo {
+  return { ...repo, baseBranch: base };
+}
+
+/** リモート・データのブランチ名・進め方は後から決める（config を読む前に呼ぶため） */
+export type RepoPaths = Omit<GitRepo, "codeRemote" | "dataRemote" | "dataBranch" | "reviewMode">;
 
 /** データのリモートの追跡 ref（refs/remotes/<データのリモート>/<データのブランチ名>）。データの追跡 ref の名前はここだけで作る */
 export function dataRemoteRef(repo: Pick<GitRepo, "dataRemote" | "dataBranch">): string {

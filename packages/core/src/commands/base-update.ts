@@ -5,6 +5,7 @@
 
 import { firstLine } from "../errors.js";
 import { fetchBase, localTip, trackedBaseTip } from "../git/facts.js";
+import { onBase } from "../git/repo.js";
 import { GitError } from "../git/run.js";
 import { advanceLocalBase, isAncestor } from "../git/squash.js";
 import { findBranchWorktree, findRebasingWorktree } from "../git/worktree.js";
@@ -21,23 +22,23 @@ export interface BaseUpdated {
 }
 
 /**
- * ローカルの base を、取り込んだリモートの base の先端へ早送りする。進めたら結果を、進めなかったら null を返す
+ * ローカルの base（branch。マージしたチケットの base）を、取り込んだリモートの base の先端へ早送りする。進めたら結果を、進めなかったら null を返す
  * （設定が false・進めるものがないときは黙って null、早送りにならない・git が拒んだときは理由と手で進めるコマンドを warnings に足す）。
  * 失敗は投げない：マージと照合は済んでいるので、呼んだコマンドは成功のままにする。
  * リモートを待つので、書き込みのロックの外で呼ぶ
  */
 export async function updateLocalBase(
   ctx: CommandContext,
+  branch: string,
   warnings: string[],
 ): Promise<BaseUpdated | null> {
-  const { repo } = ctx;
+  const repo = onBase(ctx.repo, branch);
   const remote = repo.codeRemote || null;
   if (
     remote === null ||
     !updatesBase({ enabled: ctx.config.merge.update_base, remote, prUnused: prUnused(repo) })
   )
     return null;
-  const branch = repo.baseBranch;
   let worktree: string | null = null;
   try {
     worktree = await findBranchWorktree(repo, branch);

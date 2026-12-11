@@ -41,6 +41,7 @@ import {
   requirePermission,
 } from "./permission.js";
 import { NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
+import { repoOfTicket } from "./ticket-base.js";
 
 export interface MergeView {
   ticket: string;
@@ -76,17 +77,18 @@ export interface MergeView {
  */
 async function finishMerge(
   ctx: CommandContext,
-  ticket: Pick<Ticket, "id" | "branch">,
+  ticket: Pick<Ticket, "id" | "branch" | "base">,
   record: Pick<MergeRecord, "commit" | "head">,
   opts: { push: boolean; deleteBranch: boolean; warnings: string[] },
 ): Promise<{ pushed: boolean | null; removed?: RemovedWork }> {
-  const remote = ctx.repo.codeRemote;
+  const repo = repoOfTicket(ctx, ticket);
+  const remote = repo.codeRemote;
   if (remote && opts.push) {
-    const refused = await pushBase(ctx.repo);
+    const refused = await pushBase(repo);
     if (refused) {
       const { message, detail } = pushRefused({
         ticket: ticket.id,
-        baseBranch: ctx.repo.baseBranch,
+        baseBranch: repo.baseBranch,
         remote,
         commit: record.commit,
         reason: refused.reason,
@@ -100,7 +102,12 @@ async function finishMerge(
     opts.deleteBranch && ticket.branch
       ? await removeMergedWork(
           ctx,
-          { id: ticket.id, branch: ticket.branch, mergedHead: record.head },
+          {
+            id: ticket.id,
+            branch: ticket.branch,
+            base: repo.baseBranch,
+            mergedHead: record.head,
+          },
           opts.warnings,
         )
       : undefined;
@@ -117,20 +124,19 @@ async function resumeMerge(
   record: MergeRecord,
   deleteBranch: boolean,
 ): Promise<{ view: MergeView; warnings: string[] }> {
-  const remote = ctx.repo.codeRemote ?? undefined;
+  const repo = repoOfTicket(ctx, ticket);
+  const remote = repo.codeRemote ?? undefined;
   const warnings: string[] = [];
   // リモートの base にもう入っているかは、取り込んでから比べる（取り込めなければ手元の追跡 ref と比べ、入っていなければ push を試みる）
-  if (remote) await fetchBase(ctx.repo).catch(() => undefined);
-  const local = await localTip(ctx.repo, ctx.repo.baseBranch);
+  if (remote) await fetchBase(repo).catch(() => undefined);
+  const local = await localTip(repo, repo.baseBranch);
   const decision = decideResume({
     ticket: ticket.id,
-    baseBranch: ctx.repo.baseBranch,
+    baseBranch: repo.baseBranch,
     commit: record.commit,
     remote,
-    onLocalBase: local ? await isAncestor(ctx.repo, record.commit, local) : undefined,
-    onRemoteBase: remote
-      ? await isAncestor(ctx.repo, record.commit, baseRefName(ctx.repo))
-      : undefined,
+    onLocalBase: local ? await isAncestor(repo, record.commit, local) : undefined,
+    onRemoteBase: remote ? await isAncestor(repo, record.commit, baseRefName(repo)) : undefined,
   });
   if (decision.kind === "stop")
     throw new OperationError("REJECTED", decision.message, decision.detail);
@@ -142,7 +148,7 @@ async function resumeMerge(
   return {
     view: {
       ticket: ticket.id,
-      base: ctx.repo.baseBranch,
+      base: repo.baseBranch,
       commit: record.commit,
       head: record.head,
       gate: null,
@@ -161,7 +167,7 @@ export const merge = defineCommand({
   positionals: ["ticket"],
   group: "merge",
   summary:
-    "When config's review.mode is local (no pull request is used), merge a ticket's work branch into the base branch on this machine, as one squash commit, only when it meets the quality gate (dg gate <ticket> --for merge; the conditions follow the ticket's gate level, see dg gate --help: mergeable is judged on this machine, and sha is the latest commit of the work branch, the remote tip when the code has a remote). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and merges nothing. This is the right way for an agent to merge on such a board; do not merge the work branch with git. After the gate passes, the decide value of the Workflow's review → done boundary judges the call as for dg pr merge (dg workflow show gives its value; see dg ticket move --help for the values; the boundary's requires are not judged here, because the merge makes the fact and reconcile moves the ticket): when it asks for a person's approval, an agent merges after a person approved the merge, with --approved-by, and without it the call returns TRANSITION_REJECTED and merges nothing. An agent merges without asking only with --auto, in a flow that a person started with --auto, when the value is ask_unless_auto (the approver recorded is the agent, marked auto; --auto on any other value is rejected), or, with neither flag, when the value is anyone or agent_only. A value of human_only rejects an agent, and a person passes a value of agent_only with --override (the reason is in the commit of the record). Merging outside the conditions of the level is a person's decision, fixed in Core (neither the config nor workflow.yaml changes it): it always needs --approved-by, from a person's call too, and --auto does not skip it. Ask a person, and only when approved, pass --approved-by, which lets the merge go ahead with unmet check, review, fix_rounds, and acceptance (data.overridden gives the ones overridden). " +
+    "When config's review.mode is local (no pull request is used), merge a ticket's work branch into the ticket's base branch (base of dg ticket show; config's git.base_branch for a ticket with none recorded) on this machine, as one squash commit, only when it meets the quality gate (dg gate <ticket> --for merge; the conditions follow the ticket's gate level, see dg gate --help: mergeable is judged on this machine, and sha is the latest commit of the work branch, the remote tip when the code has a remote). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and merges nothing. This is the right way for an agent to merge on such a board; do not merge the work branch with git. After the gate passes, the decide value of the Workflow's review → done boundary judges the call as for dg pr merge (dg workflow show gives its value; see dg ticket move --help for the values; the boundary's requires are not judged here, because the merge makes the fact and reconcile moves the ticket): when it asks for a person's approval, an agent merges after a person approved the merge, with --approved-by, and without it the call returns TRANSITION_REJECTED and merges nothing. An agent merges without asking only with --auto, in a flow that a person started with --auto, when the value is ask_unless_auto (the approver recorded is the agent, marked auto; --auto on any other value is rejected), or, with neither flag, when the value is anyone or agent_only. A value of human_only rejects an agent, and a person passes a value of agent_only with --override (the reason is in the commit of the record). Merging outside the conditions of the level is a person's decision, fixed in Core (neither the config nor workflow.yaml changes it): it always needs --approved-by, from a person's call too, and --auto does not skip it. Ask a person, and only when approved, pass --approved-by, which lets the merge go ahead with unmet check, review, fix_rounds, and acceptance (data.overridden gives the ones overridden). " +
     NEVER_OVERRIDDEN_LOCAL +
     ", so they stay GATE_FAILED even with --approved-by. " +
     "The merge is pinned to the commit the gate judged (data.head): dg makes the squash commit from the result of merging that commit into the current tip of base (fetched again just before; the remote's base branch when the code has a remote), with that tip as its only parent, without touching any worktree, and then fast-forwards the local base branch to it (in the worktree that has the base branch checked out, when there is one; uncommitted changes there are kept, and git refuses the fast-forward when they overlap). If base moved on after the judgment so that the commit no longer meets base or mergeable, it returns GATE_FAILED and merges nothing; if the local base branch has commits that the judged tip of base does not have, it returns REJECTED and merges nothing. It is always a squash (config's merge.method applies to dg pr merge only). The squash commit's subject is the ticket's title and ID unless --message is given, and its body lists the subjects of the squashed commits; its author is the caller's git identity. " +
@@ -227,10 +233,12 @@ export const merge = defineCommand({
     // passGate が merge で先端を要求し、ゲートが作業ブランチのないチケットを通さないので、ここで欠けることはない（型を絞るための確認）
     if (sha === null || !ticket.branch)
       throw new Error(`The gate for ${ticketId} judged no commit of a work branch`);
-    const baseBranch = ctx.repo.baseBranch;
+    // マージの向き先はチケットの base（ゲートが判定したのと同じ base）
+    const repo = repoOfTicket(ctx, ticket);
+    const baseBranch = repo.baseBranch;
     // squash の親にする base を読み直して決め直す（ゲートの判定からここまでに base が進んでいれば止める。merge-judge.ts の decideSquash）
-    const squash = await readSquash(ctx.repo, sha);
-    const localBase = await localTip(ctx.repo, baseBranch);
+    const squash = await readSquash(repo, sha);
+    const localBase = await localTip(repo, baseBranch);
     const decision = decideSquash({
       ticket: ticketId,
       baseBranch,
@@ -260,7 +268,7 @@ export const merge = defineCommand({
         created.reason,
       );
     const { commit } = created;
-    const advanced = await advanceLocalBase(ctx.repo, commit);
+    const advanced = await advanceLocalBase(repo, commit);
     if ("reason" in advanced)
       throw new OperationError(
         "GIT_ERROR",
@@ -295,7 +303,7 @@ export const merge = defineCommand({
       write = result.write;
     } catch (error) {
       // 記録のないマージは、照合が done にできず、次の dg merge も base の条件で止まる。ローカルの base を戻して、やり直せるようにする
-      const kept = await restoreLocalBase(ctx.repo, commit, advanced);
+      const kept = await restoreLocalBase(repo, commit, advanced);
       const note = kept
         ? `Local ${baseBranch} could not be put back (${kept.reason}), so it still has the squash commit ${commit.slice(0, 8)} with no record on the ticket: tell a person before doing anything else`
         : `Local ${baseBranch} was put back to where it was, so nothing is merged. Resolve the error and run dg merge ${ticketId} again`;

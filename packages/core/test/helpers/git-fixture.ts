@@ -14,7 +14,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { resolveRepoPaths, resolveRemote, type GitRepo } from "../../src/git/repo.js";
+import { resolveRepoPaths, resolveRemote, type BaseRepo } from "../../src/git/repo.js";
 import { runGit } from "../../src/git/run.js";
 import { ensureDeguboardWorktree } from "../../src/git/worktree.js";
 import { Store } from "../../src/storage/store.js";
@@ -217,7 +217,8 @@ export async function removeRemotes(clone: string): Promise<void> {
 }
 
 export interface OpenedRepo {
-  repo: GitRepo;
+  /** base を決めた repo（既定は main）。base を読む git の関数にそのまま渡せる */
+  repo: BaseRepo;
   store: Store;
 }
 
@@ -245,7 +246,7 @@ export async function openRepo(
   const paths = await resolveRepoPaths(dir);
   const remote = opts.remote === undefined ? await resolveRemote(paths, "origin") : opts.remote;
   await ensureDeguboardWorktree(paths, remote, "deguboard");
-  const repo: GitRepo = {
+  const repo: BaseRepo = {
     ...paths,
     codeRemote: remote,
     dataRemote: remote,

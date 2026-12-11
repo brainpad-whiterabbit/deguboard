@@ -246,13 +246,12 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
     }
   }
   if (initialized) {
-    // outside.ts が読むのはデータの場所とデータのリモートだけ。コードのリモートと base と進め方は使わない
+    // outside.ts が読むのはデータの場所とデータのリモートだけ。コードのリモートと進め方は使わない
     const repo: GitRepo = {
       ...paths,
       dataRemote: remote,
       dataBranch: target.branch,
       codeRemote: null,
-      baseBranch: "",
       reviewMode: "pr",
     };
     // 基準を書かないように、ロックを持つときの読み方（underLock）で確かめる。実行のときは書き込みのロックの中で呼ぶ。

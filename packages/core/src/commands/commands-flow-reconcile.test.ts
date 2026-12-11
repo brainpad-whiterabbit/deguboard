@@ -311,6 +311,60 @@ describe("チケットの流れ（照合と claim）", () => {
     });
   });
 
+  it("base の違う 2 枚のチケットは、claim が自分の base から作業ブランチを切り、照合が自分の base へのマージでだけ done にする（別の base へのマージでは動かない。TK-15）", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    // main にないコミットを持つ release/1.x を、リモートに作る
+    await git(f.cloneB, ["checkout", "-qb", "release/1.x"]);
+    await git(f.cloneB, ["commit", "-q", "--allow-empty", "-m", "リリースの修正"]);
+    await git(f.cloneB, ["push", "-q", "origin", "release/1.x"]);
+    const releaseTip = (await git(f.cloneB, ["rev-parse", "HEAD"])).stdout.trim();
+    await git(f.cloneB, ["checkout", "-q", "main"]);
+
+    // t1 は既定の base（main）、t2 は指定した base（release/1.x）
+    await claimedAndPushed(ctx, "t1", "t1-feature");
+    expect(ctx.store.tickets.get("t1")?.data).toMatchObject({ base: "main", base_from: "default" });
+    await runCommand(ticketCreate, ctx, { title: "hotfix" });
+    await runCommand(ticketUpdate, ctx, { ticket: "t2", base: "release/1.x" });
+    const claimed = await runCommand(ticketClaim, ctx, { ticket: "t2", branch: "t2-hotfix" });
+    // 起点はチケットの base の先端で、worktree もそこから切る（claim がその base を取り込む）
+    expect(claimed.data).toMatchObject({
+      base: "release/1.x",
+      base_from: "ticket",
+      branch_base: releaseTip,
+    });
+    const hotfix = claimed.data.worktree!;
+    expect((await git(hotfix, ["rev-parse", "HEAD"])).stdout.trim()).toBe(releaseTip);
+    await git(hotfix, ["commit", "-q", "--allow-empty", "-m", "作業 t2-hotfix"]);
+    await git(hotfix, ["push", "-q", "origin", "t2-hotfix"]);
+
+    // t2 の作業ブランチを main（t2 の base でないブランチ）へマージしても、t2 は done にならない
+    await git(f.cloneB, ["fetch", "-q", "origin"]);
+    await git(f.cloneB, ["merge", "-q", "--no-ff", "--no-edit", "origin/t2-hotfix"]);
+    await git(f.cloneB, ["push", "-q", "origin", "main"]);
+    const other = await runCommand(sync, ctx, {});
+    expect(other.data.reconciled).toEqual([]);
+    expect(ctx.store.tickets.get("t2")?.data.status).toBe("in_progress");
+
+    // それぞれ自分の base へマージすると、同じ sync で両方が done になる
+    await git(f.cloneB, ["merge", "-q", "--no-ff", "--no-edit", "origin/t1-feature"]);
+    await git(f.cloneB, ["push", "-q", "origin", "main"]);
+    await git(f.cloneB, ["checkout", "-q", "release/1.x"]);
+    await git(f.cloneB, ["merge", "-q", "--no-ff", "--no-edit", "origin/t2-hotfix"]);
+    await git(f.cloneB, ["push", "-q", "origin", "release/1.x"]);
+    const mainTip = (await git(f.cloneB, ["rev-parse", "origin/main"])).stdout.trim();
+    const before = (await git(f.cloneA, ["rev-parse", "main"])).stdout.trim();
+    const synced = await runCommand(sync, ctx, {});
+    expect(synced.data.reconciled).toEqual([
+      { id: "t1", from: "in_progress", to: "done", when: ["branch_merged"] },
+      { id: "t2", from: "in_progress", to: "done", when: ["branch_merged"] },
+    ]);
+    // done にしたチケットの base ごとに、ローカルの base を早送りする。この clone にローカルの release/1.x はないので、進むのは main だけ
+    const advanced = { branch: "main", from: before, to: mainTip, worktree: f.cloneA };
+    expect(synced.data.base_updated).toEqual(advanced);
+    expect(synced.data.bases_updated).toEqual([advanced]);
+  });
+
   it("照合が PR のマージを見てチケットを done にしたら、ローカルの base を base の worktree で早送りして base_updated に返す。worktree の変更と重なれば何も変えず、照合は成功のまま理由と手で進めるコマンドを警告する。done にしない sync には base_updated を付けない（t1315）", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);

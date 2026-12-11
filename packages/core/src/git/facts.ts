@@ -6,13 +6,14 @@ import { toIsoDateTime, type Status } from "../model/common.js";
 import { PR_UNUSED_REASON, prUnused } from "../model/review-mode.js";
 import type { Facts } from "../workflow/conditions.js";
 import {
+  basesOutsideRefspecs,
   branchAncestryNeeded,
   isEarlierWorkPr,
   judgeBranchMerged,
   type BranchMergeInput,
   type TipMerge,
 } from "./facts-judge.js";
-import type { GitRepo } from "./repo.js";
+import type { BaseRepo, GitRepo } from "./repo.js";
 import { GitError, runGh, runGit } from "./run.js";
 
 export interface BranchFactsOptions {
@@ -88,7 +89,7 @@ async function sha(repo: GitRepo, ref: string): Promise<string> {
  * base の ref の名前を作る式はここにだけ置く（取り込み・照合・検査の差分・dg next の取り込みの手が同じ名前を使う）
  */
 export function baseRefName(
-  repo: Pick<GitRepo, "codeRemote" | "baseBranch">,
+  repo: Pick<BaseRepo, "codeRemote" | "baseBranch">,
   local = false,
 ): string {
   return repo.codeRemote && !local
@@ -102,7 +103,7 @@ export function shortRefName(ref: string): string {
 }
 
 /** 照合の base。リモートの追跡ブランチがあればそれ、なければローカルのもの */
-export async function baseRef(repo: GitRepo): Promise<string | undefined> {
+export async function baseRef(repo: BaseRepo): Promise<string | undefined> {
   const remote = baseRefName(repo);
   if (repo.codeRemote && (await refExists(repo, remote))) return remote;
   const local = baseRefName(repo, true);
@@ -117,7 +118,7 @@ export type BaseFetch = () => Promise<{ reason: string } | undefined>;
  * base をリモートから追跡ブランチに取り込む。base の fetch はここにだけ置く。リモートがなければ何もしない。
  * git が見つからない・時間切れ（GitError）は投げる（呼ぶ側がそれぞれの扱いで受ける）
  */
-export async function fetchBase(repo: GitRepo): Promise<{ reason: string } | undefined> {
+export async function fetchBase(repo: BaseRepo): Promise<{ reason: string } | undefined> {
   if (!repo.codeRemote) return undefined;
   const fetched = await runGit(
     repo.dataDir,
@@ -132,11 +133,53 @@ export async function fetchBase(repo: GitRepo): Promise<{ reason: string } | und
 }
 
 /**
+ * 照合の前に、終わっていないチケットが使う base（bases。model/ticket-base.ts の basesInUse）をまとめて取り込む（sync）。
+ * sync の取り込み（sync.ts の fetchCode）がリモートの設定の refspec で取り込む base は、もう取り込んであるので除き
+ * （facts-judge.ts の basesOutsideRefspecs。既定の refspec なら何も残らず、リモートを待たない）、残りを 1 回の fetch で取り込む。
+ * リモートにない base は外して取り込み直す（1 つないだけで、ほかの base の取り込みを止めない。その base は照合が不明として読む）。
+ * 取り込めなければ理由を返す（呼ぶ側は警告にして、手元の ref で照合を続ける）。git が見つからない・時間切れ（GitError）は投げる
+ */
+export async function fetchBases(
+  repo: GitRepo,
+  bases: readonly string[],
+): Promise<{ reason: string } | undefined> {
+  const remote = repo.codeRemote;
+  if (!remote || bases.length === 0) return undefined;
+  const configured = await runGit(repo.dataDir, ["config", "--get-all", `remote.${remote}.fetch`], {
+    allowFailure: true,
+  });
+  let rest = basesOutsideRefspecs(bases, remote, configured.stdout.split("\n").filter(Boolean));
+  while (rest.length > 0) {
+    const fetched = await runGit(
+      repo.dataDir,
+      [
+        "fetch",
+        remote,
+        ...rest.map((base) => {
+          const on = { codeRemote: remote, baseBranch: base };
+          return `+${baseRefName(on, true)}:${baseRefName(on)}`;
+        }),
+      ],
+      { allowFailure: true, timeoutMs: 60_000 },
+    );
+    if (fetched.code === 0) return undefined;
+    const missing = /couldn't find remote ref (\S+)/i.exec(fetched.stderr)?.[1];
+    const left = rest.filter((base) => `refs/heads/${base}` !== missing);
+    if (missing === undefined || left.length === rest.length)
+      return {
+        reason: `git fetch ${remote} ${rest.join(" ")} failed: ${firstLine(fetched.stderr)}`,
+      };
+    rest = left;
+  }
+  return undefined;
+}
+
+/**
  * 1 回の判定の中で base を 1 回だけ取り込む：最初に呼ばれたときだけ fetchBase し、後の呼び出しには同じ結果を返す。
  * dg gate と dg next は、先端のマージコミットを読む（tip-merge.ts）ときと base の今の先端を読む（baseContainment）ときに同じものを渡す。
  * 検査の後の読み直し（t1152）は時間が空くので、新しく作って取り込み直す
  */
-export function fetchBaseOnce(repo: GitRepo): BaseFetch {
+export function fetchBaseOnce(repo: BaseRepo): BaseFetch {
   let fetched: ReturnType<BaseFetch> | undefined;
   return () => (fetched ??= fetchBase(repo));
 }
@@ -145,7 +188,7 @@ export function fetchBaseOnce(repo: GitRepo): BaseFetch {
  * 作業ブランチを切る起点の SHA（照合の base の先端）。claim が `branch_base` に記録し、同じ SHA からブランチを切る（ST-4）。
  * ここでは fetch しない（claim は findMergedLeftover で base を取り込んだ後に呼ぶ）。base がなければ undefined
  */
-export async function baseTip(repo: GitRepo): Promise<string | undefined> {
+export async function baseTip(repo: BaseRepo): Promise<string | undefined> {
   const base = await baseRef(repo);
   return base ? await sha(repo, base) : undefined;
 }
@@ -156,7 +199,7 @@ export async function baseTip(repo: GitRepo): Promise<string | undefined> {
  * 含むと答えてしまうため。fetch は同じ判定の中で取り込みを 1 回にまとめるもの（fetchBaseOnce）。渡さなければここで取り込む
  */
 export async function baseContainment(
-  repo: GitRepo,
+  repo: BaseRepo,
   commit: string,
   fetch: BaseFetch = () => fetchBase(repo),
 ): Promise<{ sha: string; contained: boolean } | { reason: string }> {
@@ -186,7 +229,7 @@ export async function baseContainment(
  * claim の取り込みは deguboard ブランチだけなので、ここで base と対象のブランチを取り込む。取り込めなければ手元の ref で判定する
  */
 export async function findMergedLeftover(
-  repo: GitRepo,
+  repo: BaseRepo,
   branch: string,
 ): Promise<string | undefined> {
   const refs = [`refs/heads/${branch}`];
@@ -222,7 +265,7 @@ export async function findMergedLeftover(
 }
 
 export async function collectBranchFacts(
-  repo: GitRepo,
+  repo: BaseRepo,
   branch: string,
   opts: BranchFactsOptions,
 ): Promise<BranchFacts> {
@@ -583,7 +626,7 @@ async function collectPrFacts(
  * リモートがない・追跡ブランチがない（push していない・マージ後に消した）・base がないときは undefined
  */
 export async function branchCommitTimes(
-  repo: GitRepo,
+  repo: BaseRepo,
   branch: string,
 ): Promise<{ sha: string; at: string }[] | undefined> {
   if (!repo.codeRemote) return undefined;
@@ -689,7 +732,7 @@ export function localTip(repo: GitRepo, branch: string): Promise<string | undefi
  * base の追跡 ref（baseRefName。リモートがなければローカルの base）の先端の SHA。fetch はしない（呼ぶ側が fetchBase で取り込む）。
  * ref がない・読めないときは undefined
  */
-export function trackedBaseTip(repo: GitRepo): Promise<string | undefined> {
+export function trackedBaseTip(repo: BaseRepo): Promise<string | undefined> {
   return commitOf(repo, baseRefName(repo));
 }
 

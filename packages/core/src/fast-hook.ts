@@ -92,7 +92,7 @@ export async function fastHook(opts: {
   return run(paths, opts.now ?? (() => new Date()));
 }
 
-/** 場所だけの repo。リモート（データ・コード）の名前と基準のブランチは config を読まないと分からないので、読むと例外を投げる（runTurnStopped には remote を渡す） */
+/** 場所だけの repo。リモート（データ・コード）の名前は config を読まないと分からないので、読むと例外を投げる（runTurnStopped には remote を渡す） */
 function withoutRemote(paths: RepoPaths): GitRepo {
   const unread = (name: string) => ({
     get(): never {
@@ -105,7 +105,6 @@ function withoutRemote(paths: RepoPaths): GitRepo {
       dataRemote: unread("repo.dataRemote"),
       dataBranch: unread("repo.dataBranch"),
       codeRemote: unread("repo.codeRemote"),
-      baseBranch: unread("repo.baseBranch"),
       reviewMode: unread("repo.reviewMode"),
     },
   ) as GitRepo;

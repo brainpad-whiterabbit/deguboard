@@ -210,3 +210,35 @@ export function isEarlierWorkPr(
     Date.parse(pr.createdAt) < Date.parse(ticket.branchAt)
   );
 }
+
+/**
+ * リモートの設定の fetch の refspec（`git config --get-all remote.<remote>.fetch` の各行）が、ブランチ branch を
+ * そのリモートの追跡ブランチ（refs/remotes/<remote>/<branch>）へ取り込むか。`*` は元と先に 1 つずつの形だけを読む（git の refspec の形）。
+ * 取り込まない refspec（`^` で始まる除外）と、読めない形は取り込まないものとして数える
+ */
+function refspecTracks(refspec: string, remote: string, branch: string): boolean {
+  const spec = refspec.trim().replace(/^\+/, "");
+  const at = spec.indexOf(":");
+  if (spec.startsWith("^") || at <= 0) return false;
+  const [src, dst] = [spec.slice(0, at), spec.slice(at + 1)];
+  const [ref, tracking] = [`refs/heads/${branch}`, `refs/remotes/${remote}/${branch}`];
+  const star = src.indexOf("*");
+  if (star < 0) return src === ref && dst === tracking;
+  const [head, tail] = [src.slice(0, star), src.slice(star + 1)];
+  if (ref.length < head.length + tail.length || !ref.startsWith(head) || !ref.endsWith(tail))
+    return false;
+  return dst.replace("*", ref.slice(head.length, ref.length - tail.length)) === tracking;
+}
+
+/**
+ * bases のうち、リモートの設定の refspec が取り込まないもの（並びは bases のまま）。sync の取り込み（`git fetch <remote>`）は
+ * 設定の refspec に従うので、1 つのブランチだけを追う clone では、ほかの base の追跡ブランチが進まない。
+ * sync はここが返す base だけを、名指しで取り込む（facts.ts の fetchBases）。既定の refspec ならどれも取り込むので空
+ */
+export function basesOutsideRefspecs(
+  bases: readonly string[],
+  remote: string,
+  refspecs: readonly string[],
+): string[] {
+  return bases.filter((base) => !refspecs.some((spec) => refspecTracks(spec, remote, base)));
+}

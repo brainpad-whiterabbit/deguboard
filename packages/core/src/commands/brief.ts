@@ -21,6 +21,7 @@ import { defineCommand, ok, type CommandContext } from "./define.js";
 import { openPlanOf, ticketRef } from "./helpers.js";
 import { hooksSilentWarning, takeHookWarnings } from "./hook-sessions.js";
 import { staleSkillWarningsOf } from "./skill-files.js";
+import { baseOfTicket } from "./ticket-base.js";
 
 /** 文を組む役。implement は実装（claim の step）、review は見直し、fix は手直し（reclaim の step） */
 export const BRIEF_ROLES = ["implement", "review", "fix"] as const;
@@ -45,6 +46,7 @@ export interface BriefFacts {
   plan: { id: string; scope: string | null; approach: string | null } | null;
   /** コードのリモートの名前。リモートがなければ null（見直しの差分は手元の base と比べる） */
   remote: string | null;
+  /** チケットの base のブランチ名（記録がなければ config の git.base_branch。commands/ticket-base.ts の baseOfTicket） */
   baseBranch: string;
   /** PR を使わない形か（config の review.mode が local）。真なら PR の代わりに作業ブランチを渡し、ready は dg ready で行う */
   local: boolean;
@@ -117,6 +119,13 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         ? `Implement ticket ${id} "${f.title}" and commit it on the work branch. Make no PR: config's review.mode is local.`
         : `Implement ticket ${id} "${f.title}" and create the PR as a draft.`,
       where,
+      // 手順の節（guide）はどのチケットにも同じ文なので、このチケットの base はここで名指しする（PR の向き先。TK-15）
+      item(
+        "Base",
+        f.local
+          ? `${f.baseBranch} (the ticket's base branch: the work branch was cut from it and \`dg merge\` merges into it).`
+          : `${f.baseBranch} (the ticket's base branch: the work branch was cut from it, so make the PR with \`--base ${f.baseBranch}\`).`,
+      ),
       ...plan,
       // local の形では、Run の開始より後の作業ブランチのコミットでフックが実装の Run を success で閉じる（t1305）。
       // 途中でコミットして親に尋ねると、終わっていない実装が見直しへ進むため、コミットは終わってからに限る
@@ -293,7 +302,7 @@ export async function briefOf(
       : null,
     // このクローンにある config の git.remote（なければ null）
     remote: ctx.repo.codeRemote,
-    baseBranch: ctx.config.git.base_branch,
+    baseBranch: baseOfTicket(ctx, ticket),
     local: prUnused(ctx.repo),
     // 節の見出しは区切りの行に書くので外す（本文だけを入れる）
     guideText: note.text.replace(/^[^\n]*\n*/, ""),

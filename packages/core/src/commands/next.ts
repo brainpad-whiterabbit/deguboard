@@ -25,6 +25,7 @@ import { wipAdvanceStepOf, wipOverOf, wipWarningsOf } from "../workflow/wip.js";
 import { briefOf, type BriefRole } from "./brief.js";
 import { workIterationDecision } from "./work-iteration.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
+import { repoOfTicket } from "./ticket-base.js";
 import { FIX_ROUNDS_LIMIT, gateReads, heavyReviewRounds, reviewedTip } from "./gate-judge.js";
 import { agentDg as dg, openPlanOf, ticketRef } from "./helpers.js";
 import { planReadiness } from "./plan.js";
@@ -145,7 +146,10 @@ const WAITABLE: readonly NextKind[] = ["implement", "review", "fix", "merge_base
 
 /** 段階を求める材料（事実）。テストは事実を直に渡して求め方を確かめる */
 export interface StageFacts {
-  ticket: Pick<Ticket, "id" | "status" | "pr" | "branch" | "branch_at" | "gate" | "merged">;
+  ticket: Pick<
+    Ticket,
+    "id" | "status" | "pr" | "branch" | "branch_at" | "gate" | "merged" | "base"
+  >;
   /** Plan の待ち（after）と依存先の終わっていないもの */
   waiting: readonly string[];
   /**
@@ -399,10 +403,14 @@ export async function stageFactsOf(
   // 先端が base を取り込んだだけのマージコミットかを決める事実（dg gate と同じ関数。tip-merge.ts）
   const merged = tip
     ? await withTipMerge(
-        ctx.repo,
+        repoOfTicket(ctx, ticket),
         tip,
         runs.filter((r) => r.step === REVIEW_STEP),
-        { fetch: opts.fetch ? (opts.fetchBase ?? fetchBaseOnce(ctx.repo)) : undefined },
+        {
+          fetch: opts.fetch
+            ? (opts.fetchBase ?? fetchBaseOnce(repoOfTicket(ctx, ticket)))
+            : undefined,
+        },
       )
     : undefined;
   return {
@@ -456,13 +464,14 @@ export async function withBaseFact(
   fetchBase?: BaseFetch,
 ): Promise<StageFacts> {
   if (facts.pushedSha === undefined || !readsBaseBeforeReady(facts, stageOf(facts))) return facts;
-  const read = await baseContainment(ctx.repo, facts.pushedSha, fetchBase);
+  const repo = repoOfTicket(ctx, facts.ticket);
+  const read = await baseContainment(repo, facts.pushedSha, fetchBase);
   if ("reason" in read) return facts;
   return {
     ...facts,
     base: {
-      // 取り込みの手が git merge に渡す名前（origin/main など）
-      ref: shortRefName(baseRefName(ctx.repo)),
+      // 取り込みの手が git merge に渡す名前（origin/main など。チケットの base の追跡ブランチ）
+      ref: shortRefName(baseRefName(repo)),
       contained: read.contained,
     },
   };
@@ -831,7 +840,7 @@ export const next = defineCommand({
     requireReserveWithTakeOver(input);
     const ticket = ctx.store.require("ticket", input.ticket).data;
     // base の取り込みは、先端のマージコミットを読むときと ready の前に base を読むときで 1 回にまとめる
-    const fetchBase = fetchBaseOnce(ctx.repo);
+    const fetchBase = fetchBaseOnce(repoOfTicket(ctx, ticket));
     const facts = await withBaseFact(
       ctx,
       await stageFactsOf(ctx, ticket, { fetch: true, fetchBase }),

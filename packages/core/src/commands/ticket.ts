@@ -3,6 +3,7 @@
 import { prettifyError, z } from "zod";
 import { OperationError, UsageError } from "../errors.js";
 import { baseTip, collectBranchFacts, fetchPrCreatedAt, findMergedLeftover } from "../git/facts.js";
+import { onBase, type BaseRepo } from "../git/repo.js";
 import { findBranchWorktree } from "../git/worktree.js";
 import { AbortWrite, withWrite } from "../git/write.js";
 import { resolveActorRef, sameUser } from "../model/actor.js";
@@ -36,8 +37,9 @@ import type { Facts } from "../workflow/conditions.js";
 import { operationPolicy, requiresForTicket, type Operation } from "../workflow/resolve.js";
 import { claimRejectionError, decideClaim, decideReclaim, workBranchName } from "./claim-judge.js";
 import {
-  prepareIterationForClaim,
+  chooseIterationForClaim,
   prepareWorktreeForClaim,
+  startIterationForClaim,
   runSetupInWorktree,
 } from "./claim-setup.js";
 import {
@@ -51,7 +53,13 @@ import {
   WORK_STATUSES,
   workRouteOfMove,
 } from "./work-iteration-judge.js";
-import { BASE_NAME_HELP, basePatchValue, decideBaseFor } from "./ticket-base.js";
+import {
+  BASE_NAME_HELP,
+  baseOfTicket,
+  basePatchValue,
+  decideBaseFor,
+  repoOfTicket,
+} from "./ticket-base.js";
 import { dropSessionClaim, guardSessionClaim, recordSessionClaim } from "./claim-sessions.js";
 import {
   dropReservation,
@@ -733,8 +741,8 @@ export const ticketUpdate = defineCommand({
           input.branch === undefined || input.branch === null || input.branch === t.branch
             ? input.branch
             : workBranchName(t.id, input.branch);
-        if (branch !== undefined && branch !== (t.branch ?? null)) {
-          if (branch !== null) await requireBranchAvailable(ctx, t.id, branch);
+        const branchChanged = branch !== undefined && branch !== (t.branch ?? null);
+        if (branchChanged) {
           patch["branch"] = branch ?? undefined;
           patch["branch_at"] = branch === null ? undefined : patch["updated_at"];
           // 付け替えたブランチの起点は分からないので、前のブランチの起点を残さない（照合は祖先かだけで判定する。ST-4）
@@ -791,6 +799,16 @@ export const ticketUpdate = defineCommand({
           patch["base"] = decided?.base;
           patch["base_from"] = decided?.from;
         }
+        // 付け替えるブランチ名が使えるかは、この操作で書く base で確かめる（照合が比べるのと同じ base）
+        if (branchChanged && branch)
+          await requireBranchAvailable(
+            ctx,
+            t.id,
+            branch,
+            repoOfTicket(ctx, {
+              base: "base" in patch ? (patch["base"] as Ticket["base"]) : t.base,
+            }),
+          );
         if (input.depends_on !== undefined) {
           const ids = input.depends_on.map((ref) => store.require("ticket", ref).data.id);
           if (ids.includes(t.id) || wouldCreateCycle(store, t.id, ids)) {
@@ -953,7 +971,7 @@ export async function factsFor(
     .filter((f) => f !== "deps_done");
   if (gitFacts.length > 0 && doc.data.branch) {
     const needPr = gitFacts.some((f) => f.startsWith("pr_"));
-    const collected = await collectBranchFacts(ctx.repo, doc.data.branch, {
+    const collected = await collectBranchFacts(repoOfTicket(ctx, doc.data), doc.data.branch, {
       pr: doc.data.pr,
       needPr,
       status: doc.data.status,
@@ -969,12 +987,14 @@ export async function factsFor(
 /**
  * ブランチ名の使い回しを拒否する（ST-3）。終わっていない別のチケットが同じ名前を記録しているか、
  * 前の作業でマージ済みのブランチが同じ名前で残っていれば BRANCH_IN_USE。残ったブランチは照合が branch_merged で
- * done にし、PR を見ない照合では claim の時刻で外せないので、記録する前に止める
+ * done にし、PR を見ない照合では claim の時刻で外せないので、記録する前に止める。
+ * マージ済みかは、チケットが使う base（baseRepo。照合が比べるのと同じ base）で確かめる
  */
 async function requireBranchAvailable(
   ctx: CommandContext,
   ticketId: string,
   branch: string,
+  baseRepo: BaseRepo,
 ): Promise<void> {
   const other = [...ctx.store.tickets.values()].find(
     (d) => d.id !== ticketId && d.data.branch === branch && !isTerminal(d.data.status),
@@ -985,11 +1005,11 @@ async function requireBranchAvailable(
       `Branch ${branch} is in use by ${other.id} (${other.data.status}). Give a different name`,
     );
   }
-  const leftover = await findMergedLeftover(ctx.repo, branch);
+  const leftover = await findMergedLeftover(baseRepo, branch);
   if (leftover) {
     throw new OperationError(
       "BRANCH_IN_USE",
-      `The tip of branch ${leftover} is an ancestor of base (merged in earlier work, or cut from an old base), so reconcile would mark it done. Give a different name, or delete the old branch or bring it up to base, then try again`,
+      `The tip of branch ${leftover} is an ancestor of the ticket's base ${baseRepo.baseBranch} (merged in earlier work, or cut from an old base), so reconcile would mark it done. Give a different name, or delete the old branch or bring it up to base, then try again`,
     );
   }
 }
@@ -1333,7 +1353,7 @@ export const ticketClaim = defineCommand({
   group: "ticket",
   summary:
     "Start work on a ticket. Sets the assignee to yourself, records the branch and its start commit (branch_base: the tip of base, so that reconcile does not treat a branch with no commits as merged), and sets in_progress. Winning the push gives exclusive access. The Workflow's todo → in_progress boundary judges it, as for ticket move (see dg ticket move --help; dg workflow show gives its requires and decide): unmet requires reject it, and by the decide value an agent needs --approved-by or is rejected (when the value asks for a person's approval, an agent passes --approved-by after a person instructed or approved starting the ticket, where a person's approval of the Plan that includes it counts, or --auto in a flow that a person started with --auto, only when the value is ask_unless_auto; a person's claim is not asked). Claiming again (below) is not judged. Claiming a todo ticket assigned to another user changes the assignee with a warning, and the Workflow's governance.reassign judges it (dg workflow show gives its value). If the ticket is in a Plan awaiting approval, claim still succeeds and the warnings say to ask a person to approve it first. " +
-    "It also records the ticket's base branch (base) and where it came from (base_from), taking the first of: the ticket's own base (dg ticket update --base; base_from ticket), the first entry of config's git.label_bases whose label the ticket carries (label), the base of its Epic (epic), the base of its Iteration (iteration), and config's git.base_branch (default). The recorded base does not change when the config, the Epic, or the Iteration changes later; change it with dg ticket update --base. For now the recorded base does not move where the work starts: the work branch and the worktree are still cut from config's git.base_branch, whatever base is recorded. " +
+    "It also records the ticket's base branch (base) and where it came from (base_from), taking the first of: the ticket's own base (dg ticket update --base; base_from ticket), the first entry of config's git.label_bases whose label the ticket carries (label), the base of its Epic (epic), the base of its Iteration (iteration), and config's git.base_branch (default). The recorded base does not change when the config, the Epic, or the Iteration changes later; change it with dg ticket update --base. The recorded base is the branch the work starts from and is judged against: the work branch and the worktree are cut from its tip, and the quality gate, the merge, reconcile (dg sync), and the cleanup after the merge read it. A ticket in progress with no base recorded (claimed by an earlier version) is read with config's git.base_branch. " +
     "If lint.require_iteration is true and the ticket has no Iteration, it goes into the active Iteration (or else the planned one, if there is only one). If there is no target, or there is no active one and several are planned, it goes into none and the warnings say to ask a person. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it): if the ticket's Iteration is planned and no other Iteration is active, it becomes active; if another Iteration is active, or the ticket's Iteration is closed, claim is rejected (REJECTED, also with --without-branch), and the message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A ticket with no Iteration is not judged. Adding and starting are pushed in the same write as the claim. " +
     "After the push, it creates the work branch's worktree at worktree.root/<branch name> (change with --worktree-path) from that start commit, and puts its path in worktree. If a worktree for that branch already exists, it uses that; if only the local branch exists, it checks it out. If it cannot be created, the failure goes into the warnings and claim still succeeds. In a worktree it created (not an existing one), it runs config's worktree.setup commands; a failure goes into the warnings and claim still succeeds. That setup can take several minutes, such as pnpm install (limit 10 minutes), and claim does not return until it finishes. It creates no worktree with --no-worktree or --without-branch. " +
     "For an agent in a session that no dg hook has reached, it then opens an implementation Run (step implement) and prints its ID as run (on the last line of stdout in human output). The Run opens before the setup commands run. If it cannot be opened, only a warning is given and claim still succeeds. " +
@@ -1492,21 +1512,24 @@ export const ticketClaim = defineCommand({
           : input.branch === undefined
             ? defaultBranchName(doc.data)
             : workBranchName(doc.id, input.branch);
-        // 使えるかは、組み立てた後の名前で確かめる
-        if (branch) await requireBranchAvailable(ctx, doc.id, branch);
-        // 起点は requireBranchAvailable が取り込んだ base の先端。worktree はこの SHA から切り、照合は先端が
-        // これと同じブランチ（作業のないまま push したもの）を、base が進んでもマージ済みにしない（ST-4）
-        const start = branch ? await baseTip(ctx.repo) : undefined;
-        // Iteration への追加と開始は claim と同じ書き込みに入れ、claim の push で一緒に決まるようにする（ST-3）
-        const iteration = await prepareIterationForClaim(ctx, doc, iterationWarnings);
         // base は優先順で決めて記録する（TK-15）。決めるのは claim のこのときだけで、後で config・Epic・Iteration を
-        // 変えても記録は動かない。Iteration は、この claim が入れた後のもので見る
+        // 変えても記録は動かない。Iteration は、この claim が入れた後のもので見る。作業ブランチを切る元と、ブランチ名が
+        // 使えるかの確かめがこの base を読むので、どちらよりも先に決める
+        const iteration = chooseIterationForClaim(ctx, doc, iterationWarnings);
         const base = decideBaseFor(
           ctx.store,
           ctx.store.config,
           { ...doc.data, iteration },
           designatedBase(doc.data),
         );
+        const baseRepo = onBase(ctx.repo, base.base);
+        // 使えるかは、組み立てた後の名前で確かめる
+        if (branch) await requireBranchAvailable(ctx, doc.id, branch, baseRepo);
+        // 起点は requireBranchAvailable が取り込んだ、チケットの base の先端。worktree はこの SHA から切り、照合は先端が
+        // これと同じブランチ（作業のないまま push したもの）を、base が進んでもマージ済みにしない（ST-4）
+        const start = branch ? await baseTip(baseRepo) : undefined;
+        // Iteration への追加と開始は claim と同じ書き込みに入れ、claim の push で一緒に決まるようにする（ST-3）
+        await startIterationForClaim(ctx, doc, iteration, iterationWarnings);
         const now = nowIso(ctx);
         return ctx.store.update("ticket", doc.id, {
           iteration,
@@ -1560,13 +1583,10 @@ export const ticketClaim = defineCommand({
     const branch = result.value.data.branch;
     const made =
       branch && !input.no_worktree
-        ? await prepareWorktreeForClaim(
-            ctx,
-            branch,
-            input.worktree_path,
-            warnings,
-            result.value.data.branch_base,
-          )
+        ? await prepareWorktreeForClaim(ctx, branch, input.worktree_path, warnings, {
+            base: baseOfTicket(ctx, result.value.data),
+            start: result.value.data.branch_base,
+          })
         : null;
     // Run を開くのは claim が push で取れた後。人の claim・no_run・フックが届くセッションの agent の claim では開かない（RN-5）
     const opens = await claimOpensRun(

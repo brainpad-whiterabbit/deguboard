@@ -245,7 +245,7 @@ describe("dg の外の変更（SY-7・SY-8）", () => {
       expect(light.repo.dataRemote).toBe("origin");
       expect(() => light.store).toThrow("storeless");
       expect(() => light.config).toThrow("storeless");
-      expect(() => light.repo.baseBranch).toThrow("storeless");
+      expect(() => light.repo.codeRemote).toThrow("storeless");
       expect(((await runCommand(hook, light, stopInput(false))).data as HookView).output).toBe(
         undefined,
       );
