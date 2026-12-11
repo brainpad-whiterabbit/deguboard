@@ -11,7 +11,7 @@
 //   この PATH が拡張ホストに届くよう、--force-disable-user-env を付けて VS Code にログインシェルの環境変数を引かせない（launchIn）
 // - HOME は一時ディレクトリにする。拡張は起動のたびに起動ファイルを ~/.local/share/deguboard/ に書き、個人の置き場所
 //   （~/.claude/skills）の古い Skill を作業ブランチの版に更新するので、本物の HOME を渡すと開発者の手元を書き換える（t863）
-// VS Code の API に触れない純粋な部分（cleanEnv・isCspViolation・pickDisplay）は host.test.ts が確かめる
+// VS Code の API に触れない純粋な部分（cleanEnv・isCspViolation・describeError・pickDisplay）は host.test.ts が確かめる
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { access, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
@@ -70,6 +70,13 @@ export function cleanEnv(
  */
 export function isCspViolation(text: string): boolean {
   return /violates the following Content Security Policy directive/.test(text);
+}
+
+/** 捕まえていない例外を、文とスタックの 1 つの文字列にする。スタックが文を含まない（文で始まらない）ときは文を先頭に足す */
+export function describeError(error: { message: string; stack?: string | undefined }): string {
+  const stack = error.stack ?? "";
+  if (stack === "") return error.message;
+  return stack.includes(error.message) ? stack : `${error.message}\n${stack}`;
 }
 
 /** 使っていない X のディスプレイ番号を選ぶ（/tmp/.X<n>-lock があるものは使用中）。99 から探す */
@@ -170,7 +177,7 @@ const THEME_NAMES: Record<Theme, string> = {
 export interface WebviewWatch {
   /** CSP 違反の文（Console の error） */
   cspViolations: string[];
-  /** 捕まえていない例外（pageerror）の文 */
+  /** 捕まえていない例外（pageerror）の文とスタック */
   errors: string[];
   /** CSP 違反と例外以外の Console の error（調べるときの手がかり。検査では落とさない） */
   consoleErrors: string[];
@@ -267,7 +274,9 @@ async function launchIn(
     if (isCspViolation(text)) watch.cspViolations.push(text);
     else watch.consoleErrors.push(text);
   });
-  page.on("pageerror", (error) => watch.errors.push(error.message));
+  // 文だけでなくスタックも残す。「Found unexpected null」のように文だけでは投げた場所（拡張の画面か、VS Code の Webview の土台のページか）が
+  // わからない例外があり、ときどきしか出ないものは、落ちたときの出力で場所がわからないと調べ直せない（t1330）
+  page.on("pageerror", (error) => watch.errors.push(describeError(error)));
   await page.locator(".monaco-workbench").waitFor({ timeout: 120_000 });
 
   // Webview の iframe はビューの中ではなくワークベンチ直下の層に置かれ、ビューの位置に重ねて表示される。

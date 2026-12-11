@@ -1179,10 +1179,15 @@ async function attach(
   options: AttachOptions,
 ): Promise<void> {
   const webRoot = vscode.Uri.joinPath(context.extensionUri, "dist", "web");
-  webview.options = { enableScripts: true, localResourceRoots: [webRoot] };
   const client = folder ? clientFor(folder) : NO_FOLDER_CLIENT;
   // 初期化前のリポジトリで張れなかった見張りを、画面を開くたびに張り直す（張れていれば何もしない）
   if (folder) void watchData(folder, client);
+  // index.html は options を入れる前に読み、options と html の間に await を挟まない。VS Code は options を変えたときと html を入れたときの
+  // それぞれで Webview の中身を作り直す（空の html の枠を作り、次の中身が来たらその枠を捨てる）。間が空くと、空の枠の読み込みが
+  // 進んだところで枠が捨てられ、VS Code の Webview の土台のページ（webview/browser/pre/index.html）が、捨てた枠の contentWindow を
+  // assertIsDefined に渡して例外「Found unexpected null」を投げることがある（t1330）。続けて入れれば、空の枠は読み込みが始まる前に捨てられる
+  const indexHtml = await readFile(vscode.Uri.joinPath(webRoot, "index.html").fsPath, "utf8");
+  webview.options = { enableScripts: true, localResourceRoots: [webRoot] };
   webview.onDidReceiveMessage((message: unknown) => {
     if (!isWebviewRequest(message)) return;
     void handleRequest(client, message, options.actions).then((response) => {
@@ -1192,7 +1197,6 @@ async function attach(
       return webview.postMessage(response);
     });
   });
-  const indexHtml = await readFile(vscode.Uri.joinPath(webRoot, "index.html").fsPath, "utf8");
   webview.html = renderWebviewHtml(indexHtml, {
     asset: (p) => webview.asWebviewUri(vscode.Uri.joinPath(webRoot, p)).toString(),
     cspSource: webview.cspSource,
