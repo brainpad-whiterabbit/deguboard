@@ -346,9 +346,9 @@ export const configSchema = z.looseObject({
         },
       ),
       base_branch: described(z.string().min(1).default("main"), {
-        summary: "Base for work branches and for deciding what is merged",
+        summary: "Default base branch of a ticket",
         description:
-          "Base for work branches and for deciding what is merged. It is also the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order). Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base",
+          "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base",
       }),
       // ラベルの決まり（チケットの base を決める 2 番目の出どころ。model/ticket-base.ts）。チーム専用：人ごとに違うと、
       // 同じチケットの base が claim した人で変わる
