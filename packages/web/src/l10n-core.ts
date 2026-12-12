@@ -109,6 +109,11 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
     {
       ja: "ラベルでチケットの作業ブランチの名前に接頭辞を付ける決まり。1 項目に 1 つ、<label>=<prefix> の形で書く（<prefix> は英小文字・数字・ハイフンの 1 語で 30 文字まで。/ を含めず、チケットの ID の形にしない。例 hotfix=hotfix）。dg ticket claim と dg ticket update --branch は、そのラベルを持つチケットのブランチを <id>-<value> ではなく <prefix>/<id>-<value>（hotfix/t12-fix-login）で記録し、チケットが持つラベルに最初に当たった項目を使う。同じラベルは 1 回だけ書ける。接頭辞と同じ名前のブランチがリポジトリかコードのリモートにあるときは、決まりを書く操作を拒む（git は hotfix と hotfix/t12-fix-login を同時に持てない）。チケットに記録済みのブランチは、決まりを変えても変わらない",
     },
+  // git.promotions
+  "Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are branch names without the remote name (such as develop and main), and they must differ (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed":
+    {
+      ja: "長く続くブランチどうしの統合の流れ。1 項目に 1 つ、<from>=<to> の形で書く（<from> と <to> はリモートの名前を付けない、互いに違うブランチ名。例 develop=main）。<from> に <to> にない変更があり、<from> を <to> へ統合する終わっていない統合チケットがないとき、done のチケットの dg next が統合チケット（dg ticket create --promote-from <from> --promote-to <to> で作るチケット）の起票を勧め、起票するかは人が決める。dg がこの一覧から自分で起票やマージをすることはなく、一覧にないブランチの統合チケットも起票できる",
+    },
   // worktree.root
   "Where work worktrees go. A path relative to the repository": {
     ja: "作業 worktree の置き場所。リポジトリからの相対パス",
@@ -278,6 +283,10 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Work branch prefix for tickets that carry a label, as <label>=<prefix>": {
     ja: "ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）",
   },
+  // git.promotions
+  "Long-lived branches that are merged into another, as <from>=<to>": {
+    ja: "ほかのブランチへ統合する長く続くブランチ（<from>=<to> の形）",
+  },
   // worktree.root
   "Where work worktrees go": { ja: "作業 worktree の置き場所" },
   // worktree.setup
@@ -384,6 +393,10 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "No ticket gets its base from a label": { ja: "ラベルから base を決めるチケットはない" },
   // git.label_prefixes
   "No work branch gets a prefix": { ja: "作業ブランチに接頭辞を付けない" },
+  // git.promotions
+  "dg next suggests a promote ticket only for an Epic's base branch that dg created": {
+    ja: "dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ",
+  },
   // merge.base_methods
   "merge.method applies to every base": { ja: "どの base にも merge.method を使う" },
   // worktree.setup

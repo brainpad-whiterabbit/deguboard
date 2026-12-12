@@ -111,6 +111,7 @@ const NAMES: Record<string, string> = {
   "git.base_branch": msg("基準のブランチ"),
   "git.label_bases": msg("ラベルごとの base のブランチ"),
   "git.label_prefixes": msg("ラベルごとの作業ブランチの接頭辞"),
+  "git.promotions": msg("ブランチどうしの統合の流れ"),
   "worktree.root": msg("worktree の置き場所"),
   "worktree.setup": msg("worktree の準備のコマンド"),
   "priority.high": msg("優先度 high の判断基準"),

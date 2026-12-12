@@ -14,6 +14,7 @@ import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
 import { labelPrefixesProblem, PREFIX_VALUE_FORM } from "./branch-prefix.js";
+import { PROMOTE_VALUE_FORM, promotionsProblem } from "./promote.js";
 import { BASE_VALUE_FORM, labelBasesProblem } from "./ticket-base.js";
 import { BASE_PATTERN_FORM, baseMethodsProblem, PR_MERGE_METHODS } from "./merge-method.js";
 
@@ -384,6 +385,23 @@ export const configSchema = z.looseObject({
           description: `Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is ${PREFIX_VALUE_FORM} (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change`,
           example: ["hotfix=hotfix"],
           empty: "No work branch gets a prefix",
+        },
+      ),
+      // 長く続くブランチどうしの統合の流れの宣言（model/promote.ts の parsePromotion）。dg next が統合チケットの起票を勧める
+      // 根拠にだけ使う（commands/promote-next.ts）。チーム専用：人ごとに違うと、勧める統合が dg next を呼んだ人で変わる
+      promotions: described(
+        z
+          .array(z.string().min(1))
+          .superRefine((entries, ctx) => {
+            const problem = promotionsProblem(entries);
+            if (problem) ctx.addIssue({ code: "custom", message: problem });
+          })
+          .default([]),
+        {
+          summary: "Long-lived branches that are merged into another, as <from>=<to>",
+          description: `Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are ${PROMOTE_VALUE_FORM} (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed`,
+          example: ["develop=main"],
+          empty: "dg next suggests a promote ticket only for an Epic's base branch that dg created",
         },
       ),
     })

@@ -102,6 +102,7 @@ describe("スキーマ", () => {
       // ラベルの決まりが人ごとに違うと、同じチケットの base とブランチの名前の形が claim した人で変わる
       "git.label_bases",
       "git.label_prefixes",
+      "git.promotions",
       "metrics.read_transcripts",
       "merge.delete_branch",
       // 向き先の決まりが人ごとに違うと、同じ base へのマージの形がマージした人で変わる
@@ -661,6 +662,7 @@ describe("スキーマ", () => {
       "git.base_branch",
       "git.label_bases",
       "git.label_prefixes",
+      "git.promotions",
       "worktree.root",
       "worktree.setup",
       "commit.mode",

@@ -4,8 +4,10 @@
 import { describe, expect, it } from "vitest";
 import {
   decideBranchDeletion,
+  parsePromotion,
   promoteBranchKeptWarning,
   promoteProblem,
+  promotionsProblem,
   workHandlingOf,
   type WorkHandling,
 } from "./promote.js";
@@ -129,5 +131,31 @@ describe("promote の値の誤り（promoteProblem）", () => {
 
   it("from と to が同じブランチは弾く", () => {
     expect(promoteProblem({ from: "main", to: "main" })).toContain("the same branch (main)");
+  });
+});
+
+describe("統合の流れの宣言の形（parsePromotion・promotionsProblem。config の git.promotions）", () => {
+  it("<from>=<to> を最初の = で分けて読み、前後の空白を落とす", () => {
+    expect(parsePromotion("develop=main")).toEqual(promote);
+    expect(parsePromotion(" feature/x = release/1.x ")).toEqual({
+      from: "feature/x",
+      to: "release/1.x",
+    });
+  });
+
+  it("= がない・片方が空・ブランチ名に使えない値・同じブランチは読まない", () => {
+    for (const entry of ["develop", "=main", "develop=", "-x=main", "develop=a..b", "main=main"])
+      expect(parsePromotion(entry), entry).toBeUndefined();
+  });
+
+  it("一覧は、形に合わない項目と同じ組の 2 つ目を弾く。from が同じで to が違う組は通す", () => {
+    expect(promotionsProblem([])).toBeUndefined();
+    expect(promotionsProblem(["develop=staging", "staging=main", "develop=main"])).toBeUndefined();
+    expect(promotionsProblem(["develop=main", "oops"])).toContain(
+      '"oops" is not in the form <from>=<to>',
+    );
+    expect(promotionsProblem(["develop=main", " develop = main "])).toBe(
+      "develop=main is listed more than once",
+    );
   });
 });

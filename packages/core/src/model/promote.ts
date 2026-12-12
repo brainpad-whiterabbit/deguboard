@@ -30,6 +30,32 @@ export function promoteProblem(promote: Promote): string | undefined {
 }
 
 /**
+ * 統合の流れの宣言の 1 項目（config の git.promotions の `<from>=<to>`）を読む。形に合わなければ undefined。
+ * 最初の `=` で分ける（ラベルの決まり git.label_bases と同じ分け方）。宣言は起票を勧める根拠にだけ使い（commands/promote-next.ts）、
+ * チケットの扱いは変えない（扱いを決めるのはチケットの `promote` 欄だけ）
+ */
+export function parsePromotion(entry: string): Promote | undefined {
+  const at = entry.indexOf("=");
+  if (at <= 0) return undefined;
+  const promote = { from: entry.slice(0, at).trim(), to: entry.slice(at + 1).trim() };
+  return promoteProblem(promote) === undefined ? promote : undefined;
+}
+
+/** 統合の流れの宣言の一覧（git.promotions）の誤り。なければ undefined。形に合わない項目と、同じ組の 2 つ目を弾く */
+export function promotionsProblem(entries: readonly string[]): string | undefined {
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const promote = parsePromotion(entry);
+    if (!promote)
+      return `"${entry}" is not in the form <from>=<to>, where <from> and <to> are ${PROMOTE_VALUE_FORM}`;
+    const key = `${promote.from}=${promote.to}`;
+    if (seen.has(key)) return `${key} is listed more than once`;
+    seen.add(key);
+  }
+  return undefined;
+}
+
+/**
  * チケットの作業の扱い。普通のチケット（promote なし）はどれも「する」側で、統合チケットはどれも「しない」側：
  * from は dg が切った作業ブランチではなく、ほかの作業も使い続ける長く続くブランチなので、名前を付け直さず、
  * 残りとして疑わず、checkout せず、勝手に消さず、そこを base にしている作業を動かさない
