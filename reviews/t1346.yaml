@@ -1,0 +1,46 @@
+ticket: t1346
+rounds:
+  - at: 2026-12-12T16:54:26Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/merge-judge.ts
+        line: 54
+        reason: review.mode local の dg merge は、ゲートを通した後に readSquash で base を読み直し、decideSquash が requiresBase && !squash.contained なら GATE_FAILED で止める。この PR は gate の base の条件を統合チケットで「含まなくても満たす」に広げたが、decideSquash は含むかだけで決めたまま。to にある from にないコミットがマージコミットだけで中身も同じ統合チケット（前の統合を PR の形のマージコミットや手で入れた後に local へ移した場合など）は、dg gate と dg ready は通るのに、dg merge が毎回『base moved on after the gate judged it』という事実と違う文で止まり、受け入れ条件 1 の『gate の base の条件を満たす』が PR を使わない形のマージで効かない。gate-judge.test の『PR を使わない形でも同じに決める』は gate だけを見ていて、decideSquash を確かめていない
+        fix: "decideSquash に統合チケットの to の側の事実（readPromoteBase(repo, sha, squash.base, squash.tree)。promote のチケットで含まないときだけ読む）を渡し、!baseMet({ contained: squash.contained, promote }) で止めるようにする（merge.ts:279-283 の呼び手で読む）。decideSquash の組み合わせのテストに、統合チケットで same なら merge、differs・ownCommits>0 なら止めるケースを足す"
+      - severity: heavy
+        category: documents not updated (requirements)
+        cause: implementation
+        file: docs/requirements.md
+        line: 309
+        reason: EX-11 は『段が high・low なら、そのコミットが base の今の先端を含むことも条件にし』と約束しているが、この PR で統合チケットは to に from 以外の変更がなければ含まなくてもマージできるようになった。利用者に見える約束を変えたのに要件を同じ PR で直していない（CLAUDE.md の規約）
+        fix: EX-11 に例外を 1 句だけ足す（例：『…含むことも条件にし（統合チケットは、to に from 以外の変更がなければ含まなくてよい）』）。細部は書かず、正本は dg gate --help、理由は ADR-040 への案内にする
+      - severity: heavy
+        category: ADR not rewritten
+        cause: implementation
+        file: docs/adr/ADR-026-guard-pr-and-data.md
+        line: 7
+        reason: ADR-026 の決定の要約（7 行）と決定（24 行）は、検査を回す段のマージは先端が base の今の先端を含むことを例外なく条件にするとしている。この PR は統合チケットでその判断を変え（ADR-040 21 行に足した）、ADR-026 の本文はそのまま。ADR-026 だけを読むと統合チケットにも含むことが要ると読める
+        fix: ADR-026 の 7 行と 24 行に『統合チケットの例外は ADR-040』の 1 句を足す（細部は ADR-040 と dg gate --help に任せ、ADR-026 には写さない）
+      - severity: light
+        category: ADR reason
+        cause: implementation
+        file: docs/adr/ADR-040-promote.md
+        line: 50
+        reason: 採らなかった案『tree だけで決める』の理由が『to を from に入れる手順を変えない範囲にとどめた』で、何を守るためかが書かれず、同じ文が gate-judge.ts:431 のコメントにもある（推し量った理由）。tree が同じならその案でも検査はマージの結果を見ているので、この理由では再提案を退けにくい
+        fix: 人の決定に沿った実質の理由に書き換える。たとえば『to に自分のコミット（hotfix・squash で入れた前の統合）を残したまま統合を重ねると、from が to の履歴を持たないまま to にだけあるコミットが積もり、ADR-040 がマージコミットで残す to と from の履歴の対応が崩れ、後の統合・backport の比較と競合の手順が from に to を入れる前提を失うため』のように。根拠が人の判断だけなら、その旨を人に確かめてから書く。gate-judge.ts:431 のコメントも同じ理由に合わせる
+      - severity: light
+        category: documents drift
+        cause: implementation
+        file: docs/usage.ja.md
+        line: 35
+        reason: 承認で越えられない条件として『作業ブランチが base の今の先端を含むこと（含まないときは、エージェントが base を取り込んで push し直す）』と書き、統合チケットの例外がない。docs/usage.md の同じ節と docs/development.md:67 も同じ。統合チケットは base を取り込んで push もしない（from に直に push しない）ので、統合チケットについては二重にずれる
+        fix: 要約の文なので、統合チケットの例外を短く足すか、細部を dg gate --help に任せる形に直す（usage.md と usage.ja.md は同じ PR でそろえる）。Iteration の見直しに回してもよい
+      - severity: light
+        category: out of scope (pre-existing)
+        cause: ticket
+        file: packages/core/src/guide/guide-work.md
+        line: 53
+        reason: 範囲の外の指摘。review.mode local では dg merge が常に squash するので、統合チケットを dg merge で入れると to に from にない非マージのコミット（squash のコミット）が残り、2 回目の統合は ownCommits>0 でこの PR の条件に当たらない。さらに Conflict の手順の『from を base にしたチケット』も dg merge で from に squash されると from は to を含まないままなので、merge_base が繰り返される。PR の前からの問題で、この PR の受け入れ条件は PR を使う形で満たされている
+        fix: 別のチケットで、PR を使わない形の統合と取り込みの手順（マージコミットで入れる手段の有無）を決める
