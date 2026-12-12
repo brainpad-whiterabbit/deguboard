@@ -1,0 +1,39 @@
+ticket: t1337
+rounds:
+  - at: 2026-12-12T11:05:49Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: unknown
+        file: packages/core/src/commands/next.ts
+        line: 701
+        reason: For a todo ticket, dg next gives the claim command `ticket claim <id> --branch <short-english-words> --no-run` (and line 527 tells a person to claim with --branch). This PR makes claim reject --branch for a promote ticket as a usage error (ticket.ts claim handler), so a promote ticket advanced through dg next / dgwork fails at the claim step as given.
+        fix: Have next build the claim command without --branch when workHandlingOf(ticket).composesBranchName is false (lines 527 and 701), and add a next test for a promote ticket.
+      - severity: heavy
+        category: bug
+        cause: unknown
+        file: packages/core/src/commands/gate-check.ts
+        line: 367
+        reason: The check of the quality gate (dg gate --only check, dg pr ready, dg pr merge) runs actions.test in the work branch's worktree and fails when there is none, with the detail 'claim creates the worktree'. A promote ticket never gets a worktree from claim after this PR, so its check always fails with a message that is now false, and its merge needs a person's override of check.
+        fix: Decide how the check runs for a promote ticket (for example, tell the caller to add a worktree of from by hand, or judge it differently) and make the detail at lines 331-336 and 365-369 say so for a promote ticket instead of 'claim creates the worktree'; cover it with a test.
+      - severity: heavy
+        category: documents left stale
+        cause: implementation
+        file: packages/core/src/guide/guide-work.md
+        line: 72
+        reason: The guide still says claim creates the worktree of the work branch 'for every claim with a branch' (also line 25 in the implement step), and line 76 says to change the --branch value on BRANCH_IN_USE. This PR changed claim so that a promote ticket gets no worktree and --branch is a usage error; the steps of the work stage that reach the changed behavior were not updated.
+        fix: In guide-work.md lines 25, 72, and 76, state that a promote ticket's claim records from as its branch, creates no worktree, and takes no --branch (pointing at dg ticket claim --help), without copying the details.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-done.md
+        line: 25
+        reason: The step says dg pr merge / dg merge / sync delete the work branch when merge.delete_branch is true; the promote-ticket exception (from is kept unless dg recorded creating it) is not mentioned. The existing instruction to relay warnings covers the outcome, so this is only wording.
+        fix: Add a short clause that the source branch of a promote ticket is kept unless dg created it (see dg pr merge --help).
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/setup.ts
+        line: 627
+        reason: The References name claim-judge.ts, claim-setup.ts, and git/facts.ts, which the diff does not touch, and the diff changes merge.ts, reconcile-judge.ts, setup.ts, ticket-base.ts (commands and model), and ADR-039, which the section does not list.
+        fix: No code change needed; keep the References in line with where the work lands for later tickets.
