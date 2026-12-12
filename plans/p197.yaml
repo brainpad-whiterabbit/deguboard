@@ -4,7 +4,7 @@ after:
   t1337:
     - t1336
     - t1341
-pending_approval: true
+pending_approval: false
 details:
   t1336:
     scope: 向き先のパターンごとのマージの方法の設定と、dg のマージのコマンド（PR と local）での選び方。プリセットは含まない
@@ -30,3 +30,5 @@ details:
     scope: dg init --branching の5つのプリセットと、README・usage（英語と日本語）の始め方
     approach: プリセットを config の値の表として core に置き、各プリセットが config の検査を通るテストを書く
     tier: standard
+approved_by: maji
+approved_at: 2026-12-12T02:17:27Z
