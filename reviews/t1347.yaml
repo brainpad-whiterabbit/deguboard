@@ -1,0 +1,39 @@
+ticket: t1347
+rounds:
+  - at: 2026-12-12T17:11:38Z
+    findings:
+      - severity: heavy
+        category: stale procedure in documents
+        cause: implementation
+        file: packages/core/src/guide/guide-review.md
+        line: 31
+        reason: The 'Merging without meeting the gate' section tells the agent to run `dg --json --actor agent pr merge <id> --approved-by human` with no exception for promote tickets. A promote PR that misses the gate and is approved goes through this step, and without --method it is merged by merge.base_methods / merge.method (squash on main), which is exactly what this PR changes the procedure to avoid.
+        fix: "Add the promote exception here too: for a promote ticket, pass `--method merge` (as `commands` of `wait_merge` and 'Advancing a promote ticket' in `dg guide work` say)."
+      - severity: heavy
+        category: stale procedure in documents
+        cause: implementation
+        file: packages/core/src/guide/guide-done.md
+        line: 21
+        reason: When the PR is not merged yet, guide-done tells the agent to run `dg --json --actor agent pr merge <id> --approved-by human` after approval, with no `--method merge` for a promote ticket. The done stage reaches the changed merge step, so a promote PR merged by this step is squashed under the default config.
+        fix: Say that a promote ticket's PR is merged with `--method merge` (or tell the agent to run the merge command that `commands` of `wait_merge` give).
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/core/src/guide/guide-all.md
+        line: 66
+        reason: Acceptance criterion 2 asks guide-all to show the same method for a promote ticket. Line 79 was updated, but the 'Merge follows approval of the work stage' item on line 66 still gives `dg pr merge <id> --approved-by human` as the command to run after approval, with no promote exception.
+        fix: Add the same exception as line 79 (a promote ticket's PR is merged with `--method merge`, as `commands` of `wait_merge` give it), or drop the literal command and point to the merge command of `wait_merge`.
+      - severity: light
+        category: detail in ADR
+        cause: implementation
+        file: docs/adr/ADR-040-promote.md
+        line: 22
+        reason: The parenthetical '（PR を使わない形の `dg merge` は squash しかしないので付けない）' is a detail of how the command is built, and it is already written in the comment of mergeCommandOf in packages/core/src/commands/promote-next.ts and in usage.md line 72.
+        fix: Drop the parenthetical from the ADR and keep the decision (promote PRs go in with a merge commit, and dg next's merge step carries --method merge).
+      - severity: light
+        category: design gap (enforcement)
+        cause: ticket
+        file: packages/core/src/commands/pr.ts
+        line: 1
+        reason: ADR-040 now decides that a promote PR goes in with a merge commit whatever merge.base_methods / merge.method say, but `dg pr merge <id>` without --method still squashes a promote ticket under the default config. The ADR states the mechanism truthfully (dg next adds the flag), so it is not wrong, but the decision holds only when every path follows dg next; any guide or a human that runs the bare command (see the three heavy findings) breaks it. The ticket scoped the change to dg next and the guides.
+        fix: As a follow-up ticket, consider making `dg pr merge` choose merge for a promote ticket when --method is omitted (and refuse or warn on an explicit squash), then simplify the guides back to 'leave out --method'.
