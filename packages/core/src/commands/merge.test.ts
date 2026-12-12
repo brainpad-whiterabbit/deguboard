@@ -111,6 +111,38 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     expect(await rev("refs/heads/main")).toBe(before);
   });
 
+  it("merge.base_methods がチケットの base に squash 以外を言えば、ゲートを判定する前に REJECTED で拒む。決まりに当たらないときの merge.method は見ずに squash する（t1336）", async () => {
+    const { ctx, rev } = await prepared();
+    await runCommand(configSet, asHuman(ctx), {
+      key: "merge.base_methods",
+      value: "feature/*=squash,main=merge",
+    });
+    const ruled = await openContext({ cwd: ctx.repo.topLevel, actor });
+    const before = await rev("refs/heads/main");
+    const err = await rejection(runCommand(merge, ruled, { ticket: "t1", approved_by: "human" }));
+    expect(err!.code).toBe("REJECTED");
+    expect(err!.message).toBe(
+      "config's merge.base_methods says merge for the base main of t1 (main=merge), and dg merge only squashes",
+    );
+    expect(err!.detail).toContain("main=squash");
+    expect(await rev("refs/heads/main")).toBe(before);
+
+    // 決まりに当たらなければ、merge.method が squash 以外でも squash する
+    await runCommand(configSet, asHuman(ruled), {
+      key: "merge.base_methods",
+      value: "feature/*=merge",
+    });
+    await runCommand(configSet, asHuman(ruled), { key: "merge.method", value: "rebase" });
+    const fallback = await openContext({ cwd: ctx.repo.topLevel, actor });
+    const view = await mergeOf(fallback, { approved_by: "human" });
+    expect(view.base).toBe("main");
+    expect(
+      (await git(ctx.repo.topLevel, ["rev-list", "--parents", "-n", "1", view.commit])).stdout
+        .trim()
+        .split(" "),
+    ).toHaveLength(2);
+  });
+
   it("品質ゲートを満たさなければ GATE_FAILED でマージせず、人の承認があれば越えられる条件を越えて、判定した先端を base に squash する。squash のコミット・承認者・越えた条件をチケットに記録して base を push し、照合がその記録で done にする", async () => {
     const { ctx, rev, ticket, remoteMain, dataSubject, tip } = await prepared({ gate: "high" });
     const base = await rev("refs/remotes/origin/main");
