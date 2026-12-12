@@ -135,7 +135,7 @@ describe("統合の PR が向き先と競合したときの手（promoteConflict
         "The pull request of t1 (develop into main) conflicts with main",
       );
       expect(step.commands).toEqual([
-        expect.stringContaining("ticket update <new-id> --base develop"),
+        expect.stringContaining('--title "Merge main into develop" --base develop'),
         expect.stringContaining("git merge --no-ff origin/main"),
         expect.stringContaining("--method merge"),
         expect.stringContaining("next t1"),
@@ -172,7 +172,7 @@ describe("統合の PR が向き先と競合したときの手（promoteConflict
     );
     expect(step.commands.join("\n")).not.toContain("In the worktree of the work branch");
     expect(step.commands.join("\n")).not.toContain("resolve the conflict");
-    expect(step.commands[0]).toContain("ticket update <new-id> --base develop");
+    expect(step.commands[0]).toContain('--title "Merge main into develop" --base develop');
     // 普通のチケットの merge_base は、worktree で merge する手のまま
     const plain = nextOf(ctx, { ...behind, ticket: { ...behind.ticket, promote: undefined } });
     expect(plain).toMatchObject({ kind: "merge_base", ask_human: null });

@@ -200,13 +200,16 @@ describe("from に to を入れる手順（backMergeStep）", () => {
     expect(step.ask).toContain("do not merge main into it directly and do not push to it");
     expect(step.ask).toContain("Ask a person whether to file a ticket");
     expect(step.commands).toEqual([
-      expect.stringContaining("ticket update <new-id> --base develop"),
+      expect.stringContaining(
+        'dg --json --actor agent ticket create --title "Merge main into develop" --base develop --created-by human',
+      ),
       expect.stringContaining("git merge --no-ff origin/main"),
       expect.stringContaining("pr merge <new-id> --method merge --approved-by human"),
       expect.stringContaining("dg --json --actor agent next t5"),
     ]);
     expect(step.commands[0]).toMatch(/^Only after a person approves filing it: /);
-    expect(step.commands[0]).toContain('ticket create --title "Merge main into develop"');
+    // 起票と base の記録は 1 手：後から ticket update で base を書く手を勧めない
+    expect(step.commands[0]).not.toContain("ticket update");
     expect(step.commands[1]).toContain("resolve the conflict");
     expect(step.commands[1]).toContain("--base develop");
     expect(step.commands[2]).toContain("the conflict would come back");
