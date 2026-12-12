@@ -1,0 +1,32 @@
+id: p197
+tickets: [t1336, t1341, t1337, t1338, t1339, t1340]
+after:
+  t1337:
+    - t1336
+    - t1341
+pending_approval: true
+details:
+  t1336:
+    scope: 向き先のパターンごとのマージの方法の設定と、dg のマージのコマンド（PR と local）での選び方。プリセットは含まない
+    approach: config にパターンと方法の組を足し、base から方法を選ぶ純関数を core に置いて両方のマージのコマンドが使う
+    tier: standard
+  t1341:
+    scope: 依存するチケットの作業ブランチを base にすることと、前のチケットが done になった sync での base と PR の向き先の付け替え
+    approach: 付け替えるかの判定を reconcile 側の純関数に置き、sync で前のブランチを消す前に PR の向き先を書き換えて取り込む
+    tier: heavy
+  t1337:
+    scope: promote 欄の記録と、統合チケットの claim・マージ・後片付けの特別な扱い。dg next の勧めは含まない
+    approach: promote 欄だけで特別な扱いを決める純関数を置き、claim・PR・branch-cleanup・facts がそれを見て分岐し、ADR-039 と requirements 5.4 を直す
+    tier: heavy
+  t1338:
+    scope: config の promotions と、dg next による統合チケットの起票の勧めと競合の直し方の案内
+    approach: 勧めるかの判定を next の純関数に置き、guide-work と guide-done に統合チケットの進め方を書く
+    tier: heavy
+  t1339:
+    scope: backport_of 欄、backport 先の宣言、dg next による入れ先ごとの起票の勧め
+    approach: backport_of を origin と別の欄として model と metrics に足し、勧めの判定を next の純関数に置く
+    tier: heavy
+  t1340:
+    scope: dg init --branching の5つのプリセットと、README・usage（英語と日本語）の始め方
+    approach: プリセットを config の値の表として core に置き、各プリセットが config の検査を通るテストを書く
+    tier: standard
