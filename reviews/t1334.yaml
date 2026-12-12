@@ -2,20 +2,22 @@ ticket: t1334
 rounds:
   - at: 2026-12-12T01:09:01Z
     findings:
-      - severity: heavy
-        category: documents not updated
+      - severity: light
+        category: wording
         cause: implementation
-        file: packages/core/src/guide/guide-work.md
-        line: 72
-        reason: claim gained a new refusal (REJECTED when the Epic/Iteration base cannot be created) and a new side effect (it creates and pushes the base, warns, and records base_created). This guide paragraph lists what claim does and when it is refused (only the Iteration case) and what to do after its warnings, but it says nothing about the new refusal or what the agent should do (follow error.detail, or ask a human to create the branch or change the Epic/Iteration base).
-        fix: In this paragraph, add that claim creates a missing Epic/Iteration base (see ticket claim --help), and that when claim is refused because the base cannot be created, the agent tells a human the reason and error.detail (create the branch by hand or change the base) instead of working around it.
-      - severity: heavy
-        category: details added to an ADR
-        cause: implementation
-        file: docs/adr/ADR-039-branching.md
-        line: 43
-        reason: "The parenthetical lists the cases in which the branch cannot be created. That list is detail whose source of truth is decideBaseCreation, its tests, and ticket claim --help, and it has already drifted: it leaves out the case where the base has the same name as git.base_branch, which the help and the code treat as a refusal."
-        fix: Remove the parenthetical list and keep only the decision (claim refuses when it cannot create the branch, and shows the reason and how to create it by hand). Point to ticket claim --help or base-create-judge.ts for the cases.
+        file: packages/core/src/commands/base-create-judge.ts
+        line: 2
+        reason: The header comment says that claim-setup.ts's ensureGroupBase gathers the facts and runs git, but no function has that name. The functions are planBaseForClaim and createBaseForClaim.
+        fix: Change the comment to name planBaseForClaim and createBaseForClaim in claim-setup.ts.
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/ticket.ts
+        line: 1542
+        reason: The References section lists packages/core/src/git/branch-worktree.ts, which the diff does not touch. The diff makes large changes to ticket.ts, git/facts.ts, model/common.ts, and the new base-create-judge.ts, which the section does not list.
+        fix: No code change is needed. Next time, list ticket.ts and git/facts.ts in References for claim work of this kind.
+  - at: 2026-12-12T01:18:41Z
+    findings:
       - severity: light
         category: wording
         cause: implementation
