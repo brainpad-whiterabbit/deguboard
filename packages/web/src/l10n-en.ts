@@ -658,6 +658,7 @@ export const EN: Readonly<Record<string, string>> = {
   基準のブランチ: "Base branch",
   "ラベルごとの base のブランチ": "Base branch by label",
   ラベルごとの作業ブランチの接頭辞: "Work branch prefix by label",
+  ブランチどうしの統合の流れ: "Flows between long-lived branches",
   "worktree の置き場所": "Worktree location",
   "worktree の準備のコマンド": "Setup command for worktrees",
   "優先度 high の判断基準": "Criteria for priority high",

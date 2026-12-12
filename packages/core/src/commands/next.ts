@@ -12,6 +12,8 @@ import {
   shortRefName,
   type BaseFetch,
 } from "../git/facts.js";
+import { readPromotionPending } from "../git/promotion.js";
+import { readSquash } from "../git/squash.js";
 import { withTipMerge } from "../git/tip-merge.js";
 import { decideBranchPrefix, withBranchPrefix } from "../model/branch-prefix.js";
 import { workHandlingOf } from "../model/promote.js";
@@ -31,6 +33,14 @@ import { repoOfTicket } from "./ticket-base.js";
 import { FIX_ROUNDS_LIMIT, gateReads, heavyReviewRounds, reviewedTip } from "./gate-judge.js";
 import { agentDg as dg, openPlanOf, ticketRef } from "./helpers.js";
 import { planReadiness } from "./plan.js";
+import {
+  backMergeStep,
+  promoteCandidatesOf,
+  promoteSuggestionStep,
+  promotionKeyOf,
+  suggestPromotes,
+  type PromotionPending,
+} from "./promote-next.js";
 import { APPROVAL_OVERRIDES, NEVER_OVERRIDDEN, NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
 import { hooksReachSession, takeHookWarnings, unlinkedReviewWarning } from "./hook-sessions.js";
 import { staleSkillWarningsOf } from "./skill-files.js";
@@ -179,6 +189,11 @@ export interface StageFacts {
    * ready の手の前にだけ読む（withBaseFact）。読んでいない・読めないときは undefined で、取り込みの手は返さない
    */
   base?: { ref: string; contained: boolean } | undefined;
+  /**
+   * 統合チケットの PR（from の先端）が向き先 to の今の先端と競合するときの、to の ref（origin/main など）。PR を使う形の、PR のある
+   * 終わっていない統合チケットでだけ読む（withPromoteConflict）。競合しない・読んでいない・読めないときは undefined
+   */
+  conflictsWith?: string | undefined;
   /**
    * PR を使わない形か（config の review.mode が local。model/review-mode.ts の prUnused）。真なら、実装を見直しに渡したことを
    * PR の代わりに実装の Run の閉じたことで判定し（handedOver）、手のコマンドを dg ready・dg merge にする。省けば PR を使う形
@@ -479,8 +494,49 @@ export async function withBaseFact(
   };
 }
 
+/**
+ * 統合チケット（TK-16）の PR が向き先と競合するかを読んで、事実に足す（競合するときだけ conflictsWith）。品質ゲートの
+ * PR を使わない形の mergeable と同じ読み方（git/squash.ts の readSquash：先端が base を含まず、自動マージの tree を作れない）。
+ * 読むのは、PR を使う形で、PR のある終わっていない統合チケットだけ（to の取り込みが要るので、普通のチケットでは読まない）。
+ * PR を使わない形で読まないのは、直した変更を from へマージコミットで入れる手（promote-next.ts の backMergeStep）を
+ * dg merge が持たないため（dg merge は squash だけ）
+ */
+export async function withPromoteConflict(
+  ctx: CommandContext,
+  facts: StageFacts,
+  fetchBase?: BaseFetch,
+): Promise<StageFacts> {
+  const { ticket } = facts;
+  if (
+    !workHandlingOf(ticket).promote ||
+    facts.local ||
+    facts.pushedSha === undefined ||
+    isTerminal(ticket.status)
+  )
+    return facts;
+  const repo = repoOfTicket(ctx, ticket);
+  const read = await readSquash(repo, facts.pushedSha, fetchBase);
+  if (read.kind !== "read" || read.contained || read.tree !== null) return facts;
+  return { ...facts, conflictsWith: shortRefName(baseRefName(repo)) };
+}
+
+/**
+ * 統合チケットの PR が向き先と競合していて、先へ進める前に直す番か（純粋関数）。競合の事実（conflictsWith）があり、
+ * 実装を見直しに渡した後（PR がある）の終わっていない統合チケット。人を待つ Run があるときは、そちらを先に返す
+ */
+export function promoteConflictOf(facts: StageFacts, st: Stage = stageOf(facts)): string | null {
+  if (!workHandlingOf(facts.ticket).promote || facts.conflictsWith === undefined) return null;
+  const blocked: readonly StageName[] = ["implemented", "reviewing", "reviewed", "fixed", "ready"];
+  return blocked.includes(st.name) ? facts.conflictsWith : null;
+}
+
 /** 次の 1 手を決める、事実のほかの材料 */
 export interface NextOptions {
+  /**
+   * 終わったチケットの手（done）に載せる、統合チケットの起票の勧め（promote-next.ts の promoteSuggestionStep）。
+   * dg next が、done になったチケットでだけ集めて渡す（EX-13）。勧めるものがなければ null か省略
+   */
+  promoteSuggestion?: { commands: string[]; ask: string } | null;
   /** このセッションにフックが届いているか（hooksReachSession）。届けば implement・fix をいつもサブエージェントに頼む（t713） */
   hooksReach?: boolean;
   /**
@@ -657,8 +713,22 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
       `The work branch of ${id} is already merged into the base branch on this machine (merged of ${dg(`ticket show ${id}`)}), so do not merge it again and do not ask a person. ${dg(`merge ${id}`)} only finishes it (it pushes the base branch when that was refused, and cleans up; nothing is judged or merged again)`,
       dg("sync"),
     ]);
+  // 統合チケットの PR が向き先と競合していたら、見直し・ready・マージへ進める前に直す（競合したままではマージできず、直すと
+  // from が動いて見直しをやり直す）。直すのは from を base にした別のチケットなので、Run を開かず、人に起票を聞いて待つ
+  const { promote } = workHandlingOf(facts.ticket);
+  const conflictRef = promoteConflictOf(facts, st);
+  if (promote && conflictRef !== null) {
+    const fix = backMergeStep({ id, promote, ref: conflictRef, conflict: true });
+    return make("wait_human", null, fix.commands, fix.ask);
+  }
   switch (st.name) {
-    case "merged":
+    case "merged": {
+      // done になったチケットの手に、統合チケットの起票の勧めを載せる（EX-13）。手は done のまま：このチケットにすることはない
+      const suggestion = opts.promoteSuggestion;
+      return suggestion
+        ? make("done", null, suggestion.commands, suggestion.ask)
+        : make("done", null, []);
+    }
     case "closed":
       return make("done", null, []);
     case "blocked":
@@ -744,6 +814,12 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
       // ready と同じく、このブランチの実装・手直し・見直しの Run が実行中なら終わりを待つ（競合の手直しを頼んだ後もここに来る）
       if (mergesBaseBeforeReady(facts, st)) {
         const ref = facts.base?.ref ?? "<base>";
+        // 統合チケットの作業ブランチ（from）は worktree のない長く続くブランチなので、ここで to を merge して push しない：
+        // from を base にした別のチケットの PR で入れる（promote-next.ts の backMergeStep）。起票は人に聞く
+        if (promote) {
+          const bring = backMergeStep({ id, promote, ref, conflict: false });
+          return make("merge_base", null, bring.commands, bring.ask, runningOf(REVIEW_STEP));
+        }
         return make(
           "merge_base",
           null,
@@ -803,6 +879,36 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
 }
 
 /**
+ * done になったチケットの手に載せる、統合チケットの起票の勧めを集める（EX-13）。候補はカンバンの事実から決め（promote-next.ts の
+ * promoteCandidatesOf）、候補があるときだけ、その from と to を取り込んで変更があるかを読む（git/promotion.ts）。
+ * 勧めるかを決めるのは読まない関数（suggestPromotes）。done のチケットでだけ集めるのは、統合の時機がチケットの終わり
+ * （Epic の最後の 1 枚・from に入った変更）に来るためと、進めている途中の dg next を取り込みで待たせないため
+ */
+async function promoteSuggestionOf(
+  ctx: CommandContext,
+  ticket: Ticket,
+): Promise<{ commands: string[]; ask: string } | null> {
+  const tickets = [...ctx.store.tickets.values()].map((d) => d.data);
+  const epic = ticket.epic ? ctx.store.epics.get(ticket.epic)?.data : undefined;
+  const candidates = promoteCandidatesOf({
+    epic: epic && {
+      id: epic.id,
+      status: epic.status,
+      base: epic.base,
+      baseCreated: epic.base_created?.branch,
+      tickets: tickets.filter((t) => t.epic === epic.id),
+    },
+    promotions: ctx.store.config.git.promotions,
+    defaultBase: ctx.store.config.git.base_branch,
+    openPromotes: tickets.flatMap((t) => (t.promote && !isTerminal(t.status) ? [t.promote] : [])),
+  });
+  const pending = new Map<string, PromotionPending | undefined>();
+  for (const c of candidates)
+    pending.set(promotionKeyOf(c), await readPromotionPending(ctx.repo, c.from, c.to));
+  return promoteSuggestionStep(suggestPromotes(candidates, pending));
+}
+
+/**
  * 別のセッションが予約して進めているチケットの手（PL-7。t1149）。進める手（コマンド・サブエージェントに頼む文・モデル）を
  * 返さず、どのセッションが進めているかと越え方（拒否の文。claim-judge.ts の decideSessionClaim）だけを返す。段階はそのまま出す
  */
@@ -819,7 +925,8 @@ export function heldStepOf(step: NextStep, message: string): NextStep {
   };
 }
 
-// 要件 EX-3・EX-5（次の一手と段階）・TK-9（段が low・free の見直しの省略）・WF-8（列の WIP の上限）・PL-7（別のセッションの予約）
+// 要件 EX-3・EX-5（次の一手と段階）・TK-9（段が low・free の見直しの省略）・WF-8（列の WIP の上限）・PL-7（別のセッションの予約）・
+// EX-13（統合チケットの起票の勧めと、統合の PR の競合の直し方）
 export const next = defineCommand({
   name: "next",
   positionals: ["ticket"],
@@ -841,6 +948,8 @@ export const next = defineCommand({
     "For wait_merge, ask_human always asks whether to merge the PR, and commands give the gate judgment and the dg pr merge <id> --approved-by human to run only after a person approves (when declined, do not merge; a PR that does not meet the gate is merged only when a person approves it anyway, and " +
     NEVER_OVERRIDDEN +
     "; merging without asking is only for a flow started with --auto where the value of the review → done boundary is ask_unless_auto, with dg pr merge <id> --auto, as approval of dg flow next says). " +
+    "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) when a long-lived branch has changes that the branch it is merged into does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto). It suggests one for the base branch of the ticket's open Epic when dg created that branch (base_created of dg epic show) and every ticket of the Epic is done (abandoned tickets and promote tickets aside), into the <to> that config's git.promotions gives for it, otherwise into git.base_branch; and one for each <from>=<to> of config's git.promotions. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be read (a branch is missing or the fetch fails), one whose merge would not change <to>, and one that an unfinished promote ticket already merges are not suggested. " +
+    "For a promote ticket that has a pull request, when the tip of its branch (from) conflicts with the current tip of its base (to), the step is wait_human whatever the stage after claimed: ask_human asks a person whether to file a ticket whose base is from, and commands give the steps (create it and set its base to from, merge to into its work branch and resolve the conflict there, and merge its pull request into from with a merge commit, because a squash would bring the conflict back). from is never merged into or pushed to directly. The merge_base step of a promote ticket gives the same steps with ask_human, without a conflict to resolve. With review.mode local, the conflict is not read. " +
     "For implement, review, and fix steps it includes the text to paste into a sub-agent (brief, the same as dg brief). " +
     "For implement and fix steps it includes the model to launch (model) (the Plan's tier maps to config's models.<agent>.<tier> of the agent that called dg, detected from the environment, and when that is empty or the agent cannot be detected, to models.<tier>; a ticket with no tier is standard. When the mapping is empty, and for review and other steps, it is null, meaning the parent's model). " +
     "A ticket in the waiting_human stage is wait_human. Read it after bringing in the work branch. A ticket in the awaiting_approval stage is wait_human too (a person approves its Plan). " +
@@ -860,13 +969,18 @@ export const next = defineCommand({
     const ticket = ctx.store.require("ticket", input.ticket).data;
     // base の取り込みは、先端のマージコミットを読むときと ready の前に base を読むときで 1 回にまとめる
     const fetchBase = fetchBaseOnce(repoOfTicket(ctx, ticket));
-    const facts = await withBaseFact(
+    const facts = await withPromoteConflict(
       ctx,
-      await stageFactsOf(ctx, ticket, { fetch: true, fetchBase }),
+      await withBaseFact(
+        ctx,
+        await stageFactsOf(ctx, ticket, { fetch: true, fetchBase }),
+        fetchBase,
+      ),
       fetchBase,
     );
     const env = ctx.env ?? process.env;
     const found = nextOf(ctx, facts, {
+      promoteSuggestion: ticket.status === "done" ? await promoteSuggestionOf(ctx, ticket) : null,
       hooksReach: await hooksReachSession(ctx.repo.localDir, env),
       agent: detectAgent(env).agent,
       crashed: await crashedSubagentRuns(ctx, facts.runs, sessionOf(ctx, undefined)),

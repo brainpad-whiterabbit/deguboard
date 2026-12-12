@@ -1,0 +1,335 @@
+// dg next の統合チケットの案内（EX-13・TK-16）を、手の組み立て（nextOf）と、git を読む経路の代表に通す：
+// from に to にない変更があるかの読み（git/promotion.ts）・done のチケットの勧め・統合の PR の競合の読み（withPromoteConflict）。
+// 勧めるか・手順の文の組み合わせは promote-next.test.ts が網羅するので、ここは経路の代表だけを通す
+
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { git, type Fixture } from "../../test/helpers/git-fixture.js";
+import {
+  initializedFixture,
+  initializedLocalFixture,
+  reopenInitialized,
+  runCleanups,
+} from "../../test/helpers/commands-context.js";
+import { readPromotionPending } from "../git/promotion.js";
+import type { Run, RunReview } from "../model/run.js";
+import { runCommand } from "./define.js";
+import { epicCreate, epicUpdate } from "./epic.js";
+import {
+  next,
+  nextOf,
+  promoteConflictOf,
+  stageFactsOf,
+  withPromoteConflict,
+  type NextStep,
+  type StageFacts,
+} from "./next.js";
+import { configSet } from "./setup.js";
+import { ticketClaim, ticketCreate, ticketMove } from "./ticket.js";
+
+afterEach(runCleanups);
+
+const promote = { from: "develop", to: "main" };
+
+const passed: RunReview = { heavy: 0, light: 0, passed: true };
+/** 最後の push（10:05）より後に閉じた、通った見直しの Run */
+const review = (): Run =>
+  ({
+    id: "r6",
+    ticket: "t1",
+    step: "review",
+    started_at: "2026-11-07T10:06:00Z",
+    finished_at: "2026-11-07T10:07:00Z",
+    result: "success",
+    waiting_since: null,
+    review: passed,
+  }) as Run;
+
+type TicketFacts = StageFacts["ticket"];
+/** 段階の事実。ticket は既定（in_progress・PR #7・統合チケット t1）に重ねる */
+const facts = (
+  over: Omit<Partial<StageFacts>, "ticket"> & {
+    ticket?: { [K in keyof TicketFacts]?: TicketFacts[K] | undefined };
+  } = {},
+): StageFacts =>
+  ({
+    waiting: [],
+    runs: [],
+    implementStep: "implement",
+    fixStep: "fix",
+    pushedAt: "2026-11-07T10:05:00Z",
+    ...over,
+    ticket: {
+      id: "t1",
+      status: "in_progress",
+      pr: 7,
+      branch: "develop",
+      branch_at: "2026-11-07T10:00:00Z",
+      base: "main",
+      promote,
+      ...over.ticket,
+    },
+  }) as StageFacts;
+
+const localContext = async () => reopenInitialized(await initializedLocalFixture());
+
+describe("done の手に載せる統合チケットの起票の勧め（nextOf。EX-13）", () => {
+  const suggestion = { commands: ["Only after a person approves filing it: x"], ask: "ask" };
+
+  it("done のチケットは、勧めがあれば人に聞く文と承認の後のコマンドを返す。手は done のまま", async () => {
+    const ctx = await localContext();
+    const done = facts({ ticket: { status: "done", promote: undefined } });
+    expect(nextOf(ctx, done, { promoteSuggestion: suggestion })).toMatchObject({
+      kind: "done",
+      step: null,
+      ask_human: "ask",
+      commands: suggestion.commands,
+    });
+    expect(nextOf(ctx, done, { promoteSuggestion: null })).toMatchObject({
+      kind: "done",
+      ask_human: null,
+      commands: [],
+    });
+    expect(nextOf(ctx, done)).toMatchObject({ kind: "done", ask_human: null, commands: [] });
+  });
+
+  it("abandoned のチケットと終わっていないチケットの手には載せない", async () => {
+    const ctx = await localContext();
+    const opts = { promoteSuggestion: suggestion };
+    expect(
+      nextOf(ctx, facts({ ticket: { status: "abandoned", promote: undefined } }), opts),
+    ).toMatchObject({ kind: "done", ask_human: null, commands: [] });
+    const working = nextOf(ctx, facts({ ticket: { promote: undefined } }), opts);
+    expect(working.kind).toBe("review");
+    expect(working.ask_human).toBeNull();
+  });
+});
+
+describe("統合の PR が向き先と競合したときの手（promoteConflictOf・nextOf。TK-16）", () => {
+  it("PR のある終わっていない統合チケットは、段によらず人に聞く手（wait_human）になり、from を base にしたチケットで直す手順を返す", async () => {
+    const ctx = await localContext();
+    const stages: Array<Parameters<typeof facts>[0]> = [
+      // implemented（見直しの前）
+      {},
+      // reviewed（見直しが通った draft。ready の番）
+      { runs: [review()] },
+      // ready（マージ待ち）
+      { ticket: { status: "review" }, runs: [review()] },
+    ];
+    for (const over of stages) {
+      const conflicting = facts({ ...over, conflictsWith: "origin/main" });
+      expect(promoteConflictOf(conflicting)).toBe("origin/main");
+      const step = nextOf(ctx, conflicting);
+      expect(step, JSON.stringify(over)).toMatchObject({
+        kind: "wait_human",
+        step: null,
+        running_run: null,
+        brief: null,
+      });
+      expect(step.ask_human).toContain(
+        "The pull request of t1 (develop into main) conflicts with main",
+      );
+      expect(step.commands).toEqual([
+        expect.stringContaining("ticket update <new-id> --base develop"),
+        expect.stringContaining("git merge --no-ff origin/main"),
+        expect.stringContaining("--method merge"),
+        expect.stringContaining("next t1"),
+      ]);
+    }
+  });
+
+  it("競合の事実がない・普通のチケット・PR の前（claimed）・終わったチケットは、今までどおりの手", async () => {
+    const ctx = await localContext();
+    expect(promoteConflictOf(facts())).toBeNull();
+    expect(nextOf(ctx, facts()).kind).toBe("review");
+    // 普通のチケットは、事実があっても見ない（読むのは統合チケットだけ）
+    const plain = facts({ ticket: { promote: undefined }, conflictsWith: "origin/main" });
+    expect(promoteConflictOf(plain)).toBeNull();
+    expect(nextOf(ctx, plain).kind).toBe("review");
+    const claimed = facts({ ticket: { pr: undefined }, conflictsWith: "origin/main" });
+    expect(promoteConflictOf(claimed)).toBeNull();
+    expect(nextOf(ctx, claimed).kind).toBe("implement");
+    const done = facts({ ticket: { status: "done" }, conflictsWith: "origin/main" });
+    expect(promoteConflictOf(done)).toBeNull();
+    expect(nextOf(ctx, done).kind).toBe("done");
+  });
+
+  it("ready の番で from が to の先端を含まない（競合はしない）統合チケットの merge_base は、worktree で merge する手ではなく、同じ手順を人に聞く文つきで返す", async () => {
+    const ctx = await localContext();
+    const behind = facts({
+      runs: [review()],
+      base: { ref: "origin/main", contained: false },
+    });
+    const step = nextOf(ctx, behind);
+    expect(step).toMatchObject({ kind: "merge_base", step: null, running_run: null });
+    expect(step.ask_human).toContain(
+      "develop, the branch of t1, does not contain the current tip of main",
+    );
+    expect(step.commands.join("\n")).not.toContain("In the worktree of the work branch");
+    expect(step.commands.join("\n")).not.toContain("resolve the conflict");
+    expect(step.commands[0]).toContain("ticket update <new-id> --base develop");
+    // 普通のチケットの merge_base は、worktree で merge する手のまま
+    const plain = nextOf(ctx, { ...behind, ticket: { ...behind.ticket, promote: undefined } });
+    expect(plain).toMatchObject({ kind: "merge_base", ask_human: null });
+    expect(plain.commands[0]).toContain("In the worktree of the work branch");
+  });
+});
+
+/** branch の先端に、file を content にしたコミットを積んで origin へ push する（checkout は main に戻す）。積んだ先端を返す */
+async function pushFileOn(
+  f: Fixture,
+  branch: string,
+  file: string,
+  content: string,
+): Promise<string> {
+  await git(f.cloneA, ["fetch", "-q", "origin"]);
+  await git(f.cloneA, ["checkout", "-q", "--detach", `origin/${branch}`]);
+  await writeFile(path.join(f.cloneA, file), content);
+  await git(f.cloneA, ["add", file]);
+  await git(f.cloneA, ["commit", "-q", "-m", `${branch}: ${file}`]);
+  await git(f.cloneA, ["push", "-q", "origin", `HEAD:refs/heads/${branch}`]);
+  const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+  await git(f.cloneA, ["checkout", "-q", "main"]);
+  return tip;
+}
+
+/** 長く続くブランチ develop を、main の今の先端に作って push する */
+async function developFromMain(f: Fixture): Promise<void> {
+  await git(f.cloneA, ["push", "-q", "origin", "main:refs/heads/develop"]);
+}
+
+describe("from に to にない変更があるかの読み（readPromotionPending）", () => {
+  it("to にないコミットの数と、マージで to が変わるかを、取り込んだ今の先端で読む。squash で統合済み・競合・ブランチがない場合を見分ける", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    await developFromMain(f);
+    // 同じ先端：入れるものはない
+    expect(await readPromotionPending(ctx.repo, "develop", "main")).toEqual({
+      commits: 0,
+      changes: false,
+    });
+    // develop が進む：手元の追跡ブランチが古くても、取り込んで読む
+    await pushFileOn(f, "develop", "a.txt", "develop\n");
+    expect(await readPromotionPending(ctx.repo, "develop", "main")).toEqual({
+      commits: 1,
+      changes: true,
+    });
+    // main に同じ中身が入った（squash の統合）：コミットは残るが、マージしても main は変わらない
+    await pushFileOn(f, "main", "a.txt", "develop\n");
+    expect(await readPromotionPending(ctx.repo, "develop", "main")).toEqual({
+      commits: 1,
+      changes: false,
+    });
+    // 両方が同じファイルを別の中身にした：競合は、入れる変更があるとする
+    await pushFileOn(f, "develop", "a.txt", "develop 2\n");
+    await pushFileOn(f, "main", "a.txt", "main 2\n");
+    expect(await readPromotionPending(ctx.repo, "develop", "main")).toEqual({
+      commits: 2,
+      changes: true,
+    });
+    // ブランチがない：読めない
+    expect(await readPromotionPending(ctx.repo, "release/9.x", "main")).toBeUndefined();
+    expect(await readPromotionPending(ctx.repo, "develop", "release/9.x")).toBeUndefined();
+  });
+});
+
+describe("dg next が done のチケットで統合チケットの起票を勧める（EX-13）", () => {
+  it("git.promotions の from に to にない変更があれば勧め、同じ組の統合チケットを起票した後と、変更がないときは勧めない", async () => {
+    const f = await initializedFixture();
+    await runCommand(configSet, await reopenInitialized(f), {
+      key: "git.promotions",
+      value: "develop=main",
+    });
+    // 設定は文脈を開いたときに読むので、書いた後に開く
+    const ctx = await reopenInitialized(f);
+    expect(ctx.config.git.promotions).toEqual(["develop=main"]);
+    await developFromMain(f);
+    await runCommand(ticketCreate, ctx, { title: "終わった作業" });
+    await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "テスト" });
+    const of = async () => (await runCommand(next, ctx, { ticket: "t1" })).data as NextStep;
+
+    // develop と main が同じ先端：勧めない
+    expect(await of()).toMatchObject({ kind: "done", ask_human: null, commands: [] });
+
+    await pushFileOn(f, "develop", "a.txt", "develop\n");
+    const suggested = await of();
+    expect(suggested.kind).toBe("done");
+    expect(suggested.ask_human).toContain("develop has changes that main does not have (1 commits");
+    expect(suggested.ask_human).toContain("config's git.promotions lists develop=main");
+    expect(suggested.commands).toEqual([
+      expect.stringContaining("--promote-from develop --promote-to main --created-by human"),
+    ]);
+    // 終わっていないチケットの手には載せない
+    await runCommand(ticketCreate, ctx, { title: "これからの作業" });
+    const todo = (await runCommand(next, ctx, { ticket: "t2" })).data as NextStep;
+    expect(todo.kind).toBe("implement");
+    expect(todo.commands.join("\n")).not.toContain("--promote-from");
+
+    // 人の承認で起票した後は、同じ組をもう勧めない
+    await runCommand(ticketCreate, ctx, {
+      title: "Merge develop into main",
+      promote_from: "develop",
+      promote_to: "main",
+    });
+    expect(await of()).toMatchObject({ kind: "done", ask_human: null, commands: [] });
+  });
+
+  it("Epic のチケットがすべて done で、base が dg の作ったブランチなら、その base を既定の base へ統合するチケットを Epic に入れて起票するよう勧める", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    await runCommand(epicCreate, ctx, { title: "E" });
+    await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/x" });
+    await runCommand(ticketCreate, ctx, { title: "作業", epic: "e1" });
+    // リモートにない feature/x を、最初の claim が作って Epic に記録する（EP-6）
+    const claimed = await runCommand(ticketClaim, ctx, { ticket: "t1", no_worktree: true });
+    expect(claimed.data.base_created).toBe("feature/x");
+    await pushFileOn(f, "feature/x", "a.txt", "feature\n");
+    const of = async () => (await runCommand(next, ctx, { ticket: "t1" })).data as NextStep;
+    // 作業中は勧めない
+    expect((await of()).ask_human).toBeNull();
+
+    await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "テスト" });
+    const suggested = await of();
+    expect(suggested.kind).toBe("done");
+    expect(suggested.ask_human).toContain(
+      "every ticket of Epic e1 is done, and dg created its base branch feature/x",
+    );
+    expect(suggested.commands).toEqual([
+      expect.stringContaining(
+        "--promote-from feature/x --promote-to main --epic e1 --created-by human",
+      ),
+    ]);
+  });
+});
+
+describe("統合の PR の競合の読み（withPromoteConflict。TK-16）", () => {
+  it("統合チケットの from の先端が to の今の先端と競合するときだけ、to の ref を事実に足す。競合しない・普通のチケット・終わったチケットには足さない", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    await developFromMain(f);
+    await pushFileOn(f, "develop", "a.txt", "develop\n");
+    await runCommand(ticketCreate, ctx, {
+      title: "Merge develop into main",
+      promote_from: "develop",
+      promote_to: "main",
+    });
+    await runCommand(ticketClaim, ctx, { ticket: "t1" });
+    const read = async (over: Partial<StageFacts["ticket"]> = {}) => {
+      const ticket = { ...ctx.store.tickets.get("t1")!.data, ...over };
+      const tip = (await git(f.cloneA, ["rev-parse", "origin/develop"])).stdout.trim();
+      const found = await stageFactsOf(ctx, ticket);
+      return (await withPromoteConflict(ctx, { ...found, ticket, pushedSha: tip })).conflictsWith;
+    };
+
+    // main が別のファイルで進んだ：from は to の先端を含まないが、競合しない
+    await pushFileOn(f, "main", "b.txt", "main\n");
+    expect(await read()).toBeUndefined();
+
+    // main が同じファイルを別の中身にした：競合する
+    await pushFileOn(f, "main", "a.txt", "main\n");
+    expect(await read()).toBe("origin/main");
+    expect(await read({ promote: undefined })).toBeUndefined();
+    expect(await read({ status: "done" })).toBeUndefined();
+  });
+});

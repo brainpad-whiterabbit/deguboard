@@ -197,6 +197,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `git.base_branch`：チケットの base の既定（TK-15）。変える `config set`・`config unset` は、base の記録がない in_progress・review のチケットに、前の値を同じ書き込みで記録する（細部は `dg config set --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `git.label_bases`：ラベルからチケットの base を決める決まり（`<label>=<branch>` の一覧。TK-15）。チームだけが持ち、個人の設定（`--local`）では書けない（値の形は `packages/core/src/model/ticket-base.ts`）
 - `git.label_prefixes`：ラベルから作業ブランチの名前の接頭辞を決める決まり（`<label>=<prefix>` の一覧。ST-3）。チームだけが持つ。接頭辞と同じ名前のブランチがあるとき、その決まりを書く `config set` を拒む（値の形は `packages/core/src/model/branch-prefix.ts`）
+- `git.promotions`：長く続くブランチどうしの統合の流れ（`<from>=<to>` の一覧）で、チームだけが持つ。`dg next` が統合チケットの起票を勧める根拠にだけ使い、dg はここから起票もマージもしない（EX-13。値の形は `packages/core/src/model/promote.ts`）
 - `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg pr ready`・`dg pr merge`（EX-6）は `REJECTED` で拒む。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - `merge.base_methods`：チケットの base（TK-15）の名前のパターンごとのマージの方法で、チームだけが持つ。`--method` を省いた `dg pr merge` は最初に当たった方法を、なければ `merge.method` を使う。`dg merge`（EX-12）は squash 以外に当たれば拒む（値の形は `packages/core/src/model/merge-method.ts`）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
@@ -305,6 +306,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg pr merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg pr merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし、マージの後の検査はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-12 PR のない形（5.10）は、同じ条件と承認（EX-10・EX-11。衝突は手元で判定する）を満たすときだけ、`dg ready` が review に進め、`dg merge` が判定したコミットを手元で base に squash し、記録（TK-14）を残して base を push する。push を拒まれてもマージと記録は残る（細部は `dg merge --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
+- EX-13 `dg next` は、done のチケットで、チケットがすべて done の Epic の dg が作った base か、`git.promotions`（5.10）の from に、統合する先にない変更があれば、統合チケット（TK-16）の起票を勧め、起票は人の承認で行う。統合の PR が競合したら、from を base にしたチケットで直す手順を返す（条件は `dg next --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 
 ## 7. 非機能要件
 
