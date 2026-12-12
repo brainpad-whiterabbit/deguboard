@@ -3,10 +3,12 @@
 import { describe, expect, it } from "vitest";
 import type { TipMerge } from "../git/facts-judge.js";
 import type { BranchTip, PrGateFacts } from "../git/facts.js";
+import type { PromoteBaseRead } from "../git/promotion.js";
 import type { GateLevel } from "../model/ticket.js";
 import type { CheckOutcome } from "./gate-check.js";
 import {
   MERGEABLE_REREAD_DELAYS_MS,
+  baseMet,
   concludeGate,
   gateFailure,
   gatePassage,
@@ -14,6 +16,7 @@ import {
   heavyReviewRounds,
   judgeBeforeCheck,
   mergeableRereadDelay,
+  promoteBaseMet,
   rereadsBase,
   reviewedTip,
   waivedBy,
@@ -901,6 +904,100 @@ describe("base の今の先端を含むか（base。t1152）", () => {
       const approved = waivedBy("merge", true);
       const view = concludeGate(judgeBeforeCheck(facts(), approved), RAN, moved);
       expect(gatePassage(view, approved)).toMatchObject({ proceed: false, blocking: ["base"] });
+    });
+  });
+
+  describe("統合チケット：from が to の先端を含まないときの to の側の事実（promoteBaseMet・baseMet。t1346）", () => {
+    const read = (
+      ownCommits: number,
+      merge: "same" | "differs" | "none" | null,
+    ): PromoteBaseRead => ({ kind: "read", ownCommits, merge });
+    const UNREAD: PromoteBaseRead = { kind: "unreadable", reason: "git rev-list failed: bad" };
+    const behind = (promote?: PromoteBaseRead): Partial<GateFacts> => ({
+      base: { kind: "read", sha: BASE, contained: false, ...(promote ? { promote } : {}) },
+    });
+
+    it("満たすのは、to に自分のコミットがなく、from を to にマージした結果が from の tree と同じときだけ", () => {
+      const cases: Array<[PromoteBaseRead, boolean]> = [
+        // 前の統合のマージコミットだけが to にある（2 回目からの統合）
+        [read(0, "same"), true],
+        // マージコミットが自分の変更を持つ（手で解いた競合・足した変更・from でないブランチのマージ）
+        [read(0, "differs"), false],
+        // 自動マージの結果がない（競合・作れない）
+        [read(0, "none"), false],
+        // マージを読んでいない（集める側の漏れ）は通さない
+        [read(0, null), false],
+        // to に自分のコミット（hotfix など）がある。マージの結果によらない
+        [read(1, null), false],
+        [read(1, "same"), false],
+        [read(3, "differs"), false],
+        [UNREAD, false],
+      ];
+      for (const [fact, met] of cases) {
+        expect(promoteBaseMet(fact), JSON.stringify(fact)).toBe(met);
+        expect(baseMet({ contained: false, promote: fact }), JSON.stringify(fact)).toBe(met);
+        // 先端が to の先端を含めば、to の側の事実によらず満たす
+        expect(baseMet({ contained: true, promote: fact })).toBe(true);
+        const view = judge(behind(fact));
+        expect(failed(view), JSON.stringify(fact)).toEqual(met ? [] : ["base", "check"]);
+        expect(view.passed).toBe(met);
+      }
+    });
+
+    it("to の側の事実を持たない（普通のチケット）は、含むかだけで決まる", () => {
+      expect(baseMet({ contained: true })).toBe(true);
+      expect(baseMet({ contained: false })).toBe(false);
+      expect(baseMet({ contained: false, promote: undefined })).toBe(false);
+      expect(failed(judge(behind()))).toEqual(["base", "check"]);
+    });
+
+    it("満たすときは理由を、満たさないときは to にあるものと、PR で取り込む次の手を detail に出す（from に直に merge する手は出さない）", () => {
+      const met = detail(judge(behind(read(0, "same"))), "base");
+      expect(met).toBe(
+        "The latest commit of the work branch (aaaaaaaa) does not contain the current tip of base (cccccccc), but base has no commit of its own that the branch lacks (only merge commits), and merging the branch into base gives the tree of aaaaaaaa, so the check of that commit has seen what the merge puts on base (a promote ticket)",
+      );
+      const unmet = (fact: PromoteBaseRead) => {
+        const text = detail(judge(behind(fact)), "base")!;
+        expect(text).toContain("does not contain the current tip of base (cccccccc)");
+        expect(text).toContain("Bring base into the branch through a pull request into it");
+        expect(text).not.toContain("Merge base into the work branch, push");
+        return text;
+      };
+      expect(unmet(read(2, null))).toContain(
+        "base has 2 commit(s) of its own that the branch lacks",
+      );
+      expect(unmet(read(0, "differs"))).toContain(
+        "does not give the tree of aaaaaaaa (a merge commit on base carries changes of its own)",
+      );
+      expect(unmet(read(0, "none"))).toContain("conflicts or could not be made");
+      expect(unmet(UNREAD)).toContain("cannot be read (git rev-list failed: bad)");
+    });
+
+    it("満たす統合チケットは検査を回し、回した後に読み直す。読み直した to に自分のコミットが入っていれば落とす", () => {
+      const RAN: CheckOutcome = { ...PASSED, ran: true };
+      const draft = judgeBeforeCheck(facts(behind(read(0, "same"))));
+      expect(draft.check).toBe("judge");
+      expect(rereadsBase(draft, RAN)).toBe(true);
+      const still = concludeGate(draft, RAN, {
+        latest: TIP.sha,
+        base: { kind: "read", sha: OTHER, contained: false, promote: read(0, "same") },
+      });
+      expect(still.passed).toBe(true);
+      const moved = concludeGate(draft, RAN, {
+        latest: TIP.sha,
+        base: { kind: "read", sha: OTHER, contained: false, promote: read(1, null) },
+      });
+      expect(failed(moved)).toEqual(["base"]);
+      expect(detail(moved, "base")).toContain("(bbbbbbbb; base moved while the check ran)");
+    });
+
+    it("PR を使わない形でも同じに決める", () => {
+      const local: Partial<GateFacts> = {
+        pr: { kind: "not_used" },
+        localMerge: { kind: "read", base: BASE, clean: true },
+      };
+      expect(judge({ ...local, ...behind(read(0, "same")) }).passed).toBe(true);
+      expect(failed(judge({ ...local, ...behind(read(1, null)) }))).toEqual(["base", "check"]);
     });
   });
 });

@@ -1,5 +1,6 @@
 // dg next の統合チケットの案内（EX-13・TK-16）を、手の組み立て（nextOf）と、git を読む経路の代表に通す：
-// from に to にない変更があるかの読み（git/promotion.ts）・done のチケットの勧め・統合の PR の競合の読み（withPromoteConflict）。
+// from に to にない変更があるかの読み（git/promotion.ts）・done のチケットの勧め・統合の PR の競合の読み（withPromoteConflict）・
+// 2 回目からの統合の base の条件の読み（readPromoteBase。満たすかの組み合わせは gate-judge.test.ts）。
 // 勧めるか・手順の文の組み合わせは promote-next.test.ts が網羅するので、ここは経路の代表だけを通す
 
 import { writeFile } from "node:fs/promises";
@@ -12,15 +13,18 @@ import {
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
-import { readPromotionPending } from "../git/promotion.js";
+import { readPromoteBase, readPromotionPending, type PromoteBaseRead } from "../git/promotion.js";
 import type { Run, RunReview } from "../model/run.js";
 import { runCommand } from "./define.js";
 import { epicCreate, epicUpdate } from "./epic.js";
+import { gate } from "./gate.js";
+import type { GateView } from "./gate-judge.js";
 import {
   next,
   nextOf,
   promoteConflictOf,
   stageFactsOf,
+  withBaseFact,
   withPromoteConflict,
   type NextStep,
   type StageFacts,
@@ -173,6 +177,103 @@ describe("統合の PR が向き先と競合したときの手（promoteConflict
     const plain = nextOf(ctx, { ...behind, ticket: { ...behind.ticket, promote: undefined } });
     expect(plain).toMatchObject({ kind: "merge_base", ask_human: null });
     expect(plain.commands[0]).toContain("In the worktree of the work branch");
+  });
+
+  it("to に from 以外の変更がなければ（前の統合のマージコミットだけ）、from が to の先端を含まなくても取り込みの手を返さず ready に進む。to に自分のコミットがあれば返す（t1346）", async () => {
+    const ctx = await localContext();
+    const behind = (promoteBase: PromoteBaseRead) =>
+      nextOf(
+        ctx,
+        facts({
+          runs: [review()],
+          base: { ref: "origin/main", contained: false, promote: promoteBase },
+        }),
+      );
+    expect(behind({ kind: "read", ownCommits: 0, merge: "same" }).kind).toBe("ready");
+    for (const unmet of [
+      { kind: "read", ownCommits: 1, merge: null },
+      { kind: "read", ownCommits: 0, merge: "differs" },
+      { kind: "read", ownCommits: 0, merge: "none" },
+    ] satisfies PromoteBaseRead[]) {
+      const step = behind(unmet);
+      expect(step.kind, JSON.stringify(unmet)).toBe("merge_base");
+      expect(step.ask_human).toContain("does not contain the current tip of main");
+    }
+  });
+});
+
+describe("2 回目からの統合の base の条件（readPromoteBase・dg gate・withBaseFact。t1346）", () => {
+  /** origin の main に develop をマージコミットで入れて push する。amend は、マージコミットに足す変更（file を content に） */
+  async function mergeDevelopIntoMain(f: Fixture, amend?: { file: string; content: string }) {
+    await git(f.cloneA, ["fetch", "-q", "origin"]);
+    await git(f.cloneA, ["checkout", "-q", "--detach", "origin/main"]);
+    await git(f.cloneA, ["merge", "-q", "--no-ff", "-m", "develop を統合", "origin/develop"]);
+    if (amend) {
+      await writeFile(path.join(f.cloneA, amend.file), amend.content);
+      await git(f.cloneA, ["add", amend.file]);
+      await git(f.cloneA, ["commit", "-q", "--amend", "--no-edit"]);
+    }
+    await git(f.cloneA, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+  }
+
+  it("前の統合がマージコミットで入った後、from が進んだだけなら base を満たす。マージコミットが変更を持つ・to に自分のコミットがあると満たさない", async () => {
+    const f = await initializedFixture();
+    // PR を使わない形にして、gh なしで dg gate を通す（base の条件の読み方は PR を使う形と同じ関数）
+    await runCommand(configSet, await reopenInitialized(f), {
+      key: "review.mode",
+      value: "local",
+    });
+    const ctx = await reopenInitialized(f);
+    await developFromMain(f);
+    await pushFileOn(f, "develop", "a.txt", "1\n");
+    await mergeDevelopIntoMain(f);
+    await runCommand(ticketCreate, ctx, {
+      title: "Merge develop into main",
+      promote_from: "develop",
+      promote_to: "main",
+    });
+    await runCommand(ticketClaim, ctx, { ticket: "t1" });
+    const rev = async (ref: string) => (await git(f.cloneA, ["rev-parse", ref])).stdout.trim();
+    const read = async () =>
+      readPromoteBase(ctx.repo, await rev("origin/develop"), await rev("origin/main"));
+    const baseOfGate = async () =>
+      (
+        (await runCommand(gate, ctx, { ticket: "t1", for: "merge" })).data as GateView
+      ).conditions.find((c) => c.id === "base")!;
+    /** ready の番（見直しが通った PR つきの統合チケット）の事実に、dg next と同じ読みで base の事実を足す */
+    const baseOfNext = async () =>
+      (await withBaseFact(ctx, facts({ runs: [review()], pushedSha: await rev("origin/develop") })))
+        .base;
+
+    // 2 回目の統合：develop が進み、main には前の統合のマージコミットだけがある（develop はそれを含まない）
+    const second = await pushFileOn(f, "develop", "a.txt", "1\n2\n");
+    expect(await read()).toEqual({ kind: "read", ownCommits: 0, merge: "same" });
+    const met = await baseOfGate();
+    expect(met.ok).toBe(true);
+    expect(met.detail).toContain(`does not contain the current tip of base`);
+    expect(met.detail).toContain(`gives the tree of ${second.slice(0, 8)}`);
+    expect(await baseOfNext()).toMatchObject({
+      contained: false,
+      promote: { kind: "read", ownCommits: 0, merge: "same" },
+    });
+
+    // main のマージコミットが、develop にない変更を持つ（手で足した変更）：マージコミットだけでも満たさない
+    await mergeDevelopIntoMain(f, { file: "evil.txt", content: "main だけ\n" });
+    await pushFileOn(f, "develop", "a.txt", "1\n2\n3\n");
+    expect(await read()).toEqual({ kind: "read", ownCommits: 0, merge: "differs" });
+    expect((await baseOfGate()).ok).toBe(false);
+
+    // main に自分のコミット（hotfix）がある：今までどおり、to を from に入れるまで満たさない
+    await pushFileOn(f, "main", "hotfix.txt", "main\n");
+    expect(await read()).toEqual({ kind: "read", ownCommits: 1, merge: null });
+    const unmet = await baseOfGate();
+    expect(unmet.ok).toBe(false);
+    expect(unmet.detail).toContain("base has 1 commit(s) of its own that the branch lacks");
+    expect(await baseOfNext()).toMatchObject({
+      contained: false,
+      promote: { kind: "read", ownCommits: 1 },
+    });
   });
 });
 

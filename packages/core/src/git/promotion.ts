@@ -1,10 +1,68 @@
 // 長く続くブランチ from に、to にない変更があるかを git から読む（dg next が統合チケットの起票を勧める根拠。EX-13）。
-// ここは読むだけで、勧めるかは commands/promote-next.ts の読まない関数が決める
+// ここは読むだけで、勧めるかは commands/promote-next.ts の読まない関数が決める。
+// 統合チケットの from が to の先端を含まないときの to の側の事実（readPromoteBase）もここで読み、決めるのは commands/gate-judge.ts
 
+import { firstLine } from "../errors.js";
 import { baseRef, fetchBase } from "./facts.js";
 import { onBase, type GitRepo } from "./repo.js";
 import { GitError, runGit } from "./run.js";
 import { autoMergeTree } from "./tip-merge.js";
+
+/**
+ * 統合チケットの from の先端が to の今の先端を含まないときに、to の側にあるものの事実（品質ゲートの base の条件と、dg next の
+ * ready の前の取り込みの手。満たすかは commands/gate-judge.ts の promoteBaseMet が決める）。
+ * ownCommits は、from にない to のコミットのうちマージコミットでないものの数（`git rev-list --no-merges <from>..<to>`）。
+ * merge は、from を to にマージした結果の tree が from の tree と同じか（same・differs）。none は自動マージの結果がない
+ * （競合した・作れなかった）。ownCommits が 0 でなければマージは作らない（null）。unreadable は数えられない・from の tree を読めない
+ */
+export type PromoteBaseRead =
+  | { kind: "unreadable"; reason: string }
+  | { kind: "read"; ownCommits: number; merge: "same" | "differs" | "none" | null };
+
+/**
+ * from（コミット）が to（to の今の先端のコミット）を含まないときの、to の側の事実を読む（PromoteBaseRead）。fetch はしない：
+ * 呼び手が、to の今の先端を取り込んで読んだ後（baseContainment）に、その SHA を渡す。
+ * mergedTree は、呼び手が同じマージの結果（autoMergeTree(from, to)）をもう持っているときに渡す（PR を使わない形の mergeable。
+ * 競合は null）。渡さなければここで作る
+ */
+export async function readPromoteBase(
+  repo: GitRepo,
+  from: string,
+  to: string,
+  mergedTree?: string | null,
+): Promise<PromoteBaseRead> {
+  try {
+    const counted = await runGit(
+      repo.dataDir,
+      ["rev-list", "--count", "--no-merges", `${from}..${to}`],
+      { allowFailure: true },
+    );
+    const ownCommits = Number(counted.stdout.trim());
+    if (counted.code !== 0 || !Number.isInteger(ownCommits))
+      return {
+        kind: "unreadable",
+        reason: `git rev-list failed: ${firstLine(counted.stderr)}`,
+      };
+    if (ownCommits > 0) return { kind: "read", ownCommits, merge: null };
+    const tree = await runGit(
+      repo.dataDir,
+      ["rev-parse", "--verify", "--quiet", `${from}^{tree}`],
+      { allowFailure: true },
+    );
+    const fromTree = tree.stdout.trim();
+    if (tree.code !== 0 || !fromTree)
+      return { kind: "unreadable", reason: `cannot read the tree of ${from.slice(0, 8)}` };
+    const merged = mergedTree === undefined ? await autoMergeTree(repo, from, to) : mergedTree;
+    return {
+      kind: "read",
+      ownCommits,
+      merge: merged === null ? "none" : merged === fromTree ? "same" : "differs",
+    };
+  } catch (error) {
+    if (error instanceof GitError) return { kind: "unreadable", reason: firstLine(error.message) };
+    throw error;
+  }
+}
 
 /**
  * from と to の今の先端を比べる。commits は to にない from のコミットの数、changes は from を to にマージすると to が変わるか。

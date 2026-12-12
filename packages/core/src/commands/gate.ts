@@ -14,8 +14,10 @@ import {
   reviewTip,
   type BaseFetch,
 } from "../git/facts.js";
+import { readPromoteBase } from "../git/promotion.js";
 import { readSquash } from "../git/squash.js";
 import { withTipMerge } from "../git/tip-merge.js";
+import { workHandlingOf } from "../model/promote.js";
 import { prUnused } from "../model/review-mode.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateLevelOf, parseAcceptance, type Ticket } from "../model/ticket.js";
@@ -130,12 +132,33 @@ async function readReviewFacts(
  */
 async function readBaseFact(
   ctx: CommandContext,
-  ticket: Pick<Ticket, "base">,
+  ticket: Pick<Ticket, "base" | "promote">,
   latest: string,
   fetchBase?: BaseFetch,
 ): Promise<BaseFact> {
   const read = await baseContainment(repoOfTicket(ctx, ticket), latest, fetchBase);
-  return "reason" in read ? { kind: "unreadable", reason: read.reason } : { kind: "read", ...read };
+  return "reason" in read
+    ? { kind: "unreadable", reason: read.reason }
+    : withPromoteBase(ctx, ticket, latest, { kind: "read", ...read });
+}
+
+/**
+ * 統合チケットの作業ブランチ（from）の最新のコミットが base（to）の今の先端を含まないときに、to の側の事実を足す
+ * （git/promotion.ts の readPromoteBase。満たすかは gate-judge.ts の promoteBaseMet）。普通のチケットと、含むときは読まない。
+ * mergedTree は、同じマージの結果をもう読んでいるとき（PR を使わない形の mergeable）に渡す
+ */
+async function withPromoteBase(
+  ctx: CommandContext,
+  ticket: Pick<Ticket, "base" | "promote">,
+  latest: string,
+  base: Extract<BaseFact, { kind: "read" }>,
+  mergedTree?: string | null,
+): Promise<BaseFact> {
+  if (base.contained || !workHandlingOf(ticket).promote) return base;
+  return {
+    ...base,
+    promote: await readPromoteBase(repoOfTicket(ctx, ticket), latest, base.sha, mergedTree),
+  };
 }
 
 /**
@@ -183,7 +206,13 @@ export async function collectGateFacts(
       ? squash === null
         ? await readBaseFact(ctx, ticket, latest, fetchBase)
         : squash.kind === "read"
-          ? ({ kind: "read", sha: squash.base, contained: squash.contained } satisfies BaseFact)
+          ? await withPromoteBase(
+              ctx,
+              ticket,
+              latest,
+              { kind: "read", sha: squash.base, contained: squash.contained },
+              squash.tree,
+            )
           : squash
       : null;
   const localMerge: LocalMergeFact | null =
@@ -257,6 +286,7 @@ export const gate = defineCommand({
     "Set the level with dg ticket create/import/update --gate; only a person can lower it (dg ticket update --gate from an agent is rejected when it lowers the level; fixed in Core). " +
     "--only check judges only check on the HEAD of the work branch's worktree (a commit not pushed yet is fine; uncommitted changes refuse it), whatever the level. Run it before the push (before the review and after a fix). It chooses the check the same way, except that where actions.test would run it runs config's actions.pre_review_test instead when that is set (and differs from actions.test, and actions.test has not already passed on this commit). With --only, --for is not judged (the view only echoes it). The result is remembered per commit and command, so dg pr ready and dg pr merge after the push reuse it for the same commit when it is the check they run; a passing actions.pre_review_test does not count as actions.test, so they run actions.test. " +
     "A promote ticket has no worktree of its branch (dg ticket claim creates none), so its check, here and with --only check, runs in a temporary worktree: dg checks out the latest commit of the ticket's branch (promote.from; with --only check, the remote tip that dg fetches, or the local tip when the branch is not on the remote) detached under config's worktree.root, runs config's worktree.setup and then the check there, and removes the worktree afterwards, also when the check fails. The result is remembered per commit in the same way, and detail says that it ran there. " +
+    "A promote ticket also meets base when its branch (promote.from) does not contain the current tip of base (promote.to) but base has nothing of its own: base has no commit that the branch lacks other than merge commits (git rev-list --no-merges <from>..<to> is empty), and merging the branch into base gives the tree of the branch's latest commit, so the check of that commit has seen what the merge puts on base. This is the state after an earlier promote was merged with a merge commit, so the next promote needs no pull request that brings base into the branch. A merge commit on base that carries changes of its own (a conflict resolved by hand, an added change, another branch's merge) changes that tree and does not count. When base has commits of its own (a hotfix, or an earlier promote that was squashed), base is unmet as for any ticket, and it is brought into the branch through a pull request (dg next gives the steps), not by merging into the branch directly; detail says which case it is. " +
     "dg pr ready and dg pr merge make the same judgment before they call gh, and when review.mode is local so do dg ready, before it moves the ticket to review, and dg merge, before it squashes the work branch into base. Proceeding outside the conditions of the level is left to a person: for a merge, a person approves it and dg pr merge --approved-by overrides unmet check, review, fix_rounds, and acceptance (fixed in Core; " +
     NEVER_OVERRIDDEN +
     "; dg pr merge --help. When review.mode is local it is dg merge --approved-by, and " +
