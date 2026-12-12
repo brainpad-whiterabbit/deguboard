@@ -188,6 +188,7 @@ gitGraph
 - `dg next` が勧めること・その条件 → `dg next --help`
 - 積み上げた作業の付け替えの細部と、しないこと → `dg sync --help`
 - base を 1 チケットごとに持つ理由と、ブランチ戦略を組み込まない理由 → [ADR-039](adr/ADR-039-branching.md)
+- 長く続くブランチの統合と backport を専用のチケットにし、`dg next` が勧める理由 → [ADR-040](adr/ADR-040-promote.md)
 
 ## チケット管理ツールと MCP との比較
 
