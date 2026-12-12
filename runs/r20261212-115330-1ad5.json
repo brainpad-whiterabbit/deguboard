@@ -1,0 +1,35 @@
+{
+  "id": "r20261212-115330-1ad5",
+  "ticket": "t1338",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-12T11:53:30Z",
+  "finished_at": "2026-12-12T12:00:09Z",
+  "result": "success",
+  "error": null,
+  "retries": 1,
+  "retry_reasons": [
+    "Guides for parallel work, the whole flow, and review still tell the parent to merge base into the work branch for merge_base, with no exception for a promote ticket"
+  ],
+  "usage": {
+    "input": 20,
+    "output": 3285,
+    "cache_read": 348241,
+    "cache_write": 32759
+  },
+  "tools": {
+    "read": 4,
+    "search": 0,
+    "write": 3,
+    "bash": 6,
+    "other": 1,
+    "read_before_write": 3,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "bf25d8ae-5a56-4177-8b1a-071b3a288269",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 183
+}
