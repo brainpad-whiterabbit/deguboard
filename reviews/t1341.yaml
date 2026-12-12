@@ -25,13 +25,6 @@ rounds:
         fix: No code change needed. Note it for how references are written in later tickets.
   - at: 2026-12-12T09:13:32Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/commands/setup.ts
-        line: 748
-        reason: "ST-11 as rewritten in this PR promises that the earlier work branch is not deleted, by the merge or by reconcile, until the stacked work is retargeted, and dg pr merge / dg merge now leave the deletion to sync. But sync's cleanup loop only keeps the remote branch for retargets whose PR edit failed (prsLeftOnBranch). When sync moves the earlier ticket to done without retargeting the stacked ticket, it still deletes the earlier branch: (a) a sync that could not fetch from the code remote (retargets is [] on purpose so that the next sync does it, setup.ts:695), while ls-remote and push --delete still reach the remote (e.g. the fetch failed on a ref lock); (b) decideBaseRetargets skips the ticket (done tickets with that branch disagree on their base, or the bases form a cycle). removeMergedWork then deletes origin/<earlier branch>, GitHub closes the stacked PR, and the next sync's retarget can no longer point it anywhere. Before this round dg pr merge deleted the branch itself; now that it is kept for sync, sync is the only place the promise can hold."
-        fix: In the sync cleanup loop, after the retargets have been written to the store, check ticketsStackedOn(work, current tickets) (tickets whose base is still the earlier branch were not retargeted) and, when it is not empty, delete nothing for that ticket (or at least keep the remote branch) and add stackedBranchKeptWarning, so a later sync that retargets deletes it. Add a test (e.g. a sync with the code fetch failing, or two done tickets with the same branch and different bases).
       - severity: light
         category: wording
         cause: implementation
@@ -53,3 +46,12 @@ rounds:
         line: 1
         reason: "References lists base-update.ts and base-update-judge.ts, which the diff does not touch. The diff also spreads to files not listed: the new base-retarget.ts, pr.ts, merge.ts, pr-base.ts, ticket.ts, git/facts.ts, git/squash.ts, model/ticket.ts."
         fix: No code change needed. Note it for how references are written in later tickets.
+  - at: 2026-12-12T09:24:50Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/pr.ts
+        line: 352
+        reason: dg pr merge --help (and dg merge --help in merge.ts line 200, and stackedBranchKeptWarning in reconcile-judge.ts line 649) still say without condition that the dg sync that moves the ticket to done retargets the stacked work and then deletes the kept branch. After this fix, when that sync does not retarget (code fetch failed, decideBaseRetargets skipped), it keeps the branch and a later sync does not delete it. dg sync --help and the new warning say so, but these texts do not point to the exception.
+        fix: Add a short clause to the three texts, e.g. 'when that sync does not retarget them, it keeps the branch and warns (dg sync --help)'.
