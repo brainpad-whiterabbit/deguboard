@@ -52,3 +52,9 @@ checkpoints:
     approved_by: maji
     basis:
       facts: 4aaf42967d8c7b74
+  - name: check
+    at: 2026-12-12T22:11:01Z
+    by: maji/agent
+    approved_by: maji
+    basis:
+      facts: 73826094c3f89e45
