@@ -581,6 +581,7 @@ describe("metrics sources", () => {
             // 記録のないチケットは [] と null（refs から埋めない）
             origin: [],
             origin_cause: null,
+            backport_of: null,
           },
           {
             id: "t2",
@@ -593,6 +594,7 @@ describe("metrics sources", () => {
             refs: [],
             origin: [],
             origin_cause: null,
+            backport_of: null,
           },
           {
             id: "t3",
@@ -607,6 +609,7 @@ describe("metrics sources", () => {
             // 元のチケットと原因の種類は、チケットに記録した値（本文に書かれた t2 は入らない。TK-12）
             origin: ["t1"],
             origin_cause: "tests",
+            backport_of: null,
           },
         ],
         unread: 0,

@@ -4,7 +4,7 @@
 
 ## 要約
 
-base（作業ブランチの元で、マージの向き先になるブランチ）は、リポジトリに 1 つではなくチケットごとに持つ。claim が、チケットの指定＞ラベルの決まり＞Epic の base＞Iteration の base＞既定（`git.base_branch`）の順で最初にあるものを選び、チケットに記録する。記録した base は、後で config・Epic・Iteration を変えても動かない。作業ブランチを切る元も、品質ゲート・マージ・照合・片付けの判定も、記録した base で行う。GitHub flow・git-flow・環境ブランチ・release ブランチといったブランチ戦略は dg に組み込まず、この 4 つの出どころの組み合わせで表す。積み上げる PR は、前のチケットの作業ブランチを base に指定して表し、前のチケットが done になったら、照合が後のチケットの base を前の base へ付け替える。マージの方法も、向き先のブランチ名のパターンの決まりで選べる。長く続くブランチどうしの統合（feature/x → main、develop → main）は、`promote: { from, to }` を持つ統合チケットで進め、from をそのまま作業ブランチ、to を base にする。統合チケットは dg が自分で起票せず、`dg next` が勧めて人の承認で起票する。
+base（作業ブランチの元で、マージの向き先になるブランチ）は、リポジトリに 1 つではなくチケットごとに持つ。claim が、チケットの指定＞ラベルの決まり＞Epic の base＞Iteration の base＞既定（`git.base_branch`）の順で最初にあるものを選び、チケットに記録する。記録した base は、後で config・Epic・Iteration を変えても動かない。作業ブランチを切る元も、品質ゲート・マージ・照合・片付けの判定も、記録した base で行う。GitHub flow・git-flow・環境ブランチ・release ブランチといったブランチ戦略は dg に組み込まず、この 4 つの出どころの組み合わせで表す。積み上げる PR は、前のチケットの作業ブランチを base に指定して表し、前のチケットが done になったら、照合が後のチケットの base を前の base へ付け替える。マージの方法も、向き先のブランチ名のパターンの決まりで選べる。長く続くブランチどうしの統合（feature/x → main、develop → main）は、`promote: { from, to }` を持つ統合チケットで進め、from をそのまま作業ブランチ、to を base にする。統合チケットは dg が自分で起票せず、`dg next` が勧めて人の承認で起票する。ほかのブランチへの backport は、入れ先ごとのチケットを `backport_of` で元のチケットに結んで進める。
 
 ## 背景
 
@@ -20,7 +20,7 @@ base は config の `git.base_branch` の 1 つだけで、どのチケットも
 
 ### 優先順で決める
 
-- チケットの指定（`dg ticket update --base`）＞ラベルの決まり＞Epic の base＞Iteration の base＞既定の順に見て、最初にあるものを使う
+- チケットの指定（`dg ticket create`・`dg ticket update` の `--base`）＞ラベルの決まり＞Epic の base＞Iteration の base＞既定の順に見て、最初にあるものを使う
 - ラベルの決まりは一覧の並びの順に見て、チケットが持つラベルに最初に当たったものを使う
 - 決めるのは git もファイルも読まない関数（`packages/core/src/model/ticket-base.ts` の `decideTicketBase`）で、組み合わせはそのテストが正本
 
@@ -76,6 +76,12 @@ base は config の `git.base_branch` の 1 つだけで、どのチケットも
 - 統合の PR が to と競合したら、from に直に merge せず、from を base にした普通のチケットの作業ブランチで to を merge して直し、マージコミットの PR で from へ入れる。`dg next` がこの手順を返す
 - 勧めるかと手順は git を読まない関数（`packages/core/src/commands/promote-next.ts`）とそのテスト、条件は `dg next --help` が正本
 
+### backport は、入れ先ごとのチケットで進める
+
+- 1 つの変更をほかのブランチ（release/1.x など）へも入れる backport は、入れ先ごとに 1 枚のチケットにする。backport チケットは `backport_of`（元のチケット）とチケットの指定の base（入れ先）を持ち、ほかは普通のチケットと同じに進む
+- 入れ先は、元のチケットの `backport_to`（ブランチ名の一覧）に宣言する。元のチケットが done になると、まだ backport チケットのない入れ先について `dg next` が起票を勧め、人の承認で起票する
+- 勧めるかは git を読まない関数（`packages/core/src/commands/backport-next.ts`）とそのテスト、条件は `dg next --help` が正本
+
 ## 理由
 
 - チケットごとに持つのは、向き先がチケットの性質（どの機能のまとまりか・どのリリースへの修正か）で決まるため。リポジトリやブランチ戦略の単位では、hotfix と通常の作業が同じ時期に並ぶことを表せない
@@ -99,6 +105,7 @@ base は config の `git.base_branch` の 1 つだけで、どのチケットも
 - 扱いを `promote` 欄だけで決めるのは、ブランチ名や base の値から統合かどうかを推し量ると、同じ名前の普通の作業を取り違え、長く続くブランチを消すため
 - 統合チケットを勧めるだけにして人の承認で起票するのは、長く続くブランチをいつ統合するかがリリースの判断で、from に変更があるたびに dg が起票すると、出すつもりのない統合がカンバンに並ぶため
 - 競合を from を base にしたチケットで直すのは、from に直に merge して push すると、見直しも品質ゲートも通らない変更が長く続くブランチに入るため。マージコミットで入れるのは、squash が to を取り込んだことを履歴から落とし、統合の PR が同じ所でまた競合するため
+- backport を `origin` ではなく `backport_of` で結ぶのは、`origin` が不具合を生んだ変更を指し、手戻りの指標がそれを数えるため。入れ先を元のチケットに宣言するのは、どこへ入れるかが変更ごとに違い（ある修正は 1.x だけ、別の修正は 1.x と 2.x）、ブランチの組で決まる統合の流れ（`git.promotions`）のように config に置けないため
 
 ## 採らなかった案
 

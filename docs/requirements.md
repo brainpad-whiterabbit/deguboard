@@ -120,8 +120,9 @@ updated_at: 2026-10-31T05:10:00Z
 - TK-12 不具合を直すチケットは、`origin`（不具合を生んだ変更のチケット ID の配列）と `origin_cause`（見直しの指摘と同じ原因の種類）を持てる。`create`・`import`・`update` で付け、ないチケットと自身の ID、`origin` のない `origin_cause` は拒む（細部は `dg ticket update --help`、理由は [ADR-036](adr/ADR-036-rework-causes-and-origin.md)）
 - TK-13 `labels` は文字列の配列。`dg label merge` はラベルを統合先にまとめ、元の名前のチケットも 1 回の書き込みで書き換える。`create`・`import`・`update` が書くときと `ticket list --label` と画面で絞るときは、名前を小文字にそろえ、統合済みの名前を統合先へ読み替えて警告する（細部は `dg label merge --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）
 - TK-14 `merged` は `dg merge`（EX-12）が手元でマージした記録で、squash のコミット・マージした先端・時刻・主体と、あれば承認者・承認で越えた条件を持つ。照合は、このコミットが base にあればマージ済みとして done に進める（ST-4）。`branch` を変えるか消すと消える（項目は `packages/core/src/model/ticket.ts`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
-- TK-15 `base` はチケットの base。claim が、指定（`update --base`）＞ラベルの決まり＞Epic＞Iteration＞既定（5.10）の順で決めて `base_from` と記録し、後で設定を変えても動かない。todo に戻すと指定だけが残る。作業ブランチの元と判定（品質ゲート・マージ・照合）はこの base を使う（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- TK-15 `base` はチケットの base。claim が、指定（`--base`）＞ラベルの決まり＞Epic＞Iteration＞既定（5.10）の順で決めて `base_from` と記録し、後で設定を変えても動かない。todo に戻すと指定だけが残る。作業ブランチの元と判定（品質ゲート・マージ・照合）はこの base を使う（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - TK-16 統合チケットは、ブランチどうしを統合する作業で、起票のときに `promote`（`from`・`to`）を付ける。claim は `branch` に from をそのまま、`base` に to を記録し、worktree を作らない。from を消すのは dg が作った記録のあるものだけ。扱いは `promote` の有無だけで決まる（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- TK-17 backport チケットは、元の変更を別のブランチへも入れる作業で、`backport_of`（元のチケット）と指定の `base`（入れ先）を持つ。`origin`（TK-12）と別で手戻りに数えない。入れ先は元のチケットの `backport_to` に書き、done の後に `dg next` が backport チケットのない入れ先の起票を勧める（細部は `dg next --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 
 ### 5.5 Epic（`epics/e3.md`）
 
@@ -290,7 +291,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - MT-5 `run refresh` は閉じた Run のモデル名と使用量と待った秒数を、finish と同じ方法と MT-2 の許可で会話記録から取り直し（待ちは同じ記録なら何度数えても同じ値）、取れた値だけを書き換えて、取れなかった値は残して警告する。実行中の Run は拒み、RN-3 の期間を過ぎた Run は読まずに今の値を残して警告する（細部は `dg run refresh --help`）
 - MT-6 `metrics show` の集計は、Run のチケットの変更行数（TK-11）と、output と input+cache に分けた 1 行あたりのトークンを含む。行数のないチケットは計算から外し、件数を出す。照合はマージを見たときに行数を記録し、`metrics lines` は行数のない done のチケットに後から記録する（細部は `dg metrics show --help`・`dg metrics lines --help`）
 - MT-7 振り返り（`dg guide retro`）は、チームの観点（5.10 の `retro.perspectives`）ごとに、承認した定義で対象と直近の回の指標を計算して傾向と A / B / C の評価を出す。定義のない観点には dg の推薦の指標を、採用した指標には外すか差し替える案を出し、人が承認したものだけを反映する。dg は指標を決め打ちせず、計算した値は保存しない（[ADR-035](adr/ADR-035-retro-perspectives.md)）
-- MT-8 `metrics sources` は振り返りの指標の元のデータをチケットごとに返す（マージされた PR（PR を使わない形は `merged` のコミット。TK-14）が変えたファイル、題と本文に書かれたほかのチケットの ID、記録した `origin` と `origin_cause`（TK-12））。取れないファイルは理由を付けて null にし、推測で埋めず、何も書かない（細部は `dg metrics sources --help`）
+- MT-8 `metrics sources` は振り返りの指標の元のデータをチケットごとに返す（マージされた PR（PR を使わない形は `merged` のコミット。TK-14）が変えたファイル、題と本文に書かれたほかのチケットの ID、記録した `origin`・`origin_cause`（TK-12）・`backport_of`（TK-17））。取れないファイルは理由を付けて null にし、推測で埋めず、何も書かない（細部は `dg metrics sources --help`）
 
 ### 6.7 ワークフロー実行
 

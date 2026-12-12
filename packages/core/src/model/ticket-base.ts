@@ -94,7 +94,7 @@ export function decideTicketBase(facts: TicketBaseFacts): TicketBase {
 type BaseFields = { base?: string | undefined; base_from?: string | undefined };
 
 /**
- * チケットの指定した base（`ticket update --base` で付けたもの）。claim が決まりから記録した base は指定ではない。
+ * チケットの指定した base（`ticket create`・`ticket update` の `--base` で付けたもの）。claim が決まりから記録した base は指定ではない。
  * `base_from` のない `base`（手で書いたファイル）は指定として読む
  */
 export function designatedBase(ticket: BaseFields): string | undefined {
