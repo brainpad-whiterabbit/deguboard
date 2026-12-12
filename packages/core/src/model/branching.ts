@@ -30,8 +30,10 @@ export interface BranchingValues {
 
 /**
  * プリセットごとの値。ブランチの名前は、それぞれの戦略でよく使われるものにする（チームの名前と違えば、書いた後に dg config set で直す）。
- * main=merge のようにマージコミットにするのは、長く続くブランチどうしの統合の PR を受ける向き先：統合の履歴を残し、
- * 次の統合が同じ所で競合しないようにするため（統合チケットの決まり）
+ * merge.base_methods はチケットの base で方法を選び、統合チケットかどうかを見ない。そのため、普通のチケットも base にする
+ * main には merge を書かない（書くと main を base にするチケットがみなマージコミットになり、review.mode: local の dg merge に拒まれる）。
+ * 履歴を残したい統合の PR は dg pr merge <id> --method merge でマージする。staging・production のように統合の PR だけが
+ * 向かうブランチには、統合の履歴を残して次の統合が同じ所で競合しないよう merge を書く
  */
 export const BRANCHING_VALUES: Record<BranchingPreset, BranchingValues> = {
   // 作業ブランチを main から切って main へ squash する。今までの dg init と同じ
@@ -39,7 +41,7 @@ export const BRANCHING_VALUES: Record<BranchingPreset, BranchingValues> = {
   // Epic の base（feature/<名前>）に作業を集め、統合チケットで main へ入れる。統合の流れは dg が作った Epic の base から勧めるので、promotions は書かない
   feature: {
     git: { base_branch: "main" },
-    merge: { base_methods: ["feature/*=squash", "main=merge"] },
+    merge: { base_methods: ["feature/*=squash"] },
   },
   // develop に作業を集めて main へ統合する。hotfix のラベルのチケットは main から hotfix/<id>-<値> で切る
   "git-flow": {
@@ -49,7 +51,6 @@ export const BRANCHING_VALUES: Record<BranchingPreset, BranchingValues> = {
       label_prefixes: ["hotfix=hotfix"],
       promotions: ["develop=main"],
     },
-    merge: { base_methods: ["main=merge"] },
   },
   // main に作業を集め、環境のブランチへ順に統合する（main → staging → production）
   env: {
@@ -68,9 +69,9 @@ export const BRANCHING_SUMMARIES: Record<BranchingPreset, string> = {
   "github-flow":
     "work branches are cut from main and squashed into main (the same settings as without --branching)",
   feature:
-    "an Epic gathers its work on its base branch (feature/<name>, set with dg epic update --base), which a promote ticket merges into main with a merge commit",
+    "an Epic gathers its work on its base branch (feature/<name>, set with dg epic update --base), which a promote ticket merges into main; tickets based on main are squashed, so merge a promote pull request that should keep its history with dg pr merge <id> --method merge",
   "git-flow":
-    "work branches are cut from develop; tickets labeled hotfix are cut from main as hotfix/<id>-<value>; dg next suggests promoting develop into main, merged with a merge commit",
+    "work branches are cut from develop; tickets labeled hotfix are cut from main as hotfix/<id>-<value>; dg next suggests promoting develop into main; tickets based on main (hotfix ones included) are squashed, so merge a promote pull request that should keep its history with dg pr merge <id> --method merge",
   env: "work branches are cut from main; dg next suggests promoting main into staging and staging into production, merged with merge commits",
   "trunk-release":
     "work branches are cut from main; a fix reaches a release branch (release/<version>) through a backport ticket (backport_to), squashed",

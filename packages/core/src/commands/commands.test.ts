@@ -103,7 +103,6 @@ describe("init", () => {
         label_prefixes: ["hotfix=hotfix"],
         promotions: ["develop=main"],
       },
-      merge: { base_methods: ["main=merge"] },
     };
     expect(await ctx.store.readTeamConfigRaw()).toEqual(written);
     const again = await openContext({ cwd: f.cloneA, initialize: {} });
