@@ -2,7 +2,7 @@
 
 [English](how-it-works.md) | 日本語
 
-このページでは、deguboard の全体の構成と、Run がどこからどこまでを記録するか、チケット管理ツールと MCP の構成とどう違うかを説明します。操作の仕方は[使い方の細部](usage.ja.md)に、約束は[要件定義書](requirements.md)（正本）に、判断の理由は [ADR](adr/README.md) にあります。このページはそれらを写しません。
+このページでは、deguboard の全体の構成と、Run がどこからどこまでを記録するか、チケットの base のブランチがどう決まり、積み上げ・統合・backport がどこに入るか、チケット管理ツールと MCP の構成とどう違うかを説明します。操作の仕方は[使い方の細部](usage.ja.md)に、約束は[要件定義書](requirements.md)（正本）に、判断の理由は [ADR](adr/README.md) にあります。このページはそれらを写しません。
 
 ## 全体の構成
 
@@ -103,6 +103,91 @@ sequenceDiagram
 - 段が `high`・`low` のチケットの ready の前に、リモートの作業ブランチが今の base を含まないときは、`dg next` が base を作業ブランチに取り込んで push する手を返し、Run は開きません。競合したときは手直しの Run に任せます（細部は `dg next --help`）
 - 使用量・ツールの回数・親の依頼を待った秒数・検査とテストを回した秒数は、`metrics.read_transcripts` を false にしたとき（既定は true）と、`DEGUBOARD_NO_TRANSCRIPTS` を設定したマシンでは空のままです。後ろの 3 つは Claude Code でだけ数えます（[トークンを数える](usage.ja.md#トークンを数える)）
 - 落ちたセッションの残りなど端のケースは、`dg hook --help` と [ADR-025](adr/ADR-025-runs-by-hooks.md) にあります
+
+## ブランチの決め方
+
+チケットには base のブランチがあります。作業ブランチを切る元であり、PR をマージする先です。base は claim のときに一度決まり、チケットに記録されます。設定でどの戦略を選ぶかは、[ブランチ戦略を選ぶ](usage.ja.md#ブランチ戦略を選ぶ)にあります。
+
+### base の決まり方
+
+```mermaid
+flowchart LR
+  T["チケットの指定 base<br/>（作成・更新のとき）"] -->|ある| R["その値を使う"]
+  T -->|ない| L["チケットが持つラベルに最初に当たる<br/>git.label_bases"]
+  L -->|当たる| R
+  L -->|当たらない| E["Epic の base"]
+  E -->|ある| R
+  E -->|ない| I["Iteration の base"]
+  I -->|ある| R
+  I -->|ない| D["git.base_branch"]
+  D --> R
+  R --> C["claim が base と出どころ（base_from）を記録する"]
+  C --> U["作業ブランチを切る・品質ゲート・マージ・照合・片付けは、この base を読む"]
+```
+
+記録した base は、後で config・Epic・Iteration を変えても動きません。動かすのは `dg ticket update --base` と、下の積み上げた作業の付け替えだけです。
+
+### 統合・積み上げ・backport
+
+図は 1 つずつの場合を示します。チケットの名前は例です。
+
+**統合（promote のチケット）。** 長く続くブランチ `feature-x` を `main` へ入れます。promote のチケットは、作業ブランチに `feature-x`、base に `main` を持つので、PR の head は長く続くブランチそのものになります。`dg next` が起票を勧め、起票は人が承認します。
+
+```mermaid
+gitGraph
+  commit id: "main"
+  branch feature-x
+  commit id: "t20 の作業"
+  commit id: "t21 の作業"
+  checkout main
+  merge feature-x id: "t30 統合（方法は base で決まる）"
+```
+
+**積み上げた作業。** チケット t11 は t10 の作業ブランチを base にするので、PR は `t10-a` へ向きます。t10 が done になると、`dg sync` が t11 の base を t10 の base（`main`）に書き換え、PR の向きを `main` に変え、`main` を t11 の作業ブランチへ merge で取り込みます。rebase はしないので、push 済みのコミットは残ります。
+
+```mermaid
+gitGraph
+  commit id: "main"
+  branch t10-a
+  commit id: "t10"
+  branch t11-b
+  commit id: "t11"
+  checkout main
+  merge t10-a id: "t10 をマージ"
+  checkout t11-b
+  merge main id: "sync が main を取り込む"
+  commit id: "t11 を push"
+```
+
+**backport。** 修正を release のブランチにも入れる必要があるとき、backport は別のチケットにします。backport のチケットは `backport_of` で元のチケットに結び、base を release のブランチにします。作業ブランチは release のブランチから切り、そこへ戻します。`dg next` は、元のチケットが done になり、`backport_to` に release のブランチを宣言していれば起票を勧めます。
+
+```mermaid
+gitGraph
+  commit id: "main"
+  branch release-1
+  commit id: "release 1.0"
+  checkout main
+  commit id: "t40 の修正"
+  checkout release-1
+  branch t41-backport
+  commit id: "t41 backport"
+  checkout release-1
+  merge t41-backport id: "t41 をマージ"
+```
+
+### この節の決まり
+
+- base は claim のとき、その時点で当たる最初の出どころから決めて記録し、あとはその記録で判定する（出どころは `base_from` に残る）
+- promote のチケットは、長く続くブランチを作業ブランチにし、ほかの出どころより先に `to` を base に記録する
+- backport のチケットは入れ先ごとに 1 枚で、`dg next` だけが元のチケットの done の後に勧める
+- 積み上げた作業は、前のチケットが done になると `dg sync` が付け替える。それまで前の作業ブランチは残す
+
+### 書かないこと（リンク先）
+
+- 出どころの順、claim が記録すること・拒むこと → `dg ticket claim --help`
+- `dg next` が勧めること・その条件 → `dg next --help`
+- 積み上げた作業の付け替えの細部と、しないこと → `dg sync --help`
+- base を 1 チケットごとに持つ理由と、ブランチ戦略を組み込まない理由 → [ADR-039](adr/ADR-039-branching.md)
 
 ## チケット管理ツールと MCP との比較
 
