@@ -1,0 +1,32 @@
+ticket: t1339
+rounds:
+  - at: 2026-12-12T12:25:03Z
+    findings:
+      - severity: light
+        category: 文書のずれ
+        cause: implementation
+        file: docs/requirements.md
+        line: 310
+        reason: dg next の done での起票の勧めを約束する EX-13 は統合チケットだけを書いたまま。一方 next.ts と backport.test.ts は backport の勧めを EX-13 の要件として引いている（next.ts のコメント「EX-13（統合チケットと backport チケットの起票の勧め…）」）。約束そのものは TK-17 にあるので重くはしない
+        fix: EX-13 に backport チケットの勧めを TK-17 への参照で一言足すか、コードとテストのコメントの参照を TK-17 だけにする
+      - severity: light
+        category: 文言
+        cause: implementation
+        file: docs/requirements.md
+        line: 125
+        reason: TK-17 は 3 文ある（backport_of と base を持つ／origin と別で手戻りに数えない／backport_to と dg next の勧め）。規約では要件の 1 項は約束の 1〜2 文
+        fix: 2 文目を 1 文目に繋げる（例「…を持ち、`origin`（TK-12）と別で手戻りに数えない。」）
+      - severity: light
+        category: 文書のずれ
+        cause: implementation
+        file: packages/core/src/guide/guide-import.md
+        line: 20
+        reason: ticket create と import の下書きが base・backport_of・backport_to を受けるようになったが、import の guide にある create のオプションと下書きの欄の一覧には載っていない。起票の主な経路は dg next の commands なので軽い
+        fix: 下書きの欄の一覧に backport_of・base・backport_to を任意の欄として 1 行ずつ足すか、guide-work の「Backport tickets」を参照させる
+      - severity: light
+        category: 参考の節との食い違い
+        cause: ticket
+        file: packages/core/src/model/metrics.ts
+        line: 1
+        reason: 参考の節は packages/core/src/model/metrics.ts を挙げているが、diff はこのファイルに触れず、代わりに packages/core/src/commands/metrics.ts を変えている。新しい packages/core/src/commands/backport-next.ts・ADR-039・guide-work/done/retro も節にない
+        fix: 対応は要らない（参考の節の書き方の見直しで扱う）
