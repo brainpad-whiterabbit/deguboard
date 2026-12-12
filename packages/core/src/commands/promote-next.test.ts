@@ -180,10 +180,10 @@ describe("勧めの文（promoteSuggestionStep）", () => {
     expect(step?.ask).toContain("Ask even in a flow that a person started with --auto");
     expect(step?.commands).toEqual([
       expect.stringContaining(
-        'dg --json --actor agent ticket create --title "Merge feature/x into main" --promote-from feature/x --promote-to main --epic e1 --created-by human',
+        "dg --json --actor agent ticket create 'Merge feature/x into main' --promote-from feature/x --promote-to main --epic e1 --created-by human --approved-by human",
       ),
       expect.stringContaining(
-        'dg --json --actor agent ticket create --title "Merge develop into main" --promote-from develop --promote-to main --created-by human',
+        "dg --json --actor agent ticket create 'Merge develop into main' --promote-from develop --promote-to main --created-by human --approved-by human",
       ),
     ]);
     for (const command of step?.commands ?? [])
@@ -201,7 +201,7 @@ describe("from に to を入れる手順（backMergeStep）", () => {
     expect(step.ask).toContain("Ask a person whether to file a ticket");
     expect(step.commands).toEqual([
       expect.stringContaining(
-        'dg --json --actor agent ticket create --title "Merge main into develop" --base develop --created-by human',
+        "dg --json --actor agent ticket create 'Merge main into develop' --base develop --created-by human --approved-by human",
       ),
       expect.stringContaining("git merge --no-ff origin/main"),
       expect.stringContaining("pr merge <new-id> --method merge --approved-by human"),

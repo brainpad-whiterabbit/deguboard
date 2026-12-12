@@ -66,6 +66,10 @@ export {
   type SkillInstallResult,
   type SkillUninstallResult,
 } from "./skill-files.js";
+// dg next が勧める起票などの手（統合チケット・取り込みのチケット・backport チケット）。packages/cli の suggested-create.test.ts が、
+// 手のコマンドを実際のコマンドの定義で解析できるかを確かめるために引く
+export { backMergeStep, promoteSuggestionStep } from "./promote-next.js";
+export { backportSuggestionStep } from "./backport-next.js";
 // dg uninstall の判定と消す処理（CLI が写す。VS Code 拡張は dryRun の結果を読む）
 export {
   uninstall,

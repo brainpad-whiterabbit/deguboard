@@ -4,6 +4,7 @@ import { z } from "zod";
 import { UsageError } from "../errors.js";
 import { compareIds, parseId, type IdKind, type IdOf, type TicketId } from "../model/id.js";
 import { toIsoDateTime } from "../model/common.js";
+import { shellQuote } from "../shell-quote.js";
 import type { Plan } from "../model/plan.js";
 import type { Ticket } from "../model/ticket.js";
 import type { Doc } from "../storage/documents.js";
@@ -14,6 +15,19 @@ export const nowIso = (ctx: CommandContext): string => toIsoDateTime(ctx.now());
 
 /** 親のエージェントが打つ dg のコマンド（dg next・dg flow next の commands）。JSON で読み、agent として記録する */
 export const agentDg = (args: string): string => `dg --json --actor agent ${args}`;
+
+/**
+ * dg next が勧める起票の手（統合チケット・取り込みのチケット・backport チケット）。題名は位置引数（ticket create に --title はない）。
+ * 既定の Workflow の governance.create はエージェントの起票に人の承認を求めるので、人の承認の後にだけ流すこの手は
+ * --approved-by human を付ける。題名は shellQuote で囲む。flags の値も呼び手が shellQuote で囲む（git のブランチ名は $ や ` を含みうる）。
+ * 実際のコマンドの定義で解析できることは packages/cli の suggested-create.test.ts が確かめる
+ */
+export function suggestedCreate(title: string, flags: readonly (string | undefined)[]): string {
+  const rest = flags.filter((f): f is string => f !== undefined).join(" ");
+  return agentDg(
+    `ticket create ${shellQuote(title)} ${rest} --created-by human --approved-by human`,
+  );
+}
 
 /**
  * 今あるかは確かめず、ID の形だけを確かめて整える（消えた・閉じたものの記録も引けるように）。
