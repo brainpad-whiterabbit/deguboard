@@ -1,0 +1,18 @@
+ticket: t1354
+rounds:
+  - at: 2026-12-12T16:14:43Z
+    findings:
+      - severity: light
+        category: PR 本文の誤り
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 89
+        reason: 'PR 本文の「残したもの」に、config.tsx の NAMES に merge.base_methods の表示名がない（t1336 の指摘）とあるが、origin/main の config.tsx の 89 行に "merge.base_methods": msg("向き先ごとのマージの方法") がすでにある（t1336 のときに直っている）。受け入れ条件 3 の「今も残るもの」の確かめが誤っている'
+        fix: PR 本文の該当の行を「残したもの」から「すでに直っていたもの」へ移す（文書とコードの変更は要らない）
+      - severity: light
+        category: 言い回し
+        cause: implementation
+        file: docs/requirements.md
+        line: 231
+        reason: ST-3 で字数を収めるために「worktree の準備の失敗」を「worktree の失敗」にしたので、何の失敗かがあいまいになった。（Run は RN-5）を消したことは、約束が RN-5 に残り RN-5 から claim を引けるので失われたものはないが、claim から Run の扱いへの案内はなくなった
+        fix: 字数が許す別の箇所（例：「別のユーザの担当は上書きして警告する」の言い回し）を詰めて「worktree の準備の失敗」に戻す。直さなくても約束は変わらない
