@@ -616,6 +616,48 @@ export function retargetPrWarning(
   return `${retargetLead(r)}, but PR #${pr} could not be pointed at ${r.to} (${reason}). Point it there with ${how}; dg pr ready refuses a PR whose base is not the ticket's`;
 }
 
+/** マージするチケットの作業ブランチを base にしている、終わっていないチケット（積み上げた作業の、後のチケット） */
+export interface StackedTicket {
+  ticket: string;
+  /** 後のチケットの PR（なければ undefined） */
+  pr: number | undefined;
+}
+
+/**
+ * merging（マージするチケット）の作業ブランチを base にしている、終わっていないチケット。1 件でもあれば、マージ（dg pr merge・
+ * dg merge）は作業ブランチを消さずに残す：付け替え（decideBaseRetargets）は、マージしたチケットが done になった sync が行うので、
+ * その前に消すと、後のチケットは base をなくし、後のチケットの PR は GitHub が閉じる（向いているブランチが消えた PR は閉じられる）。
+ * 残したブランチは、付け替えた後に sync が消す（ST-11）。base の記録がないチケットは既定の base を使うので、数えない。
+ * tickets は索引のすべてのチケット（並びは結果の並びになる）
+ */
+export function ticketsStackedOn(
+  merging: Pick<Ticket, "id" | "branch">,
+  tickets: readonly RetargetTicketFact[],
+): StackedTicket[] {
+  if (merging.branch === undefined) return [];
+  return tickets.flatMap((t) =>
+    t.id !== merging.id && !isTerminal(t.status) && t.base === merging.branch
+      ? [{ ticket: t.id, pr: t.pr }]
+      : [],
+  );
+}
+
+/**
+ * 積み上げた作業が base にしているので、マージしたチケット（id）の作業ブランチを消さなかったときの警告。
+ * byHand は、sync が消さないとき（config の merge.delete_branch が false）に、付け替えた後で手で消すコマンド
+ */
+export function stackedBranchKeptWarning(
+  id: string,
+  branch: string,
+  stacked: readonly StackedTicket[],
+  byHand: string,
+): string {
+  const later = stacked
+    .map((s) => (s.pr === undefined ? s.ticket : `${s.ticket} (PR #${s.pr})`))
+    .join(", ");
+  return `${id}: work branch ${branch} and its worktree were not deleted, because the branch is the base of ${later} (work stacked on ${id}): deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. Run dg sync: once ${id} is done, it moves that work to the base of ${id}, points its PR there, and then deletes this branch when config's merge.delete_branch is true. When it is false, delete it by hand after that sync: ${byHand}`;
+}
+
 /** 向き先を変えられず、前のチケットの作業ブランチを向いたままの PR と、その新しい向き先 */
 export interface PrLeftOnBranch {
   pr: number;

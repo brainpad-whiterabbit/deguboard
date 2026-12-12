@@ -1,6 +1,7 @@
 // マージの後の片付け（作業ブランチの worktree・ローカルとリモートのブランチを消す）。
 // dg pr merge（pr.ts。gh の --delete-branch の前後）と、dg merge（merge.ts。手元の squash の後）と、
 // 照合がチケットを done にしたとき（setup.ts の sync）が使う。
+// 積み上げた作業が base にしている作業ブランチは、マージでは消さずに、付け替えた後の sync に任せる（keptForStackedWork）。
 // エージェントが git を直接呼んで片付けないように、消すのも、消せない理由と消し方を伝えるのも dg が行う（t849）
 
 import path from "node:path";
@@ -9,9 +10,16 @@ import { baseTip, localTip } from "../git/facts.js";
 import { onBase } from "../git/repo.js";
 import { runGit } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
+import type { Ticket } from "../model/ticket.js";
 import type { CommandContext } from "./define.js";
+import { sortedDocs } from "./helpers.js";
 import { prBaseEditHow } from "./pr-base.js";
-import { remoteBranchKeptWarning, type PrLeftOnBranch } from "./reconcile-judge.js";
+import {
+  remoteBranchKeptWarning,
+  stackedBranchKeptWarning,
+  ticketsStackedOn,
+  type PrLeftOnBranch,
+} from "./reconcile-judge.js";
 
 /** 消したもの。消さなかった・もともとなかったものは null */
 export interface RemovedWork {
@@ -34,6 +42,36 @@ export interface MergedWork {
    * （チケットの merged.head）。どちらもない・読めないときは undefined（base に入っているかだけで判定する）
    */
   mergedHead?: string | undefined;
+}
+
+/**
+ * マージするチケットの作業ブランチを、積み上げた作業（このブランチを base にしている、終わっていないチケット。TK-15）のために
+ * 残すか。残すなら警告を足して true を返し、dg pr merge・dg merge は worktree もブランチも消さない（ST-11）：
+ * 付け替えは、このチケットが done になった sync が行う。その前に消すと、後のチケットは base をなくし、PR は GitHub が閉じる。
+ * 残したものは、付け替えた後に sync が消す（merge.delete_branch が true のとき。false なら警告のコマンドで人が消す）。
+ * 手元のデータで決める（リモートを読まない）。決めるのは reconcile-judge.ts の ticketsStackedOn
+ */
+export async function keptForStackedWork(
+  ctx: CommandContext,
+  ticket: Pick<Ticket, "id" | "branch">,
+  warnings: string[],
+): Promise<boolean> {
+  const { branch } = ticket;
+  if (branch === undefined) return false;
+  const stacked = ticketsStackedOn(
+    ticket,
+    sortedDocs(ctx.store.tickets.values()).map((doc) => doc.data),
+  );
+  if (stacked.length === 0) return false;
+  const dir = await findBranchWorktree(ctx.repo, branch);
+  const remote = ctx.repo.codeRemote;
+  const byHand = [
+    ...(dir !== null ? [`git worktree remove ${dir}`] : []),
+    `git branch -D ${branch}`,
+    ...(remote ? [`git push ${remote} --delete ${branch}`] : []),
+  ].join(", ");
+  warnings.push(stackedBranchKeptWarning(ticket.id, branch, stacked, byHand));
+  return true;
 }
 
 /**

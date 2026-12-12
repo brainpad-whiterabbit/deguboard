@@ -285,6 +285,41 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     expect((await ticket()).status).toBe("done");
   });
 
+  it("終わっていないチケットが作業ブランチを base にしている（積み上げた作業）うちは、merge.delete_branch が true でも作業ブランチを消さずに警告し、次の照合が base を付け替えてから消す（t1341）", async () => {
+    const { f, ctx, ticket } = await prepared();
+    await runCommand(configSet, asHuman(ctx), { key: "merge.delete_branch", value: "true" });
+    // t2 は t1 の作業ブランチを base にする
+    await runCommand(ticketCreate, ctx, { title: "後の作業", approved_by: "human" });
+    await runCommand(ticketUpdate, asHuman(ctx), { ticket: "t2", base: "t1" });
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+    const fresh = await openContext({ cwd: f.cloneA, actor });
+    const merged = await runCommand(merge, fresh, { ticket: "t1", approved_by: "human" });
+    expect((merged.data as MergeView).removed).toEqual({
+      worktree: null,
+      local_branch: null,
+      remote_branch: null,
+    });
+    expect(merged.warnings.filter((w) => w.startsWith("t1:"))).toEqual([
+      expect.stringContaining(
+        "work branch t1 and its worktree were not deleted, because the branch is the base of t2 (work stacked on t1)",
+      ),
+    ]);
+    expect((await git(f.cloneA, ["branch", "--list", "t1"])).stdout.trim()).not.toBe("");
+    expect((await git(f.cloneA, ["ls-remote", "origin", "refs/heads/t1"])).stdout.trim()).not.toBe(
+      "",
+    );
+    // 照合が t1 を done にし、t2 の base を t1 の base へ付け替えてから、残した作業ブランチを消す
+    const synced = await runCommand(sync, await openContext({ cwd: f.cloneA, actor }), {});
+    expect((await ticket()).status).toBe("done");
+    expect(synced.data.retargeted).toMatchObject([{ id: "t2", from: "t1", to: "main" }]);
+    expect(ctx.store.require("ticket", "t2").data.base).toBe("main");
+    expect(synced.data.reconciled.find((r) => r.id === "t1")?.removed).toEqual({
+      worktree: null,
+      local_branch: "t1",
+      remote_branch: "origin/t1",
+    });
+  });
+
   it("merge.delete_branch が true なら、作業ブランチを checkout した別の worktree も消す（squash した先端は base の祖先でないので、記録した先端で確かめる）。コミットしていない変更のある worktree は消さずに警告し、変更を除いてもう一度呼ぶと片付ける", async () => {
     const { f, ctx, ticket } = await prepared();
     await runCommand(configSet, asHuman(ctx), { key: "merge.delete_branch", value: "true" });

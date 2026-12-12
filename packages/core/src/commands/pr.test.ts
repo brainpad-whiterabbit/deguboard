@@ -556,6 +556,39 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     expect((await git(main, ["branch", "--list", "t1"])).stdout.trim()).toBe("");
   });
 
+  it("終わっていないチケットが作業ブランチを base にしている（積み上げた作業）うちは、--delete-branch でも gh に --delete-branch を渡さず、worktree とブランチを残して警告する（消すと GitHub が後の PR を閉じる。t1341）", async () => {
+    const { ctx, tip, calls, undraft } = await prepared();
+    await passedReview(ctx);
+    await undraft();
+    await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
+    // t2 は t1 の作業ブランチを base にする（まだ着手していなくても、切る元は t1）
+    await runCommand(ticketCreate, ctx, { title: "B", approved_by: "human" });
+    await runCommand(ticketUpdate, asHuman(ctx), { ticket: "t2", base: "t1" });
+    const main = ctx.repo.topLevel;
+    await git(main, ["checkout", "-q", "main"]);
+    const wt = path.join(path.dirname(main), "wt-t1");
+    await git(main, ["worktree", "add", "-q", wt, "t1"]);
+    // gh がブランチを消すのは --delete-branch を受けたときだけなので、渡さなかったことを呼び出しの記録で確かめる
+    const merged = await runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true });
+    expect(await calls()).toEqual([`pr merge 7 --squash --match-head-commit ${tip}`]);
+    expect((merged.data as PrAdvanceView).removed).toEqual({
+      worktree: null,
+      local_branch: null,
+      remote_branch: null,
+    });
+    expect(merged.warnings).toEqual([
+      expect.stringContaining(
+        "t1: work branch t1 and its worktree were not deleted, because the branch is the base of t2 (work stacked on t1)",
+      ),
+    ]);
+    expect(merged.warnings[0]).toContain(
+      `delete it by hand after that sync: git worktree remove ${wt}, git branch -D t1, git push origin --delete t1`,
+    );
+    expect(existsSync(wt)).toBe(true);
+    expect((await git(main, ["branch", "--list", "t1"])).stdout.trim()).not.toBe("");
+    expect((await git(main, ["ls-remote", "origin", "refs/heads/t1"])).stdout.trim()).not.toBe("");
+  });
+
   it("--delete-branch で gh pr merge が失敗したら、消した作業ブランチの worktree を同じパスに戻し、エラーの detail にその扱いを出す。原因を直した後の再実行はマージできる（t643）", async () => {
     const { ctx, tip, calls, undraft, failMergeCall, allowMergeCall } = await prepared();
     await passedReview(ctx);

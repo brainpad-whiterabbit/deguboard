@@ -20,6 +20,8 @@ import {
   retargetNotMergedWarning,
   retargetPrWarning,
   settledRuns,
+  stackedBranchKeptWarning,
+  ticketsStackedOn,
   type OpenRunFacts,
   type ReconcileAction,
   type ReconcileRunFact,
@@ -1060,6 +1062,48 @@ describe("base の付け替え（積み上げた作業。TK-15）", () => {
       ),
     ).toBe(
       "t1: remote branch origin/t1-one was kept, because PR #12, PR #15 could not be pointed at the new base and still targets it (GitHub closes a PR when the branch it targets is deleted). First change the base of PR #12, PR #15 (gh pr edit 12 --base main; gh pr edit 15 --base main), then delete the branch with git push origin --delete t1-one",
+    );
+  });
+
+  it("マージするチケットの作業ブランチを base にしているのは、その名前を base に記録した終わっていないチケットだけ（マージの前に消さない理由になる）", () => {
+    const merging = { id: "t1" as RetargetTicketFact["id"], branch: "t1-one" };
+    const tickets = [
+      ticket("t1", "review", { branch: "t1-one", base: "main", pr: 11 }),
+      // 積み上げた作業：PR がある・まだ着手していない（作業ブランチも PR もない）
+      ticket("t2", "review", { branch: "t2-two", base: "t1-one", pr: 12 }),
+      ticket("t3", "todo", { base: "t1-one" }),
+      // 終わったチケット・別の base・base の記録がない（既定の base を使う）チケットは数えない
+      ticket("t4", "done", { branch: "t4-four", base: "t1-one", pr: 14 }),
+      ticket("t5", "abandoned", { branch: "t5-five", base: "t1-one" }),
+      ticket("t6", "in_progress", { branch: "t6-six", base: "main" }),
+      ticket("t7", "in_progress", { branch: "t7-seven" }),
+    ];
+    expect(ticketsStackedOn(merging, tickets)).toEqual([
+      { ticket: "t2", pr: 12 },
+      { ticket: "t3", pr: undefined },
+    ]);
+    // 自分の作業ブランチを base にした（手で書いた）チケットは、自分を数えない。作業ブランチのないチケットに積み上げはない
+    expect(
+      ticketsStackedOn(merging, [ticket("t1", "review", { branch: "t1-one", base: "t1-one" })]),
+    ).toEqual([]);
+    expect(
+      ticketsStackedOn({ id: "t1" as RetargetTicketFact["id"], branch: undefined }, tickets),
+    ).toEqual([]);
+  });
+
+  it("積み上げた作業のために作業ブランチを残した警告は、後のチケットと PR・理由・sync の後に消す手順を言う", () => {
+    expect(
+      stackedBranchKeptWarning(
+        "t1",
+        "t1-one",
+        [
+          { ticket: "t2", pr: 12 },
+          { ticket: "t3", pr: undefined },
+        ],
+        "git branch -D t1-one, git push origin --delete t1-one",
+      ),
+    ).toBe(
+      "t1: work branch t1-one and its worktree were not deleted, because the branch is the base of t2 (PR #12), t3 (work stacked on t1): deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. Run dg sync: once t1 is done, it moves that work to the base of t1, points its PR there, and then deletes this branch when config's merge.delete_branch is true. When it is false, delete it by hand after that sync: git branch -D t1-one, git push origin --delete t1-one",
     );
   });
 });
