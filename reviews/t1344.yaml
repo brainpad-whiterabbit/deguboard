@@ -1,0 +1,18 @@
+ticket: t1344
+rounds:
+  - at: 2026-12-12T15:27:14Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-audit.md
+        line: 21
+        reason: 手順 2 は「release のチケットの base は Iteration の base から来る」と書くが、claim の base の順（dg ticket claim --help）は、チケット自身の base・git.label_bases・Epic の base が Iteration の base より先に来る。release のチケットは Epic もラベルの決まりも通常持たないので実害は小さいが、git.label_bases に release のチケットのラベルが当たるボードでは、見直しの worktree と release の向き先がずれる。
+        fix: 「Iteration の base があればそれ（release のチケットの base は claim の順で決まり、release のチケットでは通常これになる）」のように、通常の場合であることを示すか、release のチケットが claim 済みならその base を使う、と書き足す。
+      - severity: light
+        category: drift from before
+        cause: documents
+        file: packages/core/src/guide/guide-change.md
+        line: 50
+        reason: guide-change は「release せずに閉じた Iteration は dg guide release の手順で release する」と案内するが、dg ticket claim は閉じた Iteration のチケットを拒む（dg ticket claim --help）。PR を持たないチケットの claim --without-branch と local の形の claim で前からあったずれで、この PR で pr の形の PR のチケットも claim するようになったため、pr の形でも同じ経路が通らなくなる。
+        fix: Iteration の見直し（dg guide audit）で、閉じた Iteration を release するときの release のチケットの置き場（再開してから release する、など）を guide-change か guide-release に決めて書く。
