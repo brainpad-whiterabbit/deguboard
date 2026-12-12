@@ -3,3 +3,10 @@ name: s51
 goal: いろいろなブランチ戦略に対応する土台として、PR の向き先を明示し（t1331）、チケットごとの base を決めて記録し（t1332）、判定をその base へ付け替え（t1333）、長く続くブランチを claim で作る（t1334）。あわせて作業ブランチの名前の接頭辞（t1335）を進める（e46 の段階 1〜2 と 3 の一部）。e46 の外では、起票の guide.notes の規則（t1329）と、test:vscode のときどき落ちる検査（t1330）を直す。
 status: active
 started_at: 2026-12-11T11:56:42Z
+checkpoints:
+  - name: check
+    at: 2026-12-12T00:46:59Z
+    by: maji/agent
+    approved_by: maji
+    basis:
+      facts: 82c48cb928b60cda
