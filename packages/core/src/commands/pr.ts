@@ -22,6 +22,7 @@ import { withWrite, type WriteOutcome } from "../git/write.js";
 import type { RunId } from "../model/run.js";
 import {
   branchTips,
+  keptForStackedWork,
   removeBranchWorktree,
   removedByMerge,
   type RemovedWork,
@@ -348,7 +349,7 @@ export const prMerge = defineCommand({
       .boolean()
       .optional()
       .describe(
-        "Also delete the remote and local work branch (gh pr merge --delete-branch). When omitted, config's merge.delete_branch applies (not deleted by default). When deleting, after the quality gate (including its checks) passes and before gh is called, the worktree that has the branch checked out is removed (gh cannot delete the local branch while it remains). If the merge fails and the PR is not merged, the removed worktree is restored at the same path and worktree.setup is run again, and the error's detail gives what was done. If the PR is already merged (gh failed after the merge, e.g. the local branch could not be deleted), the call succeeds, the worktree is not restored, and the failure is in warnings. Do not remove the worktree first; call from outside it (the main worktree). This flag only adds deletion: when config is true there is no CLI flag to skip deletion for this one merge (to keep the branch, set config's merge.delete_branch to false)",
+        "Also delete the remote and local work branch (gh pr merge --delete-branch). When omitted, config's merge.delete_branch applies (not deleted by default). When deleting, after the quality gate (including its checks) passes and before gh is called, the worktree that has the branch checked out is removed (gh cannot delete the local branch while it remains). If the merge fails and the PR is not merged, the removed worktree is restored at the same path and worktree.setup is run again, and the error's detail gives what was done. If the PR is already merged (gh failed after the merge, e.g. the local branch could not be deleted), the call succeeds, the worktree is not restored, and the failure is in warnings. Do not remove the worktree first; call from outside it (the main worktree). This flag only adds deletion: when config is true there is no CLI flag to skip deletion for this one merge (to keep the branch, set config's merge.delete_branch to false). Nothing is deleted while the work branch is the base of a ticket that is not finished (work stacked on this ticket: dg ticket update --base), because GitHub closes a PR when the branch it targets is deleted: gh is called without --delete-branch, data.removed is all null, and warnings name those tickets. The next dg sync, once this ticket is done, moves them to this ticket's base and points their PRs there (dg sync --help), and then deletes the branch when config's merge.delete_branch is true; when it is false, delete it by hand after that sync with the commands in warnings",
       ),
     approved_by: z
       .string()
@@ -384,8 +385,12 @@ export const prMerge = defineCommand({
         baseMethods: ctx.config.merge.base_methods,
         fallback: ctx.config.merge.method,
       }).method;
-    const deleteBranch = input.delete_branch ?? ctx.config.merge.delete_branch;
     const warnings: string[] = [];
+    // 積み上げた作業がこの作業ブランチを base にしているうちは、消さずにマージする（ST-11）：gh が --delete-branch でリモートの
+    // ブランチを消すと、そこを向いた後のチケットの PR を GitHub が閉じる。付け替えと、その後の片付けは、次の sync が行う
+    const deleteAsked = input.delete_branch ?? ctx.config.merge.delete_branch;
+    const kept = deleteAsked && (await keptForStackedWork(ctx, ticket, warnings));
+    const deleteBranch = deleteAsked && !kept;
     // 検査（actions.test）は作業ブランチの worktree で回すので、worktree は品質ゲートを通した後に消す（先に消すと検査を回せない）
     const branch = deleteBranch ? ticket.branch : undefined;
     // gh が消す前の先端。後の先端と比べて、消えたブランチを結果に出す（エージェントが消し直さないように。t849）
@@ -434,7 +439,9 @@ export const prMerge = defineCommand({
         ? {
             removed: removedByMerge(ctx, branch, removedDir, before, await branchTips(ctx, branch)),
           }
-        : {}),
+        : kept
+          ? { removed: { worktree: null, local_branch: null, remote_branch: null } }
+          : {}),
     };
     return ok(view, undefined, warnings);
   },

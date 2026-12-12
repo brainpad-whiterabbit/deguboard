@@ -81,14 +81,26 @@ export async function squashedSubjects(
  * tree を中身に、parent を親に持つコミットを作る（ref は動かさない）。作者とコミッタは呼んだ人の git の設定。
  * 作れなければ（名前とメールの設定がない など）理由を返す
  */
-export async function createSquashCommit(
+export function createSquashCommit(
   repo: GitRepo,
   input: { tree: string; parent: string; message: string },
+): Promise<{ commit: string } | { reason: string }> {
+  return createTreeCommit(repo, { ...input, parents: [input.parent] });
+}
+
+/**
+ * tree を中身に、parents を親に持つコミットを作る（ref は動かさない）。親が 2 つならマージコミットになる：照合が、付け替えた base を
+ * 作業ブランチへ取り込むコミット（commands/base-retarget.ts。親は作業の先端・base の先端の順で、git merge と同じ）を、
+ * 作業ツリーを使わずに作る。作れなければ理由を返す
+ */
+export async function createTreeCommit(
+  repo: GitRepo,
+  input: { tree: string; parents: readonly string[]; message: string },
 ): Promise<{ commit: string } | { reason: string }> {
   try {
     const r = await runGit(
       repo.topLevel,
-      ["commit-tree", input.tree, "-p", input.parent, "-m", input.message],
+      ["commit-tree", input.tree, ...input.parents.flatMap((p) => ["-p", p]), "-m", input.message],
       { allowFailure: true },
     );
     const out = r.stdout.trim();

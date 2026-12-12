@@ -1,6 +1,7 @@
 // マージの後の片付け（作業ブランチの worktree・ローカルとリモートのブランチを消す）。
 // dg pr merge（pr.ts。gh の --delete-branch の前後）と、dg merge（merge.ts。手元の squash の後）と、
 // 照合がチケットを done にしたとき（setup.ts の sync）が使う。
+// 積み上げた作業が base にしている作業ブランチは、マージでは消さずに、付け替えた後の sync に任せる（keptForStackedWork）。
 // エージェントが git を直接呼んで片付けないように、消すのも、消せない理由と消し方を伝えるのも dg が行う（t849）
 
 import path from "node:path";
@@ -10,6 +11,14 @@ import { onBase } from "../git/repo.js";
 import { runGit } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
 import type { CommandContext } from "./define.js";
+import { sortedDocs } from "./helpers.js";
+import { prBaseEditHow } from "./pr-base.js";
+import {
+  remoteBranchKeptWarning,
+  stackedBranchKeptWarning,
+  ticketsStackedOn,
+  type PrLeftOnBranch,
+} from "./reconcile-judge.js";
 
 /** 消したもの。消さなかった・もともとなかったものは null */
 export interface RemovedWork {
@@ -32,6 +41,39 @@ export interface MergedWork {
    * （チケットの merged.head）。どちらもない・読めないときは undefined（base に入っているかだけで判定する）
    */
   mergedHead?: string | undefined;
+}
+
+/**
+ * マージするチケットの作業ブランチを、積み上げた作業（このブランチを base にしている、終わっていないチケット。TK-15）のために
+ * 残すか。残すなら警告を足して true を返し、dg pr merge・dg merge は worktree もブランチも消さない（ST-11）：
+ * 付け替えは、このチケットが done になった sync が行う。その前に消すと、後のチケットは base をなくし、PR は GitHub が閉じる。
+ * 残したものは、付け替えた後に sync が消す（merge.delete_branch が true のとき。false なら警告のコマンドで人が消す）。
+ * 手元のデータで決める（リモートを読まない）。決めるのは reconcile-judge.ts の ticketsStackedOn。
+ * sync も、done にしたチケットの片付けの前に呼ぶ（warn は stackedBranchNotRetargetedWarning）：付け替えを書き込んだ後も
+ * このブランチを base にしているチケットは、この sync が付け替えなかったもの
+ */
+export async function keptForStackedWork(
+  ctx: CommandContext,
+  ticket: { id: string; branch?: string | undefined },
+  warnings: string[],
+  warn: typeof stackedBranchKeptWarning = stackedBranchKeptWarning,
+): Promise<boolean> {
+  const { branch } = ticket;
+  if (branch === undefined) return false;
+  const stacked = ticketsStackedOn(
+    ticket,
+    sortedDocs(ctx.store.tickets.values()).map((doc) => doc.data),
+  );
+  if (stacked.length === 0) return false;
+  const dir = await findBranchWorktree(ctx.repo, branch);
+  const remote = ctx.repo.codeRemote;
+  const byHand = [
+    ...(dir !== null ? [`git worktree remove ${dir}`] : []),
+    `git branch -D ${branch}`,
+    ...(remote ? [`git push ${remote} --delete ${branch}`] : []),
+  ].join(", ");
+  warnings.push(warn(ticket.id, branch, stacked, byHand));
+  return true;
 }
 
 /**
@@ -121,19 +163,33 @@ export function removedByMerge(
  *   - 呼んだ作業ツリーがそのブランチの worktree
  *   - worktree にコミットしていない変更がある（追跡していないファイルを含む。無視されたファイルは見ない）
  *   - ローカルかリモートの先端が、マージされた PR の先端と違い、チケットの base にも入っていない（マージされていないコミットがある）
+ * leftPrs（このブランチを向いたままの PR。sync が向き先を変えられなかった、積み上げた作業の PR。ST-11）があれば、リモートのブランチ
+ * だけは消さずに warnings に出す（消すと GitHub がその PR を閉じる）。worktree とローカルのブランチは消す。
  * 書き込みのロックの外で呼ぶ（リモートを待つ間、ほかの書き込みを止めない）
  */
 export async function removeMergedWork(
   ctx: CommandContext,
   work: MergedWork,
   warnings: string[],
+  leftPrs: readonly PrLeftOnBranch[] = [],
 ): Promise<RemovedWork> {
   const { id, branch } = work;
   const remote = ctx.repo.codeRemote;
   const removed: RemovedWork = { worktree: null, local_branch: null, remote_branch: null };
   const dir = await findBranchWorktree(ctx.repo, branch);
   const tips = await branchTips(ctx, branch);
-  const remoteTip = typeof tips.remote === "string" ? tips.remote : undefined;
+  // PR が向いたままのリモートのブランチは、ないものとして扱う（消さず、手で消すコマンドにも入れず、先端も確かめない）
+  const keepRemote = leftPrs.length > 0 && typeof tips.remote === "string" && remote !== "";
+  if (keepRemote)
+    warnings.push(
+      remoteBranchKeptWarning(
+        id,
+        `${remote}/${branch}`,
+        leftPrs.map(({ pr, to }) => ({ pr, how: prBaseEditHow(pr, to) })),
+        `git push ${remote} --delete ${branch}`,
+      ),
+    );
+  const remoteTip = typeof tips.remote === "string" && !keepRemote ? tips.remote : undefined;
   // リモートを読めなかったときは、残っているかもしれないことを伝える（リモートのないリポジトリでは言わない）。手元の分は続けて片付ける
   if (remote && tips.remote === undefined) {
     warnings.push(

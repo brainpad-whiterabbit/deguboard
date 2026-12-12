@@ -21,7 +21,7 @@ import {
 import { withWrite, type WriteOutcome } from "../git/write.js";
 import { isTerminal } from "../model/common.js";
 import { gateLevelOf, type MergeRecord, type Ticket } from "../model/ticket.js";
-import { removeMergedWork, type RemovedWork } from "./branch-cleanup.js";
+import { keptForStackedWork, removeMergedWork, type RemovedWork } from "./branch-cleanup.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { advancePolicy, passGate, rejectPrMode } from "./advance.js";
 import { gateReads, type GateView } from "./gate-judge.js";
@@ -99,10 +99,14 @@ async function finishMerge(
     }
   }
   // 記録した先端をマージ済みの先端として渡す（squash した作業ブランチの先端は base の祖先でない）。
-  // 先端が違う（マージの後にコミットが足された）・コミットしていない変更がある・その worktree から呼んだときは消さずに警告する
-  const removed =
-    opts.deleteBranch && ticket.branch
-      ? await removeMergedWork(
+  // 先端が違う（マージの後にコミットが足された）・コミットしていない変更がある・その worktree から呼んだときは消さずに警告する。
+  // 積み上げた作業がこの作業ブランチを base にしているうちは、何も消さない（ST-11）：付け替えは、このチケットが done になった
+  // sync が行い、その前に消すと後のチケットが base をなくす。残したものは、付け替えた後に sync が消す
+  const removed = !(opts.deleteBranch && ticket.branch)
+    ? undefined
+    : (await keptForStackedWork(ctx, ticket, opts.warnings))
+      ? { worktree: null, local_branch: null, remote_branch: null }
+      : await removeMergedWork(
           ctx,
           {
             id: ticket.id,
@@ -111,8 +115,7 @@ async function finishMerge(
             mergedHead: record.head,
           },
           opts.warnings,
-        )
-      : undefined;
+        );
   return { pushed: remote ? true : null, ...(removed ? { removed } : {}) };
 }
 
@@ -194,7 +197,7 @@ export const merge = defineCommand({
     "The merge is pinned to the commit the gate judged (data.head): dg makes the squash commit from the result of merging that commit into the current tip of base (fetched again just before; the remote's base branch when the code has a remote), with that tip as its only parent, without touching any worktree, and then fast-forwards the local base branch to it (in the worktree that has the base branch checked out, when there is one; uncommitted changes there are kept, and git refuses the fast-forward when they overlap). If base moved on after the judgment so that the commit no longer meets base or mergeable, it returns GATE_FAILED and merges nothing; if the local base branch has commits that the judged tip of base does not have, it returns REJECTED and merges nothing. It is always a squash (config's merge.method applies to dg pr merge only); when an entry of config's merge.base_methods matches the ticket's base with merge or rebase, it is refused with REJECTED before anything is judged. The squash commit's subject is the ticket's title and ID unless --message is given, and its body lists the subjects of the squashed commits; its author is the caller's git identity. " +
     "Then it records the merge on the ticket as merged (commit: the squash commit, head: the merged tip of the work branch, at, by, and, when they apply, approved_by, auto, and overridden; shown by dg ticket show), in its own commit of the data, so that who approved the merge and which conditions were overridden stay with the ticket where there is no pull request to comment on. If the record cannot be written, the local base branch is put back and nothing is merged. It does not move the ticket: dg sync moves it to done when the recorded commit is in the base branch (reconcile; a squash leaves the work branch's tip outside base, so the record is what reconcile reads), so run dg sync after it. " +
     "When the code has a remote, it then pushes the base branch to it (not forced; the caller's pre-push hook runs). If the push is refused, it returns GIT_ERROR, the local merge and the record stand, and the work branch is kept: detail says how to go on, and running dg merge <ticket> again after that only pushes the base branch and cleans up, with nothing judged or merged again (data.resumed is true and data.gate is null). Until the base branch is pushed, dg sync does not move the ticket to done. data.pushed is null when the code has no remote. " +
-    "Last, when config's merge.delete_branch is true (or --delete-branch is passed), it deletes the worktree and the local and remote work branch (data.removed: worktree, local_branch, remote_branch; null for what was not deleted or did not exist, so do not delete them again). Nothing is deleted when the worktree has uncommitted changes, when it is called from that worktree (call it from the main worktree), or when a branch tip is not the merged commit; the reason and the commands to delete by hand are in warnings. A done or abandoned ticket is refused with REJECTED. When config's review.mode is pr, it is refused with REJECTED before anything is judged: use dg pr merge",
+    "Last, when config's merge.delete_branch is true (or --delete-branch is passed), it deletes the worktree and the local and remote work branch (data.removed: worktree, local_branch, remote_branch; null for what was not deleted or did not exist, so do not delete them again). Nothing is deleted when the worktree has uncommitted changes, when it is called from that worktree (call it from the main worktree), or when a branch tip is not the merged commit; the reason and the commands to delete by hand are in warnings. Nothing is deleted either while the work branch is the base of a ticket that is not finished (work stacked on this ticket: dg ticket update --base): data.removed is all null and warnings name those tickets, and the dg sync that moves this ticket to done moves them to this ticket's base (dg sync --help) and then deletes the branch when config's merge.delete_branch is true (when it is false, delete it by hand after that sync with the commands in warnings). A done or abandoned ticket is refused with REJECTED. When config's review.mode is pr, it is refused with REJECTED before anything is judged: use dg pr merge",
   input: z.object({
     ticket: ticketRef,
     message: z

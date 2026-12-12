@@ -1,8 +1,11 @@
 // 照合（dg sync）が行うことの決定（ST-4〜ST-6・IT-4・RN-6・MT-6、ADR-028）。事実を受け取って行うことの列（ReconcileAction）を
-// 返すだけで、git・gh・ファイルを読まない（import は型と定数と純粋な関数だけ）。決めるのは 2 つ：
+// 返すだけで、git・gh・ファイルを読まない（import は型と定数と純粋な関数だけ）。決めるのは 3 つ：
 //   - decideTicketReconcile：対象のチケット（作業ブランチを持ち、終わっていない）ごとに行うこと
 //   - decideOpenRunReconcile：その後も開いたままの実行中の Run（対象にならなかったチケットの Run と、上で閉じなかった Run）を
 //     どう閉じるか。対象のチケットへの書き込みの後の値で決めるので、分けてある
+//   - decideBaseRetargets：done になったチケットの作業ブランチを base にしているチケット（積み上げた作業）の base を、
+//     どこへ付け替えるか（TK-15）。これも対象のチケットへの書き込みの後の値で決める。付け替えた後に PR の向き先を変えて
+//     新しい base を取り込むのは base-retarget.ts で、取り込む先の決定（decideBaseTakeIn）と警告の文もここに置く
 // 事実を集めるのは setup.ts の collectReconcileFacts（ロックの外）と reconcileAll（ロックの中の読み直し）で、列を上から順に行うのも
 // reconcileAll。決定の組み合わせ（PR の有無と作成時刻と Run の開始の前後・前の作業の PR・止められた遷移・done への前進と消えたブランチ・
 // 手直しの Run の区切りと finished_at・終わった・戻った・取られたチケットの Run）は reconcile-judge.test.ts が git なしで確かめ、
@@ -15,6 +18,7 @@ import { sameUser } from "../model/actor.js";
 import { isTerminal, type Status } from "../model/common.js";
 import { OPENED_STEPS, type Run, type RunId } from "../model/run.js";
 import type { Iteration } from "../model/iteration.js";
+import { ticketBaseOf } from "../model/ticket-base.js";
 import type { Ticket } from "../model/ticket.js";
 import {
   reconcileStatus,
@@ -468,4 +472,245 @@ export function decideOpenRunReconcile(f: OpenRunFacts): RunAction[] {
   if (ticket.assignee !== undefined && !sameUser(ticket.assignee, f.actor))
     return [{ ...failure, finishedAt: undefined, error: RECONCILE_TAKEN_ERROR }];
   return [];
+}
+
+/** base の付け替えを決めるのに読むチケットの項目 */
+export type RetargetTicketFact = Pick<Ticket, "id" | "status" | "branch" | "base" | "pr">;
+
+/** 照合が付け替える base の 1 件（積み上げた作業の、後のチケット） */
+export interface BaseRetarget {
+  /** base を付け替えるチケット（後のチケット） */
+  ticket: string;
+  /** 今の base（done になった前のチケットの作業ブランチ） */
+  from: string;
+  /** 付け替える先（前のチケットの base。前も積み上げていて、その前も done なら、さらにその base） */
+  to: string;
+  /** from を作業ブランチにして done になったチケット（to まで辿った順） */
+  via: string[];
+  /** 後のチケットの作業ブランチ（まだ着手していなければ undefined。新しい base を取り込む先） */
+  branch: string | undefined;
+  /** 後のチケットの PR（なければ undefined。向き先を変える PR） */
+  pr: number | undefined;
+}
+
+/**
+ * done になったチケットの作業ブランチを base にしているチケット（積み上げた作業。TK-15）の base を、どこへ付け替えるかを決める。
+ * 前のチケットが base にマージされると、その作業ブランチは片付けで消え、後のチケットは切る元もマージの向き先もなくす。
+ * 前の変更は前の base に入ったので、後のチケットの base を前の base にする。決まりは次のとおり：
+ *   - 付け替えるのは、base を記録した終わっていないチケット。base が、done のチケットの作業ブランチの名前と同じときだけ
+ *     （abandoned は見ない：マージされていない）。base の記録がないチケットは既定の base を使うので、対象にならない
+ *   - 付け替える先は、前のチケットが使う base（記録がなければ fallback）。その base も done のチケットの作業ブランチなら、
+ *     さらに辿る（3 段以上を積み、前の 2 つが同じ sync で done になったとき）
+ *   - 終わっていないチケットが同じ名前の作業ブランチを持つなら、そのブランチは今も作業中なので、そこで止める
+ *     （done のチケットが使った名前を、後のチケットが使い回している）
+ *   - 同じ名前で done になったチケットの base が食い違う・辿ると元に戻る（循環）・辿った先が自分の作業ブランチのときは、
+ *     付け替えない（どこへ向けるか決まらない。base は人が ticket update --base で直す）
+ * tickets は索引のすべてのチケット（並びは結果の並びになる）、fallback は config の git.base_branch
+ */
+export function decideBaseRetargets(
+  tickets: readonly RetargetTicketFact[],
+  fallback: string,
+): BaseRetarget[] {
+  const working = new Set<string>();
+  const done = new Map<string, RetargetTicketFact[]>();
+  for (const t of tickets) {
+    if (t.branch === undefined) continue;
+    if (t.status === "done") done.set(t.branch, [...(done.get(t.branch) ?? []), t]);
+    else if (!isTerminal(t.status)) working.add(t.branch);
+  }
+  /** name を作業ブランチにして done になったチケットと、それが入った base。今も作業中・base が食い違うなら undefined */
+  const mergedInto = (name: string): { ids: string[]; base: string } | undefined => {
+    const previous = working.has(name) ? undefined : done.get(name);
+    if (!previous) return undefined;
+    const bases = [...new Set(previous.map((p) => ticketBaseOf(p, fallback)))];
+    return bases.length === 1 ? { ids: previous.map((p) => p.id), base: bases[0]! } : undefined;
+  };
+  const retargets: BaseRetarget[] = [];
+  for (const t of tickets) {
+    if (isTerminal(t.status) || t.base === undefined) continue;
+    const via: string[] = [];
+    const seen = new Set([t.base]);
+    let to = t.base;
+    let settled = true;
+    for (let step = mergedInto(to); step; step = mergedInto(to)) {
+      via.push(...step.ids);
+      to = step.base;
+      if (seen.has(to)) {
+        settled = false;
+        break;
+      }
+      seen.add(to);
+    }
+    if (!settled || via.length === 0 || to === t.branch) continue;
+    retargets.push({ ticket: t.id, from: t.base, to, via, branch: t.branch, pr: t.pr });
+  }
+  return retargets;
+}
+
+/** 新しい base を取り込む先の先端と、取り込んだコミットを push するか */
+export interface BaseTakeIn {
+  /** 取り込む先の先端（新しい base をここへマージする） */
+  onto: string;
+  /** 取り込んだマージコミットをリモートの作業ブランチへ push するか（リモートに作業ブランチがあるとき） */
+  push: boolean;
+}
+
+/**
+ * 付け替えた base を、作業ブランチのどの先端へ取り込むか。リモートに作業ブランチがあればその先端へ取り込んで push する
+ * （PR が読むのはリモートの先端。手元のブランチは、その後に早送りできるときだけ進める）。リモートになければ手元の先端へ取り込む。
+ * どちらもなければ（ブランチをまだ作っていない）取り込むものがない
+ */
+export function decideBaseTakeIn(tips: {
+  remote: string | undefined;
+  local: string | undefined;
+}): BaseTakeIn | undefined {
+  if (tips.remote !== undefined) return { onto: tips.remote, push: true };
+  if (tips.local !== undefined) return { onto: tips.local, push: false };
+  return undefined;
+}
+
+/** 付け替えた後の手順（PR の向き先・取り込み）が進まなかったときの警告を作るのに要るもの */
+export interface RetargetStepFacts {
+  retarget: Pick<BaseRetarget, "ticket" | "from" | "to" | "via">;
+  /** 後のチケットの作業ブランチ */
+  branch: string;
+  /** 手で取り込むときに git merge に渡す新しい base の名前（origin/main など） */
+  mergeRef: string;
+}
+
+const retargetLead = (r: RetargetStepFacts["retarget"]): string =>
+  `${r.ticket}: its base was changed from ${r.from} to ${r.to} (${r.via.join(", ")} became done)`;
+
+const mergeByHand = (f: RetargetStepFacts): string =>
+  `in the worktree of ${f.branch}, run git merge ${f.mergeRef}, then push`;
+
+/**
+ * 新しい base を競合なしに取り込めなかったときの警告。何も取り込まず、競合を解く作業を人か作業のエージェントに渡す
+ * （照合は競合を解かない：どちらの変更を残すかは、その作業を知る側が決める）
+ */
+export function retargetConflictWarning(f: RetargetStepFacts): string {
+  return `${retargetLead(f.retarget)}, but ${f.retarget.to} could not be merged into work branch ${f.branch} automatically (the changes conflict), so nothing was merged into it. Hand this to a person or to the agent working on ${f.retarget.ticket}: in the worktree of ${f.branch}, run git merge ${f.mergeRef}, resolve the conflicts, commit, and push`;
+}
+
+/** 新しい base を取り込めなかった（base を読めない・コミットを作れない・push を拒まれた）ときの警告 */
+export function retargetNotMergedWarning(f: RetargetStepFacts, reason: string): string {
+  return `${retargetLead(f.retarget)}, but ${f.retarget.to} was not merged into work branch ${f.branch} (${reason}). To merge it by hand: ${mergeByHand(f)}`;
+}
+
+/** 取り込んだコミットはリモートに push したが、手元の作業ブランチを早送りできなかったときの警告 */
+export function retargetLocalBehindWarning(
+  f: RetargetStepFacts,
+  reason: string,
+  remoteBranch: string,
+): string {
+  return `${retargetLead(f.retarget)}, and ${f.retarget.to} was merged into ${remoteBranch}, but local ${f.branch} was not fast-forwarded to it (${reason}). Before working on it again: in the worktree of ${f.branch}, run git merge ${remoteBranch}`;
+}
+
+/** PR の向き先を変えられなかったときの警告。how は手で変えるコマンド（pr-base.ts の prBaseEditHow） */
+export function retargetPrWarning(
+  r: RetargetStepFacts["retarget"],
+  pr: number,
+  reason: string,
+  how: string,
+): string {
+  return `${retargetLead(r)}, but PR #${pr} could not be pointed at ${r.to} (${reason}). Point it there with ${how}; dg pr ready refuses a PR whose base is not the ticket's`;
+}
+
+/** マージするチケットの作業ブランチを base にしている、終わっていないチケット（積み上げた作業の、後のチケット） */
+export interface StackedTicket {
+  ticket: string;
+  /** 後のチケットの PR（なければ undefined） */
+  pr: number | undefined;
+}
+
+/**
+ * merging（マージするチケット）の作業ブランチを base にしている、終わっていないチケット。1 件でもあれば、マージ（dg pr merge・
+ * dg merge）は作業ブランチを消さずに残す：付け替え（decideBaseRetargets）は、マージしたチケットが done になった sync が行うので、
+ * その前に消すと、後のチケットは base をなくし、後のチケットの PR は GitHub が閉じる（向いているブランチが消えた PR は閉じられる）。
+ * 残したブランチは、付け替えた後に sync が消す（ST-11）。base の記録がないチケットは既定の base を使うので、数えない。
+ * tickets は索引のすべてのチケット（並びは結果の並びになる）
+ */
+export function ticketsStackedOn(
+  merging: { id: string; branch?: string | undefined },
+  tickets: readonly RetargetTicketFact[],
+): StackedTicket[] {
+  if (merging.branch === undefined) return [];
+  return tickets.flatMap((t) =>
+    t.id !== merging.id && !isTerminal(t.status) && t.base === merging.branch
+      ? [{ ticket: t.id, pr: t.pr }]
+      : [],
+  );
+}
+
+/**
+ * 積み上げた作業が base にしているので、マージしたチケット（id）の作業ブランチを消さなかったときの警告。
+ * byHand は、sync が消さないとき（config の merge.delete_branch が false）に、付け替えた後で手で消すコマンド
+ */
+export function stackedBranchKeptWarning(
+  id: string,
+  branch: string,
+  stacked: readonly StackedTicket[],
+  byHand: string,
+): string {
+  return `${id}: work branch ${branch} and its worktree were not deleted, because the branch is the base of ${stackedNames(stacked)} (work stacked on ${id}): deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. Run dg sync: once ${id} is done, it moves that work to the base of ${id}, points its PR there, and then deletes this branch when config's merge.delete_branch is true. When it is false, delete it by hand after that sync: ${byHand}`;
+}
+
+const stackedNames = (stacked: readonly StackedTicket[]): string =>
+  stacked.map((s) => (s.pr === undefined ? s.ticket : `${s.ticket} (PR #${s.pr})`)).join(", ");
+
+/**
+ * done にしたチケット（id）の作業ブランチを、sync が消さなかったときの警告：この sync が付け替えなかった積み上げた作業が、
+ * まだ base にしている（コードのリモートから取り込めなかった sync は付け替えを次に回す。done のチケットの base が食い違う・
+ * 循環するときは decideBaseRetargets が付け替えない）。消すと、後のチケットは base をなくし、PR は GitHub が閉じて、
+ * 次の sync の付け替えが向き先を変えられなくなる（ST-11）。片付けは done にした sync でしか行わないので、手で消すところまで案内する
+ */
+export function stackedBranchNotRetargetedWarning(
+  id: string,
+  branch: string,
+  stacked: readonly StackedTicket[],
+  byHand: string,
+): string {
+  return `${id}: work branch ${branch} and its worktree were not deleted, because the branch is still the base of ${stackedNames(stacked)} (work stacked on ${id} that this sync did not move to the base of ${id}): deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. Run dg sync again to move that work; when it is still not moved (dg sync --help tells when nothing is retargeted), set its base with dg ticket update <id> --base <branch>. A later sync does not delete this branch, so delete it by hand after that: ${byHand}`;
+}
+
+/** 向き先を変えられず、前のチケットの作業ブランチを向いたままの PR と、その新しい向き先 */
+export interface PrLeftOnBranch {
+  pr: number;
+  to: string;
+}
+
+/**
+ * branch（done になった前のチケットの作業ブランチ）を向いたままの PR：付け替えたチケットのうち、前の base が branch で、
+ * PR の向き先を変えられなかった（pr_retargeted が false）もの。1 件でもあれば、sync は branch をリモートから消さない：
+ * PR が向いているブランチを消すと GitHub がその PR を閉じ、警告の「手で向き先を変える」が効かなくなる。
+ * PR がない・PR を使わない形（null）と、変えられた（true）ものは数えない
+ */
+export function prsLeftOnBranch(
+  branch: string,
+  steps: readonly {
+    retarget: Pick<BaseRetarget, "from" | "to" | "pr">;
+    pr_retargeted: boolean | null;
+  }[],
+): PrLeftOnBranch[] {
+  return steps.flatMap(({ retarget, pr_retargeted }) =>
+    retarget.from === branch && pr_retargeted === false && retarget.pr !== undefined
+      ? [{ pr: retarget.pr, to: retarget.to }]
+      : [],
+  );
+}
+
+/**
+ * PR が向いたままなので、done になったチケット（id）のリモートの作業ブランチを消さなかったときの警告。
+ * prs は向いたままの PR と、手で向き先を変えるコマンド（pr-base.ts の prBaseEditHow）。deleteHow は後で手で消すコマンド。
+ * 次の sync は消し直さない（base の記録はもう書き換えてあり、付け替えは 1 回だけ）ので、手で消すところまで案内する
+ */
+export function remoteBranchKeptWarning(
+  id: string,
+  remoteBranch: string,
+  prs: readonly { pr: number; how: string }[],
+  deleteHow: string,
+): string {
+  const left = prs.map((p) => `PR #${p.pr}`).join(", ");
+  const hows = prs.map((p) => p.how).join("; ");
+  return `${id}: remote branch ${remoteBranch} was kept, because ${left} could not be pointed at the new base and still targets it (GitHub closes a PR when the branch it targets is deleted). First change the base of ${left} (${hows}), then delete the branch with ${deleteHow}`;
 }

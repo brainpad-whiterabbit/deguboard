@@ -108,8 +108,14 @@ import type { Issue } from "../storage/issue.js";
 import { CONFIG_FILE, LABELS_FILE, WORKFLOW_FILE } from "../storage/paths.js";
 import { cyclePath, findCrossingCycle } from "../storage/wait-cycle.js";
 import { defaultWorkflowFile } from "../workflow/resolve.js";
+import { retargetWork, type RetargetedBase } from "./base-retarget.js";
 import { updateLocalBase, type BaseUpdated } from "./base-update.js";
-import { removeMergedWork, type MergedWork, type RemovedWork } from "./branch-cleanup.js";
+import {
+  keptForStackedWork,
+  removeMergedWork,
+  type MergedWork,
+  type RemovedWork,
+} from "./branch-cleanup.js";
 import {
   decideDataRemoteNone,
   initDataRemoteProblem,
@@ -133,9 +139,13 @@ import {
   type RecordedOrphanReviews,
 } from "./orphan-review.js";
 import {
+  decideBaseRetargets,
   decideOpenRunReconcile,
   decideTicketReconcile,
+  prsLeftOnBranch,
+  stackedBranchNotRetargetedWarning,
   settledRuns,
+  type BaseRetarget,
   type FixRunFacts,
   type LastPushFact,
   type RunAction,
@@ -372,6 +382,11 @@ export interface Reconciled {
   reviewsRecorded: Array<{ ticket: Doc<Ticket>; recorded: RecordedOrphanReviews }>;
   /** done にしたチケットの片付けの対象（config の merge.delete_branch が true のときだけ）。ロックを放した後に removeMergedWork で消す */
   merged: MergedWork[];
+  /**
+   * base を付け替えたチケット（done になったチケットの作業ブランチを base にしていたもの。TK-15）。ロックを放した後、merged の
+   * ブランチを消す前に、retargetWork で PR の向き先を変えて新しい base を取り込む
+   */
+  retargets: BaseRetarget[];
 }
 
 /**
@@ -424,6 +439,8 @@ interface CollectedFacts {
   branches: Map<string, { key: string; result: BranchFacts }>;
   prCreated: Map<number, Awaited<ReturnType<typeof fetchPrCreatedAt>>>;
   pushes: Map<string, { branch: string; at: string | undefined }>;
+  /** 集める前の取り込みがコードのリモートに届いたか（リモートがあるのに届かなかった sync は、base を付け替えない） */
+  codeFetched: boolean;
 }
 
 type BranchTicket = Doc<Ticket> & { data: Ticket & { branch: string } };
@@ -478,6 +495,7 @@ async function collectReconcileFacts(
     branches: new Map(),
     prCreated: new Map(),
     pushes: new Map(),
+    codeFetched,
   };
   if (codeFetched) {
     const bases = basesInUse(
@@ -676,7 +694,20 @@ async function reconcileAll(
       else await close(doc, action);
     }
   }
-  return { changed, prRecorded, linesRecorded, runsClosed, reviewsRecorded, merged };
+  // done になったチケットの作業ブランチを base にしているチケット（積み上げた作業）の base を、前のチケットの base へ付け替える
+  // （TK-15。決めるのは reconcile-judge.ts の decideBaseRetargets で、上の書き込みの後の値で決める）。PR の向き先と取り込みは
+  // ロックを放した後に行う。コードのリモートに届かなかった sync では付け替えない：記録だけ書き換えると、向き先を変えられず
+  // 取り込めないまま、次の sync はもう付け替えの対象と見ない
+  const retargets =
+    !ctx.repo.codeRemote || collected.codeFetched
+      ? decideBaseRetargets(
+          sortedDocs(ctx.store.tickets.values()).map((doc) => doc.data),
+          ctx.config.git.base_branch,
+        )
+      : [];
+  for (const r of retargets)
+    await ctx.store.update("ticket", r.ticket, { base: r.to, updated_at: nowIso(ctx) });
+  return { changed, prRecorded, linesRecorded, runsClosed, reviewsRecorded, merged, retargets };
 }
 
 /** 未チェックの受け入れ条件の番号 */
@@ -689,7 +720,9 @@ export const sync = defineCommand({
   name: "sync",
   group: "setup",
   summary:
-    "Fetch deguboard from the remote, send unpushed commits, and advance ticket states from the facts of the work branches (reconcile). The triggers of reconcile are fixed: a work branch exists → in_progress, a PR that is not a draft is open → review, the PR or the work branch is merged → done (a work branch counts as merged when it is in the ticket's base branch: base of dg ticket show, or config's git.base_branch for a ticket with none recorded; a work branch that dg merge squashed locally counts as merged once the squash commit recorded on the ticket, merged.commit, is in that base branch). Reconcile counts as an agent and advances a ticket only when the requires of the boundaries it crosses are met (for a ticket with no PR, or whose PR facts could not be read because gh is unavailable or is not called (config's review.mode is local), the conditions on PR facts are not applied, so a merged branch reaches done) and no decide of them is human_only; a value that asks for a person's approval does not stop it, because the operation that made the fact (pr ready, pr merge, merge) was already judged. A todo ticket whose Iteration is not active is not advanced into in_progress or review (a ticket at work must be in the active Iteration; reconcile does not start a planned Iteration). A ticket it does not advance is named in warnings with the reason. The data is fetched from and pushed to the data branch (config's git.data_branch, deguboard by default) of the data remote (config's git.data_remote, or git.remote when it is empty; when it is none there is no data remote, so the data is neither fetched nor pushed and only the work branches are reconciled); other branches of that remote, such as other repositories' kanbans, are not taken in. The work branches are fetched from git.remote, and so are the base branches of the tickets that are not finished (the ones the remote's fetch settings in this clone leave out are fetched together, by name; one that cannot be fetched is named in warnings). When the config names a data remote that this clone does not have, sync fails with DATA_REMOTE_MISSING and tells how to add it; when the config just fetched changed the data remote or the data branch, sync stops with DATA_REMOTE_CHANGED before pushing, and running it again uses the new one; when the data branch on the data remote shares no history with the local kanban and both hold data (it holds another kanban), sync stops with DATA_HISTORY_UNRELATED before taking anything in and tells how to give this kanban its own branch. When config's merge.delete_branch is true and a ticket becomes done, the worktree and the local and remote work branch that remain are deleted, and each data.reconciled entry gets removed: { worktree, local_branch, remote_branch } (null for what was not deleted or did not exist). Nothing is deleted when the worktree has uncommitted changes, when sync is called from that worktree, or when a branch tip is neither the commit that was merged (the head of the merged PR, or the tip that dg merge squashed) nor in the base branch; the reason and the commands to delete by hand are in warnings. When a ticket becomes done on a board that uses pull requests (the merge was seen, including a PR merged outside dg), unless config's merge.update_base is false, the ticket's base branch is fetched and the local base branch is fast-forwarded to it, as dg pr merge does (dg pr merge --help): data.base_updated gives { branch, from, to, worktree } when it advanced and null when it did not, and it is absent when no ticket became done. When tickets on different base branches became done in the same sync, each of those base branches is fast-forwarded: data.bases_updated lists the ones that advanced, and data.base_updated is the first of them. When it cannot be fast-forwarded, nothing is changed, the reconcile stands, and warnings give the reason and the command to do it by hand. When a work branch's PR is found, the implementation Run running on this machine is closed with success (finished_at is the PR's creation time). When the PR is merged, its added and deleted lines are recorded on the ticket as lines (data.lines_recorded; a ticket that already has lines is not rewritten; done tickets with no lines are filled by dg metrics lines). An open fix Run is closed with success at the last push before the next boundary is seen: the next Run's start on the same ticket (including the same second as the fix Run's start), the PR's ready or merge, or the ticket's end. The next Run's start is preceded by closing the earlier Run in the claim, run start, or hook that opened it; reconciliation picks up any that were missed. An implementation Run still open on a finished ticket is closed with the same result as ticket move (abandoned is failure; done with no PR is success; done with a PR is success at the PR's creation time). An implementation Run on a ticket moved back to todo, or claimed by another actor, is closed with failure. " +
+    "Fetch deguboard from the remote, send unpushed commits, and advance ticket states from the facts of the work branches (reconcile). The triggers of reconcile are fixed: a work branch exists → in_progress, a PR that is not a draft is open → review, the PR or the work branch is merged → done (a work branch counts as merged when it is in the ticket's base branch: base of dg ticket show, or config's git.base_branch for a ticket with none recorded; a work branch that dg merge squashed locally counts as merged once the squash commit recorded on the ticket, merged.commit, is in that base branch). Reconcile counts as an agent and advances a ticket only when the requires of the boundaries it crosses are met (for a ticket with no PR, or whose PR facts could not be read because gh is unavailable or is not called (config's review.mode is local), the conditions on PR facts are not applied, so a merged branch reaches done) and no decide of them is human_only; a value that asks for a person's approval does not stop it, because the operation that made the fact (pr ready, pr merge, merge) was already judged. A todo ticket whose Iteration is not active is not advanced into in_progress or review (a ticket at work must be in the active Iteration; reconcile does not start a planned Iteration). A ticket it does not advance is named in warnings with the reason. The data is fetched from and pushed to the data branch (config's git.data_branch, deguboard by default) of the data remote (config's git.data_remote, or git.remote when it is empty; when it is none there is no data remote, so the data is neither fetched nor pushed and only the work branches are reconciled); other branches of that remote, such as other repositories' kanbans, are not taken in. The work branches are fetched from git.remote, and so are the base branches of the tickets that are not finished (the ones the remote's fetch settings in this clone leave out are fetched together, by name; one that cannot be fetched is named in warnings). When the config names a data remote that this clone does not have, sync fails with DATA_REMOTE_MISSING and tells how to add it; when the config just fetched changed the data remote or the data branch, sync stops with DATA_REMOTE_CHANGED before pushing, and running it again uses the new one; when the data branch on the data remote shares no history with the local kanban and both hold data (it holds another kanban), sync stops with DATA_HISTORY_UNRELATED before taking anything in and tells how to give this kanban its own branch. When config's merge.delete_branch is true and a ticket becomes done, the worktree and the local and remote work branch that remain are deleted, and each data.reconciled entry gets removed: { worktree, local_branch, remote_branch } (null for what was not deleted or did not exist). Nothing is deleted when the worktree has uncommitted changes, when sync is called from that worktree, or when a branch tip is neither the commit that was merged (the head of the merged PR, or the tip that dg merge squashed) nor in the base branch; the reason and the commands to delete by hand are in warnings. When a ticket becomes done on a board that uses pull requests (the merge was seen, including a PR merged outside dg), unless config's merge.update_base is false, the ticket's base branch is fetched and the local base branch is fast-forwarded to it, as dg pr merge does (dg pr merge --help): data.base_updated gives { branch, from, to, worktree } when it advanced and null when it did not, and it is absent when no ticket became done. When tickets on different base branches became done in the same sync, each of those base branches is fast-forwarded: data.bases_updated lists the ones that advanced, and data.base_updated is the first of them. When it cannot be fast-forwarded, nothing is changed, the reconcile stands, and warnings give the reason and the command to do it by hand. " +
+    "A ticket that is not finished and whose base is the work branch of a done ticket (work stacked on an earlier ticket: dg ticket update --base <the earlier ticket's work branch>) is retargeted: its base is rewritten to the base of the earlier ticket (followed further while that base is also the work branch of a done ticket; base_from is kept), and data.retargeted lists { id, from, to, via (the done tickets), pr_retargeted, merge_commit }. Then, before the earlier ticket's work branch is deleted, the ticket's PR is pointed at the new base with gh pr edit --base (pr_retargeted: true; false when it could not be changed, and then the earlier ticket's work branch is kept on the remote, because GitHub closes a PR when the branch it targets is deleted: warnings give the commands to change the PR's base and then delete the branch by hand; null with no PR recorded or when config's review.mode is local), and the new base is merged, not rebased, into the ticket's work branch without touching a working tree: the merge commit is made on the branch's tip on the code remote and pushed without force (on the local tip when the branch is not on the remote), and the local branch is fast-forwarded to it when it can be (merge_commit is that commit; null when the branch does not exist yet, when it already contains the new base, and when nothing was merged). When the changes conflict, nothing is merged and warnings say to hand the merge to a person or to the agent working on the ticket, with the commands; when another step fails (gh, the fetch, the push, the fast-forward), the rewritten base stands and warnings give the reason and the command to do it by hand. Nothing is retargeted when the name is also the work branch of a ticket that is not finished, when done tickets with that work branch disagree on their base, when following the bases leads back to the same branch, or in a sync that could not fetch from the code remote (the next sync does it). While a ticket that is not finished still has the work branch of a ticket that became done as its base (stacked work that the sync did not retarget), the worktree and the work branch of the done ticket are not deleted: warnings give the commands to delete them by hand after the work is retargeted. " +
+    "When a work branch's PR is found, the implementation Run running on this machine is closed with success (finished_at is the PR's creation time). When the PR is merged, its added and deleted lines are recorded on the ticket as lines (data.lines_recorded; a ticket that already has lines is not rewritten; done tickets with no lines are filled by dg metrics lines). An open fix Run is closed with success at the last push before the next boundary is seen: the next Run's start on the same ticket (including the same second as the fix Run's start), the PR's ready or merge, or the ticket's end. The next Run's start is preceded by closing the earlier Run in the claim, run start, or hook that opened it; reconciliation picks up any that were missed. An implementation Run still open on a finished ticket is closed with the same result as ticket move (abandoned is failure; done with no PR is success; done with a PR is success at the PR's creation time). An implementation Run on a ticket moved back to todo, or claimed by another actor, is closed with failure. " +
     "A review result held with no Run (run review-result with no review Run, left by an environment the hook does not reach) that dg next and dg gate count as a review is written as a closed review Run marked capture: none (started and finished at the time the result was written, usage null), and the held result is linked to it (data.reviews_recorded). " +
     "A sub-agent Run left open because its record was not finished being written (one with a settling_since mark) is also closed once it has finished writing. Review Runs from a session other than the sync's are not closed; the next review start closes them. " +
     "When the import stops on a conflict, data.conflicts lists the files and data.conflict_fields lists each conflicting field as { file, field, base, local, remote }, found by running the merge driver's rule on the fork point, the local head, and the remote head (so it includes conflicts in commits after the one the rebase stopped at). For a body, field is body and each colliding block of lines is one entry. Files outside the merge driver (config.yaml and workflow.yaml) appear only in data.conflicts." +
@@ -705,13 +738,33 @@ export const sync = defineCommand({
   write: true,
   needs: "store",
   async run(ctx, input) {
-    const { result: synced, merged } = await syncLocked(ctx, input.resolve);
-    // 照合が done にしたチケットの、残っている worktree とブランチを消す（config の merge.delete_branch が true のとき。ST-4）。
-    // リモートを待つので書き込みのロックを外してから行い、消したものを reconciled に添える。消せない理由と消し方は warnings に出す
+    const { result: synced, merged, retargets } = await syncLocked(ctx, input.resolve);
     const cleanup: string[] = [];
+    // 付け替えた base の、PR の向き先を変えて新しい base を取り込む（base-retarget.ts。ST-11）。リモートを待つので書き込みのロックを
+    // 外してから行う。前のチケットの作業ブランチを消す（下）前に行う：PR が向いているブランチを先に消すと、GitHub がその PR を閉じる
+    const steps: { retarget: BaseRetarget; pr_retargeted: boolean | null }[] = [];
+    for (const retarget of retargets) {
+      const done = await retargetWork(ctx, retarget, cleanup);
+      synced.data.retargeted.push(done);
+      steps.push({ retarget, pr_retargeted: done.pr_retargeted });
+    }
+    // 照合が done にしたチケットの、残っている worktree とブランチを消す（config の merge.delete_branch が true のとき。ST-4）。
+    // リモートを待つので書き込みのロックを外してから行い、消したものを reconciled に添える。消せない理由と消し方は warnings に出す。
+    // 向き先を変えられなかった PR が向いたままのリモートのブランチは消さない（消すと GitHub がその PR を閉じる。ST-11）。
+    // 付け替えを書き込んだ後もこのブランチを base にしているチケットがあれば（この sync が付け替えなかった積み上げた作業：
+    // コードのリモートから取り込めなかった・decideBaseRetargets が付け替え先を決められなかった）、何も消さずに警告する。
+    // ここで消すと、後の PR は閉じられ、次の sync の付け替えは向き先を変えられない
     for (const work of merged) {
       const entry = synced.data.reconciled.find((r) => r.id === work.id);
-      if (entry) entry.removed = await removeMergedWork(ctx, work, cleanup);
+      if (!entry) continue;
+      entry.removed = (await keptForStackedWork(
+        ctx,
+        work,
+        cleanup,
+        stackedBranchNotRetargetedWarning,
+      ))
+        ? { worktree: null, local_branch: null, remote_branch: null }
+        : await removeMergedWork(ctx, work, cleanup, prsLeftOnBranch(work.branch, steps));
     }
     // 照合がチケットを done にした（PR のマージを見た。dg の外でマージした PR を含む）ら、ローカルの base を取り込んだリモートの
     // base の先端へ早送りする（config の merge.update_base。ST-4）。リモートを待つので、これもロックの外で行う。進められなくても照合は成功のまま
@@ -786,7 +839,7 @@ async function syncLocked(ctx: CommandContext, resolve?: ResolveSide) {
         `The pull was done, but the reconcile was skipped because it could not write: ${reason}. Run sync again to reconcile`,
       ],
     });
-    return { result, merged: [] as MergedWork[] };
+    return { result, merged: [] as MergedWork[], retargets: [] as BaseRetarget[] };
   }
 }
 
@@ -963,6 +1016,7 @@ async function reconcileLocked(
     runsClosed,
     reviewsRecorded,
     merged,
+    retargets,
   }: Reconciled = collected
     ? await reconcileAll(ctx, collected, warnings)
     : {
@@ -972,6 +1026,7 @@ async function reconcileLocked(
         runsClosed: [],
         reviewsRecorded: [],
         merged: [],
+        retargets: [],
       };
   const reviewsWritten = reviewsRecorded.flatMap((r) =>
     r.recorded.written.map((run) => ({ id: r.ticket.id, run: run.id })),
@@ -982,6 +1037,7 @@ async function reconcileLocked(
     linesRecorded.length > 0 ||
     runsClosed.length > 0 ||
     reviewsWritten.length > 0 ||
+    retargets.length > 0 ||
     confirmed.length > 0
   ) {
     const parts = [
@@ -1006,6 +1062,9 @@ async function reconcileLocked(
         ? [
             `Record held review results: ${reviewsWritten.map((r) => `${r.id}: ${r.run}`).join(", ")}`,
           ]
+        : []),
+      ...(retargets.length > 0
+        ? [`Retarget bases: ${retargets.map((r) => `${r.ticket}: ${r.from} → ${r.to}`).join(", ")}`]
         : []),
       ...(confirmed.length > 0 ? [`Confirm provisional IDs: ${confirmed.join(", ")}`] : []),
     ];
@@ -1033,7 +1092,7 @@ async function reconcileLocked(
     reviewsWritten,
     confirmed,
   });
-  return { result, merged };
+  return { result, merged, retargets };
 }
 
 /** 行数を記録したコミットの題の一部（照合と `dg metrics lines` が同じ形で書く） */
@@ -1074,6 +1133,8 @@ async function syncResult(
       runs_closed: r.runsClosed ?? [],
       reviews_recorded: r.reviewsWritten ?? [],
       confirmed: r.confirmed ?? [],
+      // 照合が base を付け替えたチケット（base-retarget.ts）。sync が、ロックを放した後に行った PR の向き先の変更と取り込みの結果を足す
+      retargeted: [] as RetargetedBase[],
       // 照合がチケットを done にした後に早送りしたローカルの base（base-update.ts）。done にしたときだけ sync が付ける
       // （進めなかったら null）。done にしなければ付けない
       base_updated: undefined as BaseUpdated | null | undefined,

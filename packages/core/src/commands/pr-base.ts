@@ -10,6 +10,14 @@ export type PrBaseRead = { base: string } | { reason: string };
 export type PrBaseJudgement = { ok: true } | { ok: false; message: string; detail: string };
 
 /**
+ * PR の向き先を手で変えるコマンドの案内（dg pr ready の拒否と、照合が base を付け替えた後の警告で同じ文を使う）。
+ * gh pr edit は環境によって GraphQL の projectCards で失敗する（pr.ts の noteUnfixedLight。t637）ので、REST の手も添える
+ */
+export function prBaseEditHow(pr: number, base: string): string {
+  return `gh pr edit ${pr} --base ${base} (or gh api --method PATCH repos/{owner}/{repo}/pulls/${pr} -f base=${base})`;
+}
+
+/**
  * PR の向き先がチケット（want.ticket）の base（want.base）と同じなら通し、違う・読めないなら拒む。
  * 読めないときに通すと、違う向き先の PR を見直しへ出しうるので拒む
  */
@@ -19,8 +27,7 @@ export function judgePrBase(
   want: { ticket: string; base: string },
 ): PrBaseJudgement {
   const { ticket, base } = want;
-  // gh pr edit は環境によって GraphQL の projectCards で失敗する（pr.ts の noteUnfixedLight。t637）ので、REST の手も添える
-  const edit = `gh pr edit ${pr} --base ${base} (or gh api --method PATCH repos/{owner}/{repo}/pulls/${pr} -f base=${base})`;
+  const edit = prBaseEditHow(pr, base);
   if ("reason" in read)
     return {
       ok: false,

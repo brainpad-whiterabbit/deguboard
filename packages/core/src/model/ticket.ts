@@ -126,7 +126,8 @@ const ticketFrontmatter = z.looseObject({
   /**
    * チケットの base（作業ブランチの元で、マージの向き先になるブランチの名前。TK-15）。`ticket update --base` が指定として付け、
    * claim が優先順（model/ticket-base.ts の decideTicketBase）で決めた値を記録する。記録した値は、後で config・Epic・Iteration を
-   * 変えても動かない。前の版で claim したチケットにはなく、ないときは config の git.base_branch
+   * 変えても動かない（done になったチケットの作業ブランチを指す base だけは、照合が前のチケットの base へ書き換える。ST-11）。
+   * 前の版で claim したチケットにはなく、ないときは config の git.base_branch
    */
   base: z.string().min(1).optional(),
   /**
