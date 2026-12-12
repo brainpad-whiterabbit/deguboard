@@ -403,7 +403,7 @@ rebase
 Reset to Default
 Details
 Merge method dg pr merge uses when --method is omitted and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)
-merge.base_methods
+Merge method by base branch
 merge.base_methods
 [title] Default: Empty
 Modified

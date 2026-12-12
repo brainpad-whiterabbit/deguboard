@@ -403,7 +403,7 @@ rebase
 既定に戻す
 詳しく
 merge.method
-merge.base_methods
+向き先ごとのマージの方法
 merge.base_methods
 [title] 既定は 空
 変更あり
