@@ -1,6 +1,7 @@
 // 作業ブランチの worktree を作る（ST-3）。claim（core/commands）が呼ぶ git の手順なので git の層に置く（ADR-031）。
 // git は引数配列で呼び、シェルを経由しない
 
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { OperationError } from "../errors.js";
 import type { GitRepo, RepoPaths } from "./repo.js";
@@ -55,6 +56,35 @@ export async function createBranchWorktree(
   const start = input.start ?? (await branchStartPoint(cwd, repo, input.base));
   await runGit(cwd, ["worktree", "add", "--no-track", "-b", input.branch, "--", input.dir, start]);
   return { branch: input.branch, path: input.dir, base: start };
+}
+
+/**
+ * コミット sha を HEAD を外して checkout した一時の worktree を root の下に作り、その場所で use を回して、終わったら消す
+ * （use が失敗しても投げても消す）。ブランチを checkout しないので、同じブランチのほかの worktree とぶつからない。
+ * 場所は root の下の `<prefix><乱数>`：worktree.root と同じ場所に置き、準備のコマンド（依存の導入など）が
+ * 作業ブランチの worktree と同じ条件で動くようにする。作れなければ投げる
+ */
+export async function withTemporaryWorktree<T>(
+  repo: Pick<RepoPaths, "topLevel">,
+  input: { sha: string; root: string; prefix: string },
+  use: (dir: string) => Promise<T>,
+): Promise<T> {
+  if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(input.sha)) {
+    throw new OperationError("REJECTED", `Cannot be used as a commit: ${input.sha}`);
+  }
+  await mkdir(input.root, { recursive: true });
+  const dir = await mkdtemp(path.join(input.root, input.prefix));
+  try {
+    await runGit(repo.topLevel, ["worktree", "add", "--detach", "--", dir, input.sha]);
+    return await use(dir);
+  } finally {
+    // 検査や準備が作ったファイル（node_modules など）ごと消す。git が消せなくても、ディレクトリを消して登録を片付ける
+    await runGit(repo.topLevel, ["worktree", "remove", "--force", "--", dir], {
+      allowFailure: true,
+    });
+    await rm(dir, { recursive: true, force: true });
+    await runGit(repo.topLevel, ["worktree", "prune"], { allowFailure: true });
+  }
 }
 
 /**

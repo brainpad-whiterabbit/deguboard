@@ -1,9 +1,9 @@
 // 統合チケット（promote: { from, to } を持つチケット。TK-16）をコマンドに通す経路：起票が欄を記録する・claim が from を
 // branch に、to を base に記録して worktree を作らない・dg pr merge と sync の片付けが dg の作った記録のない from を消さない・
-// 同じ head の前の統合の PR を照合が取り違えない。特別な扱いをするかの組み合わせは model/promote.test.ts が網羅するので、
+// 同じ head の前の統合の PR を照合が取り違えない・品質ゲートの検査が一時の worktree で回る。特別な扱いをするかの組み合わせは model/promote.test.ts が網羅するので、
 // ここは経路の代表だけを通す
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git, type Fixture } from "../../test/helpers/git-fixture.js";
@@ -19,6 +19,8 @@ import { OperationError, UsageError } from "../errors.js";
 import { resetGhCache } from "../git/facts.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { epicCreate, epicUpdate } from "./epic.js";
+import { judgeCheck } from "./gate-check.js";
+import { gate } from "./gate.js";
 import { prMerge, type PrAdvanceView } from "./pr.js";
 import { configSet, sync } from "./setup.js";
 import {
@@ -418,5 +420,102 @@ describe("統合チケットの照合と片付け（TK-16）", () => {
       merge(9, develop.head),
       `${merge(10, feature.head)} --delete-branch`,
     ]);
+  });
+});
+
+describe("統合チケットの品質ゲートの検査（TK-16）", () => {
+  it("worktree のない統合チケットの検査は、from の先端に HEAD を外した一時の worktree を作って準備と検査を回し、通っても落ちても消す。同じコミットは回し直さない", async () => {
+    const f = await initializedFixture();
+    const log = path.join(f.root, "check-log");
+    const code = path.join(f.root, "exit-code");
+    const setup = path.join(f.root, "setup.sh");
+    const check = path.join(f.root, "check.sh");
+    await writeFile(code, "0");
+    // 準備は worktree に印を置く。検査は、回した場所・HEAD・ブランチ（外れていれば detached）・印の有無を 1 行で残す
+    await writeFile(setup, "#!/bin/sh\ntouch prepared\n");
+    await writeFile(
+      check,
+      `#!/bin/sh\necho "$(pwd -P) $(git rev-parse HEAD) $(git symbolic-ref -q --short HEAD || echo detached) $(test -f prepared && echo prepared)" >> '${log}'\nexit $(cat '${code}')\n`,
+    );
+    const first = await reopenInitialized(f);
+    await runCommand(configSet, first, { key: "actions.test", value: `sh, ${check}` });
+    await runCommand(configSet, first, { key: "worktree.setup", value: `sh, ${setup}` });
+    // 設定は文脈を開いたときに読むので、書いた後に開き直す
+    const ctx = await reopenInitialized(f);
+    await developBehindMain(f);
+    const tip = await pushCommitOn(f.cloneA, "develop", "統合する変更");
+    await runCommand(ticketCreate, ctx, {
+      title: "Promote develop",
+      promote_from: "develop",
+      promote_to: "main",
+    });
+    const claimed = await runCommand(ticketClaim, ctx, { ticket: "t1" });
+    expect(claimed.data.worktree).toBeNull();
+    const worktrees = async () =>
+      (await git(f.cloneA, ["worktree", "list", "--porcelain"])).stdout
+        .split("\n")
+        .filter((line) => line.startsWith("worktree "));
+    const worktreesBefore = await worktrees();
+    const lines = async () =>
+      (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean);
+
+    // 見直しの前の検査（dg gate --only check）：claim の worktree がなくても回る
+    const only = await runCommand(gate, ctx, { ticket: "t1", only: "check" });
+    expect(only.data.passed).toBe(true);
+    const detail = only.data.conditions[0]!.detail;
+    expect(detail).toContain(`passed on the latest commit ${tip.slice(0, 8)}`);
+    expect(detail).toContain("ran in a temporary worktree at the tip of develop");
+    expect(detail).not.toContain("claim creates the worktree");
+    const [ran] = await lines();
+    const [dir, head, branch, prepared] = ran!.split(" ");
+    expect(path.basename(dir!)).toMatch(/^\.dg-check-t1-/);
+    expect([head, branch, prepared]).toEqual([tip, "detached", "prepared"]);
+    // 一時の worktree は残さない（ディレクトリも git の登録も）
+    await expect(access(dir!)).rejects.toThrow();
+    expect(await worktrees()).toEqual(worktreesBefore);
+
+    // 同じコミットの ready・merge の検査は、覚えた結果を使う
+    const ticket = () => ctx.store.require("ticket", "t1").data;
+    const reused = await judgeCheck(ctx, ticket());
+    expect(reused).toMatchObject({ ok: true });
+    expect(reused.detail).toContain("reused the remembered result for this commit");
+    expect(await lines()).toHaveLength(1);
+
+    // from が進んだら新しい先端で回し直す。落ちても一時の worktree を消し、結果は覚えない
+    const next = await pushCommitOn(f.cloneA, "develop", "統合する変更 2");
+    await writeFile(code, "3");
+    const failed = await judgeCheck(ctx, ticket());
+    expect(failed).toMatchObject({ ok: false, ran: true });
+    expect(failed.detail).toContain(`failed on the latest commit ${next.slice(0, 8)} (exit 3)`);
+    expect(failed.detail).not.toContain("claim creates the worktree");
+    const second = (await lines())[1]!.split(" ");
+    expect(second.slice(1)).toEqual([next, "detached", "prepared"]);
+    await expect(access(second[0]!)).rejects.toThrow();
+    expect(await worktrees()).toEqual(worktreesBefore);
+    await judgeCheck(ctx, ticket());
+    expect(await lines()).toHaveLength(3);
+  });
+
+  it("準備のコマンドが止まったら検査を回さず、理由を返して一時の worktree を消す", async () => {
+    const f = await initializedFixture();
+    const first = await reopenInitialized(f);
+    await runCommand(configSet, first, { key: "actions.test", value: "true" });
+    await runCommand(configSet, first, { key: "worktree.setup", value: "false" });
+    const ctx = await reopenInitialized(f);
+    await developBehindMain(f);
+    await runCommand(ticketCreate, ctx, {
+      title: "Promote develop",
+      promote_from: "develop",
+      promote_to: "main",
+    });
+    await runCommand(ticketClaim, ctx, { ticket: "t1" });
+    const listed = async () => (await git(f.cloneA, ["worktree", "list", "--porcelain"])).stdout;
+    const before = (await listed()).match(/^worktree /gm)?.length;
+    const stopped = await judgeCheck(ctx, ctx.store.require("ticket", "t1").data);
+    expect(stopped).toMatchObject({ ok: false, ran: true });
+    expect(stopped.detail).toContain("Cannot run the check (actions.test: true) in a temporary");
+    expect(stopped.detail).toContain("the worktree setup command (false) stopped with exit code 1");
+    expect((await listed()).match(/^worktree /gm)?.length).toBe(before);
+    expect(await listed()).not.toContain(".dg-check-");
   });
 });

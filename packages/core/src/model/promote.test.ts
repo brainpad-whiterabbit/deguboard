@@ -18,6 +18,7 @@ describe("特別な扱いをするかは promote 欄だけで決まる（workHan
     composesBranchName: true,
     checksLeftover: true,
     createsWorktree: true,
+    checkRunsIn: "work_worktree",
     deletesBranch: "asked",
     retargetsStackedWork: true,
     warnsEarlierPr: true,
@@ -27,6 +28,7 @@ describe("特別な扱いをするかは promote 欄だけで決まる（workHan
     composesBranchName: false,
     checksLeftover: false,
     createsWorktree: false,
+    checkRunsIn: "temporary_worktree",
     deletesBranch: "asked_and_created_by_dg",
     retargetsStackedWork: false,
     warnsEarlierPr: false,
@@ -37,7 +39,7 @@ describe("特別な扱いをするかは promote 欄だけで決まる（workHan
     expect(workHandlingOf({ promote: undefined })).toEqual(usual);
   });
 
-  it("promote のあるチケットは、名前を組み立てず、残りを検査せず、worktree を作らず、dg が作ったブランチだけ消し、付け替えず、前の PR を警告しない", () => {
+  it("promote のあるチケットは、名前を組み立てず、残りを検査せず、worktree を作らず、検査を一時の worktree で回し、dg が作ったブランチだけ消し、付け替えず、前の PR を警告しない", () => {
     expect(workHandlingOf({ promote })).toEqual(special);
   });
 

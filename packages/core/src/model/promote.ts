@@ -44,6 +44,12 @@ export interface WorkHandling {
   /** claim が作業ブランチの worktree を作るか。統合は PR を出すだけで、from を checkout する場所は要らない */
   createsWorktree: boolean;
   /**
+   * 品質ゲートの検査（actions.test など）を回す場所。work_worktree は claim が作った作業ブランチの worktree。
+   * temporary_worktree は、検査のたびに dg が作業ブランチ（from）の先端に作って、終わったら消す一時の worktree：
+   * claim が worktree を作らないチケットには検査を回す場所がなく、from を人の worktree で checkout させると、そこでの作業とぶつかる
+   */
+  checkRunsIn: "work_worktree" | "temporary_worktree";
+  /**
    * マージの後に作業ブランチを消す条件。asked は、設定（merge.delete_branch）か `--delete-branch` が言えば消す。
    * asked_and_created_by_dg は、それに加えて dg が作ったと記録したブランチ（Epic・Iteration の base_created）のときだけ消す
    */
@@ -63,6 +69,7 @@ export function workHandlingOf(ticket: { promote?: Promote | undefined }): WorkH
       composesBranchName: true,
       checksLeftover: true,
       createsWorktree: true,
+      checkRunsIn: "work_worktree",
       deletesBranch: "asked",
       retargetsStackedWork: true,
       warnsEarlierPr: true,
@@ -72,6 +79,7 @@ export function workHandlingOf(ticket: { promote?: Promote | undefined }): WorkH
     composesBranchName: false,
     checksLeftover: false,
     createsWorktree: false,
+    checkRunsIn: "temporary_worktree",
     deletesBranch: "asked_and_created_by_dg",
     retargetsStackedWork: false,
     warnsEarlierPr: false,
