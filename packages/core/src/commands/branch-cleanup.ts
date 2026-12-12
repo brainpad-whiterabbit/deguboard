@@ -2,6 +2,7 @@
 // dg pr merge（pr.ts。gh の --delete-branch の前後）と、dg merge（merge.ts。手元の squash の後）と、
 // 照合がチケットを done にしたとき（setup.ts の sync）が使う。
 // 積み上げた作業が base にしている作業ブランチは、マージでは消さずに、付け替えた後の sync に任せる（keptForStackedWork）。
+// 統合チケットの元のブランチは、dg が作ったと記録したものだけ消す（branchDeletionFor）。
 // エージェントが git を直接呼んで片付けないように、消すのも、消せない理由と消し方を伝えるのも dg が行う（t849）
 
 import path from "node:path";
@@ -10,10 +11,13 @@ import { baseTip, localTip } from "../git/facts.js";
 import { onBase } from "../git/repo.js";
 import { runGit } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
+import { decideBranchDeletion, workHandlingOf, type BranchDeletion } from "../model/promote.js";
+import type { Ticket } from "../model/ticket.js";
 import type { CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
 import { prBaseEditHow } from "./pr-base.js";
 import {
+  promoteBranchInUseWarning,
   remoteBranchKeptWarning,
   stackedBranchKeptWarning,
   ticketsStackedOn,
@@ -41,6 +45,35 @@ export interface MergedWork {
    * （チケットの merged.head）。どちらもない・読めないときは undefined（base に入っているかだけで判定する）
    */
   mergedHead?: string | undefined;
+}
+
+/**
+ * マージの後に、チケットの作業ブランチを消すか（dg pr merge・dg merge・照合が done にしたとき）。asked は消すように言われたか
+ * （`--delete-branch`、省いたら config の merge.delete_branch）。決めるのは何も読まない model/promote.ts の decideBranchDeletion で、
+ * ここは dg が作ったと記録したブランチ（Epic・Iteration の base_created）を索引から引いて渡す。統合チケット（TK-16）の元の
+ * ブランチは、その記録があるものだけ消す
+ */
+export function branchDeletionFor(
+  ctx: Pick<CommandContext, "store">,
+  ticket: Pick<Ticket, "promote">,
+  asked: boolean,
+): BranchDeletion {
+  const createdByDg = [...ctx.store.epics.values(), ...ctx.store.iterations.values()].flatMap(
+    (doc) => (doc.data.base_created ? [doc.data.base_created.branch] : []),
+  );
+  return decideBranchDeletion({ ticket, asked, createdByDg });
+}
+
+/**
+ * 作業ブランチを base にしている終わっていないチケットがあって消さなかったときの警告を選ぶ（keptForStackedWork の warn）。
+ * 普通のチケットは usual（マージでは stackedBranchKeptWarning、sync では stackedBranchNotRetargetedWarning）。
+ * 統合チケットは、照合がその作業を付け替えないので、sync を待たせない文にする
+ */
+export function stackedWarningOf(
+  ticket: Pick<Ticket, "promote">,
+  usual: typeof stackedBranchKeptWarning = stackedBranchKeptWarning,
+): typeof stackedBranchKeptWarning {
+  return workHandlingOf(ticket).retargetsStackedWork ? usual : promoteBranchInUseWarning;
 }
 
 /**

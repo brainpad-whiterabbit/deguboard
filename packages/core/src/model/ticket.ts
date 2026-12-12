@@ -117,7 +117,8 @@ const ticketFrontmatter = z.looseObject({
   branch_at: isoDateTime.optional(),
   /**
    * claim が作業ブランチを切った起点のコミットの SHA（TK-10）。照合は先端がこれと同じブランチをマージ済みにしない（ST-4）。
-   * claim が記録し、`branch` を変えるか消す操作が消す。古いファイルにはない
+   * claim が記録し、`branch` を変えるか消す操作が消す。古いファイルにはない。統合チケット（promote）は切らないので、
+   * claim のときの from の先端を記録する（前の統合で to に入ったままの from を、照合がこのチケットのマージと読まないように）
    */
   branch_base: z
     .string()
@@ -127,6 +128,7 @@ const ticketFrontmatter = z.looseObject({
    * チケットの base（作業ブランチの元で、マージの向き先になるブランチの名前。TK-15）。`ticket update --base` が指定として付け、
    * claim が優先順（model/ticket-base.ts の decideTicketBase）で決めた値を記録する。記録した値は、後で config・Epic・Iteration を
    * 変えても動かない（done になったチケットの作業ブランチを指す base だけは、照合が前のチケットの base へ書き換える。ST-11）。
+   * 統合チケット（promote）は、claim がいつも promote.to を記録する。
    * 前の版で claim したチケットにはなく、ないときは config の git.base_branch
    */
   base: z.string().min(1).optional(),
@@ -135,6 +137,12 @@ const ticketFrontmatter = z.looseObject({
    * 文字列で読む（新しい版の dg が足した出どころで、古い版の読みを止めない）
    */
   base_from: z.string().min(1).optional(),
+  /**
+   * 統合チケットの、統合する元と先のブランチ（TK-16）。起票のときに付け、あるチケットは claim が `branch` に from、`base` に to を
+   * 記録する。特別な扱い（名前を組み立てない・前の作業の残りを検査しない・worktree を作らない・dg が作った記録のない from を消さない）は、
+   * この欄があるかだけで決める（model/promote.ts の workHandlingOf）
+   */
+  promote: z.object({ from: z.string().min(1), to: z.string().min(1) }).optional(),
   /**
    * dg merge（PR を使わない形。commands/merge.ts）が手元で squash マージした記録（TK-14）。照合はこの記録のコミットが base に
    * 入っていれば done にする（ST-4）：squash のコミットは作業ブランチの先端を親に持たず、祖先かどうかではマージを取れないため。

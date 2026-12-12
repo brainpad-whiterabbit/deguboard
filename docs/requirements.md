@@ -121,6 +121,7 @@ updated_at: 2026-10-31T05:10:00Z
 - TK-13 `labels` は文字列の配列。`dg label merge` はラベルを統合先にまとめ、元の名前のチケットも 1 回の書き込みで書き換える。`create`・`import`・`update` が書くときと `ticket list --label` と画面で絞るときは、名前を小文字にそろえ、統合済みの名前を統合先へ読み替えて警告する（細部は `dg label merge --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）
 - TK-14 `merged` は `dg merge`（EX-12）が手元でマージした記録で、squash のコミット・マージした先端・時刻・主体と、あれば承認者・承認で越えた条件を持つ。照合は、このコミットが base にあればマージ済みとして done に進める（ST-4）。`branch` を変えるか消すと消える（項目は `packages/core/src/model/ticket.ts`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - TK-15 `base` はチケットの base。claim が、指定（`update --base`）＞ラベルの決まり＞Epic＞Iteration＞既定（5.10）の順で決めて `base_from` と記録し、後で設定を変えても動かない。todo に戻すと指定だけが残る。作業ブランチの元と判定（品質ゲート・マージ・照合）はこの base を使う（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- TK-16 統合チケットは、ブランチどうしを統合する作業で、起票のときに `promote`（`from`・`to`）を付ける。claim は `branch` に from をそのまま、`base` に to を記録し、worktree を作らない。from を消すのは dg が作った記録のあるものだけ。扱いは `promote` の有無だけで決まる（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 
 ### 5.5 Epic（`epics/e3.md`）
 

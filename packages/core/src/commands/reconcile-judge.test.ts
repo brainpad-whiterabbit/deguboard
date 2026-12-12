@@ -245,6 +245,20 @@ describe("前の作業の PR（ST-6。t206・t747）", () => {
       ]);
     }
   });
+
+  it("統合チケット（promote を持つ）は、外した前の統合の PR を根拠にも記録にも使わず、警告もしない（同じ head の前の PR はあるのが普通。TK-16）", () => {
+    const promote = { from: "develop", to: "main" };
+    for (const state of ["MERGED", "CLOSED"])
+      expect(
+        decide({
+          ticket: { branch: "develop", promote },
+          branch: {
+            ...noPr(),
+            ignoredPr: { number: 105, state, createdAt: "2026-10-31T10:00:00Z" },
+          },
+        }),
+      ).toEqual([REVIEWS]);
+  });
 });
 
 describe("前進と止められた遷移（ST-4）", () => {
@@ -894,6 +908,20 @@ describe("base の付け替え（積み上げた作業。TK-15）", () => {
         ticket("t2", "in_progress", { branch: "t2-two", base: "t1-one" }),
       ]),
     ).toMatchObject([{ ticket: "t2", to: "main" }]);
+  });
+
+  it("done の統合チケット（promote を持つ）の作業ブランチを base にしているチケットは付け替えない（長く続くブランチは残る。TK-16）", () => {
+    const working = ticket("t2", "in_progress", { branch: "t2-two", base: "develop", pr: 12 });
+    const promoted = ticket("t1", "done", {
+      branch: "develop",
+      base: "main",
+      promote: { from: "develop", to: "main" },
+    });
+    expect(retargets([promoted, working, ticket("t3", "todo", { base: "develop" })])).toEqual([]);
+    // promote 欄がなければ、同じブランチ名と base でも普通の積み上げた作業として付け替える（欄だけで決まる）
+    expect(retargets([{ ...promoted, promote: undefined }, working])).toMatchObject([
+      { ticket: "t2", from: "develop", to: "main", via: ["t1"] },
+    ]);
   });
 
   it("まだ着手していないチケット（todo。作業ブランチも PR もない）の base も付け替える", () => {

@@ -16,20 +16,22 @@ import {
 } from "./ticket-base.js";
 
 describe("base を優先順で決める（decideTicketBase）", () => {
-  // 出どころごとの値。ある・ないの 2^4 通りをすべて作り、いちばん強い出どころの値になることを確かめる
+  // 出どころごとの値。ある・ないの 2^5 通りをすべて作り、いちばん強い出どころの値になることを確かめる
   const values = {
+    promote: "from-promote",
     ticket: "from-ticket",
     label: "from-label",
     epic: "from-epic",
     iteration: "from-iteration",
   } as const;
-  const optional = ["ticket", "label", "epic", "iteration"] as const;
+  const optional = ["promote", "ticket", "label", "epic", "iteration"] as const;
 
-  it("チケットの指定＞ラベルの決まり＞Epic＞Iteration＞既定の順で、ある・ないのすべての組み合わせを決める", () => {
+  it("統合チケットの統合する先＞チケットの指定＞ラベルの決まり＞Epic＞Iteration＞既定の順で、ある・ないのすべての組み合わせを決める", () => {
     for (let bits = 0; bits < 1 << optional.length; bits += 1) {
       const present = optional.filter((_, i) => (bits & (1 << i)) !== 0);
-      const has = (source: (typeof optional)[number]) => present.includes(source);
+      const has = (source: BaseSource) => (present as readonly BaseSource[]).includes(source);
       const decided = decideTicketBase({
+        promote: has("promote") ? values.promote : undefined,
         ticket: has("ticket") ? values.ticket : undefined,
         labels: ["core", "hotfix"],
         labelBases: has("label") ? [`hotfix=${values.label}`] : [],
@@ -48,7 +50,7 @@ describe("base を優先順で決める（decideTicketBase）", () => {
   });
 
   it("優先順は BASE_SOURCES の並びと同じ", () => {
-    expect(BASE_SOURCES).toEqual(["ticket", "label", "epic", "iteration", "default"]);
+    expect(BASE_SOURCES).toEqual(["promote", "ticket", "label", "epic", "iteration", "default"]);
   });
 
   const withLabels = (labels: string[], labelBases: string[]) =>
