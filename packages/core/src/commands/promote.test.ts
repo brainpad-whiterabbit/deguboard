@@ -1,5 +1,6 @@
 // 統合チケット（promote: { from, to } を持つチケット。TK-16）をコマンドに通す経路：起票が欄を記録する・claim が from を
-// branch に、to を base に記録して worktree を作らない・dg pr merge と sync の片付けが dg の作った記録のない from を消さない・
+// branch に、to を base に記録して worktree を作らない・dg pr merge と sync の片付けが dg の作った記録のない from と、
+// 作業中のチケットが base にしている from を消さない・
 // 同じ head の前の統合の PR を照合が取り違えない・品質ゲートの検査が一時の worktree で回る。特別な扱いをするかの組み合わせは model/promote.test.ts が網羅するので、
 // ここは経路の代表だけを通す
 
@@ -322,6 +323,61 @@ describe("統合チケットの照合と片付け（TK-16）", () => {
     expect(
       (await git(f.cloneA, ["ls-remote", "origin", "refs/heads/feature/x"])).stdout.trim(),
     ).toBe("");
+  });
+
+  it("dg が作ったと記録した from でも、作業中のチケットが base にしていれば、done にした sync は消さずに残し、手で消すコマンドを含む警告を出す", async () => {
+    const f = await initializedFixture();
+    await runCommand(configSet, await reopenInitialized(f), {
+      key: "merge.delete_branch",
+      value: "true",
+    });
+    const ctx = await reopenInitialized(f);
+    // Epic e1 の base を feature/x にして中のチケットを claim する：dg が feature/x を作って base_created に記録し、
+    // そのチケットは feature/x を base にしたまま作業中に残る
+    await runCommand(epicCreate, ctx, { title: "E" });
+    await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/x" });
+    const work = (await runCommand(ticketCreate, ctx, { title: "作業", epic: "e1" })).data.id;
+    const stacked = await runCommand(ticketClaim, ctx, { ticket: work, no_worktree: true });
+    expect(stacked.data).toMatchObject({ base: "feature/x", base_created: "feature/x" });
+    const id = (
+      await runCommand(ticketCreate, ctx, {
+        title: "Promote feature",
+        promote_from: "feature/x",
+        promote_to: "main",
+      })
+    ).data.id;
+    const claimed = await runCommand(ticketClaim, ctx, { ticket: id });
+    const head = await pushCommitOn(f.cloneA, "feature/x", "機能");
+    // 手元にも feature/x を置く（消さずに残ることを、手元とリモートの両方で確かめる）
+    await git(f.cloneA, ["branch", "-f", "feature/x", head]);
+    const after = new Date(Date.parse(claimed.data.branch_at!) + 60_000).toISOString();
+    const restore = await fakeGh(f.root, {
+      "feature/x|300": prJson({
+        number: 300,
+        state: "MERGED",
+        createdAt: after,
+        mergedAt: after,
+        head,
+      }),
+    });
+    cleanups.push(async () => restore());
+    const synced = await runCommand(sync, ctx, {});
+    expect(synced.data.reconciled).toMatchObject([
+      { id, to: "done", removed: { worktree: null, local_branch: null, remote_branch: null } },
+    ]);
+    // 統合チケットの from を base にしている作業は付け替えない
+    expect(synced.data.retargeted).toEqual([]);
+    expect(ctx.store.tickets.get(work)?.data).toMatchObject({
+      status: "in_progress",
+      base: "feature/x",
+    });
+    expect(await tipOf(f.cloneA, "refs/heads/feature/x")).toBe(head);
+    expect(
+      (await git(f.cloneA, ["ls-remote", "origin", "refs/heads/feature/x"])).stdout.trim(),
+    ).toContain(head);
+    expect(synced.warnings.filter((w) => w.startsWith(`${id}:`))).toEqual([
+      `${id}: branch feature/x and its worktree were not deleted, because the branch is the base of ${work}, which is not finished: deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. dg sync does not move work off the source branch of a promote ticket and does not delete the branch later. Once that work is finished or has another base (dg ticket update <id> --base <branch>), delete it by hand: git branch -D feature/x, git push origin --delete feature/x`,
+    ]);
   });
 
   /** 偽の gh：pr view はブランチ名ごとの JSON を返し、pr merge は引数を記録に書き足す。承認のコメント（api）は受けるだけ */
