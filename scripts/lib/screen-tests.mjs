@@ -34,7 +34,7 @@ export const SCREEN_PATHS = [
   },
   {
     pattern:
-      /^packages\/core\/src\/(?:workflow\/resolve\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge)\.ts|run\/record\.ts|git\/write\.ts)$/,
+      /^packages\/core\/src\/(?:workflow\/resolve\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge)\.ts|run\/record\.ts|git\/write\.ts)$/,
     suites: ["test:layout", "test:vscode"],
   },
   { pattern: /^packages\/server\/src\//, suites: ["test:layout"] },
