@@ -129,6 +129,17 @@ export function promoteSuggestionStep(
   };
 }
 
+/**
+ * マージ待ち（wait_merge）の手で呼ぶ dg のマージ（先頭の dg と承認の引数を除いた部分）。統合チケットの PR は、
+ * merge.base_methods と merge.method に関わらずマージコミットで入れる（--method merge）：squash は from の履歴を to に残さず、
+ * 次の統合で to の squash のコミットが from にない自分の変更になって、統合のたびに to を from に入れる PR が要る。
+ * PR を使わない形（local）の dg merge は squash しかしないので、方法を付けない
+ */
+export function mergeCommandOf(f: { id: string; local: boolean; promote: boolean }): string {
+  if (f.local) return `merge ${f.id}`;
+  return f.promote ? `pr merge ${f.id} --method merge` : `pr merge ${f.id}`;
+}
+
 /** 統合チケットの from に to を入れる手順を決める事実 */
 export interface BackMergeFacts {
   /** 統合チケットの ID */

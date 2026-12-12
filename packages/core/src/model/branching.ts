@@ -32,7 +32,7 @@ export interface BranchingValues {
  * プリセットごとの値。ブランチの名前は、それぞれの戦略でよく使われるものにする（チームの名前と違えば、書いた後に dg config set で直す）。
  * merge.base_methods はチケットの base で方法を選び、統合チケットかどうかを見ない。そのため、普通のチケットも base にする
  * main には merge を書かない（書くと main を base にするチケットがみなマージコミットになり、review.mode: local の dg merge に拒まれる）。
- * 履歴を残したい統合の PR は dg pr merge <id> --method merge でマージする。staging・production のように統合の PR だけが
+ * 統合の PR は、dg next が統合チケットに返す dg pr merge <id> --method merge でマージする（commands/promote-next.ts の mergeCommandOf）。staging・production のように統合の PR だけが
  * 向かうブランチには、統合の履歴を残して次の統合が同じ所で競合しないよう merge を書く
  */
 export const BRANCHING_VALUES: Record<BranchingPreset, BranchingValues> = {

@@ -711,6 +711,40 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(humanOnly.join("\n")).not.toContain("<short-english-words>");
   });
 
+  it("統合チケットのマージ待ちの手は、merge.base_methods が to に squash を当てても --method merge でマージし、--auto の道も同じ。local の dg merge には付けない（t1347）", async () => {
+    const ctx = await prepared();
+    ctx.config = {
+      ...ctx.config,
+      merge: { ...ctx.config.merge, method: "squash", base_methods: ["main=squash"] },
+    };
+    const promote = { from: "develop", to: "main" };
+    const merge = nextOf(
+      ctx,
+      facts({ ticket: { status: "review", promote }, runs: [review(6, passed)] }),
+    );
+    expect(merge.kind).toBe("wait_merge");
+    expect(merge.commands).toEqual([
+      "dg --json --actor agent gate t1 --for merge",
+      "Only after a person approves the merge: dg --json --actor agent pr merge t1 --method merge --approved-by human",
+    ]);
+    expect(merge.ask_human).toContain("dg pr merge t1 --method merge --approved-by human");
+    expect(merge.ask_human).toContain("dg pr merge t1 --method merge --auto");
+    // 普通のチケットは方法を付けず、config に任せる
+    const plain = nextOf(ctx, facts({ ticket: { status: "review" }, runs: [review(6, passed)] }));
+    expect(plain.commands.join("\n")).not.toContain("--method");
+    const local = nextOf(
+      ctx,
+      facts({
+        local: true,
+        ticket: { status: "review", pr: undefined, promote },
+        runs: [review(6, passed)],
+      }),
+    );
+    expect(local.commands[1]).toBe(
+      "Only after a person approves the merge: dg --json --actor agent merge t1 --approved-by human",
+    );
+  });
+
   it("フックが届くセッションでは、implement・fix の手はモデルが親と同じ（null）ときも、いつもサブエージェントに頼むと先に案内し、親が自分で進める道を案内しない（t713）", async () => {
     const ctx = await prepared();
     ctx.config = { ...ctx.config, models: { ...ctx.config.models, standard: "" } };
