@@ -1,0 +1,25 @@
+ticket: t1336
+rounds:
+  - at: 2026-12-12T02:35:19Z
+    findings:
+      - severity: heavy
+        category: documents not updated
+        cause: implementation
+        file: packages/core/src/guide/guide-work.md
+        line: 55
+        reason: "This PR adds a new refusal to dg merge: REJECTED when merge.base_methods gives merge or rebase for the ticket's base. The guide's steps for review.mode local (the last paragraph of 'Merging after approval', and the dg merge description in guide-review.md:15, which says dg merge squashes into base) only say what to do when the push of the base branch is refused. The procedure for the new refusal is missing: tell a person, and do not edit config or merge with git yourself. The dg next wait_merge step still gives dg merge for such a ticket, so an agent will reach this refusal with no guidance."
+        fix: "In guide-work.md:55 (and in the dg merge sentence of guide-review.md:15), add one sentence: when dg merge is refused with REJECTED because merge.base_methods gives merge or rebase for the ticket's base, do not go around it; tell a person what error.detail says (change the entry with dg config set). Update the guide snapshot."
+      - severity: light
+        category: UI wording
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 88
+        reason: NAMES has no display name for merge.base_methods. The settings screen shows the raw key as the item's title (l10n-screens.ja.txt:406-407), while every other merge.* item and git.label_prefixes have a Japanese name.
+        fix: 'Add an entry to NAMES, e.g. "merge.base_methods": msg("向き先ごとのマージの方法"), and the en translation, then update the l10n snapshots.'
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/model/merge-method.ts
+        line: 1
+        reason: "References lists packages/core/src/git/squash.ts, but the PR does not change it. The PR changes several files the section does not list: the new model/merge-method.ts, ADR-039, guide-all.md, and packages/web/src/l10n-core.ts with its screen snapshots."
+        fix: No change to the code is needed. When filing similar tickets, list the model file for the pure function, the ADR, and the screen translations.
