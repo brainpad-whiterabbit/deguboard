@@ -3,7 +3,7 @@
 // PR の向き先を変えて新しい base を merge で取り込むこと、競合したら取り込まずに渡すこと。
 // どのチケットをどこへ付け替えるかの組み合わせは reconcile-judge.test.ts が git なしで確かめる
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git } from "../../test/helpers/git-fixture.js";
@@ -209,6 +209,92 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
       expect(
         synced.warnings.filter((w) => w.includes("PR #12 could not be pointed at main")),
       ).toHaveLength(1);
+    } finally {
+      process.env["PATH"] = savedPath;
+      resetGhCache();
+    }
+  });
+
+  it("コードのリモートから取り込めず付け替えなかった sync は、前のチケットを done にしても、後のチケットが base にしたままの前のブランチを消さずに警告し、次の sync が付け替えられる", async () => {
+    const f = await initializedFixture();
+    const first = await reopenInitialized(f);
+    await runCommand(configSet, first, { key: "merge.delete_branch", value: "true" });
+    const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
+    const { oneHead, twoDir } = await stacked(ctx);
+    await commitFile(twoDir, "t2-two", "two.txt", "後の作業\n");
+    await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
+    await commitFile(f.cloneB, "main", "one.txt", "前の作業\n");
+
+    // 偽の gh：t1 の PR はマージ済み、t2 の PR（#12）は開いている。pr edit は呼ばれた引数を記録する
+    const bin = path.join(f.root, "fake-bin");
+    const log = path.join(f.root, "gh-edit.log");
+    await mkdir(bin, { recursive: true });
+    const open = JSON.stringify({ number: 12, state: "OPEN", isDraft: true, mergedAt: null });
+    const merged = JSON.stringify({
+      number: 11,
+      state: "MERGED",
+      isDraft: false,
+      headRefOid: oneHead,
+    });
+    await writeFile(
+      path.join(bin, "gh"),
+      [
+        "#!/bin/sh",
+        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
+        'if [ "$1 $2" = "pr edit" ]; then',
+        `  echo "$3 $4 $5" >> '${log}'`,
+        "  exit 0",
+        "fi",
+        'case "$3" in',
+        `  t1-one|11) echo '${merged}';;`,
+        `  t2-two|12) echo '${open}';;`,
+        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
+        "esac",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    // 追跡 ref のロックが残っていて fetch だけが失敗する形：ls-remote と push --delete はリモートに届く
+    const gitDir = (await git(f.cloneA, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
+    const lock = path.join(gitDir, "refs", "remotes", "origin", "main.lock");
+    await mkdir(path.dirname(lock), { recursive: true });
+    await writeFile(lock, "");
+    const savedPath = process.env["PATH"];
+    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
+    resetGhCache();
+    try {
+      const synced = await runCommand(sync, ctx, {});
+      expect(synced.warnings.some((w) => w.startsWith("Cannot fetch from"))).toBe(true);
+      // t1 は done になるが、付け替えは次の sync に回り、t2 は t1-one を base にしたまま
+      expect(synced.data.reconciled).toMatchObject([
+        {
+          id: "t1",
+          to: "done",
+          when: ["pr_merged"],
+          removed: { worktree: null, local_branch: null, remote_branch: null },
+        },
+      ]);
+      expect(synced.data.retargeted).toEqual([]);
+      expect(ctx.store.tickets.get("t2")?.data.base).toBe("t1-one");
+      // 前のブランチは、リモートにも手元にも残る
+      expect(
+        (await git(f.cloneB, ["ls-remote", "--heads", "origin", "t1-one"])).stdout.trim(),
+      ).toContain(oneHead);
+      expect((await git(f.cloneA, ["rev-parse", "t1-one"])).stdout.trim()).toBe(oneHead);
+      const kept = synced.warnings.filter((w) => w.startsWith("t1: work branch"));
+      expect(kept).toHaveLength(1);
+      expect(kept[0]).toContain(
+        "t1: work branch t1-one and its worktree were not deleted, because the branch is still the base of t2 (PR #12) (work stacked on t1 that this sync did not move to the base of t1)",
+      );
+      expect(kept[0]).toContain("git branch -D t1-one, git push origin --delete t1-one");
+
+      // 取り込めるようになった次の sync は、残っていたブランチを向いた PR の向き先を変えて付け替える
+      await rm(lock);
+      const again = await runCommand(sync, ctx, {});
+      expect(again.data.retargeted).toMatchObject([
+        { id: "t2", from: "t1-one", to: "main", via: ["t1"], pr_retargeted: true },
+      ]);
+      expect((await readFile(log, "utf8")).trim()).toBe("12 --base main");
     } finally {
       process.env["PATH"] = savedPath;
       resetGhCache();

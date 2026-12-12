@@ -49,12 +49,15 @@ export interface MergedWork {
  * 残すか。残すなら警告を足して true を返し、dg pr merge・dg merge は worktree もブランチも消さない（ST-11）：
  * 付け替えは、このチケットが done になった sync が行う。その前に消すと、後のチケットは base をなくし、PR は GitHub が閉じる。
  * 残したものは、付け替えた後に sync が消す（merge.delete_branch が true のとき。false なら警告のコマンドで人が消す）。
- * 手元のデータで決める（リモートを読まない）。決めるのは reconcile-judge.ts の ticketsStackedOn
+ * 手元のデータで決める（リモートを読まない）。決めるのは reconcile-judge.ts の ticketsStackedOn。
+ * sync も、done にしたチケットの片付けの前に呼ぶ（warn は stackedBranchNotRetargetedWarning）：付け替えを書き込んだ後も
+ * このブランチを base にしているチケットは、この sync が付け替えなかったもの
  */
 export async function keptForStackedWork(
   ctx: CommandContext,
   ticket: Pick<Ticket, "id" | "branch">,
   warnings: string[],
+  warn: typeof stackedBranchKeptWarning = stackedBranchKeptWarning,
 ): Promise<boolean> {
   const { branch } = ticket;
   if (branch === undefined) return false;
@@ -70,7 +73,7 @@ export async function keptForStackedWork(
     `git branch -D ${branch}`,
     ...(remote ? [`git push ${remote} --delete ${branch}`] : []),
   ].join(", ");
-  warnings.push(stackedBranchKeptWarning(ticket.id, branch, stacked, byHand));
+  warnings.push(warn(ticket.id, branch, stacked, byHand));
   return true;
 }
 

@@ -652,10 +652,25 @@ export function stackedBranchKeptWarning(
   stacked: readonly StackedTicket[],
   byHand: string,
 ): string {
-  const later = stacked
-    .map((s) => (s.pr === undefined ? s.ticket : `${s.ticket} (PR #${s.pr})`))
-    .join(", ");
-  return `${id}: work branch ${branch} and its worktree were not deleted, because the branch is the base of ${later} (work stacked on ${id}): deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. Run dg sync: once ${id} is done, it moves that work to the base of ${id}, points its PR there, and then deletes this branch when config's merge.delete_branch is true. When it is false, delete it by hand after that sync: ${byHand}`;
+  return `${id}: work branch ${branch} and its worktree were not deleted, because the branch is the base of ${stackedNames(stacked)} (work stacked on ${id}): deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. Run dg sync: once ${id} is done, it moves that work to the base of ${id}, points its PR there, and then deletes this branch when config's merge.delete_branch is true. When it is false, delete it by hand after that sync: ${byHand}`;
+}
+
+const stackedNames = (stacked: readonly StackedTicket[]): string =>
+  stacked.map((s) => (s.pr === undefined ? s.ticket : `${s.ticket} (PR #${s.pr})`)).join(", ");
+
+/**
+ * done にしたチケット（id）の作業ブランチを、sync が消さなかったときの警告：この sync が付け替えなかった積み上げた作業が、
+ * まだ base にしている（コードのリモートから取り込めなかった sync は付け替えを次に回す。done のチケットの base が食い違う・
+ * 循環するときは decideBaseRetargets が付け替えない）。消すと、後のチケットは base をなくし、PR は GitHub が閉じて、
+ * 次の sync の付け替えが向き先を変えられなくなる（ST-11）。片付けは done にした sync でしか行わないので、手で消すところまで案内する
+ */
+export function stackedBranchNotRetargetedWarning(
+  id: string,
+  branch: string,
+  stacked: readonly StackedTicket[],
+  byHand: string,
+): string {
+  return `${id}: work branch ${branch} and its worktree were not deleted, because the branch is still the base of ${stackedNames(stacked)} (work stacked on ${id} that this sync did not move to the base of ${id}): deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. Run dg sync again to move that work; when it is still not moved (dg sync --help tells when nothing is retargeted), set its base with dg ticket update <id> --base <branch>. A later sync does not delete this branch, so delete it by hand after that: ${byHand}`;
 }
 
 /** 向き先を変えられず、前のチケットの作業ブランチを向いたままの PR と、その新しい向き先 */
