@@ -59,6 +59,61 @@ describe("squash してよいか（decideSquash）", () => {
     expect(stop.detail).toContain("then run dg merge t1 again. Nothing was merged");
   });
 
+  describe("統合チケット：先端が base（to）の今の先端を含まないときの to の側の事実（品質ゲートの base の条件と同じに決める。t1346）", () => {
+    const moved = { kind: "read", base: BASE, contained: false, tree: TREE } as const;
+    const stopOf = (promote: SquashFacts["promote"]) => {
+      const stop = decideSquash(squash({ squash: moved, promote }));
+      expect(stop).toMatchObject({ kind: "stop", code: "GATE_FAILED" });
+      if (stop.kind !== "stop") throw new Error("止まるはず");
+      expect(stop.detail.startsWith("base:")).toBe(true);
+      expect(stop.detail).toContain("(a promote ticket)");
+      // from には直に merge しないので、普通のチケットの手（base を作業ブランチに merge する）を言わない
+      expect(stop.detail).not.toContain("Merge base into the work branch");
+      expect(stop.detail).toContain(
+        "Bring base into the branch as dg next t1 says, then run dg merge t1 again. Nothing was merged",
+      );
+      return stop.detail;
+    };
+
+    it("to に自分のコミットがなく、マージの結果が from の先端と同じ中身なら、含まなくても squash する", () => {
+      expect(
+        decideSquash(
+          squash({ squash: moved, promote: { kind: "read", ownCommits: 0, merge: "same" } }),
+        ),
+      ).toEqual({ kind: "merge", base: BASE, tree: TREE });
+    });
+
+    it("to に自分のコミットがあれば、base を理由に止める", () => {
+      expect(stopOf({ kind: "read", ownCommits: 2, merge: null })).toContain(
+        "base has 2 commit(s) of its own that the branch lacks (merge commits not counted)",
+      );
+    });
+
+    it("マージコミットだけでも、マージの結果が from の先端と違う中身・作れないなら、base を理由に止める", () => {
+      expect(stopOf({ kind: "read", ownCommits: 0, merge: "differs" })).toContain(
+        "merging the branch into base does not give the tree of the branch's latest commit",
+      );
+      expect(stopOf({ kind: "read", ownCommits: 0, merge: "none" })).toContain(
+        "merging the branch into base conflicts or could not be made",
+      );
+    });
+
+    it("to の側の事実を読めなければ、base を理由に止める", () => {
+      expect(stopOf({ kind: "unreadable", reason: "git rev-list failed: bad" })).toContain(
+        "what base has that the branch lacks cannot be read (git rev-list failed: bad)",
+      );
+    });
+
+    it("含むとき・base を条件にしない段は、to の側の事実によらず squash する", () => {
+      const own = { kind: "read", ownCommits: 2, merge: null } as const;
+      const merge = { kind: "merge", base: BASE, tree: TREE };
+      expect(decideSquash(squash({ promote: own }))).toEqual(merge);
+      expect(decideSquash(squash({ requiresBase: false, squash: moved, promote: own }))).toEqual(
+        merge,
+      );
+    });
+  });
+
   it("衝突する・base を読めないときは、段によらず mergeable を理由に GATE_FAILED で止める", () => {
     for (const requiresBase of [true, false]) {
       const conflict = decideSquash(

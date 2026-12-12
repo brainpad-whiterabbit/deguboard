@@ -306,7 +306,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - EX-8 `dg flow next` は流れの段階と手のやり方の節・呼ぶコマンド・関所・承認の要否を返す。`enter` が `anyone` でない段階は入る関所を通るまでそれだけを返す。段階を終えたかは、`dg checkpoint` が段階の値で判定して Iteration に足した記録と根拠で決め、根拠が変わった記録と再開より前の記録は数えない。`skip` の段階は返さず、同じ段階が事実も変わらず続けば止まる手を返す（規則は `dg flow next --help`、EX-3）
 - EX-9 `dg gate <id> --only check` は、作業ブランチの worktree の HEAD（push の前のコミットも）を検査し、`actions.pre_review_test` があれば `actions.test` の代わりにそれを回す。ready と merge のコマンド（EX-6・EX-12）は、同じコミットの結果が自分の回す検査のものであるときだけ、回し直さずに使う（細部は `dg gate --help`）
 - EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg pr merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg pr merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
-- EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし、マージの後の検査はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
+- EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし（統合チケットの例外は [ADR-040](adr/ADR-040-promote.md)）、マージの後の検査はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-12 PR のない形（5.10）は、同じ条件と承認（EX-10・EX-11。衝突は手元で判定する）を満たすときだけ、`dg ready` が review に進め、`dg merge` が判定したコミットを手元で base に squash し、記録（TK-14）を残して base を push する。push を拒まれてもマージと記録は残る（細部は `dg merge --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - EX-13 `dg next` は、done のチケットで、チケットがすべて done の Epic の dg が作った base か、`git.promotions`（5.10）の from に、統合する先にない変更があれば、統合チケット（TK-16）の起票を勧め、起票は人の承認で行う。統合の PR が競合したら、from を base にしたチケットで直す手順を返す（条件は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 

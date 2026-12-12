@@ -12,7 +12,7 @@ import {
   shortRefName,
   type BaseFetch,
 } from "../git/facts.js";
-import { readPromotionPending } from "../git/promotion.js";
+import { readPromoteBase, readPromotionPending, type PromoteBaseRead } from "../git/promotion.js";
 import { readSquash } from "../git/squash.js";
 import { withTipMerge } from "../git/tip-merge.js";
 import { decideBranchPrefix, withBranchPrefix } from "../model/branch-prefix.js";
@@ -31,7 +31,13 @@ import { briefOf, type BriefRole } from "./brief.js";
 import { workIterationDecision } from "./work-iteration.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { repoOfTicket } from "./ticket-base.js";
-import { FIX_ROUNDS_LIMIT, gateReads, heavyReviewRounds, reviewedTip } from "./gate-judge.js";
+import {
+  FIX_ROUNDS_LIMIT,
+  baseMet,
+  gateReads,
+  heavyReviewRounds,
+  reviewedTip,
+} from "./gate-judge.js";
 import { agentDg as dg, openPlanOf, ticketRef } from "./helpers.js";
 import { planReadiness } from "./plan.js";
 import { backportSuggestionStep, joinSuggestionSteps, suggestBackports } from "./backport-next.js";
@@ -188,9 +194,10 @@ export interface StageFacts {
   pushedMerge?: TipMerge | undefined;
   /**
    * 作業ブランチのリモートの先端が base の今の先端を含むか（contained）と、取り込む相手の ref（origin/main など）。
-   * ready の手の前にだけ読む（withBaseFact）。読んでいない・読めないときは undefined で、取り込みの手は返さない
+   * ready の手の前にだけ読む（withBaseFact）。読んでいない・読めないときは undefined で、取り込みの手は返さない。
+   * promote は、統合チケットの先端が含まないときの to の側の事実（品質ゲートの base の条件と同じ読み。gate-judge.ts の baseMet）
    */
-  base?: { ref: string; contained: boolean } | undefined;
+  base?: { ref: string; contained: boolean; promote?: PromoteBaseRead | undefined } | undefined;
   /**
    * 統合チケットの PR（from の先端）が向き先 to の今の先端と競合するときの、to の ref（origin/main など）。PR を使う形の、PR のある
    * 終わっていない統合チケットでだけ読む（withPromoteConflict）。競合しない・読んでいない・読めないときは undefined
@@ -464,12 +471,13 @@ function readsBaseBeforeReady(facts: StageFacts, st: Stage): boolean {
 
 /**
  * ready の前に base を取り込むか（純粋関数）。ready の番で段がマージの前に base を判定し（readsBaseBeforeReady）、
- * 先端が base の今の先端を含まないとき。dg pr ready が回す全体の検査を、
+ * 先端が品質ゲートの base の条件を満たさないとき（base の今の先端を含まない。統合チケットは、to に from 以外の変更がなければ
+ * 含まなくても満たす：gate-judge.ts の baseMet）。dg pr ready が回す全体の検査を、
  * マージで使える先端（base に入る形）で回すために、ready の前に取り込む（t1152 の base の条件）。
  * base を読めないときも取り込みの手にはせず、マージの前の dg gate の base に任せる
  */
 export function mergesBaseBeforeReady(facts: StageFacts, st: Stage = stageOf(facts)): boolean {
-  return readsBaseBeforeReady(facts, st) && facts.base?.contained === false;
+  return readsBaseBeforeReady(facts, st) && facts.base !== undefined && !baseMet(facts.base);
 }
 
 /**
@@ -486,12 +494,20 @@ export async function withBaseFact(
   const repo = repoOfTicket(ctx, facts.ticket);
   const read = await baseContainment(repo, facts.pushedSha, fetchBase);
   if ("reason" in read) return facts;
+  // 統合チケットの先端が to の先端を含まないときは、to の側の事実も読む（dg gate と同じ読み。to に from 以外の変更がなければ
+  // 取り込みの手を返さない）。読めないときは base を読めないときと同じに、取り込みの手にせず dg gate に任せる
+  const promote =
+    !read.contained && workHandlingOf(facts.ticket).promote
+      ? await readPromoteBase(repo, facts.pushedSha, read.sha)
+      : undefined;
+  if (promote?.kind === "unreadable") return facts;
   return {
     ...facts,
     base: {
       // 取り込みの手が git merge に渡す名前（origin/main など。チケットの base の追跡ブランチ）
       ref: shortRefName(baseRefName(repo)),
       contained: read.contained,
+      ...(promote ? { promote } : {}),
     },
   };
 }
@@ -983,7 +999,7 @@ export const next = defineCommand({
     "; merging without asking is only for a flow started with --auto where the value of the review → done boundary is ask_unless_auto, with dg pr merge <id> --auto, as approval of dg flow next says). " +
     "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) when a long-lived branch has changes that the branch it is merged into does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto). It suggests one for the base branch of the ticket's open Epic when dg created that branch (base_created of dg epic show) and every ticket of the Epic is done (abandoned tickets and promote tickets aside), into the <to> that config's git.promotions gives for it, otherwise into git.base_branch; and one for each <from>=<to> of config's git.promotions. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be read (a branch is missing or the fetch fails), one whose merge would not change <to>, and one that an unfinished promote ticket already merges are not suggested. " +
     "For a done ticket that declares backports (backport_to of dg ticket show: the other branches its change goes into), it also suggests, the same way and reading nothing from git, filing a backport ticket (dg ticket create --backport-of <id> --base <branch>) for each declared branch that is not the ticket's own base and has no backport ticket yet (a ticket whose backport_of is this ticket and whose base is that branch; an abandoned one does not count). " +
-    "For a promote ticket that has a pull request, when the tip of its branch (from) conflicts with the current tip of its base (to), the step is wait_human whatever the stage after claimed: ask_human asks a person whether to file a ticket whose base is from, and commands give the steps (create it and set its base to from, merge to into its work branch and resolve the conflict there, and merge its pull request into from with a merge commit, because a squash would bring the conflict back). from is never merged into or pushed to directly. The merge_base step of a promote ticket gives the same steps with ask_human, without a conflict to resolve. With review.mode local, the conflict is not read. " +
+    "For a promote ticket that has a pull request, when the tip of its branch (from) conflicts with the current tip of its base (to), the step is wait_human whatever the stage after claimed: ask_human asks a person whether to file a ticket whose base is from, and commands give the steps (create it and set its base to from, merge to into its work branch and resolve the conflict there, and merge its pull request into from with a merge commit, because a squash would bring the conflict back). from is never merged into or pushed to directly. The merge_base step of a promote ticket gives the same steps with ask_human, without a conflict to resolve; it is not returned when from lacks only merge commits of to that carry no changes of their own (an earlier promote merged with a merge commit), because the gate's base condition is then met as it is (dg gate --help). With review.mode local, the conflict is not read. " +
     "For implement, review, and fix steps it includes the text to paste into a sub-agent (brief, the same as dg brief). " +
     "For implement and fix steps it includes the model to launch (model) (the Plan's tier maps to config's models.<agent>.<tier> of the agent that called dg, detected from the environment, and when that is empty or the agent cannot be detected, to models.<tier>; a ticket with no tier is standard. When the mapping is empty, and for review and other steps, it is null, meaning the parent's model). " +
     "A ticket in the waiting_human stage is wait_human. Read it after bringing in the work branch. A ticket in the awaiting_approval stage is wait_human too (a person approves its Plan). " +

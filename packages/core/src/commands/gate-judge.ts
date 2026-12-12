@@ -9,6 +9,7 @@
 
 import { mergedBaseOnto } from "../git/facts-judge.js";
 import type { BranchTip, PrGateFacts } from "../git/facts.js";
+import type { PromoteBaseRead } from "../git/promotion.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateScopeOf, type GateLevel } from "../model/ticket.js";
 import type { CheckOutcome } from "./gate-check.js";
@@ -74,11 +75,12 @@ export type PrFact =
 
 /**
  * base（マージ先のブランチ）の今の先端と、作業ブランチの最新のコミットがそれを含むか。unreadable は base を取り込めない・
- * 読めない（reason は理由の文）
+ * 読めない（reason は理由の文）。promote は、統合チケットの作業ブランチ（from）が base（to）の先端を含まないときにだけ読む、
+ * to の側の事実（git/promotion.ts の readPromoteBase）。普通のチケットと、含むときは持たない
  */
 export type BaseFact =
   | { kind: "unreadable"; reason: string }
-  | { kind: "read"; sha: string; contained: boolean };
+  | { kind: "read"; sha: string; contained: boolean; promote?: PromoteBaseRead | undefined };
 
 /**
  * PR を使わない形で、作業ブランチの最新のコミットを base の今の先端（base）に手元でマージできるか（git/squash.ts の readSquash）。
@@ -370,7 +372,8 @@ function headCondition(pr: PrGateFacts, latest: string): GateCondition {
  * 作業ブランチの最新のコミットは、base の今の先端を含まなければならない（t1152）。検査（check）が見るのは作業ブランチの先端だけで、
  * 先端を切った後に base に入った変更との組み合わせ（マージして base に入る形）は見ていない。含んでいれば、先端で通った検査は
  * base に入る形で通っている。含まないときの次の手は base を取り込んで push し直すことで、取り込んだ先端で検査を回し直す
- * （取り込んだだけのマージコミットなら、前の見直しは数えたまま。reviewedTip）。マージした後の検査はしない
+ * （取り込んだだけのマージコミットなら、前の見直しは数えたまま。reviewedTip）。マージした後の検査はしない。
+ * 統合チケットは、含まなくても満たす場合がある（promoteBaseMet）
  */
 function baseCondition(base: BaseFact | null, latest: string, afterCheck = false): GateCondition {
   if (base === null || base.kind === "unreadable")
@@ -379,13 +382,69 @@ function baseCondition(base: BaseFact | null, latest: string, afterCheck = false
       ok: false,
       detail: `Cannot read the current tip of base, so it cannot be compared with the work branch${base ? ` (${base.reason})` : ""}`,
     };
+  const lacks = `The latest commit of the work branch (${short(latest)}) does not contain the current tip of base (${short(base.sha)}${afterCheck ? "; base moved while the check ran" : ""})`;
+  if (base.contained)
+    return {
+      id: "base",
+      ok: true,
+      detail: `The latest commit of the work branch (${short(latest)}) contains the current tip of base (${short(base.sha)})`,
+    };
+  if (base.promote === undefined)
+    return {
+      id: "base",
+      ok: false,
+      detail: `${lacks}, so the check has not seen what the merge would put on base. Merge base into the work branch, push, and judge again (the check runs on the new tip; a merge commit that only brings base in keeps the review)`,
+    };
+  const { promote } = base;
+  // 統合チケットの作業ブランチ（from）には直に merge も push もしない（model/promote.ts）ので、次の手は dg next の手順に任せる
+  const bring =
+    "Bring base into the branch through a pull request into it (dg next of the ticket gives the steps), and judge again";
+  if (promoteBaseMet(promote))
+    return {
+      id: "base",
+      ok: true,
+      detail: `${lacks}, but base has no commit of its own that the branch lacks (only merge commits), and merging the branch into base gives the tree of ${short(latest)}, so the check of that commit has seen what the merge puts on base (a promote ticket)`,
+    };
   return {
     id: "base",
-    ok: base.contained,
-    detail: base.contained
-      ? `The latest commit of the work branch (${short(latest)}) contains the current tip of base (${short(base.sha)})`
-      : `The latest commit of the work branch (${short(latest)}) does not contain the current tip of base (${short(base.sha)}${afterCheck ? "; base moved while the check ran" : ""}), so the check has not seen what the merge would put on base. Merge base into the work branch, push, and judge again (the check runs on the new tip; a merge commit that only brings base in keeps the review)`,
+    ok: false,
+    detail:
+      promote.kind === "unreadable"
+        ? `${lacks}, and what base has that the branch lacks cannot be read (${promote.reason}), so the check cannot be said to have seen what the merge would put on base. ${bring}`
+        : promote.ownCommits > 0
+          ? `${lacks}, and base has ${promote.ownCommits} commit(s) of its own that the branch lacks (merge commits not counted), so the check has not seen what the merge would put on base. ${bring}`
+          : `${lacks}. Base has only merge commits that the branch lacks, but merging the branch into base ${promote.merge === "differs" ? `does not give the tree of ${short(latest)} (a merge commit on base carries changes of its own)` : "conflicts or could not be made"}, so the check has not seen what the merge would put on base. ${bring}`,
   };
+}
+
+/**
+ * 統合チケットの作業ブランチ（from）が base（to）の今の先端を含まなくても、base の条件を満たすか（t1346）。満たすのは次の 2 つが
+ * どちらも成り立つとき：
+ * - to に、from にないマージコミットでないコミットがない（ownCommits が 0）。前の統合がマージコミットで入った後の to は、from に
+ *   ないコミットがそのマージコミットだけなので、2 回目からの統合で from が to の先端を含むことはない。to に自分の変更（hotfix など）が
+ *   あれば、今までどおり to を from に入れる（dg next の手順）
+ * - from を to にマージした結果の tree が、from の先端の tree と同じ（merge が same）。検査が見たのは from の先端なので、マージで
+ *   to に入るものがそれと同じ中身なら、検査は to に入る形を見ている
+ * コミットの種類だけで決めないのは、マージコミットが自分の変更を持てるため：競合を手で解いたマージ・手で変更を足したマージ・
+ * from でないブランチのマージ（そのブランチのコミットが from から届けば、マージコミットしか残らない）は、どれも ownCommits が 0 の
+ * まま to を from と違う中身にする。tree を比べれば、マージコミットの親を 1 つずつ調べなくても、そのどれも落とせる。
+ * tree だけで決めないのは、to に自分のコミット（hotfix など）が残っていても、同じ変更が別の形（cherry-pick・squash）で from に
+ * あれば通ってしまうため：to の自分のコミットが from に戻らないままになり、統合のマージコミットで残す to と from の履歴の
+ * 対応がずれていく。to の自分のコミットは、先に from に入れる（人の決定）。読めない事実は満たさない
+ */
+export function promoteBaseMet(read: PromoteBaseRead): boolean {
+  return read.kind === "read" && read.ownCommits === 0 && read.merge === "same";
+}
+
+/**
+ * 作業ブランチの先端が base の条件を満たすか：base の今の先端を含むか、統合チケットで promoteBaseMet が真。
+ * 品質ゲートの base の条件と、dg next の ready の前の取り込みの手（next.ts の mergesBaseBeforeReady）が同じ関数で決める
+ */
+export function baseMet(base: {
+  contained: boolean;
+  promote?: PromoteBaseRead | undefined;
+}): boolean {
+  return base.contained || (base.promote !== undefined && promoteBaseMet(base.promote));
 }
 
 /** PR を使わない形で、作業ブランチの最新のコミットを読めなかったときの base の条件（比べる相手がないので満たさない） */
