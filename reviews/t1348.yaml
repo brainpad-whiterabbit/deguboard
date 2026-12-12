@@ -1,0 +1,11 @@
+ticket: t1348
+rounds:
+  - at: 2026-12-12T13:56:42Z
+    findings:
+      - severity: light
+        category: wording
+        cause: ticket
+        file: packages/core/src/model/branching.ts
+        line: 87
+        reason: "dg init --help に出る env プリセットの説明（BRANCHING_SUMMARIES.env）は merge commits でマージすることだけを書き、review.mode: local の dg merge では統合チケットを入れられないことに触れない。feature・git-flow の説明はマージの方法の注意まで書くので、usage.md に足した制約と比べて --help だけを読む人には制約が見えない。人の決定でこのチケットはコードを変えない範囲なので、軽い指摘にとどめる"
+        fix: Iteration の見直しで、BRANCHING_SUMMARIES.env に "dg merge (review.mode local) refuses its promote tickets; use pull requests or remove the entries" のような一言を足すか検討する
