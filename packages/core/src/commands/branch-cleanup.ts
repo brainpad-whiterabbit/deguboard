@@ -10,7 +10,6 @@ import { baseTip, localTip } from "../git/facts.js";
 import { onBase } from "../git/repo.js";
 import { runGit } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
-import type { Ticket } from "../model/ticket.js";
 import type { CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
 import { prBaseEditHow } from "./pr-base.js";
