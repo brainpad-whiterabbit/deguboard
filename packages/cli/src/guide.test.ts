@@ -1725,11 +1725,12 @@ describe("dg guide", () => {
     cleanups.push(local.cleanup);
     const before = await dg(local.dir, ["--json", "guide", "audit"]);
     expect(JSON.parse(before.out).data).toMatchObject({ topic: "audit", initialized: false });
-    expect(before.out).toContain("origin/main");
+    expect(before.out).toContain("`git.base_branch` (`main`)");
+    expect(before.out).toContain("git fetch origin <base>");
     await dg(local.dir, ["init", "--base-branch", "develop"]);
     const after = await dg(local.dir, ["guide", "audit"]);
-    expect(after.out).toContain("origin/develop");
-    expect(after.out).not.toContain("origin/main");
+    expect(after.out).toContain("`git.base_branch` (`develop`)");
+    expect(after.out).not.toContain("(`main`)");
   });
 
   it("parallel の上限は数字を書かず、config の work.parallel の今の値（個人の上書きを含む）を埋める", async () => {
