@@ -3,7 +3,8 @@
 // 組み合わせは backport-next.test.ts が網羅する。勧めるだけで起票しない：起票は人の承認で行う（統合チケットの勧めと同じ。promote-next.ts）
 
 import type { Status } from "../model/common.js";
-import { agentDg as dg } from "./helpers.js";
+import { shellQuote } from "../shell-quote.js";
+import { suggestedCreate } from "./helpers.js";
 
 /** 勧めを決めるカンバンの事実。どれも呼び手が索引から読んで渡す */
 export interface BackportFacts {
@@ -60,9 +61,10 @@ export function backportSuggestionStep(
     ask: `${first.of} is done and declares backports (backport_to) to ${branches}, which ${suggestions.length === 1 ? "has" : "have"} no backport ticket yet. Ask a person whether to file a backport ticket for each branch (choices: file it, or not now). Only when the person approves, run the dg ticket create in commands; when declined or not answered, file nothing. Ask even in a flow that a person started with --auto: a ticket is filed on a person's decision`,
     commands: suggestions.map(
       (s) =>
-        `Only after a person approves filing it: ${dg(
-          `ticket create --title "Backport ${s.of} to ${s.to}" --backport-of ${s.of} --base ${s.to} --created-by human`,
-        )} (a backport ticket: its work branch is cut from ${s.to} and its pull request goes into ${s.to}; bring the change of ${s.of} in there, for example with git cherry-pick)`,
+        `Only after a person approves filing it: ${suggestedCreate(`Backport ${s.of} to ${s.to}`, [
+          `--backport-of ${shellQuote(s.of)}`,
+          `--base ${shellQuote(s.to)}`,
+        ])} (a backport ticket: its work branch is cut from ${s.to} and its pull request goes into ${s.to}; bring the change of ${s.of} in there, for example with git cherry-pick)`,
     ),
   };
 }

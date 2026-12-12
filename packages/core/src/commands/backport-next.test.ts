@@ -106,9 +106,11 @@ describe("done の手に載せる文（backportSuggestionStep）", () => {
     expect(step?.commands).toHaveLength(2);
     expect(step?.commands[0]).toMatch(/^Only after a person approves filing it: /);
     expect(step?.commands[0]).toContain(
-      'ticket create --title "Backport t1 to release/1.x" --backport-of t1 --base release/1.x --created-by human',
+      "ticket create 'Backport t1 to release/1.x' --backport-of t1 --base release/1.x --created-by human --approved-by human",
     );
-    expect(step?.commands[1]).toContain("--backport-of t1 --base release/2.x --created-by human");
+    expect(step?.commands[1]).toContain(
+      "--backport-of t1 --base release/2.x --created-by human --approved-by human",
+    );
     const one = backportSuggestionStep([{ of: "t1", to: "release/1.x" }]);
     expect(one?.ask).toContain("to release/1.x, which has no backport ticket yet");
   });

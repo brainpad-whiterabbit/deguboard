@@ -5,7 +5,8 @@
 
 import { parsePromotion, type Promote } from "../model/promote.js";
 import type { Status } from "../model/common.js";
-import { agentDg as dg } from "./helpers.js";
+import { shellQuote as q } from "../shell-quote.js";
+import { agentDg as dg, suggestedCreate as createCommand } from "./helpers.js";
 
 /** 統合の候補。epic_done は Epic の base、promotion は config の git.promotions の宣言から */
 export interface PromoteCandidate extends Promote {
@@ -122,9 +123,11 @@ export function promoteSuggestionStep(
     ask: `${facts}. Ask a person whether to file a promote ticket for each (choices: file it, or not now), and show the branches and the number of commits. Only when the person approves, run the dg ticket create in commands; when declined or not answered, file nothing. Ask even in a flow that a person started with --auto: when to merge a long-lived branch is a person's decision`,
     commands: suggestions.map(
       (s) =>
-        `Only after a person approves filing it: ${dg(
-          `ticket create --title "Merge ${s.from} into ${s.to}" --promote-from ${s.from} --promote-to ${s.to}${s.epic ? ` --epic ${s.epic}` : ""} --created-by human`,
-        )} (a promote ticket: see dg ticket claim --help)`,
+        `Only after a person approves filing it: ${createCommand(`Merge ${s.from} into ${s.to}`, [
+          `--promote-from ${q(s.from)}`,
+          `--promote-to ${q(s.to)}`,
+          s.epic ? `--epic ${q(s.epic)}` : undefined,
+        ])} (a promote ticket: see dg ticket claim --help)`,
     ),
   };
 }
@@ -155,9 +158,9 @@ export function backMergeStep(f: BackMergeFacts): { commands: string[]; ask: str
   return {
     ask: `${state}. ${from} is a long-lived branch with no worktree, so do not merge ${to} into it directly and do not push to it: bring ${to} in through a pull request into ${from}. Ask a person whether to file a ticket for that (choices: file it, or not now); only when the person approves, follow commands. ${f.id} waits until that pull request is merged into ${from}`,
     commands: [
-      `Only after a person approves filing it: ${dg(
-        `ticket create --title "Merge ${to} into ${from}" --created-by human`,
-      )}, then ${dg(`ticket update <new-id> --base ${from}`)} (its work branch is cut from ${from}, and its pull request goes into ${from})`,
+      `Only after a person approves filing it: ${createCommand(`Merge ${to} into ${from}`, [
+        `--base ${q(from)}`,
+      ])} (its base is ${from}: its work branch is cut from ${from}, and its pull request goes into ${from})`,
       `Advance the new ticket with ${dg("next <new-id> --reserve")}. Its implementation: in its worktree, run git merge --no-ff ${f.ref} -m "<message by the repository's convention>"${f.conflict ? ", resolve the conflict, commit" : ""}, push, and make the pull request with --base ${from}`,
       `Merge that pull request with a merge commit, not a squash: after a person approves the merge, ${dg("pr merge <new-id> --method merge --approved-by human")} (a squash drops the merge of ${to} from the history, so ${from} would still not contain ${to} and the conflict would come back)`,
       `Then call ${dg(`next ${f.id}`)} again: ${from} has moved, so its pull request is reviewed again`,
