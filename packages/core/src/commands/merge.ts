@@ -3,7 +3,8 @@
 // 順は、squash のコミットを作る → ローカルの base を早送りする → マージの記録をチケットに書く → base を push する → 片付ける。
 // チケットを done にするのは、記録のコミットが base に入ったのを見た照合（workflow/reconcile.ts。git/facts-judge.ts の judgeBranchMerged）。
 // 止めるか進めるかは merge-judge.ts の読まない関数が決め、git を動かすのは git/squash.ts。
-// ゲートの通し方と境目の方針は dg pr merge・dg ready と共有する（advance.ts）
+// ゲートの通し方と境目の方針は dg pr merge・dg ready と共有する（advance.ts）。
+// 向き先の決まり（merge.base_methods）が squash 以外を言うチケットは拒む（判断は ADR-039）
 
 import { z } from "zod";
 import { errorLine, OperationError } from "../errors.js";
@@ -163,8 +164,8 @@ async function resumeMerge(
 }
 
 /**
- * 向き先の決まり（merge.base_methods）が base に squash 以外を言うときは、ゲートを判定する前に拒む。dg merge は squash しか作れず
- * （作業ブランチと base をつなぐ記録はチケットに置く。ADR-038）、決まりと違う形のコミットを base に push すると戻せないため。
+ * 向き先の決まり（merge.base_methods）が base に squash 以外を言うときは、ゲートを判定する前に拒む。dg merge は squash しか作れず、
+ * 決まりと違う形のコミットを base に push すると戻せないため。
  * 決まりに当たらないときの merge.method は今までどおり見ない（dg pr merge の既定で、dg merge には効かないと約束してきた）
  */
 function rejectNonSquashRule(ctx: CommandContext, ticketId: string, base: string): void {
