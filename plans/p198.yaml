@@ -1,0 +1,9 @@
+id: p198
+tickets: [t1342]
+after: {}
+pending_approval: true
+details:
+  t1342:
+    scope: how-it-works の英語版と日本語版に、ブランチの決め方の節と mermaid の図を足す。設定や判断は変えない
+    approach: 既存の節と同じ形で、base の決まり方を flowchart、統合・積み上げ・backport を gitGraph で示し、細部は help・ADR-039・usage へリンクする
+    tier: light
