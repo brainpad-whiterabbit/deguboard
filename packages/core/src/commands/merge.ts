@@ -4,7 +4,7 @@
 // チケットを done にするのは、記録のコミットが base に入ったのを見た照合（workflow/reconcile.ts。git/facts-judge.ts の judgeBranchMerged）。
 // 止めるか進めるかは merge-judge.ts の読まない関数が決め、git を動かすのは git/squash.ts。
 // ゲートの通し方と境目の方針は dg pr merge・dg ready と共有する（advance.ts）。
-// 向き先の決まり（merge.base_methods）が squash 以外を言うチケットは拒む（判断は ADR-039）
+// 向き先の決まり（merge.base_methods）が squash 以外を言うチケットは拒む（model/merge-method.ts）
 
 import { z } from "zod";
 import { errorLine, OperationError } from "../errors.js";

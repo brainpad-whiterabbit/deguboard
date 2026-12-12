@@ -1,4 +1,4 @@
-// マージの方法を、マージの向き先（チケットの base）のブランチ名のパターンから決める（config の merge.base_methods）。
+// マージの方法を、マージの向き先（チケットの base）のブランチ名のパターンから決める（config の merge.base_methods。判断は ADR-039）。
 // git もファイルも読まない：決まりの形の検査（スキーマが呼ぶ）と、base から方法を選ぶ判定だけを置き、
 // dg pr merge と dg merge がここを呼ぶ。組み合わせは merge-method.test.ts が網羅する
 
