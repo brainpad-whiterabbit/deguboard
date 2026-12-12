@@ -62,7 +62,11 @@ export async function createBranchWorktree(
  * コミット sha を HEAD を外して checkout した一時の worktree を root の下に作り、その場所で use を回して、終わったら消す
  * （use が失敗しても投げても消す）。ブランチを checkout しないので、同じブランチのほかの worktree とぶつからない。
  * 場所は root の下の `<prefix><乱数>`：worktree.root と同じ場所に置き、準備のコマンド（依存の導入など）が
- * 作業ブランチの worktree と同じ条件で動くようにする。作れなければ投げる
+ * 作業ブランチの worktree と同じ条件で動くようにする。作れなければ投げる。
+ * dg が殺されて finally に届かなかった一時の worktree（登録とディレクトリ）は、次の実行でも片付けずに残す：
+ * 同じ prefix の別の dg（同じチケットの検査を別の端末で回している）が使っている最中のものと、外から見分けられないため。
+ * 残ったものは HEAD を外しているのでブランチの checkout とぶつからず、次の実行は mkdtemp で別の場所に作るので妨げない
+ * （branch-worktree.test.ts が確かめる）。消すのは人が `git worktree remove --force <dir>` で行う
  */
 export async function withTemporaryWorktree<T>(
   repo: Pick<RepoPaths, "topLevel">,

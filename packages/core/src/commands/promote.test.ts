@@ -574,4 +574,32 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     expect((await listed()).match(/^worktree /gm)?.length).toBe(before);
     expect(await listed()).not.toContain(".dg-check-");
   });
+
+  it("見直しの前の検査（local）は、リモートにない from を手元の先端で検査する", async () => {
+    const f = await initializedFixture();
+    const log = path.join(f.root, "check-log");
+    const check = path.join(f.root, "check.sh");
+    await writeFile(check, `#!/bin/sh\ngit rev-parse HEAD >> '${log}'\n`);
+    const first = await reopenInitialized(f);
+    await runCommand(configSet, first, { key: "actions.test", value: `sh, ${check}` });
+    const ctx = await reopenInitialized(f);
+    // develop は手元にだけ作り、push しない
+    await git(f.cloneA, ["branch", "develop"]);
+    await git(f.cloneA, ["checkout", "-q", "develop"]);
+    await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "手元だけの変更"]);
+    const tip = await tipOf(f.cloneA, "HEAD");
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+    expect((await git(f.cloneA, ["ls-remote", "--heads", "origin", "develop"])).stdout).toBe("");
+    await runCommand(ticketCreate, ctx, {
+      title: "Promote develop",
+      promote_from: "develop",
+      promote_to: "main",
+    });
+    await runCommand(ticketClaim, ctx, { ticket: "t1" });
+
+    const local = await judgeCheck(ctx, ctx.store.require("ticket", "t1").data, { local: true });
+    expect(local).toMatchObject({ ok: true, ran: true });
+    expect(local.detail).toContain(`on the latest commit ${tip.slice(0, 8)}`);
+    expect((await readFile(log, "utf8")).trim()).toBe(tip);
+  });
 });
