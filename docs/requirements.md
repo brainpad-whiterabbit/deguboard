@@ -131,7 +131,7 @@ updated_at: 2026-10-31T05:10:00Z
 - EP-3 進捗は保存しない。done の件数と abandoned を除く件数をチケットから都度求める。`epic show` と `iteration show` は同じ形の `progress` を返す
 - EP-4 閉じる・再開するのは Workflow の `governance.epic` で判定し、既定ではエージェントは人の承認があるときだけ行える（WF-7）。done・abandoned 以外のチケットが残るときは、強制の指定がなければ閉じない。閉じた Epic にはチケットを足せない（TK-6）
 - EP-5 Epic の状態はチケットの遷移を縛らない。Epic に削除はない（閉じて残す）
-- EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外しする。claim がチケットの base を決めるときに使う（優先順は TK-15）。記録済みのチケットの base は変えない
+- EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外しする。claim がチケットの base を決めるときに使い（優先順は TK-15）、リモートになければ既定の base の先端から作って push し、作ったことを `base_created` に記録する。作れなければ claim を拒む。記録済みのチケットの base は変えない（細部は `ticket claim --help`）
 
 ### 5.6 Iteration（`iterations/s3.yaml`）
 
@@ -139,7 +139,7 @@ updated_at: 2026-10-31T05:10:00Z
 - IT-2 所属はチケットの `iteration` で表し、Iteration 側にチケットの一覧は持たない。閉じた Iteration には入れられない。閉じるときに done・abandoned 以外のチケットの `iteration` を外し、閉じた後に todo に戻したチケットも外す。進捗は都度求める（EP-3）
 - IT-3 `iteration show` は次の操作 `next` と中のチケットを含む Plan `plans` を返し、画面はこれを読む（形は `packages/core/src/commands/iteration.ts`、並びは `commands/helpers.ts` の `ticketsInIteration`）
 - IT-4 作業中（`in_progress`・`review`）のチケットの Iteration は active に限る（IT-1）。着手は planned の Iteration を開始し、できなければ拒む。active でない Iteration に作業中のチケットを入れる操作は拒み、照合は進めずに警告し、外れたものは lint が指摘し、`dg next` は拒まれる着手を人に問う。`--override` で越えられず、Iteration のないチケットは対象外（細部は各ヘルプ）
-- IT-5 `base` は中のチケットの base のブランチ名で、`iteration update --base` で付け外しする。claim がチケットの base を決めるときに使う（優先順は TK-15）。記録済みのチケットの base は変えない
+- IT-5 `base` は中のチケットの base のブランチ名で、`iteration update --base` で付け外しする。claim がチケットの base を決めるときに使い（優先順は TK-15）、リモートにない base の作成と `base_created` の記録は Epic と同じ（EP-6）。記録済みのチケットの base は変えない
 
 ### 5.7 Plan（`plans/p7.yaml`）
 

@@ -1,17 +1,28 @@
-// claim に付く準備（ST-3）：Iteration への追加と開始、作業ブランチの worktree の作成と、その worktree での準備のコマンド（worktree.setup）。
+// claim に付く準備（ST-3）：Iteration への追加と開始、リモートにない Epic・Iteration の base の作成（EP-6・IT-5）、
+// 作業ブランチの worktree の作成と、その worktree での準備のコマンド（worktree.setup）。
 // 親のエージェントが claim の前後に文で打っていた手を claim の中に入れ、規則を毎回同じに守る（ADR-031）。
 // Iteration への追加と worktree は claim の排他（push）の成否とは別の都合なので、できなくても claim は失敗させず warnings で伝える。
 // 例外は、チケットの Iteration を active にできないとき：作業中のチケットの Iteration は active、という固定の規則で claim を拒否する
-// （規則を行うのは work-iteration.ts の startIterationForWork で、ticket move も同じ関数で同じ規則を守る）
+// （規則を行うのは work-iteration.ts の startIterationForWork で、ticket move も同じ関数で同じ規則を守る）と、
+// Epic・Iteration の base を作れないとき：切る元もマージの向き先もない作業を始めさせない（決定は base-create-judge.ts）
 
 import path from "node:path";
-import { errorLine } from "../errors.js";
+import { errorLine, OperationError } from "../errors.js";
 import { defaultWorktreePath, ensureBranchWorktree } from "../git/branch-worktree.js";
+import { createBase, freshBaseTip, probeBase } from "../git/facts.js";
+import { onBase } from "../git/repo.js";
 import { runProcess } from "../git/run.js";
 import { compareIds } from "../model/id.js";
 import type { Iteration } from "../model/iteration.js";
+import type { TicketBase } from "../model/ticket-base.js";
 import type { Ticket } from "../model/ticket.js";
 import type { Doc } from "../storage/documents.js";
+import {
+  baseCreationHow,
+  createsBaseFor,
+  decideBaseCreation,
+  type BaseCreationFacts,
+} from "./base-create-judge.js";
 import type { CommandContext } from "./define.js";
 import { startIterationForWork } from "./work-iteration.js";
 
@@ -74,6 +85,71 @@ export async function startIterationForClaim(
   warnings: string[],
 ): Promise<void> {
   await startIterationForWork(ctx, "claim", ticket.id, iteration, warnings);
+}
+
+/** base の出どころの Epic・Iteration（出どころがほかなら undefined）。iteration は、この claim が入れた後のもの */
+export function baseGroupOf(
+  base: TicketBase,
+  ticket: Pick<Ticket, "epic" | "iteration">,
+): BaseCreationFacts["group"] | undefined {
+  if (base.from === "epic" && ticket.epic) return { kind: "epic", id: ticket.epic };
+  if (base.from === "iteration" && ticket.iteration)
+    return { kind: "iteration", id: ticket.iteration };
+  return undefined;
+}
+
+/** claim が作る base：ブランチ名・元にする先端（既定の base の先端）・作れなかったときの案内に要る事実 */
+export interface BasePlan {
+  start: string;
+  facts: BaseCreationFacts;
+}
+
+/**
+ * Epic・Iteration の base を claim が作るかを決める（EP-6・IT-5）。決めるのは何も読まない base-create-judge.ts の decideBaseCreation で、
+ * ここは事実（base がリモートにあるか・既定の base の先端）を読んで渡す。作るなら、その元の先端を返す（まだ作らない。作るのは
+ * createBaseForClaim）。既にあるか、作る対象でなければ null。作れないときは REJECTED で claim を止め、理由と作り方を示す
+ */
+export async function planBaseForClaim(
+  ctx: CommandContext,
+  base: TicketBase,
+  group: BaseCreationFacts["group"] | undefined,
+  withBranch: boolean,
+): Promise<BasePlan | null> {
+  if (!group || !createsBaseFor({ from: base.from, withBranch })) return null;
+  const fallback = ctx.store.config.git.base_branch;
+  const probe = await probeBase(onBase(ctx.repo, base.base));
+  const facts: BaseCreationFacts = {
+    base: base.base,
+    group,
+    fallback,
+    remote: ctx.repo.codeRemote ?? undefined,
+    ...probe,
+    fallbackTip:
+      probe.presence === "absent" && base.base !== fallback
+        ? await freshBaseTip(onBase(ctx.repo, fallback))
+        : undefined,
+  };
+  const decision = decideBaseCreation(facts);
+  if (decision.kind === "cannot")
+    throw new OperationError("REJECTED", decision.reason, decision.how);
+  return decision.kind === "create" ? { start: decision.start, facts } : null;
+}
+
+/**
+ * planBaseForClaim が作ると決めた base を作る（リモートがあれば push する。git の手順は git/facts.ts の createBase）。
+ * 作ったら true。決めた後に別の claim が同じ base を作っていたら、あるものとして進み false（作った記録は先に作った側が書く）。
+ * ほかの失敗（push を拒まれた など）は REJECTED で claim を止め、理由と作り方を示す
+ */
+export async function createBaseForClaim(ctx: CommandContext, plan: BasePlan): Promise<boolean> {
+  const repo = onBase(ctx.repo, plan.facts.base);
+  const failed = await createBase(repo, plan.start);
+  if (!failed) return true;
+  if ((await probeBase(repo)).presence === "present") return false;
+  throw new OperationError(
+    "REJECTED",
+    `Could not create branch ${plan.facts.base} (the base of ${plan.facts.group.id}) from ${plan.facts.fallback} (${failed.reason})`,
+    baseCreationHow(plan.facts),
+  );
 }
 
 /** 準備のコマンドの上限。pnpm install と build が入るので、普通の検査より長く待つ */

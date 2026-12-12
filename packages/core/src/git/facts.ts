@@ -116,9 +116,12 @@ export type BaseFetch = () => Promise<{ reason: string } | undefined>;
 
 /**
  * base をリモートから追跡ブランチに取り込む。base の fetch はここにだけ置く。リモートがなければ何もしない。
- * git が見つからない・時間切れ（GitError）は投げる（呼ぶ側がそれぞれの扱いで受ける）
+ * git が見つからない・時間切れ（GitError）は投げる（呼ぶ側がそれぞれの扱いで受ける）。
+ * missing は、リモートには届いたが base のブランチがないこと（probeBase が、届かないリモートと見分ける）
  */
-export async function fetchBase(repo: BaseRepo): Promise<{ reason: string } | undefined> {
+export async function fetchBase(
+  repo: BaseRepo,
+): Promise<{ reason: string; missing?: true } | undefined> {
   if (!repo.codeRemote) return undefined;
   const fetched = await runGit(
     repo.dataDir,
@@ -129,7 +132,83 @@ export async function fetchBase(repo: BaseRepo): Promise<{ reason: string } | un
     ? undefined
     : {
         reason: `git fetch ${repo.codeRemote} ${repo.baseBranch} failed: ${firstLine(fetched.stderr)}`,
+        // リモートには届いたが、base のブランチがない
+        ...(/couldn't find remote ref/i.test(fetched.stderr) ? { missing: true as const } : {}),
       };
+}
+
+/**
+ * base があるかを読む（claim が Epic・Iteration の base を作るかを決める事実。commands/base-create-judge.ts）。
+ * リモートがあれば base を取り込んで確かめ（present なら追跡ブランチは今の先端）、届かなければ unknown と理由。リモートがなければ
+ * ローカルのブランチがあるか。tracked は、手元に base の ref（追跡ブランチかローカルのブランチ）があるか
+ */
+export async function probeBase(repo: BaseRepo): Promise<{
+  presence: "present" | "absent" | "unknown";
+  unknownReason?: string;
+  tracked: boolean;
+}> {
+  let failed: Awaited<ReturnType<typeof fetchBase>>;
+  try {
+    failed = await fetchBase(repo);
+  } catch (error) {
+    if (!(error instanceof GitError)) throw error;
+    failed = { reason: firstLine(error.message) };
+  }
+  const tracked = (await baseRef(repo)) !== undefined;
+  if (!repo.codeRemote) return { presence: tracked ? "present" : "absent", tracked };
+  if (failed === undefined) return { presence: "present", tracked };
+  if (failed.missing) return { presence: "absent", tracked };
+  return { presence: "unknown", unknownReason: failed.reason, tracked };
+}
+
+/**
+ * 作る base の元になる、既定の base（repo の baseBranch）の今の先端。リモートがあれば取り込んだ先端で、取り込めなければ undefined
+ * （手元の古い追跡ブランチから作らない）。リモートがなければローカルのブランチの先端
+ */
+export async function freshBaseTip(repo: BaseRepo): Promise<string | undefined> {
+  try {
+    if ((await fetchBase(repo)) !== undefined) return undefined;
+  } catch (error) {
+    if (error instanceof GitError) return undefined;
+    throw error;
+  }
+  return baseTip(repo);
+}
+
+/**
+ * base のブランチを start（コミットの SHA）に作る。リモートがあれば、リモートにだけ作って追跡ブランチに取り込む（ローカルのブランチは
+ * 作らない。作業ブランチは追跡ブランチから切る）。リモートに同じ名前のブランチがあれば拒まれる（空の期待値の --force-with-lease。
+ * 素の push は、先に作られたブランチが start の祖先なら早送りしてしまう）。利用者の pre-push のフックは回す。
+ * リモートがなければローカルに作る。作れなければ理由を返す
+ */
+export async function createBase(
+  repo: BaseRepo,
+  start: string,
+): Promise<{ reason: string } | undefined> {
+  const ref = baseRefName(repo, true);
+  try {
+    const r = repo.codeRemote
+      ? await runGit(
+          repo.topLevel,
+          ["push", `--force-with-lease=${ref}:`, repo.codeRemote, `${start}:${ref}`],
+          { allowFailure: true, timeoutMs: 120_000 },
+        )
+      : await runGit(repo.topLevel, ["branch", "--no-track", repo.baseBranch, start], {
+          allowFailure: true,
+        });
+    if (r.code !== 0) {
+      const lines = r.stderr
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l !== "" && !l.startsWith("hint:"));
+      // 拒まれた理由は 1 行に収まらない（フックの文・「! [remote rejected]」・error の行に分かれる）ので、終わりの数行を 1 行にまとめる
+      return { reason: lines.slice(-6).join(" / ") || "git could not create the branch" };
+    }
+    return await fetchBase(repo);
+  } catch (error) {
+    if (error instanceof GitError) return { reason: firstLine(error.message) };
+    throw error;
+  }
 }
 
 /**

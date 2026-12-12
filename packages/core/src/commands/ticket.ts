@@ -35,9 +35,13 @@ import type { Store } from "../storage/store.js";
 import { cyclePath, findPlanCycleCreatedBy } from "../storage/wait-cycle.js";
 import type { Facts } from "../workflow/conditions.js";
 import { operationPolicy, requiresForTicket, type Operation } from "../workflow/resolve.js";
+import { baseRecordTarget } from "./base-create-judge.js";
 import { claimRejectionError, decideClaim, decideReclaim, workBranchName } from "./claim-judge.js";
 import {
   chooseIterationForClaim,
+  baseGroupOf,
+  createBaseForClaim,
+  planBaseForClaim,
   prepareWorktreeForClaim,
   startIterationForClaim,
   runSetupInWorktree,
@@ -1222,9 +1226,15 @@ const retryReasons = z
 
 /**
  * ticket.claim の出力。run は claim が開いた実行中の Run の ID（開かなかったときは null。RN-5）。
- * worktree は claim が用意した作業ブランチの worktree の場所（作らなかった・作れなかったときは null。ST-3）
+ * worktree は claim が用意した作業ブランチの worktree の場所（作らなかった・作れなかったときは null。ST-3）。
+ * base_created は、この claim が作った base のブランチ名（作らなかったときは null。EP-6・IT-5）
  */
-export type ClaimView = Ticket & { body: string; run: RunId | null; worktree: string | null };
+export type ClaimView = Ticket & {
+  body: string;
+  run: RunId | null;
+  worktree: string | null;
+  base_created: string | null;
+};
 
 /**
  * agent の claim が開く Run の step と agent（RN-5。claim は実装、reclaim は手直し）。開けない理由は warnings に入れて null を返す
@@ -1354,6 +1364,7 @@ export const ticketClaim = defineCommand({
   summary:
     "Start work on a ticket. Sets the assignee to yourself, records the branch and its start commit (branch_base: the tip of base, so that reconcile does not treat a branch with no commits as merged), and sets in_progress. Winning the push gives exclusive access. The Workflow's todo → in_progress boundary judges it, as for ticket move (see dg ticket move --help; dg workflow show gives its requires and decide): unmet requires reject it, and by the decide value an agent needs --approved-by or is rejected (when the value asks for a person's approval, an agent passes --approved-by after a person instructed or approved starting the ticket, where a person's approval of the Plan that includes it counts, or --auto in a flow that a person started with --auto, only when the value is ask_unless_auto; a person's claim is not asked). Claiming again (below) is not judged. Claiming a todo ticket assigned to another user changes the assignee with a warning, and the Workflow's governance.reassign judges it (dg workflow show gives its value). If the ticket is in a Plan awaiting approval, claim still succeeds and the warnings say to ask a person to approve it first. " +
     "It also records the ticket's base branch (base) and where it came from (base_from), taking the first of: the ticket's own base (dg ticket update --base; base_from ticket), the first entry of config's git.label_bases whose label the ticket carries (label), the base of its Epic (epic), the base of its Iteration (iteration), and config's git.base_branch (default). The recorded base does not change when the config, the Epic, or the Iteration changes later; change it with dg ticket update --base. The recorded base is the branch the work starts from and is judged against: the work branch and the worktree are cut from its tip, and the quality gate, the merge, reconcile (dg sync), and the cleanup after the merge read it. A ticket in progress with no base recorded (claimed by an earlier version) is read with config's git.base_branch. " +
+    "When the base comes from the Epic or the Iteration and that branch is not on the code remote (with no remote: not in the repository), claim creates it from the tip of config's git.base_branch, pushes it, records that on the Epic or the Iteration (base_created: the branch, the time, the actor, and the ticket), and prints the branch as base_created with a warning. A branch that is already there is used as it is and not recorded. If the branch cannot be created (the remote cannot be reached and no local ref of the branch exists, git.base_branch cannot be read, the base is git.base_branch itself, or the push is refused), claim is rejected (REJECTED) with the reason, and error.detail says how to create the branch by hand. A base from the ticket's own base, git.label_bases, or git.base_branch is never created, and neither is one for a claim with --without-branch. " +
     "If lint.require_iteration is true and the ticket has no Iteration, it goes into the active Iteration (or else the planned one, if there is only one). If there is no target, or there is no active one and several are planned, it goes into none and the warnings say to ask a person. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it): if the ticket's Iteration is planned and no other Iteration is active, it becomes active; if another Iteration is active, or the ticket's Iteration is closed, claim is rejected (REJECTED, also with --without-branch), and the message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A ticket with no Iteration is not judged. Adding and starting are pushed in the same write as the claim. " +
     "After the push, it creates the work branch's worktree at worktree.root/<branch name> (change with --worktree-path) from that start commit, and puts its path in worktree. If a worktree for that branch already exists, it uses that; if only the local branch exists, it checks it out. If it cannot be created, the failure goes into the warnings and claim still succeeds. In a worktree it created (not an existing one), it runs config's worktree.setup commands; a failure goes into the warnings and claim still succeeds. That setup can take several minutes, such as pnpm install (limit 10 minutes), and claim does not return until it finishes. It creates no worktree with --no-worktree or --without-branch. " +
     "For an agent in a session that no dg hook has reached, it then opens an implementation Run (step implement) and prints its ID as run (on the last line of stdout in human output). The Run opens before the setup commands run. If it cannot be opened, only a warning is given and claim still succeeds. " +
@@ -1456,6 +1467,11 @@ export const ticketClaim = defineCommand({
     // push の前に書いたチケットの予約。claim が取れなかったら戻す（下の catch）
     let reserved: ClaimReservation | undefined;
     let granted: Granted = { approver: null, override: null, auto: false };
+    // この claim が作った base（EP-6・IT-5）。書き込みのやり直しをまたいで持つ（やり直しの回は、base がもうあるので作らない）。
+    // 作った後に claim が取れなかったとき、作ったブランチは記録のないまま残る（dg は記録のないブランチを消さない。戻すために消すと、
+    // その間に同じ base で始めた別の claim の元を消してしまう）
+    let createdBase: { branch: string; from: string; start: string } | undefined;
+    let recordedOn: string | undefined;
     const result = await withWrite(
       ctx,
       async () => {
@@ -1523,14 +1539,42 @@ export const ticketClaim = defineCommand({
           designatedBase(doc.data),
         );
         const baseRepo = onBase(ctx.repo, base.base);
-        // 使えるかは、組み立てた後の名前で確かめる
-        if (branch) await requireBranchAvailable(ctx, doc.id, branch, baseRepo);
-        // 起点は requireBranchAvailable が取り込んだ、チケットの base の先端。worktree はこの SHA から切り、照合は先端が
-        // これと同じブランチ（作業のないまま push したもの）を、base が進んでもマージ済みにしない（ST-4）
-        const start = branch ? await baseTip(baseRepo) : undefined;
+        // Epic・Iteration の base がリモートになければ、この claim が既定の base の先端から作る（EP-6・IT-5）。ここでは決めるだけで、
+        // 作れないときは止める。作るのは、ほかの拒否（ブランチ名・Iteration）を通った後
+        const group = baseGroupOf(base, { epic: doc.data.epic, iteration });
+        const basePlan = await planBaseForClaim(ctx, base, group, branch !== undefined);
+        // 使えるかは、組み立てた後の名前で確かめる。これから作る base は既定の base の先端と同じなので、既定の base で確かめる
+        if (branch)
+          await requireBranchAvailable(
+            ctx,
+            doc.id,
+            branch,
+            basePlan ? onBase(ctx.repo, basePlan.facts.fallback) : baseRepo,
+          );
+        // 起点は requireBranchAvailable が取り込んだ、チケットの base の先端（作る base は、作る元の先端）。worktree はこの SHA から切り、
+        // 照合は先端がこれと同じブランチ（作業のないまま push したもの）を、base が進んでもマージ済みにしない（ST-4）
+        let start = branch ? (basePlan?.start ?? (await baseTip(baseRepo))) : undefined;
         // Iteration への追加と開始は claim と同じ書き込みに入れ、claim の push で一緒に決まるようにする（ST-3）
         await startIterationForClaim(ctx, doc, iteration, iterationWarnings);
+        if (basePlan) {
+          if (await createBaseForClaim(ctx, basePlan))
+            createdBase = {
+              branch: base.base,
+              from: basePlan.facts.fallback,
+              start: basePlan.start,
+            };
+          // 決めた後に別の claim が作っていた base は、その先端を起点にする
+          else start = await baseTip(baseRepo);
+        }
         const now = nowIso(ctx);
+        // 作ったことを、base を持つ Epic・Iteration に記録する（統合の後に dg が消してよいブランチの根拠）。書き込みのやり直しの回は
+        // base がもうあるので、前の回に作ったこと（createdBase）で書く
+        const recordOn = baseRecordTarget({ created: createdBase?.branch, base: base.base, group });
+        recordedOn = recordOn?.id;
+        if (recordOn)
+          await ctx.store.update(recordOn.kind, recordOn.id, {
+            base_created: { branch: base.base, at: now, by: ctx.actor.id, ticket: doc.id },
+          });
         return ctx.store.update("ticket", doc.id, {
           iteration,
           base: base.base,
@@ -1568,9 +1612,23 @@ export const ticketClaim = defineCommand({
         { ...input, retry_reasons: retryReasonsGiven },
         warnings,
       );
-      return ok<ClaimView>({ ...withBody(result.doc), run, worktree: null }, undefined, warnings);
+      return ok<ClaimView>(
+        { ...withBody(result.doc), run, worktree: null, base_created: null },
+        undefined,
+        warnings,
+      );
     }
     warnings.push(...iterationWarnings, ...planWarnings, ...reservedWarnings);
+    if (createdBase) {
+      const where = ctx.repo.codeRemote ? ` and pushed it to ${ctx.repo.codeRemote}` : "";
+      warnings.push(
+        `Created base branch ${createdBase.branch} from ${createdBase.from} (${createdBase.start.slice(0, 8)})${where}${
+          recordedOn
+            ? `, and recorded it on ${recordedOn} (base_created)`
+            : ". It is not recorded as created by dg, because the ticket's base changed while the claim was retried"
+        }`,
+      );
+    }
     // claim が push で取れた後に、呼んだセッションがこのチケットを進めていると記録する（SY-5。取れなかった claim で記録を残さない）。
     // 新しい claim は新しい作業の周期なので、前の作業の記録は止める理由にせず、書き換えるか消す
     await recordSessionClaim(
@@ -1618,7 +1676,12 @@ export const ticketClaim = defineCommand({
     // 準備のコマンドは Run を開いた後に回す。pnpm install などで長くかかり、呼ぶ側の上限で切れても Run は残る（t621）
     if (made?.created) await runSetupInWorktree(ctx, made.path, warnings);
     return ok<ClaimView>(
-      { ...withBody(result.value), run, worktree: made?.path ?? null },
+      {
+        ...withBody(result.value),
+        run,
+        worktree: made?.path ?? null,
+        base_created: createdBase?.branch ?? null,
+      },
       result.write,
       warnings,
     );

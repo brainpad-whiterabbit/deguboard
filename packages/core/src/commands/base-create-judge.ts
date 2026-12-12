@@ -1,0 +1,113 @@
+// Epic・Iteration の base（feature/pay や release/1.2 のような長く続くブランチ）を、claim が作るかの決定（EP-6・IT-5。判断は ADR-039）。
+// 事実を受け取って決めるだけで、git・ファイルを読まない。事実を集めて git を動かすのは claim-setup.ts の ensureGroupBase。
+// 決定の組み合わせは base-create-judge.test.ts が git なしで確かめ、git を通すテスト（commands-claim-setup.test.ts）は経路の代表だけを見る
+
+import type { BaseSource } from "../model/ticket-base.js";
+
+/**
+ * claim が base を作る対象か（git を読む前に決める）。対象は、作業ブランチを持つ claim の、出どころが Epic・Iteration の base だけ。
+ * チケットの指定・ラベルの決まり・既定の base は、チームが先に用意するブランチなので作らない。作業ブランチを持たない claim
+ * （--without-branch）は、切る元もマージの向き先も要らない
+ */
+export function createsBaseFor(scope: { from: BaseSource; withBranch: boolean }): boolean {
+  return scope.withBranch && (scope.from === "epic" || scope.from === "iteration");
+}
+
+/** base があるかを読んだ結果。unknown はリモートに届かず確かめられなかった */
+export type BasePresence = "present" | "absent" | "unknown";
+
+/** decideBaseCreation に要る事実（対象の base について読んだもの。createsBaseFor が真のときだけ集める） */
+export interface BaseCreationFacts {
+  /** claim が決めた base（model/ticket-base.ts の decideTicketBase） */
+  base: string;
+  /** base を持つ Epic か Iteration（案内に出す） */
+  group: { kind: "epic" | "iteration"; id: string };
+  /** 既定の base（config の git.base_branch）。作る base の元 */
+  fallback: string;
+  /** コードのリモートの名前（なければ undefined。base はローカルのブランチ） */
+  remote: string | undefined;
+  /** base がリモートにあるか（リモートがなければ、ローカルにあるか） */
+  presence: BasePresence;
+  /** presence が unknown のときの、確かめられなかった理由 */
+  unknownReason?: string | undefined;
+  /** 手元に base の ref（リモートの追跡ブランチかローカルのブランチ）があるか */
+  tracked: boolean;
+  /** 既定の base の今の先端（リモートがあれば取り込んだ先端。読めなければ undefined）。presence が absent のときだけ読む */
+  fallbackTip: string | undefined;
+}
+
+/** claim が base について行うこと */
+export type BaseCreation =
+  /** 既にある（か、届かないが手元の ref で進められる）。作らない */
+  | { kind: "exists" }
+  /** start（既定の base の先端）から作る。リモートがあれば push する */
+  | { kind: "create"; start: string }
+  /** 作れない。claim を止め、理由（reason）と作り方（how）を示す */
+  | { kind: "cannot"; reason: string; how: string };
+
+type HowFacts = Pick<BaseCreationFacts, "base" | "group" | "fallback" | "remote">;
+
+/** 手で base を作る方法と、base を変える逃げ道の案内（作れないときと、作る git が拒まれたときに同じ文を使う） */
+export function baseCreationHow(f: HowFacts): string {
+  const command = f.remote
+    ? `git push ${f.remote} ${f.remote}/${f.fallback}:refs/heads/${f.base}`
+    : `git branch ${f.base} ${f.fallback}`;
+  // 既定の base と同じ名前の base は、元にするブランチがないのでコマンドを示せない
+  const create =
+    f.base === f.fallback
+      ? `Create branch ${f.base}${f.remote ? ` and push it to ${f.remote}` : ""}`
+      : `Create the branch yourself (${command})`;
+  return `${create}, or give ${f.group.id} another base (dg ${f.group.kind} update ${f.group.id} --base <branch>), then claim again`;
+}
+
+/**
+ * Epic・Iteration の base を claim が作るかを決める。上から順に：
+ *   - base があれば作らない
+ *   - リモートに届かず確かめられないとき：手元に base の ref があれば、それで進める（前に取り込んだ base なので、リモートにあった。
+ *     届かないリモートで claim を止めない）。なければ作れない（あるかわからないブランチを、届かないリモートに作れない）
+ *   - base がないとき：既定の base と同じ名前なら作れない（元にするブランチがない）。既定の base の先端が読めなければ作れない。
+ *     ほかは、その先端から作る
+ */
+export function decideBaseCreation(f: BaseCreationFacts): BaseCreation {
+  if (f.presence === "present") return { kind: "exists" };
+  const where = f.remote ? `on ${f.remote}` : "in this repository";
+  const named = `Branch ${f.base} (the base of ${f.group.id})`;
+  if (f.presence === "unknown") {
+    if (f.tracked) return { kind: "exists" };
+    return {
+      kind: "cannot",
+      reason: `Could not check whether branch ${f.base} (the base of ${f.group.id}) is ${where}${f.unknownReason ? ` (${f.unknownReason})` : ""}, so it was not created`,
+      how: `Claim again when ${f.remote ?? "the remote"} is reachable: dg creates the branch if it is still missing then`,
+    };
+  }
+  if (f.base === f.fallback)
+    return {
+      kind: "cannot",
+      reason: `${named} is not ${where}, and it is also config's git.base_branch, so there is no branch to create it from`,
+      how: baseCreationHow(f),
+    };
+  if (f.fallbackTip === undefined)
+    return {
+      kind: "cannot",
+      reason: `${named} is not ${where}, and dg could not create it, because config's git.base_branch (${f.fallback}), which it would start from, could not be read ${where}`,
+      how: baseCreationHow(f),
+    };
+  return { kind: "create", start: f.fallbackTip };
+}
+
+/** 作った base の記録（Epic・Iteration の base_created）を書く先を決める事実 */
+export interface BaseRecordFacts {
+  /** この claim が（やり直しの前の回を含めて）作った base のブランチ名。作っていなければ undefined */
+  created: string | undefined;
+  /** 今の回で決めた base と、その出どころの Epic・Iteration（対象でなければ undefined） */
+  base: string;
+  group: { kind: "epic" | "iteration"; id: string } | undefined;
+}
+
+/**
+ * 作った base を記録する Epic・Iteration。作っていなければ記録しない。書き込みのやり直し（push の競合）の間に base の出どころが
+ * 変わり、今の回の base が作ったブランチでなくなったときも記録しない（そのブランチは作った記録を持たず、dg は消さない）
+ */
+export function baseRecordTarget(f: BaseRecordFacts): BaseRecordFacts["group"] {
+  return f.created !== undefined && f.created === f.base ? f.group : undefined;
+}

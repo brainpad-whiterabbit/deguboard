@@ -1,7 +1,7 @@
 // Iteration（iterations/s3.yaml。requirements.md 5.6、期間は実績だけを持つ判断は ADR-009）。所属はチケットの iteration で表し、ここに一覧は持たない（IT-2）
 
 import { z } from "zod";
-import { isoDateTime, RETIRED_PROJECT_KEYS } from "./common.js";
+import { baseCreatedSchema, isoDateTime, RETIRED_PROJECT_KEYS } from "./common.js";
 import { compareIds, iterationIdSchema } from "./id.js";
 
 export const ITERATION_STATUSES = ["planned", "active", "closed"] as const;
@@ -56,6 +56,8 @@ const iterationFields = z.looseObject({
   status: z.enum(ITERATION_STATUSES).default("planned"),
   /** 中のチケットの base（IT-5）。チケットの指定・ラベルの決まり・Epic の base がないときに claim が使う（model/ticket-base.ts） */
   base: z.string().min(1).optional(),
+  /** base のブランチを dg が作った記録（claim が書く。common.ts の baseCreatedSchema） */
+  base_created: baseCreatedSchema.optional(),
   // 期間は実績だけを持つ：active になった日時（iteration start と、着手（claim・ticket move）の自動の開始で書き、reopen では変えない）と閉じた日時。
   // started_at を書く前に始めた Iteration にはない
   started_at: isoDateTime.optional(),

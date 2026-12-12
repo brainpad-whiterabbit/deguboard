@@ -23,7 +23,7 @@ export const BASE_NAME_HELP = `Give ${BASE_VALUE_FORM}. dg does not check that t
 
 /** Epic と Iteration の `--base` の説明。kind は "Epic" か "Iteration"、before は先に見る出どころ */
 export const groupBaseHelp = (kind: "Epic" | "Iteration", before: string): string =>
-  `Base branch for the tickets in this ${kind}: dg ticket claim records it as the ticket's base when ${before} gives none (see dg ticket claim --help). ${BASE_NAME_HELP}. Removing it (none) leaves the ${kind} with no base. A base already recorded on a ticket does not change`;
+  `Base branch for the tickets in this ${kind}: dg ticket claim records it as the ticket's base when ${before} gives none (see dg ticket claim --help). ${BASE_NAME_HELP} here: when it is not on the code remote, the first claim that takes this base creates it from the tip of config's git.base_branch and records that on the ${kind} (base_created). Removing it (none) leaves the ${kind} with no base. A base already recorded on a ticket does not change`;
 
 /** `--base` の値がブランチ名に使えることを確かめて返す。使えなければ VALIDATION_FAILED */
 export function requireBaseName(value: string): string {

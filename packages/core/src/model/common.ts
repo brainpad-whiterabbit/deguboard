@@ -42,6 +42,21 @@ export function isForward(from: Status, to: Status): boolean {
 export const isoDateTime = z.iso.datetime({ offset: true });
 
 /**
+ * Epic・Iteration の base のブランチを dg が作った記録（`base_created`。EP-6・IT-5。決定は commands/base-create-judge.ts）。その base を使う最初の claim が、
+ * リモートにない base を作ったときに書く。人が先に用意したブランチにはない（dg が作ったブランチだけを見分ける根拠）。
+ * branch は作ったブランチ名で、後で base を変えても記録は作ったブランチを指す。作るたびに書き換え、前の記録は残さない
+ */
+export const baseCreatedSchema = z.looseObject({
+  branch: z.string().min(1),
+  at: isoDateTime,
+  /** 作った claim の主体（`eiki` か `eiki/agent`） */
+  by: z.string().min(1),
+  /** 作った claim のチケット */
+  ticket: z.string().min(1),
+});
+export type BaseCreated = z.output<typeof baseCreatedSchema>;
+
+/**
  * チケット・Epic・Iteration・Plan が前に持っていた Project のキー（カンバンの中の区切りはやめた。理由は storage/retired-projects.ts の先頭）。
  * 読むときは値に出さず、書くたびにファイルから消す（Store の retired）
  */
