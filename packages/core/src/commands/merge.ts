@@ -3,7 +3,8 @@
 // 順は、squash のコミットを作る → ローカルの base を早送りする → マージの記録をチケットに書く → base を push する → 片付ける。
 // チケットを done にするのは、記録のコミットが base に入ったのを見た照合（workflow/reconcile.ts。git/facts-judge.ts の judgeBranchMerged）。
 // 止めるか進めるかは merge-judge.ts の読まない関数が決め、git を動かすのは git/squash.ts。
-// ゲートの通し方と境目の方針は dg pr merge・dg ready と共有する（advance.ts）
+// ゲートの通し方と境目の方針は dg pr merge・dg ready と共有する（advance.ts）。
+// 向き先の決まり（merge.base_methods）が squash 以外を言うチケットは拒む（model/merge-method.ts）
 
 import { z } from "zod";
 import { errorLine, OperationError } from "../errors.js";
@@ -41,7 +42,8 @@ import {
   requirePermission,
 } from "./permission.js";
 import { NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
-import { repoOfTicket } from "./ticket-base.js";
+import { baseOfTicket, repoOfTicket } from "./ticket-base.js";
+import { decideMergeMethod } from "../model/merge-method.js";
 
 export interface MergeView {
   ticket: string;
@@ -161,6 +163,25 @@ async function resumeMerge(
   };
 }
 
+/**
+ * 向き先の決まり（merge.base_methods）が base に squash 以外を言うときは、ゲートを判定する前に拒む。dg merge は squash しか作れず、
+ * 決まりと違う形のコミットを base に push すると戻せないため。
+ * 決まりに当たらないときの merge.method は今までどおり見ない（dg pr merge の既定で、dg merge には効かないと約束してきた）
+ */
+function rejectNonSquashRule(ctx: CommandContext, ticketId: string, base: string): void {
+  const decided = decideMergeMethod({
+    base,
+    baseMethods: ctx.config.merge.base_methods,
+    fallback: "squash",
+  });
+  if (decided.method === "squash") return;
+  throw new OperationError(
+    "REJECTED",
+    `config's merge.base_methods says ${decided.method} for the base ${base} of ${ticketId} (${decided.pattern}=${decided.method}), and dg merge only squashes`,
+    `When review.mode is local, dg merge makes only a squash commit. To merge with dg merge, a person changes the entry to ${decided.pattern}=squash or removes it from merge.base_methods (dg config set), and runs it again`,
+  );
+}
+
 // 要件 EX-12（PR を使わない形のマージ。人の承認で越える条件は EX-10、判定したコミットへの固定は EX-11 と同じ）・TK-14（マージの記録）
 export const merge = defineCommand({
   name: "merge",
@@ -170,7 +191,7 @@ export const merge = defineCommand({
     "When config's review.mode is local (no pull request is used), merge a ticket's work branch into the ticket's base branch (base of dg ticket show; config's git.base_branch for a ticket with none recorded) on this machine, as one squash commit, only when it meets the quality gate (dg gate <ticket> --for merge; the conditions follow the ticket's gate level, see dg gate --help: mergeable is judged on this machine, and sha is the latest commit of the work branch, the remote tip when the code has a remote). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and merges nothing. This is the right way for an agent to merge on such a board; do not merge the work branch with git. After the gate passes, the decide value of the Workflow's review → done boundary judges the call as for dg pr merge (dg workflow show gives its value; see dg ticket move --help for the values; the boundary's requires are not judged here, because the merge makes the fact and reconcile moves the ticket): when it asks for a person's approval, an agent merges after a person approved the merge, with --approved-by, and without it the call returns TRANSITION_REJECTED and merges nothing. An agent merges without asking only with --auto, in a flow that a person started with --auto, when the value is ask_unless_auto (the approver recorded is the agent, marked auto; --auto on any other value is rejected), or, with neither flag, when the value is anyone or agent_only. A value of human_only rejects an agent, and a person passes a value of agent_only with --override (the reason is in the commit of the record). Merging outside the conditions of the level is a person's decision, fixed in Core (neither the config nor workflow.yaml changes it): it always needs --approved-by, from a person's call too, and --auto does not skip it. Ask a person, and only when approved, pass --approved-by, which lets the merge go ahead with unmet check, review, fix_rounds, and acceptance (data.overridden gives the ones overridden). " +
     NEVER_OVERRIDDEN_LOCAL +
     ", so they stay GATE_FAILED even with --approved-by. " +
-    "The merge is pinned to the commit the gate judged (data.head): dg makes the squash commit from the result of merging that commit into the current tip of base (fetched again just before; the remote's base branch when the code has a remote), with that tip as its only parent, without touching any worktree, and then fast-forwards the local base branch to it (in the worktree that has the base branch checked out, when there is one; uncommitted changes there are kept, and git refuses the fast-forward when they overlap). If base moved on after the judgment so that the commit no longer meets base or mergeable, it returns GATE_FAILED and merges nothing; if the local base branch has commits that the judged tip of base does not have, it returns REJECTED and merges nothing. It is always a squash (config's merge.method applies to dg pr merge only). The squash commit's subject is the ticket's title and ID unless --message is given, and its body lists the subjects of the squashed commits; its author is the caller's git identity. " +
+    "The merge is pinned to the commit the gate judged (data.head): dg makes the squash commit from the result of merging that commit into the current tip of base (fetched again just before; the remote's base branch when the code has a remote), with that tip as its only parent, without touching any worktree, and then fast-forwards the local base branch to it (in the worktree that has the base branch checked out, when there is one; uncommitted changes there are kept, and git refuses the fast-forward when they overlap). If base moved on after the judgment so that the commit no longer meets base or mergeable, it returns GATE_FAILED and merges nothing; if the local base branch has commits that the judged tip of base does not have, it returns REJECTED and merges nothing. It is always a squash (config's merge.method applies to dg pr merge only); when an entry of config's merge.base_methods matches the ticket's base with merge or rebase, it is refused with REJECTED before anything is judged. The squash commit's subject is the ticket's title and ID unless --message is given, and its body lists the subjects of the squashed commits; its author is the caller's git identity. " +
     "Then it records the merge on the ticket as merged (commit: the squash commit, head: the merged tip of the work branch, at, by, and, when they apply, approved_by, auto, and overridden; shown by dg ticket show), in its own commit of the data, so that who approved the merge and which conditions were overridden stay with the ticket where there is no pull request to comment on. If the record cannot be written, the local base branch is put back and nothing is merged. It does not move the ticket: dg sync moves it to done when the recorded commit is in the base branch (reconcile; a squash leaves the work branch's tip outside base, so the record is what reconcile reads), so run dg sync after it. " +
     "When the code has a remote, it then pushes the base branch to it (not forced; the caller's pre-push hook runs). If the push is refused, it returns GIT_ERROR, the local merge and the record stand, and the work branch is kept: detail says how to go on, and running dg merge <ticket> again after that only pushes the base branch and cleans up, with nothing judged or merged again (data.resumed is true and data.gate is null). Until the base branch is pushed, dg sync does not move the ticket to done. data.pushed is null when the code has no remote. " +
     "Last, when config's merge.delete_branch is true (or --delete-branch is passed), it deletes the worktree and the local and remote work branch (data.removed: worktree, local_branch, remote_branch; null for what was not deleted or did not exist, so do not delete them again). Nothing is deleted when the worktree has uncommitted changes, when it is called from that worktree (call it from the main worktree), or when a branch tip is not the merged commit; the reason and the commands to delete by hand are in warnings. A done or abandoned ticket is refused with REJECTED. When config's review.mode is pr, it is refused with REJECTED before anything is judged: use dg pr merge",
@@ -222,6 +243,7 @@ export const merge = defineCommand({
       const resumed = await resumeMerge(ctx, current, current.merged, deleteBranch);
       return ok(resumed.view, undefined, resumed.warnings);
     }
+    rejectNonSquashRule(ctx, ticketId, baseOfTicket(ctx, current));
     const { ticket, gate, sha, overridden } = await passGate(ctx, ticketId, "merge", approver);
     // ゲートを満たさないうちは承認を求めない（dg pr merge と同じ順。満たさない条件と進め方を先に返す）
     const granted = requirePermission(

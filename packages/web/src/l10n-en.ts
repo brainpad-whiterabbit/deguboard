@@ -634,6 +634,7 @@ export const EN: Readonly<Record<string, string>> = {
   見直しの前の検査のコマンド: "Pre-review check command",
   同時に進めるチケットの上限: "Most tickets advanced at the same time",
   マージの方法: "Merge method",
+  向き先ごとのマージの方法: "Merge method by base branch",
   マージしたら作業ブランチを消す: "Delete the work branch after merging",
   "マージしたらローカルの base を最新にする": "Update the local base branch after merging",
   "Iteration に入れてから進める": "Require an Iteration before starting",

@@ -403,6 +403,22 @@ rebase
 既定に戻す
 詳しく
 merge.method
+向き先ごとのマージの方法
+merge.base_methods
+[title] 既定は 空
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 merge.base_methods）
+base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
+空
+[aria-label] 項目
+[placeholder] 例 [feature/*=squash, main=merge]
+足す
+[title] 既定の 空 に戻す
+既定に戻す
+空のとき: どの base にも merge.method を使う
+詳しく
+merge.base_methods
 マージしたら作業ブランチを消す
 merge.delete_branch
 [title] 既定は false

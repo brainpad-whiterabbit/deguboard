@@ -86,6 +86,7 @@ const NAMES: Record<string, string> = {
   "actions.pre_review_test": msg("見直しの前の検査のコマンド"),
   "work.parallel": msg("同時に進めるチケットの上限"),
   "merge.method": msg("マージの方法"),
+  "merge.base_methods": msg("向き先ごとのマージの方法"),
   "merge.delete_branch": msg("マージしたら作業ブランチを消す"),
   "merge.update_base": msg("マージしたらローカルの base を最新にする"),
   "review.mode": msg("見直しとマージの進め方"),

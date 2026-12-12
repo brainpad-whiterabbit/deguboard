@@ -485,6 +485,27 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     ]);
   });
 
+  it("--method を省けば、チケットの base に当たる merge.base_methods の方法を merge.method より先に使い、渡せばそちらを使う（t1336）", async () => {
+    const { ctx: first, tip, calls, undraft } = await prepared();
+    await runCommand(configSet, asHuman(first), { key: "merge.method", value: "rebase" });
+    await runCommand(configSet, asHuman(first), {
+      key: "merge.base_methods",
+      value: "feature/*=squash,main=merge",
+    });
+    const ctx = await openContext({ cwd: first.repo.topLevel, actor: first.actor });
+    expect(ctx.store.require("ticket", "t1").data.base ?? "main").toBe("main");
+    await passedReview(ctx);
+    await undraft();
+    await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
+    const merged = (await runCommand(prMerge, ctx, { ticket: "t1" })).data as PrAdvanceView;
+    expect(merged.method).toBe("merge");
+    await runCommand(prMerge, ctx, { ticket: "t1", method: "squash" });
+    expect(await calls()).toEqual([
+      `pr merge 7 --merge --match-head-commit ${tip}`,
+      `pr merge 7 --squash --match-head-commit ${tip}`,
+    ]);
+  });
+
   it("--delete-branch のときは品質ゲートを通した後、gh を呼ぶ前に作業ブランチの worktree を消し、その worktree から呼べば消さずに警告する（t601）", async () => {
     const { ctx, tip, calls, undraft } = await prepared();
     await passedReview(ctx);

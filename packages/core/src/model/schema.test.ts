@@ -104,6 +104,8 @@ describe("スキーマ", () => {
       "git.label_prefixes",
       "metrics.read_transcripts",
       "merge.delete_branch",
+      // 向き先の決まりが人ごとに違うと、同じ base へのマージの形がマージした人で変わる
+      "merge.base_methods",
       "review.mode",
       "review.heavy_categories",
     ])
@@ -672,6 +674,7 @@ describe("スキーマ", () => {
       "actions.pre_review_test",
       "work.parallel",
       "merge.method",
+      "merge.base_methods",
       "merge.delete_branch",
       "merge.update_base",
       "review.mode",

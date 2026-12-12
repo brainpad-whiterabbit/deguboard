@@ -12,7 +12,7 @@ import path from "node:path";
 import { fetchPrBase } from "../git/facts.js";
 import { checkOutside } from "../git/outside.js";
 import { runGh, runGit } from "../git/run.js";
-import { PR_MERGE_METHODS } from "../model/config.js";
+import { decideMergeMethod, PR_MERGE_METHODS } from "../model/merge-method.js";
 import { prUnused } from "../model/review-mode.js";
 import type { Ticket } from "../model/ticket.js";
 import { unfixedLightLines, withUnfixedLight } from "../run/findings.js";
@@ -341,7 +341,9 @@ export const prMerge = defineCommand({
     method: z
       .enum(PR_MERGE_METHODS)
       .optional()
-      .describe("Merge method. When omitted, config's merge.method (squash by default)"),
+      .describe(
+        "Merge method. When omitted, the first entry of config's merge.base_methods whose pattern matches the ticket's base, or config's merge.method (squash by default) when none matches",
+      ),
     delete_branch: z
       .boolean()
       .optional()
@@ -374,7 +376,14 @@ export const prMerge = defineCommand({
     // passGate が merge で先端を要求するので、ここで null になることはない（型を絞るための確認）
     if (sha === null) throw new Error(`The gate for ${ticket.id} judged no head commit`);
     // 省いた方法とブランチの扱いはリポジトリの config で決める（LLM が規約から読み取って選ばない。EX-6）
-    const method = input.method ?? ctx.config.merge.method;
+    // 向き先（チケットの base）のパターンの決まり（merge.base_methods）を先に見て、当たらなければ merge.method（model/merge-method.ts）
+    const method =
+      input.method ??
+      decideMergeMethod({
+        base: baseOfTicket(ctx, ticket),
+        baseMethods: ctx.config.merge.base_methods,
+        fallback: ctx.config.merge.method,
+      }).method;
     const deleteBranch = input.delete_branch ?? ctx.config.merge.delete_branch;
     const warnings: string[] = [];
     // 検査（actions.test）は作業ブランチの worktree で回すので、worktree は品質ゲートを通した後に消す（先に消すと検査を回せない）
