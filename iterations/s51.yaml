@@ -22,3 +22,7 @@ checkpoints:
     approved_by: maji
     basis:
       facts: 434c5eba5f8e6268
+  - name: audit.enter
+    at: 2026-12-12T13:35:41Z
+    by: maji/agent
+    approved_by: maji
