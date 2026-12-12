@@ -2,6 +2,8 @@
 // git もファイルも読まない：決まりの形の検査（スキーマが呼ぶ）、チケットのラベルから接頭辞を選ぶ判定、接頭辞を付けた名前の
 // 組み立てと読み分けだけを置く。組み合わせは branch-prefix.test.ts が網羅する
 
+import { keyValueListProblem, splitKeyValue } from "./common.js";
+
 /** 接頭辞の長さの上限（文字数） */
 export const BRANCH_PREFIX_MAX = 30;
 
@@ -25,10 +27,10 @@ export interface LabelPrefix {
  * ラベルは小文字にそろえる（チケットのラベルと同じ。TK-13）。接頭辞は書いたまま確かめる（大文字は直さずに弾く）
  */
 export function parseLabelPrefix(entry: string): LabelPrefix | undefined {
-  const at = entry.indexOf("=");
-  if (at <= 0) return undefined;
-  const label = entry.slice(0, at).trim().toLowerCase();
-  const prefix = entry.slice(at + 1).trim();
+  const pair = splitKeyValue(entry, "first");
+  if (!pair) return undefined;
+  const label = pair.key.toLowerCase();
+  const prefix = pair.value;
   if (label === "" || prefix.length > BRANCH_PREFIX_MAX) return undefined;
   if (!PREFIX.test(prefix) || TICKET_ID_LEAD.test(prefix)) return undefined;
   return { label, prefix };
@@ -36,15 +38,13 @@ export function parseLabelPrefix(entry: string): LabelPrefix | undefined {
 
 /** ラベルの決まりの一覧（git.label_prefixes）の誤り。なければ undefined。形に合わない項目と、同じラベルの 2 つ目を弾く */
 export function labelPrefixesProblem(entries: readonly string[]): string | undefined {
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    const rule = parseLabelPrefix(entry);
-    if (!rule)
-      return `"${entry}" is not in the form <label>=<prefix>, where <prefix> is ${PREFIX_VALUE_FORM}`;
-    if (seen.has(rule.label)) return `The label ${rule.label} is listed more than once`;
-    seen.add(rule.label);
-  }
-  return undefined;
+  return keyValueListProblem(entries, {
+    parse: parseLabelPrefix,
+    keyOf: (rule) => rule.label,
+    notInForm: (entry) =>
+      `"${entry}" is not in the form <label>=<prefix>, where <prefix> is ${PREFIX_VALUE_FORM}`,
+    listedTwice: (label) => `The label ${label} is listed more than once`,
+  });
 }
 
 /** 決まりの一覧が使う接頭辞（重複なし、書いた順）。形に合わない項目は読み飛ばす */

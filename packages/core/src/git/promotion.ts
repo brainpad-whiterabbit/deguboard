@@ -3,7 +3,9 @@
 // 統合チケットの from が to の先端を含まないときの to の側の事実（readPromoteBase）もここで読み、決めるのは commands/gate-judge.ts
 
 import { firstLine } from "../errors.js";
-import { baseRef, fetchBase } from "./facts.js";
+import { workHandlingOf } from "../model/promote.js";
+import type { Ticket } from "../model/ticket.js";
+import { freshBaseTip } from "./facts.js";
 import { onBase, type GitRepo } from "./repo.js";
 import { GitError, runGit } from "./run.js";
 import { autoMergeTree } from "./tip-merge.js";
@@ -65,6 +67,22 @@ export async function readPromoteBase(
 }
 
 /**
+ * 統合チケットの from の先端（from）が to の今の先端（base.sha）を含まないときだけ、to の側の事実を読む（readPromoteBase）。
+ * 普通のチケットと、含むときは読まずに undefined。品質ゲート（commands/gate.ts）・dg next・dg merge が同じ条件で読む。
+ * mergedTree は readPromoteBase と同じ
+ */
+export async function readPromoteBaseIfBehind(
+  repo: GitRepo,
+  ticket: Pick<Ticket, "promote">,
+  from: string,
+  base: { sha: string; contained: boolean },
+  mergedTree?: string | null,
+): Promise<PromoteBaseRead | undefined> {
+  if (base.contained || !workHandlingOf(ticket).promote) return undefined;
+  return readPromoteBase(repo, from, base.sha, mergedTree);
+}
+
+/**
  * from と to の今の先端を比べる。commits は to にない from のコミットの数、changes は from を to にマージすると to が変わるか。
  * コミットの数だけで見ないのは、squash で統合した from には to にないコミットが残り続けるため：マージの結果の tree が to の
  * tree と同じなら、入れる変更はない。競合してマージの tree を作れないときは、変更があるとする（入れるものがあるから競合する）。
@@ -77,15 +95,10 @@ export async function readPromotionPending(
   to: string,
 ): Promise<{ commits: number; changes: boolean } | undefined> {
   try {
-    const tips: string[] = [];
-    for (const branch of [from, to]) {
-      const on = onBase(repo, branch);
-      if (await fetchBase(on)) return undefined;
-      const ref = await baseRef(on);
-      if (!ref) return undefined;
-      tips.push((await runGit(repo.dataDir, ["rev-parse", ref])).stdout.trim());
-    }
-    const [fromTip, toTip] = tips as [string, string];
+    const fromTip = await freshBaseTip(onBase(repo, from));
+    if (fromTip === undefined) return undefined;
+    const toTip = await freshBaseTip(onBase(repo, to));
+    if (toTip === undefined) return undefined;
     const counted = await runGit(repo.dataDir, ["rev-list", "--count", `${toTip}..${fromTip}`], {
       allowFailure: true,
     });

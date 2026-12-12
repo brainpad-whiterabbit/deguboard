@@ -30,6 +30,27 @@ export function suggestedCreate(title: string, flags: readonly (string | undefin
 }
 
 /**
+ * dg next が done の手などに載せる勧め：人に聞く文（ask_human）と、人の承認の後にだけ呼ぶコマンド（commands）。
+ * 統合チケット（promote-next.ts）・backport チケット（backport-next.ts）の起票の勧めと、統合チケットの取り込みの手が返す
+ */
+export interface SuggestionStep {
+  commands: string[];
+  ask: string;
+}
+
+/** done の手に載せる勧め（統合チケットと backport チケット）を 1 つにまとめる。どれもなければ null */
+export function joinSuggestionSteps(
+  steps: readonly (SuggestionStep | null | undefined)[],
+): SuggestionStep | null {
+  const present = steps.flatMap((s) => (s ? [s] : []));
+  if (present.length === 0) return null;
+  return {
+    commands: present.flatMap((s) => s.commands),
+    ask: present.map((s) => s.ask).join(". Also: "),
+  };
+}
+
+/**
  * 今あるかは確かめず、ID の形だけを確かめて整える（消えた・閉じたものの記録も引けるように）。
  * 未指定なら undefined、形が違えば UsageError
  */

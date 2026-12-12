@@ -173,13 +173,16 @@ export async function fetchBase(
       };
 }
 
+/** base があるかを読んだ結果（probeBase）。unknown はリモートに届かず確かめられなかった */
+export type BasePresence = "present" | "absent" | "unknown";
+
 /**
  * base があるかを読む（claim が Epic・Iteration の base を作るかを決める事実。commands/base-create-judge.ts）。
  * リモートがあれば base を取り込んで確かめ（present なら追跡ブランチは今の先端）、届かなければ unknown と理由。リモートがなければ
  * ローカルのブランチがあるか。tracked は、手元に base の ref（追跡ブランチかローカルのブランチ）があるか
  */
 export async function probeBase(repo: BaseRepo): Promise<{
-  presence: "present" | "absent" | "unknown";
+  presence: BasePresence;
   unknownReason?: string;
   tracked: boolean;
 }> {
@@ -198,8 +201,9 @@ export async function probeBase(repo: BaseRepo): Promise<{
 }
 
 /**
- * 作る base の元になる、既定の base（repo の baseBranch）の今の先端。リモートがあれば取り込んだ先端で、取り込めなければ undefined
- * （手元の古い追跡ブランチから作らない）。リモートがなければローカルのブランチの先端
+ * repo の baseBranch の今の先端（作る base の元になる既定の base、dg next が比べる統合の from と to。git/promotion.ts）。
+ * リモートがあれば取り込んだ先端で、取り込めなければ undefined（手元の古い追跡ブランチを今の先端としない）。
+ * リモートがなければローカルのブランチの先端
  */
 export async function freshBaseTip(repo: BaseRepo): Promise<string | undefined> {
   try {

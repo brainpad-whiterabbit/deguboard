@@ -12,7 +12,11 @@ import {
   shortRefName,
   type BaseFetch,
 } from "../git/facts.js";
-import { readPromoteBase, readPromotionPending, type PromoteBaseRead } from "../git/promotion.js";
+import {
+  readPromoteBaseIfBehind,
+  readPromotionPending,
+  type PromoteBaseRead,
+} from "../git/promotion.js";
 import { readSquash } from "../git/squash.js";
 import { withTipMerge } from "../git/tip-merge.js";
 import { decideBranchPrefix, withBranchPrefix } from "../model/branch-prefix.js";
@@ -38,9 +42,15 @@ import {
   heavyReviewRounds,
   reviewedTip,
 } from "./gate-judge.js";
-import { agentDg as dg, openPlanOf, ticketRef } from "./helpers.js";
+import {
+  agentDg as dg,
+  joinSuggestionSteps,
+  openPlanOf,
+  ticketRef,
+  type SuggestionStep,
+} from "./helpers.js";
 import { planReadiness } from "./plan.js";
-import { backportSuggestionStep, joinSuggestionSteps, suggestBackports } from "./backport-next.js";
+import { backportSuggestionStep, suggestBackports } from "./backport-next.js";
 import {
   backMergeStep,
   promoteCandidatesOf,
@@ -496,10 +506,7 @@ export async function withBaseFact(
   if ("reason" in read) return facts;
   // 統合チケットの先端が to の先端を含まないときは、to の側の事実も読む（dg gate と同じ読み。to に from 以外の変更がなければ
   // 取り込みの手を返さない）。読めないときは base を読めないときと同じに、取り込みの手にせず dg gate に任せる
-  const promote =
-    !read.contained && workHandlingOf(facts.ticket).promote
-      ? await readPromoteBase(repo, facts.pushedSha, read.sha)
-      : undefined;
+  const promote = await readPromoteBaseIfBehind(repo, facts.ticket, facts.pushedSha, read);
   if (promote?.kind === "unreadable") return facts;
   return {
     ...facts,
@@ -554,12 +561,12 @@ export interface NextOptions {
    * 終わったチケットの手（done）に載せる、統合チケットの起票の勧め（promote-next.ts の promoteSuggestionStep）。
    * dg next が、done になったチケットでだけ集めて渡す（EX-13）。勧めるものがなければ null か省略
    */
-  promoteSuggestion?: { commands: string[]; ask: string } | null;
+  promoteSuggestion?: SuggestionStep | null;
   /**
    * 終わったチケットの手（done）に載せる、backport チケットの起票の勧め（backport-next.ts の backportSuggestionStep）。
    * 統合チケットの勧めと同じ手に、後ろに並べて載せる。勧めるものがなければ null か省略
    */
-  backportSuggestion?: { commands: string[]; ask: string } | null;
+  backportSuggestion?: SuggestionStep | null;
   /** このセッションにフックが届いているか（hooksReachSession）。届けば implement・fix をいつもサブエージェントに頼む（t713） */
   hooksReach?: boolean;
   /**
@@ -911,7 +918,7 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
 async function promoteSuggestionOf(
   ctx: CommandContext,
   ticket: Ticket,
-): Promise<{ commands: string[]; ask: string } | null> {
+): Promise<SuggestionStep | null> {
   const tickets = [...ctx.store.tickets.values()].map((d) => d.data);
   const epic = ticket.epic ? ctx.store.epics.get(ticket.epic)?.data : undefined;
   const candidates = promoteCandidatesOf({
@@ -936,10 +943,7 @@ async function promoteSuggestionOf(
  * done になったチケットの手に載せる、backport チケットの起票の勧めを集める（EX-13・TK-17）。索引だけを読み、git は読まない。
  * 勧めるかを決めるのは backport-next.ts の suggestBackports
  */
-function backportSuggestionOf(
-  ctx: CommandContext,
-  ticket: Ticket,
-): { commands: string[]; ask: string } | null {
+function backportSuggestionOf(ctx: CommandContext, ticket: Ticket): SuggestionStep | null {
   // 宣言のないチケットでは、索引を数えない
   if (ticket.backport_to === undefined) return null;
   return backportSuggestionStep(

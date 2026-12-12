@@ -263,12 +263,7 @@ export const init = defineCommand({
             presetRules.label_prefixes ?? [],
             await existingBranches(ctx.repo, prefixesOf(presetRules.label_prefixes ?? [])),
           );
-          if (blocked.length > 0)
-            throw new OperationError(
-              "VALIDATION_FAILED",
-              `The ${presetName} preset writes the work branch prefix ${blocked.join(", ")} (git.label_prefixes), but a branch with the same name exists, and git cannot hold both ${blocked[0]} and ${blocked[0]}/<id>-<value>`,
-              `Rename or delete the branch ${blocked.join(", ")} (in the repository and on the code remote) and run dg init again, or run dg init with another preset`,
-            );
+          if (blocked.length > 0) throw prefixBranchExistsError(blocked, presetName);
           await store.writeConfig({
             git: {
               remote: input.remote ?? DEFAULT_REMOTE,
@@ -1836,13 +1831,29 @@ async function requirePrefixesFree(ctx: CommandContext, key: string, next: unkno
   const added = blockedPrefixes(previous, entries, prefixesOf(entries));
   if (added.length === 0) return;
   const blocked = blockedPrefixes(previous, entries, await existingBranches(ctx.repo, added));
-  if (blocked.length === 0) return;
+  if (blocked.length > 0) throw prefixBranchExistsError(blocked);
+}
+
+/**
+ * 書く接頭辞（blocked。blockedPrefixes が返したもの）と同じ名前のブランチがあって拒むときのエラー。preset を渡すと dg init が
+ * プリセットを書くとき、省くと config set（requirePrefixesFree）の文にする
+ */
+function prefixBranchExistsError(blocked: readonly string[], preset?: string): OperationError {
   const names = blocked.join(", ");
-  throw new OperationError(
-    "VALIDATION_FAILED",
-    `git.label_prefixes cannot use the prefix ${names}: a branch with the same name exists, and git cannot hold both ${blocked[0]} and ${blocked[0]}/<id>-<value>`,
-    `Choose another prefix, or rename or delete the branch ${names} (in the repository and on the code remote), then set the rule again`,
-  );
+  const clash = `a branch with the same name exists, and git cannot hold both ${blocked[0]} and ${blocked[0]}/<id>-<value>`;
+  const rename = (verb: "Rename" | "rename") =>
+    `${verb} or delete the branch ${names} (in the repository and on the code remote)`;
+  return preset === undefined
+    ? new OperationError(
+        "VALIDATION_FAILED",
+        `git.label_prefixes cannot use the prefix ${names}: ${clash}`,
+        `Choose another prefix, or ${rename("rename")}, then set the rule again`,
+      )
+    : new OperationError(
+        "VALIDATION_FAILED",
+        `The ${preset} preset writes the work branch prefix ${names} (git.label_prefixes), but ${clash}`,
+        `${rename("Rename")} and run dg init again, or run dg init with another preset`,
+      );
 }
 
 export const configUnset = defineCommand({

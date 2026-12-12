@@ -1,7 +1,9 @@
 // Epic・Iteration の base（feature/pay や release/1.2 のような長く続くブランチ）を、claim が作るかの決定（EP-6・IT-5。判断は ADR-039）。
-// 事実を受け取って決めるだけで、git・ファイルを読まない。事実を集めて git を動かすのは claim-setup.ts の ensureGroupBase。
-// 決定の組み合わせは base-create-judge.test.ts が git なしで確かめ、git を通すテスト（commands-claim-setup.test.ts）は経路の代表だけを見る
+// 事実を受け取って決めるだけで、git・ファイルを読まない。事実を集めるのは claim-setup.ts の planBaseForClaim、git で作るのは
+// createBaseForClaim。決定の組み合わせは base-create-judge.test.ts が git なしで確かめ、git を通すテスト（commands-claim-setup.test.ts）は
+// 経路の代表だけを見る
 
+import type { BasePresence } from "../git/facts.js";
 import type { BaseSource } from "../model/ticket-base.js";
 
 /**
@@ -12,9 +14,6 @@ import type { BaseSource } from "../model/ticket-base.js";
 export function createsBaseFor(scope: { from: BaseSource; withBranch: boolean }): boolean {
   return scope.withBranch && (scope.from === "epic" || scope.from === "iteration");
 }
-
-/** base があるかを読んだ結果。unknown はリモートに届かず確かめられなかった */
-export type BasePresence = "present" | "absent" | "unknown";
 
 /** decideBaseCreation に要る事実（対象の base について読んだもの。createsBaseFor が真のときだけ集める） */
 export interface BaseCreationFacts {

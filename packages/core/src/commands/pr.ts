@@ -20,12 +20,9 @@ import { readRunningRuns } from "../run/record.js";
 import { readReviewFindings } from "../run/review-list.js";
 import { withWrite, type WriteOutcome } from "../git/write.js";
 import type { RunId } from "../model/run.js";
-import { promoteBranchKeptWarning } from "../model/promote.js";
 import {
-  branchDeletionFor,
   branchTips,
-  keptForStackedWork,
-  stackedWarningOf,
+  deletesBranchAfterMerge,
   removeBranchWorktree,
   removedByMerge,
   type RemovedWork,
@@ -394,18 +391,10 @@ export const prMerge = defineCommand({
     // ブランチを消すと、そこを向いた後のチケットの PR を GitHub が閉じる。付け替えと、その後の片付けは、次の sync が行う
     // 統合チケット（TK-16）の元のブランチは、dg が作ったと記録したものだけ消す（決めるのは model/promote.ts）。消さないときは
     // gh に --delete-branch を渡さず、worktree も消さない：人が用意した長く続くブランチは、統合の後もほかの作業が使う
-    const deletion = branchDeletionFor(
-      ctx,
-      ticket,
-      input.delete_branch ?? ctx.config.merge.delete_branch,
-    );
-    if (deletion.kept !== undefined)
-      warnings.push(promoteBranchKeptWarning(ticket.id, deletion.kept));
-    const kept =
-      deletion.kept !== undefined ||
-      (deletion.delete &&
-        (await keptForStackedWork(ctx, ticket, warnings, stackedWarningOf(ticket))));
-    const deleteBranch = deletion.delete && !kept;
+    const asked = input.delete_branch ?? ctx.config.merge.delete_branch;
+    const deleteBranch = await deletesBranchAfterMerge(ctx, ticket, asked, warnings);
+    // 消すように言われたのに残した（結果の removed をすべて null にする）
+    const branchKept = asked && !deleteBranch;
     // 検査（actions.test）は作業ブランチの worktree で回すので、worktree は品質ゲートを通した後に消す（先に消すと検査を回せない）
     const branch = deleteBranch ? ticket.branch : undefined;
     // gh が消す前の先端。後の先端と比べて、消えたブランチを結果に出す（エージェントが消し直さないように。t849）
@@ -454,7 +443,7 @@ export const prMerge = defineCommand({
         ? {
             removed: removedByMerge(ctx, branch, removedDir, before, await branchTips(ctx, branch)),
           }
-        : kept
+        : branchKept
           ? { removed: { worktree: null, local_branch: null, remote_branch: null } }
           : {}),
     };

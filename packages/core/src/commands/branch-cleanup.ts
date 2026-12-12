@@ -2,7 +2,8 @@
 // dg pr merge（pr.ts。gh の --delete-branch の前後）と、dg merge（merge.ts。手元の squash の後）と、
 // 照合がチケットを done にしたとき（setup.ts の sync）が使う。
 // 積み上げた作業が base にしている作業ブランチは、マージでは消さずに、付け替えた後の sync に任せる（keptForStackedWork）。
-// 統合チケットの元のブランチは、dg が作ったと記録したものだけ消す（branchDeletionFor）。
+// 統合チケットの元のブランチは、dg が作ったと記録したものだけ消す（branchDeletionFor）。dg pr merge・dg merge は、この 2 つを
+// deletesBranchAfterMerge で合わせて決める。
 // エージェントが git を直接呼んで片付けないように、消すのも、消せない理由と消し方を伝えるのも dg が行う（t849）
 
 import path from "node:path";
@@ -11,7 +12,12 @@ import { baseTip, localTip } from "../git/facts.js";
 import { onBase } from "../git/repo.js";
 import { runGit } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
-import { decideBranchDeletion, workHandlingOf, type BranchDeletion } from "../model/promote.js";
+import {
+  decideBranchDeletion,
+  promoteBranchKeptWarning,
+  workHandlingOf,
+  type BranchDeletion,
+} from "../model/promote.js";
 import type { Ticket } from "../model/ticket.js";
 import type { CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
@@ -107,6 +113,24 @@ export async function keptForStackedWork(
   ].join(", ");
   warnings.push(warn(ticket.id, branch, stacked, byHand));
   return true;
+}
+
+/**
+ * dg pr merge・dg merge が、マージの後に作業ブランチと worktree を消すか。asked は消すように言われたか（`--delete-branch`、省いたら
+ * config の merge.delete_branch）。統合チケット（TK-16）の元のブランチで dg が作ったと記録していないもの（branchDeletionFor）と、
+ * 積み上げた作業が base にしているもの（keptForStackedWork。ST-11）は消さず、残す理由の警告を warnings に足して false を返す
+ */
+export async function deletesBranchAfterMerge(
+  ctx: CommandContext,
+  ticket: Pick<Ticket, "id" | "branch" | "promote">,
+  asked: boolean,
+  warnings: string[],
+): Promise<boolean> {
+  const deletion = branchDeletionFor(ctx, ticket, asked);
+  if (deletion.kept !== undefined)
+    warnings.push(promoteBranchKeptWarning(ticket.id, deletion.kept));
+  if (!deletion.delete) return false;
+  return !(await keptForStackedWork(ctx, ticket, warnings, stackedWarningOf(ticket)));
 }
 
 /**

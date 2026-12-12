@@ -6,7 +6,7 @@
 import { parsePromotion, type Promote } from "../model/promote.js";
 import type { Status } from "../model/common.js";
 import { shellQuote as q } from "../shell-quote.js";
-import { agentDg as dg, suggestedCreate as createCommand } from "./helpers.js";
+import { agentDg as dg, suggestedCreate as createCommand, type SuggestionStep } from "./helpers.js";
 
 /** 統合の候補。epic_done は Epic の base、promotion は config の git.promotions の宣言から */
 export interface PromoteCandidate extends Promote {
@@ -108,7 +108,7 @@ export const promotionKeyOf = keyOf;
  */
 export function promoteSuggestionStep(
   suggestions: readonly PromoteSuggestion[],
-): { commands: string[]; ask: string } | null {
+): SuggestionStep | null {
   if (suggestions.length === 0) return null;
   const why = (s: PromoteSuggestion) =>
     s.reason === "epic_done"
@@ -150,7 +150,7 @@ export interface BackMergeFacts {
  * to を merge して直し、PR で from へ入れる。その PR はマージコミットで入れる：squash は to を取り込んだことを履歴から落とし、
  * 統合の PR が同じ所でまた競合する（from が to の先端を含まないままになる）
  */
-export function backMergeStep(f: BackMergeFacts): { commands: string[]; ask: string } {
+export function backMergeStep(f: BackMergeFacts): SuggestionStep {
   const { from, to } = f.promote;
   const state = f.conflict
     ? `The pull request of ${f.id} (${from} into ${to}) conflicts with ${to}`
