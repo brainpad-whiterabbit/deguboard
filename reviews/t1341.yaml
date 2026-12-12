@@ -2,20 +2,6 @@ ticket: t1341
 rounds:
   - at: 2026-12-12T02:41:56Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: ticket
-        file: packages/core/src/commands/pr.ts
-        line: 387
-        reason: "AC3 says the retarget happens before the earlier branch is deleted, and ADR-039 and ST-11 give the reason: deleting the branch a PR points at makes GitHub close that PR. But when merge.delete_branch is true or --delete-branch is passed, dg pr merge on the earlier ticket runs gh pr merge --delete-branch, which deletes the earlier work branch on the remote right away. The retarget only runs in the later dg sync, after the branch is already gone, so the stacked ticket's PR can be closed before sync ever retargets it. dg merge (local mode, merge.ts:103 removeMergedWork) deletes the branch first in the same way. The ticket frames the retarget only as happening in sync, so the merge path was not stated."
-        fix: Before gh pr merge --delete-branch (and before removeMergedWork in dg merge), find the unfinished tickets whose base is this work branch (decideBaseRetargets, or a same-shaped check), and either retarget their PRs first or keep the remote branch and leave the deletion to the sync that retargets. Add the case to pr merge --help and ST-11, and add a test.
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/commands/setup.ts
-        line: 738
-        reason: "retargetWork does not throw when it fails: if gh pr edit and the REST fallback both fail, it sets pr_retargeted false and adds a warning. The loop that follows (removeMergedWork for merged) still deletes the earlier ticket's remote work branch, which the stacked PR still points at. GitHub then closes that PR, so the warning's advice (point it there with gh pr edit) no longer applies. This breaks the order that AC3 and ST-11 promise in exactly the case where the retarget did not go through."
-        fix: "Collect the from branches of retargets where pr_retargeted === false, and skip deleting those remote branches in removeMergedWork, with a warning that the branch was kept because PR #n still points at it. The next sync deletes it after the retarget succeeds. Add a test with editPrBase failing."
       - severity: light
         category: wording
         cause: implementation
@@ -36,4 +22,34 @@ rounds:
         file: packages/core/src/commands/base-retarget.ts
         line: 1
         reason: "References lists base-update.ts, base-update-judge.ts, and branch-cleanup.ts, and the diff does not touch any of them. The diff changes files that are not listed: the new base-retarget.ts, git/facts.ts (editPrBase), git/squash.ts (createTreeCommit), pr-base.ts, ticket.ts, and model/ticket.ts."
+        fix: No code change needed. Note it for how references are written in later tickets.
+  - at: 2026-12-12T09:13:32Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/setup.ts
+        line: 748
+        reason: "ST-11 as rewritten in this PR promises that the earlier work branch is not deleted, by the merge or by reconcile, until the stacked work is retargeted, and dg pr merge / dg merge now leave the deletion to sync. But sync's cleanup loop only keeps the remote branch for retargets whose PR edit failed (prsLeftOnBranch). When sync moves the earlier ticket to done without retargeting the stacked ticket, it still deletes the earlier branch: (a) a sync that could not fetch from the code remote (retargets is [] on purpose so that the next sync does it, setup.ts:695), while ls-remote and push --delete still reach the remote (e.g. the fetch failed on a ref lock); (b) decideBaseRetargets skips the ticket (done tickets with that branch disagree on their base, or the bases form a cycle). removeMergedWork then deletes origin/<earlier branch>, GitHub closes the stacked PR, and the next sync's retarget can no longer point it anywhere. Before this round dg pr merge deleted the branch itself; now that it is kept for sync, sync is the only place the promise can hold."
+        fix: In the sync cleanup loop, after the retargets have been written to the store, check ticketsStackedOn(work, current tickets) (tickets whose base is still the earlier branch were not retargeted) and, when it is not empty, delete nothing for that ticket (or at least keep the remote branch) and add stackedBranchKeptWarning, so a later sync that retargets deletes it. Add a test (e.g. a sync with the code fetch failing, or two done tickets with the same branch and different bases).
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/adr/ADR-039-branching.md
+        line: 81
+        reason: (Carried over, still present.) The ADR and the header comment of base-retarget.ts say the squash-merged earlier changes are the same on both sides, so the merge does not conflict. That does not hold when the earlier branch got more commits after the later branch was cut from it, or when the earlier ticket was merged by another method via merge.base_methods. The code handles it with the conflict warning, but the reason claims too much.
+        fix: Say it usually does not conflict, and that it can when the earlier branch changed after the later one was cut, in which case it is handed over as a conflict.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/base-retarget.test.ts
+        line: 52
+        reason: (Carried over, still present.) The describe label points at TK-15 and ST-4, but the requirement this PR adds and the code cites is ST-11.
+        fix: Change it to (TK-15・ST-11).
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/base-retarget.ts
+        line: 1
+        reason: "References lists base-update.ts and base-update-judge.ts, which the diff does not touch. The diff also spreads to files not listed: the new base-retarget.ts, pr.ts, merge.ts, pr-base.ts, ticket.ts, git/facts.ts, git/squash.ts, model/ticket.ts."
         fix: No code change needed. Note it for how references are written in later tickets.
