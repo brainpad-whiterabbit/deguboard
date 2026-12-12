@@ -615,3 +615,45 @@ export function retargetPrWarning(
 ): string {
   return `${retargetLead(r)}, but PR #${pr} could not be pointed at ${r.to} (${reason}). Point it there with ${how}; dg pr ready refuses a PR whose base is not the ticket's`;
 }
+
+/** 向き先を変えられず、前のチケットの作業ブランチを向いたままの PR と、その新しい向き先 */
+export interface PrLeftOnBranch {
+  pr: number;
+  to: string;
+}
+
+/**
+ * branch（done になった前のチケットの作業ブランチ）を向いたままの PR：付け替えたチケットのうち、前の base が branch で、
+ * PR の向き先を変えられなかった（pr_retargeted が false）もの。1 件でもあれば、sync は branch をリモートから消さない：
+ * PR が向いているブランチを消すと GitHub がその PR を閉じ、警告の「手で向き先を変える」が効かなくなる。
+ * PR がない・PR を使わない形（null）と、変えられた（true）ものは数えない
+ */
+export function prsLeftOnBranch(
+  branch: string,
+  steps: readonly {
+    retarget: Pick<BaseRetarget, "from" | "to" | "pr">;
+    pr_retargeted: boolean | null;
+  }[],
+): PrLeftOnBranch[] {
+  return steps.flatMap(({ retarget, pr_retargeted }) =>
+    retarget.from === branch && pr_retargeted === false && retarget.pr !== undefined
+      ? [{ pr: retarget.pr, to: retarget.to }]
+      : [],
+  );
+}
+
+/**
+ * PR が向いたままなので、done になったチケット（id）のリモートの作業ブランチを消さなかったときの警告。
+ * prs は向いたままの PR と、手で向き先を変えるコマンド（pr-base.ts の prBaseEditHow）。deleteHow は後で手で消すコマンド。
+ * 次の sync は消し直さない（base の記録はもう書き換えてあり、付け替えは 1 回だけ）ので、手で消すところまで案内する
+ */
+export function remoteBranchKeptWarning(
+  id: string,
+  remoteBranch: string,
+  prs: readonly { pr: number; how: string }[],
+  deleteHow: string,
+): string {
+  const left = prs.map((p) => `PR #${p.pr}`).join(", ");
+  const hows = prs.map((p) => p.how).join("; ");
+  return `${id}: remote branch ${remoteBranch} was kept, because ${left} could not be pointed at the new base and still targets it (GitHub closes a PR when the branch it targets is deleted). First change the base of ${left} (${hows}), then delete the branch with ${deleteHow}`;
+}

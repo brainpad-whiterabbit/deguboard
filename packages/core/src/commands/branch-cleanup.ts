@@ -10,6 +10,8 @@ import { onBase } from "../git/repo.js";
 import { runGit } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
 import type { CommandContext } from "./define.js";
+import { prBaseEditHow } from "./pr-base.js";
+import { remoteBranchKeptWarning, type PrLeftOnBranch } from "./reconcile-judge.js";
 
 /** 消したもの。消さなかった・もともとなかったものは null */
 export interface RemovedWork {
@@ -121,19 +123,33 @@ export function removedByMerge(
  *   - 呼んだ作業ツリーがそのブランチの worktree
  *   - worktree にコミットしていない変更がある（追跡していないファイルを含む。無視されたファイルは見ない）
  *   - ローカルかリモートの先端が、マージされた PR の先端と違い、チケットの base にも入っていない（マージされていないコミットがある）
+ * leftPrs（このブランチを向いたままの PR。sync が向き先を変えられなかった、積み上げた作業の PR。ST-11）があれば、リモートのブランチ
+ * だけは消さずに warnings に出す（消すと GitHub がその PR を閉じる）。worktree とローカルのブランチは消す。
  * 書き込みのロックの外で呼ぶ（リモートを待つ間、ほかの書き込みを止めない）
  */
 export async function removeMergedWork(
   ctx: CommandContext,
   work: MergedWork,
   warnings: string[],
+  leftPrs: readonly PrLeftOnBranch[] = [],
 ): Promise<RemovedWork> {
   const { id, branch } = work;
   const remote = ctx.repo.codeRemote;
   const removed: RemovedWork = { worktree: null, local_branch: null, remote_branch: null };
   const dir = await findBranchWorktree(ctx.repo, branch);
   const tips = await branchTips(ctx, branch);
-  const remoteTip = typeof tips.remote === "string" ? tips.remote : undefined;
+  // PR が向いたままのリモートのブランチは、ないものとして扱う（消さず、手で消すコマンドにも入れず、先端も確かめない）
+  const keepRemote = leftPrs.length > 0 && typeof tips.remote === "string" && remote !== "";
+  if (keepRemote)
+    warnings.push(
+      remoteBranchKeptWarning(
+        id,
+        `${remote}/${branch}`,
+        leftPrs.map(({ pr, to }) => ({ pr, how: prBaseEditHow(pr, to) })),
+        `git push ${remote} --delete ${branch}`,
+      ),
+    );
+  const remoteTip = typeof tips.remote === "string" && !keepRemote ? tips.remote : undefined;
   // リモートを読めなかったときは、残っているかもしれないことを伝える（リモートのないリポジトリでは言わない）。手元の分は続けて片付ける
   if (remote && tips.remote === undefined) {
     warnings.push(

@@ -231,7 +231,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - ST-8 `abandoned` にすると claim を外し、Iteration の完了件数と Epic の進捗には数えない。todo に戻すときも claim と `pr` と、claim が決まりから記録した base を外す（TK-15。`abandoned` は `pr` と base を残す）。誰が行えるかは Workflow の `exceptions` の値で決まる（ST-2）
 - ST-9 自分（同じユーザの人と AI）が claim 済みで `pr` のある in_progress・review のチケットのもう一度の claim は手直しの開始とみなし、チケットを変えずに、フックが届かないセッションの AI の手直しの Run だけ開く（人と、フックが届くセッションの AI は開かず、後者には印で頼む方法を警告する。RN-5、細部は `ticket claim --help`）
 - ST-10 ブランチなしで着手したチケット（`claim --without-branch`）には、境目の `requires` のうちブランチと PR の事実の条件を当てない。PR の要らない作業は `decide` の値だけで done に進む（ST-2、細部は `dg ticket move --help`）
-- ST-11 照合は、done になったチケットの作業ブランチを base（TK-15）にしているチケットの base を、前のチケットの base に書き換える。前の作業ブランチを消す前に PR の向き先を変え、新しい base を作業ブランチへ merge で取り込む。競合したら取り込まずに警告する（細部は `dg sync --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- ST-11 照合は、done になったチケットの作業ブランチを base（TK-15）にしているチケットの base を、前のチケットの base に書き換える。前の作業ブランチを消す前に PR の向き先を変え、新しい base を作業ブランチへ merge で取り込む。向き先を変えられなければ前のリモートのブランチを残し、競合したら取り込まずに警告する（細部は `dg sync --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 
 ### 6.3 Git 同期と排他
 

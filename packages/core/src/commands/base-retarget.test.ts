@@ -150,6 +150,71 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
     }
   });
 
+  it("PR の向き先を変えられなかったら、その PR が向いたままの前のリモートのブランチを消さずに警告し、手元のブランチは消す", async () => {
+    const f = await initializedFixture();
+    const first = await reopenInitialized(f);
+    await runCommand(configSet, first, { key: "merge.delete_branch", value: "true" });
+    const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
+    const { oneHead, twoDir } = await stacked(ctx);
+    await commitFile(twoDir, "t2-two", "two.txt", "後の作業\n");
+    await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
+    await commitFile(f.cloneB, "main", "one.txt", "前の作業\n");
+
+    // 偽の gh：t1 の PR はマージ済み、t2 の PR（#12）は開いている。向き先の変更は、pr edit も REST（gh api）も失敗する
+    const bin = path.join(f.root, "fake-bin");
+    await mkdir(bin, { recursive: true });
+    const open = JSON.stringify({ number: 12, state: "OPEN", isDraft: true, mergedAt: null });
+    const merged = JSON.stringify({
+      number: 11,
+      state: "MERGED",
+      isDraft: false,
+      headRefOid: oneHead,
+    });
+    await writeFile(
+      path.join(bin, "gh"),
+      [
+        "#!/bin/sh",
+        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
+        'if [ "$1 $2" = "pr edit" ] || [ "$1" = "api" ]; then',
+        '  echo "HTTP 502: Bad Gateway" >&2',
+        "  exit 1",
+        "fi",
+        'case "$3" in',
+        `  t1-one|11) echo '${merged}';;`,
+        `  t2-two|12) echo '${open}';;`,
+        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
+        "esac",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const savedPath = process.env["PATH"];
+    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
+    resetGhCache();
+    try {
+      const synced = await runCommand(sync, ctx, {});
+      expect(synced.data.retargeted).toMatchObject([
+        { id: "t2", from: "t1-one", to: "main", pr_retargeted: false },
+      ]);
+      // 手元のブランチは消し、PR #12 が向いたままのリモートのブランチは残す
+      expect(synced.data.reconciled).toMatchObject([
+        { id: "t1", to: "done", removed: { local_branch: "t1-one", remote_branch: null } },
+      ]);
+      expect(
+        (await git(f.cloneB, ["ls-remote", "--heads", "origin", "t1-one"])).stdout.trim(),
+      ).toContain(oneHead);
+      expect(synced.warnings.filter((w) => w.startsWith("t1:"))).toEqual([
+        "t1: remote branch origin/t1-one was kept, because PR #12 could not be pointed at the new base and still targets it (GitHub closes a PR when the branch it targets is deleted). First change the base of PR #12 (gh pr edit 12 --base main (or gh api --method PATCH repos/{owner}/{repo}/pulls/12 -f base=main)), then delete the branch with git push origin --delete t1-one",
+      ]);
+      expect(
+        synced.warnings.filter((w) => w.includes("PR #12 could not be pointed at main")),
+      ).toHaveLength(1);
+    } finally {
+      process.env["PATH"] = savedPath;
+      resetGhCache();
+    }
+  });
+
   it("新しい base が作業ブランチと競合したら、base の記録だけを書き換えて何も取り込まず、人か作業のエージェントに渡す案内を warnings に出す", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);

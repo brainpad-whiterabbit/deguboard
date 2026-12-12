@@ -13,6 +13,8 @@ import {
   decideBaseTakeIn,
   decideOpenRunReconcile,
   decideTicketReconcile,
+  prsLeftOnBranch,
+  remoteBranchKeptWarning,
   retargetConflictWarning,
   retargetLocalBehindWarning,
   retargetNotMergedWarning,
@@ -1025,6 +1027,39 @@ describe("base の付け替え（積み上げた作業。TK-15）", () => {
       retargetPrWarning(retarget, 12, "gh is not installed", "gh pr edit 12 --base main"),
     ).toBe(
       `${lead}, but PR #12 could not be pointed at main (gh is not installed). Point it there with gh pr edit 12 --base main; dg pr ready refuses a PR whose base is not the ticket's`,
+    );
+  });
+
+  it("前の作業ブランチを向いたままの PR は、そのブランチを前の base にして向き先を変えられなかった付け替えだけ", () => {
+    const steps = [
+      // 変えられなかった：残す理由になる
+      { retarget: { from: "t1-one", to: "main", pr: 12 }, pr_retargeted: false },
+      // 変えられた・PR を使わない形（null）・PR がない：数えない
+      { retarget: { from: "t1-one", to: "main", pr: 13 }, pr_retargeted: true },
+      { retarget: { from: "t1-one", to: "main", pr: 14 }, pr_retargeted: null },
+      { retarget: { from: "t1-one", to: "main", pr: undefined }, pr_retargeted: null },
+      // 別のブランチを向いていた PR
+      { retarget: { from: "t5-five", to: "develop", pr: 15 }, pr_retargeted: false },
+    ];
+    expect(prsLeftOnBranch("t1-one", steps)).toEqual([{ pr: 12, to: "main" }]);
+    expect(prsLeftOnBranch("t5-five", steps)).toEqual([{ pr: 15, to: "develop" }]);
+    expect(prsLeftOnBranch("t9-nine", steps)).toEqual([]);
+    expect(prsLeftOnBranch("t1-one", [])).toEqual([]);
+  });
+
+  it("PR が向いたままのリモートのブランチを残した警告は、PR・理由・先に向き先を変えてから消す手順を言う", () => {
+    expect(
+      remoteBranchKeptWarning(
+        "t1",
+        "origin/t1-one",
+        [
+          { pr: 12, how: "gh pr edit 12 --base main" },
+          { pr: 15, how: "gh pr edit 15 --base main" },
+        ],
+        "git push origin --delete t1-one",
+      ),
+    ).toBe(
+      "t1: remote branch origin/t1-one was kept, because PR #12, PR #15 could not be pointed at the new base and still targets it (GitHub closes a PR when the branch it targets is deleted). First change the base of PR #12, PR #15 (gh pr edit 12 --base main; gh pr edit 15 --base main), then delete the branch with git push origin --delete t1-one",
     );
   });
 });
