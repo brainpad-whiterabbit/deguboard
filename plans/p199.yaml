@@ -1,0 +1,86 @@
+id: p199
+tickets: [t1343, t1348, t1350, t1356, t1344, t1345, t1349, t1351, t1346, t1347, t1352, t1355, t1354, t1353]
+after:
+  t1344:
+    - t1343
+  t1345:
+    - t1344
+    - t1348
+  t1346:
+    - t1343
+    - t1345
+  t1347:
+    - t1346
+  t1355:
+    - t1347
+  t1349:
+    - t1348
+  t1351:
+    - t1348
+  t1352:
+    - t1343
+    - t1351
+  t1354:
+    - t1344
+    - t1349
+  t1353:
+    - t1352
+    - t1355
+pending_approval: true
+details:
+  t1343:
+    scope: ADR-039 を統合と backport の ADR に分けるか整理し、ヘルプと重なる細部を消して 8,000 字以下にする。判断は変えない
+    approach: ADR-001 の書き方に沿って移し、コードとテストと文書が指す ADR の参照を合わせ、check:docs で確かめる
+    tier: standard
+  t1344:
+    scope: guide-release（と必要なら guide-audit）の release の向き先と一時の worktree の切る元を、PR のチケットの base に揃える
+    approach: pr の形と local の形で同じ base を使う文に直し、dg pr ready の base の条件と食い違わないことを確かめる
+    tier: standard
+  t1345:
+    scope: 統合チケットの guide-work の手順に local の形を足し、dg brief が worktree のない統合チケットの手順を出す
+    approach: brief.ts で統合チケットを見分けて作業の場所の文を変え、brief.test.ts で確かめる
+    tier: standard
+  t1346:
+    scope: 2 回目からの統合チケットが、to に from 以外の変更がないときに取り込みの PR なしで gate の base の条件を満たす
+    approach: gate-judge の純粋な判定に統合チケットの扱いを足して組み合わせをテストし、guide-work と ADR-039 の記述を合わせる
+    tier: heavy
+  t1347:
+    scope: 統合チケットで dg next が返すマージの手と guide-work・guide-all の手順が merge の方法を指定する
+    approach: next.ts と promote-next.ts の手に方法を足し、promote-next のテストで確かめる
+    tier: standard
+  t1348:
+    scope: env プリセットと review.mode local の組み合わせで統合チケットをどう入れるかを決め、dg merge か usage を合わせる
+    approach: dg merge の拒否の判定と merge.base_methods の関係を読んで案を人に示し、決めた側をテストと usage（英日）に反映する
+    tier: heavy
+  t1349:
+    scope: README と usage（英日）の dg init --branching の箇所が、その時点で実行できる呼び方を示す
+    approach: Install dg command がボードの前に使えるかを確かめ、実行できる呼び方を 1 文で足す
+    tier: light
+  t1350:
+    scope: 画面の検査を選ぶ表に ticket-base.ts・base-create-judge.ts・run-open-judge.ts を足す
+    approach: screen-tests.mjs の正規表現と screen-tests.test.ts の一覧に同じ 3 行を足す
+    tier: standard
+  t1351:
+    scope: 作業中のチケットが base にしている統合元を残す経路と、dg merge で記録のない統合元を残す経路をテストで確かめる
+    approach: stackedWarningOf の純粋なテストと、promote.test.ts と merge.test.ts の結合テストの代表を 1 件ずつ足す
+    tier: standard
+  t1352:
+    scope: withTemporaryWorktree の投げる経路と sha の検査、local の手元の先端での検査、abandoned の base をテストで確かめ、殺されたときの残りの扱いを決める
+    approach: branch-worktree の小さなテストと既存のテストへの確かめを足し、残りの扱いはコメントかテストで示す
+    tier: standard
+  t1353:
+    scope: pr と merge のブランチを消す判断、key=value の読み取り、先端を読む処理、型、古いコメントと拒否の文の重複をまとめる。振る舞いは変えない
+    approach: 共通の関数と型を branch-cleanup.ts・model/common.ts などに置いて呼び出しを置き換え、既存のテストを変えずに通す
+    tier: standard
+  t1354:
+    scope: usage・how-it-works・README（英日）と ST-3 の細かいずれ、t1336〜t1342 の見直しの軽い指摘の残りを直す
+    approach: 各記述を実装とヘルプに突き合わせて直し、見直しの Run の記録の軽い指摘を確かめて、直さないものは理由を PR の本文に書く
+    tier: light
+  t1355:
+    scope: 統合の競合の勧めを ticket create --base の 1 手にし、guide-work の手順も合わせる
+    approach: promote-next.ts の backMergeStep を書き換え、promote-next のテストで確かめる
+    tier: standard
+  t1356:
+    scope: playwright-core を @playwright/mcp が依存する安定版にそろえる
+    approach: "@playwright/mcp を上げてその依存の版に playwright-core を合わせ、test:layout で確かめる"
+    tier: light
