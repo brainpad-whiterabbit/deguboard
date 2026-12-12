@@ -2,13 +2,6 @@ ticket: t1340
 rounds:
   - at: 2026-12-12T12:52:08Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/model/branching.ts
-        line: 355
-        reason: "merge.base_methods matches the ticket's base, not whether the ticket is a promote ticket. The feature preset writes main=merge with git.base_branch main, so every ordinary ticket outside a feature Epic (base main) is merged into main with a merge commit instead of squash, and with review.mode local dg merge refuses all of them (it only squashes). The comment on BRANCHING_VALUES says main=merge is meant only for the promote PRs, and usage.md/usage.ja.md and BRANCHING_SUMMARIES do not say ordinary tickets change. The same happens in git-flow for hotfix tickets (base main via label_bases): merged with merge commits, refused by dg merge under review.mode local."
-        fix: Do not write main=merge in the feature preset (keep only what targets feature branches, or nothing), or state in the usage table, the help summary, and the comment that every ticket based on main is merged with a merge commit and that dg merge (review.mode local) refuses them. Add a test that an ordinary ticket based on main keeps squash under the feature preset (decideMergeMethod with the preset's base_methods). For git-flow, decide and document the hotfix tickets' method the same way.
       - severity: light
         category: edge case
         cause: implementation
@@ -30,3 +23,12 @@ rounds:
         line: 1
         reason: The diff adds packages/core/src/model/branching.ts and changes docs/requirements.md and docs/adr/ADR-039-branching.md, which are not in the References section; packages/core/src/model/config.ts, which is listed, is not changed.
         fix: No code change needed; list the new model file and the requirements/ADR in References next time.
+  - at: 2026-12-12T13:18:48Z
+    findings:
+      - severity: light
+        category: documentation gap
+        cause: ticket
+        file: docs/usage.md
+        line: 71
+        reason: "The env preset writes staging=merge and production=merge. Ordinary env tickets are based on main and squash, so the heavy problem from the last review does not come back. But with review.mode: local, the promote tickets main->staging and staging->production (base staging or production) are refused by dg merge, which only squashes. The new note covers only main and says dg merge can merge it, so it says nothing about env under local. The same goes for the conflict-fix tickets based on staging, which also get merge."
+        fix: "Add one clause to the note in docs/usage.md and docs/usage.ja.md, or to the env summary in packages/core/src/model/branching.ts: with review.mode: local, dg merge refuses promote tickets into staging and production, so a person merges them or changes merge.base_methods. Or leave it as it is."
