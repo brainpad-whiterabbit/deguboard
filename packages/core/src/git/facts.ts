@@ -657,6 +657,47 @@ export async function fetchPrBase(
   }
 }
 
+/**
+ * PR の向き先を base に変える（照合が、積み上げた作業の base を付け替えた後に呼ぶ。commands/base-retarget.ts）。
+ * `gh pr edit --base` で変え、失敗したら REST（gh api の pulls）で変え直す：gh pr edit は GraphQL で PR の projectCards も引き、
+ * 環境によってエラーになる（t637）。もう base を向いている PR に呼んでも通る。変えられなければ理由を返す
+ * （gh がない・PR を使わない形・どちらの呼び方も失敗した）
+ */
+export async function editPrBase(
+  repo: GitRepo,
+  pr: number,
+  base: string,
+): Promise<{ reason: string } | undefined> {
+  if (prUnused(repo)) return { reason: PR_UNUSED_REASON };
+  if (!(await hasGh(repo.topLevel))) return { reason: "gh is not installed" };
+  try {
+    const edited = await runGh(repo.topLevel, ["pr", "edit", String(pr), "--base", base], {
+      allowFailure: true,
+      timeoutMs: 60_000,
+    });
+    if (edited.code === 0) return undefined;
+    const patched = await runGh(
+      repo.topLevel,
+      [
+        "api",
+        "--method",
+        "PATCH",
+        `repos/{owner}/{repo}/pulls/${pr}`,
+        "-f",
+        `base=${base}`,
+        "--silent",
+      ],
+      { allowFailure: true, timeoutMs: 60_000 },
+    );
+    return patched.code === 0
+      ? undefined
+      : { reason: `gh pr edit failed: ${firstLine(edited.stderr) || firstLine(patched.stderr)}` };
+  } catch (error) {
+    if (error instanceof GitError) return { reason: `Cannot call gh (${error.message})` };
+    throw error;
+  }
+}
+
 /** 時刻の文字列だけを採る（gh は null を返しうる） */
 const isoOrUndefined = (value: unknown): string | undefined =>
   typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : undefined;

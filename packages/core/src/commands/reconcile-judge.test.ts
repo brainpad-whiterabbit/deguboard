@@ -1,19 +1,27 @@
 // 照合が行うことの決定の組み合わせ（PR の有無と作成時刻と Run の開始の前後・前の作業の PR・止められた遷移・
 // done への前進と消えたブランチ・手直しの Run の区切りと finished_at・終わった・戻った・取られたチケットに開いたままの Run）を、
 // git・gh なしで確かめる。事実を集めて列を行う経路（gh の呼び方・ロック・コミットの題・push・別の文脈が先に閉じた Run）は
-// commands-flow-reconcile.test.ts と commands-flow-reclaim.test.ts の代表の件が見る
+// commands-flow-reconcile.test.ts と commands-flow-reclaim.test.ts の代表の件が見る。
+// base の付け替え（積み上げた作業）の決定もここで確かめ、gh と git を通す経路は base-retarget.test.ts が見る
 import { describe, expect, it } from "vitest";
 import type { BranchFacts } from "../git/facts.js";
 import type { Facts } from "../workflow/conditions.js";
 import { overTestWorkflow, TEST_WORKFLOW } from "../../test/helpers/workflow.js";
 import { validateWorkflow } from "../workflow/validate.js";
 import {
+  decideBaseRetargets,
+  decideBaseTakeIn,
   decideOpenRunReconcile,
   decideTicketReconcile,
+  retargetConflictWarning,
+  retargetLocalBehindWarning,
+  retargetNotMergedWarning,
+  retargetPrWarning,
   settledRuns,
   type OpenRunFacts,
   type ReconcileAction,
   type ReconcileRunFact,
+  type RetargetTicketFact,
   type TicketReconcileFacts,
 } from "./reconcile-judge.js";
 
@@ -850,5 +858,173 @@ describe("列の順", () => {
       "record_reviews",
       "t1: acceptan",
     ]);
+  });
+});
+
+describe("base の付け替え（積み上げた作業。TK-15）", () => {
+  const ticket = (
+    id: string,
+    status: RetargetTicketFact["status"],
+    over: Partial<RetargetTicketFact> = {},
+  ): RetargetTicketFact => ({ id: id as RetargetTicketFact["id"], status, ...over });
+  /** 前のチケット：作業ブランチ t1-one を main（既定）へ向けて done になった */
+  const one = ticket("t1", "done", { branch: "t1-one", base: "main" });
+  const retargets = (tickets: RetargetTicketFact[]) => decideBaseRetargets(tickets, "main");
+
+  it("done になったチケットの作業ブランチを base にしている終わっていないチケットを、前のチケットの base へ付け替える", () => {
+    expect(
+      retargets([one, ticket("t2", "review", { branch: "t2-two", base: "t1-one", pr: 12 })]),
+    ).toEqual([
+      { ticket: "t2", from: "t1-one", to: "main", via: ["t1"], branch: "t2-two", pr: 12 },
+    ]);
+    // 前のチケットの base が既定でなくても、その base へ付け替える。base の記録がない前のチケットは既定の base で読む
+    expect(
+      retargets([
+        ticket("t1", "done", { branch: "t1-one", base: "release/1.x" }),
+        ticket("t2", "in_progress", { branch: "t2-two", base: "t1-one" }),
+      ]),
+    ).toMatchObject([{ ticket: "t2", to: "release/1.x" }]);
+    expect(
+      retargets([
+        ticket("t1", "done", { branch: "t1-one" }),
+        ticket("t2", "in_progress", { branch: "t2-two", base: "t1-one" }),
+      ]),
+    ).toMatchObject([{ ticket: "t2", to: "main" }]);
+  });
+
+  it("まだ着手していないチケット（todo。作業ブランチも PR もない）の base も付け替える", () => {
+    expect(retargets([one, ticket("t2", "todo", { base: "t1-one" })])).toEqual([
+      { ticket: "t2", from: "t1-one", to: "main", via: ["t1"], branch: undefined, pr: undefined },
+    ]);
+  });
+
+  it("前のチケットが done でなければ付け替えない（作業中・見直し中・todo・abandoned）", () => {
+    const two = ticket("t2", "in_progress", { branch: "t2-two", base: "t1-one" });
+    for (const status of ["todo", "in_progress", "review"] as const)
+      expect(retargets([{ ...one, status }, two])).toEqual([]);
+    // abandoned はマージされていない（ブランチの記録も消える）ので、名前が残っていても見ない
+    expect(retargets([{ ...one, status: "abandoned" }, two])).toEqual([]);
+    expect(retargets([ticket("t1", "abandoned"), two])).toEqual([]);
+  });
+
+  it("終わったチケットと、base の記録がないチケット、done のチケットの作業ブランチでない base は付け替えない", () => {
+    expect(
+      retargets([
+        one,
+        ticket("t2", "done", { branch: "t2-two", base: "t1-one" }),
+        ticket("t3", "abandoned", { base: "t1-one" }),
+        ticket("t4", "in_progress", { branch: "t4-four" }),
+        ticket("t5", "in_progress", { branch: "t5-five", base: "main" }),
+        ticket("t6", "in_progress", { branch: "t6-six", base: "release/1.x" }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("前のチケットも積み上げていて、その前も done なら、done でないブランチに着くまで辿る", () => {
+    const two = ticket("t2", "done", { branch: "t2-two", base: "t1-one" });
+    const three = ticket("t3", "in_progress", { branch: "t3-three", base: "t2-two" });
+    expect(retargets([one, two, three])).toEqual([
+      {
+        ticket: "t3",
+        from: "t2-two",
+        to: "main",
+        via: ["t2", "t1"],
+        branch: "t3-three",
+        pr: undefined,
+      },
+    ]);
+    // その前がまだ作業中なら、その作業ブランチで止める（t2 は t1 の作業ブランチへ入った）。t2 は終わっているので付け替えない
+    expect(retargets([{ ...one, status: "review" }, two, three])).toEqual([
+      {
+        ticket: "t3",
+        from: "t2-two",
+        to: "t1-one",
+        via: ["t2"],
+        branch: "t3-three",
+        pr: undefined,
+      },
+    ]);
+  });
+
+  it("後のチケットが 2 つあれば、どちらも付け替え、結果は渡した並びになる", () => {
+    expect(
+      retargets([
+        ticket("t3", "review", { branch: "t3-three", base: "t1-one" }),
+        one,
+        ticket("t2", "in_progress", { branch: "t2-two", base: "t1-one" }),
+      ]).map((r) => r.ticket),
+    ).toEqual(["t3", "t2"]);
+  });
+
+  it("done のチケットが使った名前を終わっていないチケットが作業ブランチにしていれば、今も作業中のブランチなので付け替えない", () => {
+    expect(
+      retargets([
+        one,
+        ticket("t3", "in_progress", { branch: "t1-one", base: "main" }),
+        ticket("t2", "in_progress", { branch: "t2-two", base: "t1-one" }),
+      ]),
+    ).toEqual([]);
+    // 自分の作業ブランチを base にした（手で書いた）チケットも同じ
+    expect(
+      retargets([one, ticket("t2", "in_progress", { branch: "t1-one", base: "t1-one" })]),
+    ).toEqual([]);
+  });
+
+  it("同じ名前で done になったチケットの base が食い違う・辿ると元に戻る・辿った先が自分の作業ブランチなら付け替えない", () => {
+    const two = ticket("t2", "in_progress", { branch: "t2-two", base: "t1-one" });
+    expect(
+      retargets([one, ticket("t9", "done", { branch: "t1-one", base: "release/1.x" }), two]),
+    ).toEqual([]);
+    // 同じ base なら、どちらも via に入れて付け替える
+    expect(
+      retargets([one, ticket("t9", "done", { branch: "t1-one", base: "main" }), two]),
+    ).toMatchObject([{ ticket: "t2", to: "main", via: ["t1", "t9"] }]);
+    // 循環：t1 は a から b へ、t3 は b から a へ入った（手で書いた base）
+    expect(
+      retargets([
+        ticket("t1", "done", { branch: "a", base: "b" }),
+        ticket("t3", "done", { branch: "b", base: "a" }),
+        ticket("t2", "in_progress", { branch: "t2-two", base: "a" }),
+      ]),
+    ).toEqual([]);
+    // 前のチケットが、後のチケットの作業ブランチへ入っていた（互いに base にした）
+    expect(
+      retargets([
+        ticket("t1", "done", { branch: "t1-one", base: "t2-two" }),
+        ticket("t2", "in_progress", { branch: "t2-two", base: "t1-one" }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("新しい base は、リモートに作業ブランチがあればその先端へ取り込んで push し、なければ手元の先端へ取り込む。どちらもなければ取り込まない", () => {
+    const remote = "a".repeat(40);
+    const local = "b".repeat(40);
+    expect(decideBaseTakeIn({ remote, local })).toEqual({ onto: remote, push: true });
+    expect(decideBaseTakeIn({ remote, local: undefined })).toEqual({ onto: remote, push: true });
+    expect(decideBaseTakeIn({ remote: undefined, local })).toEqual({ onto: local, push: false });
+    expect(decideBaseTakeIn({ remote: undefined, local: undefined })).toBeUndefined();
+  });
+
+  it("付け替えた後の手順が進まなかったときの警告は、チケット・前後の base・理由・手で行うコマンドを言う", () => {
+    const retarget = { ticket: "t2", from: "t1-one", to: "main", via: ["t1"] };
+    const facts = { retarget, branch: "t2-two", mergeRef: "origin/main" };
+    const lead = "t2: its base was changed from t1-one to main (t1 became done)";
+    // 競合：取り込まず、人か作業のエージェントに渡す
+    expect(retargetConflictWarning(facts)).toBe(
+      `${lead}, but main could not be merged into work branch t2-two automatically (the changes conflict), so nothing was merged into it. Hand this to a person or to the agent working on t2: in the worktree of t2-two, run git merge origin/main, resolve the conflicts, commit, and push`,
+    );
+    expect(retargetNotMergedWarning(facts, "git push was refused: hook declined")).toBe(
+      `${lead}, but main was not merged into work branch t2-two (git push was refused: hook declined). To merge it by hand: in the worktree of t2-two, run git merge origin/main, then push`,
+    );
+    expect(
+      retargetLocalBehindWarning(facts, "local t2-two has other commits", "origin/t2-two"),
+    ).toBe(
+      `${lead}, and main was merged into origin/t2-two, but local t2-two was not fast-forwarded to it (local t2-two has other commits). Before working on it again: in the worktree of t2-two, run git merge origin/t2-two`,
+    );
+    expect(
+      retargetPrWarning(retarget, 12, "gh is not installed", "gh pr edit 12 --base main"),
+    ).toBe(
+      `${lead}, but PR #12 could not be pointed at main (gh is not installed). Point it there with gh pr edit 12 --base main; dg pr ready refuses a PR whose base is not the ticket's`,
+    );
   });
 });
