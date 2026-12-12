@@ -2,13 +2,6 @@ ticket: t1336
 rounds:
   - at: 2026-12-12T02:35:19Z
     findings:
-      - severity: heavy
-        category: documents not updated
-        cause: implementation
-        file: packages/core/src/guide/guide-work.md
-        line: 55
-        reason: "This PR adds a new refusal to dg merge: REJECTED when merge.base_methods gives merge or rebase for the ticket's base. The guide's steps for review.mode local (the last paragraph of 'Merging after approval', and the dg merge description in guide-review.md:15, which says dg merge squashes into base) only say what to do when the push of the base branch is refused. The procedure for the new refusal is missing: tell a person, and do not edit config or merge with git yourself. The dg next wait_merge step still gives dg merge for such a ticket, so an agent will reach this refusal with no guidance."
-        fix: "In guide-work.md:55 (and in the dg merge sentence of guide-review.md:15), add one sentence: when dg merge is refused with REJECTED because merge.base_methods gives merge or rebase for the ticket's base, do not go around it; tell a person what error.detail says (change the entry with dg config set). Update the guide snapshot."
       - severity: light
         category: UI wording
         cause: implementation
@@ -23,3 +16,12 @@ rounds:
         line: 1
         reason: "References lists packages/core/src/git/squash.ts, but the PR does not change it. The PR changes several files the section does not list: the new model/merge-method.ts, ADR-039, guide-all.md, and packages/web/src/l10n-core.ts with its screen snapshots."
         fix: No change to the code is needed. When filing similar tickets, list the model file for the pure function, the ADR, and the screen translations.
+  - at: 2026-12-12T07:11:45Z
+    findings:
+      - severity: light
+        category: documents wording
+        cause: implementation
+        file: packages/core/src/guide/guide-done.md
+        line: 21
+        reason: The review.mode local sentence of step 3 names the refusal of the push of the base branch for dg merge, but not the new REJECTED from merge.base_methods. It points to the 'Merging after approval' section of dg guide work, which now covers it, so an agent can still find the steps; only the parallel mention is missing.
+        fix: "Optionally add a short clause after the push-refusal sentence: if dg merge is refused with REJECTED because merge.base_methods gives merge or rebase for the base, tell a person what error.detail says (by the last paragraph of 'Merging after approval' in dg guide work). Update the guide snapshot."
