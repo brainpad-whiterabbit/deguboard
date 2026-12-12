@@ -686,6 +686,31 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(humanOnly.some((c) => c.startsWith(claim))).toBe(false);
   });
 
+  it("統合チケット（promote を持つ）の着手の claim の手には --branch を付けず、付けないことを案内する。人に頼む文も同じ（TK-16）", async () => {
+    const ctx = await prepared();
+    const promote = { from: "develop", to: "main" };
+    const commands = () =>
+      nextOf(ctx, facts({ ticket: { status: "todo", pr: undefined, promote } })).commands;
+    const step = commands();
+    // claim は --branch を使い方の誤りにするので、返す手のどこにも名前の引数を書かない
+    expect(step[0]).toBe("dg --json --actor agent ticket claim t1 --no-run --approved-by human");
+    expect(step.join("\n")).not.toContain("<short-english-words>");
+    expect(step.join("\n")).not.toContain("Give --branch short English words");
+    expect(step[2]).toContain("t1 is a promote ticket (develop into main)");
+    expect(step[2]).toContain("do not give --branch");
+    expect(step.join("\n")).toContain("(it then has the branch)");
+    await runCommand(workflowSet, asHuman(ctx), {
+      definition: {
+        boundaries: [
+          { from: "todo", to: "in_progress", requires: ["deps_done"], decide: "human_only" },
+        ],
+      },
+    });
+    const humanOnly = commands();
+    expect(humanOnly[0]).toContain("Ask a person to start t1 with dg ticket claim t1, and wait");
+    expect(humanOnly.join("\n")).not.toContain("<short-english-words>");
+  });
+
   it("フックが届くセッションでは、implement・fix の手はモデルが親と同じ（null）ときも、いつもサブエージェントに頼むと先に案内し、親が自分で進める道を案内しない（t713）", async () => {
     const ctx = await prepared();
     ctx.config = { ...ctx.config, models: { ...ctx.config.models, standard: "" } };

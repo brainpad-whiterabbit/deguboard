@@ -149,6 +149,16 @@ describe("前の作業の PR を外す判定", () => {
     expect(isEarlierWorkPr({ state: "MERGED", createdAt: BRANCH_AT }, byBranch)).toBe(false);
   });
 
+  it("統合チケットの元のブランチ（統合をくり返す develop など）で引いた、同じ head の前の統合の PR は外し、claim の後に出した今回の PR は使う（TK-16）", () => {
+    // 統合チケットの branch は promote.from そのもので、branch_at はその claim の時刻。前の統合の PR は同じ head で
+    // それより前に作られ、マージ済みか閉じているので外れる。今回の PR は claim の後に作るので、マージ済みでも使う。
+    // sync を通す経路は commands/promote.test.ts
+    for (const state of ["MERGED", "CLOSED"])
+      expect(isEarlierWorkPr({ state, createdAt: BEFORE }, byBranch)).toBe(true);
+    for (const state of ["OPEN", "MERGED"])
+      expect(isEarlierWorkPr({ state, createdAt: AFTER }, byBranch)).toBe(false);
+  });
+
   it("記録した番号で引いた PR・ブランチの記録の時刻がない・作成の時刻が読めないときは外さない", () => {
     const old = { state: "MERGED", createdAt: BEFORE };
     expect(isEarlierWorkPr(old, { recorded: true, branchAt: BRANCH_AT })).toBe(false);

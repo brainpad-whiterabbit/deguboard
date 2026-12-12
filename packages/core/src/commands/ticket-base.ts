@@ -43,15 +43,16 @@ export function basePatchValue(value: string | null): string | undefined {
 
 /**
  * チケットの base を、今の索引と config から決める。ticket は書き込む後の値（この操作で変えるラベル・Epic・Iteration を重ねたもの）で、
- * designated はチケットの指定（なければ undefined）
+ * designated はチケットの指定（なければ undefined）。統合チケット（promote を持つ）は、ほかの出どころを見ずに promote.to になる
  */
 export function decideBaseFor(
   store: Store,
   config: Config,
-  ticket: Pick<Ticket, "labels" | "epic" | "iteration">,
+  ticket: Pick<Ticket, "labels" | "epic" | "iteration"> & Pick<Partial<Ticket>, "promote">,
   designated: string | undefined,
 ): TicketBase {
   return decideTicketBase({
+    promote: ticket.promote?.to,
     ticket: designated,
     labels: ticket.labels,
     labelBases: config.git.label_bases,

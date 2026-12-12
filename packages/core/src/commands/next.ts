@@ -14,6 +14,7 @@ import {
 } from "../git/facts.js";
 import { withTipMerge } from "../git/tip-merge.js";
 import { decideBranchPrefix, withBranchPrefix } from "../model/branch-prefix.js";
+import { workHandlingOf } from "../model/promote.js";
 import { prUnused } from "../model/review-mode.js";
 import { OPENED_STEPS, REVIEW_STEP, type Run } from "../model/run.js";
 import { BRANCH_VALUE_FORM, gateLevelOf, gateScopeOf, type Ticket } from "../model/ticket.js";
@@ -149,7 +150,7 @@ const WAITABLE: readonly NextKind[] = ["implement", "review", "fix", "merge_base
 export interface StageFacts {
   ticket: Pick<
     Ticket,
-    "id" | "status" | "pr" | "branch" | "branch_at" | "gate" | "merged" | "base"
+    "id" | "status" | "pr" | "branch" | "branch_at" | "gate" | "merged" | "base" | "promote"
   >;
   /** Plan の待ち（after）と依存先の終わっていないもの */
   waiting: readonly string[];
@@ -513,9 +514,11 @@ export function wipCheckOf(
 /**
  * 着手の claim の手。todo → in_progress の境目の decide をエージェントに当て、値に合う付け方にする（ST-2）。
  * dg next は流れが --auto かを知らないので、人の承認を求める値では --approved-by human の形を返し、
- * 付けてよい場面と --auto に替える場面を文で添える。workflow.yaml に誤りがあって読めなければ Core の既定で案内する（claim が誤りを知らせる）
+ * 付けてよい場面と --auto に替える場面を文で添える。workflow.yaml に誤りがあって読めなければ Core の既定で案内する（claim が誤りを知らせる）。
+ * branchArg は claim に付けるブランチ名の引数（先頭に空白）。統合チケットは claim が --branch を受けないので空（model/promote.ts）
  */
-function claimCommandsOf(ctx: CommandContext, id: string, claim: string): string[] {
+function claimCommandsOf(ctx: CommandContext, id: string, branchArg: string): string[] {
+  const claim = `ticket claim ${id}${branchArg} --no-run`;
   const policy = operationPolicy(ctx.store.workflow?.resolved ?? DEFAULT_WORKFLOW, {
     command: "ticket.claim",
     move: { from: "todo", to: "in_progress" },
@@ -524,7 +527,7 @@ function claimCommandsOf(ctx: CommandContext, id: string, claim: string): string
   switch (judgeDecisions(policy.decisions, "agent")) {
     case "reject":
       return [
-        `Ask a person to start ${id} with dg ticket claim ${id} --branch <short-english-words>, and wait for it (only a person can start a ticket on this board; an agent's claim is rejected: ${values})`,
+        `Ask a person to start ${id} with dg ticket claim ${id}${branchArg}, and wait for it (only a person can start a ticket on this board; an agent's claim is rejected: ${values})`,
       ];
     case "approval":
       return [
@@ -696,21 +699,29 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
         ctx.store.tickets.get(id)?.data.iteration,
       );
       if (work.kind === "reject") return make("wait_human", null, [], work.message);
+      // 統合チケットの claim は名前を組み立てず、--branch を使い方の誤りにする（TK-16）。付けるかは promote 欄だけで決まる
+      const handling = workHandlingOf(facts.ticket);
       return make("implement", facts.implementStep, [
         ...delegate("implement it"),
-        ...claimCommandsOf(ctx, id, `ticket claim ${id} --branch <short-english-words> --no-run`),
-        // ブランチ名は dg が <id>-<値> に組み立てる（ST-3）。値に書けるものをここで知らせ、種類を前に付けた名前（feat/x）を渡させない。
-        // 接頭辞（ラベルの決まり）も dg が付けるので、記録する形に入れて見せる
-        `Give --branch short English words for the content, ${BRANCH_VALUE_FORM}. dg records the branch as ${withBranchPrefix(
-          decideBranchPrefix(
-            ctx.store.tickets.get(id)?.data.labels ?? [],
-            ctx.store.config.git.label_prefixes,
-          ),
-          `${id}-<value>`,
-        )}`,
+        ...claimCommandsOf(
+          ctx,
+          id,
+          handling.composesBranchName ? " --branch <short-english-words>" : "",
+        ),
+        handling.promote
+          ? `${id} is a promote ticket (${handling.promote.from} into ${handling.promote.to}): claim records ${handling.promote.from} as its branch and creates no worktree, so do not give --branch (see dg ticket claim --help)`
+          : // ブランチ名は dg が <id>-<値> に組み立てる（ST-3）。値に書けるものをここで知らせ、種類を前に付けた名前（feat/x）を渡させない。
+            // 接頭辞（ラベルの決まり）も dg が付けるので、記録する形に入れて見せる
+            `Give --branch short English words for the content, ${BRANCH_VALUE_FORM}. dg records the branch as ${withBranchPrefix(
+              decideBranchPrefix(
+                ctx.store.tickets.get(id)?.data.labels ?? [],
+                ctx.store.config.git.label_prefixes,
+              ),
+              `${id}-<value>`,
+            )}`,
         marker(facts.implementStep),
         // 文は claim の前に組むので、ブランチと worktree が空欄。claim の後に組み直して渡す
-        `After claim, rebuild the text with ${dg(`brief ${id} --role implement`)} and pass that text (it then has the branch and worktree)`,
+        `After claim, rebuild the text with ${dg(`brief ${id} --role implement`)} and pass that text (it then has the branch${handling.createsWorktree ? " and worktree" : ""})`,
         handOver,
       ]);
     }

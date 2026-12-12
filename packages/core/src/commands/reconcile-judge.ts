@@ -18,6 +18,7 @@ import { sameUser } from "../model/actor.js";
 import { isTerminal, type Status } from "../model/common.js";
 import { OPENED_STEPS, type Run, type RunId } from "../model/run.js";
 import type { Iteration } from "../model/iteration.js";
+import { workHandlingOf } from "../model/promote.js";
 import { ticketBaseOf } from "../model/ticket-base.js";
 import type { Ticket } from "../model/ticket.js";
 import {
@@ -67,7 +68,8 @@ export interface FixRunFacts {
 /** 対象のチケット 1 件の照合を決めるのに要る事実 */
 export interface TicketReconcileFacts extends FixRunFacts {
   /** 照合の対象のチケット（作業ブランチを持ち、終わっていない）の、ロックの中で読み直した今の値 */
-  ticket: Pick<Ticket, "id" | "status" | "pr" | "lines" | "merged"> & { branch: string };
+  ticket: Pick<Ticket, "id" | "status" | "pr" | "lines" | "merged"> &
+    Pick<Partial<Ticket>, "promote"> & { branch: string };
   /** 未チェックの受け入れ条件の番号（done にしたときに知らせる。TK-5） */
   unchecked: readonly number[];
   /** 依存するチケットがすべて終わっているか（事実の deps_done） */
@@ -315,7 +317,8 @@ export function decideTicketReconcile(f: TicketReconcileFacts): ReconcileAction[
   const { pr, prMergedHead, prLines, prMissing, ignoredPr } = f.branch;
   const facts = { ...f.branch.facts, deps_done: f.depsDone };
   const actions: ReconcileAction[] = [...implementationRunActions(f)];
-  if (ignoredPr)
+  // 統合チケットの元のブランチを head にした前の統合の PR は、あるのが普通なので、外したことを毎回は知らせない（TK-16）
+  if (ignoredPr && workHandlingOf(ticket).warnsEarlierPr)
     actions.push(
       warn(
         ticket.id,
@@ -475,7 +478,8 @@ export function decideOpenRunReconcile(f: OpenRunFacts): RunAction[] {
 }
 
 /** base の付け替えを決めるのに読むチケットの項目 */
-export type RetargetTicketFact = Pick<Ticket, "id" | "status" | "branch" | "base" | "pr">;
+export type RetargetTicketFact = Pick<Ticket, "id" | "status" | "branch" | "base" | "pr"> &
+  Pick<Partial<Ticket>, "promote">;
 
 /** 照合が付け替える base の 1 件（積み上げた作業の、後のチケット） */
 export interface BaseRetarget {
@@ -501,6 +505,8 @@ export interface BaseRetarget {
  *     （abandoned は見ない：マージされていない）。base の記録がないチケットは既定の base を使うので、対象にならない
  *   - 付け替える先は、前のチケットが使う base（記録がなければ fallback）。その base も done のチケットの作業ブランチなら、
  *     さらに辿る（3 段以上を積み、前の 2 つが同じ sync で done になったとき）
+ *   - done の統合チケット（promote を持つ。TK-16）の作業ブランチは数えない：長く続くブランチは統合の後も残り、
+ *     そこを base にしている作業は付け替えない
  *   - 終わっていないチケットが同じ名前の作業ブランチを持つなら、そのブランチは今も作業中なので、そこで止める
  *     （done のチケットが使った名前を、後のチケットが使い回している）
  *   - 同じ名前で done になったチケットの base が食い違う・辿ると元に戻る（循環）・辿った先が自分の作業ブランチのときは、
@@ -515,8 +521,12 @@ export function decideBaseRetargets(
   const done = new Map<string, RetargetTicketFact[]>();
   for (const t of tickets) {
     if (t.branch === undefined) continue;
-    if (t.status === "done") done.set(t.branch, [...(done.get(t.branch) ?? []), t]);
-    else if (!isTerminal(t.status)) working.add(t.branch);
+    // 統合チケットの元のブランチ（長く続くブランチ）は done になっても残るので、done の作業ブランチに数えない：
+    // そこを base にしている作業は、そのまま続く（model/promote.ts の retargetsStackedWork）
+    if (t.status === "done") {
+      if (workHandlingOf(t).retargetsStackedWork)
+        done.set(t.branch, [...(done.get(t.branch) ?? []), t]);
+    } else if (!isTerminal(t.status)) working.add(t.branch);
   }
   /** name を作業ブランチにして done になったチケットと、それが入った base。今も作業中・base が食い違うなら undefined */
   const mergedInto = (name: string): { ids: string[]; base: string } | undefined => {
@@ -653,6 +663,20 @@ export function stackedBranchKeptWarning(
   byHand: string,
 ): string {
   return `${id}: work branch ${branch} and its worktree were not deleted, because the branch is the base of ${stackedNames(stacked)} (work stacked on ${id}): deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. Run dg sync: once ${id} is done, it moves that work to the base of ${id}, points its PR there, and then deletes this branch when config's merge.delete_branch is true. When it is false, delete it by hand after that sync: ${byHand}`;
+}
+
+/**
+ * 統合チケット（id。TK-16）の元のブランチを、終わっていないチケットが base にしているので消さなかったときの警告。
+ * 統合チケットが done になっても、照合はそこを base にしている作業を付け替えない（decideBaseRetargets）ので、sync を待たせず、
+ * その作業が終わるか base を変えた後に手で消すところまで案内する
+ */
+export function promoteBranchInUseWarning(
+  id: string,
+  branch: string,
+  stacked: readonly StackedTicket[],
+  byHand: string,
+): string {
+  return `${id}: branch ${branch} and its worktree were not deleted, because the branch is the base of ${stackedNames(stacked)}, which is not finished: deleting it now would leave that work with no base, and GitHub closes a PR when the branch it targets is deleted. dg sync does not move work off the source branch of a promote ticket and does not delete the branch later. Once that work is finished or has another base (dg ticket update <id> --base <branch>), delete it by hand: ${byHand}`;
 }
 
 const stackedNames = (stacked: readonly StackedTicket[]): string =>

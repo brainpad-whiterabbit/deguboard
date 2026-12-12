@@ -2,7 +2,14 @@
 
 import { prettifyError, z } from "zod";
 import { OperationError, UsageError } from "../errors.js";
-import { baseTip, collectBranchFacts, fetchPrCreatedAt, findMergedLeftover } from "../git/facts.js";
+import {
+  baseTip,
+  collectBranchFacts,
+  fetchPrCreatedAt,
+  findMergedLeftover,
+  localTip,
+  reviewTip,
+} from "../git/facts.js";
 import { onBase, type BaseRepo } from "../git/repo.js";
 import { findBranchWorktree } from "../git/worktree.js";
 import { AbortWrite, withWrite } from "../git/write.js";
@@ -25,6 +32,7 @@ import {
   type Ticket,
 } from "../model/ticket.js";
 import { decideBranchPrefix, withBranchPrefix } from "../model/branch-prefix.js";
+import { PROMOTE_VALUE_FORM, promoteProblem, workHandlingOf } from "../model/promote.js";
 import { designatedBase, releasedBasePatch } from "../model/ticket-base.js";
 import type { Condition, FactName } from "../model/workflow.js";
 import { unresolvedFindings, type UnresolvedFindings } from "../run/findings.js";
@@ -192,6 +200,9 @@ function resolveOrigin(store: Store, refs: readonly string[], self?: TicketId): 
 const MERGED_LABEL_HELP =
   "Names are written in lowercase (UI becomes ui). A name recorded as merged into another label (dg label merge) is written as that label, with a warning";
 
+/** promote_from の説明（統合チケットが何で、claim とマージで何が違うか。create・import で同じ文） */
+const PROMOTE_FROM_HELP = `Makes this a promote ticket, which merges a long-lived branch into another (feature/x into main, develop into main): the branch to merge. Give it with promote_to; the two are recorded as promote: { from, to } (${PROMOTE_VALUE_FORM}; dg does not check that they exist). dg ticket claim records from as the ticket's branch and to as its base, and a merge deletes from only when dg created it (see dg ticket claim --help and dg pr merge --help)`;
+
 const ticketAttributes = {
   priority: z.enum(PRIORITIES).optional().describe("Priority"),
   labels: z.array(z.string()).optional().describe(`Labels. ${MERGED_LABEL_HELP}`),
@@ -250,9 +261,32 @@ const createInput = z.object({
     .describe(
       "Creator. Defaults to the acting actor. When an agent creates tickets on a person's instruction or approval, use human (the user themselves)",
     ),
+  // 要件 TK-16
+  promote_from: z.string().min(1).optional().describe(PROMOTE_FROM_HELP),
+  promote_to: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "For a promote ticket: the branch that promote_from is merged into. Needs promote_from",
+    ),
   ...ticketAttributes,
 });
 type CreateInput = z.output<typeof createInput>;
+
+/**
+ * 起票の promote_from・promote_to を、チケットの `promote` にする（TK-16）。どちらもなければ undefined（普通のチケット）。
+ * 片方だけ・ブランチ名に使えない値・同じブランチは拒む（値の検査は model/promote.ts の promoteProblem）
+ */
+function promoteToWrite(input: Pick<CreateInput, "promote_from" | "promote_to">) {
+  const { promote_from: from, promote_to: to } = input;
+  if (from === undefined && to === undefined) return undefined;
+  if (from === undefined || to === undefined)
+    throw new UsageError("promote_from and promote_to must be given together");
+  const problem = promoteProblem({ from, to });
+  if (problem) throw new OperationError("VALIDATION_FAILED", problem, `Give ${PROMOTE_VALUE_FORM}`);
+  return { from, to };
+}
 
 /**
  * チケットに書くラベル。名前を小文字にそろえ、統合済みの名前は統合先に置き換えて、置き換えたことを warnings に入れる（create・import・update の入口がここだけを通る）。
@@ -279,6 +313,7 @@ function buildTicket(
   // 元のチケットは今あるチケットだけ。下書きの仮のキーは受けない（不具合は、もうマージされた変更から出る）
   const origin = resolveOrigin(store, input.origin ?? []);
   requireOriginForCause(origin, input.origin_cause);
+  const promote = promoteToWrite(input);
   const now = nowIso(ctx);
   return {
     title: input.title,
@@ -291,6 +326,7 @@ function buildTicket(
     depends_on,
     ...(origin.length > 0 ? { origin } : {}),
     ...(input.origin_cause ? { origin_cause: input.origin_cause } : {}),
+    ...(promote ? { promote } : {}),
     created_by: resolveActorRef(ctx.actor, input.created_by ?? ctx.actor.id),
     ...(input.assignee ? { assignee: resolveActorRef(ctx.actor, input.assignee) } : {}),
     created_at: now,
@@ -667,7 +703,7 @@ export const ticketUpdate = defineCommand({
       .nullable()
       .optional()
       .describe(
-        `Work branch name. ${BRANCH_NAME_HELP}. Removing it makes this a task with no PR, which is left out of reconciliation. Names in use, and names whose tip is still a true ancestor of base, are rejected (BRANCH_IN_USE)`,
+        `Work branch name. ${BRANCH_NAME_HELP}. Removing it makes this a task with no PR, which is left out of reconciliation. Names in use, and names whose tip is still a true ancestor of base, are rejected (BRANCH_IN_USE). Rejected for a promote ticket, whose branch is its promote.from`,
       ),
     // 要件 TK-15
     base: z
@@ -676,7 +712,7 @@ export const ticketUpdate = defineCommand({
       .nullable()
       .optional()
       .describe(
-        `Base branch of this ticket: the branch its work branch starts from and is merged into. It is the ticket's own base, which comes before every other source when dg ticket claim records the base (see dg ticket claim --help). ${BASE_NAME_HELP}. It can be the work branch of a ticket this one builds on (stacked work): claim then cuts the work branch from that branch, and once that ticket is done, dg sync rewrites this base to that ticket's base, points the PR there, and merges it into the work branch (see dg sync --help). Removing it (none) drops the ticket's own base: a ticket in progress or in review then records the base that the other sources give now, and any other ticket has none until it is claimed`,
+        `Base branch of this ticket: the branch its work branch starts from and is merged into. It is the ticket's own base, which comes before every other source when dg ticket claim records the base (see dg ticket claim --help). ${BASE_NAME_HELP}. It can be the work branch of a ticket this one builds on (stacked work): claim then cuts the work branch from that branch, and once that ticket is done, dg sync rewrites this base to that ticket's base, points the PR there, and merges it into the work branch (see dg sync --help). Removing it (none) drops the ticket's own base: a ticket in progress or in review then records the base that the other sources give now, and any other ticket has none until it is claimed. Rejected for a promote ticket, whose base is its promote.to`,
       ),
     assignee: actorRef
       .nullable()
@@ -702,6 +738,13 @@ export const ticketUpdate = defineCommand({
         if (input.body !== undefined && input.acceptance !== undefined) {
           throw new UsageError("body and acceptance cannot be given together");
         }
+        // 統合チケットの branch と base は promote が決める（TK-16）。別の値を書かせると、欄と記録が食い違う
+        const { promote } = workHandlingOf(t);
+        if (promote && (input.branch !== undefined || input.base !== undefined))
+          throw new OperationError(
+            "REJECTED",
+            `${t.id} is a promote ticket (${promote.from} into ${promote.to}): its branch is ${promote.from} and its base is ${promote.to}, recorded by dg ticket claim, so branch and base cannot be changed`,
+          );
         // 画面は編集を始めたときの本文を expected_body で送る。読んだ後に本文が変わっていれば、上書きせずに拒否する（書き込みのロックの中で照らす）
         if (input.expected_body !== undefined && input.expected_body !== doc.body) {
           throw new OperationError(
@@ -1001,13 +1044,16 @@ export async function factsFor(
  * ブランチ名の使い回しを拒否する（ST-3）。終わっていない別のチケットが同じ名前を記録しているか、
  * 前の作業でマージ済みのブランチが同じ名前で残っていれば BRANCH_IN_USE。残ったブランチは照合が branch_merged で
  * done にし、PR を見ない照合では claim の時刻で外せないので、記録する前に止める。
- * マージ済みかは、チケットが使う base（baseRepo。照合が比べるのと同じ base）で確かめる
+ * マージ済みかは、チケットが使う base（baseRepo。照合が比べるのと同じ base）で確かめる。
+ * leftoverChecked が偽（統合チケット。model/promote.ts の checksLeftover）なら、残ったブランチは確かめない：
+ * 長く続くブランチは、前の統合で base に入ったままでよい
  */
 async function requireBranchAvailable(
   ctx: CommandContext,
   ticketId: string,
   branch: string,
   baseRepo: BaseRepo,
+  leftoverChecked = true,
 ): Promise<void> {
   const other = [...ctx.store.tickets.values()].find(
     (d) => d.id !== ticketId && d.data.branch === branch && !isTerminal(d.data.status),
@@ -1018,6 +1064,7 @@ async function requireBranchAvailable(
       `Branch ${branch} is in use by ${other.id} (${other.data.status}). Give a different name`,
     );
   }
+  if (!leftoverChecked) return;
   const leftover = await findMergedLeftover(baseRepo, branch);
   if (leftover) {
     throw new OperationError(
@@ -1214,6 +1261,17 @@ function defaultBranchName(ticket: Ticket): string {
 }
 
 /**
+ * 統合チケットの claim が起点（branch_base）に記録する、from の今の先端。コードのリモートがあれば from だけを取り込んで
+ * リモートの先端を読み、リモートにない（か、リモートがない）ときは手元の先端を読む（照合が先端を読む順と同じ。git/facts.ts の
+ * collectBranchFacts）。from がどこにもなければ undefined（dg は from があるかを確かめない）
+ */
+async function promoteStart(ctx: CommandContext, from: string): Promise<string | undefined> {
+  return (
+    (await reviewTip(ctx.repo, from, { fetch: true }))?.sha ?? (await localTip(ctx.repo, from))
+  );
+}
+
+/**
  * claim の書き込みの中（取り込みと索引の読み直しの後）で、もう一度の claim と分かったときに抜けるための印。
  * 書くものがないので書き込みを捨て、外で reclaim に回す（古い索引で判定すると、別のマシンで済んだ claim と PR の記録を見落とす）
  */
@@ -1374,6 +1432,7 @@ export const ticketClaim = defineCommand({
     "Start work on a ticket. Sets the assignee to yourself, records the branch and its start commit (branch_base: the tip of base, so that reconcile does not treat a branch with no commits as merged), and sets in_progress. Winning the push gives exclusive access. The Workflow's todo → in_progress boundary judges it, as for ticket move (see dg ticket move --help; dg workflow show gives its requires and decide): unmet requires reject it, and by the decide value an agent needs --approved-by or is rejected (when the value asks for a person's approval, an agent passes --approved-by after a person instructed or approved starting the ticket, where a person's approval of the Plan that includes it counts, or --auto in a flow that a person started with --auto, only when the value is ask_unless_auto; a person's claim is not asked). Claiming again (below) is not judged. Claiming a todo ticket assigned to another user changes the assignee with a warning, and the Workflow's governance.reassign judges it (dg workflow show gives its value). If the ticket is in a Plan awaiting approval, claim still succeeds and the warnings say to ask a person to approve it first. " +
     "It also records the ticket's base branch (base) and where it came from (base_from), taking the first of: the ticket's own base (dg ticket update --base; base_from ticket), the first entry of config's git.label_bases whose label the ticket carries (label), the base of its Epic (epic), the base of its Iteration (iteration), and config's git.base_branch (default). The recorded base does not change when the config, the Epic, or the Iteration changes later; change it with dg ticket update --base (dg sync rewrites a base that is the work branch of a ticket that became done; see dg sync --help). The recorded base is the branch the work starts from and is judged against: the work branch and the worktree are cut from its tip, and the quality gate, the merge, reconcile (dg sync), and the cleanup after the merge read it. A ticket in progress with no base recorded (claimed by an earlier version) is read with config's git.base_branch. " +
     "When the base comes from the Epic or the Iteration and that branch is not on the code remote (with no remote: not in the repository), claim creates it from the tip of config's git.base_branch, pushes it, records that on the Epic or the Iteration (base_created: the branch, the time, the actor, and the ticket), and prints the branch as base_created with a warning. A branch that is already there is used as it is and not recorded. If the branch cannot be created (the remote cannot be reached and no local ref of the branch exists, git.base_branch cannot be read, the base is git.base_branch itself, or the push is refused), claim is rejected (REJECTED) with the reason, and error.detail says how to create the branch by hand. A base from the ticket's own base, git.label_bases, or git.base_branch is never created, and neither is one for a claim with --without-branch. " +
+    "A promote ticket (one with promote: { from, to }, given at dg ticket create with --promote-from and --promote-to) merges a long-lived branch into another, and is claimed differently: branch is from as it is (no <id>- name is built, and --branch, --without-branch, and --worktree-path are usage errors), base is to (base_from promote, before every other source), branch_base is the tip of from at the claim (so that a from that is already in to from an earlier promotion is not read as this ticket's merge), a from whose tip is an ancestor of to is not rejected, neither branch is created or checked for existence, and no worktree is created (worktree is null). Make the PR from from into to. Whether a ticket is treated this way depends only on its promote field. " +
     "If lint.require_iteration is true and the ticket has no Iteration, it goes into the active Iteration (or else the planned one, if there is only one). If there is no target, or there is no active one and several are planned, it goes into none and the warnings say to ask a person. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it): if the ticket's Iteration is planned and no other Iteration is active, it becomes active; if another Iteration is active, or the ticket's Iteration is closed, claim is rejected (REJECTED, also with --without-branch), and the message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A ticket with no Iteration is not judged. Adding and starting are pushed in the same write as the claim. " +
     "After the push, it creates the work branch's worktree at worktree.root/<branch name> (change with --worktree-path) from that start commit, and puts its path in worktree. If a worktree for that branch already exists, it uses that; if only the local branch exists, it checks it out. If it cannot be created, the failure goes into the warnings and claim still succeeds. In a worktree it created (not an existing one), it runs config's worktree.setup commands; a failure goes into the warnings and claim still succeeds. That setup can take several minutes, such as pnpm install (limit 10 minutes), and claim does not return until it finishes. It creates no worktree with --no-worktree or --without-branch. " +
     "For an agent in a session that no dg hook has reached, it then opens an implementation Run (step implement) and prints its ID as run (on the last line of stdout in human output). The Run opens before the setup commands run. If it cannot be opened, only a warning is given and claim still succeeds. " +
@@ -1532,13 +1591,25 @@ export const ticketClaim = defineCommand({
           );
           warnings.push(`Changed the assignee from ${previous} to ${ctx.actor.id}`);
         }
+        // 統合チケット（promote を持つ。TK-16）は、作業ブランチが from そのもので base が to。名前を組み立てず、前の作業の
+        // 残りを検査せず、worktree を作らない。特別な扱いをするかは promote 欄だけで決まる（model/promote.ts の workHandlingOf）
+        const handling = workHandlingOf(doc.data);
+        if (
+          handling.promote &&
+          (input.branch !== undefined || input.without_branch || input.worktree_path !== undefined)
+        )
+          throw new UsageError(
+            `${doc.id} is a promote ticket (${handling.promote.from} into ${handling.promote.to}): claim records ${handling.promote.from} as its branch and creates no worktree, so branch, without_branch, and worktree_path cannot be given`,
+          );
         // 接頭辞は、チケットのラベルと決まり（git.label_prefixes）から決める。省いた名前にも同じ接頭辞を付ける
         const prefix = decideBranchPrefix(doc.data.labels, ctx.store.config.git.label_prefixes);
-        const branch = input.without_branch
-          ? undefined
-          : input.branch === undefined
-            ? withBranchPrefix(prefix, defaultBranchName(doc.data))
-            : workBranchName(doc.id, input.branch, prefix);
+        const branch = !handling.composesBranchName
+          ? handling.promote?.from
+          : input.without_branch
+            ? undefined
+            : input.branch === undefined
+              ? withBranchPrefix(prefix, defaultBranchName(doc.data))
+              : workBranchName(doc.id, input.branch, prefix);
         // base は優先順で決めて記録する（TK-15）。決めるのは claim のこのときだけで、後で config・Epic・Iteration を
         // 変えても記録は動かない。Iteration は、この claim が入れた後のもので見る。作業ブランチを切る元と、ブランチ名が
         // 使えるかの確かめがこの base を読むので、どちらよりも先に決める
@@ -1561,10 +1632,17 @@ export const ticketClaim = defineCommand({
             doc.id,
             branch,
             basePlan ? onBase(ctx.repo, basePlan.facts.fallback) : baseRepo,
+            handling.checksLeftover,
           );
         // 起点は requireBranchAvailable が取り込んだ、チケットの base の先端（作る base は、作る元の先端）。worktree はこの SHA から切り、
-        // 照合は先端がこれと同じブランチ（作業のないまま push したもの）を、base が進んでもマージ済みにしない（ST-4）
-        let start = branch ? (basePlan?.start ?? (await baseTip(baseRepo))) : undefined;
+        // 照合は先端がこれと同じブランチ（作業のないまま push したもの）を、base が進んでもマージ済みにしない（ST-4）。
+        // 統合チケットは切らないので、取り込んだ from の今の先端を起点にする：前の統合で to に入ったままの from を、
+        // 照合がこのチケットのマージと読まない（from が進むか、PR のマージを見てから done にする）
+        let start = !branch
+          ? undefined
+          : handling.promote
+            ? await promoteStart(ctx, branch)
+            : (basePlan?.start ?? (await baseTip(baseRepo)));
         // Iteration への追加と開始は claim と同じ書き込みに入れ、claim の push で一緒に決まるようにする（ST-3）
         await startIterationForClaim(ctx, doc, iteration, iterationWarnings);
         if (basePlan) {
@@ -1648,10 +1726,10 @@ export const ticketClaim = defineCommand({
       { session: input.session, fresh: true },
       warnings,
     );
-    // worktree を作るのは claim が push で取れた後（取れなかった claim でブランチを残さない）
+    // worktree を作るのは claim が push で取れた後（取れなかった claim でブランチを残さない）。統合チケットは作らない（TK-16）
     const branch = result.value.data.branch;
     const made =
-      branch && !input.no_worktree
+      branch && !input.no_worktree && workHandlingOf(result.value.data).createsWorktree
         ? await prepareWorktreeForClaim(ctx, branch, input.worktree_path, warnings, {
             base: baseOfTicket(ctx, result.value.data),
             start: result.value.data.branch_base,

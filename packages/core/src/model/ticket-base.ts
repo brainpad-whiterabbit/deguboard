@@ -6,10 +6,10 @@ import { isSafeBranchName } from "./common.js";
 
 /**
  * base を決めた出どころ（チケットの `base_from`）。優先順はこの並びで、前のものほど強い：
- * ticket（チケットの指定 `ticket update --base`）＞ label（config の git.label_bases）＞ epic（Epic の base）＞
- * iteration（Iteration の base）＞ default（config の git.base_branch）
+ * promote（統合チケットの `promote.to`。model/promote.ts）＞ ticket（チケットの指定 `ticket update --base`）＞
+ * label（config の git.label_bases）＞ epic（Epic の base）＞ iteration（Iteration の base）＞ default（config の git.base_branch）
  */
-export const BASE_SOURCES = ["ticket", "label", "epic", "iteration", "default"] as const;
+export const BASE_SOURCES = ["promote", "ticket", "label", "epic", "iteration", "default"] as const;
 export type BaseSource = (typeof BASE_SOURCES)[number];
 
 /** ラベルの決まりの 1 つ（config の git.label_bases の 1 項目 `<label>=<branch>` を読んだもの） */
@@ -49,6 +49,8 @@ export function labelBasesProblem(entries: readonly string[]): string | undefine
 
 /** base を決める事実。どれも呼び手が読んで渡す */
 export interface TicketBaseFacts {
+  /** 統合チケットの統合する先（`promote.to`。普通のチケットは undefined） */
+  promote?: string | undefined;
   /** チケットの指定（designatedBase。なければ undefined） */
   ticket?: string | undefined;
   /** チケットのラベル */
@@ -76,6 +78,7 @@ export interface TicketBase {
  * 形に合わない決まりは読み飛ばす（スキーマが弾くので、ここに来るのは手で書いたファイルだけ）
  */
 export function decideTicketBase(facts: TicketBaseFacts): TicketBase {
+  if (facts.promote !== undefined) return { base: facts.promote, from: "promote" };
   if (facts.ticket !== undefined) return { base: facts.ticket, from: "ticket" };
   const labels = new Set(facts.labels.map((l) => l.toLowerCase()));
   for (const entry of facts.labelBases) {

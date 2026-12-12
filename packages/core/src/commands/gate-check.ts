@@ -8,15 +8,19 @@
 // dg gate --only check は、作業ブランチの worktree の HEAD（push の前のコミットも）を検査する（t741）。見直しの前と手直しの後に回すので、
 // 軽い検査で済まないときは、全体の代わりに見直しの前の検査（actions.pre_review_test）を回す。未設定なら全体。見直しの前の検査が通っても
 // full は動かさず、ready・merge の検査はその結果を使わない（全体の検査は ready の前の 1 回で足りる。選び方は planCheck。t1154）
+// 統合チケット（claim が worktree を作らない。TK-16）は、from の先端に一時の worktree を作って回し、終わったら消す（どこで回すかは model/promote.ts の checkRunsIn）
 
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { baseRefName } from "../git/facts.js";
+import { defaultWorktreePath, withTemporaryWorktree } from "../git/branch-worktree.js";
+import { baseRefName, localTip, reviewTip } from "../git/facts.js";
 import { runGit, runProcess } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
 import { ACTIONS_TEST_TIMEOUT_MS, type Config } from "../model/config.js";
+import { workHandlingOf } from "../model/promote.js";
 import type { Ticket } from "../model/ticket.js";
 import { writeFileAtomic } from "../storage/atomic.js";
+import { setupFailureIn } from "./claim-setup.js";
 import type { CommandContext } from "./define.js";
 import { repoOfTicket } from "./ticket-base.js";
 
@@ -310,7 +314,8 @@ async function hasUncommittedChanges(dir: string): Promise<boolean> {
  * 検査の条件を判定する。actions.test が空なら判定しない（通す）。既定では、作業ブランチの最新のコミット（リモートの先端）を
  * checkout した、未コミットの変更のない作業ブランチの worktree で回す。local（dg gate --only check）は worktree の HEAD を、
  * 未コミットの変更がないことを確かめて検査する（push の前でもよい）。どちらも結果はコミットとコマンドごとに覚える。
- * local は見直しの前の検査の場面でもあり、全体の代わりに actions.pre_review_test を回す（planCheck）
+ * local は見直しの前の検査の場面でもあり、全体の代わりに actions.pre_review_test を回す（planCheck）。
+ * 統合チケット（作業ブランチの worktree がない）は、どちらの場面も from の先端に一時の worktree を作って回し、終わったら消す
  */
 export async function judgeCheck(
   ctx: CommandContext,
@@ -327,7 +332,17 @@ export async function judgeCheck(
     return { ok: false, detail: "There is no work branch, so the check cannot be run" };
   let dir: string | undefined;
   let sha: string | undefined;
-  if (options.local) {
+  // 統合チケットは claim が worktree を作らないので、from の先端の一時の worktree で回す（どこで回すかは model/promote.ts の checkRunsIn）
+  const temporary = workHandlingOf(ticket).checkRunsIn === "temporary_worktree";
+  if (temporary) {
+    // local（push の前の検査）は、取り込んだリモートの先端を、リモートにない from は手元の先端を検査する（claim が起点を読む順と同じ）
+    sha = options.local
+      ? ((await reviewTip(ctx.repo, ticket.branch, { fetch: true }))?.sha ??
+        (await localTip(ctx.repo, ticket.branch)))
+      : await latestCommit(ctx, ticket.branch);
+    if (!sha)
+      return { ok: false, detail: `Cannot read the latest commit of branch ${ticket.branch}` };
+  } else if (options.local) {
     dir = (await findBranchWorktree(ctx.repo, ticket.branch)) ?? undefined;
     if (!dir)
       return {
@@ -362,32 +377,57 @@ export async function judgeCheck(
   let result: { code: number; tail: string };
   if (found) result = found;
   else {
-    dir ??= (await findBranchWorktree(ctx.repo, ticket.branch)) ?? undefined;
-    if (!dir)
-      return {
-        ok: false,
-        detail: `Work branch ${ticket.branch} has no worktree and no check result for the latest commit ${short(sha)}, so the check cannot be run (claim creates the worktree. dg pr merge deletes the worktree after the check passes, so do not delete it earlier)`,
-      };
-    const head = (await runGit(dir, ["rev-parse", "HEAD"])).stdout.trim();
-    if (head !== sha)
-      return {
-        ok: false,
-        detail: `The worktree HEAD (${short(head)}) is not the latest commit of the work branch (${short(sha)}). Align them with push or pull first`,
-      };
-    if (await hasUncommittedChanges(dir))
-      return {
-        ok: false,
-        detail: `Worktree ${dir} has uncommitted changes, so the check is not run (commit and push first)`,
-      };
     const [file0, ...args] = command;
-    try {
-      const out = await runProcess(dir, file0!, args, {
+    const runIn = async (cwd: string) => {
+      const out = await runProcess(cwd, file0!, args, {
         allowFailure: true,
         timeoutMs: ACTIONS_TEST_TIMEOUT_MS,
       });
-      result = { code: out.code, tail: tailOf(out.stdout, out.stderr) };
+      return { code: out.code, tail: tailOf(out.stdout, out.stderr) };
+    };
+    if (!temporary) {
+      dir ??= (await findBranchWorktree(ctx.repo, ticket.branch)) ?? undefined;
+      if (!dir)
+        return {
+          ok: false,
+          detail: `Work branch ${ticket.branch} has no worktree and no check result for the latest commit ${short(sha)}, so the check cannot be run (claim creates the worktree. dg pr merge deletes the worktree after the check passes, so do not delete it earlier)`,
+        };
+      const head = (await runGit(dir, ["rev-parse", "HEAD"])).stdout.trim();
+      if (head !== sha)
+        return {
+          ok: false,
+          detail: `The worktree HEAD (${short(head)}) is not the latest commit of the work branch (${short(sha)}). Align them with push or pull first`,
+        };
+      if (await hasUncommittedChanges(dir))
+        return {
+          ok: false,
+          detail: `Worktree ${dir} has uncommitted changes, so the check is not run (commit and push first)`,
+        };
+    }
+    try {
+      if (dir) result = await runIn(dir);
+      else {
+        // claim の worktree と同じ準備（worktree.setup）をしてから回す。準備が止まったら検査は回さず、覚えない
+        const ran = await withTemporaryWorktree(
+          ctx.repo,
+          {
+            sha,
+            // worktree.root そのもの（ブランチ名をつながない）
+            root: defaultWorktreePath(ctx.repo, ctx.config.worktree.root, ""),
+            prefix: `.dg-check-${ticket.id}-`,
+          },
+          async (tmp) => (await setupFailureIn(ctx, tmp)) ?? (await runIn(tmp)),
+        );
+        if (typeof ran === "string")
+          return {
+            ok: false,
+            detail: `Cannot run the check (${shown}) in a temporary worktree at commit ${short(sha)} of ${ticket.branch}: ${ran}`,
+            ran: true,
+          };
+        result = ran;
+      }
     } catch (error) {
-      // コマンドが見つからない・時間内に終わらない。どちらも回し直せば変わりうるので覚えない
+      // コマンドが見つからない・時間内に終わらない・一時の worktree を作れない。どれも回し直せば変わりうるので覚えない
       const reason = error instanceof Error ? error.message : String(error);
       return { ok: false, detail: `Cannot run the check (${shown}): ${reason}`, ran: true };
     }
@@ -407,15 +447,20 @@ export async function judgeCheck(
     }
   }
   const ran = found ? {} : { ran: true as const };
+  // 統合チケットで回したときは、どこで回したかを添える（作業ブランチの worktree がないのに検査が回る理由）
+  const where =
+    temporary && !found
+      ? ` (ran in a temporary worktree at the tip of ${ticket.branch}, which dg removed afterwards: a promote ticket has no worktree)`
+      : "";
   return result.code === 0
     ? {
         ok: true,
-        detail: `The check (${shown}) passed on the latest commit ${short(sha)}${why}${found ? " (reused the remembered result for this commit)" : ""}`,
+        detail: `The check (${shown}) passed on the latest commit ${short(sha)}${why}${where}${found ? " (reused the remembered result for this commit)" : ""}`,
         ...ran,
       }
     : {
         ok: false,
-        detail: `The check (${shown}) failed on the latest commit ${short(sha)} (exit ${result.code})${why}. End of output:\n${result.tail}`,
+        detail: `The check (${shown}) failed on the latest commit ${short(sha)} (exit ${result.code})${why}${where}. End of output:\n${result.tail}`,
         ...ran,
       };
 }
