@@ -13,6 +13,7 @@ import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
+import { labelPrefixesProblem, PREFIX_VALUE_FORM } from "./branch-prefix.js";
 import { BASE_VALUE_FORM, labelBasesProblem } from "./ticket-base.js";
 
 const COMMIT_MODES = ["each", "batch", "manual"] as const;
@@ -365,6 +366,23 @@ export const configSchema = z.looseObject({
           description: `Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is ${BASE_VALUE_FORM} (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change`,
           example: ["hotfix=release/1.x"],
           empty: "No ticket gets its base from a label",
+        },
+      ),
+      // ラベルの決まり（作業ブランチの名前の接頭辞。model/branch-prefix.ts）。チーム専用：人ごとに違うと、
+      // 同じチケットのブランチの名前の形が claim した人で変わる
+      label_prefixes: described(
+        z
+          .array(z.string().min(1))
+          .superRefine((entries, ctx) => {
+            const problem = labelPrefixesProblem(entries);
+            if (problem) ctx.addIssue({ code: "custom", message: problem });
+          })
+          .default([]),
+        {
+          summary: "Work branch prefix for tickets that carry a label, as <label>=<prefix>",
+          description: `Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is ${PREFIX_VALUE_FORM} (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change`,
+          example: ["hotfix=hotfix"],
+          empty: "No work branch gets a prefix",
         },
       ),
     })

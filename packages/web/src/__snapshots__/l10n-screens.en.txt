@@ -676,6 +676,22 @@ Reset to Default
 When empty: No ticket gets its base from a label
 Details
 Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is a branch name without the remote name (such as release/1.x) (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change
+Work branch prefix by label
+git.label_prefixes
+[title] Default: Empty
+Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting git.label_prefixes)
+Work branch prefix for tickets that carry a label, as <label>=<prefix>
+Empty
+[aria-label] Items
+[placeholder] e.g. hotfix=hotfix
+Add
+[title] Reset to default Empty
+Reset to Default
+When empty: No work branch gets a prefix
+Details
+Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is one word in lowercase letters, digits, and hyphens, up to 30 characters, with no / and not in the form of a ticket ID (such as hotfix) (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change
 Worktree location
 worktree.root
 [title] Default: ../<repo>.worktrees

@@ -15,15 +15,19 @@
 
 import { OperationError, UsageError, type DeguboardError } from "../errors.js";
 import { sameUser, type ActorKind } from "../model/actor.js";
+import { withBranchPrefix, withoutBranchPrefix } from "../model/branch-prefix.js";
 import { BRANCH_VALUE_MAX, type Ticket } from "../model/ticket.js";
 import { SESSION_ID } from "./hook-records.js";
 
 /**
  * 作業ブランチの名前を `<id>-<値>` に組み立てる（ST-3）。ブランチからチケットを ID で探せるように、dg が ID を付ける。
  * 自分の ID と `-` で始まる値（と ID だけの値）はそのまま使い、別のチケットの ID で始まる値は取り違えるので拒む。
- * 値は英小文字・数字・ハイフンだけ（`/` を含む `feat/x` のような名前も拒む）。使えない値は UsageError を投げる
+ * 値は英小文字・数字・ハイフンだけ（`/` を含む `feat/x` のような名前も拒む）。使えない値は UsageError を投げる。
+ * prefix（ラベルの決まりが与える接頭辞。model/branch-prefix.ts の decideBranchPrefix）があれば `<接頭辞>/<id>-<値>` にする。
+ * 接頭辞を付けるのは dg だけで、値の検査（文字・長さ・ID の取り違え）は接頭辞のない部分に、接頭辞がないときと同じに掛ける
  */
-export function workBranchName(ticketId: string, value: string): string {
+export function workBranchName(ticketId: string, value: string, prefix?: string): string {
+  const lead = withBranchPrefix(prefix, `${ticketId}-`);
   if (value.length > BRANCH_VALUE_MAX) {
     throw new UsageError(
       `The branch value is ${value.length} characters long. Give short English words, up to ${BRANCH_VALUE_MAX} characters`,
@@ -31,17 +35,18 @@ export function workBranchName(ticketId: string, value: string): string {
   }
   if (!/^[a-z0-9][a-z0-9-]*$/.test(value)) {
     throw new UsageError(
-      `The branch value "${value}" has characters that cannot be used. Give short English words in lowercase letters, digits, and hyphens (dg records the branch as ${ticketId}-<value>)`,
+      `The branch value "${value}" has characters that cannot be used. Give short English words in lowercase letters, digits, and hyphens (dg records the branch as ${lead}<value>)`,
     );
   }
-  if (value === ticketId || value.startsWith(`${ticketId}-`)) return value;
+  if (value === ticketId || value.startsWith(`${ticketId}-`))
+    return withBranchPrefix(prefix, value);
   const otherId = /^t\d+(?=-|$)/.exec(value)?.[0];
   if (otherId) {
     throw new UsageError(
-      `The branch value "${value}" starts with another ticket's ID (${otherId}). Leave the ID out: dg puts ${ticketId}- in front of the value`,
+      `The branch value "${value}" starts with another ticket's ID (${otherId}). Leave the ID out: dg puts ${lead} in front of the value`,
     );
   }
-  return `${ticketId}-${value}`;
+  return `${lead}${value}`;
 }
 
 /** claim を拒む、という決定。code は dg のエラーの code（INVALID_INPUT は使い方の誤り） */
@@ -454,14 +459,16 @@ type ReclaimDecision =
  * もう一度の claim を拒むか、手直しの始まりとして進めるかを決める（ST-9）。チケットは変えないので、ブランチを変える指定
  * （--without-branch と、別の名前になる --branch）は拒む。--branch は最初の claim と同じ値（`fix-login`）でも通るように、
  * 組み立てた後の名前で比べる（ST-3）。記録済みの名前そのもの（`<id>-` を付ける前の版が記録した `feature/x` など）は、組み立てずに通す。
- * 名前に使えない値は、組み立ての規則の誤りとして workBranchName が UsageError を投げる
+ * 接頭辞のある記録（`hotfix/t12-fix`）とは、接頭辞を除いた部分で比べる（決まりは claim の後に変わることがあるので、今の決まりで
+ * 組み立て直さない）。名前に使えない値は、組み立ての規則の誤りとして workBranchName が UsageError を投げる
  */
 export function decideReclaim(f: ReclaimFacts): ReclaimDecision {
   const { ticket } = f;
   const sameBranch =
     f.branch === undefined ||
     f.branch === ticket.branch ||
-    workBranchName(ticket.id, f.branch) === ticket.branch;
+    (ticket.branch !== undefined &&
+      workBranchName(ticket.id, f.branch) === withoutBranchPrefix(ticket.branch));
   if (f.withoutBranch || !sameBranch)
     return {
       kind: "reject",

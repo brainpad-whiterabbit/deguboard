@@ -99,8 +99,9 @@ describe("スキーマ", () => {
     ]);
     for (const key of [
       "git.base_branch",
-      // ラベルの決まりが人ごとに違うと、同じチケットの base が claim した人で変わる
+      // ラベルの決まりが人ごとに違うと、同じチケットの base とブランチの名前の形が claim した人で変わる
       "git.label_bases",
+      "git.label_prefixes",
       "metrics.read_transcripts",
       "merge.delete_branch",
       "review.mode",
@@ -657,6 +658,7 @@ describe("スキーマ", () => {
       "git.data_branch",
       "git.base_branch",
       "git.label_bases",
+      "git.label_prefixes",
       "worktree.root",
       "worktree.setup",
       "commit.mode",
