@@ -320,6 +320,48 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     });
   });
 
+  it("統合チケット（TK-16）の記録のない from（develop）は、--delete-branch でもマージの後に消さずに警告する", async () => {
+    const { f, ctx, rev } = await prepared();
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+    // 長く続く develop：dg が作ったと記録していない（Epic・Iteration の base_created にない）
+    await git(f.cloneA, ["checkout", "-qb", "develop"]);
+    await writeFile(path.join(f.cloneA, "develop.txt"), "統合する変更\n");
+    await git(f.cloneA, ["add", "develop.txt"]);
+    await git(f.cloneA, ["commit", "-q", "-m", "develop の変更"]);
+    await git(f.cloneA, ["push", "-q", "origin", "develop"]);
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+    const developTip = await rev("refs/heads/develop");
+    const id = (
+      await runCommand(ticketCreate, asHuman(ctx), {
+        title: "Promote develop",
+        promote_from: "develop",
+        promote_to: "main",
+        gate: "free",
+      })
+    ).data.id;
+    await runCommand(ticketClaim, ctx, { ticket: id, no_run: true, approved_by: "human" });
+    const fresh = await openContext({ cwd: f.cloneA, actor });
+    const merged = await runCommand(merge, fresh, {
+      ticket: id,
+      delete_branch: true,
+      approved_by: "human",
+    });
+    // マージはする（main を squash のコミットへ進める）が、develop は消さない
+    expect(await rev("refs/heads/main")).toBe((merged.data as MergeView).commit);
+    expect((merged.data as MergeView).removed).toEqual({
+      worktree: null,
+      local_branch: null,
+      remote_branch: null,
+    });
+    expect(merged.warnings.filter((w) => w.startsWith(`${id}:`))).toEqual([
+      `${id}: branch develop was not deleted, because it is the source branch of a promote ticket and is not recorded as created by dg (base_created of an Epic or an Iteration). Do not delete it by hand unless a person asks`,
+    ]);
+    expect(await rev("refs/heads/develop")).toBe(developTip);
+    expect(
+      (await git(f.cloneA, ["ls-remote", "origin", "refs/heads/develop"])).stdout.split(/\s+/)[0],
+    ).toBe(developTip);
+  });
+
   it("merge.delete_branch が true なら、作業ブランチを checkout した別の worktree も消す（squash した先端は base の祖先でないので、記録した先端で確かめる）。コミットしていない変更のある worktree は消さずに警告し、変更を除いてもう一度呼ぶと片付ける", async () => {
     const { f, ctx, ticket } = await prepared();
     await runCommand(configSet, asHuman(ctx), { key: "merge.delete_branch", value: "true" });
