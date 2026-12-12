@@ -14,7 +14,13 @@ import { onBase, type BaseRepo } from "../git/repo.js";
 import { findBranchWorktree } from "../git/worktree.js";
 import { AbortWrite, withWrite } from "../git/write.js";
 import { resolveActorRef, sameUser } from "../model/actor.js";
-import { STATUSES, isTerminal, statusSchema, type Status } from "../model/common.js";
+import {
+  STATUSES,
+  isSafeBranchName,
+  isTerminal,
+  statusSchema,
+  type Status,
+} from "../model/common.js";
 import { parseId, type TicketId } from "../model/id.js";
 import { labelRenameWarnings, normalizeLabelNames } from "../model/labels.js";
 import { FINDING_CAUSES, OPENED_STEPS, type RunId, type StepOpener } from "../model/run.js";
@@ -33,7 +39,12 @@ import {
 } from "../model/ticket.js";
 import { decideBranchPrefix, withBranchPrefix } from "../model/branch-prefix.js";
 import { PROMOTE_VALUE_FORM, promoteProblem, workHandlingOf } from "../model/promote.js";
-import { designatedBase, releasedBasePatch } from "../model/ticket-base.js";
+import {
+  BASE_VALUE_FORM,
+  designatedBase,
+  releasedBasePatch,
+  type BaseSource,
+} from "../model/ticket-base.js";
 import type { Condition, FactName } from "../model/workflow.js";
 import { unresolvedFindings, type UnresolvedFindings } from "../run/findings.js";
 import { dropRunning, peekRunningRuns, readRunningRuns, runAgentByTicket } from "../run/record.js";
@@ -72,6 +83,7 @@ import {
   basePatchValue,
   decideBaseFor,
   repoOfTicket,
+  requireBaseName,
 } from "./ticket-base.js";
 import { dropSessionClaim, guardSessionClaim, recordSessionClaim } from "./claim-sessions.js";
 import {
@@ -196,6 +208,58 @@ function resolveOrigin(store: Store, refs: readonly string[], self?: TicketId): 
   return ids;
 }
 
+/** backport_of と backport_to の説明（TK-17）。create・import と update で同じ文を使い、update は外し方だけを足す */
+const BACKPORT_OF_HELP =
+  "Makes this a backport ticket: the ID of the ticket whose change this ticket also brings into its own base branch (such as release/1.x). Needs base, the branch the change goes into: the work branch is cut from it and merged into it. It is not origin (a backport is not a defect of that ticket), so it is not counted as rework. Only an existing ticket, not the ticket itself, and not on a promote ticket";
+const BACKPORT_TO_HELP = `The other branches that this ticket's change also goes into after it is merged (the declaration of its backports). Give ${BASE_VALUE_FORM} for each. Once the ticket is done, dg next suggests filing a backport ticket (one with backport_of) for each branch that has none yet (see dg next --help); dg files and merges nothing from it`;
+
+/**
+ * backport_of（元のチケット。TK-17）の参照を ID にする。今あるチケットだけを受ける。
+ * self は書き込む相手のチケットで、自分自身を元にするのは拒む（作成と取り込みでは、まだない ID なので store.require が拒む）
+ */
+function resolveBackportOf(store: Store, ref: string, self?: TicketId): TicketId {
+  const id = store.require("ticket", ref).data.id;
+  if (id === self)
+    throw new OperationError("REJECTED", `backport_of cannot be the ticket itself (${self})`);
+  return id;
+}
+
+/**
+ * backport チケットは、チケットの指定の base（入れ先）を持つ（TK-17）。ないと、claim が決まりか既定の base から作業ブランチを切り、
+ * 元の変更がもう入っているブランチへ向くうえ、dg next がどの入れ先の backport かを数えられない。統合チケットは base が
+ * promote.to に決まっているので、backport にしない。書き込んだ後の値で照らす
+ */
+function requireBaseForBackport(
+  backportOf: unknown,
+  designated: string | undefined,
+  promote: unknown,
+): void {
+  if (backportOf === undefined) return;
+  if (promote !== undefined)
+    throw new OperationError(
+      "REJECTED",
+      "backport_of cannot be set on a promote ticket (its base is its promote.to)",
+    );
+  if (designated === undefined)
+    throw new OperationError(
+      "REJECTED",
+      "backport_of needs the ticket's own base (the branch the change is backported into). Give base with it (on update, set --base first or together; to drop the base, remove backport_of with --backport-of none)",
+    );
+}
+
+/** backport_to（backport 先の宣言。TK-17）に書く値。ブランチ名に使えない値を拒み、同じ値は 1 回にまとめる。空なら undefined（欄を持たせない） */
+function backportToWrite(values: readonly string[]): string[] | undefined {
+  const branches = [...new Set(values.map((v) => v.trim()))];
+  for (const branch of branches)
+    if (!isSafeBranchName(branch))
+      throw new OperationError(
+        "VALIDATION_FAILED",
+        `"${branch}" in backport_to cannot be used as a branch name`,
+        `Give ${BASE_VALUE_FORM}`,
+      );
+  return branches.length > 0 ? branches : undefined;
+}
+
 /** ラベルの欄の説明に足す、小文字にそろえることと統合済みの名前の扱い（create・import・update で同じ文） */
 const MERGED_LABEL_HELP =
   "Names are written in lowercase (UI becomes ui). A name recorded as merged into another label (dg label merge) is written as that label, with a warning";
@@ -219,6 +283,9 @@ const ticketAttributes = {
   // 要件 TK-12
   origin: z.array(z.string()).optional().describe(ORIGIN_HELP),
   origin_cause: z.enum(FINDING_CAUSES).optional().describe(ORIGIN_CAUSE_HELP),
+  // 要件 TK-17
+  backport_of: z.string().min(1).optional().describe(BACKPORT_OF_HELP),
+  backport_to: z.array(z.string().min(1)).optional().describe(BACKPORT_TO_HELP),
   assignee: actorRef
     .optional()
     .describe("Assignee. human for yourself, agent for your own AI, otherwise the ID as-is"),
@@ -270,6 +337,14 @@ const createInput = z.object({
     .describe(
       "For a promote ticket: the branch that promote_from is merged into. Needs promote_from",
     ),
+  // 要件 TK-15。起票のときに指定を付けられるのは、backport チケット（TK-17）を 1 回の起票で入れ先に向けるため
+  base: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      `Base branch of this ticket, recorded as the ticket's own base (the same as dg ticket update --base; see there): the branch its work branch starts from and is merged into. ${BASE_NAME_HELP}. Cannot be given with promote_from and promote_to`,
+    ),
   ...ticketAttributes,
 });
 type CreateInput = z.output<typeof createInput>;
@@ -314,6 +389,15 @@ function buildTicket(
   const origin = resolveOrigin(store, input.origin ?? []);
   requireOriginForCause(origin, input.origin_cause);
   const promote = promoteToWrite(input);
+  // 統合チケットの base は promote.to に決まっている（TK-16）。別の値を書かせると、欄と記録が食い違う
+  if (promote && input.base !== undefined)
+    throw new UsageError("base cannot be given with promote_from and promote_to");
+  const base = input.base === undefined ? undefined : requireBaseName(input.base);
+  // backport の元のチケットは今あるチケットだけ（マージされた変更を入れる作業。下書きの仮のキーは受けない）
+  const backportOf =
+    input.backport_of === undefined ? undefined : resolveBackportOf(store, input.backport_of);
+  requireBaseForBackport(backportOf, base, promote);
+  const backportTo = backportToWrite(input.backport_to ?? []);
   const now = nowIso(ctx);
   return {
     title: input.title,
@@ -327,6 +411,9 @@ function buildTicket(
     ...(origin.length > 0 ? { origin } : {}),
     ...(input.origin_cause ? { origin_cause: input.origin_cause } : {}),
     ...(promote ? { promote } : {}),
+    ...(base ? { base, base_from: "ticket" satisfies BaseSource } : {}),
+    ...(backportOf ? { backport_of: backportOf } : {}),
+    ...(backportTo ? { backport_to: backportTo } : {}),
     created_by: resolveActorRef(ctx.actor, input.created_by ?? ctx.actor.id),
     ...(input.assignee ? { assignee: resolveActorRef(ctx.actor, input.assignee) } : {}),
     created_at: now,
@@ -672,6 +759,14 @@ export const ticketUpdate = defineCommand({
         `${ORIGIN_HELP}. Replaces the whole list (specify all of them, including existing ones); an empty list removes it (on the CLI, --origin ""), and origin_cause must be removed with it`,
       ),
     origin_cause: z.enum(FINDING_CAUSES).nullable().optional().describe(ORIGIN_CAUSE_HELP),
+    // 要件 TK-17
+    backport_of: z.string().min(1).nullable().optional().describe(BACKPORT_OF_HELP),
+    backport_to: z
+      .array(z.string().min(1))
+      .optional()
+      .describe(
+        `${BACKPORT_TO_HELP}. Replaces the whole list (specify all of them, including existing ones); an empty list removes it (on the CLI, --backport-to "")`,
+      ),
     // 要件 TK-9
     gate: z
       .enum(GATE_LEVELS)
@@ -712,7 +807,7 @@ export const ticketUpdate = defineCommand({
       .nullable()
       .optional()
       .describe(
-        `Base branch of this ticket: the branch its work branch starts from and is merged into. It is the ticket's own base, which comes before every other source when dg ticket claim records the base (see dg ticket claim --help). ${BASE_NAME_HELP}. It can be the work branch of a ticket this one builds on (stacked work): claim then cuts the work branch from that branch, and once that ticket is done, dg sync rewrites this base to that ticket's base, points the PR there, and merges it into the work branch (see dg sync --help). Removing it (none) drops the ticket's own base: a ticket in progress or in review then records the base that the other sources give now, and any other ticket has none until it is claimed. Rejected for a promote ticket, whose base is its promote.to`,
+        `Base branch of this ticket: the branch its work branch starts from and is merged into. It is the ticket's own base, which comes before every other source when dg ticket claim records the base (see dg ticket claim --help). ${BASE_NAME_HELP}. It can be the work branch of a ticket this one builds on (stacked work): claim then cuts the work branch from that branch, and once that ticket is done, dg sync rewrites this base to that ticket's base, points the PR there, and merges it into the work branch (see dg sync --help). Removing it (none) drops the ticket's own base: a ticket in progress or in review then records the base that the other sources give now, and any other ticket has none until it is claimed. Rejected for a promote ticket, whose base is its promote.to, and removing it is rejected for a backport ticket (one with backport_of), whose base is the branch it backports into`,
       ),
     assignee: actorRef
       .nullable()
@@ -884,6 +979,24 @@ export const ticketUpdate = defineCommand({
           requireOriginForCause(
             input.origin === undefined ? t.origin : (patch["origin"] as string[] | undefined),
             input.origin_cause === undefined ? t.origin_cause : patch["origin_cause"],
+          );
+        if (input.backport_of !== undefined)
+          patch["backport_of"] =
+            input.backport_of === null
+              ? undefined
+              : resolveBackportOf(store, input.backport_of, t.id);
+        if (input.backport_to !== undefined)
+          patch["backport_to"] = backportToWrite(input.backport_to);
+        // backport チケットの base の指定は、backport_of か base を書き込むときだけ照らす（origin の組と同じ）
+        if (input.backport_of !== undefined || input.base !== undefined)
+          requireBaseForBackport(
+            input.backport_of === undefined ? t.backport_of : patch["backport_of"],
+            designatedBase({
+              base: "base" in patch ? (patch["base"] as Ticket["base"]) : t.base,
+              base_from:
+                "base_from" in patch ? (patch["base_from"] as Ticket["base_from"]) : t.base_from,
+            }),
+            promote,
           );
         if (!judged) rejectUnjudgedAuto(ctx, input, `this update of ${t.id}`);
         // PR を記録したら実装は終わっている。実行中の実装の Run を PR の作成時刻で閉じる（RN-6）。
@@ -1430,7 +1543,7 @@ export const ticketClaim = defineCommand({
   group: "ticket",
   summary:
     "Start work on a ticket. Sets the assignee to yourself, records the branch and its start commit (branch_base: the tip of base, so that reconcile does not treat a branch with no commits as merged), and sets in_progress. Winning the push gives exclusive access. The Workflow's todo → in_progress boundary judges it, as for ticket move (see dg ticket move --help; dg workflow show gives its requires and decide): unmet requires reject it, and by the decide value an agent needs --approved-by or is rejected (when the value asks for a person's approval, an agent passes --approved-by after a person instructed or approved starting the ticket, where a person's approval of the Plan that includes it counts, or --auto in a flow that a person started with --auto, only when the value is ask_unless_auto; a person's claim is not asked). Claiming again (below) is not judged. Claiming a todo ticket assigned to another user changes the assignee with a warning, and the Workflow's governance.reassign judges it (dg workflow show gives its value). If the ticket is in a Plan awaiting approval, claim still succeeds and the warnings say to ask a person to approve it first. " +
-    "It also records the ticket's base branch (base) and where it came from (base_from), taking the first of: the ticket's own base (dg ticket update --base; base_from ticket), the first entry of config's git.label_bases whose label the ticket carries (label), the base of its Epic (epic), the base of its Iteration (iteration), and config's git.base_branch (default). The recorded base does not change when the config, the Epic, or the Iteration changes later; change it with dg ticket update --base (dg sync rewrites a base that is the work branch of a ticket that became done; see dg sync --help). The recorded base is the branch the work starts from and is judged against: the work branch and the worktree are cut from its tip, and the quality gate, the merge, reconcile (dg sync), and the cleanup after the merge read it. A ticket in progress with no base recorded (claimed by an earlier version) is read with config's git.base_branch. " +
+    "It also records the ticket's base branch (base) and where it came from (base_from), taking the first of: the ticket's own base (--base of dg ticket create or dg ticket update; base_from ticket), the first entry of config's git.label_bases whose label the ticket carries (label), the base of its Epic (epic), the base of its Iteration (iteration), and config's git.base_branch (default). The recorded base does not change when the config, the Epic, or the Iteration changes later; change it with dg ticket update --base (dg sync rewrites a base that is the work branch of a ticket that became done; see dg sync --help). The recorded base is the branch the work starts from and is judged against: the work branch and the worktree are cut from its tip, and the quality gate, the merge, reconcile (dg sync), and the cleanup after the merge read it. A ticket in progress with no base recorded (claimed by an earlier version) is read with config's git.base_branch. " +
     "When the base comes from the Epic or the Iteration and that branch is not on the code remote (with no remote: not in the repository), claim creates it from the tip of config's git.base_branch, pushes it, records that on the Epic or the Iteration (base_created: the branch, the time, the actor, and the ticket), and prints the branch as base_created with a warning. A branch that is already there is used as it is and not recorded. If the branch cannot be created (the remote cannot be reached and no local ref of the branch exists, git.base_branch cannot be read, the base is git.base_branch itself, or the push is refused), claim is rejected (REJECTED) with the reason, and error.detail says how to create the branch by hand. A base from the ticket's own base, git.label_bases, or git.base_branch is never created, and neither is one for a claim with --without-branch. " +
     "A promote ticket (one with promote: { from, to }, given at dg ticket create with --promote-from and --promote-to) merges a long-lived branch into another, and is claimed differently: branch is from as it is (no <id>- name is built, and --branch, --without-branch, and --worktree-path are usage errors), base is to (base_from promote, before every other source), branch_base is the tip of from at the claim (so that a from that is already in to from an earlier promotion is not read as this ticket's merge), a from whose tip is an ancestor of to is not rejected, neither branch is created or checked for existence, and no worktree is created (worktree is null). Make the PR from from into to. Whether a ticket is treated this way depends only on its promote field. " +
     "If lint.require_iteration is true and the ticket has no Iteration, it goes into the active Iteration (or else the planned one, if there is only one). If there is no target, or there is no active one and several are planned, it goes into none and the warnings say to ask a person. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it): if the ticket's Iteration is planned and no other Iteration is active, it becomes active; if another Iteration is active, or the ticket's Iteration is closed, claim is rejected (REJECTED, also with --without-branch), and the message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A ticket with no Iteration is not judged. Adding and starting are pushed in the same write as the claim. " +

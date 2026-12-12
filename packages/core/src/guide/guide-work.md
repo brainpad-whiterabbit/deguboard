@@ -31,7 +31,7 @@ The tickets of an approved Plan are advanced in parallel when two or more of the
    - `wait_human`: tell a human the `ask_human` (it is in the "How to finish" section of `dg guide review`; for a todo ticket whose Iteration claim would refuse, it gives the ways out, and you run the one a human chooses), and do not wait for the answer: advance the other tickets of `ready` meanwhile. A decision that needs approval is asked as approval, and only that stops the flow. For review findings from a human, follow the "Fix loop (parent)" section of `dg guide review`. For a promote ticket whose pull request conflicts with its base, follow "Conflict" in "Advancing a promote ticket"
    - `wait_deps`: wait, and advance another ticket of `ready` of `plan show`
    - `wait_session`: another session of yours reserved the ticket or its Plan and is advancing it, so no step is returned. Leave the ticket to that session, and advance another ticket of `ready`. Take it over, as the sentence in `commands` says, only when that session has stopped or a human told you to
-   - `done`: clean up by the steps of `dg guide done`. When `ask_human` is not null, it suggests filing a promote ticket: follow "Filing" in "Advancing a promote ticket"
+   - `done`: clean up by the steps of `dg guide done`. When `ask_human` is not null, it suggests filing a promote ticket (follow "Filing" in "Advancing a promote ticket") or a backport ticket (follow "Backport tickets" below)
 
 For `wait_merge`, `wait_human`, `wait_deps`, and `wait_session` with no Plan, there is no other ticket of `ready` to advance meanwhile. Then go to "Choosing the next step" below and ask with its choices instead.
 
@@ -52,6 +52,12 @@ A promote ticket (a ticket with `promote: { from, to }`) merges a long-lived bra
 - **Implement**: there is nothing to commit. The implementer makes the pull request from `from` into `to` (`gh pr create --draft --base <to> --head <from>`), and does not commit or push to `from`. The check before the review (`dg gate <id> --only check`) runs in a temporary worktree that dg makes and removes
 - **Conflict**: when the pull request conflicts with `to`, `next` returns `wait_human`, and when `from` only lacks the current tip of `to` before `ready`, `merge_base` with `ask_human`. `from` is a long-lived branch with no worktree, so do not merge `to` into it yourself, and do not push to it. Follow `commands`: ask a human whether to file a ticket whose base is `from` and, only when approved, create it and set its base (`dg ticket update <new-id> --base <from>`). Advance that ticket by this guide: its work branch is cut from `from`, its implementation merges `to` into that work branch (and resolves the conflict there), and its pull request goes into `from`. Merge that pull request with a merge commit (`dg pr merge <new-id> --method merge`, after a human approves the merge): a squash drops the merge of `to`, and the conflict comes back. Then call `next` of the promote ticket again; `from` has moved, so its pull request is reviewed again. With `review.mode: local`, `next` does not read the conflict
 - **Merge and clean-up**: "Merging after approval" applies as it is. `dg pr merge` and `sync` delete `from` only when dg created it (see `dg guide done`)
+
+## Backport tickets
+
+A ticket declares the other branches its change also goes into with `backport_to` (such as release/1.x). Once it is done, `dg next` of that ticket suggests, for each declared branch that has no backport ticket yet, filing one: `ask_human` names the branches, and `commands` give the `dg ticket create --backport-of <id> --base <branch>` to run (`next --help` gives the conditions). Ask a human whether to file each, also in a flow started with `--auto`, and run the command only when the human approves; when declined or not answered, file nothing and go on.
+
+A backport ticket (a ticket with `backport_of`) is advanced as any other ticket by this guide. Its base is the branch it backports into, so claim cuts its work branch from that branch and its pull request goes there (`--base <branch>`). The implementer brings the change of the `backport_of` ticket into the work branch (for example with `git cherry-pick` of its merged commit) and adapts it to that branch. `backport_of` is not `origin`: do not record the original ticket as `origin` of the backport
 
 ## Merging after approval
 

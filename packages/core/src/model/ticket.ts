@@ -125,7 +125,7 @@ const ticketFrontmatter = z.looseObject({
     .regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/, "branch_base is a commit SHA")
     .optional(),
   /**
-   * チケットの base（作業ブランチの元で、マージの向き先になるブランチの名前。TK-15）。`ticket update --base` が指定として付け、
+   * チケットの base（作業ブランチの元で、マージの向き先になるブランチの名前。TK-15）。`ticket create`・`ticket update` の `--base` が指定として付け、
    * claim が優先順（model/ticket-base.ts の decideTicketBase）で決めた値を記録する。記録した値は、後で config・Epic・Iteration を
    * 変えても動かない（done になったチケットの作業ブランチを指す base だけは、照合が前のチケットの base へ書き換える。ST-11）。
    * 統合チケット（promote）は、claim がいつも promote.to を記録する。
@@ -165,6 +165,18 @@ const ticketFrontmatter = z.looseObject({
   origin: z.array(ticketIdSchema).optional(),
   /** 元のチケットの変更が不具合を生んだ原因の種類（TK-12）。見直しの指摘の原因（run.ts の FINDING_CAUSES）と同じ種類で、合わせて数えられる */
   origin_cause: z.enum(FINDING_CAUSES).optional(),
+  /**
+   * backport チケットの、元のチケット（TK-17）。元のチケットの変更を、このチケットの base（入れ先のブランチ）へも入れる作業に付ける。
+   * `origin`（不具合を生んだ変更）と別の欄にするのは、backport が元の変更の不具合ではなく、手戻りの指標（origin を数える）に
+   * 混ぜないため。あるチケットは、チケットの指定の base を持つ（commands/ticket.ts が書き込みで確かめる）
+   */
+  backport_of: ticketIdSchema.optional(),
+  /**
+   * このチケットの変更を、マージの後に入れるほかのブランチ（backport 先の宣言。TK-17）。done になったとき、まだ backport チケット
+   * （`backport_of` がこのチケットで、base がそのブランチ）のない入れ先について、dg next が起票を勧める（commands/backport-next.ts）。
+   * 勧める根拠にだけ使い、dg はここから起票もマージもしない
+   */
+  backport_to: z.array(z.string().min(1)).optional(),
   provisional: z.boolean().optional(),
   created_at: isoDateTime,
   updated_at: isoDateTime,

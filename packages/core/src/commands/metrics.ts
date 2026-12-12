@@ -229,6 +229,11 @@ export interface TicketSources {
   origin: string[];
   /** 元のチケットの変更が不具合を生んだ原因の種類（チケットに記録した origin_cause）。なければ null */
   origin_cause: FindingCause | null;
+  /**
+   * backport チケットの、元のチケットの ID（チケットに記録した backport_of。TK-17）。なければ null。origin と別に返す：
+   * backport は元の変更の不具合ではないので、origin を数える手戻りの指標に入れない
+   */
+  backport_of: string | null;
 }
 
 export interface MetricsSourcesView {
@@ -268,7 +273,7 @@ export const metricsSources = defineCommand({
   name: "metrics.sources",
   group: "metrics",
   summary:
-    "Read the data behind retrospective metrics for each ticket, without writing anything: files, the paths changed by the ticket's merged PR; refs, the IDs of other tickets written in its title and body; and origin and origin_cause, the tickets whose change caused the defect that this ticket fixes and the kind of cause, as recorded on the ticket. files comes from gh pr view, one call per ticket that has a PR number, newest ticket first, up to --limit tickets per call. When config's review.mode is local, gh is not called and files comes instead from the merge that dg merge recorded on the ticket: the paths changed by its squash commit, read with git (a renamed file gives its new path), with the same order and --limit. files is null when it cannot be read, with the reason in files_unknown (no PR recorded, the PR is not merged or not found, gh is not available or failed, gh returned only part of a PR with more than 100 files, no merge recorded when review.mode is local, the recorded commit is not in this clone, or not read because of --limit); it is never filled in by guessing, and null does not mean that no file changed. The tickets left unread by --limit are counted in unread; raise --limit or narrow the filter to read them. refs lists IDs in the form t12 in the order they appear, each once, leaving out the ticket itself and IDs with no ticket; it tells only that the ID is written, not why (a dependency, an origin, or an example). origin and origin_cause are the values recorded on the ticket with ticket create, import, or update (see dg ticket update --help); origin is [] and origin_cause is null when they are not recorded. They are never filled in from refs, and an empty origin does not mean that the ticket fixes no defect (tickets from before these were recorded have none). Filter by ticket, Epic, or Iteration (each ticket's current value); with no filter, every ticket is returned",
+    "Read the data behind retrospective metrics for each ticket, without writing anything: files, the paths changed by the ticket's merged PR; refs, the IDs of other tickets written in its title and body; and origin and origin_cause, the tickets whose change caused the defect that this ticket fixes and the kind of cause, as recorded on the ticket. files comes from gh pr view, one call per ticket that has a PR number, newest ticket first, up to --limit tickets per call. When config's review.mode is local, gh is not called and files comes instead from the merge that dg merge recorded on the ticket: the paths changed by its squash commit, read with git (a renamed file gives its new path), with the same order and --limit. files is null when it cannot be read, with the reason in files_unknown (no PR recorded, the PR is not merged or not found, gh is not available or failed, gh returned only part of a PR with more than 100 files, no merge recorded when review.mode is local, the recorded commit is not in this clone, or not read because of --limit); it is never filled in by guessing, and null does not mean that no file changed. The tickets left unread by --limit are counted in unread; raise --limit or narrow the filter to read them. refs lists IDs in the form t12 in the order they appear, each once, leaving out the ticket itself and IDs with no ticket; it tells only that the ID is written, not why (a dependency, an origin, or an example). origin and origin_cause are the values recorded on the ticket with ticket create, import, or update (see dg ticket update --help); origin is [] and origin_cause is null when they are not recorded. They are never filled in from refs, and an empty origin does not mean that the ticket fixes no defect (tickets from before these were recorded have none). backport_of is the ticket whose change a backport ticket brings into another branch, as recorded on the ticket (null when not recorded); it is separate from origin, so a backport is not counted as rework of that ticket even though its body names it in refs. Filter by ticket, Epic, or Iteration (each ticket's current value); with no filter, every ticket is returned",
   input: z.object({
     ticket: ticketRef.optional().describe("Only this ticket"),
     epic: epicRef.optional().describe("Only tickets in this Epic"),
@@ -335,6 +340,7 @@ export const metricsSources = defineCommand({
         // 記録した値をそのまま返す。refs から推し量って埋めない（書かれた ID は、元のチケットとは限らない）
         origin: t.origin ?? [],
         origin_cause: t.origin_cause ?? null,
+        backport_of: t.backport_of ?? null,
       };
     });
     // 読む元のないチケット（PR の要らない作業・着手前・マージ前）は普通にあるので警告しない。読む元があるのに読めなかったものだけを知らせる

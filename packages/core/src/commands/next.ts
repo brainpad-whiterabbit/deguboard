@@ -17,6 +17,7 @@ import { readSquash } from "../git/squash.js";
 import { withTipMerge } from "../git/tip-merge.js";
 import { decideBranchPrefix, withBranchPrefix } from "../model/branch-prefix.js";
 import { workHandlingOf } from "../model/promote.js";
+import { ticketBaseOf } from "../model/ticket-base.js";
 import { prUnused } from "../model/review-mode.js";
 import { OPENED_STEPS, REVIEW_STEP, type Run } from "../model/run.js";
 import { BRANCH_VALUE_FORM, gateLevelOf, gateScopeOf, type Ticket } from "../model/ticket.js";
@@ -33,6 +34,7 @@ import { repoOfTicket } from "./ticket-base.js";
 import { FIX_ROUNDS_LIMIT, gateReads, heavyReviewRounds, reviewedTip } from "./gate-judge.js";
 import { agentDg as dg, openPlanOf, ticketRef } from "./helpers.js";
 import { planReadiness } from "./plan.js";
+import { backportSuggestionStep, joinSuggestionSteps, suggestBackports } from "./backport-next.js";
 import {
   backMergeStep,
   promoteCandidatesOf,
@@ -537,6 +539,11 @@ export interface NextOptions {
    * dg next が、done になったチケットでだけ集めて渡す（EX-13）。勧めるものがなければ null か省略
    */
   promoteSuggestion?: { commands: string[]; ask: string } | null;
+  /**
+   * 終わったチケットの手（done）に載せる、backport チケットの起票の勧め（backport-next.ts の backportSuggestionStep）。
+   * 統合チケットの勧めと同じ手に、後ろに並べて載せる。勧めるものがなければ null か省略
+   */
+  backportSuggestion?: { commands: string[]; ask: string } | null;
   /** このセッションにフックが届いているか（hooksReachSession）。届けば implement・fix をいつもサブエージェントに頼む（t713） */
   hooksReach?: boolean;
   /**
@@ -723,8 +730,9 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
   }
   switch (st.name) {
     case "merged": {
-      // done になったチケットの手に、統合チケットの起票の勧めを載せる（EX-13）。手は done のまま：このチケットにすることはない
-      const suggestion = opts.promoteSuggestion;
+      // done になったチケットの手に、統合チケットと backport チケットの起票の勧めを載せる（EX-13）。手は done のまま：
+      // このチケットにすることはない
+      const suggestion = joinSuggestionSteps([opts.promoteSuggestion, opts.backportSuggestion]);
       return suggestion
         ? make("done", null, suggestion.commands, suggestion.ask)
         : make("done", null, []);
@@ -909,6 +917,31 @@ async function promoteSuggestionOf(
 }
 
 /**
+ * done になったチケットの手に載せる、backport チケットの起票の勧めを集める（EX-13・TK-17）。索引だけを読み、git は読まない。
+ * 勧めるかを決めるのは backport-next.ts の suggestBackports
+ */
+function backportSuggestionOf(
+  ctx: CommandContext,
+  ticket: Ticket,
+): { commands: string[]; ask: string } | null {
+  // 宣言のないチケットでは、索引を数えない
+  if (ticket.backport_to === undefined) return null;
+  return backportSuggestionStep(
+    suggestBackports({
+      ticket: {
+        id: ticket.id,
+        status: ticket.status,
+        base: ticketBaseOf(ticket, ctx.store.config.git.base_branch),
+        backportTo: ticket.backport_to,
+      },
+      backports: [...ctx.store.tickets.values()]
+        .map((d) => d.data)
+        .filter((t) => t.backport_of === ticket.id),
+    }),
+  );
+}
+
+/**
  * 別のセッションが予約して進めているチケットの手（PL-7。t1149）。進める手（コマンド・サブエージェントに頼む文・モデル）を
  * 返さず、どのセッションが進めているかと越え方（拒否の文。claim-judge.ts の decideSessionClaim）だけを返す。段階はそのまま出す
  */
@@ -926,7 +959,7 @@ export function heldStepOf(step: NextStep, message: string): NextStep {
 }
 
 // 要件 EX-3・EX-5（次の一手と段階）・TK-9（段が low・free の見直しの省略）・WF-8（列の WIP の上限）・PL-7（別のセッションの予約）・
-// EX-13（統合チケットの起票の勧めと、統合の PR の競合の直し方）
+// EX-13（統合チケットと backport チケットの起票の勧めと、統合の PR の競合の直し方）
 export const next = defineCommand({
   name: "next",
   positionals: ["ticket"],
@@ -949,6 +982,7 @@ export const next = defineCommand({
     NEVER_OVERRIDDEN +
     "; merging without asking is only for a flow started with --auto where the value of the review → done boundary is ask_unless_auto, with dg pr merge <id> --auto, as approval of dg flow next says). " +
     "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) when a long-lived branch has changes that the branch it is merged into does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto). It suggests one for the base branch of the ticket's open Epic when dg created that branch (base_created of dg epic show) and every ticket of the Epic is done (abandoned tickets and promote tickets aside), into the <to> that config's git.promotions gives for it, otherwise into git.base_branch; and one for each <from>=<to> of config's git.promotions. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be read (a branch is missing or the fetch fails), one whose merge would not change <to>, and one that an unfinished promote ticket already merges are not suggested. " +
+    "For a done ticket that declares backports (backport_to of dg ticket show: the other branches its change goes into), it also suggests, the same way and reading nothing from git, filing a backport ticket (dg ticket create --backport-of <id> --base <branch>) for each declared branch that is not the ticket's own base and has no backport ticket yet (a ticket whose backport_of is this ticket and whose base is that branch; an abandoned one does not count). " +
     "For a promote ticket that has a pull request, when the tip of its branch (from) conflicts with the current tip of its base (to), the step is wait_human whatever the stage after claimed: ask_human asks a person whether to file a ticket whose base is from, and commands give the steps (create it and set its base to from, merge to into its work branch and resolve the conflict there, and merge its pull request into from with a merge commit, because a squash would bring the conflict back). from is never merged into or pushed to directly. The merge_base step of a promote ticket gives the same steps with ask_human, without a conflict to resolve. With review.mode local, the conflict is not read. " +
     "For implement, review, and fix steps it includes the text to paste into a sub-agent (brief, the same as dg brief). " +
     "For implement and fix steps it includes the model to launch (model) (the Plan's tier maps to config's models.<agent>.<tier> of the agent that called dg, detected from the environment, and when that is empty or the agent cannot be detected, to models.<tier>; a ticket with no tier is standard. When the mapping is empty, and for review and other steps, it is null, meaning the parent's model). " +
@@ -981,6 +1015,7 @@ export const next = defineCommand({
     const env = ctx.env ?? process.env;
     const found = nextOf(ctx, facts, {
       promoteSuggestion: ticket.status === "done" ? await promoteSuggestionOf(ctx, ticket) : null,
+      backportSuggestion: backportSuggestionOf(ctx, ticket),
       hooksReach: await hooksReachSession(ctx.repo.localDir, env),
       agent: detectAgent(env).agent,
       crashed: await crashedSubagentRuns(ctx, facts.runs, sessionOf(ctx, undefined)),
