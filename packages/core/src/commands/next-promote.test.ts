@@ -33,7 +33,7 @@ afterEach(runCleanups);
 const promote = { from: "develop", to: "main" };
 
 const passed: RunReview = { heavy: 0, light: 0, passed: true };
-/** 最後の push（10:05）より後に閉じた、通った見直しの Run */
+/** 最後の push（10:05）より後に閉じた、通った見直しの Run（段階の判定が読む欄だけを持つ） */
 const review = (): Run =>
   ({
     id: "r6",
@@ -44,7 +44,7 @@ const review = (): Run =>
     result: "success",
     waiting_since: null,
     review: passed,
-  }) as Run;
+  }) as unknown as Run;
 
 type TicketFacts = StageFacts["ticket"];
 /** 段階の事実。ticket は既定（in_progress・PR #7・統合チケット t1）に重ねる */
