@@ -197,6 +197,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `git.label_bases`：ラベルからチケットの base を決める決まり（`<label>=<branch>` の一覧。TK-15）。チームだけが持ち、個人の設定（`--local`）では書けない（値の形は `packages/core/src/model/ticket-base.ts`）
 - `git.label_prefixes`：ラベルから作業ブランチの名前の接頭辞を決める決まり（`<label>=<prefix>` の一覧。ST-3）。チームだけが持つ。接頭辞と同じ名前のブランチがあるとき、その決まりを書く `config set` を拒む（値の形は `packages/core/src/model/branch-prefix.ts`）
 - `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg pr ready`・`dg pr merge`（EX-6）は `REJECTED` で拒む。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
+- `merge.base_methods`：チケットの base（TK-15）のブランチ名のパターンごとのマージの方法（`<pattern>=<method>` の一覧）で、チームだけが持つ。`--method` を省いた `dg pr merge` は最初に当たった方法を、どれにも当たらなければ `merge.method` を使う。squash だけを作る `dg merge`（EX-12）は、squash 以外に当たるチケットを拒む（値の形は `packages/core/src/model/merge-method.ts`）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
 - `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
 - `actions.pre_review_test`：`dg gate --only check`（見直しの前と手直しの後）が `actions.test` の代わりに回す検査。通っても `dg pr ready`・`dg pr merge` の検査（EX-6）には数えず、省けば `actions.test` を回す（選び方は `dg gate --help`）

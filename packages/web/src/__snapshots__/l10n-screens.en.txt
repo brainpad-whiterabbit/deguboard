@@ -402,7 +402,23 @@ rebase
 [title] Reset to default squash
 Reset to Default
 Details
-Merge method dg pr merge uses when --method is omitted (squash, merge, or rebase)
+Merge method dg pr merge uses when --method is omitted and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)
+merge.base_methods
+merge.base_methods
+[title] Default: Empty
+Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting merge.base_methods)
+Merge method by the base branch's name, as <pattern>=<method>
+Empty
+[aria-label] Items
+[placeholder] e.g. [feature/*=squash, main=merge]
+Add
+[title] Reset to default Empty
+Reset to Default
+When empty: merge.method applies to every base
+Details
+Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is a branch name without the remote name, where * stands for any run of characters, / included (such as feature/* or main) and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged
 Delete the work branch after merging
 merge.delete_branch
 [title] Default: false
