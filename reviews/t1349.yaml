@@ -1,0 +1,11 @@
+ticket: t1349
+rounds:
+  - at: 2026-12-12T15:22:30Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: README.md
+        line: 28
+        reason: "The English 'Until `dg` is on your PATH (step 3)' and the Japanese 'PATH にまだないとき（手順 3 の前でも）' say the parenthetical differently: the English one points to step 3 as the place that puts dg on PATH, while the Japanese one says 'even before step 3'. The meaning is close, but the two versions are not worded the same."
+        fix: Align the two, for example 'Until step 3 puts `dg` on your PATH' in English and '手順 3 で `dg` を PATH に入れるまでは' in Japanese.
