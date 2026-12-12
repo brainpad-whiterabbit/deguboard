@@ -1,13 +1,14 @@
-// claim に付く準備（Iteration への追加と開始・作業ブランチの worktree の作成）と、作業中のチケットの Iteration を active に保つ規則の
+// claim に付く準備（Iteration への追加と開始・リモートにない Epic と Iteration の base の作成・作業ブランチの worktree の作成）と、作業中のチケットの Iteration を active に保つ規則の
 // 経路の代表（claim・ticket move・done / abandoned からの戻し・iteration add と ticket update --iteration・照合。IT-4）を、bare リモート付きの一時リポジトリで確かめる（ST-3）
 
 import { existsSync } from "node:fs";
-import { realpath } from "node:fs/promises";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git, type Fixture } from "../../test/helpers/git-fixture.js";
 import { recordBaseline } from "../git/outside.js";
 import { runGit } from "../git/run.js";
+import { toIsoDateTime } from "../model/common.js";
 import {
   initializedFixture,
   reopenInitialized,
@@ -16,12 +17,14 @@ import {
 import { iterationTargetFor } from "./claim-setup.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
+import { epicCreate, epicShow, epicUpdate } from "./epic.js";
 import {
   iterationAdd,
   iterationClose,
   iterationCreate,
   iterationShow,
   iterationStart,
+  iterationUpdate,
 } from "./iteration.js";
 import { planCreate } from "./plan.js";
 import { configSet, sync } from "./setup.js";
@@ -558,5 +561,132 @@ describe("claim の worktree の準備のコマンド（worktree.setup）", () =
     expect(claimed.warnings.join("\n")).toContain(
       "worktree setup command (deguboard-no-such-command-t621) could not be run",
     );
+  });
+});
+
+describe("claim がリモートにない Epic・Iteration の base を作る（EP-6・IT-5）", () => {
+  const remoteHead = async (f: Fixture, branch: string) =>
+    (
+      await runGit(f.remoteDir, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], {
+        allowFailure: true,
+      })
+    ).stdout.trim();
+
+  it("Epic の base がリモートになければ、既定の base の先端から作って push し、Epic に記録して結果に出す。2 枚目の claim は作らない", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f, { now: () => NOW });
+    await runCommand(epicCreate, ctx, { title: "E" });
+    await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/pay" });
+    await runCommand(ticketCreate, ctx, { title: "A", epic: "e1" });
+    await runCommand(ticketCreate, ctx, { title: "B", epic: "e1" });
+    const main = await out(f.cloneA, ["rev-parse", "origin/main"]);
+
+    const first = await runCommand(ticketClaim, ctx, { ticket: "t1", branch: "t1" });
+    expect(first.data).toMatchObject({
+      base: "feature/pay",
+      base_from: "epic",
+      base_created: "feature/pay",
+      branch_base: main,
+    });
+    expect(first.warnings).toContain(
+      `Created base branch feature/pay from main (${main.slice(0, 8)}) and pushed it to origin, and recorded it on e1 (base_created)`,
+    );
+    expect(await remoteHead(f, "feature/pay")).toBe(main);
+    // 作業ブランチは作った base の先端から切る
+    expect(await out(first.data.worktree!, ["rev-parse", "HEAD"])).toBe(main);
+    const recorded = (await runCommand(epicShow, ctx, { epic: "e1" })).data.base_created;
+    expect(recorded).toEqual({
+      branch: "feature/pay",
+      at: toIsoDateTime(NOW),
+      by: ctx.actor.id,
+      ticket: "t1",
+    });
+
+    // 既にある base は作らず、記録も書き換えない
+    const second = await runCommand(ticketClaim, ctx, { ticket: "t2", no_worktree: true });
+    expect(second.data).toMatchObject({ base: "feature/pay", base_created: null });
+    expect(second.warnings.join("\n")).not.toContain("Created base branch");
+    expect((await runCommand(epicShow, ctx, { epic: "e1" })).data.base_created).toEqual(recorded);
+  });
+
+  it("Iteration の base も作って Iteration に記録し、人が先に push したブランチと --without-branch の claim では作らず記録しない", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f, { now: () => NOW });
+    await runCommand(iterationCreate, ctx, { name: "S" });
+    await runCommand(iterationUpdate, ctx, { iteration: "s1", base: "release/1.2" });
+    await runCommand(ticketCreate, ctx, { title: "A", iteration: "s1" });
+    await runCommand(ticketCreate, ctx, { title: "B", iteration: "s1" });
+    // 作業ブランチを持たない claim は、切る元が要らないので作らない
+    const bare = await runCommand(ticketClaim, ctx, { ticket: "t1", without_branch: true });
+    expect(bare.data).toMatchObject({ base: "release/1.2", base_created: null });
+    expect(await remoteHead(f, "release/1.2")).toBe("");
+
+    const claimed = await runCommand(ticketClaim, ctx, { ticket: "t2", no_worktree: true });
+    expect(claimed.data.base_created).toBe("release/1.2");
+    expect(await remoteHead(f, "release/1.2")).toBe(
+      await out(f.cloneA, ["rev-parse", "origin/main"]),
+    );
+    expect((await runCommand(iterationShow, ctx, { iteration: "s1" })).data).toMatchObject({
+      status: "active",
+      base_created: { branch: "release/1.2", ticket: "t2" },
+    });
+
+    // 人が先に用意したブランチは使うだけで、作った記録を書かない
+    await git(f.cloneB, ["push", "-q", "origin", "HEAD:refs/heads/feature/ready"]);
+    await runCommand(epicCreate, ctx, { title: "E" });
+    await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/ready" });
+    await runCommand(ticketCreate, ctx, { title: "C", epic: "e1", iteration: "s1" });
+    const ready = await runCommand(ticketClaim, ctx, { ticket: "t3", no_worktree: true });
+    expect(ready.data).toMatchObject({ base: "feature/ready", base_created: null });
+    expect((await runCommand(epicShow, ctx, { epic: "e1" })).data.base_created).toBeUndefined();
+  });
+
+  it("作れないとき（既定の base が読めない・push を拒まれた）は claim を止め、理由と作り方を示す。チケットは todo のまま", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    await runCommand(epicCreate, ctx, { title: "E" });
+    await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/pay" });
+    await runCommand(ticketCreate, ctx, { title: "A", epic: "e1" });
+
+    // リモートが feature/ の下のブランチを拒む
+    const hook = path.join(f.remoteDir, "hooks", "pre-receive");
+    await mkdir(path.dirname(hook), { recursive: true });
+    await writeFile(
+      hook,
+      '#!/bin/sh\nwhile read old new ref; do case "$ref" in refs/heads/feature/*) echo "feature branches are locked" >&2; exit 1;; esac; done\n',
+      { mode: 0o755 },
+    );
+    const refused = await runCommand(ticketClaim, ctx, { ticket: "t1", branch: "t1" }).catch(
+      (e: unknown) => e,
+    );
+    expect(refused).toMatchObject({
+      code: "REJECTED",
+      detail:
+        "Create the branch yourself (git push origin origin/main:refs/heads/feature/pay), or give e1 another base (dg epic update e1 --base <branch>), then claim again",
+    });
+    expect((refused as Error).message).toContain(
+      "Could not create branch feature/pay (the base of e1) from main (",
+    );
+    expect((refused as Error).message).toContain("feature branches are locked");
+    await rm(hook);
+
+    // 既定の base がリモートにない
+    await runCommand(configSet, ctx, { key: "git.base_branch", value: "develop" });
+    const again = await reopenInitialized(f);
+    await expect(
+      runCommand(ticketClaim, again, { ticket: "t1", branch: "t1" }),
+    ).rejects.toMatchObject({
+      code: "REJECTED",
+      message:
+        "Branch feature/pay (the base of e1) is not on origin, and dg could not create it, because config's git.base_branch (develop), which it would start from, could not be read on origin",
+      detail:
+        "Create the branch yourself (git push origin origin/develop:refs/heads/feature/pay), or give e1 another base (dg epic update e1 --base <branch>), then claim again",
+    });
+
+    expect(await remoteHead(f, "feature/pay")).toBe("");
+    expect((await runCommand(ticketShow, again, { ticket: "t1" })).data).toMatchObject({
+      status: "todo",
+    });
+    expect((await runCommand(epicShow, again, { epic: "e1" })).data.base_created).toBeUndefined();
   });
 });

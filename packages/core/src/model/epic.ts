@@ -1,7 +1,7 @@
 // Epic の frontmatter（epics/e3.md。requirements.md 5.5）
 
 import { z } from "zod";
-import { isoDateTime, RETIRED_PROJECT_KEYS } from "./common.js";
+import { baseCreatedSchema, isoDateTime, RETIRED_PROJECT_KEYS } from "./common.js";
 import { epicIdSchema } from "./id.js";
 import { BODY_HEADINGS } from "./ticket.js";
 
@@ -20,6 +20,8 @@ const epicFrontmatter = z.looseObject({
   status: z.enum(EPIC_STATUSES),
   /** 中のチケットの base（EP-6）。チケットの指定とラベルの決まりがないときに claim が使う（model/ticket-base.ts） */
   base: z.string().min(1).optional(),
+  /** base のブランチを dg が作った記録（claim が書く。common.ts の baseCreatedSchema） */
+  base_created: baseCreatedSchema.optional(),
   created_at: isoDateTime,
   updated_at: isoDateTime,
   closed_at: isoDateTime.optional(),

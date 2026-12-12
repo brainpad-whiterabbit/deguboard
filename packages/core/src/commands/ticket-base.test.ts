@@ -68,13 +68,15 @@ describe("claim が base を記録する", () => {
   });
 
   it("記録した base は、後で config・Epic・Iteration・ラベルの決まりを変えても動かない", async () => {
-    const { ctx, create, claim, baseOf } = await board();
+    const { f, ctx, create, claim, baseOf } = await board();
     await runCommand(epicCreate, ctx, { title: "E" });
     await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/e" });
     const byEpic = await create({ epic: "e1" });
     const byDefault = await create();
     await claim(byEpic);
     await claim(byDefault);
+    // 後で既定にする develop を用意する（claim は、ない Epic の base を既定の base から作る。既定の base がなければ止まる）
+    await git(f.cloneA, ["branch", "develop"]);
 
     await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/other" });
     await runCommand(configSet, ctx, { key: "git.base_branch", value: "develop" });
