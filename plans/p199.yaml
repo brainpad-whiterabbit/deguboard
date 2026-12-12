@@ -26,7 +26,7 @@ after:
   t1353:
     - t1352
     - t1355
-pending_approval: true
+pending_approval: false
 details:
   t1343:
     scope: ADR-039 を統合と backport の ADR に分けるか整理し、ヘルプと重なる細部を消して 8,000 字以下にする。判断は変えない
@@ -84,3 +84,5 @@ details:
     scope: playwright-core を @playwright/mcp が依存する安定版にそろえる
     approach: "@playwright/mcp を上げてその依存の版に playwright-core を合わせ、test:layout で確かめる"
     tier: light
+approved_by: maji
+approved_at: 2026-12-12T13:51:50Z
