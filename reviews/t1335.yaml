@@ -1,0 +1,25 @@
+ticket: t1335
+rounds:
+  - at: 2026-12-12T01:53:03Z
+    findings:
+      - severity: light
+        category: documents
+        cause: implementation
+        file: docs/adr/ADR-039-branching.md
+        line: 5
+        reason: The PR adds the decision on work branch prefixes (git.label_prefixes, <prefix>/<id>-<value>) to the Decision, Reasons, and Rejected options sections of ADR-039, but the title and summary at the top still describe only the base. CLAUDE.md asks for the decision summary at the top of each ADR, so a reader of the summary or the ADR index does not learn that the work branch name prefix is decided here.
+        fix: "Add one sentence to the summary of ADR-039, for example: the work branch name gets a prefix only from the team's label rules (git.label_prefixes) and is recorded as <prefix>/<id>-<value>. Widen the title and the ADR index entry in docs/adr/README.md if needed."
+      - severity: light
+        category: documents
+        cause: implementation
+        file: packages/core/src/guide/guide-config.md
+        line: 49
+        reason: "config set now has a new refusal: VALIDATION_FAILED when a branch with the same name as a new prefix exists. Its way out (rename or delete that branch) is only in error.detail. The 'When refused' step tells the agent to show only error.message and ask for the value again, so a human is offered only another prefix, not the branch rename."
+        fix: In the 'When refused' step, say to show error.detail too when it is present, or mention that the git.label_prefixes refusal can also be resolved by renaming or deleting the branch, as error.detail says.
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/setup.ts
+        line: 1719
+        reason: The References section does not list setup.ts (config set check), git/facts.ts (existingBranches), the new model/branch-prefix.ts, docs/adr/ADR-039-branching.md, or the web config screen files (l10n-core.ts, l10n-en.ts, pages/config.tsx). These changes are needed for acceptance criterion 2 and the new config item. packages/core/src/git/branch-worktree.ts is listed but not changed, because nested worktree paths already work.
+        fix: No code change needed. When writing similar tickets, list the config set path, the git facts layer, and the config screen in the References section.
