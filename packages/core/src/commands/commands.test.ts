@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
 import { UsageError } from "../errors.js";
+import { pathExists } from "../storage/exists.js";
 import { checkOutside } from "../git/outside.js";
 import { configFields, defaultConfig, flattenConfig } from "../model/config.js";
 import { openContext } from "./context.js";
@@ -79,6 +80,57 @@ describe("init", () => {
     const r = await runCommand(ticketCreate, ctx, { title: "オフラインの起票" });
     expect(r.data.id).toBe("t1");
     expect(r.write).toMatchObject({ committed: true, pushed: false, provisional: false });
+  });
+
+  it("--branching を省くと、base を main にするだけの config を書く（プリセットを足す前と同じ）", async () => {
+    const f = await fixture();
+    const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
+    await runCommand(init, ctx, {});
+    expect(await ctx.store.readTeamConfigRaw()).toEqual({
+      git: { remote: "origin", base_branch: "main" },
+    });
+  });
+
+  it("--branching のプリセットの決まりを書き、既にある config は書き換えずに警告する", async () => {
+    const f = await fixture();
+    const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
+    await runCommand(init, ctx, { branching: "git-flow" });
+    const written = {
+      git: {
+        remote: "origin",
+        base_branch: "develop",
+        label_bases: ["hotfix=main"],
+        label_prefixes: ["hotfix=hotfix"],
+        promotions: ["develop=main"],
+      },
+      merge: { base_methods: ["main=merge"] },
+    };
+    expect(await ctx.store.readTeamConfigRaw()).toEqual(written);
+    const again = await openContext({ cwd: f.cloneA, initialize: {} });
+    const r = await runCommand(init, again, { branching: "env" });
+    expect(r.warnings.join("\n")).toContain("--branching env wrote nothing");
+    expect(await again.store.readTeamConfigRaw()).toEqual(written);
+  });
+
+  it("--base-branch はプリセットの base より先に使う", async () => {
+    const f = await fixture();
+    const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
+    await runCommand(init, ctx, { branching: "env", base_branch: "trunk" });
+    expect(ctx.store.teamConfig.git).toMatchObject({
+      base_branch: "trunk",
+      promotions: ["main=staging", "staging=production"],
+    });
+  });
+
+  it("プリセットの接頭辞と同じ名前のブランチがあれば、ボードを作らずに拒む", async () => {
+    const f = await fixture();
+    await git(f.cloneA, ["branch", "hotfix"]);
+    const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
+    await expect(runCommand(init, ctx, { branching: "git-flow" })).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      message: expect.stringContaining("prefix hotfix"),
+    });
+    expect(await pathExists(path.join(ctx.repo.dataDir, "config.yaml"))).toBe(false);
   });
 
   it("初期化していないリポジトリでは NOT_INITIALIZED になる", async () => {

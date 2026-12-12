@@ -55,6 +55,23 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 `review.mode: local` を config に書くと、カンバンは PR を使わず、GitHub と `gh` は要らない。`dg gate` は PR の条件（PR が開いていること・PR の先端）なしで作業ブランチの最新のコミットを判定し、マージの前は、そのコミットが base のブランチに衝突なしでマージできることを手元で確かめる（`free` が判定するのはこれだけ）。`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進め、`dg merge <id>` が同じゲートと `dg pr merge` と同じ承認で判定して、作業ブランチを手元で base のブランチに squash でマージし、マージの記録（squash のコミット・承認者・承認で越えた条件）をチケットに残して、コードのリモートがあれば base のブランチを push する。その後の `dg sync` がチケットを done に進める。Skill もこの形では同じ道で進める：エージェントは PR を作らずに作業ブランチにコミットし、`dg ready` と `dg merge` で進める。
 
+## ブランチ戦略を選ぶ
+
+dg はブランチ戦略を組み込まない。チケットは claim のときに base のブランチを記録し（チケットの指定・ラベルの決まり・Epic・Iteration・`git.base_branch` の順に見る）、残りはいくつかの設定で形を決める。`dg init --branching <プリセット>` は、よくある戦略の設定を新しいボードの config に書き出す。
+
+| プリセット            | 書く設定                                                                                                                                                                  | 作業の進み方                                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `github-flow`（既定） | `git.base_branch: main`                                                                                                                                                   | 作業ブランチを `main` から切り、`main` へマージする。`--branching` なしの `dg init` と同じ                                                                                                                                                                         |
+| `feature`             | `git.base_branch: main`、`merge.base_methods: [feature/*=squash, main=merge]`                                                                                             | Epic に base を付ける（`dg epic update <id> --base feature/<名前>`）と、そのチケットはそのブランチへマージし、ブランチは最初の claim が作る。Epic のチケットがすべて done になると、`dg next` がそのブランチを `main` へマージコミットで入れる統合チケットを勧める |
+| `git-flow`            | `git.base_branch: develop`、`git.label_bases: [hotfix=main]`、`git.label_prefixes: [hotfix=hotfix]`、`git.promotions: [develop=main]`、`merge.base_methods: [main=merge]` | チケットは `develop` へマージする。`hotfix` のラベルのチケットは `main` から `hotfix/<id>-<値>` で切る。修正を `develop` へ戻すには、そのチケットに `--backport-to develop` を宣言する。`dg next` が `develop` を `main` へ入れる統合チケットを勧める              |
+| `env`                 | `git.base_branch: main`、`git.promotions: [main=staging, staging=production]`、`merge.base_methods: [staging=merge, production=merge]`                                    | チケットは `main` へマージする。`dg next` が `main` を `staging` へ、`staging` を `production` へ入れる統合チケットを勧める                                                                                                                                        |
+| `trunk-release`       | `git.base_branch: main`、`merge.base_methods: [release/*=squash]`                                                                                                         | チケットは `main` へマージする。release ブランチにも要る修正は `--backport-to release/<版>` を宣言し、done になると `dg next` が入れ先ごとの backport チケットを勧める                                                                                             |
+
+- dg は値だけを記録し、プリセットの名前は記録しない。後で変えるときは `dg config set` を使うか、`/dgconfig` に頼む
+- dg は `develop`・`staging`・`production` を作らない。最初の claim の前にコードのリモートに作る。最初の claim が作るのは、Epic と Iteration の base だけ
+- config がすでにあるボードは config をそのまま残し、`--branching` は何も書かずに警告する。VS Code の導入のチェックリストは `--branching` なしで `dg init` を実行するので、ほかのプリセットで始めるときはコマンドを自分で実行する
+- 統合チケットと backport チケットは、`dg next` の勧めを承認したときだけ起票する。設定とその細部は `dg config show` と `dg init --help` にある
+
 ## Workflow
 
 カンバンの Workflow（`workflow.yaml`）は、カンバンで誰が何をしてよいかを決める。エージェントが自分で行う Status の動き、先に人に聞く場面、人だけが行えること、`--auto` で聞かずに進める段階がここで決まる。Workflow はカンバンに 1 つでチームが共有し、個人の上書きはない。設定（`config.yaml`）とは別のファイルになる。`dg init` が既定の Workflow を置き、ファイルで省いた項目（ファイルがないときはすべて）は既定になる。
