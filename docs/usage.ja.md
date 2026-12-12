@@ -71,7 +71,7 @@ dg はブランチ戦略を組み込まない。チケットは claim のとき�
 - `merge.base_methods` はチケットの base で方法を選び、統合チケットかどうかを見ない。そのため、どのプリセットも `main` の方法を書かない：`main` を base にするチケット（`feature` の普通のチケットと `git-flow` の hotfix のチケットも）は squash でマージし、`dg merge`（`review.mode: local`）でもマージできる。履歴を残したい `main` への統合の PR は `dg pr merge <id> --method merge` でマージする
 - `dg merge` は squash しか作らないので、base が `merge.base_methods` の `merge` か `rebase` の項目に当たるチケットを拒む（`REJECTED`）。`env` プリセットは `staging` と `production` にその項目を書くので、`review.mode: local` では、その統合チケットを `dg merge` でマージできない。`env` は PR を使う形で使う。PR なしで使うときは、その項目を消す（`dg config set`）：統合チケットは squash でマージし、`staging` と `production` に統合ごとの履歴は残らず、後の統合が前の統合で変えた所でまた競合することがある
 - dg は `develop`・`staging`・`production` を作らない。最初の claim の前にコードのリモートに作る。最初の claim が作るのは、Epic と Iteration の base だけ
-- config がすでにあるボードは config をそのまま残し、`--branching` は何も書かずに警告する。VS Code の導入のチェックリストは `--branching` なしで `dg init` を実行するので、ほかのプリセットで始めるときはコマンドを自分で実行する
+- config がすでにあるボードは config をそのまま残し、`--branching` は何も書かずに警告する。VS Code の導入のチェックリストは `--branching` なしで `dg init` を実行するので、ほかのプリセットで始めるときはコマンドを自分で実行する。`dg` が PATH にまだないうちは（[CLI で使う](#cli-で使う)を見る）、リポジトリのフォルダーで拡張が入れる起動ファイル `~/.local/share/deguboard/dg` を使う
 - 統合チケットと backport チケットは、`dg next` の勧めを承認したときだけ起票する。設定とその細部は `dg config show` と `dg init --help` にある
 
 ## Workflow
