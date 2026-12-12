@@ -1,4 +1,4 @@
-// チケットの base をコマンドに通す経路（TK-15）：claim が記録する・update が変える・todo に戻すと記録を消す・
+// チケットの base をコマンドに通す経路（TK-15）：claim が記録する・update が変える・todo に戻すと記録を消し、abandoned は残す・
 // ラベルの決まりはチームの値だけ・git.base_branch を変える config set が前の値を書き込む。
 // 優先順の組み合わせは model/ticket-base.test.ts が網羅するので、ここは出どころごとの代表だけを通す
 
@@ -101,6 +101,21 @@ describe("claim が base を記録する", () => {
     await runCommand(ticketMove, ctx, { ticket: designated, status: "todo" });
     expect(await baseOf(recorded)).toEqual({ base: undefined, base_from: undefined });
     expect(await baseOf(designated)).toEqual({ base: "release/1.x", base_from: "ticket" });
+  });
+
+  it("abandoned にすると、決まりから記録した base も出どころごと残る（作業の記録。ST-8）", async () => {
+    const { ctx, create, claim, baseOf } = await board();
+    await runCommand(epicCreate, ctx, { title: "E" });
+    await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/e" });
+    const byDefault = await create();
+    const byEpic = await create({ epic: "e1" });
+    await claim(byDefault);
+    await claim(byEpic);
+
+    await runCommand(ticketMove, ctx, { ticket: byDefault, status: "abandoned" });
+    await runCommand(ticketMove, ctx, { ticket: byEpic, status: "abandoned" });
+    expect(await baseOf(byDefault)).toEqual({ base: "main", base_from: "default" });
+    expect(await baseOf(byEpic)).toEqual({ base: "feature/e", base_from: "epic" });
   });
 });
 
