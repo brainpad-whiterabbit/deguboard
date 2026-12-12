@@ -55,7 +55,7 @@ export interface MergedWork {
  */
 export async function keptForStackedWork(
   ctx: CommandContext,
-  ticket: Pick<Ticket, "id" | "branch">,
+  ticket: { id: string; branch?: string | undefined },
   warnings: string[],
   warn: typeof stackedBranchKeptWarning = stackedBranchKeptWarning,
 ): Promise<boolean> {

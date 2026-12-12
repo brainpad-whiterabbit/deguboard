@@ -631,7 +631,7 @@ export interface StackedTicket {
  * tickets は索引のすべてのチケット（並びは結果の並びになる）
  */
 export function ticketsStackedOn(
-  merging: Pick<Ticket, "id" | "branch">,
+  merging: { id: string; branch?: string | undefined },
   tickets: readonly RetargetTicketFact[],
 ): StackedTicket[] {
   if (merging.branch === undefined) return [];
