@@ -40,7 +40,7 @@ base は config の `git.base_branch` の 1 つだけで、どのチケットも
 ### Epic・Iteration の base は、最初の claim が作って記録する
 
 - 出どころが Epic・Iteration の base がコードのリモートにないとき、その base を使う最初の claim が、既定の base の先端から作って push し、作ったことを Epic・Iteration の `base_created` に記録する。既にあるブランチは使うだけで、記録しない
-- 作れないとき（リモートに届かず手元にも ref がない・既定の base が読めない・push を拒まれた）は claim を拒み、理由と手で作る方法を示す
+- 作れないときは claim を拒み、理由と手で作る方法を示す（作れない場合の正本は `dg ticket claim --help`）
 - チケットの指定・ラベルの決まり・既定の base は作らない
 - 作るかを決めるのは git を読まない関数（`packages/core/src/commands/base-create-judge.ts` の `decideBaseCreation`）で、組み合わせはそのテストが正本
 
