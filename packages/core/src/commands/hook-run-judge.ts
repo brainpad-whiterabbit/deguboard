@@ -37,11 +37,16 @@ export interface HookRunFacts {
   tipAt: string | undefined;
   /** 見直しで、結果（run review-result）が記録されているか */
   reviewRecorded: boolean;
+  /**
+   * 統合チケット（TK-16。model/promote.ts の workHandlingOf）か。統合の実装にはコミットするものがなく、from は長く続くブランチで
+   * コミットさせないので、PR を使わない形の実装は先端のコミットを待たずに success にする（t1345）。省けば普通のチケット
+   */
+  promote?: boolean;
 }
 
 /**
  * フックが閉じる Run の結果。見直しは結果が記録されていれば success（RN-9）。実装は、PR を使う形は PR があれば success、
- * PR を使わない形は作業ブランチの先端のコミットが開始と同じ秒か後なら success。手直しは先端のコミットが開始と同じ秒か後なら success
+ * PR を使わない形は作業ブランチの先端のコミットが開始と同じ秒か後なら success（統合チケットはコミットするものがないので、いつも success）。手直しは先端のコミットが開始と同じ秒か後なら success
  * （コードのリモートがあればリモートの先端なので push を、なければローカルの先端なのでコミットを見る。PR を使う形でリモートがないと
  * push できないので failure）。ほかの工程は success。
  * 時刻は秒までしか残らないので同じ秒も含める。コミットの時刻はコミッタの時刻なので、rebase・amend したコミットも開始より後とみなす
@@ -53,7 +58,7 @@ export function hookRunResult(f: HookRunFacts): { result: RunResult; error?: str
   if (f.step === OPENED_STEPS.claim) {
     if (!f.local)
       return f.hasPr ? { result: "success" } : { result: "failure", error: NO_PR_ERROR };
-    if (committed) return { result: "success" };
+    if (committed || f.promote) return { result: "success" };
     if (f.codeRemote) return { result: "failure", error: NO_PUSHED_COMMIT_ERROR };
     return { result: "failure", error: NO_LOCAL_COMMIT_ERROR };
   }

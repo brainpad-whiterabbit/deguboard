@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { git } from "../../test/helpers/git-fixture.js";
 import {
   asHuman,
   initializedLocalFixture,
@@ -148,6 +149,65 @@ describe("サブエージェントに渡す文の形（brief）", () => {
     }
   });
 
+  it("統合チケットの実装の文は worktree を前提にせず、from にコミットも push もさせない。PR を使う形は from から to への PR を、local の形は検査だけを頼む（TK-16・t1345）", () => {
+    const promoted = (over: Partial<BriefFacts>) =>
+      facts({
+        branch: "develop",
+        worktree: "/home/someone/develop",
+        promote: { from: "develop", to: "main" },
+        ...over,
+      });
+    const location =
+      "- Location: no worktree. t12 is a promote ticket (develop into main): its branch is develop itself, a long-lived branch that the claim did not check out. Work from the main worktree of the repository, and do not create a worktree for develop or check it out.";
+    const pr = composeBrief("implement", promoted({}));
+    expect(pr).toContain(
+      'Make the pull request of promote ticket t12 "右の列を細くする" from develop into main as a draft. There is nothing to implement or commit.',
+    );
+    expect(pr).toContain(`${location} Do not commit to develop or push it.`);
+    expect(pr).toContain(
+      "- Base: main (the ticket's base branch: make the PR with `gh pr create --draft --base main --head develop`).",
+    );
+    expect(pr).toContain("dg runs it in a temporary worktree that it makes and removes");
+    expect(pr).toContain("committing to or pushing develop, making the PR ready (`dg pr ready`)");
+    expect(pr).toContain("- Return: the draft PR's URL and number;");
+    const local = composeBrief("implement", promoted({ local: true, pr: undefined }));
+    expect(local).toContain(
+      'Check promote ticket t12 "右の列を細くする" (develop into main) before the review. There is nothing to implement or commit, and no PR to make: config\'s review.mode is local.',
+    );
+    expect(local).toContain(`${location} Do not commit to develop or push it.`);
+    expect(local).toContain(
+      "- Base: main (the ticket's base branch: `dg merge` merges develop into it).",
+    );
+    expect(local).toContain("Make no commit: the hook closes the implementation Run when you stop");
+    expect(local).toContain("committing to or pushing develop, making a PR");
+    expect(local).toContain("- Return: the acceptance criteria you checked");
+    // どちらの形も、人の worktree かもしれない場所を作業の場所に出さず、作業ブランチへのコミット・push を頼まない
+    for (const text of [pr, local]) {
+      expect(text).not.toContain("/home/someone/develop");
+      expect(text).not.toMatch(/Commit on the work branch|before the push/);
+    }
+    expect(local).not.toMatch(/gh pr create|dg pr ready|draft/);
+  });
+
+  it("統合チケットの見直しの文は worktree を出さず、取り込んだリモートの from と to の差分を読ませる。手直しの文は普通のチケットと同じ（t1345）", () => {
+    const promote = { from: "develop", to: "main" };
+    const review = composeBrief(
+      "review",
+      facts({ step: "review", branch: "develop", worktree: null, promote }),
+    );
+    expect(review).toContain(
+      "- Location: no worktree. t12 is a promote ticket (develop into main): its branch is develop itself, a long-lived branch that the claim did not check out. Work from the main worktree of the repository, and do not create a worktree for develop or check it out. Read the files only; do not change them.",
+    );
+    expect(review).toContain("look at `git diff origin/main...origin/develop`.");
+    const noRemote = composeBrief(
+      "review",
+      facts({ step: "review", branch: "develop", worktree: null, promote, remote: null }),
+    );
+    expect(noRemote).toContain("look at `git diff main...develop`.");
+    const fixFacts = facts({ step: "fix", branch: "develop", worktree: null });
+    expect(composeBrief("fix", { ...fixFacts, promote })).toBe(composeBrief("fix", fixFacts));
+  });
+
   it("Plan の範囲と方針がなければ、その行は出さない。受け入れ条件がなければ親に聞く旨を出す", () => {
     const text = composeBrief("implement", facts({ plan: null, acceptance: [] }));
     expect(text).not.toContain("Plan p3");
@@ -211,6 +271,29 @@ describe("dg brief と dg next の文（EX-3）", () => {
     expect(await text("t2", "review")).toContain("look at `git diff release/1.x...");
     expect(await text("t1", "implement")).toContain("- Base: main (the ticket's base branch");
     expect(await text("t1", "review")).toContain("look at `git diff main...");
+  });
+
+  it("統合チケットの dg brief は、from を checkout している worktree があっても作業の場所に出さず、worktree のない手順を出す（TK-16・t1345）", async () => {
+    const f = await initializedLocalFixture();
+    const ctx = await reopenInitialized(f, { actor: { kind: "agent", user: "eiki" } });
+    // 人が develop を別の worktree で checkout している
+    const elsewhere = path.join(f.root, "develop-by-hand");
+    await git(f.cloneA, ["worktree", "add", "-q", "-b", "develop", elsewhere]);
+    await runCommand(ticketCreate, ctx, {
+      title: "develop を main へ",
+      promote_from: "develop",
+      promote_to: "main",
+      approved_by: "human",
+    });
+    await runCommand(ticketClaim, ctx, { ticket: "t1", no_run: true, approved_by: "human" });
+    const implement = (await runCommand(brief, ctx, { ticket: "t1", role: "implement" })).data;
+    expect(implement.text).toContain("- Location: no worktree. t1 is a promote ticket");
+    expect(implement.text).toContain("Do not commit to develop or push it.");
+    expect(implement.text).toContain("`gh pr create --draft --base main --head develop`");
+    expect(implement.text).not.toContain(elsewhere);
+    const review = (await runCommand(brief, ctx, { ticket: "t1", role: "review" })).data;
+    expect(review.text).toContain("- Location: no worktree.");
+    expect(review.text).not.toContain(elsewhere);
   });
 
   it("段が low・free のチケットで見直しの文を求めると、文を返したうえで警告する。high・段なし・ほかの役では警告しない", async () => {
