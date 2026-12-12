@@ -1,4 +1,4 @@
-// 統合チケット（`promote: { from, to }` を持つチケット。TK-16、判断は ADR-039）の特別な扱いを決める。
+// 統合チケット（`promote: { from, to }` を持つチケット。TK-16、判断は ADR-040）の特別な扱いを決める。
 // 統合チケットは、長く続くブランチ from を to へ統合する（feature/x → main、develop → main）作業で、作業ブランチは from そのもの、
 // base は to。git もファイルも読まない：特別な扱いをするかは `promote` 欄だけで決め（workHandlingOf）、claim・update・マージ・
 // 片付け・照合はここが返す値で分かれる（ブランチ名や base の値から推し量らない）。組み合わせは promote.test.ts が網羅する
