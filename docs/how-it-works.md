@@ -2,7 +2,7 @@
 
 English | [日本語](how-it-works.ja.md)
 
-This page shows how deguboard is put together, what each Run records from start to end, and how it compares with a ticket tool and MCP. How to do things is in the [usage details](usage.md), the promises are in [requirements.md](requirements.md) (written in Japanese), which is the source of truth, and the reasons for the decisions are in the [ADRs](adr/README.md). This page does not copy them.
+This page shows how deguboard is put together, what each Run records from start to end, how a ticket's base branch is chosen and how stacked work, integration, and backports fit in, and how it compares with a ticket tool and MCP. How to do things is in the [usage details](usage.md), the promises are in [requirements.md](requirements.md) (written in Japanese), which is the source of truth, and the reasons for the decisions are in the [ADRs](adr/README.md). This page does not copy them.
 
 ## Overview
 
@@ -103,6 +103,91 @@ sequenceDiagram
 - Before ready at gate `high` or `low`, when the work branch on the remote does not contain the current base, `dg next` returns a step to merge base into the work branch and push, and opens no Run. A conflict goes to a fix Run (details in `dg next --help`)
 - Usage, tool counts, the seconds a Run waited for its parent, and the seconds it ran checks and tests stay empty when `metrics.read_transcripts` is set to false (it is true by default) or the machine sets `DEGUBOARD_NO_TRANSCRIPTS`. The last three are counted only for Claude Code ([Count tokens](usage.md#count-tokens))
 - Edge cases, such as what a crashed session leaves, are in `dg hook --help` and [ADR-025](adr/ADR-025-runs-by-hooks.md)
+
+## How branches are chosen
+
+Each ticket has a base branch: the branch its work branch is cut from, and the branch its PR merges into. The base is decided once, when the ticket is claimed, and is recorded on the ticket. How to choose a strategy with the settings is in [Choose a branching strategy](usage.md#choose-a-branching-strategy).
+
+### Where the base comes from
+
+```mermaid
+flowchart LR
+  T["Ticket's own base<br/>(set at create or update)"] -->|set| R["Use it"]
+  T -->|not set| L["First label in git.label_bases<br/>that the ticket carries"]
+  L -->|match| R
+  L -->|no match| E["Epic's base"]
+  E -->|set| R
+  E -->|not set| I["Iteration's base"]
+  I -->|set| R
+  I -->|not set| D["git.base_branch"]
+  D --> R
+  R --> C["claim records base and its source<br/>(base_from)"]
+  C --> U["Cutting the work branch, the quality gate,<br/>the merge, sync, and cleanup read this base"]
+```
+
+The recorded base does not follow later changes to the config, the Epic, or the Iteration. Only `dg ticket update --base` and the retargeting of stacked work below change it.
+
+### Integration, stacked work, and backport
+
+Each diagram shows one case. The ticket names are examples.
+
+**Integration (a promote ticket).** A long-lived branch `feature-x` is merged into `main`. The promote ticket uses `feature-x` as its work branch and `main` as its base, so the PR's head is the long-lived branch itself. `dg next` suggests filing it; a person approves the filing.
+
+```mermaid
+gitGraph
+  commit id: "main"
+  branch feature-x
+  commit id: "t20 work"
+  commit id: "t21 work"
+  checkout main
+  merge feature-x id: "t30 promote (method by base)"
+```
+
+**Stacked work.** Ticket t11 is based on the work branch of t10, so its PR points at `t10-a`. When t10 becomes done, `dg sync` rewrites t11's base to t10's base (`main`), points its PR at `main`, and merges `main` into t11's branch. It does not rebase, so pushed commits are kept.
+
+```mermaid
+gitGraph
+  commit id: "main"
+  branch t10-a
+  commit id: "t10"
+  branch t11-b
+  commit id: "t11"
+  checkout main
+  merge t10-a id: "t10 merged"
+  checkout t11-b
+  merge main id: "sync brings main in"
+  commit id: "t11 push"
+```
+
+**Backport.** A fix is also needed on a release branch. The backport is a separate ticket, with `backport_of` pointing to the original and its base set to the release branch. Its work branch is cut from the release branch and merged back into it. `dg next` suggests it once the original is done and the original declares the release branch in `backport_to`.
+
+```mermaid
+gitGraph
+  commit id: "main"
+  branch release-1
+  commit id: "release 1.0"
+  checkout main
+  commit id: "t40 fix"
+  checkout release-1
+  branch t41-backport
+  commit id: "t41 backport"
+  checkout release-1
+  merge t41-backport id: "t41 merged"
+```
+
+### Rules of this section
+
+- The base is recorded at claim, from the first source that applies at that time, and is judged against that record afterwards (the recorded source is kept as `base_from`)
+- A promote ticket uses its long-lived branch as the work branch and records `to` as its base before any other source
+- A backport ticket is one ticket per target branch, and only `dg next` suggests it, after the original is done
+- Stacked work is retargeted by `dg sync`, after the earlier ticket is done, and the earlier work branch is kept until then
+
+### Linked, not written here
+
+- The order of the sources, what claim records, and what it refuses → `dg ticket claim --help`
+- Which suggestions `dg next` makes, and when → `dg next --help`
+- How stacked work is retargeted, and what it does not do → `dg sync --help`
+- Why the base is recorded per ticket, and why there is no built-in strategy → [ADR-039](adr/ADR-039-branching.md)
 
 ## Compared with a ticket tool and MCP
 
