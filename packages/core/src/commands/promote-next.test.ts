@@ -4,7 +4,6 @@
 import { describe, expect, it } from "vitest";
 import {
   backMergeStep,
-  mergeCommandOf,
   promoteCandidatesOf,
   promoteSuggestionStep,
   promotionKeyOf,
@@ -189,17 +188,6 @@ describe("勧めの文（promoteSuggestionStep）", () => {
     ]);
     for (const command of step?.commands ?? [])
       expect(command).toMatch(/^Only after a person approves filing it: /);
-  });
-});
-
-describe("マージ待ちの手のマージ（mergeCommandOf）", () => {
-  it("統合チケットの PR は --method merge でマージし、普通のチケットは方法を付けず config に任せる。local の dg merge には付けない", () => {
-    expect(mergeCommandOf({ id: "t5", local: false, promote: true })).toBe(
-      "pr merge t5 --method merge",
-    );
-    expect(mergeCommandOf({ id: "t5", local: false, promote: false })).toBe("pr merge t5");
-    expect(mergeCommandOf({ id: "t5", local: true, promote: true })).toBe("merge t5");
-    expect(mergeCommandOf({ id: "t5", local: true, promote: false })).toBe("merge t5");
   });
 });
 

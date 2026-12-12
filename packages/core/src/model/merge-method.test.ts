@@ -112,6 +112,26 @@ describe("base からマージの方法を決める（decideMergeMethod）", () 
     });
   });
 
+  it.each([
+    // [渡した方法, 統合チケットか, 決まり, 既定, 方法, 出どころ]
+    // 統合チケットは、決まりが to に squash を当てても、既定が rebase でも merge（t1347）
+    [undefined, true, ["main=squash"], "squash", "merge", "promote"],
+    [undefined, true, [], "rebase", "merge", "promote"],
+    // 普通のチケットは今までどおり決まり、なければ既定
+    [undefined, false, ["main=squash"], "rebase", "squash", "base_methods"],
+    [undefined, false, [], "rebase", "rebase", "default"],
+    // 渡した方法は、統合チケットでも決まりに当たっても、そのまま使う
+    ["squash", true, ["main=merge"], "merge", "squash", "explicit"],
+    ["rebase", false, ["main=merge"], "squash", "rebase", "explicit"],
+  ] as const)(
+    "渡した方法 %s・統合 %s・決まり %j・既定 %s なら %s（%s）",
+    (explicit, promote, baseMethods, fallback, method, from) => {
+      expect(decideMergeMethod({ base: "main", baseMethods, fallback, explicit, promote })).toEqual(
+        { method, from, ...(from === "base_methods" ? { pattern: "main" } : {}) },
+      );
+    },
+  );
+
   it("形に合わない決まり（手で書いたファイル）は読み飛ばして、次の決まりを見る", () => {
     expect(
       decideMergeMethod({

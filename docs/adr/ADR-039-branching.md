@@ -50,7 +50,7 @@ base は config の `git.base_branch` の 1 つだけで、どのチケットも
 
 ### マージの方法は、向き先のパターンの決まりで選ぶ
 
-- チームの `config.yaml` の `merge.base_methods` を並びの順に見て、チケットの base に最初に当たった方法で `dg pr merge` がマージする。どれにも当たらなければ `merge.method`
+- チームの `config.yaml` の `merge.base_methods` を並びの順に見て、チケットの base に最初に当たった方法で `dg pr merge` がマージする。どれにも当たらなければ `merge.method`。統合チケットはこの決まりに関わらずマージコミットで入れる（[ADR-040](ADR-040-promote.md)）
 - PR を使わない形の `dg merge` は squash だけを作り、squash 以外の決まりに当たるチケットは、判定の前に拒む
 - 値の形と当て方は `packages/core/src/model/merge-method.ts` とそのテストが正本
 

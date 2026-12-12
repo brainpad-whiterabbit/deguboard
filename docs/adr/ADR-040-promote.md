@@ -19,7 +19,7 @@
 - from を消すのは、消す設定があり、dg が作ったと記録したブランチ（Epic・Iteration の `base_created`）のときだけ
 - 品質ゲートの検査は、dg が from の先端に HEAD を外した一時の worktree を作って回し、終わったら消す
 - 品質ゲートの base の条件（[ADR-026](ADR-026-guard-pr-and-data.md)）は、from が to の今の先端を含まなくても、to に from にないマージコミットでないコミットがなく、from を to にマージした結果が from の先端と同じ中身なら満たす。to に自分の変更があれば、普通のチケットと同じに満たさず、下の手順で to を from に入れる（決める関数は `packages/core/src/commands/gate-judge.ts`、条件は `dg gate --help`）
-- 統合の PR は、`merge.base_methods` と `merge.method` に関わらずマージコミットで入れる。`dg next` のマージ待ちの手が `dg pr merge` に `--method merge` を付ける（PR を使わない形の `dg merge` は squash しかしないので付けない）
+- 統合の PR は、`merge.base_methods` と `merge.method` に関わらずマージコミットで入れる。`--method` を省いた `dg pr merge` が統合チケットに merge を選ぶ（渡した `--method` はそのまま使う）
 - この扱いをするかは `promote` 欄の有無だけで決める。決めるのは git を読まない関数（`packages/core/src/model/promote.ts`）で、組み合わせはそのテストが正本
 
 ### 統合の起票は dg next が勧め、競合は from を base にしたチケットで直す
@@ -51,3 +51,4 @@
 - **統合チケットの検査のために、from の worktree を人が手で用意する（か、claim が作って残す）**：from を checkout した worktree は 1 つしか持てず、そこで進む人の作業の未コミットの変更や古い HEAD で検査が止まる。検査のたびに先端で作って消せば、どこで from を使っていても同じコミットを検査できる
 - **統合チケットの base の条件を、マージの結果が from の先端と同じ中身かだけで決める**：to に自分のコミット（hotfix など）が残っていても、同じ変更が別の形（cherry-pick・squash）で from にあれば通る。to の自分のコミットが from に戻らないままになり、マージコミットで残す to と from の履歴の対応がずれていくので、to の自分のコミットは先に from に入れることを条件にした
 - **統合の時機に dg が統合チケットを自分で起票する（か、宣言したブランチを自分でマージする）**：統合はリリースの判断で、起票もマージも人の承認が要る操作のまま置く。勧めるだけなら、断っても何も残らない
+- **`dg next` のマージの手に `--method merge` を付けて、統合の PR をマージコミットにする**：`dg next` を経ない手順（guide の承認後のマージ・人の手）が付け忘れると squash になる。`dg pr merge` が選べば、どの道でも同じになる
