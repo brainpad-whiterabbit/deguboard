@@ -2,27 +2,6 @@ ticket: t1347
 rounds:
   - at: 2026-12-12T17:11:38Z
     findings:
-      - severity: heavy
-        category: stale procedure in documents
-        cause: implementation
-        file: packages/core/src/guide/guide-review.md
-        line: 31
-        reason: The 'Merging without meeting the gate' section tells the agent to run `dg --json --actor agent pr merge <id> --approved-by human` with no exception for promote tickets. A promote PR that misses the gate and is approved goes through this step, and without --method it is merged by merge.base_methods / merge.method (squash on main), which is exactly what this PR changes the procedure to avoid.
-        fix: "Add the promote exception here too: for a promote ticket, pass `--method merge` (as `commands` of `wait_merge` and 'Advancing a promote ticket' in `dg guide work` say)."
-      - severity: heavy
-        category: stale procedure in documents
-        cause: implementation
-        file: packages/core/src/guide/guide-done.md
-        line: 21
-        reason: When the PR is not merged yet, guide-done tells the agent to run `dg --json --actor agent pr merge <id> --approved-by human` after approval, with no `--method merge` for a promote ticket. The done stage reaches the changed merge step, so a promote PR merged by this step is squashed under the default config.
-        fix: Say that a promote ticket's PR is merged with `--method merge` (or tell the agent to run the merge command that `commands` of `wait_merge` give).
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: packages/core/src/guide/guide-all.md
-        line: 66
-        reason: Acceptance criterion 2 asks guide-all to show the same method for a promote ticket. Line 79 was updated, but the 'Merge follows approval of the work stage' item on line 66 still gives `dg pr merge <id> --approved-by human` as the command to run after approval, with no promote exception.
-        fix: Add the same exception as line 79 (a promote ticket's PR is merged with `--method merge`, as `commands` of `wait_merge` give it), or drop the literal command and point to the merge command of `wait_merge`.
       - severity: light
         category: detail in ADR
         cause: implementation
@@ -37,3 +16,33 @@ rounds:
         line: 1
         reason: ADR-040 now decides that a promote PR goes in with a merge commit whatever merge.base_methods / merge.method say, but `dg pr merge <id>` without --method still squashes a promote ticket under the default config. The ADR states the mechanism truthfully (dg next adds the flag), so it is not wrong, but the decision holds only when every path follows dg next; any guide or a human that runs the bare command (see the three heavy findings) breaks it. The ticket scoped the change to dg next and the guides.
         fix: As a follow-up ticket, consider making `dg pr merge` choose merge for a promote ticket when --method is omitted (and refuse or warn on an explicit squash), then simplify the guides back to 'leave out --method'.
+  - at: 2026-12-12T17:19:54Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/web/src/l10n-core.ts
+        line: 177
+        reason: "This PR changed the English description of merge.method and merge.base_methods in packages/core/src/model/config.ts (lines 525 and 544), but CONFIG_DESCRIPTIONS in l10n-core.ts is keyed by that English text and still has the old keys (lines 177 and 182). The settings page in Japanese now shows the two descriptions in English, and the test in packages/web/src/l10n.test.ts:899 (keys and core texts match exactly) fails: confirmed by running it once. test:related did not pick it up, so the pre-review check passed, but the full check at dg pr ready will fail."
+        fix: "Replace the two keys in l10n-core.ts with the new English text and add the promote case to the Japanese translations (e.g. merge.method: '... 統合チケットでなく（統合チケットの PR はいつもマージコミットで入れる）...'; merge.base_methods: '...どれにも当たらなければ merge.method を使う。統合チケットは決まりに関わらずマージコミットでマージする。...'), then run the l10n test."
+      - severity: light
+        category: acceptance criteria wording
+        cause: ticket
+        file: null
+        line: null
+        reason: Acceptance criterion 1 says the merge command that dg next returns for a promote ticket 'specifies the merge method'. With the human's root fix, the command stays plain `pr merge <id>` and dg pr merge picks merge itself. Reading it as 'the command merges with a merge commit regardless of merge.base_methods' is fair (it meets the goal on every path, and next.test.ts plus promote.test.ts check it), but the criterion's literal text no longer matches what was built, which makes the done check ambiguous.
+        fix: With the human's approval, reword criterion 1 to 'the merge command that dg next returns for a promote ticket merges with a merge commit regardless of merge.base_methods' (dg ticket update), or record the reading when checking it.
+      - severity: light
+        category: detail in ADR
+        cause: implementation
+        file: docs/adr/ADR-040-promote.md
+        line: 22
+        reason: The parenthetical '（渡した `--method` はそのまま使う）' is a detail of the option's behavior; it is already stated in the --method description in packages/core/src/commands/pr.ts:349 and in the comment and tests of decideMergeMethod.
+        fix: Drop the parenthetical and keep the decision (promote PRs go in with a merge commit; dg pr merge picks merge when --method is omitted).
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: null
+        line: null
+        reason: The References list next.ts, promote-next.ts, and promote-next.test.ts, which the final diff does not touch, while the diff changes pr.ts, config.ts, branching.ts, next.test.ts, promote.test.ts, requirements.md, ADR-039/040, and usage.md/usage.ja.md, which are not listed. This follows from the approach changing to dg pr merge at the human's choice.
+        fix: No code change needed; optionally update the References to the files the root fix touched.
