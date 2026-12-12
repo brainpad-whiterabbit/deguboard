@@ -1,0 +1,18 @@
+ticket: t1338
+rounds:
+  - at: 2026-12-12T11:53:01Z
+    findings:
+      - severity: heavy
+        category: documents not updated with the changed procedure
+        cause: implementation
+        file: packages/core/src/guide/guide-parallel.md
+        line: 5
+        reason: "This PR changes the merge_base step of a promote ticket: the parent no longer merges base into the work branch (from has no worktree and must not be pushed to directly), and it asks a person to file a ticket based on from instead. guide-parallel.md:5 and guide-all.md:54 still say that the parent's one exception is that for the merge_base step it merges base into the work branch and pushes, with no exception for a promote ticket. guide-review.md:75 (\"Passed\" in \"How to finish\") also says that merge_base means merging base into the work branch and pushing. These are steps of other stages that reach the changed behavior, and an agent that follows them can merge to into from, which is a long-lived branch, and push it."
+        fix: In guide-parallel.md:5, guide-all.md:54, and guide-review.md:75, add that a promote ticket's merge_base (and its conflict) follows "Conflict" in the "Advancing a promote ticket" section of dg guide work, and that the parent does not merge into from. Then update the guide snapshot.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/adr/ADR-039-branching.md
+        line: 75
+        reason: The added bullet gives the conditions for when a promote ticket is suggested in detail (an Epic whose tickets are all done, a dg-created base, a from=to of git.promotions, and changes in from that are not in to). Two bullets later, the ADR says that dg next --help is the canonical source for those conditions, so the conditions are now written in both places.
+        fix: Cut the bullet down to the decision itself (dg does not file the ticket; dg next suggests it, and a person files it on approval), and leave the conditions to dg next --help and promote-next.ts.
