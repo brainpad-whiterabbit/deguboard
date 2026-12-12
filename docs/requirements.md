@@ -122,7 +122,7 @@ updated_at: 2026-10-31T05:10:00Z
 - TK-14 `merged` は `dg merge`（EX-12）が手元でマージした記録で、squash のコミット・マージした先端・時刻・主体と、あれば承認者・承認で越えた条件を持つ。照合は、このコミットが base にあればマージ済みとして done に進める（ST-4）。`branch` を変えるか消すと消える（項目は `packages/core/src/model/ticket.ts`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - TK-15 `base` はチケットの base。claim が、指定（`--base`）＞ラベルの決まり＞Epic＞Iteration＞既定（5.10）の順で決めて `base_from` と記録し、後で設定を変えても動かない。todo に戻すと指定だけが残る。作業ブランチの元と判定（品質ゲート・マージ・照合）はこの base を使う（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - TK-16 統合チケットは、ブランチどうしを統合する作業で、起票のときに `promote`（`from`・`to`）を付ける。claim は `branch` に from をそのまま、`base` に to を記録し、worktree を作らない。from を消すのは dg が作った記録のあるものだけ。扱いは `promote` の有無だけで決まる（細部は `dg ticket claim --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
-- TK-17 backport チケットは、元の変更を別のブランチへも入れる作業で、`backport_of`（元のチケット）と指定の `base`（入れ先）を持つ。`origin`（TK-12）と別で手戻りに数えない。入れ先は元のチケットの `backport_to` に書き、done の後に `dg next` が backport チケットのない入れ先の起票を勧める（細部は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
+- TK-17 backport チケットは、元の変更を別のブランチへも入れる作業で、`backport_of`（元のチケット）と指定の `base`（入れ先）を持ち、`origin`（TK-12）と別で手戻りに数えない。入れ先は元のチケットの `backport_to` に書き、done の後に `dg next` が backport チケットのない入れ先の起票を勧める（細部は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 
 ### 5.5 Epic（`epics/e3.md`）
 
@@ -228,7 +228,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - ST-1 `status` はチケットに保存する。変えるのは `ticket move`・`claim`・`unclaim`、UI の操作、照合だけ
 - ST-2 Status を変える操作は Workflow で判定する。前へ進む操作は越える境目すべての `requires` と `decide`、ほかの動きは `exceptions` に従う。エージェントは値により人の承認（`--approved-by`）が要るか拒否され、人は `agent_only` と満たさない `requires` を `--override` の理由で越える。同じ Status への move は拒否する（細部は `dg ticket move --help`）
-- ST-3 `claim` は todo のチケットの `assignee` を自分にし、`branch` を記録して in_progress に進める（Run は RN-5）。ブランチ名の先頭は `<id>` か `<接頭辞>/<id>`。Iteration への追加と worktree の準備の失敗は警告にし、active にできなければ拒む（IT-4）。todo 以外と使えないブランチ名も拒み、別のユーザの担当は上書きして警告する（細部は `ticket claim --help`）
+- ST-3 `claim` は todo のチケットの `assignee` を自分にし、`branch` を記録して in_progress に進める。ブランチ名の先頭は `<id>` か `<接頭辞>/<id>`。Iteration への追加と worktree の失敗は警告にし、active にできなければ拒む（IT-4）。todo 以外と使えないブランチ名も拒み、別のユーザの担当は上書きして警告する（統合チケットは TK-16、細部は `ticket claim --help`）
 - ST-4 照合は `dg sync` と画面の同期で、`branch` のあるチケットを固定のきっかけで進める。越える境目の `requires` と `decide` はエージェント側で判定する（PR がないか読めないチケットに `pr_*` は当てず、終端には触れない）。先端が起点（TK-10）のままのブランチはマージ済みにしない。done にしたら `merge.*`（5.10）に従い、worktree とブランチを消し（作業が残れば警告する）、ローカルの base を早送りする
 - ST-5 後退を指す事実（消えたブランチ・マージされずに閉じた PR）は書き換えず警告する。取れなかった事実は不明とし、前進の判定では偽と読む。結果（`reconciled`）には根拠の条件（`when`）を含める。細部は `packages/core/src/git/facts.ts`・`workflow/reconcile.ts`、理由は [ADR-028](adr/ADR-028-agents-and-state.md)
 - ST-6 PR の事実は、PR を使う形（5.10 の `review.mode`）で `gh` が使えるときだけ取る（なくても照合は Git の事実で成り立つ）。ブランチ名で見つけた PR の番号を `pr` に記録し（記録済みは書き換えない）、実装の Run を閉じる（RN-6）。`branch_at` より前に作られた、開いていない（マージ済みか閉じた）PR は前の作業のものとして使わず警告する（細部は `packages/core/src/git/facts-judge.ts`）

@@ -143,7 +143,7 @@ gitGraph
   merge feature-x id: "t30 統合（方法は base で決まる）"
 ```
 
-**積み上げた作業。** チケット t11 は t10 の作業ブランチを base にするので、PR は `t10-a` へ向きます。t10 が done になると、`dg sync` が t11 の base を t10 の base（`main`）に書き換え、PR の向きを `main` に変え、`main` を t11 の作業ブランチへ merge で取り込みます。rebase はしないので、push 済みのコミットは残ります。
+**積み上げた作業。** チケット t11 は t10 の作業ブランチを base にします。`dg ticket update t11 --base t10-a` でそれを設定し、claim は t11 の作業ブランチを `t10-a` から切るので、PR は `t10-a` へ向きます。t10 が done になると、`dg sync` が t11 の base を t10 の base（`main`）に書き換え、PR の向きを `main` に変え、`main` を t11 の作業ブランチへ merge で取り込みます。rebase はしないので、push 済みのコミットは残ります。
 
 ```mermaid
 gitGraph
@@ -156,7 +156,7 @@ gitGraph
   merge t10-a id: "t10 をマージ"
   checkout t11-b
   merge main id: "sync が main を取り込む"
-  commit id: "t11 を push"
+  commit id: "t11 の作業を続ける"
 ```
 
 **backport。** 修正を release のブランチにも入れる必要があるとき、backport は別のチケットにします。backport のチケットは `backport_of` で元のチケットに結び、base を release のブランチにします。作業ブランチは release のブランチから切り、そこへ戻します。`dg next` は、元のチケットが done になり、`backport_to` に release のブランチを宣言していれば起票を勧めます。
@@ -179,7 +179,7 @@ gitGraph
 
 - base は claim のとき、その時点で当たる最初の出どころから決めて記録し、あとはその記録で判定する（出どころは `base_from` に残る）
 - promote のチケットは、長く続くブランチを作業ブランチにし、ほかの出どころより先に `to` を base に記録する
-- backport のチケットは入れ先ごとに 1 枚で、`dg next` だけが元のチケットの done の後に勧める
+- backport のチケットは入れ先ごとに 1 枚で、元のチケットが done の後に `dg next` が勧める。人が `dg ticket create --backport-of` で起票することもできる
 - 積み上げた作業は、前のチケットが done になると `dg sync` が付け替える。それまで前の作業ブランチは残す
 
 ### 書かないこと（リンク先）
