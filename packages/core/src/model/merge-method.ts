@@ -1,6 +1,6 @@
 // マージの方法を、マージの向き先（チケットの base）のブランチ名のパターンから決める（config の merge.base_methods。判断は ADR-039）。
 // git もファイルも読まない：決まりの形の検査（スキーマが呼ぶ）と、base から方法を選ぶ判定だけを置き、
-// dg pr merge と dg merge がここを呼ぶ。組み合わせは merge-method.test.ts が網羅する
+// dg pr merge と dg merge がここを呼ぶ（統合チケットに merge を選ぶのは dg pr merge だけ）。組み合わせは merge-method.test.ts が網羅する
 
 import { isSafeBranchName } from "./common.js";
 
@@ -72,23 +72,37 @@ export function branchMatchesPattern(pattern: string, branch: string): boolean {
   return true;
 }
 
-/** 決めたマージの方法と出どころ。pattern は当たった決まり（出どころが base_methods のときだけ） */
+/**
+ * 決めたマージの方法と出どころ。pattern は当たった決まり（出どころが base_methods のときだけ）。
+ * explicit は呼び手が渡した方法（dg pr merge の --method）、promote は統合チケット
+ */
 export interface DecidedMergeMethod {
   method: MergeMethod;
-  from: "base_methods" | "default";
+  from: "explicit" | "promote" | "base_methods" | "default";
   pattern?: string;
 }
 
 /**
- * マージの向き先（base）からマージの方法を決める。決まり（merge.base_methods）を書いた順に見て、base に最初に当たった
- * ものを使い、どれにも当たらなければ既定（merge.method）を使う。形に合わない決まりは読み飛ばす（スキーマが弾くので、
- * ここに来るのは手で書いたファイルだけ）
+ * マージの方法を決める。順に、渡された方法（explicit）、統合チケットならマージコミット（merge）、決まり（merge.base_methods）を
+ * 書いた順に見て base に最初に当たったもの、どれにも当たらなければ既定（merge.method）。形に合わない決まりは読み飛ばす
+ * （スキーマが弾くので、ここに来るのは手で書いたファイルだけ）。
+ * 統合チケットを決まりより先に merge にするのは、squash すると from の履歴が to に残らず、to の squash のコミットが from にない
+ * 自分の変更になって、次の統合のたびに to を from に入れる PR が要るため。merge.base_methods は base で選ぶので、
+ * 普通のチケットも向かう main に merge を書けない。
+ * 渡された方法は統合チケットでも拒まず警告もしない：決まり（merge.base_methods）に当たる base で --method を渡したときと同じに、
+ * 人が選んだ方法を通す（squash して後の統合で from に to を入れ直す手間を、人が承知で選ぶことがある）
  */
 export function decideMergeMethod(facts: {
   base: string;
   baseMethods: readonly string[];
   fallback: MergeMethod;
+  /** 呼び手が渡した方法。省けば下の順で決める */
+  explicit?: MergeMethod | undefined;
+  /** 統合チケット（promote のあるチケット）か。dg merge（squash しか作らない）は渡さない */
+  promote?: boolean;
 }): DecidedMergeMethod {
+  if (facts.explicit !== undefined) return { method: facts.explicit, from: "explicit" };
+  if (facts.promote === true) return { method: "merge", from: "promote" };
   for (const entry of facts.baseMethods) {
     const rule = parseBaseMethod(entry);
     if (rule && branchMatchesPattern(rule.pattern, facts.base))

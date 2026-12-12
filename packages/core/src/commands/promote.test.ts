@@ -413,7 +413,7 @@ describe("統合チケットの照合と片付け（TK-16）", () => {
       (await readFile(log, "utf8").catch(() => "")).split("\n").filter((l) => l !== "");
   }
 
-  it("dg pr merge の --delete-branch は、記録のない from では gh に --delete-branch を渡さずに警告し、dg が作ったと記録した from では渡す。merge.delete_branch が false で省けば、どちらも渡さない", async () => {
+  it("dg pr merge の --delete-branch は、記録のない from では gh に --delete-branch を渡さずに警告し、dg が作ったと記録した from では渡す。merge.delete_branch が false で省けば、どちらも渡さない。方法を省けばマージコミットで入れる", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);
     await developBehindMain(f);
@@ -469,8 +469,10 @@ describe("統合チケットの照合と片付け（TK-16）", () => {
     expect(removed.warnings.filter((w) => w.includes("was not deleted"))).toEqual([]);
     expect((removed.data as PrAdvanceView).removed).toBeDefined();
 
+    // --method を省いた統合チケットの PR は、merge.method（既定は squash）に関わらずマージコミットで入れる（t1347）
+    expect((plain.data as PrAdvanceView).method).toBe("merge");
     const merge = (pr: number, head: string) =>
-      `pr merge ${pr} --squash --match-head-commit ${head}`;
+      `pr merge ${pr} --merge --match-head-commit ${head}`;
     expect(await calls()).toEqual([
       merge(9, develop.head),
       merge(9, develop.head),

@@ -522,7 +522,7 @@ export const configSchema = z.looseObject({
       method: described(z.enum(PR_MERGE_METHODS).default("squash"), {
         summary: "Merge method dg pr merge uses by default",
         description:
-          "Merge method dg pr merge uses when --method is omitted and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)",
+          "Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)",
         options: {
           squash: "Squash the PR's commits into one commit",
           merge: "Make a merge commit",
@@ -541,7 +541,7 @@ export const configSchema = z.looseObject({
           .default([]),
         {
           summary: "Merge method by the base branch's name, as <pattern>=<method>",
-          description: `Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is ${BASE_PATTERN_FORM} and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged`,
+          description: `Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is ${BASE_PATTERN_FORM} and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged`,
           example: ["feature/*=squash", "main=merge"],
           empty: "merge.method applies to every base",
         },
