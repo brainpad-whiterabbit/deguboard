@@ -188,6 +188,7 @@ gitGraph
 - Which suggestions `dg next` makes, and when → `dg next --help`
 - How stacked work is retargeted, and what it does not do → `dg sync --help`
 - Why the base is recorded per ticket, and why there is no built-in strategy → [ADR-039](adr/ADR-039-branching.md)
+- Why merges between long-lived branches and backports are tickets of their own, suggested by `dg next` → [ADR-040](adr/ADR-040-promote.md)
 
 ## Compared with a ticket tool and MCP
 
