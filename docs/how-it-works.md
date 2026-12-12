@@ -143,7 +143,7 @@ gitGraph
   merge feature-x id: "t30 promote (method by base)"
 ```
 
-**Stacked work.** Ticket t11 is based on the work branch of t10, so its PR points at `t10-a`. When t10 becomes done, `dg sync` rewrites t11's base to t10's base (`main`), points its PR at `main`, and merges `main` into t11's branch. It does not rebase, so pushed commits are kept.
+**Stacked work.** Ticket t11 is based on the work branch of t10: `dg ticket update t11 --base t10-a` sets that, and claim then cuts t11's work branch from `t10-a`, so its PR points at `t10-a`. When t10 becomes done, `dg sync` rewrites t11's base to t10's base (`main`), points its PR at `main`, and merges `main` into t11's branch. It does not rebase, so pushed commits are kept.
 
 ```mermaid
 gitGraph
@@ -156,7 +156,7 @@ gitGraph
   merge t10-a id: "t10 merged"
   checkout t11-b
   merge main id: "sync brings main in"
-  commit id: "t11 push"
+  commit id: "t11 continues"
 ```
 
 **Backport.** A fix is also needed on a release branch. The backport is a separate ticket, with `backport_of` pointing to the original and its base set to the release branch. Its work branch is cut from the release branch and merged back into it. `dg next` suggests it once the original is done and the original declares the release branch in `backport_to`.
@@ -179,7 +179,7 @@ gitGraph
 
 - The base is recorded at claim, from the first source that applies at that time, and is judged against that record afterwards (the recorded source is kept as `base_from`)
 - A promote ticket uses its long-lived branch as the work branch and records `to` as its base before any other source
-- A backport ticket is one ticket per target branch, and only `dg next` suggests it, after the original is done
+- A backport ticket is one ticket per target branch. `dg next` suggests it after the original is done, and a person can also file it with `dg ticket create --backport-of`
 - Stacked work is retargeted by `dg sync`, after the earlier ticket is done, and the earlier work branch is kept until then
 
 ### Linked, not written here
