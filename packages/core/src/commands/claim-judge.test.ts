@@ -195,6 +195,20 @@ describe("もう一度の claim（ST-9）", () => {
     ).toMatchObject({ kind: "fix" });
   });
 
+  it("接頭辞のある記録は、最初の claim と同じ値・ID を付けた値・記録済みの名前のどれでも通り、別の値は拒む（ST-3）", () => {
+    const prefixed = (branch: string) =>
+      decideReclaim({
+        ticket: { id: "t1", branch: "hotfix/t1-fix-login", pr: 41, assignee: "eiki" },
+        branch,
+        withoutBranch: false,
+      });
+    for (const branch of ["fix-login", "t1-fix-login", "hotfix/t1-fix-login"])
+      expect(prefixed(branch), branch).toMatchObject({ kind: "fix" });
+    expect(prefixed("login")).toMatchObject({ kind: "reject", code: "INVALID_INPUT" });
+    // 記録済みの名前そのものでない / を含む値は、組み立ての規則の誤り
+    expect(() => prefixed("feature/t1-fix-login")).toThrow(UsageError);
+  });
+
   it("別の名前になる --branch と --without-branch は、ブランチは変えられないと拒む（使い方の誤り）", () => {
     const rejected = {
       kind: "reject",
@@ -242,6 +256,30 @@ describe("作業ブランチの名前の組み立て（ST-3）", () => {
     expect(() => workBranchName("t12", "feat/x")).toThrow("has characters that cannot be used");
     expect(() => workBranchName("t12", "-x")).toThrow(UsageError);
     expect(() => workBranchName("t12", "a".repeat(200))).toThrow("characters long");
+  });
+
+  it("接頭辞があれば <接頭辞>/<id>-<値> にし、自分の ID で始まる値にも ID を重ねずに接頭辞を付ける", () => {
+    expect(workBranchName("t12", "fix-login", "hotfix")).toBe("hotfix/t12-fix-login");
+    expect(workBranchName("t12", "t12-fix-login", "hotfix")).toBe("hotfix/t12-fix-login");
+    expect(workBranchName("t12", "t12", "hotfix")).toBe("hotfix/t12");
+    expect(workBranchName("t12", "t1x", "hotfix")).toBe("hotfix/t12-t1x");
+  });
+
+  it("接頭辞があっても、値の検査（別のチケットの ID・/ を含む値・長さ）は接頭辞のない部分に同じに掛かる", () => {
+    expect(() => workBranchName("t12", "t1-fix", "hotfix")).toThrow(
+      'The branch value "t1-fix" starts with another ticket\'s ID (t1). Leave the ID out: dg puts hotfix/t12- in front of the value',
+    );
+    expect(() => workBranchName("t12", "t1", "hotfix")).toThrow(
+      "starts with another ticket's ID (t1)",
+    );
+    // 接頭辞を付けるのは dg だけ。値に接頭辞を書いても、/ が使えないので拒む
+    for (const value of ["hotfix/fix", "hotfix/t12-fix", "hotfix/t1-fix", "feat/x"])
+      expect(() => workBranchName("t12", value, "hotfix"), value).toThrow(
+        "has characters that cannot be used. Give short English words in lowercase letters, digits, and hyphens (dg records the branch as hotfix/t12-<value>)",
+      );
+    // 上限は接頭辞と ID を付ける前の値に掛かる
+    expect(workBranchName("t12", "a".repeat(50), "hotfix")).toBe(`hotfix/t12-${"a".repeat(50)}`);
+    expect(() => workBranchName("t12", "a".repeat(51), "hotfix")).toThrow("51 characters long");
   });
 });
 

@@ -13,6 +13,7 @@ import {
   type BaseFetch,
 } from "../git/facts.js";
 import { withTipMerge } from "../git/tip-merge.js";
+import { decideBranchPrefix, withBranchPrefix } from "../model/branch-prefix.js";
 import { prUnused } from "../model/review-mode.js";
 import { OPENED_STEPS, REVIEW_STEP, type Run } from "../model/run.js";
 import { BRANCH_VALUE_FORM, gateLevelOf, gateScopeOf, type Ticket } from "../model/ticket.js";
@@ -698,8 +699,15 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
       return make("implement", facts.implementStep, [
         ...delegate("implement it"),
         ...claimCommandsOf(ctx, id, `ticket claim ${id} --branch <short-english-words> --no-run`),
-        // ブランチ名は dg が <id>-<値> に組み立てる（ST-3）。値に書けるものをここで知らせ、種類を前に付けた名前（feat/x）を渡させない
-        `Give --branch short English words for the content, ${BRANCH_VALUE_FORM}. dg records the branch as ${id}-<value>`,
+        // ブランチ名は dg が <id>-<値> に組み立てる（ST-3）。値に書けるものをここで知らせ、種類を前に付けた名前（feat/x）を渡させない。
+        // 接頭辞（ラベルの決まり）も dg が付けるので、記録する形に入れて見せる
+        `Give --branch short English words for the content, ${BRANCH_VALUE_FORM}. dg records the branch as ${withBranchPrefix(
+          decideBranchPrefix(
+            ctx.store.tickets.get(id)?.data.labels ?? [],
+            ctx.store.config.git.label_prefixes,
+          ),
+          `${id}-<value>`,
+        )}`,
         marker(facts.implementStep),
         // 文は claim の前に組むので、ブランチと worktree が空欄。claim の後に組み直して渡す
         `After claim, rebuild the text with ${dg(`brief ${id} --role implement`)} and pass that text (it then has the branch and worktree)`,

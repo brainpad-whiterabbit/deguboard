@@ -24,6 +24,7 @@ import {
   type AcceptanceItem,
   type Ticket,
 } from "../model/ticket.js";
+import { decideBranchPrefix, withBranchPrefix } from "../model/branch-prefix.js";
 import { designatedBase, releasedBasePatch } from "../model/ticket-base.js";
 import type { Condition, FactName } from "../model/workflow.js";
 import { unresolvedFindings, type UnresolvedFindings } from "../run/findings.js";
@@ -590,7 +591,7 @@ export const ticketShow = defineCommand({
 });
 
 /** `--branch` の説明に足す、名前の形と値に使える文字の案内（claim と update で同じ文） */
-const BRANCH_NAME_HELP = `The name is recorded as <id>-<value> (t12-fix-login): give short English words as the value, ${BRANCH_VALUE_FORM}. A value that already starts with this ticket's ID and a hyphen, or that is only this ticket's ID (t12), is used as is. A value that starts with another ticket's ID is rejected`;
+const BRANCH_NAME_HELP = `The name is recorded as <id>-<value> (t12-fix-login): give short English words as the value, ${BRANCH_VALUE_FORM}. A value that already starts with this ticket's ID and a hyphen, or that is only this ticket's ID (t12), is used as is. A value that starts with another ticket's ID is rejected. When an entry of config's git.label_prefixes gives the ticket a prefix by label, dg puts it in front and records <prefix>/<id>-<value> (hotfix/t12-fix-login); the value itself still cannot contain /`;
 
 export const ticketUpdate = defineCommand({
   name: "ticket.update",
@@ -740,11 +741,19 @@ export const ticketUpdate = defineCommand({
         // 行数は記録した PR のもの。PR を消す・別の番号に変えるときは残さない（MT-6）
         if (input.pr !== undefined && (input.pr ?? undefined) !== t.pr) patch["lines"] = undefined;
         // 記録済みの名前と同じ値は、前の形の名前（`feat/x` など）でもそのまま通す（何も変えない）。
-        // それ以外の値は `<id>-<値>` に組み立ててから比べ、使えるかも組み立てた後の名前で確かめる（ST-3）
+        // それ以外の値は `<id>-<値>` に組み立ててから比べ、使えるかも組み立てた後の名前で確かめる（ST-3）。
+        // 接頭辞は、この操作で書くラベルで決める（claim と同じ決まり）
         const branch =
           input.branch === undefined || input.branch === null || input.branch === t.branch
             ? input.branch
-            : workBranchName(t.id, input.branch);
+            : workBranchName(
+                t.id,
+                input.branch,
+                decideBranchPrefix(
+                  "labels" in patch ? (patch["labels"] as string[]) : t.labels,
+                  ctx.store.config.git.label_prefixes,
+                ),
+              );
         const branchChanged = branch !== undefined && branch !== (t.branch ?? null);
         if (branchChanged) {
           patch["branch"] = branch ?? undefined;
@@ -1379,7 +1388,7 @@ export const ticketClaim = defineCommand({
       .min(1)
       .optional()
       .describe(
-        `Work branch name. ${BRANCH_NAME_HELP}. When omitted, the name is <id>-<slug of the title> if the title is ASCII only, and <id> otherwise. Names in use, and names whose tip is still a true ancestor of base, are rejected (BRANCH_IN_USE)`,
+        `Work branch name. ${BRANCH_NAME_HELP}. When omitted, the name is <id>-<slug of the title> if the title is ASCII only, and <id> otherwise (with the prefix in front when a rule gives one). Names in use, and names whose tip is still a true ancestor of base, are rejected (BRANCH_IN_USE)`,
       ),
     without_branch: z
       .boolean()
@@ -1523,11 +1532,13 @@ export const ticketClaim = defineCommand({
           );
           warnings.push(`Changed the assignee from ${previous} to ${ctx.actor.id}`);
         }
+        // 接頭辞は、チケットのラベルと決まり（git.label_prefixes）から決める。省いた名前にも同じ接頭辞を付ける
+        const prefix = decideBranchPrefix(doc.data.labels, ctx.store.config.git.label_prefixes);
         const branch = input.without_branch
           ? undefined
           : input.branch === undefined
-            ? defaultBranchName(doc.data)
-            : workBranchName(doc.id, input.branch);
+            ? withBranchPrefix(prefix, defaultBranchName(doc.data))
+            : workBranchName(doc.id, input.branch, prefix);
         // base は優先順で決めて記録する（TK-15）。決めるのは claim のこのときだけで、後で config・Epic・Iteration を
         // 変えても記録は動かない。Iteration は、この claim が入れた後のもので見る。作業ブランチを切る元と、ブランチ名が
         // 使えるかの確かめがこの base を読むので、どちらよりも先に決める

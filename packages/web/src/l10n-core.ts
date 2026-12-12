@@ -104,6 +104,11 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
     {
       ja: "ラベルでチケットの base のブランチを決める決まり。1 項目に 1 つ、<label>=<branch> の形で書く（<branch> はリモートの名前を付けないブランチ名。例 hotfix=release/1.x）。dg ticket claim がチケットの base を記録するとき、チケットが持つラベルに最初に当たった項目を使う。チケットの指定（dg ticket update --base）の次、Epic の base・Iteration の base・git.base_branch の前に見る。同じラベルは 1 回だけ書ける。チケットに記録済みの base は、決まりを変えても変わらない",
     },
+  // git.label_prefixes
+  "Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is one word in lowercase letters, digits, and hyphens, up to 30 characters, with no / and not in the form of a ticket ID (such as hotfix) (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change":
+    {
+      ja: "ラベルでチケットの作業ブランチの名前に接頭辞を付ける決まり。1 項目に 1 つ、<label>=<prefix> の形で書く（<prefix> は英小文字・数字・ハイフンの 1 語で 30 文字まで。/ を含めず、チケットの ID の形にしない。例 hotfix=hotfix）。dg ticket claim と dg ticket update --branch は、そのラベルを持つチケットのブランチを <id>-<value> ではなく <prefix>/<id>-<value>（hotfix/t12-fix-login）で記録し、チケットが持つラベルに最初に当たった項目を使う。同じラベルは 1 回だけ書ける。接頭辞と同じ名前のブランチがリポジトリかコードのリモートにあるときは、決まりを書く操作を拒む（git は hotfix と hotfix/t12-fix-login を同時に持てない）。チケットに記録済みのブランチは、決まりを変えても変わらない",
+    },
   // worktree.root
   "Where work worktrees go. A path relative to the repository": {
     ja: "作業 worktree の置き場所。リポジトリからの相対パス",
@@ -263,6 +268,10 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Base branch for tickets that carry a label, as <label>=<branch>": {
     ja: "ラベルを持つチケットの base のブランチ（<label>=<branch> の形）",
   },
+  // git.label_prefixes
+  "Work branch prefix for tickets that carry a label, as <label>=<prefix>": {
+    ja: "ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）",
+  },
   // worktree.root
   "Where work worktrees go": { ja: "作業 worktree の置き場所" },
   // worktree.setup
@@ -363,6 +372,8 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Uses git.remote": { ja: "git.remote を使う" },
   // git.label_bases
   "No ticket gets its base from a label": { ja: "ラベルから base を決めるチケットはない" },
+  // git.label_prefixes
+  "No work branch gets a prefix": { ja: "作業ブランチに接頭辞を付けない" },
   // worktree.setup
   "Runs nothing": { ja: "何も回さない" },
   // metrics.check_commands

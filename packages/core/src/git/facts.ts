@@ -111,6 +111,42 @@ export async function baseRef(repo: BaseRepo): Promise<string | undefined> {
   return undefined;
 }
 
+/**
+ * names のうち、その名前のブランチがあるもの（作業ブランチの接頭辞を書く config set が、同じ名前のブランチを確かめる。
+ * model/branch-prefix.ts の blockedPrefixes）。ローカルのブランチと、リモートがあればリモートのブランチを見る。リモートは
+ * ls-remote で今の一覧を読み、届かなければ手元の追跡ブランチで代える（届かないリモートで設定の書き込みを止めない）
+ */
+export async function existingBranches(repo: GitRepo, names: readonly string[]): Promise<string[]> {
+  if (names.length === 0) return [];
+  const found = new Set<string>();
+  for (const name of names) if (await refExists(repo, `refs/heads/${name}`)) found.add(name);
+  if (repo.codeRemote) {
+    const listed = await runGit(
+      repo.dataDir,
+      ["ls-remote", "--heads", "--", repo.codeRemote, ...names.map((n) => `refs/heads/${n}`)],
+      { allowFailure: true, timeoutMs: 30_000 },
+    ).catch((error: unknown) => {
+      if (error instanceof GitError) return undefined;
+      throw error;
+    });
+    const heads =
+      listed?.code === 0
+        ? listed.stdout
+            .split("\n")
+            .map((line) => line.split("\t")[1]?.replace(/^refs\/heads\//, ""))
+            .filter((name): name is string => name !== undefined)
+        : undefined;
+    for (const name of names) {
+      const onRemote =
+        heads === undefined
+          ? await refExists(repo, `refs/remotes/${repo.codeRemote}/${name}`)
+          : heads.includes(name);
+      if (onRemote) found.add(name);
+    }
+  }
+  return names.filter((n) => found.has(n));
+}
+
 /** base の取り込みの結果。取り込めた（リモートがなく取り込まないときも）ら undefined、取り込めなければ理由 */
 export type BaseFetch = () => Promise<{ reason: string } | undefined>;
 
