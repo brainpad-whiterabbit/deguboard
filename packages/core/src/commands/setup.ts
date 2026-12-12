@@ -98,6 +98,12 @@ import {
 } from "../model/run.js";
 import { hasBodySection, parseAcceptance, type Ticket } from "../model/ticket.js";
 import { blockedPrefixes, prefixesOf } from "../model/branch-prefix.js";
+import {
+  BRANCHING_PRESETS,
+  BRANCHING_SUMMARIES,
+  BRANCHING_VALUES,
+  DEFAULT_BRANCHING,
+} from "../model/branching.js";
 import { basesInUse } from "../model/ticket-base.js";
 import { dropRunning, peekRunningRuns, readRunningRuns } from "../run/record.js";
 import { removeReviewList, reviewListIssues } from "../run/review-list.js";
@@ -192,7 +198,15 @@ export const init = defineCommand({
     base_branch: z
       .string()
       .optional()
-      .describe("Base of work branches. Defaults to main when omitted"),
+      .describe(
+        "Base of work branches (config's git.base_branch). Defaults to main, or to the base of the --branching preset, when omitted",
+      ),
+    branching: z
+      .enum(BRANCHING_PRESETS)
+      .optional()
+      .describe(
+        `Branching strategy whose settings a new board writes to config (git.base_branch, git.label_bases, git.label_prefixes, git.promotions, and merge.base_methods). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config set. The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base. Has no effect when the board already has a config (a warning says so)`,
+      ),
     new_board: z
       .boolean()
       .optional()
@@ -240,6 +254,21 @@ export const init = defineCommand({
           configuredNone: dataRemoteNameOf(store.config) === null,
         });
         if (newConfig) {
+          const presetName = input.branching ?? DEFAULT_BRANCHING;
+          const preset = BRANCHING_VALUES[presetName];
+          const { base_branch: presetBase, ...presetRules } = preset.git;
+          // 接頭辞と同じ名前のブランチがあると、その決まりに当たるチケットの作業ブランチを作れない（config set と同じ検査。ST-3）
+          const blocked = blockedPrefixes(
+            [],
+            presetRules.label_prefixes ?? [],
+            await existingBranches(ctx.repo, prefixesOf(presetRules.label_prefixes ?? [])),
+          );
+          if (blocked.length > 0)
+            throw new OperationError(
+              "VALIDATION_FAILED",
+              `The ${presetName} preset writes the work branch prefix ${blocked.join(", ")} (git.label_prefixes), but a branch with the same name exists, and git cannot hold both ${blocked[0]} and ${blocked[0]}/<id>-<value>`,
+              `Rename or delete the branch ${blocked.join(", ")} (in the repository and on the code remote) and run dg init again, or run dg init with another preset`,
+            );
           await store.writeConfig({
             git: {
               remote: input.remote ?? DEFAULT_REMOTE,
@@ -253,8 +282,10 @@ export const init = defineCommand({
               ...(input.data_branch && input.data_branch !== DEFAULT_DATA_BRANCH
                 ? { data_branch: input.data_branch }
                 : {}),
-              base_branch: input.base_branch ?? "main",
+              base_branch: input.base_branch ?? presetBase,
+              ...presetRules,
             },
+            ...(preset.merge ? { merge: preset.merge } : {}),
           });
           created.push(CONFIG_FILE);
         }
@@ -316,7 +347,16 @@ export const init = defineCommand({
       // 何も書かなかった init（2 回目や、リモートから取り込んだ 2 人目の clone）は書き込みの結果を返さない。
       // committed: false を返すと入口が「作業ツリーに残した」と案内してしまう。取り込みの警告は残す
       result.write.committed ? result.write : undefined,
-      [...(result.write.committed ? [] : result.write.warnings), ...notes],
+      [
+        ...(result.write.committed ? [] : result.write.warnings),
+        ...notes,
+        // 既にある config は書き換えない：プリセットはチームの決まりを覆すので、黙って捨てずに知らせる
+        ...(input.branching !== undefined && !newConfig
+          ? [
+              `The board already has a config, so --branching ${input.branching} wrote nothing. To change the branching settings, use dg config set (dg config show lists git.base_branch, git.label_bases, git.label_prefixes, git.promotions, and merge.base_methods)`,
+            ]
+          : []),
+      ],
     );
   },
 });
