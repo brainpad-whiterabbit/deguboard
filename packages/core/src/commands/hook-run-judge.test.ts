@@ -49,6 +49,13 @@ describe("フックが閉じる実装の Run の結果（RN-7）", () => {
       expect(hookRunResult(f)).toEqual(expected);
     }
   });
+
+  it("統合チケットは、PR を使わない形なら先端によらず success（コミットするものがない）で、PR を使う形は普通のチケットと同じ（t1345）", () => {
+    for (const f of allFacts("implement")) {
+      const promoted = { ...f, promote: true };
+      expect(hookRunResult(promoted)).toEqual(f.local ? { result: "success" } : hookRunResult(f));
+    }
+  });
 });
 
 describe("フックが閉じる手直しの Run の結果（RN-7）", () => {

@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { findBranchWorktree } from "../git/worktree.js";
 import { composeGuide } from "../guide/guide.js";
+import { type Promote, workHandlingOf } from "../model/promote.js";
 import { prUnused } from "../model/review-mode.js";
 import { FINDING_CAUSES, OPENED_STEPS, REVIEW_STEP } from "../model/run.js";
 import {
@@ -50,6 +51,11 @@ export interface BriefFacts {
   baseBranch: string;
   /** PR を使わない形か（config の review.mode が local）。真なら PR の代わりに作業ブランチを渡し、ready は dg ready で行う */
   local: boolean;
+  /**
+   * 統合チケット（TK-16）なら、その `promote`（model/promote.ts の workHandlingOf）。作業ブランチは from そのもので worktree がないので、
+   * 実装と見直しの文は worktree を前提にせず、from にコミットも push もさせない（t1345）
+   */
+  promote?: Promote | undefined;
   guideText: string;
 }
 
@@ -72,10 +78,19 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
     role === "review"
       ? "Read the files only; do not change them."
       : "Edit files only inside this worktree.";
-  const where = item(
-    "Location",
-    `worktree ${f.worktree ?? "(set by the claim; check it with dg --json --actor agent ticket show)"}, branch ${f.branch ?? "(set by the claim; check the branch in ticket show)"}. ${scope}`,
-  );
+  // 統合チケットには worktree がない（claim が作らない。TK-16）。実装と見直しは作業の場所を from の checkout にさせず、
+  // 元のリポジトリの worktree から読ませる。from は長く続くブランチなので、コミットも push もさせない（t1345）。
+  // 手直しは from を base にした別のチケットで行う（guide-work の「Advancing a promote ticket」）ので、文は変えない
+  const promote = role === "fix" ? undefined : f.promote;
+  const where = promote
+    ? item(
+        "Location",
+        `no worktree. ${id} is a promote ticket (${promote.from} into ${promote.to}): its branch is ${promote.from} itself, a long-lived branch that the claim did not check out. Work from the main worktree of the repository, and do not create a worktree for ${promote.from} or check it out. ${role === "review" ? scope : `Do not commit to ${promote.from} or push it.`}`,
+      )
+    : item(
+        "Location",
+        `worktree ${f.worktree ?? "(set by the claim; check it with dg --json --actor agent ticket show)"}, branch ${f.branch ?? "(set by the claim; check the branch in ticket show)"}. ${scope}`,
+      );
   const plan = f.plan
     ? [
         f.plan.scope !== null ? item(`Plan ${f.plan.id} scope`, f.plan.scope) : undefined,
@@ -111,6 +126,54 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
   // PR を使わない形（local）では PR を作らず、作業ブランチを見直しに渡す。ready は dg ready で、dg pr ready は拒まれる（t1244）
   const readyCommand = f.local ? "`dg ready`" : "`dg pr ready`";
   const target = f.local ? "the work branch" : "the PR";
+
+  // 統合チケットの実装には、作るものもコミットするものもない。PR を使う形は from から to への PR を作り、
+  // local の形は見直しの前の検査だけをする（実装の Run はフックがコミットを待たずに閉じる。hook-run-judge.ts）
+  if (role === "implement" && promote) {
+    const gateLine =
+      "the result of the check before the review, `dg gate " +
+      id +
+      " --only check` (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know.";
+    return [
+      marker,
+      f.local
+        ? `Check promote ticket ${id} "${f.title}" (${promote.from} into ${promote.to}) before the review. There is nothing to implement or commit, and no PR to make: config's review.mode is local.`
+        : `Make the pull request of promote ticket ${id} "${f.title}" from ${promote.from} into ${promote.to} as a draft. There is nothing to implement or commit.`,
+      where,
+      item(
+        "Base",
+        f.local
+          ? `${f.baseBranch} (the ticket's base branch: \`dg merge\` merges ${promote.from} into it).`
+          : `${f.baseBranch} (the ticket's base branch: make the PR with \`gh pr create --draft --base ${f.baseBranch} --head ${promote.from}\`).`,
+      ),
+      ...plan,
+      item(
+        "Conventions",
+        f.local
+          ? "Follow the agent instruction file at the repository root, and the steps below where they apply: run the check before the review on the tip of " +
+              promote.from +
+              " (dg runs it in a temporary worktree that it makes and removes). Make no commit: the hook closes the implementation Run when you stop, with no commit to wait for."
+          : `Follow the agent instruction file at the repository root, and the steps below where they apply: run the check before the review on the tip of ${promote.from} (dg runs it in a temporary worktree that it makes and removes). Write the ticket ID (${id}) in the PR body.`,
+      ),
+      ...steps,
+      ...acceptance,
+      tools,
+      runLine(
+        "the marker on the first line makes the hook open and close the implementation Run. Do not open or close a Run. The parent has already claimed the ticket.",
+      ),
+      never(
+        f.local
+          ? `claim, unclaim, iteration add, Plan operations, launching a reviewer, committing to or pushing ${promote.from}, making a PR, making the ticket ready (\`dg ready\`), merge (\`dg merge\`), \`ticket check\`, or work on other tickets. Report what needs a change in what you return.`
+          : `claim, unclaim, iteration add, Plan operations, launching a reviewer, committing to or pushing ${promote.from}, making the PR ready (\`dg pr ready\`), merge, \`ticket check\`, \`ticket update --pr\`, or work on other tickets. Report what needs a change in what you return.`,
+      ),
+      returns(
+        (f.local
+          ? "the acceptance criteria you checked (by number) and those you could not (with reasons); "
+          : "the draft PR's URL and number; the acceptance criteria you checked (by number) and those you could not (with reasons); ") +
+          gateLine,
+      ),
+    ].join("\n");
+  }
 
   if (role === "implement") {
     return [
@@ -165,8 +228,9 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       item(
         "Diff",
         // コードのリモートがなければ取り込む先がないので、手元の base と作業ブランチの差分を読ませる（t1239）
+        // 統合チケットの from は手元で checkout しないので、取り込んだリモートの from と比べる（t1345）
         f.remote
-          ? `After \`git fetch ${f.remote}\`, look at \`git diff ${f.remote}/${f.baseBranch}...${f.branch ?? "<branch>"}\`.`
+          ? `After \`git fetch ${f.remote}\`, look at \`git diff ${f.remote}/${f.baseBranch}...${promote ? `${f.remote}/${promote.from}` : (f.branch ?? "<branch>")}\`.`
           : `The code has no remote, so do not fetch; look at \`git diff ${f.baseBranch}...${f.branch ?? "<branch>"}\`.`,
       ),
       item(
@@ -304,6 +368,7 @@ export async function briefOf(
     remote: ctx.repo.codeRemote,
     baseBranch: baseOfTicket(ctx, ticket),
     local: prUnused(ctx.repo),
+    promote: workHandlingOf(ticket).promote,
     // 節の見出しは区切りの行に書くので外す（本文だけを入れる）
     guideText: note.text.replace(/^[^\n]*\n*/, ""),
   };
@@ -337,6 +402,7 @@ export const brief = defineCommand({
     "Compose the text to hand to a sub-agent (it writes nothing but the mark of reported hook warnings in deguboard-local). For each role (implement, review, fix), returns text whose first line is the marker `deguboard: ticket=<id> step=<step>` (the hook opens and closes the Run from the marker). " +
     "The text includes the location (worktree and branch), the Plan's scope and approach, conventions, the role's steps (the body of the guide section), the acceptance criteria, tools (Read and Edit), how to treat the Run, what not to do, and what to return. For review it includes the call that records the result; for fix it includes the findings to fix (from the latest review record: the heavy findings, the light findings that match acceptance criteria wording, and the light findings a human asked to have fixed and the parent handed over with run handoff; the other light findings are left out; findings passed in are used instead) and the call that writes the reasons for the retry (run retry-reason). " +
     "When config's review.mode is local (no PR is used), the text speaks of the work branch instead of a PR: the implementer commits on it and makes no PR, and the text names dg ready and dg merge instead of dg pr ready. " +
+    "For a promote ticket (one with promote: { from, to }; it has no worktree), the implement and review texts name no worktree: they work from the main worktree, do not check out, commit to, or push from, and the review compares the remote's from with to. The implement text asks for the pull request from from into to (gh pr create --draft --base <to> --head <from>), or, when review.mode is local, only for the check before the review, with nothing to commit. " +
     "For a review of a ticket whose gate level is low or free, it warns that the flow skips the review (it still returns the text). " +
     "It also warns with the dg hook warnings not reported yet, and marks them reported in deguboard-local (see dg hook --help), and with the installed dg Skills that are older than this dg, or that a dg of the same version wrote with different contents (update them with dg skill install; Skills written by a newer dg are not reported). " +
     "The fixed text is in English. Ticket content stays in the words it was written in. It is the same text as the brief for dg next's implement, review, and fix steps",
