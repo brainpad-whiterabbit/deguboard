@@ -2,7 +2,7 @@
 // git もファイルも読まない：決まりの形の検査（スキーマが呼ぶ）と、base から方法を選ぶ判定だけを置き、
 // dg pr merge と dg merge がここを呼ぶ（統合チケットに merge を選ぶのは dg pr merge だけ）。組み合わせは merge-method.test.ts が網羅する
 
-import { isSafeBranchName } from "./common.js";
+import { isSafeBranchName, keyValueListProblem, splitKeyValue } from "./common.js";
 
 /** gh pr merge のマージの方法。merge.method・merge.base_methods・dg pr merge がここを読む */
 export const PR_MERGE_METHODS = ["squash", "merge", "rebase"] as const;
@@ -28,10 +28,9 @@ function isMergeMethod(value: string): value is MergeMethod {
  * ブランチ名に使える形かを確かめる（`*` は git のブランチ名に使えないので、そのままでは確かめられない）
  */
 export function parseBaseMethod(entry: string): BaseMethod | undefined {
-  const at = entry.lastIndexOf("=");
-  if (at <= 0) return undefined;
-  const pattern = entry.slice(0, at).trim();
-  const method = entry.slice(at + 1).trim();
+  const pair = splitKeyValue(entry, "last");
+  if (!pair) return undefined;
+  const { key: pattern, value: method } = pair;
   if (!isMergeMethod(method)) return undefined;
   if (pattern === "" || !isSafeBranchName(pattern.replaceAll("*", "x"))) return undefined;
   return { pattern, method };
@@ -39,15 +38,13 @@ export function parseBaseMethod(entry: string): BaseMethod | undefined {
 
 /** 決まりの一覧（merge.base_methods）の誤り。なければ undefined。形に合わない項目と、同じパターンの 2 つ目を弾く */
 export function baseMethodsProblem(entries: readonly string[]): string | undefined {
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    const rule = parseBaseMethod(entry);
-    if (!rule)
-      return `"${entry}" is not in the form <pattern>=<method>, where <pattern> is ${BASE_PATTERN_FORM} and <method> is ${PR_MERGE_METHODS.join(", ")}`;
-    if (seen.has(rule.pattern)) return `The pattern ${rule.pattern} is listed more than once`;
-    seen.add(rule.pattern);
-  }
-  return undefined;
+  return keyValueListProblem(entries, {
+    parse: parseBaseMethod,
+    keyOf: (rule) => rule.pattern,
+    notInForm: (entry) =>
+      `"${entry}" is not in the form <pattern>=<method>, where <pattern> is ${BASE_PATTERN_FORM} and <method> is ${PR_MERGE_METHODS.join(", ")}`,
+    listedTwice: (pattern) => `The pattern ${pattern} is listed more than once`,
+  });
 }
 
 /**

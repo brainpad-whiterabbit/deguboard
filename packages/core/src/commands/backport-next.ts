@@ -4,7 +4,7 @@
 
 import type { Status } from "../model/common.js";
 import { shellQuote } from "../shell-quote.js";
-import { suggestedCreate } from "./helpers.js";
+import { suggestedCreate, type SuggestionStep } from "./helpers.js";
 
 /** 勧めを決めるカンバンの事実。どれも呼び手が索引から読んで渡す */
 export interface BackportFacts {
@@ -53,7 +53,7 @@ export function suggestBackports(f: BackportFacts): BackportSuggestion[] {
  */
 export function backportSuggestionStep(
   suggestions: readonly BackportSuggestion[],
-): { commands: string[]; ask: string } | null {
+): SuggestionStep | null {
   const [first] = suggestions;
   if (first === undefined) return null;
   const branches = suggestions.map((s) => s.to).join(", ");
@@ -69,14 +69,5 @@ export function backportSuggestionStep(
   };
 }
 
-/** done の手に載せる勧め（統合チケットと backport チケット）を 1 つにまとめる。どちらもなければ null */
-export function joinSuggestionSteps(
-  steps: readonly ({ commands: string[]; ask: string } | null | undefined)[],
-): { commands: string[]; ask: string } | null {
-  const present = steps.flatMap((s) => (s ? [s] : []));
-  if (present.length === 0) return null;
-  return {
-    commands: present.flatMap((s) => s.commands),
-    ask: present.map((s) => s.ask).join(". Also: "),
-  };
-}
+// まとめる関数は helpers.ts に置く。backport-next.test.ts がここから引くので、ここからも出す
+export { joinSuggestionSteps } from "./helpers.js";

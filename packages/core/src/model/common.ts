@@ -81,5 +81,43 @@ export function isSafeBranchName(name: string): boolean {
   return name.split("/").every((part) => !part.startsWith(".") && !part.endsWith(".lock"));
 }
 
+/**
+ * config の `<key>=<value>` の 1 項目を分ける（git.label_bases・git.label_prefixes・git.promotions・merge.base_methods）。
+ * splitAt は最初と最後のどちらの `=` で分けるか（`=` を含められるのが値の側なら first、キーの側なら last）。
+ * 両側は前後の空白を除く。`=` がないか先頭にあれば undefined。値の形はそれぞれの読み手が確かめる
+ */
+export function splitKeyValue(
+  entry: string,
+  splitAt: "first" | "last",
+): { key: string; value: string } | undefined {
+  const at = splitAt === "first" ? entry.indexOf("=") : entry.lastIndexOf("=");
+  if (at <= 0) return undefined;
+  return { key: entry.slice(0, at).trim(), value: entry.slice(at + 1).trim() };
+}
+
+/**
+ * `<key>=<value>` の一覧の誤り（スキーマが呼ぶ）。なければ undefined。parse が読めない項目は notInForm の文を、
+ * keyOf が同じになる 2 つ目は listedTwice の文を返す
+ */
+export function keyValueListProblem<T>(
+  entries: readonly string[],
+  rule: {
+    parse: (entry: string) => T | undefined;
+    keyOf: (parsed: T) => string;
+    notInForm: (entry: string) => string;
+    listedTwice: (key: string) => string;
+  },
+): string | undefined {
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const parsed = rule.parse(entry);
+    if (parsed === undefined) return rule.notInForm(entry);
+    const key = rule.keyOf(parsed);
+    if (seen.has(key)) return rule.listedTwice(key);
+    seen.add(key);
+  }
+  return undefined;
+}
+
 // 依存のない time.ts に置き、PreToolUse の速い経路（zod を読まない）からも使う
 export { toIsoDateTime } from "./time.js";

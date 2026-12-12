@@ -2,7 +2,7 @@
 // git もファイルも読まない：事実（チケットの指定・ラベル・ラベルの決まり・Epic と Iteration の base・既定）を受けて結果を返すだけで、
 // claim・update・config set はここを呼ぶ。優先順の組み合わせは ticket-base.test.ts が網羅する
 
-import { isSafeBranchName } from "./common.js";
+import { isSafeBranchName, keyValueListProblem, splitKeyValue } from "./common.js";
 
 /**
  * base を決めた出どころ（チケットの `base_from`）。優先順はこの並びで、前のものほど強い：
@@ -26,25 +26,23 @@ export const BASE_VALUE_FORM = "a branch name without the remote name (such as r
  * 最初の `=` で分ける（ブランチ名は `=` を含められるので、ラベルの側を `=` なしに限る）。ラベルは小文字にそろえる（チケットのラベルと同じ。TK-13）
  */
 export function parseLabelBase(entry: string): LabelBase | undefined {
-  const at = entry.indexOf("=");
-  if (at <= 0) return undefined;
-  const label = entry.slice(0, at).trim().toLowerCase();
-  const base = entry.slice(at + 1).trim();
+  const pair = splitKeyValue(entry, "first");
+  if (!pair) return undefined;
+  const label = pair.key.toLowerCase();
+  const base = pair.value;
   if (label === "" || !isSafeBranchName(base)) return undefined;
   return { label, base };
 }
 
 /** ラベルの決まりの一覧（git.label_bases）の誤り。なければ undefined。形に合わない項目と、同じラベルの 2 つ目を弾く */
 export function labelBasesProblem(entries: readonly string[]): string | undefined {
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    const rule = parseLabelBase(entry);
-    if (!rule)
-      return `"${entry}" is not in the form <label>=<branch>, where <branch> is ${BASE_VALUE_FORM}`;
-    if (seen.has(rule.label)) return `The label ${rule.label} is listed more than once`;
-    seen.add(rule.label);
-  }
-  return undefined;
+  return keyValueListProblem(entries, {
+    parse: parseLabelBase,
+    keyOf: (rule) => rule.label,
+    notInForm: (entry) =>
+      `"${entry}" is not in the form <label>=<branch>, where <branch> is ${BASE_VALUE_FORM}`,
+    listedTwice: (label) => `The label ${label} is listed more than once`,
+  });
 }
 
 /** base を決める事実。どれも呼び手が読んで渡す */

@@ -14,10 +14,9 @@ import {
   reviewTip,
   type BaseFetch,
 } from "../git/facts.js";
-import { readPromoteBase } from "../git/promotion.js";
+import { readPromoteBaseIfBehind } from "../git/promotion.js";
 import { readSquash } from "../git/squash.js";
 import { withTipMerge } from "../git/tip-merge.js";
-import { workHandlingOf } from "../model/promote.js";
 import { prUnused } from "../model/review-mode.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateLevelOf, parseAcceptance, type Ticket } from "../model/ticket.js";
@@ -144,7 +143,7 @@ async function readBaseFact(
 
 /**
  * 統合チケットの作業ブランチ（from）の最新のコミットが base（to）の今の先端を含まないときに、to の側の事実を足す
- * （git/promotion.ts の readPromoteBase。満たすかは gate-judge.ts の promoteBaseMet）。普通のチケットと、含むときは読まない。
+ * （git/promotion.ts の readPromoteBaseIfBehind。満たすかは gate-judge.ts の promoteBaseMet）。普通のチケットと、含むときは読まない。
  * mergedTree は、同じマージの結果をもう読んでいるとき（PR を使わない形の mergeable）に渡す
  */
 async function withPromoteBase(
@@ -154,11 +153,14 @@ async function withPromoteBase(
   base: Extract<BaseFact, { kind: "read" }>,
   mergedTree?: string | null,
 ): Promise<BaseFact> {
-  if (base.contained || !workHandlingOf(ticket).promote) return base;
-  return {
-    ...base,
-    promote: await readPromoteBase(repoOfTicket(ctx, ticket), latest, base.sha, mergedTree),
-  };
+  const promote = await readPromoteBaseIfBehind(
+    repoOfTicket(ctx, ticket),
+    ticket,
+    latest,
+    base,
+    mergedTree,
+  );
+  return promote === undefined ? base : { ...base, promote };
 }
 
 /**

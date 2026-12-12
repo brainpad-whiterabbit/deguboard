@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { errorLine, OperationError } from "../errors.js";
 import { baseRefName, fetchBase, localTip } from "../git/facts.js";
-import { readPromoteBase } from "../git/promotion.js";
+import { readPromoteBaseIfBehind } from "../git/promotion.js";
 import {
   advanceLocalBase,
   createSquashCommit,
@@ -22,14 +22,7 @@ import {
 import { withWrite, type WriteOutcome } from "../git/write.js";
 import { isTerminal } from "../model/common.js";
 import { gateLevelOf, type MergeRecord, type Ticket } from "../model/ticket.js";
-import { promoteBranchKeptWarning, workHandlingOf } from "../model/promote.js";
-import {
-  branchDeletionFor,
-  keptForStackedWork,
-  removeMergedWork,
-  stackedWarningOf,
-  type RemovedWork,
-} from "./branch-cleanup.js";
+import { deletesBranchAfterMerge, removeMergedWork, type RemovedWork } from "./branch-cleanup.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { advancePolicy, passGate, rejectPrMode } from "./advance.js";
 import { gateReads, type GateView } from "./gate-judge.js";
@@ -111,13 +104,10 @@ async function finishMerge(
   // 積み上げた作業がこの作業ブランチを base にしているうちは、何も消さない（ST-11）：付け替えは、このチケットが done になった
   // sync が行い、その前に消すと後のチケットが base をなくす。残したものは、付け替えた後に sync が消す。
   // 統合チケット（TK-16）の元のブランチは、dg が作ったと記録したものだけ消す（決めるのは model/promote.ts）
-  const deletion = branchDeletionFor(ctx, ticket, opts.deleteBranch);
-  if (deletion.kept !== undefined)
-    opts.warnings.push(promoteBranchKeptWarning(ticket.id, deletion.kept));
+  const deletes = await deletesBranchAfterMerge(ctx, ticket, opts.deleteBranch, opts.warnings);
   const removed = !(opts.deleteBranch && ticket.branch)
     ? undefined
-    : !deletion.delete ||
-        (await keptForStackedWork(ctx, ticket, opts.warnings, stackedWarningOf(ticket)))
+    : !deletes
       ? { worktree: null, local_branch: null, remote_branch: null }
       : await removeMergedWork(
           ctx,
@@ -284,13 +274,16 @@ export const merge = defineCommand({
       head: sha,
       requiresBase,
       squash,
-      // 統合チケットの先端が base を含まないときだけ、to の側の事実を読む（品質ゲートの base の条件と同じ読み。gate.ts の withPromoteBase）
+      // 統合チケットの先端が base を含まないときだけ、to の側の事実を読む（品質ゲートの base の条件と同じ読み）
       promote:
-        requiresBase &&
-        squash.kind === "read" &&
-        !squash.contained &&
-        workHandlingOf(ticket).promote
-          ? await readPromoteBase(repo, sha, squash.base, squash.tree)
+        requiresBase && squash.kind === "read"
+          ? await readPromoteBaseIfBehind(
+              repo,
+              ticket,
+              sha,
+              { sha: squash.base, contained: squash.contained },
+              squash.tree,
+            )
           : undefined,
       localBase:
         localBase !== undefined && squash.kind === "read"

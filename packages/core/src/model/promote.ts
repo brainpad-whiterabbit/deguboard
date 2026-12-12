@@ -3,7 +3,7 @@
 // base は to。git もファイルも読まない：特別な扱いをするかは `promote` 欄だけで決め（workHandlingOf）、claim・update・マージ・
 // 片付け・照合はここが返す値で分かれる（ブランチ名や base の値から推し量らない）。組み合わせは promote.test.ts が網羅する
 
-import { isSafeBranchName } from "./common.js";
+import { isSafeBranchName, keyValueListProblem, splitKeyValue } from "./common.js";
 
 /** チケットの `promote`：統合する元のブランチ（from）と、統合する先のブランチ（to） */
 export interface Promote {
@@ -35,24 +35,21 @@ export function promoteProblem(promote: Promote): string | undefined {
  * チケットの扱いは変えない（扱いを決めるのはチケットの `promote` 欄だけ）
  */
 export function parsePromotion(entry: string): Promote | undefined {
-  const at = entry.indexOf("=");
-  if (at <= 0) return undefined;
-  const promote = { from: entry.slice(0, at).trim(), to: entry.slice(at + 1).trim() };
+  const pair = splitKeyValue(entry, "first");
+  if (!pair) return undefined;
+  const promote = { from: pair.key, to: pair.value };
   return promoteProblem(promote) === undefined ? promote : undefined;
 }
 
 /** 統合の流れの宣言の一覧（git.promotions）の誤り。なければ undefined。形に合わない項目と、同じ組の 2 つ目を弾く */
 export function promotionsProblem(entries: readonly string[]): string | undefined {
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    const promote = parsePromotion(entry);
-    if (!promote)
-      return `"${entry}" is not in the form <from>=<to>, where <from> and <to> are ${PROMOTE_VALUE_FORM}`;
-    const key = `${promote.from}=${promote.to}`;
-    if (seen.has(key)) return `${key} is listed more than once`;
-    seen.add(key);
-  }
-  return undefined;
+  return keyValueListProblem(entries, {
+    parse: parsePromotion,
+    keyOf: (promote) => `${promote.from}=${promote.to}`,
+    notInForm: (entry) =>
+      `"${entry}" is not in the form <from>=<to>, where <from> and <to> are ${PROMOTE_VALUE_FORM}`,
+    listedTwice: (key) => `${key} is listed more than once`,
+  });
 }
 
 /**
