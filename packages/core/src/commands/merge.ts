@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { errorLine, OperationError } from "../errors.js";
 import { baseRefName, fetchBase, localTip } from "../git/facts.js";
+import { readPromoteBase } from "../git/promotion.js";
 import {
   advanceLocalBase,
   createSquashCommit,
@@ -21,7 +22,7 @@ import {
 import { withWrite, type WriteOutcome } from "../git/write.js";
 import { isTerminal } from "../model/common.js";
 import { gateLevelOf, type MergeRecord, type Ticket } from "../model/ticket.js";
-import { promoteBranchKeptWarning } from "../model/promote.js";
+import { promoteBranchKeptWarning, workHandlingOf } from "../model/promote.js";
 import {
   branchDeletionFor,
   keptForStackedWork,
@@ -276,12 +277,21 @@ export const merge = defineCommand({
     // squash の親にする base を読み直して決め直す（ゲートの判定からここまでに base が進んでいれば止める。merge-judge.ts の decideSquash）
     const squash = await readSquash(repo, sha);
     const localBase = await localTip(repo, baseBranch);
+    const requiresBase = gateReads(gateLevelOf(ticket), "merge").base;
     const decision = decideSquash({
       ticket: ticketId,
       baseBranch,
       head: sha,
-      requiresBase: gateReads(gateLevelOf(ticket), "merge").base,
+      requiresBase,
       squash,
+      // 統合チケットの先端が base を含まないときだけ、to の側の事実を読む（品質ゲートの base の条件と同じ読み。gate.ts の withPromoteBase）
+      promote:
+        requiresBase &&
+        squash.kind === "read" &&
+        !squash.contained &&
+        workHandlingOf(ticket).promote
+          ? await readPromoteBase(repo, sha, squash.base, squash.tree)
+          : undefined,
       localBase:
         localBase !== undefined && squash.kind === "read"
           ? { tip: localBase, behind: await isAncestor(ctx.repo, localBase, squash.base) }

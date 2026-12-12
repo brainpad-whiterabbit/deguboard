@@ -1,9 +1,11 @@
 // dg merge（PR を使わない形の手元のマージ。merge.ts、ADR-038）の決定。事実を受け取って決めるだけで、git・ファイルを読まない
-// （import は型だけ）。事実を集めて git を動かすのは merge.ts と git/squash.ts。決定の組み合わせは merge-judge.test.ts が git なしで
-// 確かめ、git を通すテスト（merge.test.ts）は経路の代表だけを見る
+// （import は型と、同じく読まない gate-judge.ts の baseMet だけ）。事実を集めて git を動かすのは merge.ts と git/squash.ts。
+// 決定の組み合わせは merge-judge.test.ts が git なしで確かめ、git を通すテスト（merge.test.ts）は経路の代表だけを見る
 
+import type { PromoteBaseRead } from "../git/promotion.js";
 import type { SquashRead } from "../git/squash.js";
 import type { MergeRecord } from "../model/ticket.js";
+import { baseMet } from "./gate-judge.js";
 
 const short = (sha: string) => sha.slice(0, 8);
 
@@ -18,6 +20,11 @@ export interface SquashFacts {
   requiresBase: boolean;
   /** ゲートの後に読み直した、先端を base の今の先端にマージした結果（git/squash.ts の readSquash） */
   squash: SquashRead;
+  /**
+   * 統合チケットの先端が base（to）の今の先端を含まないときの、to の側の事実（git/promotion.ts の readPromoteBase。品質ゲートの
+   * base の条件と同じ読み）。普通のチケットと、含むときは持たない
+   */
+  promote?: PromoteBaseRead | undefined;
   /**
    * ローカルの base の先端（tip）と、それが squash の親にする base の先端の祖先か（behind。同じコミットも真、読めなければ undefined）。
    * ローカルの base がなければ undefined（squash のコミットで作る）
@@ -34,7 +41,9 @@ export type SquashDecision =
 /**
  * ゲートを通った先端を squash するか、止めるか。ゲートの判定から squash までの間に base が進むことがあるので、squash の親にする
  * base を読み直した事実で決め直す（PR を使う形は gh に base の先端を固定する引数がなく閉じられないが、手元のマージは閉じられる）：
- *   - base を読めない・衝突する（mergeable）と、検査を判定する段で先端が base の今の先端を含まない（base）は、GATE_FAILED
+ *   - base を読めない・衝突する（mergeable）と、検査を判定する段で先端が base の条件を満たさない（base）は、GATE_FAILED。
+ *     base の条件は品質ゲートと同じ関数（gate-judge.ts の baseMet）で決める：base の今の先端を含むか、統合チケットで to に
+ *     from 以外の変更がない。含むかだけで決めると、ゲートを通った 2 回目からの統合チケットがここで毎回止まる
  *   - ローカルの base に、squash の親にする base（リモートがあればリモートの base）にないコミットがあれば、早送りできないので REJECTED。
  *     そのコミットはゲートが見ていないので、巻き込んでマージしない
  */
@@ -51,11 +60,23 @@ export function decideSquash(f: SquashFacts): SquashDecision {
       `mergeable: Cannot read the current tip of base, so conflicts cannot be checked (${squash.reason})`,
       "Resolve what stops base from being read",
     );
-  if (f.requiresBase && !squash.contained)
-    return gateStop(
-      `base: The latest commit of the work branch (${short(f.head)}) does not contain the current tip of base (${short(squash.base)}); base moved on after the gate judged it`,
-      "Merge base into the work branch and commit (push it when the code has a remote)",
-    );
+  if (f.requiresBase && !baseMet({ contained: squash.contained, promote: f.promote }))
+    return f.promote === undefined
+      ? gateStop(
+          `base: The latest commit of the work branch (${short(f.head)}) does not contain the current tip of base (${short(squash.base)}); base moved on after the gate judged it`,
+          "Merge base into the work branch and commit (push it when the code has a remote)",
+        )
+      : // 統合チケットの作業ブランチ（from）には直に merge も push もしないので、次の手は dg next の手順に任せる（gate-judge.ts の baseCondition と同じ）
+        gateStop(
+          `base: The latest commit of the work branch (${short(f.head)}) does not contain the current tip of base (${short(squash.base)}), and ${
+            f.promote.kind === "unreadable"
+              ? `what base has that the branch lacks cannot be read (${f.promote.reason})`
+              : f.promote.ownCommits > 0
+                ? `base has ${f.promote.ownCommits} commit(s) of its own that the branch lacks (merge commits not counted)`
+                : `merging the branch into base ${f.promote.merge === "differs" ? "does not give the tree of the branch's latest commit" : "conflicts or could not be made"}`
+          } (a promote ticket); base moved on after the gate judged it`,
+          `Bring base into the branch as dg next ${f.ticket} says`,
+        );
   if (squash.tree === null)
     return gateStop(
       `mergeable: The latest commit of the work branch (${short(f.head)}) conflicts with the current tip of base (${short(squash.base)})`,

@@ -428,7 +428,9 @@ function baseCondition(base: BaseFact | null, latest: string, afterCheck = false
  * コミットの種類だけで決めないのは、マージコミットが自分の変更を持てるため：競合を手で解いたマージ・手で変更を足したマージ・
  * from でないブランチのマージ（そのブランチのコミットが from から届けば、マージコミットしか残らない）は、どれも ownCommits が 0 の
  * まま to を from と違う中身にする。tree を比べれば、マージコミットの親を 1 つずつ調べなくても、そのどれも落とせる。
- * tree だけで決めないのは、to に自分のコミットがあるときの扱い（取り込みの PR）を変えないため。読めない事実は満たさない
+ * tree だけで決めないのは、to に自分のコミット（hotfix など）が残っていても、同じ変更が別の形（cherry-pick・squash）で from に
+ * あれば通ってしまうため：to の自分のコミットが from に戻らないままになり、統合のマージコミットで残す to と from の履歴の
+ * 対応がずれていく。to の自分のコミットは、先に from に入れる（人の決定）。読めない事実は満たさない
  */
 export function promoteBaseMet(read: PromoteBaseRead): boolean {
   return read.kind === "read" && read.ownCommits === 0 && read.merge === "same";
