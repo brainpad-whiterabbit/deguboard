@@ -1,0 +1,39 @@
+{
+  "id": "r20261212-165506-8ab5",
+  "ticket": "t1346",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-12T16:55:06Z",
+  "finished_at": "2026-12-12T16:58:48Z",
+  "result": "success",
+  "error": null,
+  "retries": 5,
+  "retry_reasons": [
+    "PR を使わない形の dg merge が、統合チケットの base の条件を含むかだけで決めて止まる",
+    "要件 EX-11 に統合チケットの base の条件の例外がない",
+    "ADR-026 の要約と決定に、統合チケットの base の条件は ADR-040 という案内がない",
+    "ADR-040 の採らなかった案 tree だけで決める の理由が推し量った理由になっている",
+    "usage と development の承認で越えられない条件に統合チケットの例外がない"
+  ],
+  "usage": {
+    "input": 20,
+    "output": 12023,
+    "cache_read": 616669,
+    "cache_write": 75646
+  },
+  "tools": {
+    "read": 9,
+    "search": 0,
+    "write": 18,
+    "bash": 8,
+    "other": 1,
+    "read_before_write": 9,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "bf25d8ae-5a56-4177-8b1a-071b3a288269",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 111
+}
