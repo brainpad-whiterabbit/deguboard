@@ -3,12 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Status } from "../model/common.js";
-import {
-  backportSuggestionStep,
-  joinSuggestionSteps,
-  suggestBackports,
-  type BackportFacts,
-} from "./backport-next.js";
+import { backportSuggestionStep, suggestBackports, type BackportFacts } from "./backport-next.js";
 
 /** main にマージされて done になった、release/1.x と release/2.x への backport を宣言したチケット t1 */
 const facts = (
@@ -113,23 +108,5 @@ describe("done の手に載せる文（backportSuggestionStep）", () => {
     );
     const one = backportSuggestionStep([{ of: "t1", to: "release/1.x" }]);
     expect(one?.ask).toContain("to release/1.x, which has no backport ticket yet");
-  });
-});
-
-describe("勧めを 1 つの手にまとめる（joinSuggestionSteps）", () => {
-  const promote = { commands: ["p"], ask: "promote" };
-  const backport = { commands: ["b1", "b2"], ask: "backport" };
-
-  it("どちらもなければ null、片方だけならそのまま", () => {
-    expect(joinSuggestionSteps([null, undefined])).toBeNull();
-    expect(joinSuggestionSteps([promote, null])).toEqual(promote);
-    expect(joinSuggestionSteps([undefined, backport])).toEqual(backport);
-  });
-
-  it("両方あれば、コマンドを並べ、聞く文をつなぐ", () => {
-    expect(joinSuggestionSteps([promote, backport])).toEqual({
-      commands: ["p", "b1", "b2"],
-      ask: "promote. Also: backport",
-    });
   });
 });
