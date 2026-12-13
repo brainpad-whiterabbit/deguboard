@@ -1,0 +1,18 @@
+ticket: t1364
+rounds:
+  - at: 2026-12-13T03:47:10Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/brief.ts
+        line: 258
+        reason: The References section lists docs/guide-notes/import.md and packages/core/src/guide/guide-import.md, but the diff changes packages/core/src/commands/brief.ts, packages/core/src/guide/guide-review.md and their tests/snapshot, and does not touch guide-import.md. The fix target (review brief and review guide) was decided at planning time, which the ticket left open.
+        fix: No code change needed; note the spread in the PR body, or list brief.ts and guide-review.md in the ticket's References section.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-review.md
+        line: 46
+        reason: "The new sentence says the earlier mismatch 'stays in review_findings of ticket show and goes into the PR body'. It is kept in review_findings.unfixed_light (latest holds only the last round), and with review.mode: local it goes into the parent's report, not a PR body. The same wording is in brief.ts:262."
+        fix: "Name `review_findings.unfixed_light` in both places, and say 'the PR body (with review.mode: local, the parent's report)' or drop the PR-body clause."
