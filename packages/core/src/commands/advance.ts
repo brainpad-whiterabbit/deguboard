@@ -1,14 +1,17 @@
 // チケットの作業を ready・merge へ進める操作が共有する処理（EX-6・EX-12、ADR-026）。
 // PR を使う形の dg pr ready・dg pr merge（pr.ts）と、PR を使わない形の dg ready（ready.ts）・dg merge（merge.ts）が
-// 同じ品質ゲートの通し方（passGate）と境目の方針（advancePolicy）で判定する。コマンドのファイルどうしで import しないように、ここに置く
+// 同じ品質ゲートの通し方（passGate。全体の検査が通った秒数の記録も。TK-18）と境目の方針（advancePolicy）で判定する。コマンドのファイルどうしで import しないように、ここに置く
 
-import { OperationError } from "../errors.js";
+import { errorLine, OperationError } from "../errors.js";
+import { AbortWrite, withWrite, type WriteOutcome } from "../git/write.js";
 import { isForward } from "../model/common.js";
+import type { TicketId } from "../model/id.js";
 import { prUnused } from "../model/review-mode.js";
 import type { Ticket } from "../model/ticket.js";
 import { operationPolicy, type OperationPolicy } from "../workflow/resolve.js";
 import type { CommandContext } from "./define.js";
-import { judgeGate } from "./gate.js";
+import { judgeGateWithCheck } from "./gate.js";
+import type { FullCheckRecord } from "./gate-check.js";
 import { gateFailure, gatePassage, waivedBy, type GateStage } from "./gate-judge.js";
 
 /** PR・作業ブランチを進める操作が越える境目の方針（dg pr ready・dg pr merge と dg ready・dg merge が同じ規則で引く） */
@@ -51,7 +54,10 @@ export function rejectPrMode(ctx: CommandContext, ticketId: string, action: Gate
  * 品質ゲートを満たさない PR のマージは Core に固定で、主体によらずいつも人の承認が要る（workflow/resolve.ts の CORE_FIXED の
  * merge_over_gate。人が呼ぶときも承認者を渡し、PR に残す）。承認者（approver。merge だけ）があれば越える条件（waivedBy）を
  * 満たさなくても通し、越えた条件を overridden に返す。越えた条件と止める条件を決めるのは gate-judge.ts の gatePassage（読まない関数）。
- * PR を使わない形の dg ready・dg merge も同じ通し方をする（止めるときの文だけが gh の代わりに dg の名前になる）
+ * PR を使わない形の dg ready・dg merge も同じ通し方をする（止めるときの文だけが gh の代わりに dg の名前になる）。
+ * 全体の検査を実際に回して通ったときは、止める前にその 1 回をチケットに記録する（recordFullCheck。TK-18）：検査の後に base で
+ * 止まっても回して通った事実で、次の呼び出しは覚えた結果を使うので、ここで書かないと測った値を失う。
+ * recorded はその書き込み（書かなければ undefined）、warnings は書けなかったときの警告
  */
 export async function passGate(
   ctx: CommandContext,
@@ -61,12 +67,58 @@ export async function passGate(
 ) {
   const ticket = ctx.store.require("ticket", ticketId).data;
   const waived = waivedBy(stage, approver !== null);
-  const gate = await judgeGate(ctx, ticket, stage, [], waived);
+  const { view: gate, fullCheck } = await judgeGateWithCheck(ctx, ticket, stage, [], waived);
+  const warnings: string[] = [];
+  const recorded = fullCheck
+    ? await recordFullCheck(ctx, ticket.id, fullCheck, warnings)
+    : undefined;
   const local = prUnused(ctx.repo);
   const passage = gatePassage(gate, waived, { local });
   if (!passage.proceed) {
     const { message, detail } = gateFailure(gate, passage, { local });
     throw new OperationError("GATE_FAILED", message, detail);
   }
-  return { ticket, gate, pr: passage.pr, sha: passage.sha, overridden: passage.overridden };
+  return {
+    ticket,
+    gate,
+    pr: passage.pr,
+    sha: passage.sha,
+    overridden: passage.overridden,
+    recorded,
+    warnings,
+  };
+}
+
+/**
+ * 全体の検査が通った 1 回をチケットの full_check に書く（TK-18）。updated_at は変えない（チケットの中身の変更ではなく、
+ * 後から足す計測の値なので、更新順を乱さない。lines と同じ）。
+ * 書けなくても進める操作は止めず、警告にする：計測の値のために ready・merge を止めると、やり直しは覚えた結果を使うので
+ * 測り直せず、止めた意味がない（dg の外の変更があるときなど）
+ */
+async function recordFullCheck(
+  ctx: CommandContext,
+  ticketId: TicketId,
+  fullCheck: FullCheckRecord,
+  warnings: string[],
+): Promise<WriteOutcome | undefined> {
+  try {
+    const result = await withWrite(
+      ctx,
+      async () => {
+        // 検査を回していた間のほかのプロセスの書き込みを読み直す（古い内容で書き戻して他の変更を消さない。metrics lines と同じ）
+        await ctx.store.rescan();
+        if (!ctx.store.tickets.has(ticketId)) throw new AbortWrite(`${ticketId} no longer exists`);
+        await ctx.store.update("ticket", ticketId, { full_check: fullCheck });
+      },
+      {
+        message: `Record the full check of ${ticketId}: ${fullCheck.seconds} s at ${fullCheck.commit.slice(0, 8)}`,
+      },
+    );
+    return result.write;
+  } catch (error) {
+    warnings.push(
+      `The full check passed in ${fullCheck.seconds} s on commit ${fullCheck.commit.slice(0, 8)}, but full_check could not be recorded on ${ticketId} (${errorLine(error)}). The gate's result is not affected; the next full check that runs and passes records it`,
+    );
+    return undefined;
+  }
 }

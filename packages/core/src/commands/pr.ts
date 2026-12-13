@@ -271,7 +271,7 @@ export const prReady = defineCommand({
   positionals: ["ticket"],
   group: "pr",
   summary:
-    "Take a ticket's PR out of draft with gh pr ready, only when it meets the quality gate (dg gate <ticket> --for ready). The conditions follow the ticket's gate level (a ticket with no gate is high; see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not call gh. After the gate passes, it reads the PR's base branch and refuses with REJECTED, without calling gh pr ready, when the base is not the ticket's base (base of dg ticket show; config's git.base_branch for a ticket with none recorded) or cannot be read (the detail gives gh pr edit <pr> --base <base> to fix it). This is the right way for an agent to open a PR; gh pr ready run outside dg is rejected by the hook. Opening it outside the conditions of the level is a person's decision, and a person runs gh pr ready. Before opening, it adds to the PR body the light findings in the review list (shared on the data branch; see dg run review-result --help) that were not passed to the fix (including differences from the reference section) (the original body is kept; the count is in noted). A review result held with no Run that the gate counted as a review is first written as a closed review Run marked capture: none, as dg sync does (data.reviews_recorded); changes made outside dg stop it with OUTSIDE_CHANGES only when it writes such a record, and otherwise are a warning. It does not write ticket data (moving to review happens at the next sync). After the gate passes, the decide value of the Workflow's in_progress → review boundary judges the call (dg workflow show gives its value; see dg ticket move --help for the values): when it asks for a person's approval, an agent passes --approved-by (or --auto, in a flow that a person started with --auto, only when the value is ask_unless_auto), and a person passes a value of agent_only with --override; each is recorded as a comment on the PR. The boundary's requires are not judged here (reconcile moves the ticket). When config's review.mode is local, it is refused with REJECTED before anything is judged",
+    "Take a ticket's PR out of draft with gh pr ready, only when it meets the quality gate (dg gate <ticket> --for ready). The conditions follow the ticket's gate level (a ticket with no gate is high; see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not call gh. After the gate passes, it reads the PR's base branch and refuses with REJECTED, without calling gh pr ready, when the base is not the ticket's base (base of dg ticket show; config's git.base_branch for a ticket with none recorded) or cannot be read (the detail gives gh pr edit <pr> --base <base> to fix it). This is the right way for an agent to open a PR; gh pr ready run outside dg is rejected by the hook. Opening it outside the conditions of the level is a person's decision, and a person runs gh pr ready. Before opening, it adds to the PR body the light findings in the review list (shared on the data branch; see dg run review-result --help) that were not passed to the fix (including differences from the reference section) (the original body is kept; the count is in noted). A review result held with no Run that the gate counted as a review is first written as a closed review Run marked capture: none, as dg sync does (data.reviews_recorded); changes made outside dg stop it with OUTSIDE_CHANGES only when it writes such a record, and otherwise are a warning. It does not move the ticket (moving to review happens at the next sync); the only ticket data it writes is full_check, when the gate ran config's actions.test here and it passed (the seconds that run took; see dg ticket show --help), and if that cannot be written (changes made outside dg, for example) the call goes on and warnings say so. After the gate passes, the decide value of the Workflow's in_progress → review boundary judges the call (dg workflow show gives its value; see dg ticket move --help for the values): when it asks for a person's approval, an agent passes --approved-by (or --auto, in a flow that a person started with --auto, only when the value is ask_unless_auto), and a person passes a value of agent_only with --override; each is recorded as a comment on the PR. The boundary's requires are not judged here (reconcile moves the ticket). When config's review.mode is local, it is refused with REJECTED before anything is judged",
   input: z.object({ ticket: ticketRef, ...permissionFields }),
   // 持ち主のない保留を見直しの記録として書く（orphan-review.ts）。dg の外の変更は、書くときだけ withWrite のロックの中の検査で止め、
   // 書く保留がなければ読むだけのコマンドと同じく警告で済ませる（書く前は警告だけで PR を開けた）
@@ -286,6 +286,7 @@ export const prReady = defineCommand({
     approverOf(ctx, input.approved_by, "taking the PR out of draft");
     const passed = await passGate(ctx, input.ticket, "ready");
     const { ticket, gate } = passed;
+    const warnings = [...passed.warnings];
     const pr = prNumber(ticket.id, passed.pr);
     // 向き先がチケットの base でない PR を見直しへ出さない（判定は pr-base.ts。t1331）
     const base = judgePrBase(pr, await fetchPrBase(ctx.repo, pr), {
@@ -298,8 +299,8 @@ export const prReady = defineCommand({
     // 保留がなければ書き込みを始めない（まとめ待ちの変更のコミットや fetch を起こさない）
     const running = (await readRunningRuns(ctx.repo)).runs.map((r) => r.data);
     let recorded: RecordedOrphanReviews = { written: [], linked: [] };
-    let write: WriteOutcome | undefined;
-    const warnings: string[] = [];
+    // 全体の検査の秒数を書いていれば（passGate。TK-18）その書き込みを返し、保留も書いたら後の書き込みを返す
+    let write: WriteOutcome | undefined = passed.recorded;
     if ((await orphanReviewRuns(ctx, ticket, running)).length === 0) {
       const check = await checkOutside(ctx.repo);
       if (check.kind === "found") warnings.push(outsideWarning(check.changes));
@@ -336,7 +337,7 @@ export const prMerge = defineCommand({
   summary:
     "Merge a ticket's PR with gh pr merge (squash by default, a merge commit for a promote ticket; see --method), only when it meets the quality gate (dg gate <ticket> --for merge). It pins the merge to the commit the gate judged (sha in the gate's output, passed as --match-head-commit), so a commit pushed after the judgment is not merged. At high and low, that commit must contain the current tip of base (the gate's base condition): when base has moved on, merge base into the work branch, push, and run it again, and the check runs on the new tip (a check that passed on this commit, at dg pr ready, is reused). Nothing is checked after the merge. The conditions follow the ticket's gate level (a ticket with no gate is high; see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not call gh. This is the right way for an agent to merge. After the gate passes, the decide value of the Workflow's review → done boundary judges the call (dg workflow show gives its value; see dg ticket move --help for the values; the boundary's requires are not judged here, because the merge makes the fact and reconcile moves the ticket): when it asks for a person's approval, an agent merges after a person approved the merge, with --approved-by, which records the approver as a comment on the PR after the merge (data.approved_by; if the comment cannot be written, the merge stands and warnings say so), and without --approved-by the call returns TRANSITION_REJECTED and does not call gh. An agent merges without asking only with --auto, in a flow that a person started with --auto, when the value is ask_unless_auto (data.approved_by is the agent, and the comment on the PR says it was merged without asking; --auto on any other value is rejected), or, with neither flag, when the value is anyone or agent_only (data.approved_by is null and nothing is recorded). A value of human_only rejects an agent, and a person passes a value of agent_only with --override (the reason is recorded in the comment). gh pr merge run outside dg is rejected by the hook. Merging outside the conditions of the level is a person's decision, fixed in Core (neither the config nor workflow.yaml changes it): it always needs --approved-by, from a person's call too, and --auto does not skip it (with --auto an unmet gate stays GATE_FAILED). Ask a person, and only when approved, pass --approved-by, which lets the merge go ahead with unmet check, review, fix_rounds, and acceptance (data.overridden gives the ones overridden, and the comment on the PR records them with the approver). " +
     NEVER_OVERRIDDEN +
-    ", so they stay GATE_FAILED even with --approved-by (the merge is always pinned to the judged commit). Without --approved-by nothing is overridden. When the other unmet conditions are all overridden, the check still runs, so that its result is a fact. When it also deletes the work branch, data.removed shows what was deleted (worktree, local_branch, remote_branch; null for what was not deleted or did not exist), so do not delete them again. After the merge, unless config's merge.update_base is false, it fetches the ticket's base branch and fast-forwards the local base branch to it: with git merge --ff-only in the worktree that has the base branch checked out, or only the ref when no worktree has it. data.base_updated gives { branch, from, to, worktree } when it advanced, and null when it did not (already up to date, no local base branch, merge.update_base is false, or it could not). When it cannot be fast-forwarded (the local base branch has unpushed commits, the worktree's uncommitted changes overlap, the base branch is in the middle of a rebase or a merge, or the fetch failed), nothing is changed, the merge still succeeds, and warnings give the reason and the command to do it by hand. It does not write ticket data (moving to done happens at the next sync, which also deletes what remains when merge.delete_branch is true). When config's review.mode is local, it is refused with REJECTED before anything is judged: use dg merge",
+    ", so they stay GATE_FAILED even with --approved-by (the merge is always pinned to the judged commit). Without --approved-by nothing is overridden. When the other unmet conditions are all overridden, the check still runs, so that its result is a fact. When it also deletes the work branch, data.removed shows what was deleted (worktree, local_branch, remote_branch; null for what was not deleted or did not exist), so do not delete them again. After the merge, unless config's merge.update_base is false, it fetches the ticket's base branch and fast-forwards the local base branch to it: with git merge --ff-only in the worktree that has the base branch checked out, or only the ref when no worktree has it. data.base_updated gives { branch, from, to, worktree } when it advanced, and null when it did not (already up to date, no local base branch, merge.update_base is false, or it could not). When it cannot be fast-forwarded (the local base branch has unpushed commits, the worktree's uncommitted changes overlap, the base branch is in the middle of a rebase or a merge, or the fetch failed), nothing is changed, the merge still succeeds, and warnings give the reason and the command to do it by hand. It does not move the ticket (moving to done happens at the next sync, which also deletes what remains when merge.delete_branch is true); the only ticket data it writes is full_check, when the gate ran config's actions.test here and it passed (the seconds that run took; see dg ticket show --help), and if that cannot be written (changes made outside dg, for example) the merge goes on and warnings say so. When config's review.mode is local, it is refused with REJECTED before anything is judged: use dg merge",
   input: z.object({
     ticket: ticketRef,
     method: z
@@ -361,10 +362,17 @@ export const prMerge = defineCommand({
     override: permissionFields.override,
     auto: permissionFields.auto,
   }),
-  write: false,
+  // 全体の検査を回して通ったときだけ、その秒数をチケットに書く（passGate。TK-18）。書けなくてもマージは止めないので、
+  // dg の外の変更は、読むだけのコマンドと同じく警告で済ませる（計測の値のためにマージを止めない。advance.ts の recordFullCheck）
+  write: true,
+  ownsOutsideCheck: true,
   needs: "store",
   async run(ctx, input) {
     rejectLocalMode(ctx, "merge");
+    const warnings: string[] = [];
+    const outside = await checkOutside(ctx.repo);
+    if (outside.kind === "found") warnings.push(outsideWarning(outside.changes));
+    if (outside.kind === "rebasing") warnings.push(rebaseWarning(outside.byDg));
     // gh を呼ぶ前に確かめる（マージした後に引数の誤りで止めない）
     rejectAgentOverride(ctx, input);
     autoOf(ctx, input);
@@ -372,6 +380,7 @@ export const prMerge = defineCommand({
     const approver = approverOf(ctx, input.approved_by, "the merge");
     const passed = await passGate(ctx, input.ticket, "merge", approver);
     const { ticket, gate, sha, overridden } = passed;
+    warnings.push(...passed.warnings);
     const pr = prNumber(ticket.id, passed.pr);
     const granted = requirePrPermission(ctx, input.ticket, "merge", input);
     // passGate が merge で先端を要求するので、ここで null になることはない（型を絞るための確認）
@@ -386,7 +395,6 @@ export const prMerge = defineCommand({
       explicit: input.method,
       promote: ticket.promote !== undefined,
     }).method;
-    const warnings: string[] = [];
     // 積み上げた作業がこの作業ブランチを base にしているうちは、消さずにマージする（ST-11）：gh が --delete-branch でリモートの
     // ブランチを消すと、そこを向いた後のチケットの PR を GitHub が閉じる。付け替えと、その後の片付けは、次の sync が行う
     // 統合チケット（TK-16）の元のブランチは、dg が作ったと記録したものだけ消す（決めるのは model/promote.ts）。消さないときは
@@ -447,7 +455,7 @@ export const prMerge = defineCommand({
           ? { removed: { worktree: null, local_branch: null, remote_branch: null } }
           : {}),
     };
-    return ok(view, undefined, warnings);
+    return ok(view, passed.recorded, warnings);
   },
 });
 

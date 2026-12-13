@@ -14,6 +14,8 @@ import { readReviewFindings } from "../run/review-list.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { brief } from "./brief.js";
+import { gate } from "./gate.js";
+import type { GateView } from "./gate-judge.js";
 import { next, type NextStep } from "./next.js";
 import { prMerge, prReady, type PrAdvanceView } from "./pr.js";
 import { ready, type ReadyView } from "./ready.js";
@@ -24,11 +26,13 @@ import {
   ticketClaim,
   ticketCreate,
   ticketDelete,
+  ticketList,
   ticketMove,
   ticketShow,
   ticketUnclaim,
   ticketUpdate,
   type TicketDetail,
+  type TicketRow,
 } from "./ticket.js";
 import { workflowSet } from "./workflow.js";
 
@@ -1263,6 +1267,152 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     expect(err!.code).toBe("GATE_FAILED");
     expect(err!.detail).toContain("head: cannot read the PR head commit from gh");
     expect(await calls()).toEqual([]);
+  });
+});
+
+describe("全体の検査が通った秒数の記録（full_check。TK-18。t1357）", () => {
+  /**
+   * 呼ぶたびに step 秒ずつ進む時計。渡した時刻を handed に残す。検査のコマンドの前後で 1 回ずつ読むので、測った秒数は step になる。
+   * 記録の時刻は、Date.now() を別に読んで比べず、この時計が渡した値と比べる
+   */
+  function steppingClock(start: Date, step: number) {
+    const handed: string[] = [];
+    let n = 0;
+    const now = () => {
+      const at = new Date(start.getTime() + step * 1000 * n++);
+      handed.push(toIsoDateTime(at));
+      return at;
+    };
+    return { now, handed };
+  }
+
+  /**
+   * actions.test に、回るたびに回数のファイルに 1 行足して exit-code のファイルの値で終わる台本を置き、開き直した文脈。
+   * extra はほかに書く config（review.mode など）
+   */
+  async function withCheck(
+    first: CommandContext,
+    root: string,
+    extra: Record<string, string> = {},
+  ) {
+    const script = path.join(root, "full-check.sh");
+    const count = path.join(root, "full-check-count");
+    const code = path.join(root, "full-check-exit-code");
+    await writeFile(code, "0");
+    await writeFile(script, `#!/bin/sh\necho run >> '${count}'\nexit $(cat '${code}')\n`, {
+      mode: 0o755,
+    });
+    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
+    for (const [key, value] of Object.entries(extra))
+      await runCommand(configSet, asHuman(first), { key, value });
+    const ctx = await openContext({ cwd: first.repo.topLevel, actor: first.actor });
+    const runs = async () =>
+      (await readFile(count, "utf8").catch(() => "")).split("\n").filter(Boolean).length;
+    const setCode = (n: number) => writeFile(code, String(n));
+    const stored = async () => {
+      await ctx.store.rescan();
+      return ctx.store.require("ticket", "t1").data;
+    };
+    return { ctx, runs, setCode, stored };
+  }
+
+  it("dg pr ready・dg pr merge は、全体の検査を実際に回して通った回の秒数・コミット・時刻をチケットに記録し、ほかの clone の ticket show・ticket list でも読める。覚えた結果を使った回・dg gate --only check・落ちた回は記録を変えない", async () => {
+    const p = await prepared();
+    const { ctx, runs, setCode, stored } = await withCheck(p.ctx, p.f.root);
+    await passedReview(ctx);
+    const before = await stored();
+    expect(before.full_check).toBeUndefined();
+
+    // ready が検査を回して通る：その 1 回を記録する。updated_at は変えない（後から足す計測の値）
+    const clock = steppingClock(await afterTip(ctx, 120), 7);
+    ctx.now = clock.now;
+    const ready = await runCommand(prReady, ctx, { ticket: "t1" });
+    expect(await runs()).toBe(1);
+    expect(ready.warnings).toEqual([]);
+    expect(ready.write).toBeDefined();
+    const first = (await stored()).full_check!;
+    expect(first).toEqual({ seconds: 7, commit: p.tip, at: expect.any(String) });
+    expect(clock.handed).toContain(first.at);
+    expect((await stored()).updated_at).toBe(before.updated_at);
+
+    // ほかの clone（このマシンの deguboard-local を持たない）でも、取り込めば読める
+    await runCommand(sync, ctx, {});
+    const other = await openContext({
+      cwd: p.f.cloneB,
+      initialize: {},
+      actor: { kind: "human", user: "taro" },
+    });
+    await runCommand(sync, other, {});
+    const shown = (await runCommand(ticketShow, other, { ticket: "t1" })).data as TicketDetail;
+    expect(shown.full_check).toEqual(first);
+    const rows = (await runCommand(ticketList, other, {})).data as TicketRow[];
+    expect(rows.find((r) => r.id === "t1")?.full_check).toEqual(first);
+
+    // 同じコミットの ready は覚えた結果を使う（回さない）：記録を変えない
+    await runCommand(prReady, ctx, { ticket: "t1" });
+    expect(await runs()).toBe(1);
+    expect((await stored()).full_check).toEqual(first);
+
+    // 新しいコミット。dg gate --only check は、全体の検査を回して通っても（見直しの前の検査は未設定）記録を変えない
+    await git(p.f.cloneA, ["commit", "-q", "--allow-empty", "-m", "直し"]);
+    const only = (await runCommand(gate, ctx, { ticket: "t1", only: "check" })).data as GateView;
+    expect(only.passed).toBe(true);
+    expect(only.conditions[0]!.detail).toContain("The check (actions.test:");
+    expect(await runs()).toBe(2);
+    expect((await stored()).full_check).toEqual(first);
+
+    // さらに新しいコミットを push して見直す。merge の検査が落ちた回は記録を変えない
+    await git(p.f.cloneA, ["commit", "-q", "--allow-empty", "-m", "直し 2"]);
+    await git(p.f.cloneA, ["push", "-q", "origin", "t1"]);
+    const tip = (await git(p.f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    await passedReview(ctx);
+    await p.undraft();
+    await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
+    await setCode(1);
+    const failed = await rejection(runCommand(prMerge, ctx, { ticket: "t1" }));
+    expect(failed!.code).toBe("GATE_FAILED");
+    expect(await runs()).toBe(3);
+    expect((await stored()).full_check).toEqual(first);
+
+    // 通れば、その回（新しい先端）で書き換える
+    await setCode(0);
+    const later = steppingClock(await afterTip(ctx, 300), 11);
+    ctx.now = later.now;
+    const merged = await runCommand(prMerge, ctx, { ticket: "t1" });
+    expect(await runs()).toBe(4);
+    expect(merged.write).toBeDefined();
+    const last = (await stored()).full_check!;
+    expect(last).toEqual({ seconds: 11, commit: tip, at: expect.any(String) });
+    expect(later.handed).toContain(last.at);
+  });
+
+  it("dg の外の変更があって記録を書けなくても、dg pr ready は止まらずに警告で知らせる", async () => {
+    const p = await prepared();
+    const { ctx, runs, stored } = await withCheck(p.ctx, p.f.root);
+    await passedReview(ctx);
+    // dg の外でデータの worktree を書き換える（コミットしない）
+    await writeFile(path.join(ctx.repo.dataDir, "outside.txt"), "dg の外\n");
+    const ready = await runCommand(prReady, ctx, { ticket: "t1" });
+    expect(await runs()).toBe(1);
+    expect(ready.warnings.join("\n")).toContain("full_check could not be recorded on t1");
+    expect((await stored()).full_check).toBeUndefined();
+    expect(await p.calls()).toEqual(["pr ready 7"]);
+  });
+
+  it("PR を使わない形（review.mode: local）の dg ready も、回して通った回を記録して review に進める", async () => {
+    const p = await prepared(false);
+    const { ctx, runs, stored } = await withCheck(p.ctx, p.f.root, { "review.mode": "local" });
+    expect(ctx.repo.reviewMode).toBe("local");
+    await passedReview(ctx);
+    const clock = steppingClock(await afterTip(ctx, 120), 5);
+    ctx.now = clock.now;
+    const result = await runCommand(ready, ctx, { ticket: "t1" });
+    expect(await runs()).toBe(1);
+    expect(result.warnings).toEqual([]);
+    const ticket = await stored();
+    expect(ticket.status).toBe("review");
+    expect(ticket.full_check).toEqual({ seconds: 5, commit: p.tip, at: expect.any(String) });
+    expect(clock.handed).toContain(ticket.full_check!.at);
   });
 });
 

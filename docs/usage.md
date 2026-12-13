@@ -265,6 +265,8 @@ The setting is shared with your team. To stop on your own machine only, set `DEG
 
 The checks and tests counted are `actions.test`, `actions.light_test`, `actions.pre_review_test`, and `dg gate --only check`. To count more commands, list them in `metrics.check_commands`, separated by commas (for example `dg config set metrics.check_commands "mise run test"`). How a command is matched is in the description of `metrics.check_commands` (`dg config show`). `dg metrics show` adds the values up.
 
+Those seconds add up every run of every check during a Run, so they cannot tell a check that got slower from checks that were run more often. For that, a ticket also carries `full_check`: the seconds, the commit, and the time of the last run of `actions.test` that the quality gate (`dg pr ready`, `dg pr merge`, `dg ready`, or `dg merge`) actually ran and that passed. It is recorded without reading a transcript and is shared with your team, and `dg ticket show` and `dg ticket list` return it. A run that failed, a result reused for the same commit, and the other checks leave it unchanged. The value still depends on the machine and on what else was running at the same time (see `dg ticket show --help`).
+
 ## Approval notifications
 
 When there are Plans awaiting approval or tickets in review, the count appears in the sidebar title (for example, "DEGUBOARD: Awaiting Approval/Review 3"), and a notification appears when the count goes up. Press "Open" in the notification to open the details.

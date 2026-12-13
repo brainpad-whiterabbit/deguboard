@@ -158,6 +158,19 @@ const ticketFrontmatter = z.looseObject({
     .object({ additions: z.number().int().min(0), deletions: z.number().int().min(0) })
     .optional(),
   /**
+   * 品質ゲートが全体の検査（config の actions.test）を実際に回して通った、最後の 1 回（TK-18）：かかった秒数・検査したコミット・
+   * 終わった時刻。dg pr ready・dg pr merge・dg ready・dg merge が記録し（決めるのは commands/gate-check.ts の fullCheckToRecord）、
+   * 次に通った回が書き換える。作業をやり直しても消さない（どのコミットの値かは commit が言う）。Run の check_seconds は
+   * 「回数 × 1 回の時間」なので、検査が重くなったのか回す回数が増えたのかを分けられない。ここは 1 回の時間だけを持つ
+   */
+  full_check: z
+    .object({
+      seconds: z.number().int().min(0),
+      commit: z.string().min(1),
+      at: isoDateTime,
+    })
+    .optional(),
+  /**
    * 不具合を直すチケットの、元のチケット（TK-12）。どのチケットの変更から出た不具合かを、起票する人かエージェントが付ける。
    * 本文に書かれた ID（`metrics sources` の refs）は書いてあることしか伝えないので、見直しをすり抜けた不具合を
    * 読み手の判断なしに数えられるよう、項目で持つ。不具合を直すチケットでなければない

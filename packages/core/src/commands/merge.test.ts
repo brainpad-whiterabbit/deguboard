@@ -511,4 +511,28 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     expect((await other.ticket()).merged).toBeUndefined();
     expect((await ticket()).merged).toBeDefined();
   });
+
+  it("全体の検査（actions.test）を回して通ったら、その 1 回の秒数・コミット・時刻を、マージの記録と別にチケットの full_check に記録する（TK-18。t1357）", async () => {
+    const { f, ctx: first, ticket, tip } = await prepared();
+    const script = path.join(f.root, "full-check.sh");
+    await writeFile(script, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
+    const ctx = await openContext({ cwd: f.cloneA, actor });
+    // 呼ぶたびに 9 秒進む時計。検査のコマンドの前後で 1 回ずつ読むので、測った秒数は 9 になる。
+    // 記録の時刻は、Date.now() を別に読まず、この時計が渡した値と比べる。始まりは作業ブランチの先端のコミットの時刻から取る
+    const tipSeconds = Number((await git(f.cloneA, ["log", "-1", "--format=%ct", tip])).stdout);
+    const handed: string[] = [];
+    let n = 0;
+    ctx.now = () => {
+      const at = new Date((tipSeconds + 120 + 9 * n++) * 1000);
+      handed.push(at.toISOString().replace(".000Z", "Z"));
+      return at;
+    };
+    const view = await mergeOf(ctx, { approved_by: "human" });
+    expect(view.gate!.conditions.find((c) => c.id === "check")).toMatchObject({ ok: true });
+    const recorded = await ticket();
+    expect(recorded.full_check).toEqual({ seconds: 9, commit: tip, at: expect.any(String) });
+    expect(handed).toContain(recorded.full_check!.at);
+    expect(recorded.merged).toMatchObject({ commit: view.commit, head: tip });
+  });
 });

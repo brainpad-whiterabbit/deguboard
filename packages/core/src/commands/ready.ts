@@ -50,7 +50,7 @@ export const ready = defineCommand({
   positionals: ["ticket"],
   group: "ready",
   summary:
-    "When config's review.mode is local (no pull request is used), move a ticket in progress to review, only when it meets the quality gate (dg gate <ticket> --for ready; the conditions follow the ticket's gate level, see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not write ticket data. This is the right way for an agent to hand a work branch over for the merge on such a board; reconcile (dg sync) does not move a ticket to review there, because no PR is read. Moving it to review outside the conditions of the level is a person's decision, and a person runs dg ticket move <ticket> review. After the gate passes, the Workflow's in_progress → review boundary judges the call as for dg pr ready (dg workflow show gives its value; see dg ticket move --help for the values): when it asks for a person's approval, an agent passes --approved-by (or --auto, in a flow that a person started with --auto, only when the value is ask_unless_auto), and a person passes a value of agent_only with --override; the approver and the reason are recorded in the commit of the move (data.approved_by). The boundary's requires are judged too, except those on PR facts (pr_*), which are never true without a PR; only a person passes unmet requires, with --override. A review result held with no Run that the gate counted as a review is written as a closed review Run marked capture: none in the same commit, as dg pr ready does (data.reviews_recorded). A ticket that is not in progress is refused with REJECTED. When config's review.mode is pr, it is refused with REJECTED before anything is judged: use dg pr ready",
+    "When config's review.mode is local (no pull request is used), move a ticket in progress to review, only when it meets the quality gate (dg gate <ticket> --for ready; the conditions follow the ticket's gate level, see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not write ticket data. This is the right way for an agent to hand a work branch over for the merge on such a board; reconcile (dg sync) does not move a ticket to review there, because no PR is read. Moving it to review outside the conditions of the level is a person's decision, and a person runs dg ticket move <ticket> review. After the gate passes, the Workflow's in_progress → review boundary judges the call as for dg pr ready (dg workflow show gives its value; see dg ticket move --help for the values): when it asks for a person's approval, an agent passes --approved-by (or --auto, in a flow that a person started with --auto, only when the value is ask_unless_auto), and a person passes a value of agent_only with --override; the approver and the reason are recorded in the commit of the move (data.approved_by). The boundary's requires are judged too, except those on PR facts (pr_*), which are never true without a PR; only a person passes unmet requires, with --override. A review result held with no Run that the gate counted as a review is written as a closed review Run marked capture: none in the same commit, as dg pr ready does (data.reviews_recorded). When the gate ran config's actions.test here and it passed, the seconds that run took are recorded on the ticket as full_check (see dg ticket show --help). A ticket that is not in progress is refused with REJECTED. When config's review.mode is pr, it is refused with REJECTED before anything is judged: use dg pr ready",
   input: z.object({ ticket: ticketRef, ...permissionFields }),
   write: true,
   needs: "store",
@@ -70,7 +70,7 @@ export const ready = defineCommand({
         );
     };
     requireInProgress(ctx.store.require("ticket", ticketId).data.status);
-    const { ticket, gate } = await passGate(ctx, ticketId, "ready");
+    const { ticket, gate, warnings } = await passGate(ctx, ticketId, "ready");
     // ゲートを満たさないうちは承認を求めない（dg pr ready と同じ順。満たさない条件と進め方を先に返す）
     const crossed = advancePolicy(ctx, ticket, "ready", "ready");
     const requires = requiresForTicket(crossed.requires, ticket).filter(
@@ -116,7 +116,7 @@ export const ready = defineCommand({
       reviews_recorded: result.value.recorded.written.map((w) => w.id),
       approved_by: granted.approver,
     };
-    return ok(view, result.write);
+    return ok(view, result.write, warnings);
   },
 });
 

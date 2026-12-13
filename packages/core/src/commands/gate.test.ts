@@ -11,7 +11,7 @@ import {
 import { resetGhCache } from "../git/facts.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
-import { chooseCheck, matchesAnyGlob, planCheck } from "./gate-check.js";
+import { chooseCheck, fullCheckToRecord, matchesAnyGlob, planCheck } from "./gate-check.js";
 import { gate, mergeableTiming } from "./gate.js";
 import type { GateView } from "./gate-judge.js";
 import { next, nextOf, stageFactsOf, stageOf, withBaseFact } from "./next.js";
@@ -1051,5 +1051,43 @@ describe("場面ごとの検査の決め方（planCheck。t1154）", () => {
         kind: "full",
         why: "全体の理由",
       });
+  });
+});
+
+describe("全体の検査が通った 1 回を記録するかの決め方（fullCheckToRecord。t1357）", () => {
+  const sha = "a".repeat(40);
+  // 始まりと終わりはテストが決めた時刻（別に読んだ時計と比べない）
+  const startedMs = Date.UTC(2026, 0, 2, 3, 4, 5);
+  const passedRun = { startedMs, finishedMs: startedMs + 83_000, code: 0 };
+  const purposes = ["gate", "pre_review"] as const;
+  const kinds = ["full", "light", "pre_review"] as const;
+  const runs = [undefined, passedRun, { ...passedRun, code: 1 }] as const;
+
+  it("記録するのは、ready・merge の品質ゲートが全体の検査を実際に回して通った回だけ（場面・検査の種類・回したか・結果のすべての組み合わせ）", () => {
+    for (const purpose of purposes)
+      for (const kind of kinds)
+        for (const ran of runs) {
+          const recorded = fullCheckToRecord({ purpose, kind, sha, ran });
+          const expected =
+            purpose === "gate" && kind === "full" && ran === passedRun
+              ? { seconds: 83, commit: sha, at: "2026-01-02T03:05:28Z" }
+              : undefined;
+          expect(recorded, `${purpose} ${kind} ${JSON.stringify(ran)}`).toEqual(expected);
+        }
+  });
+
+  it("秒数は 1 秒の単位に丸め、時計が戻っても負にしない", () => {
+    const seconds = (ms: number) =>
+      fullCheckToRecord({
+        purpose: "gate",
+        kind: "full",
+        sha,
+        ran: { startedMs, finishedMs: startedMs + ms, code: 0 },
+      })?.seconds;
+    expect(seconds(0)).toBe(0);
+    expect(seconds(499)).toBe(0);
+    expect(seconds(500)).toBe(1);
+    expect(seconds(61_400)).toBe(61);
+    expect(seconds(-5_000)).toBe(0);
   });
 });
