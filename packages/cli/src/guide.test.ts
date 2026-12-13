@@ -1557,9 +1557,31 @@ describe("dg guide", () => {
     expect(section(guide, "## Choosing the next step")).toContain("asks no choices of its own");
   });
 
+  it("config は、ブランチ戦略を値から自分で読み解かず、config branching の結果（モードとグラフ）から説明する（t1369）", async () => {
+    const guide = await readGuide("config");
+    expect(section(guide, "## Reading")).toContain(
+      '`config branching` (see "The branching strategy"',
+    );
+    const branching = section(guide, "## The branching strategy");
+    for (const word of [
+      "`git.base_branch`, `git.label_bases`, `git.label_prefixes`, `git.promotions`, and `merge.base_methods`",
+      "do not work out from the values",
+      "`dg --json --actor agent config branching` (it does not write)",
+      "`mode.mode`",
+      "`custom`",
+      "`graph.forks`",
+      "`graph.merges`",
+      "`graph.lanes`",
+      "`refused`",
+      "`dg config branching --help`",
+      "is not a setting",
+    ])
+      expect(branching, word).toContain(word);
+  });
+
   it("config は項目の意味・今の値・既定の値・範囲を config show --fields から説明し、おすすめの値はリポジトリに根拠があるときだけ根拠と一緒に出す", async () => {
     const guide = await readGuide("config");
-    // 読むのは config show --fields だけで、項目の文・効く値・チームの値・個人の上書き・既定を引く
+    // 項目と値は config show --fields から読み、項目の文・効く値・チームの値・個人の上書き・既定を引く
     const reading = section(guide, "## Reading");
     for (const word of [
       "`dg --json --actor agent config show --fields`",

@@ -119,6 +119,8 @@ const STEPS: Step[] = [
     argv: ["config", "set", "models.light", "e2e-light-model"],
   },
   { name: "config.show", input: {}, argv: ["config", "show"] },
+  // 読み取ったブランチ戦略のモードとグラフのデータ（入れ子の結果も 3 経路で同じ形になること）
+  { name: "config.branching", input: {}, argv: ["config", "branching"] },
   // Plan：段階（tier）を details に記録する。不正な段階は 3 経路とも入力の形の誤り
   {
     name: "plan.create",

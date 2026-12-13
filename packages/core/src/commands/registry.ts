@@ -1,6 +1,7 @@
 // すべてのコマンド。入口（CLI・HTTP・Webview・MCP）はこの配列を写す
 
 import { askCommands } from "./ask.js";
+import { branchingCommands } from "./branching.js";
 import { briefCommands } from "./brief.js";
 import type { AnyCommand } from "./define.js";
 import { epicCommands } from "./epic.js";
@@ -25,6 +26,7 @@ import { mergeCommands } from "./merge.js";
 
 export const commands: readonly AnyCommand[] = [
   ...setupCommands,
+  ...branchingCommands,
   ...ticketCommands,
   ...iterationCommands,
   ...epicCommands,

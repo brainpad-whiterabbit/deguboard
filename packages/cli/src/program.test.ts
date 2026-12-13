@@ -249,6 +249,62 @@ describe("dg", () => {
     expect(help.out.replace(/\s+/g, " ")).toMatch(/--new-board .*separate board/);
   });
 
+  it("config branching は、読み取ったモードとグラフのデータを --json とテキストで出し、--help がある（t1369）", async () => {
+    const f = await fixture();
+    expect((await dg(f.cloneA, ["init", "--branching", "git-flow"])).code).toBe(0);
+
+    const json = await dg(f.cloneA, ["--json", "config", "branching"]);
+    expect(json.json()).toMatchObject({
+      ok: true,
+      data: {
+        mode: {
+          mode: "git-flow",
+          develop: "develop",
+          main: "main",
+          hotfixLabel: "hotfix",
+          hotfixPrefix: "hotfix",
+        },
+        graph: {
+          merges: [
+            { from: "<id>-<value>", to: "develop", kind: "work", method: "squash" },
+            { from: "hotfix/<id>-<value>", to: "main", kind: "work", method: "squash" },
+            { from: "develop", to: "main", kind: "promote", method: "merge" },
+          ],
+        },
+      },
+      write: null,
+    });
+
+    // テキストは、モードと中の値を 1 行ずつ、レーン・分かれ目・合流をそれぞれ表で出す
+    const text = await dg(f.cloneA, ["config", "branching"]);
+    expect(text.code).toBe(0);
+    const lines = text.out.split("\n").map((l) => l.trim().split(/\s{2,}/));
+    expect(lines).toContainEqual(["mode.mode: git-flow"]);
+    expect(lines).toContainEqual(["mode.develop: develop"]);
+    for (const table of ["graph.lanes:", "graph.forks:", "graph.merges:"])
+      expect(lines).toContainEqual([table]);
+    expect(lines).toContainEqual([
+      "name",
+      "kind",
+      "base",
+      "default",
+      "labels",
+      "epics",
+      "iterations",
+    ]);
+    expect(lines).toContainEqual(["hotfix/<id>-<value>", "work", "main", "false", "hotfix"]);
+    expect(lines).toContainEqual(["from", "to", "kind", "method", "refused"]);
+    expect(lines).toContainEqual(["develop", "main", "promote", "merge", "false"]);
+    expect(text.out).not.toContain("[object Object]");
+
+    const help = await dg(f.cloneA, ["config", "branching", "--help"]);
+    expect(help.code).toBe(0);
+    const usage = help.out.replace(/\s+/g, " ");
+    expect(usage).toContain("Usage: dg config branching");
+    expect(usage).toMatch(/without writing anything.*graph\.lanes.*graph\.forks.*graph\.merges/);
+    expect((await dg(f.cloneA, ["config", "--help"])).out).toMatch(/^\s+branching\b/m);
+  });
+
   it("Git リポジトリの外で呼ぶと、git init でリポジトリを作ってやり直す案内を出す（t1005）", async () => {
     const outside = await mkdtemp(path.join(os.tmpdir(), "deguboard-outside-"));
     cleanups.push(() => rm(outside, { recursive: true, force: true }));
