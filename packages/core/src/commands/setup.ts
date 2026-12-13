@@ -1,4 +1,4 @@
-// 用意と同期：init・sync・commit・validate・lint・config（show・set・unset）・whoami
+// 用意と同期：init・sync・commit・validate・lint・config（show・set・unset。branching は branching.ts）・whoami
 
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
