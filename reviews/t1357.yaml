@@ -2,13 +2,6 @@ ticket: t1357
 rounds:
   - at: 2026-12-13T07:59:21Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/commands/advance.ts
-        line: 83
-        reason: "dg pr merge now writes full_check (withWrite: data fetch, commit, and push when commit.mode/push.mode say so) inside passGate, i.e. after judgeGateWithCheck re-read base (rereadsBase, t1152) and before gh pr merge. gh pr merge pins only the head (--match-head-commit), not base, and gate.ts documents that the window between the base re-read and gh's merge cannot be closed. This PR widens that window from the gh call latency to a data-branch fetch/rebase/push round trip, so a base that moves during the write is merged with no check of the combination. dg merge (local) is not affected because it fetches base again and re-judges just before the squash."
-        fix: "In dg pr merge, do not write before gh pr merge: return fullCheck from passGate without writing, and record it after gh pr merge succeeds, or on the GATE_FAILED / TRANSITION_REJECTED paths before throwing (so the measured run is still kept). dg pr ready, dg ready, and dg merge can keep the current order. Add a test that the write happens after the gh merge call (the calls() log of the fake gh)."
       - severity: light
         category: stale comment
         cause: implementation
@@ -23,3 +16,12 @@ rounds:
         line: 302
         reason: In dg pr ready, write starts as passed.recorded, and when there are held review results it is replaced by the second withWrite's outcome. ok() takes warnings only from the returned write, so warnings of the full_check write (for example a refused push) are dropped. dg merge (merge.ts:379) likewise returns only the merge's write and drops passed.recorded.warnings.
         fix: Push passed.recorded?.warnings into warnings when the returned write is a different WriteOutcome (pr ready and dg merge).
+  - at: 2026-12-13T08:12:09Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/model/metrics.ts
+        line: 1
+        reason: The References section lists packages/core/src/model/metrics.ts (check_seconds, check_ratio), but the diff does not touch it. That is consistent with the body (the metric is added by a follow-up ticket), so the entry is context rather than a file to change.
+        fix: No code change. When filing similar tickets, mark entries that are context only (for example 'context:') so the comparison with the diff does not flag them.
