@@ -1,4 +1,4 @@
-// Iteration の部品：見出しに出す短い実績の期間と目標、詳細の見出しの下の期間・目標・進捗の欄。
+// Iteration の部品：見出しに出す短い実績の期間と目標、詳細の見出しの下の期間・目標・base・進捗の欄（base の行は Epic 詳細も使う）。
 // 期間は実績の started_at（active になった日時）〜 closed_at（閉じた日時）で出す（UI-5）。
 // 短い期間（shortPeriod）と目標（IterationGoal）はカンバン（board.tsx）とバックログ（backlog.tsx）の左パネルの見出しで共用し、
 // 短い期間は履歴のチケットの見方の区切り（history.tsx の IterationDivider。閉じていない Iteration）でも使う。何日目か（activeDay）はカンバンの見出しが出す
@@ -67,8 +67,23 @@ function PeriodTimes({ it }: { it: PeriodOf }) {
 }
 
 /**
- * Iteration 詳細の見出しの下の欄：期間（実績の日時）・目標・進捗を別の行に出す（UI-5）。
- * planned は期間の行を出さず、目標が空なら目標の行を出さない。閉じた Iteration は進捗の位置に完了・持ち越しの件数を出す
+ * Iteration・Epic の詳細の欄の base の行（IT-5・EP-6）。読むだけで、付け外しは CLI の update --base。
+ * 記録がなければ呼ばない（行を出さない）
+ */
+export function BaseRow({ base }: { base: string }) {
+  return (
+    <>
+      <dt>base</dt>
+      <dd>
+        <code>{base}</code>
+      </dd>
+    </>
+  );
+}
+
+/**
+ * Iteration 詳細の見出しの下の欄：期間（実績の日時）・目標・base・進捗を別の行に出す（UI-5）。
+ * planned は期間の行を出さず、目標が空なら目標の行を、base の記録がなければ base の行を出さない。閉じた Iteration は進捗の位置に完了・持ち越しの件数を出す
  */
 export function IterationSummary({ it }: { it: IterationDetail }) {
   return (
@@ -87,6 +102,7 @@ export function IterationSummary({ it }: { it: IterationDetail }) {
           <dd>{it.goal}</dd>
         </>
       ) : null}
+      {it.base ? <BaseRow base={it.base} /> : null}
       <dt>{tr("進捗")}</dt>
       <dd>
         {it.status === "closed" ? (

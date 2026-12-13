@@ -1,9 +1,277 @@
 import { describe, expect, it } from "vitest";
-import { BRANCHING_PRESETS, BRANCHING_VALUES, DEFAULT_BRANCHING } from "./branching.js";
+import {
+  BRANCHING_MODES,
+  BRANCHING_PRESET_MODES,
+  BRANCHING_PRESETS,
+  BRANCHING_VALUES,
+  type BranchingMode,
+  type BranchingValues,
+  branchingValuesOf,
+  DEFAULT_BRANCHING,
+  readBranchingMode,
+} from "./branching.js";
 import { configSchema } from "./config.js";
 import { decideMergeMethod } from "./merge-method.js";
 
+/** プリセットとは違う名前の中の値（決め打ちの名前でしか行き来できない、という誤りを見つける） */
+const MODES: BranchingMode[] = [
+  { mode: "github-flow", base: "main" },
+  { mode: "github-flow", base: "trunk" },
+  { mode: "long-lived", base: "main", branches: ["feature/*"] },
+  { mode: "long-lived", base: "trunk", branches: ["release/*", "feature/*", "lts"] },
+  {
+    mode: "git-flow",
+    develop: "develop",
+    main: "main",
+    hotfixLabel: "hotfix",
+    hotfixPrefix: "hotfix",
+  },
+  { mode: "git-flow", develop: "dev", main: "master", hotfixLabel: "urgent", hotfixPrefix: "fix" },
+  { mode: "env", base: "main", envs: ["production"] },
+  { mode: "env", base: "trunk", envs: ["dev", "staging", "production"] },
+];
+
+describe("ブランチ戦略のモードと config の値の行き来", () => {
+  it("試すモードは 4 つをすべて含む", () => {
+    expect([...new Set(MODES.map((m) => m.mode))]).toEqual([...BRANCHING_MODES]);
+  });
+
+  it.each(MODES.map((m) => [JSON.stringify(m), m] as const))(
+    "%s で作った値を読み取ると、同じモードと中の値に戻る",
+    (_name, mode) => {
+      expect(readBranchingMode(branchingValuesOf(mode))).toEqual(mode);
+    },
+  );
+
+  it.each(MODES.map((m) => [JSON.stringify(m), m] as const))(
+    "%s で作った値は config の検査を通り、config が読んだ値（空の一覧が入る）からも同じに読める",
+    (_name, mode) => {
+      const parsed = configSchema.safeParse(branchingValuesOf(mode));
+      expect(parsed.success, parsed.success ? "" : parsed.error.message).toBe(true);
+      if (parsed.success) expect(readBranchingMode(parsed.data)).toEqual(mode);
+    },
+  );
+
+  it.each(BRANCHING_PRESETS)("プリセット %s の値は、プリセットのモードと中の値に戻る", (preset) => {
+    expect(readBranchingMode(BRANCHING_VALUES[preset])).toEqual(BRANCHING_PRESET_MODES[preset]);
+  });
+
+  it("feature と trunk-release は同じモード（長く続くブランチの名前だけが違う）", () => {
+    expect(BRANCHING_PRESET_MODES.feature).toEqual({
+      mode: "long-lived",
+      base: "main",
+      branches: ["feature/*"],
+    });
+    expect(BRANCHING_PRESET_MODES["trunk-release"]).toEqual({
+      mode: "long-lived",
+      base: "main",
+      branches: ["release/*"],
+    });
+  });
+
+  it("作る値は 5 つの値だけで、モードの名前も使い方も書かない", () => {
+    for (const mode of MODES) {
+      const values = branchingValuesOf(mode);
+      const extra = (object: object, keys: string[]) =>
+        Object.keys(object).filter((key) => !keys.includes(key));
+      expect(extra(values, ["git", "merge"])).toEqual([]);
+      expect(
+        extra(values.git, ["base_branch", "label_bases", "label_prefixes", "promotions"]),
+      ).toEqual([]);
+      expect(extra(values.merge ?? {}, ["base_methods"])).toEqual([]);
+    }
+  });
+
+  it("空の一覧を書かない（既定と同じ値をファイルに足さない）", () => {
+    for (const mode of MODES) {
+      const { git, merge } = branchingValuesOf(mode);
+      for (const list of [git.label_bases, git.label_prefixes, git.promotions, merge?.base_methods])
+        if (list !== undefined) expect(list.length, mode.mode).toBeGreaterThan(0);
+      if (merge !== undefined) expect(merge.base_methods).toBeDefined();
+    }
+  });
+
+  it("config が読む形にそろえて比べる（前後の空白・ラベルの大文字・一覧の並びは同じとみなす）", () => {
+    expect(
+      readBranchingMode({
+        git: {
+          base_branch: "develop",
+          label_bases: [" Hotfix = main "],
+          label_prefixes: ["HOTFIX=hotfix"],
+          promotions: ["develop = main"],
+        },
+      }),
+    ).toEqual(BRANCHING_PRESET_MODES["git-flow"]);
+    expect(
+      readBranchingMode({
+        git: { base_branch: "main", promotions: ["staging=production", "main=staging"] },
+        merge: { base_methods: ["production=merge", "staging=merge"] },
+      }),
+    ).toEqual(BRANCHING_PRESET_MODES.env);
+  });
+
+  it("中の値のない long-lived と env は github-flow と同じ値になり、github-flow と読む", () => {
+    for (const mode of [
+      { mode: "long-lived", base: "main", branches: [] },
+      { mode: "env", base: "main", envs: [] },
+    ] satisfies BranchingMode[]) {
+      expect(branchingValuesOf(mode)).toEqual({ git: { base_branch: "main" } });
+      expect(readBranchingMode(branchingValuesOf(mode))).toEqual({
+        mode: "github-flow",
+        base: "main",
+      });
+    }
+  });
+
+  it.each<[string, BranchingValues]>([
+    [
+      "長く続くブランチに squash でない方法がある",
+      { git: { base_branch: "main" }, merge: { base_methods: ["feature/*=squash", "main=merge"] } },
+    ],
+    [
+      "長く続くブランチの決まりに、統合の流れを足した",
+      {
+        git: { base_branch: "main", promotions: ["feature/x=main"] },
+        merge: { base_methods: ["feature/*=squash"] },
+      },
+    ],
+    [
+      "git-flow から統合の流れを外した",
+      {
+        git: {
+          base_branch: "develop",
+          label_bases: ["hotfix=main"],
+          label_prefixes: ["hotfix=hotfix"],
+        },
+      },
+    ],
+    [
+      "git-flow の base と接頭辞のラベルが違う",
+      {
+        git: {
+          base_branch: "develop",
+          label_bases: ["hotfix=main"],
+          label_prefixes: ["urgent=hotfix"],
+          promotions: ["develop=main"],
+        },
+      },
+    ],
+    [
+      "git-flow の統合の先が hotfix の base と違う",
+      {
+        git: {
+          base_branch: "develop",
+          label_bases: ["hotfix=main"],
+          label_prefixes: ["hotfix=hotfix"],
+          promotions: ["develop=release"],
+        },
+      },
+    ],
+    [
+      "git-flow にラベルの決まりを足した",
+      {
+        git: {
+          base_branch: "develop",
+          label_bases: ["hotfix=main", "lts=release/1.x"],
+          label_prefixes: ["hotfix=hotfix"],
+          promotions: ["develop=main"],
+        },
+      },
+    ],
+    [
+      "git-flow にマージの方法を足した",
+      {
+        git: {
+          base_branch: "develop",
+          label_bases: ["hotfix=main"],
+          label_prefixes: ["hotfix=hotfix"],
+          promotions: ["develop=main"],
+        },
+        merge: { base_methods: ["main=merge"] },
+      },
+    ],
+    [
+      "env の環境のブランチに merge がない",
+      { git: { base_branch: "main", promotions: ["main=staging", "staging=production"] } },
+    ],
+    [
+      "env の merge が環境の 1 つにしかない",
+      {
+        git: { base_branch: "main", promotions: ["main=staging", "staging=production"] },
+        merge: { base_methods: ["production=merge"] },
+      },
+    ],
+    [
+      "env の base を変えて、統合の流れが base から始まらない（dg init --branching env --base-branch trunk の値）",
+      {
+        git: { base_branch: "trunk", promotions: ["main=staging", "staging=production"] },
+        merge: { base_methods: ["staging=merge", "production=merge"] },
+      },
+    ],
+    [
+      "統合の流れが枝分かれしている",
+      {
+        git: { base_branch: "main", promotions: ["main=staging", "main=qa"] },
+        merge: { base_methods: ["staging=merge", "qa=merge"] },
+      },
+    ],
+    [
+      "統合の流れが輪になっている",
+      {
+        git: { base_branch: "main", promotions: ["main=staging", "staging=main"] },
+        merge: { base_methods: ["staging=merge", "main=merge"] },
+      },
+    ],
+    [
+      "ラベルの決まりだけがある",
+      { git: { base_branch: "main", label_bases: ["hotfix=release/1.x"] } },
+    ],
+    [
+      "形に合わない項目がある",
+      { git: { base_branch: "main" }, merge: { base_methods: ["feature/*"] } },
+    ],
+  ])("どのモードでも作れない値はカスタム：%s", (_name, values) => {
+    expect(readBranchingMode(values)).toEqual({ mode: "custom" });
+  });
+});
+
 describe("ブランチ戦略のプリセット", () => {
+  // dg init --branching が受ける名前と書く値は、モードから作るようにしても変えない（キーの並びも config のファイルに出る）
+  it("受ける 5 つの名前と、それぞれが書く値", () => {
+    expect([...BRANCHING_PRESETS]).toEqual([
+      "github-flow",
+      "feature",
+      "git-flow",
+      "env",
+      "trunk-release",
+    ]);
+    const written = {
+      "github-flow": { git: { base_branch: "main" } },
+      feature: {
+        git: { base_branch: "main" },
+        merge: { base_methods: ["feature/*=squash"] },
+      },
+      "git-flow": {
+        git: {
+          base_branch: "develop",
+          label_bases: ["hotfix=main"],
+          label_prefixes: ["hotfix=hotfix"],
+          promotions: ["develop=main"],
+        },
+      },
+      env: {
+        git: { base_branch: "main", promotions: ["main=staging", "staging=production"] },
+        merge: { base_methods: ["staging=merge", "production=merge"] },
+      },
+      "trunk-release": {
+        git: { base_branch: "main" },
+        merge: { base_methods: ["release/*=squash"] },
+      },
+    };
+    expect(BRANCHING_VALUES).toEqual(written);
+    expect(JSON.stringify(BRANCHING_VALUES)).toBe(JSON.stringify(written));
+  });
+
   it.each(BRANCHING_PRESETS)("%s の値は config の検査を通り、書いた値のまま読める", (preset) => {
     const values = BRANCHING_VALUES[preset];
     const parsed = configSchema.safeParse(values);
@@ -32,13 +300,5 @@ describe("ブランチ戦略のプリセット", () => {
       fallback: merge.method,
     });
     expect(decided.method).toBe("squash");
-  });
-
-  it("空の一覧を書かない（既定と同じ値をファイルに足さない）", () => {
-    for (const preset of BRANCHING_PRESETS) {
-      const { git, merge } = BRANCHING_VALUES[preset];
-      for (const list of [git.label_bases, git.label_prefixes, git.promotions, merge?.base_methods])
-        if (list !== undefined) expect(list.length, preset).toBeGreaterThan(0);
-    }
   });
 });

@@ -104,7 +104,8 @@ beforeAll(async () => {
     epic: "e1",
     labels: ["web", "docs", "ui", "cli"],
   });
-  await runCommand(ticketUpdate, ctx, { ticket: "t1", pr: 12 });
+  // 詳細のパネルの右の列の base の行（UI-4）を撮るため、t1 に base の指定（base_from ticket）を付ける
+  await runCommand(ticketUpdate, ctx, { ticket: "t1", pr: 12, base: "main" });
   await runCommand(ticketCreate, ctx, {
     title: TITLES[1],
     acceptance: ["行が出る"],

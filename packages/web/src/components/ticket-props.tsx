@@ -178,6 +178,24 @@ export function ticketAttrs(store: Store, ticket: TicketDetail) {
       none
     ),
     prView: ticket.pr ? <PrLink pr={ticket.pr} webUrl={store.status?.web_url} /> : none,
+    // claim が記録した base と出どころ（TK-15）、統合チケットの promote（TK-16）、backport の元（TK-17）。
+    // 記録がなければ null で、行も「なし」も出さない（todo のチケットの多くは base を持たないので、「なし」に並べると目に障る）
+    baseView: ticket.base ? (
+      <>
+        <code>{ticket.base}</code>
+        {ticket.base_from ? (
+          <span className="muted"> {tr("（{0} から）", ticket.base_from)}</span>
+        ) : null}
+      </>
+    ) : null,
+    promoteView: ticket.promote ? (
+      <>
+        <code>{ticket.promote.from}</code> → <code>{ticket.promote.to}</code>
+      </>
+    ) : null,
+    backportOfView: ticket.backport_of ? (
+      <TicketLink id={ticket.backport_of} title={rowOf(ticket.backport_of)?.title ?? ""} />
+    ) : null,
     createdByView: ticket.created_by ?? <span className="muted">{tr("不明")}</span>,
     createdView: <DateTime iso={ticket.created_at} />,
     updatedView: <DateTime iso={ticket.updated_at} />,
