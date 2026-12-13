@@ -298,6 +298,36 @@ export function mockClient(data = fixture()): MockClient {
         ? { config, team: config, local: {}, defaults: config, fields: [] }
         : config;
     },
+    // core の config.branching と同じ形：既定の config（base が main だけ）から読み取った github-flow と、そのグラフ
+    "config.branching": () => ({
+      mode: { mode: "github-flow", base: "main" },
+      graph: {
+        lanes: [
+          {
+            name: "main",
+            kind: "branch",
+            base: null,
+            default: true,
+            labels: [],
+            epics: [],
+            iterations: [],
+          },
+          {
+            name: "<id>-<value>",
+            kind: "work",
+            base: "main",
+            default: false,
+            labels: [],
+            epics: [],
+            iterations: [],
+          },
+        ],
+        forks: [{ from: "main", to: "<id>-<value>", kind: "work", created: null }],
+        merges: [
+          { from: "<id>-<value>", to: "main", kind: "work", method: "squash", refused: false },
+        ],
+      },
+    }),
     whoami: () => ({
       id: "eiki",
       user: "eiki",

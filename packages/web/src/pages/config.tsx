@@ -11,6 +11,8 @@
 // （書くのは dg label axis。チームだけが持つので自分のタブには出さない）。書いていない（まだ決めていない）・[]（使わないと決めた）は
 // その旨の 1 行を出し（どちらかは画面で見分けず、core が返す view.label_axes_state を出す）、一覧は軸ごとに名前と説明を出す。
 // 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
+// 「ブランチ戦略」のまとまりは、チームのタブでは先頭に、core の config.branching が値から読み取ったモードと git のグラフを読むだけで出す
+// （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードは記録せず値から読むので、保存した値で描き直す）。
 // 項目の文は短く出す：要約（summary）1 行をいつも出し、詳しい説明（description）の全文は「詳しく」に畳む。例（example）は入力欄のプレースホルダに、
 // 空のときの動き（empty）は欄の下の 1 行に、選択肢のある項目は選んでいる値の説明（option_descriptions）だけを出す。
 // リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes と、
@@ -34,6 +36,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { failureOf } from "../client/http.js";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
 import type {
+  BranchingView,
   ConfigField,
   ConfigScope,
   ConfigShowView,
@@ -54,22 +57,36 @@ import {
 } from "../l10n.js";
 import { trNode } from "../l10n-node.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
+import { BranchingOverview } from "./config-branching.js";
 import { WorkflowPanel } from "./config-workflow.js";
 
 /** 振り返りの観点の行から頼むときに渡す項目の頭（core の ask の key：retro.perspectives.<id>。ASK_PERSPECTIVE_KEY の写しで、一致はテストが確かめる） */
 export const RETRO_ITEM_PREFIX = "retro.perspectives.";
 
-/** 画面のまとまり。キーの最上位（commit.mode なら commit）で振り分ける */
-const GROUPS: { id: string; label: string; tops: string[] }[] = [
+/** 「ブランチ戦略」のまとまりの ID */
+const BRANCHING_GROUP = "branching";
+
+/**
+ * 画面のまとまり。keys に挙げた項目はそのまとまりへ、ほかはキーの最上位（commit.mode なら commit）で振り分ける。
+ * 「ブランチ戦略」は、どこから切ってどこへどう入れるかを決める項目（core の config.branching が読む 5 つの値と、
+ * マージの方法・後始末）を 1 つに集め、先頭に読み取ったモードと git のグラフを出す（config-branching.tsx）
+ */
+const GROUPS: { id: string; label: string; tops: string[]; keys?: string[] }[] = [
   { id: "commit", label: msg("コミットと push"), tops: ["commit", "push"] },
   {
     id: "agent",
     label: msg("エージェント"),
-    tops: ["actions", "work", "merge", "review", "lint", "models"],
+    tops: ["actions", "work", "review", "lint", "models"],
   },
   { id: "metrics", label: msg("計測"), tops: ["metrics"] },
   { id: "notify", label: msg("通知"), tops: ["notify"] },
   { id: "git", label: "Git", tops: ["git", "worktree"] },
+  {
+    id: BRANCHING_GROUP,
+    label: msg("ブランチ戦略"),
+    tops: ["merge"],
+    keys: ["git.base_branch", "git.label_bases", "git.label_prefixes", "git.promotions"],
+  },
   { id: "ticket", label: msg("チケット"), tops: ["priority"] },
   { id: "guide", label: msg("ガイドの差し込み"), tops: ["guide"] },
 ];
@@ -245,6 +262,8 @@ export function formatValue(value: unknown): string {
 }
 
 export function groupOf(key: string): string {
+  const named = GROUPS.find((g) => g.keys?.includes(key));
+  if (named) return named.id;
   const top = key.split(".")[0] ?? key;
   return GROUPS.find((g) => g.tops.includes(top))?.id ?? OTHER_GROUP.id;
 }
@@ -410,6 +429,11 @@ export function ConfigPage() {
   const showSeq = useRef(0);
   /** 保存の始めの連番。2 つの保存が重なったら、後に始めた保存の「保存した」だけを出す */
   const saveSeq = useRef(0);
+  /** ブランチ戦略の節に出す、値から読み取ったモードと git のグラフ（config.branching）と、読めなかった理由 */
+  const [branching, setBranching] = useState<BranchingView | null>(null);
+  const [branchingError, setBranchingError] = useState<string | null>(null);
+  /** config.branching の読み始めの連番（showSeq と同じく、最後に始めた読み直しの応答だけを出す） */
+  const branchingSeq = useRef(0);
 
   /** 設定を読む。後に始めた読み直しがあれば、古い応答は画面に出さない（読んだ値は返す） */
   const show = useCallback(async (): Promise<ConfigShowView> => {
@@ -426,14 +450,31 @@ export function ConfigPage() {
     return res.data;
   }, [store.client]);
 
+  /**
+   * ブランチ戦略の節の先頭に出すモードとグラフを読む（config.branching）。後に始めた読み直しがあれば古い応答は出さない。
+   * 読めなくても項目の欄は使えるので、理由は節の中にだけ出す
+   */
+  const loadBranching = useCallback(async () => {
+    const seq = ++branchingSeq.current;
+    try {
+      const res = await store.client.run<BranchingView>("config.branching", {});
+      if (seq !== branchingSeq.current) return;
+      setBranching(res.data);
+      setBranchingError(null);
+    } catch (error) {
+      if (seq === branchingSeq.current) setBranchingError(failureOf(error).message);
+    }
+  }, [store.client]);
+
   const load = useCallback(async () => {
+    void loadBranching();
     try {
       await show();
       setLoadError(null);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error));
     }
-  }, [show]);
+  }, [show, loadBranching]);
 
   // 開いたときと、読み直し（同期・ファイルの変化・ほかの書き込み）が終わるたびに読み直す。
   // useCommandData は使わない：一覧が変わったとき（store.tickets）でなく、読み直しが終わったとき（store.loading）を合図にし、読み直しの間も読まないため
@@ -530,6 +571,8 @@ export function ConfigPage() {
         return;
       }
       setMessages((d) => without(d, key));
+      // モードとグラフは値から作るので、保存した値で読み直して描き直す（store.reload の後の読み直しを待たない）
+      void loadBranching();
       if (warnings.length) store.notify({ kind: "info", text: warnings.join(" / ") });
       try {
         if (p.tab === "local") {
@@ -566,7 +609,7 @@ export function ConfigPage() {
       }
       void store.reload();
     },
-    [store, show, fieldFor, markSaving],
+    [store, show, fieldFor, markSaving, loadBranching],
   );
 
   /** 自分の値を外す。確かめる項目で効く値が変わるときは確かめ、確かめの文は外すときのものにする */
@@ -795,6 +838,10 @@ export function ConfigPage() {
           return (
             <section key={g.id} className="config-group" aria-labelledby={`config-group-${g.id}`}>
               <h3 id={`config-group-${g.id}`}>{tr(g.label)}</h3>
+              {/* 読み取ったモードとグラフはチームの値から作るので、チームのタブにだけ出す（モードとグラフを作る値はどれもチームだけが持つ） */}
+              {g.id === BRANCHING_GROUP && tab === "team" ? (
+                <BranchingOverview view={branching} error={branchingError} />
+              ) : null}
               {g.fields.filter((f) => !isNoteKey(f.key)).map((f) => rowOf(f, "block"))}
               {notes.length > 0 ? (
                 <NotesTable field={notes[0]!} detailOpen={notes.some((f) => detailHits.has(f.key))}>

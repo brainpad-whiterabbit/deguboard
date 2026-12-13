@@ -185,7 +185,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 ### 5.10 設定（`config.yaml`）
 
-項目と意味・値・既定値・範囲（scope）はスキーマ（`packages/core/src/model/config.ts`）、`config.set` の値の扱いは `dg config set --help` が正本。会話記録から使用量を読む `metrics.read_transcripts` は既定で `true` で、止めるにはチームが `false` と書く（MT-2）。
+項目と意味・値・既定値・範囲（scope）はスキーマ（`packages/core/src/model/config.ts`）、`config.set` の値の扱いは `dg config set --help` が正本。設定は VS Code の settings.json には置かず、設定画面（UI-14）もこの値を読み書きする。会話記録から使用量を読む `metrics.read_transcripts` は既定で `true` で、止めるにはチームが `false` と書く（MT-2）。
 
 - チームの `config.yaml` はデータのブランチ（既定は `deguboard`）で全員が共有し、人ごとに違ってよい項目（scope が `local`）だけは Git に入らない `deguboard-local/config.yaml`（5.1）で上書きできる（`dg config set --local`。コミットも push もしない）
 - 値は「個人 > チーム > 既定」の順に読み、どの入口も Core 経由で同じ値を使う。個人のファイルの無効な項目と値は無視して `dg validate` が警告する（細部は `dg config set --help`、理由は [ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）
@@ -267,7 +267,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - UI-11 VS Code 拡張は `core` と CLI を同梱して `dg` なしで動き、起動ファイルで外に出す。コマンドで `~/.local/bin/dg` に張り、外せる。PATH の `dg` の有無と版は UI-12 で示す。文言は表示言語で出す（画面の操作への core のエラー・警告と既定のままの値も訳し、チケットの中身・人の値・指示は除く）。細部と未訳の例外は `vscode/src/{launcher,l10n}.ts`・`web/src/l10n*.ts`・テスト
 - UI-12 VS Code 拡張は左パネルを主画面にし、エディタのパネルには詳細だけを出す。ID から要約と詳細を開け、コマンドで ID か題から探せる。CLI やエージェントの書き込みを自動で映し、承認待ちの Plan と review のチケットを知らせる。導入はタイトル行のアイコンで開くチェックリストで進め（項目が欠けている間はアイコンに点を付ける）、必須を満たすと一覧に変え、推奨は帯で示す。末尾から確かめて外せる（CL-10）。細部は `packages/vscode/`
 - UI-13 実行計画：カンバンの上に、選んだ範囲のチケットを含む Plan の進捗と次（PL-6）・依存グラフを出し、Plan の番号から Plan 詳細を開く。表示だけで書き込まない（出す項目は `plan show` と `packages/web/src/pages/plans.tsx`）
-- UI-14 設定画面：チームの設定（5.10）と個人の上書き（外せる）を分けて直せる。影響の大きい項目は保存前に確かめ、リモートは URL も出す。振り返りの観点・ラベルの軸・Workflow（5.8）は読むだけ。行から頼める（UI-15）。settings.json は使わない（細部は `packages/web/src/pages/config.test.tsx`、理由は [ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）
+- UI-14 設定画面：チームの設定（5.10）と個人の上書き（外せる）を分けて直せる。影響の大きい項目は保存前に確かめ、リモートは URL も出す。振り返りの観点・ラベルの軸・Workflow（5.8）・ブランチ戦略の設定を集めた節のモードとグラフは読むだけ。行から頼める（UI-15。細部は `packages/web/src/pages/config.test.tsx`、理由は [ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）
 - UI-15 エージェントに頼む：行・見出しから `dg ask` の依頼文を作って頼め、データに書き込まない。対象なしなら設定の説明と変更（5.10）も頼める。設定画面の行から項目の説明・変更か観点の振り返り（MT-7）を頼める。VS Code では開いているターミナルにも送れる。選んだ行の ID は形を選びコピーできる。細部は `packages/web/src/components/ask-menu.tsx`・`packages/vscode/src/terminals.ts` のテスト
 - UI-16 VS Code 拡張は、制限モードと仮想ワークスペースでは動かない（理由は `packages/vscode/package.json` の `capabilities`）
 

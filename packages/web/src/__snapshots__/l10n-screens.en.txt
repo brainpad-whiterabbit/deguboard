@@ -388,61 +388,6 @@ Most tickets of a Plan advanced at the same time (1 to 10)
 Reset to Default
 Details
 Most tickets of a Plan advanced at the same time with a subagent each (dg guide parallel). An integer from 1 to 10
-Merge method
-merge.method
-[title] Default: squash
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting merge.method)
-Merge method dg pr merge uses by default
-squash
-(default)
-merge
-rebase
-[title] Reset to default squash
-Reset to Default
-Details
-Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)
-Merge method by base branch
-merge.base_methods
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting merge.base_methods)
-Merge method by the base branch's name, as <pattern>=<method>
-Empty
-[aria-label] Items
-[placeholder] e.g. [feature/*=squash, main=merge]
-Add
-[title] Reset to default Empty
-Reset to Default
-When empty: merge.method applies to every base
-Details
-Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is a branch name without the remote name, where * stands for any run of characters, / included (such as feature/* or main) and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged
-Delete the work branch after merging
-merge.delete_branch
-[title] Default: false
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting merge.delete_branch)
-Delete the work branch when dg pr merge merges
-Off
-[title] Reset to default false
-Reset to Default
-Details
-Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done
-Update the local base branch after merging
-merge.update_base
-[title] Default: true
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting merge.update_base)
-Fast-forward the local base branch after a PR is merged
-Off
-[title] Reset to default true
-Reset to Default
-Details
-Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge
 How review and merge proceed
 review.mode
 [title] Default: pr
@@ -667,6 +612,54 @@ Branch of the data remote that holds this repository's kanban
 When empty: Returns to the default (in personal settings, to the team's value)
 Details
 Branch of the data remote that holds this repository's kanban. Only this branch is fetched, integrated, and pushed, so several repositories can keep separate kanbans in one dedicated data repository, each under its own branch (deguboard-<name> is recommended). A name with / is rejected. Everyone who can read the data repository can read every kanban in it. A new clone passes it to dg init --data-branch (the config is inside the data). A change to the team's value is committed and pushed to the current branch right away, so that clones still using it learn of the move. For how to move the data, see dg guide overview
+Worktree location
+worktree.root
+[title] Default: ../<repo>.worktrees
+Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting worktree.root)
+Where work worktrees go
+[title] Reset to default ../<repo>.worktrees
+Reset to Default
+When empty: Returns to the default (in personal settings, to the team's value)
+Details
+Where work worktrees go. A path relative to the repository
+Setup command for worktrees
+worktree.setup
+[title] Default: Empty
+Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting worktree.setup)
+Setup command run first in a new work worktree
+Empty
+[aria-label] Items
+[placeholder] e.g. [mise, run, setup]
+Add
+[title] Reset to default Empty
+Reset to Default
+When empty: Runs nothing
+Details
+Argument array of the setup command run first in a work worktree that claim created (e.g. [mise, run, setup]). Empty runs nothing. If it fails, claim still succeeds and the warnings give the failure and the command to run by hand
+Branching strategy
+Mode read from the values
+github-flow
+Base branch
+:
+main
+The mode is not recorded: it is read from the values below every time (what dg does does not change with the mode). The graph shows where dg cuts branches from and where and how it merges them under the current rules, not the branches git has now (
+dg config branching
+)
+[aria-label] Git graph of the branching strategy
+main
+Default base
+<id>-<value>
+Work branch
+squash
+[aria-label] Merges and their methods
+<id>-<value>
+→
+main
+squash
 Base branch
 git.base_branch
 [title] Ask Agent (Shift+F10)
@@ -724,34 +717,61 @@ Reset to Default
 When empty: dg next suggests a promote ticket only for an Epic's base branch that dg created
 Details
 Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are branch names without the remote name (such as develop and main), and they must differ (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed
-Worktree location
-worktree.root
-[title] Default: ../<repo>.worktrees
+Merge method
+merge.method
+[title] Default: squash
 Modified
 [title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting worktree.root)
-Where work worktrees go
-[title] Reset to default ../<repo>.worktrees
+[aria-label] Ask Agent (Setting merge.method)
+Merge method dg pr merge uses by default
+squash
+(default)
+merge
+rebase
+[title] Reset to default squash
 Reset to Default
-When empty: Returns to the default (in personal settings, to the team's value)
 Details
-Where work worktrees go. A path relative to the repository
-Setup command for worktrees
-worktree.setup
+Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)
+Merge method by base branch
+merge.base_methods
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting worktree.setup)
-Setup command run first in a new work worktree
+[aria-label] Ask Agent (Setting merge.base_methods)
+Merge method by the base branch's name, as <pattern>=<method>
 Empty
 [aria-label] Items
-[placeholder] e.g. [mise, run, setup]
+[placeholder] e.g. [feature/*=squash, main=merge]
 Add
 [title] Reset to default Empty
 Reset to Default
-When empty: Runs nothing
+When empty: merge.method applies to every base
 Details
-Argument array of the setup command run first in a work worktree that claim created (e.g. [mise, run, setup]). Empty runs nothing. If it fails, claim still succeeds and the warnings give the failure and the command to run by hand
+Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is a branch name without the remote name, where * stands for any run of characters, / included (such as feature/* or main) and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged
+Delete the work branch after merging
+merge.delete_branch
+[title] Default: false
+Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting merge.delete_branch)
+Delete the work branch when dg pr merge merges
+Off
+[title] Reset to default false
+Reset to Default
+Details
+Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done
+Update the local base branch after merging
+merge.update_base
+[title] Default: true
+Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting merge.update_base)
+Fast-forward the local base branch after a PR is merged
+Off
+[title] Reset to default true
+Reset to Default
+Details
+Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge
 Tickets
 Criteria for priority high
 priority.high

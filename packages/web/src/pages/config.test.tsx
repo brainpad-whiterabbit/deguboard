@@ -11,12 +11,15 @@ import { StoreProvider } from "../store.js";
 import { mockClient } from "../test-helpers.js";
 import { createUiState, memoryBackend } from "../ui-state.js";
 import type {
+  BranchingLane,
+  BranchingView,
   ConfigField,
   ConfigShowView,
   DataRemoteView,
   LabelAxis,
   RetroPerspective,
 } from "../types.js";
+import { branchingLayout, modeValues } from "./config-branching.js";
 import {
   ASK_PERSPECTIVE_KEY,
   configFields,
@@ -326,6 +329,7 @@ describe("設定画面", () => {
       "計測",
       "通知",
       "Git",
+      "ブランチ戦略",
       "ガイドの差し込み",
     ]);
     // 「既定の Workflow」の項目はない
@@ -1437,10 +1441,26 @@ describe("設定画面の部品", () => {
     expect(clearsToDefault({ ...keeps, clears_to_default: true }, "")).toBe(true);
   });
 
-  it("キーの最上位でまとまりを決め、知らない項目は「その他」", () => {
+  it("キーの最上位でまとまりを決め、ブランチ戦略の項目は git.* でもその節に集め、知らない項目は「その他」", () => {
     expect(groupOf("push.mode")).toBe("commit");
-    expect(groupOf("merge.delete_branch")).toBe("agent");
+    expect(groupOf("review.mode")).toBe("agent");
     expect(groupOf("priority.high")).toBe("ticket");
+    // ブランチ戦略の節：config.branching が読む値（git の 4 つと merge.base_methods）と、マージの方法・後始末
+    for (const key of [
+      "git.base_branch",
+      "git.label_bases",
+      "git.label_prefixes",
+      "git.promotions",
+      "merge.method",
+      "merge.base_methods",
+      "merge.delete_branch",
+      "merge.update_base",
+    ])
+      expect(groupOf(key), key).toBe("branching");
+    // ほかの git.* と worktree.* は Git の節に残す
+    expect(groupOf("git.remote")).toBe("git");
+    expect(groupOf("git.data_branch")).toBe("git");
+    expect(groupOf("worktree.root")).toBe("git");
     // やめた項目（default_workflow・actor.human_only・auto.merge・flow.skip）はどのまとまりにも入らない
     expect(groupOf("auto.merge")).toBe("other");
     expect(groupOf("flow.skip")).toBe("other");
@@ -2134,5 +2154,301 @@ describe("設定画面のラベルの節（labels.axes を読むだけで出す�
       "What the change does",
       "担当のチーム",
     ]);
+  });
+});
+
+describe("設定画面のブランチ戦略の節（config.branching を読むだけで描く。t1370）", () => {
+  const lane = (
+    name: string,
+    kind: BranchingLane["kind"],
+    extra: Partial<BranchingLane> = {},
+  ): BranchingLane => ({
+    name,
+    kind,
+    base: null,
+    default: false,
+    labels: [],
+    epics: [],
+    iterations: [],
+    ...extra,
+  });
+  /**
+   * git-flow の形に、Epic e3 の base（dg が作った feature/login）と、パターンのレーン（release/*）と、
+   * dg merge が拒む合流を足したグラフ。画面は core の判定をしないので、データは手で組む
+   */
+  const GIT_FLOW: BranchingView = {
+    mode: {
+      mode: "git-flow",
+      develop: "develop",
+      main: "main",
+      hotfixLabel: "hotfix",
+      hotfixPrefix: "hotfix",
+    },
+    graph: {
+      lanes: [
+        lane("develop", "branch", { default: true }),
+        lane("main", "branch", { labels: ["hotfix"] }),
+        lane("release/*", "pattern"),
+        lane("feature/login", "branch", { epics: ["e3"] }),
+        lane("<id>-<value>", "work", { base: "develop" }),
+        lane("hotfix/<id>-<value>", "work", { base: "main", labels: ["hotfix"] }),
+        lane("<id>-<value>", "work", { base: "feature/login" }),
+        lane("<id>-<value>", "work", { base: "release/*" }),
+      ],
+      forks: [
+        { from: "develop", to: "feature/login", kind: "base", created: true },
+        { from: "develop", to: "<id>-<value>", kind: "work", created: null },
+        { from: "main", to: "hotfix/<id>-<value>", kind: "work", created: null },
+        { from: "feature/login", to: "<id>-<value>", kind: "work", created: null },
+        { from: "release/*", to: "<id>-<value>", kind: "work", created: null },
+      ],
+      merges: [
+        { from: "<id>-<value>", to: "develop", kind: "work", method: "squash", refused: false },
+        { from: "hotfix/<id>-<value>", to: "main", kind: "work", method: "squash", refused: false },
+        {
+          from: "<id>-<value>",
+          to: "feature/login",
+          kind: "work",
+          method: "squash",
+          refused: false,
+        },
+        { from: "<id>-<value>", to: "release/*", kind: "work", method: "rebase", refused: true },
+        { from: "develop", to: "main", kind: "promote", method: "merge", refused: false },
+        { from: "feature/login", to: "develop", kind: "promote", method: "merge", refused: false },
+      ],
+    },
+  };
+  /**
+   * configClient に config.branching を足す。既定では core と同じく、チームの git.base_branch だけの config を
+   * github-flow と読み、その base の作業ブランチを squash で戻すグラフを返す（保存した値で変わることを確かめるため）
+   */
+  const branchingClient = (view?: BranchingView | (() => BranchingView)) => {
+    const out = configClient();
+    const { client, config } = out;
+    client.handlers["config.branching"] = () => {
+      if (typeof view === "function") return view();
+      if (view) return view;
+      const base = config.git.base_branch;
+      return {
+        mode: { mode: "github-flow", base },
+        graph: {
+          lanes: [lane(base, "branch", { default: true }), lane("<id>-<value>", "work", { base })],
+          forks: [{ from: base, to: "<id>-<value>", kind: "work", created: null }],
+          merges: [
+            { from: "<id>-<value>", to: base, kind: "work", method: "squash", refused: false },
+          ],
+        },
+      } satisfies BranchingView;
+    };
+    return out;
+  };
+  const section = () => screen.queryByRole("region", { name: "ブランチ戦略" });
+  const modeText = () => section()!.querySelector(".config-branching-mode")!.textContent;
+  const drawnLanes = () =>
+    [...section()!.querySelectorAll("svg [data-lane]")].map(
+      (e) => `${e.getAttribute("data-kind")}:${e.getAttribute("data-lane")}`,
+    );
+  const mergeItems = () =>
+    [...section()!.querySelectorAll(".config-branching-merges li")].map((e) => e.textContent);
+
+  it("ブランチに関わる項目を 1 つの節に集め、先頭に読み取ったモードと中の値、git のグラフを出す。入力欄はブランチの項目にだけある", async () => {
+    const { client } = branchingClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const s = await waitFor(() => {
+      const found = section();
+      expect(found?.querySelector(".config-branching-graph")).toBeTruthy();
+      return found!;
+    });
+    expect(client.calls).toContainEqual({ name: "config.branching", input: {} });
+    // FIELDS のうちブランチ戦略の項目（git.base_branch・merge.delete_branch）はこの節にあり、Git とエージェントの節にはない
+    expect(within(s).getByText("git.base_branch")).toBeTruthy();
+    expect(within(s).getByText("merge.delete_branch")).toBeTruthy();
+    const git = screen.getByRole("region", { name: "Git" });
+    expect(within(git).queryByText("git.base_branch")).toBeNull();
+    expect(within(git).getByText("git.remote")).toBeTruthy();
+    // 先頭はモードとグラフで、項目の行より前にある
+    const overview = s.querySelector(".config-branching")!;
+    expect(overview.compareDocumentPosition(fieldOf("git.base_branch"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(modeText()).toContain("読み取ったモード");
+    expect(modeText()).toContain("github-flow");
+    expect(modeText()).toContain("基準のブランチ: main");
+    expect(drawnLanes()).toEqual(["branch:main", "work:<id>-<value>"]);
+    expect(mergeItems()).toEqual(["<id>-<value> → main squash"]);
+    // モードとグラフは読むだけ：先頭には入力欄もボタンも置かない
+    expect(overview.querySelectorAll("input, select, textarea, button")).toHaveLength(0);
+  });
+
+  it("どのモードの値とも一致しなければ、中の値の代わりにカスタムと出す", async () => {
+    const { client } = branchingClient({ ...GIT_FLOW, mode: { mode: "custom" } });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() => expect(modeText()).toContain("カスタム"));
+    expect(modeText()).toContain("どのモードの値とも一致しない");
+    expect(modeText()).not.toContain("基準のブランチ");
+  });
+
+  it("グラフは core のレーン・分かれ目・合流を描くだけ：作業ブランチは base のすぐ下、統合と拒まれる合流は印を付けて出す", async () => {
+    const { client } = branchingClient(GIT_FLOW);
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() => expect(modeText()).toContain("git-flow"));
+    expect(modeText()).toContain("集めるブランチ: develop");
+    expect(modeText()).toContain("hotfix の接頭辞: hotfix");
+    expect(drawnLanes()).toEqual([
+      "branch:develop",
+      "work:<id>-<value>",
+      "branch:main",
+      "work:hotfix/<id>-<value>",
+      "pattern:release/*",
+      "work:<id>-<value>",
+      "branch:feature/login",
+      "work:<id>-<value>",
+    ]);
+    // レーンの下の 1 行：既定の base・導くラベル・base にする Epic
+    const notes = [...section()!.querySelectorAll(".config-branching-note")].map(
+      (e) => e.textContent,
+    );
+    expect(notes).toContain("既定の base");
+    expect(notes).toContain("作業ブランチ · ラベル hotfix のチケット");
+    expect(notes).toContain("e3 の base");
+    expect(mergeItems()).toEqual([
+      "<id>-<value> → develop squash",
+      "hotfix/<id>-<value> → main squash",
+      "<id>-<value> → feature/login squash",
+      "<id>-<value> → release/* rebase （review.mode が local の dg merge は squash でないので拒む）",
+      "develop → main 統合 merge",
+      "feature/login → develop 統合 merge",
+    ]);
+    const svg = section()!.querySelector("svg")!;
+    expect(svg.querySelectorAll(".config-branching-merge.promote.dot")).toHaveLength(2);
+    expect(svg.querySelectorAll(".config-branching-merge.refused.dot")).toHaveLength(1);
+    expect(within(section()!).getByText("rebase（拒まれる）")).toBeTruthy();
+  });
+
+  it("節の値を保存すると config.branching を読み直し、モードとグラフを新しい値で描き直す", async () => {
+    const { client } = branchingClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() => expect(modeText()).toContain("基準のブランチ: main"));
+    const input = within(fieldOf("git.base_branch")).getByRole<HTMLInputElement>("textbox");
+    fireEvent.change(input, { target: { value: "develop" } });
+    fireEvent.blur(input);
+    fireEvent.click(within(fieldOf("git.base_branch")).getByText("保存する"));
+    await waitFor(() => expect(modeText()).toContain("基準のブランチ: develop"));
+    expect(drawnLanes()).toEqual(["branch:develop", "work:<id>-<value>"]);
+    expect(mergeItems()).toEqual(["<id>-<value> → develop squash"]);
+  });
+
+  it("後に始めた読み直しの応答だけを出し、先に始めて後に返った古い応答で戻さない", async () => {
+    const { client } = branchingClient();
+    const pending: (() => void)[] = [];
+    const base = client.handlers["config.branching"]!;
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() => expect(modeText()).toContain("基準のブランチ: main"));
+    // 保存の後の読み直しを止めておき、その間に次の値を保存して読み直す
+    client.handlers["config.branching"] = () => {
+      const old = base({});
+      return new Promise((resolve) => pending.push(() => resolve(old)));
+    };
+    const box = within(fieldOf("merge.delete_branch")).getByRole<HTMLInputElement>("checkbox");
+    fireEvent.click(box);
+    await waitFor(() => expect(pending.length).toBeGreaterThan(0));
+    await waitFor(() => expect(box.disabled).toBe(false));
+    client.handlers["config.branching"] = () => ({ ...GIT_FLOW, mode: { mode: "custom" } });
+    fireEvent.click(box);
+    await waitFor(() => expect(modeText()).toContain("カスタム"));
+    // 止めていた古い応答が後から返っても、描き直さない
+    for (const resolve of pending) resolve();
+    await settle();
+    expect(modeText()).toContain("カスタム");
+  });
+
+  it("読めなければ理由を節の中に出し、項目の欄はそのまま使える", async () => {
+    const { client } = branchingClient(() => {
+      throw new ClientError({ code: "INTERNAL", message: "読めない理由" });
+    });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() =>
+      expect(within(section()!).getByText("ブランチ戦略を読めない: 読めない理由")).toBeTruthy(),
+    );
+    expect(within(fieldOf("git.base_branch")).getByRole("textbox")).toBeTruthy();
+  });
+
+  it("自分のタブではモードとグラフを出さない（作る値はどれもチームだけが持つ）", async () => {
+    const { client } = branchingClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() => expect(section()!.querySelector(".config-branching-graph")).toBeTruthy());
+    fireEvent.click(tabOf("自分"));
+    expect(document.querySelector(".config-branching")).toBeNull();
+  });
+
+  it("英語の表示では、節の名前とモードの中の値の名前を英語で出す", async () => {
+    setLanguage("en");
+    try {
+      const { client } = branchingClient(GIT_FLOW);
+      mount(client);
+      await screen.findByText("Commit mode");
+      const s = screen.getByRole("region", { name: "Branching strategy" });
+      await waitFor(() =>
+        expect(s.querySelector(".config-branching-mode")!.textContent).toContain(
+          "Branch that collects the work: develop",
+        ),
+      );
+      expect(within(s).getByText("Mode read from the values")).toBeTruthy();
+    } finally {
+      setLanguage("ja");
+    }
+  });
+
+  it("branchingLayout は作業ブランチを base のすぐ下に並べ、どの分かれ目と合流にも座標を付ける。Epic の base は分かれ目から始める", () => {
+    const layout = branchingLayout(GIT_FLOW.graph);
+    expect(layout.rows.map((r) => r.lane.name)).toEqual([
+      "develop",
+      "<id>-<value>",
+      "main",
+      "hotfix/<id>-<value>",
+      "release/*",
+      "<id>-<value>",
+      "feature/login",
+      "<id>-<value>",
+    ]);
+    // 作業ブランチは base ごとに別の行（name と base の組で一意）
+    expect(new Set(layout.rows.map((r) => r.key)).size).toBe(8);
+    expect(layout.works).toHaveLength(4);
+    expect(layout.works.every((w) => w.forked && w.merge !== undefined)).toBe(true);
+    expect(layout.baseForks).toHaveLength(1);
+    expect(layout.promotes.map((p) => `${p.merge.from}>${p.merge.to}`)).toEqual([
+      "develop>main",
+      "feature/login>develop",
+    ]);
+    // 作業ブランチの線は base の分かれ目より右から、統合はどの作業ブランチの合流より右に置く
+    const feature = layout.rows.find((r) => r.lane.name === "feature/login")!;
+    const develop = layout.rows.find((r) => r.lane.name === "develop")!;
+    expect(feature.x0).toBeGreaterThan(develop.x0);
+    const lastWork = Math.max(
+      ...layout.rows.filter((r) => r.lane.kind === "work").map((r) => r.x1),
+    );
+    expect(Math.min(...layout.promotes.map((p) => p.x))).toBeGreaterThan(lastWork);
+    expect(layout.width).toBeGreaterThan(Math.max(...layout.promotes.map((p) => p.x)));
+  });
+
+  it("modeValues はモードの値を表示名と値の組にし、環境の並びは統合の順に矢印でつなぐ", () => {
+    expect(modeValues({ mode: "env", base: "main", envs: ["staging", "production"] })).toEqual([
+      ["基準のブランチ", "main"],
+      ["環境の並び", "staging → production"],
+    ]);
+    expect(
+      modeValues({ mode: "long-lived", base: "main", branches: ["feature/*", "release/*"] }),
+    ).toEqual([
+      ["基準のブランチ", "main"],
+      ["長く続くブランチ", "feature/*, release/*"],
+    ]);
+    expect(modeValues({ mode: "custom" })).toEqual([]);
   });
 });
