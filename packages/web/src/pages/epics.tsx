@@ -1,9 +1,10 @@
-// Epic の詳細（UI-10）。進捗（EP-3）と、Epic のチケットを出す。
+// Epic の詳細（UI-10）。進捗（EP-3）と、記録があれば base（EP-6）と、Epic のチケットを出す。
 // 表示だけで書き込まない。閉じる・再開とチケットの足し外しは、タイトルと行の吹き出しからエージェントに頼む（ADR-027・UI-15）。
 // 一覧の画面は持たない（open はバックログの欄、closed は履歴）。
 // チケットは未完了・完了・中止の小見出しの付いた 1 本の一覧にする（components/ticket-sections.tsx。Iteration 詳細と共用）（カンバンはサイドバーで見る。UI-12）
 
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
+import { BaseRow } from "../components/iteration-parts.js";
 import { ProgressBar } from "../components/parts.js";
 import { TicketSections } from "../components/ticket-sections.js";
 import { useCommandData } from "../command-data.js";
@@ -39,6 +40,12 @@ export function EpicsPage({ id }: { id: string }) {
         </AskSpotBox>
         <ProgressBar progress={epic.progress} />
       </header>
+      {/* 中のチケットの base（EP-6）。記録があるときだけ読むだけで出し、欄は Iteration 詳細と同じ形にする */}
+      {epic.base ? (
+        <dl className="iteration-summary">
+          <BaseRow base={epic.base} />
+        </dl>
+      ) : null}
       <div className="actions">
         <a href={hrefOf({ page: "board", epic: epic.id })}>{tr("この Epic でカンバンを見る")}</a>
       </div>
