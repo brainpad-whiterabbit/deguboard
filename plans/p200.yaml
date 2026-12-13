@@ -14,7 +14,7 @@ after:
   t1369:
     - t1364
     - t1357
-pending_approval: true
+pending_approval: false
 details:
   t1365:
     scope: env の値は変えず、ヘルプ・usage（英日）・プリセットの定義のコメントだけを直す
@@ -46,3 +46,5 @@ details:
     tier: standard
   t1367:
     tier: standard
+approved_by: maji/agent
+approved_at: 2026-12-13T03:18:52Z
