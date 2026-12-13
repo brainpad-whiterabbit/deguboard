@@ -57,23 +57,28 @@ export function rejectPrMode(ctx: CommandContext, ticketId: string, action: Gate
  * PR を使わない形の dg ready・dg merge も同じ通し方をする（止めるときの文だけが gh の代わりに dg の名前になる）。
  * 全体の検査を実際に回して通ったときは、止める前にその 1 回をチケットに記録する（recordFullCheck。TK-18）：検査の後に base で
  * 止まっても回して通った事実で、次の呼び出しは覚えた結果を使うので、ここで書かないと測った値を失う。
- * recorded はその書き込み（書かなければ undefined）、warnings は書けなかったときの警告
+ * recorded はその書き込み（書かなければ undefined）、warnings は書けなかったときの警告。
+ * recordLater（dg pr merge だけ）を渡すと、通したときはここで書かず、まだ書いていない 1 回を pending に返す：ゲートは検査の後に
+ * base を読み直す（gate-judge.ts の rereadsBase）が、gh pr merge が固定するのは PR の先端だけなので、読み直しから gh までの間に
+ * データの fetch・コミット・push を挟むと、その間に base が動いても組み合わせを検査しないままマージする幅が広がる。
+ * 呼び出し側が gh の後（か、gh を呼ばずに止めるとき）に recordFullCheck で書く。止める（GATE_FAILED）ときは gh を呼ばないので、ここで書く
  */
 export async function passGate(
   ctx: CommandContext,
   ticketId: string,
   stage: GateStage,
   approver: string | null = null,
+  options: { recordLater?: boolean } = {},
 ) {
   const ticket = ctx.store.require("ticket", ticketId).data;
   const waived = waivedBy(stage, approver !== null);
   const { view: gate, fullCheck } = await judgeGateWithCheck(ctx, ticket, stage, [], waived);
   const warnings: string[] = [];
-  const recorded = fullCheck
-    ? await recordFullCheck(ctx, ticket.id, fullCheck, warnings)
-    : undefined;
   const local = prUnused(ctx.repo);
   const passage = gatePassage(gate, waived, { local });
+  const later = options.recordLater === true && passage.proceed;
+  const recorded =
+    fullCheck && !later ? await recordFullCheck(ctx, ticket.id, fullCheck, warnings) : undefined;
   if (!passage.proceed) {
     const { message, detail } = gateFailure(gate, passage, { local });
     throw new OperationError("GATE_FAILED", message, detail);
@@ -85,6 +90,7 @@ export async function passGate(
     sha: passage.sha,
     overridden: passage.overridden,
     recorded,
+    pending: later ? fullCheck : undefined,
     warnings,
   };
 }
@@ -95,7 +101,7 @@ export async function passGate(
  * 書けなくても進める操作は止めず、警告にする：計測の値のために ready・merge を止めると、やり直しは覚えた結果を使うので
  * 測り直せず、止めた意味がない（dg の外の変更があるときなど）
  */
-async function recordFullCheck(
+export async function recordFullCheck(
   ctx: CommandContext,
   ticketId: TicketId,
   fullCheck: FullCheckRecord,

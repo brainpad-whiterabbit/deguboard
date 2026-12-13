@@ -30,7 +30,7 @@ import {
 import { updateLocalBase, type BaseUpdated } from "./base-update.js";
 import { setupFailureIn } from "./claim-setup.js";
 import { defineCommand, ok, outsideWarning, rebaseWarning, type CommandContext } from "./define.js";
-import { advancePolicy, passGate } from "./advance.js";
+import { advancePolicy, passGate, recordFullCheck } from "./advance.js";
 import { type GateConditionId, type GateStage, type GateView } from "./gate-judge.js";
 import { ticketRef } from "./helpers.js";
 import { judgePrBase } from "./pr-base.js";
@@ -337,7 +337,7 @@ export const prMerge = defineCommand({
   summary:
     "Merge a ticket's PR with gh pr merge (squash by default, a merge commit for a promote ticket; see --method), only when it meets the quality gate (dg gate <ticket> --for merge). It pins the merge to the commit the gate judged (sha in the gate's output, passed as --match-head-commit), so a commit pushed after the judgment is not merged. At high and low, that commit must contain the current tip of base (the gate's base condition): when base has moved on, merge base into the work branch, push, and run it again, and the check runs on the new tip (a check that passed on this commit, at dg pr ready, is reused). Nothing is checked after the merge. The conditions follow the ticket's gate level (a ticket with no gate is high; see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not call gh. This is the right way for an agent to merge. After the gate passes, the decide value of the Workflow's review → done boundary judges the call (dg workflow show gives its value; see dg ticket move --help for the values; the boundary's requires are not judged here, because the merge makes the fact and reconcile moves the ticket): when it asks for a person's approval, an agent merges after a person approved the merge, with --approved-by, which records the approver as a comment on the PR after the merge (data.approved_by; if the comment cannot be written, the merge stands and warnings say so), and without --approved-by the call returns TRANSITION_REJECTED and does not call gh. An agent merges without asking only with --auto, in a flow that a person started with --auto, when the value is ask_unless_auto (data.approved_by is the agent, and the comment on the PR says it was merged without asking; --auto on any other value is rejected), or, with neither flag, when the value is anyone or agent_only (data.approved_by is null and nothing is recorded). A value of human_only rejects an agent, and a person passes a value of agent_only with --override (the reason is recorded in the comment). gh pr merge run outside dg is rejected by the hook. Merging outside the conditions of the level is a person's decision, fixed in Core (neither the config nor workflow.yaml changes it): it always needs --approved-by, from a person's call too, and --auto does not skip it (with --auto an unmet gate stays GATE_FAILED). Ask a person, and only when approved, pass --approved-by, which lets the merge go ahead with unmet check, review, fix_rounds, and acceptance (data.overridden gives the ones overridden, and the comment on the PR records them with the approver). " +
     NEVER_OVERRIDDEN +
-    ", so they stay GATE_FAILED even with --approved-by (the merge is always pinned to the judged commit). Without --approved-by nothing is overridden. When the other unmet conditions are all overridden, the check still runs, so that its result is a fact. When it also deletes the work branch, data.removed shows what was deleted (worktree, local_branch, remote_branch; null for what was not deleted or did not exist), so do not delete them again. After the merge, unless config's merge.update_base is false, it fetches the ticket's base branch and fast-forwards the local base branch to it: with git merge --ff-only in the worktree that has the base branch checked out, or only the ref when no worktree has it. data.base_updated gives { branch, from, to, worktree } when it advanced, and null when it did not (already up to date, no local base branch, merge.update_base is false, or it could not). When it cannot be fast-forwarded (the local base branch has unpushed commits, the worktree's uncommitted changes overlap, the base branch is in the middle of a rebase or a merge, or the fetch failed), nothing is changed, the merge still succeeds, and warnings give the reason and the command to do it by hand. It does not move the ticket (moving to done happens at the next sync, which also deletes what remains when merge.delete_branch is true); the only ticket data it writes is full_check, when the gate ran config's actions.test here and it passed (the seconds that run took; see dg ticket show --help), and if that cannot be written (changes made outside dg, for example) the merge goes on and warnings say so. When config's review.mode is local, it is refused with REJECTED before anything is judged: use dg merge",
+    ", so they stay GATE_FAILED even with --approved-by (the merge is always pinned to the judged commit). Without --approved-by nothing is overridden. When the other unmet conditions are all overridden, the check still runs, so that its result is a fact. When it also deletes the work branch, data.removed shows what was deleted (worktree, local_branch, remote_branch; null for what was not deleted or did not exist), so do not delete them again. After the merge, unless config's merge.update_base is false, it fetches the ticket's base branch and fast-forwards the local base branch to it: with git merge --ff-only in the worktree that has the base branch checked out, or only the ref when no worktree has it. data.base_updated gives { branch, from, to, worktree } when it advanced, and null when it did not (already up to date, no local base branch, merge.update_base is false, or it could not). When it cannot be fast-forwarded (the local base branch has unpushed commits, the worktree's uncommitted changes overlap, the base branch is in the middle of a rebase or a merge, or the fetch failed), nothing is changed, the merge still succeeds, and warnings give the reason and the command to do it by hand. It does not move the ticket (moving to done happens at the next sync, which also deletes what remains when merge.delete_branch is true); the only ticket data it writes is full_check, when the gate ran config's actions.test here and it passed (the seconds that run took; see dg ticket show --help). It is written after gh pr merge, or when the call stops without merging, never between the gate's judgment and the merge, and if it cannot be written (changes made outside dg, for example) the merge stands and warnings say so. When config's review.mode is local, it is refused with REJECTED before anything is judged: use dg merge",
   input: z.object({
     ticket: ticketRef,
     method: z
@@ -362,8 +362,8 @@ export const prMerge = defineCommand({
     override: permissionFields.override,
     auto: permissionFields.auto,
   }),
-  // 全体の検査を回して通ったときだけ、その秒数をチケットに書く（passGate。TK-18）。書けなくてもマージは止めないので、
-  // dg の外の変更は、読むだけのコマンドと同じく警告で済ませる（計測の値のためにマージを止めない。advance.ts の recordFullCheck）
+  // 全体の検査を回して通ったときだけ、その秒数をチケットに書く（TK-18。gh pr merge の後か、マージせずに止めるとき）。書けなくてもマージは
+  // 止めないので、dg の外の変更は、読むだけのコマンドと同じく警告で済ませる（計測の値のためにマージを止めない。advance.ts の recordFullCheck）
   write: true,
   ownsOutsideCheck: true,
   needs: "store",
@@ -378,62 +378,25 @@ export const prMerge = defineCommand({
     autoOf(ctx, input);
     // 品質ゲートを越えさせるのは人の承認だけ（--auto の承認者はエージェントなので、ここには入れない）
     const approver = approverOf(ctx, input.approved_by, "the merge");
-    const passed = await passGate(ctx, input.ticket, "merge", approver);
+    // 全体の検査の秒数は、ゲートを通した後すぐには書かず、gh pr merge の後に書く（recordLater の理由は advance.ts の passGate）
+    const passed = await passGate(ctx, input.ticket, "merge", approver, { recordLater: true });
     const { ticket, gate, sha, overridden } = passed;
     warnings.push(...passed.warnings);
-    const pr = prNumber(ticket.id, passed.pr);
-    const granted = requirePrPermission(ctx, input.ticket, "merge", input);
-    // passGate が merge で先端を要求するので、ここで null になることはない（型を絞るための確認）
-    if (sha === null) throw new Error(`The gate for ${ticket.id} judged no head commit`);
-    // 省いた方法とブランチの扱いはリポジトリの config で決める（LLM が規約から読み取って選ばない。EX-6）
-    // 渡された --method、統合チケットなら merge、向き先（チケットの base）のパターンの決まり（merge.base_methods）、
-    // merge.method の順に決める（model/merge-method.ts）
-    const method = decideMergeMethod({
-      base: baseOfTicket(ctx, ticket),
-      baseMethods: ctx.config.merge.base_methods,
-      fallback: ctx.config.merge.method,
-      explicit: input.method,
-      promote: ticket.promote !== undefined,
-    }).method;
-    // 積み上げた作業がこの作業ブランチを base にしているうちは、消さずにマージする（ST-11）：gh が --delete-branch でリモートの
-    // ブランチを消すと、そこを向いた後のチケットの PR を GitHub が閉じる。付け替えと、その後の片付けは、次の sync が行う
-    // 統合チケット（TK-16）の元のブランチは、dg が作ったと記録したものだけ消す（決めるのは model/promote.ts）。消さないときは
-    // gh に --delete-branch を渡さず、worktree も消さない：人が用意した長く続くブランチは、統合の後もほかの作業が使う
-    const asked = input.delete_branch ?? ctx.config.merge.delete_branch;
-    const deleteBranch = await deletesBranchAfterMerge(ctx, ticket, asked, warnings);
-    // 消すように言われたのに残した（結果の removed をすべて null にする）
-    const branchKept = asked && !deleteBranch;
-    // 検査（actions.test）は作業ブランチの worktree で回すので、worktree は品質ゲートを通した後に消す（先に消すと検査を回せない）
-    const branch = deleteBranch ? ticket.branch : undefined;
-    // gh が消す前の先端。後の先端と比べて、消えたブランチを結果に出す（エージェントが消し直さないように。t849）
-    const before = branch ? await branchTips(ctx, branch) : undefined;
-    const removedDir = branch ? await removeBranchWorktree(ctx, branch, warnings) : null;
-    // ゲートが判定した先端のコミットに固定する。判定の後に push されて先端が変わっていれば gh が拒むので、判定していないものはマージされない（t750）
-    const args = ["pr", "merge", String(pr), `--${method}`, "--match-head-commit", sha];
-    if (deleteBranch) args.push("--delete-branch");
+    let write: WriteOutcome | undefined = passed.recorded;
+    const recordPending = async (into: string[]) => {
+      if (passed.pending) write = await recordFullCheck(ctx, ticket.id, passed.pending, into);
+    };
+    let merged: Awaited<ReturnType<typeof mergeWithGh>>;
     try {
-      await runGh(ctx.repo.topLevel, args, { timeoutMs: 120_000 });
+      merged = await mergeWithGh();
     } catch (e) {
-      const message = errorLine(e);
-      // gh はマージを済ませたあとでローカルのブランチの削除に失敗すると、非 0 で終わる。PR が MERGED ならマージは済んでいるので成功にし、
-      // 失敗を warnings に出す。worktree は戻さず、準備のコマンドも回さない（作業は終わっている。t686）
-      if (await isMerged(ctx, pr)) {
-        warnings.push(
-          deleteBranch
-            ? `PR #${pr} is merged, but gh could not delete the work branch (${message}). Delete the branch by hand if it remains`
-            : `PR #${pr} is merged, but gh reported an error (${message})`,
-        );
-      } else {
-        // マージに失敗したら消した worktree を戻し、その扱いを detail に出す（ブランチとデータを残して作業を続けられるように）
-        if (removedDir === null || !branch) throw e;
-        const kept = await restoreBranchWorktree(ctx, branch, removedDir);
-        throw new OperationError(
-          "GIT_ERROR",
-          `The merge of PR #${pr} failed (gh pr merge)`,
-          `${message}\n${kept}`,
-        );
-      }
+      // gh を呼ばずに止めた（TRANSITION_REJECTED など）・gh がマージしなかったときも、回して通った 1 回は残す：
+      // 次の呼び出しは覚えた結果を使うので、ここで書かないと測った値を失う。止めた理由はそのまま返す（書けなくても変えない）
+      await recordPending([]);
+      throw e;
     }
+    await recordPending(warnings);
+    const { pr, granted, method, branch, before, removedDir, branchKept } = merged;
     // 承認者と強制の理由はマージできたときだけ残す（承認の要らない値でマージしたときは残さない）
     await noteGranted(ctx, pr, "merge", granted, overridden, warnings);
     // マージで進んだリモートの base（チケットの base）へ、ローカルの base を早送りする（config の merge.update_base）。進められなくてもマージは成功のまま
@@ -455,7 +418,65 @@ export const prMerge = defineCommand({
           ? { removed: { worktree: null, local_branch: null, remote_branch: null } }
           : {}),
     };
-    return ok(view, passed.recorded, warnings);
+    return ok(view, write, warnings);
+
+    /** 承認を確かめて gh pr merge を呼ぶ（ゲートを通した後からマージまで。この間はチケットのデータを書かない） */
+    async function mergeWithGh() {
+      const pr = prNumber(ticket.id, passed.pr);
+      const granted = requirePrPermission(ctx, input.ticket, "merge", input);
+      // passGate が merge で先端を要求するので、ここで null になることはない（型を絞るための確認）
+      if (sha === null) throw new Error(`The gate for ${ticket.id} judged no head commit`);
+      // 省いた方法とブランチの扱いはリポジトリの config で決める（LLM が規約から読み取って選ばない。EX-6）
+      // 渡された --method、統合チケットなら merge、向き先（チケットの base）のパターンの決まり（merge.base_methods）、
+      // merge.method の順に決める（model/merge-method.ts）
+      const method = decideMergeMethod({
+        base: baseOfTicket(ctx, ticket),
+        baseMethods: ctx.config.merge.base_methods,
+        fallback: ctx.config.merge.method,
+        explicit: input.method,
+        promote: ticket.promote !== undefined,
+      }).method;
+      // 積み上げた作業がこの作業ブランチを base にしているうちは、消さずにマージする（ST-11）：gh が --delete-branch でリモートの
+      // ブランチを消すと、そこを向いた後のチケットの PR を GitHub が閉じる。付け替えと、その後の片付けは、次の sync が行う
+      // 統合チケット（TK-16）の元のブランチは、dg が作ったと記録したものだけ消す（決めるのは model/promote.ts）。消さないときは
+      // gh に --delete-branch を渡さず、worktree も消さない：人が用意した長く続くブランチは、統合の後もほかの作業が使う
+      const asked = input.delete_branch ?? ctx.config.merge.delete_branch;
+      const deleteBranch = await deletesBranchAfterMerge(ctx, ticket, asked, warnings);
+      // 消すように言われたのに残した（結果の removed をすべて null にする）
+      const branchKept = asked && !deleteBranch;
+      // 検査（actions.test）は作業ブランチの worktree で回すので、worktree は品質ゲートを通した後に消す（先に消すと検査を回せない）
+      const branch = deleteBranch ? ticket.branch : undefined;
+      // gh が消す前の先端。後の先端と比べて、消えたブランチを結果に出す（エージェントが消し直さないように。t849）
+      const before = branch ? await branchTips(ctx, branch) : undefined;
+      const removedDir = branch ? await removeBranchWorktree(ctx, branch, warnings) : null;
+      // ゲートが判定した先端のコミットに固定する。判定の後に push されて先端が変わっていれば gh が拒むので、判定していないものはマージされない（t750）
+      const args = ["pr", "merge", String(pr), `--${method}`, "--match-head-commit", sha];
+      if (deleteBranch) args.push("--delete-branch");
+      try {
+        await runGh(ctx.repo.topLevel, args, { timeoutMs: 120_000 });
+      } catch (e) {
+        const message = errorLine(e);
+        // gh はマージを済ませたあとでローカルのブランチの削除に失敗すると、非 0 で終わる。PR が MERGED ならマージは済んでいるので成功にし、
+        // 失敗を warnings に出す。worktree は戻さず、準備のコマンドも回さない（作業は終わっている。t686）
+        if (await isMerged(ctx, pr)) {
+          warnings.push(
+            deleteBranch
+              ? `PR #${pr} is merged, but gh could not delete the work branch (${message}). Delete the branch by hand if it remains`
+              : `PR #${pr} is merged, but gh reported an error (${message})`,
+          );
+        } else {
+          // マージに失敗したら消した worktree を戻し、その扱いを detail に出す（ブランチとデータを残して作業を続けられるように）
+          if (removedDir === null || !branch) throw e;
+          const kept = await restoreBranchWorktree(ctx, branch, removedDir);
+          throw new OperationError(
+            "GIT_ERROR",
+            `The merge of PR #${pr} failed (gh pr merge)`,
+            `${message}\n${kept}`,
+          );
+        }
+      }
+      return { pr, granted, method, branch, before, removedDir, branchKept };
+    }
   },
 });
 

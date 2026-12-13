@@ -68,6 +68,9 @@ async function fakeGh(root: string, pr: () => string) {
   const failComment = path.join(root, "gh-fail-comment");
   // このファイルがあると、gh pr merge はリモートの main を t1 の先端へ進める（本物のマージでリモートの base が進むのを写す。t1315）
   const advanceMain = path.join(root, "gh-advance-main");
+  // このファイル（中身はチケットのファイルのパス）があると、gh pr merge は、呼ばれた時点でそのチケットに full_check が
+  // 書かれていれば、マージの記録の前に 1 行残す（マージの前に書き込みを挟んでいないかを見る。t1357）
+  const probeFullCheck = path.join(root, "gh-probe-full-check");
   const projectCards =
     'echo "GraphQL: Projects (classic) is being deprecated in favor of the new Projects experience (repository.pullRequest.projectCards)" >&2; exit 1';
   await mkdir(bin, { recursive: true });
@@ -97,7 +100,7 @@ async function fakeGh(root: string, pr: () => string) {
         // __TIP__ は今のリモートの先端（ls-remote。追跡 ref は fetch するまで古い）に置き換える（PR の先端が push で進むのを写す。t750）
         `  view) if [ "$5" = body ]; then ${projectCards}; fi; sed "s|__TIP__|$(git ls-remote origin refs/heads/t1 | cut -f1)|" '${viewFile}';;`,
         // gh pr merge は --match-head-commit の値がリモートの先端と違えば拒む（GitHub と同じく、判定していないコミットをマージしない。t750）
-        `  merge) if [ -f '${pushBeforeMerge}' ]; then rm -f '${pushBeforeMerge}'; git commit -q --allow-empty -m "gh の間の作業"; git push -q origin t1; fi; want=""; prev=""; for a in "$@"; do if [ "$prev" = --match-head-commit ]; then want="$a"; fi; prev="$a"; done; if [ -n "$want" ] && [ "$want" != "$(git ls-remote origin refs/heads/t1 | cut -f1)" ]; then echo "Head branch was modified. Review and try the merge again." >&2; exit 1; fi; if [ -f '${mergedThenFail}' ]; then cp '${mergedView}' '${viewFile}'; echo "gh の失敗" >&2; exit 1; fi; if [ -f '${failMerge}' ]; then echo "gh の失敗" >&2; exit 1; fi; echo "$@" >> '${log}'; if [ -f '${advanceMain}' ]; then git push -q origin "$(git ls-remote origin refs/heads/t1 | cut -f1):refs/heads/main"; fi; if [ -f '${deleteOnMerge}' ]; then git push -q origin --delete t1; git branch -q -D t1; fi;;`,
+        `  merge) if [ -f '${pushBeforeMerge}' ]; then rm -f '${pushBeforeMerge}'; git commit -q --allow-empty -m "gh の間の作業"; git push -q origin t1; fi; want=""; prev=""; for a in "$@"; do if [ "$prev" = --match-head-commit ]; then want="$a"; fi; prev="$a"; done; if [ -n "$want" ] && [ "$want" != "$(git ls-remote origin refs/heads/t1 | cut -f1)" ]; then echo "Head branch was modified. Review and try the merge again." >&2; exit 1; fi; if [ -f '${mergedThenFail}' ]; then cp '${mergedView}' '${viewFile}'; echo "gh の失敗" >&2; exit 1; fi; if [ -f '${probeFullCheck}' ] && grep -q "full_check" "$(cat '${probeFullCheck}')"; then echo "full_check before merge" >> '${log}'; fi; if [ -f '${failMerge}' ]; then echo "gh の失敗" >&2; exit 1; fi; echo "$@" >> '${log}'; if [ -f '${advanceMain}' ]; then git push -q origin "$(git ls-remote origin refs/heads/t1 | cut -f1):refs/heads/main"; fi; if [ -f '${deleteOnMerge}' ]; then git push -q origin --delete t1; git branch -q -D t1; fi;;`,
         `  ready) echo "$@" >> '${log}';;`,
         `  edit) ${projectCards};;`,
         "  *) exit 1;;",
@@ -141,6 +144,7 @@ async function fakeGh(root: string, pr: () => string) {
     deleteOnMerge: () => writeFile(deleteOnMerge, "1"),
     failCommentCall: () => writeFile(failComment, "1"),
     advanceMainOnMerge: () => writeFile(advanceMain, "1"),
+    probeFullCheckOnMerge: (ticketFile: string) => writeFile(probeFullCheck, ticketFile),
   };
 }
 
@@ -243,6 +247,7 @@ async function prepared(free = true) {
     deleteOnMerge: gh.deleteOnMerge,
     failCommentCall: gh.failCommentCall,
     advanceMainOnMerge: gh.advanceMainOnMerge,
+    probeFullCheckOnMerge: gh.probeFullCheckOnMerge,
   };
 }
 
@@ -1397,6 +1402,60 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(ready.warnings.join("\n")).toContain("full_check could not be recorded on t1");
     expect((await stored()).full_check).toBeUndefined();
     expect(await p.calls()).toEqual(["pr ready 7"]);
+  });
+
+  /** 品質ゲートを通る状態（見直し済み・draft でない・受け入れ条件に印）で、偽の gh がマージの時点の full_check を見る */
+  async function mergeableWithProbe(free: boolean) {
+    const p = await prepared(free);
+    const checked = await withCheck(p.ctx, p.f.root);
+    await passedReview(checked.ctx);
+    await p.undraft();
+    await runCommand(ticketCheck, checked.ctx, { ticket: "t1", items: [1] });
+    await p.probeFullCheckOnMerge(path.join(checked.ctx.repo.dataDir, "tickets", "t1.md"));
+    return { p, ...checked };
+  }
+  const BEFORE_MERGE = "full_check before merge";
+
+  // ゲートは検査の後に base を読み直すが、gh pr merge が固定するのは PR の先端だけ。読み直しから gh までの間にデータの
+  // fetch・コミット・push を挟むと、その間に動いた base との組み合わせを検査しないままマージする幅が広がる
+  it("dg pr merge は、秒数の記録を gh pr merge を呼んだ後に書く（ゲートの判定とマージの間にチケットを書かない）", async () => {
+    const { p, ctx, runs, stored } = await mergeableWithProbe(true);
+    const mergeCall = `pr merge 7 --squash --match-head-commit ${p.tip}`;
+    const clock = steppingClock(await afterTip(ctx, 300), 9);
+    ctx.now = clock.now;
+    const merged = await runCommand(prMerge, ctx, { ticket: "t1" });
+    expect(await runs()).toBe(1);
+    expect(merged.warnings).toEqual([]);
+    expect(merged.write).toBeDefined();
+    // gh が呼ばれた時点では、まだ書かれていない
+    expect(await p.calls()).toEqual([mergeCall]);
+    expect((await stored()).full_check).toEqual({
+      seconds: 9,
+      commit: p.tip,
+      at: expect.any(String),
+    });
+    // 書いた後に呼べば、偽の gh はその 1 行を残す（上の確かめが見ているものが、書き込みであることの確かめ）
+    await runCommand(prMerge, ctx, { ticket: "t1" });
+    expect(await runs()).toBe(1);
+    expect(await p.calls()).toEqual([mergeCall, BEFORE_MERGE, mergeCall]);
+  });
+
+  it("dg pr merge が承認がなくて止まったとき・gh がマージしなかったときも、回して通った回を記録する（次は覚えた結果を使うので、測り直せない）", async () => {
+    const asked = await mergeableWithProbe(false);
+    const rejected = await rejection(runCommand(prMerge, asked.ctx, { ticket: "t1" }));
+    expect(rejected!.code).toBe("TRANSITION_REJECTED");
+    expect(await asked.runs()).toBe(1);
+    expect(await asked.p.calls()).toEqual([]);
+    expect((await asked.stored()).full_check).toMatchObject({ commit: asked.p.tip });
+
+    const failing = await mergeableWithProbe(true);
+    await failing.p.failMergeCall();
+    const failed = await rejection(runCommand(prMerge, failing.ctx, { ticket: "t1" }));
+    expect(failed).toBeDefined();
+    expect(await failing.runs()).toBe(1);
+    // 失敗した gh の呼び出しの時点でも、まだ書かれていない（偽の gh は失敗する前に見る）
+    expect(await failing.p.calls()).toEqual([]);
+    expect((await failing.stored()).full_check).toMatchObject({ commit: failing.p.tip });
   });
 
   it("PR を使わない形（review.mode: local）の dg ready も、回して通った回を記録して review に進める", async () => {
