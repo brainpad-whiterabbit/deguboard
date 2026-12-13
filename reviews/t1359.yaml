@@ -1,0 +1,18 @@
+ticket: t1359
+rounds:
+  - at: 2026-12-13T04:01:40Z
+    findings:
+      - severity: heavy
+        category: documents not updated
+        cause: ticket
+        file: packages/vscode/media/walkthrough/instructions.ja.md
+        line: 9
+        reason: The same example is also copied into the Japanese walkthrough. VS Code shows it to Japanese users (package.nls.ja.json:45 points walkthrough.start.instructions.markdown at this file). The PR added the two lines to instructions.md, usage.md, and usage.ja.md but not here, so the Japanese walkthrough still lacks the 'only through a ticket / file one first' and '--without-branch' lines. The ticket says the example is in 3 places, but it is in 4, and its acceptance criteria do not list this file.
+        fix: Add the same two lines that usage.ja.md:322-323 gained after line 9 of instructions.ja.md, so it matches instructions.md and usage.ja.md.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/usage.md
+        line: 321
+        reason: The existing line 'Start work with dg ticket claim <id>' and the new line 322 ('... then claim it before you change a file') both say to claim before working. The example now repeats the claim step.
+        fix: "Optionally merge them: keep the PR-body ID part on line 321, and let line 322 carry the claim-first rule. Do the same in usage.ja.md and both walkthrough files."
