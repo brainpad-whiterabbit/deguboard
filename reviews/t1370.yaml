@@ -1,0 +1,11 @@
+ticket: t1370
+rounds:
+  - at: 2026-12-13T09:02:48Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/web/src/pages/config-branching.tsx
+        line: 1
+        reason: "The References section lists packages/web/src/l10n-core.ts, which the diff does not touch (the new strings went to l10n-en.ts). The diff also spreads to files not in the section: the new pages/config-branching.tsx, styles.css, test-helpers.ts, types.ts, test/vscode/sidebar.vscode.ts, docs/usage.md and docs/usage.ja.md. The spread follows from the work (a new drawing component, its styles and a screenshot step), so it is not a problem in the PR."
+        fix: No change to the PR is needed. When writing similar tickets, list the new component file and the l10n-en.ts table in References instead of l10n-core.ts.
