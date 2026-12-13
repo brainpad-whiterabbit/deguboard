@@ -644,11 +644,15 @@ export type TicketDetail = Ticket & {
   review_findings: UnresolvedFindings | null;
 };
 
+/** `ticket show` のヘルプに出す full_check（TK-18）の意味と、測れないもの。記録するかの決め方は gate-check.ts の fullCheckToRecord */
+const FULL_CHECK_HELP =
+  "full_check, when the ticket has it, is the last run of the whole check (config's actions.test) that the quality gate of dg pr ready, dg pr merge, dg ready, or dg merge actually ran and that passed: seconds (how long that one run of the command took, as a whole number), commit (the commit it checked), and at (when it ended). It is recorded on the ticket in the data, so it shows on other machines too, and the next such run replaces it; it stays when the work is started over (commit says which commit it measured). A run that failed, a result reused for the same commit, the light check (actions.light_test), the pre-review check (actions.pre_review_test), and anything dg gate runs itself (dg gate --only check included; dg gate does not write ticket data) leave it unchanged, so a ticket whose whole check ran only under dg gate has none. Only the whole check is recorded because the other two run different things depending on the changed files, so their seconds cannot be compared between tickets or Iterations. The value does not separate what else changes it: the machine that ran the check, and the load of other checks running at the same time on that machine. Compare it with those in mind. It is one run, where check_seconds of dg metrics show adds up every run of every check during a Run, so that value also grows with how many times checks were run";
+
 export const ticketList = defineCommand({
   name: "ticket.list",
   group: "ticket",
   summary:
-    "List tickets in number order. Each row adds whether its dependencies are finished (deps_done, same as ticket show) and the agent of its Run (run_agent: the agent of the running Run, or else of the last Run). abandoned tickets are listed with include_abandoned or a status filter",
+    "List tickets in number order. Each row adds whether its dependencies are finished (deps_done, same as ticket show) and the agent of its Run (run_agent: the agent of the running Run, or else of the last Run). abandoned tickets are listed with include_abandoned or a status filter. A row has full_check when the quality gate recorded one: the seconds, commit, and time of the last run of config's actions.test that passed (what it means and what it cannot tell apart are in dg ticket show --help)",
   input: ticketFilterSchema,
   write: false,
   needs: "store",
@@ -686,7 +690,8 @@ export const ticketShow = defineCommand({
   positionals: ["ticket"],
   group: "ticket",
   summary:
-    "Show a ticket's attributes and body, its acceptance items (acceptance), dependents (dependents), whether its dependencies are finished (deps_done) and the unfinished ones (pending_deps), the open Plan it is in (plan), the worktree path of its work branch (worktree; null if none), its work stage (stage; derived the same way as dg next), and the review findings of the work branch that are still open (review_findings; null if no review list was recorded): the time of the latest review (at), its findings one per line (latest; null if it gave only counts), those handed to the fix (handed), and the light findings not handed to the fix (unfixed_light, what dg pr ready adds to the PR body). They are read from the review list on the data branch (see dg run review-result --help), so they also show on another machine that took the ticket over",
+    "Show a ticket's attributes and body, its acceptance items (acceptance), dependents (dependents), whether its dependencies are finished (deps_done) and the unfinished ones (pending_deps), the open Plan it is in (plan), the worktree path of its work branch (worktree; null if none), its work stage (stage; derived the same way as dg next), and the review findings of the work branch that are still open (review_findings; null if no review list was recorded): the time of the latest review (at), its findings one per line (latest; null if it gave only counts), those handed to the fix (handed), and the light findings not handed to the fix (unfixed_light, what dg pr ready adds to the PR body). They are read from the review list on the data branch (see dg run review-result --help), so they also show on another machine that took the ticket over. " +
+    FULL_CHECK_HELP,
   input: z.object({ ticket: ticketRef }),
   write: false,
   needs: "store",

@@ -123,6 +123,7 @@ updated_at: 2026-10-31T05:10:00Z
 - TK-15 `base` はチケットの base。claim が、指定（`--base`）＞ラベルの決まり＞Epic＞Iteration＞既定（5.10）の順で決めて `base_from` と記録し、後で設定を変えても動かない。todo に戻すと指定だけが残る。作業ブランチの元と判定（品質ゲート・マージ・照合）はこの base を使う（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - TK-16 統合チケットは、ブランチどうしを統合する作業で、起票のときに `promote`（`from`・`to`）を付ける。claim は `branch` に from をそのまま、`base` に to を記録し、worktree を作らない。from を消すのは dg が作った記録のあるものだけ。扱いは `promote` の有無だけで決まる（細部は `dg ticket claim --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 - TK-17 backport チケットは、元の変更を別のブランチへも入れる作業で、`backport_of`（元のチケット）と指定の `base`（入れ先）を持ち、`origin`（TK-12）と別で手戻りに数えない。入れ先は元のチケットの `backport_to` に書き、done の後に `dg next` が backport チケットのない入れ先の起票を勧める（細部は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
+- TK-18 `full_check`（`seconds`・`commit`・`at`）は、品質ゲート（EX-6・EX-12）が全体の検査（`actions.test`）を実際に回して通った最後の 1 回の秒数・コミット・時刻。落ちた回、覚えた結果を使った回、ほかの検査は記録を変えない（意味と測れないものは `dg ticket show --help`）
 
 ### 5.5 Epic（`epics/e3.md`）
 

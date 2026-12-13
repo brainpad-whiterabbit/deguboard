@@ -9,6 +9,8 @@
 // 軽い検査で済まないときは、全体の代わりに見直しの前の検査（actions.pre_review_test）を回す。未設定なら全体。見直しの前の検査が通っても
 // full は動かさず、ready・merge の検査はその結果を使わない（全体の検査は ready の前の 1 回で足りる。選び方は planCheck。t1154）
 // 統合チケット（claim が worktree を作らない。TK-16）は、from の先端に一時の worktree を作って回し、終わったら消す（どこで回すかは model/promote.ts の checkRunsIn）
+// ready・merge の品質ゲートが全体の検査を実際に回して通ったときは、かかった秒数を結果に載せ、呼び出し側がチケットに記録する
+// （TK-18。記録するかは fullCheckToRecord、書くのは advance.ts の passGate）
 
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -16,6 +18,7 @@ import { defaultWorktreePath, withTemporaryWorktree } from "../git/branch-worktr
 import { baseRefName, localTip, reviewTip } from "../git/facts.js";
 import { runGit, runProcess } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
+import { toIsoDateTime } from "../model/common.js";
 import { ACTIONS_TEST_TIMEOUT_MS, type Config } from "../model/config.js";
 import { workHandlingOf } from "../model/promote.js";
 import type { Ticket } from "../model/ticket.js";
@@ -54,6 +57,44 @@ export interface CheckOutcome {
   detail: string;
   /** 検査のコマンドをこの判定で回した（覚えた結果を使っていない）。回すと時間がかかるので、その間に動きうる事実を読み直す側が見る（t1152） */
   ran?: true;
+  /** チケットに記録する、全体の検査が通ったこの 1 回（fullCheckToRecord が記録すると決めたときだけ） */
+  fullCheck?: FullCheckRecord;
+}
+
+/** チケットの full_check（TK-18）：全体の検査が通った 1 回の秒数・コミット・終わった時刻 */
+export type FullCheckRecord = NonNullable<Ticket["full_check"]>;
+
+/** 検査を 1 回判定した事実（fullCheckToRecord が読む） */
+export interface CheckRunFacts {
+  /** 検査を回す場面。gate は ready・merge の品質ゲート、pre_review は dg gate --only check */
+  purpose: CheckPurpose;
+  /** 回すと決めた検査 */
+  kind: PlannedCheck["kind"];
+  /** 検査したコミット */
+  sha: string;
+  /** コマンドを実際に回した区間と終了コード。覚えた結果を使った回は undefined */
+  ran: { startedMs: number; finishedMs: number; code: number } | undefined;
+}
+
+/**
+ * 検査の 1 回をチケットに記録するかを決め、記録する値を返す（TK-18）。記録するのは、ready・merge の品質ゲートが全体の検査
+ * （actions.test）を実際に回して通った回だけ。
+ * 全体の検査だけにするのは、Iteration をまたいで同じものを比べるため：軽い検査（actions.light_test）と見直しの前の検査
+ * （actions.pre_review_test）は、差分のファイルで回す中身が変わるので、秒数が変わっても検査が重くなったのかを言えない。
+ * dg gate --only check（pre_review）は、見直しの前の検査が未設定で全体を回したときも記録しない（見直しの前と手直しの後に
+ * 何度も回す場面で、dg gate はチケットを書かない）。
+ * 覚えた結果を使った回は測っていない。落ちた回は途中で止まるので、通った回と比べられない。どちらも前の記録を残す。
+ * 測れないものは値に入ったままになる：マシンの違いと、並べて回したほかの検査の負荷（読む側が commit と at から見分ける）
+ */
+export function fullCheckToRecord(facts: CheckRunFacts): FullCheckRecord | undefined {
+  if (facts.purpose !== "gate" || facts.kind !== "full") return undefined;
+  if (!facts.ran || facts.ran.code !== 0) return undefined;
+  return {
+    // 時計が戻っても負にしない
+    seconds: Math.max(0, Math.round((facts.ran.finishedMs - facts.ran.startedMs) / 1000)),
+    commit: facts.sha,
+    at: toIsoDateTime(new Date(facts.ran.finishedMs)),
+  };
 }
 
 const short = (sha: string) => sha.slice(0, 8);
@@ -375,15 +416,23 @@ export async function judgeCheck(
   const why = choice.why ? ` (${choice.why})` : "";
   const found = record.results.find((r) => r.sha === sha && sameCommand(r.command, command));
   let result: { code: number; tail: string };
+  // コマンドを回した区間（覚えた結果を使った回・回せなかった回にはない）
+  let span: { startedMs: number; finishedMs: number } | undefined;
   if (found) result = found;
   else {
     const [file0, ...args] = command;
+    // 測るのはコマンドの区間だけ（一時の worktree の用意と worktree.setup は入れない）。時計は ctx.now（記録の時刻と同じ時計）
     const runIn = async (cwd: string) => {
+      const startedMs = ctx.now().getTime();
       const out = await runProcess(cwd, file0!, args, {
         allowFailure: true,
         timeoutMs: ACTIONS_TEST_TIMEOUT_MS,
       });
-      return { code: out.code, tail: tailOf(out.stdout, out.stderr) };
+      return {
+        code: out.code,
+        tail: tailOf(out.stdout, out.stderr),
+        span: { startedMs, finishedMs: ctx.now().getTime() },
+      };
     };
     if (!temporary) {
       dir ??= (await findBranchWorktree(ctx.repo, ticket.branch)) ?? undefined;
@@ -405,7 +454,7 @@ export async function judgeCheck(
         };
     }
     try {
-      if (dir) result = await runIn(dir);
+      if (dir) ({ span, ...result } = await runIn(dir));
       else {
         // claim の worktree と同じ準備（worktree.setup）をしてから回す。準備が止まったら検査は回さず、覚えない
         const ran = await withTemporaryWorktree(
@@ -424,7 +473,7 @@ export async function judgeCheck(
             detail: `Cannot run the check (${shown}) in a temporary worktree at commit ${short(sha)} of ${ticket.branch}: ${ran}`,
             ran: true,
           };
-        result = ran;
+        ({ span, ...result } = ran);
       }
     } catch (error) {
       // コマンドが見つからない・時間内に終わらない・一時の worktree を作れない。どれも回し直せば変わりうるので覚えない
@@ -437,7 +486,7 @@ export async function judgeCheck(
         command,
         code: result.code,
         tail: result.tail,
-        at: new Date(ctx.now()).toISOString(),
+        at: new Date(span.finishedMs).toISOString(),
       });
       // 全体の検査が通ったときだけ、その基準のコミットを動かす。軽い検査と見直しの前の検査では動かさない（t741・t1154）
       if (choice.kind === "full") record.full = { sha, command };
@@ -447,6 +496,12 @@ export async function judgeCheck(
     }
   }
   const ran = found ? {} : { ran: true as const };
+  const fullCheck = fullCheckToRecord({
+    purpose: options.local ? "pre_review" : "gate",
+    kind: choice.kind,
+    sha,
+    ran: span && { ...span, code: result.code },
+  });
   // 統合チケットで回したときは、どこで回したかを添える（作業ブランチの worktree がないのに検査が回る理由）
   const where =
     temporary && !found
@@ -457,6 +512,7 @@ export async function judgeCheck(
         ok: true,
         detail: `The check (${shown}) passed on the latest commit ${short(sha)}${why}${where}${found ? " (reused the remembered result for this commit)" : ""}`,
         ...ran,
+        ...(fullCheck ? { fullCheck } : {}),
       }
     : {
         ok: false,

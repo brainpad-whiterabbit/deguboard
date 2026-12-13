@@ -265,6 +265,8 @@ dg config set metrics.read_transcripts false
 
 検査とテストに数えるのは `actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` です。ほかのコマンドも数えるには、`metrics.check_commands` にカンマで区切って並べます（例：`dg config set metrics.check_commands "mise run test"`）。コマンドの見分け方は `metrics.check_commands` の説明（`dg config show`）にあります。値は `dg metrics show` が集計します。
 
+この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `full_check` も持ちます。品質ゲート（`dg pr ready`・`dg pr merge`・`dg ready`・`dg merge`）が `actions.test` を実際に回して通った、最後の 1 回の秒数・コミット・時刻です。会話記録を読まずに記録してチームで共有し、`dg ticket show` と `dg ticket list` が返します。落ちた回、同じコミットの覚えた結果を使った回、ほかの検査は記録を変えません。値は、回したマシンと、同時に回っていたほかの処理にも左右されます（`dg ticket show --help`）。
+
 ## 承認待ちの通知
 
 承認待ちの Plan と review のチケットがあると、サイドバーのタイトルに件数が出て（「DEGUBOARD: 承認待ち 3」）、増えたときは通知が出る。通知の「開く」で詳細が開く。

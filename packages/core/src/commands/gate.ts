@@ -23,7 +23,7 @@ import { gateLevelOf, parseAcceptance, type Ticket } from "../model/ticket.js";
 import { readRunningRuns } from "../run/record.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { repoOfTicket } from "./ticket-base.js";
-import { judgeCheck, latestCommit } from "./gate-check.js";
+import { judgeCheck, latestCommit, type FullCheckRecord } from "./gate-check.js";
 import {
   FIX_ROUNDS_LIMIT,
   GATE_STAGES,
@@ -246,8 +246,30 @@ export async function collectGateFacts(
  * 判定する条件・読めない事実の扱い・waived（人の承認で越える条件。dg pr merge --approved-by だけが渡す）は gate-judge.ts。
  * 検査を回したときは、その間に base が進んでいないかを読み直してから結論を出す（rereadsBase。t1152）：検査の前に読んだ事実のまま
  * 通すと、検査の間に base に入った変更との組み合わせを誰も検査しないままマージしてしまう。
- * 読み直してから gh がマージするまでの短い間に base が進むことは閉じられない（gh に base の先端を固定する引数がない）
+ * 読み直してから gh がマージするまでの短い間に base が進むことは閉じられない（gh に base の先端を固定する引数がない）。
+ * fullCheck は、全体の検査を実際に回して通ったときの記録（TK-18）。検査の後に base で落ちても、回して通った事実なので返す。
+ * チケットに書くのは ready・merge の入口（advance.ts の passGate）で、dg gate は読むだけなので書かない
  */
+export async function judgeGateWithCheck(
+  ctx: CommandContext,
+  ticket: Ticket,
+  stage: GateStage,
+  warnings: string[] = [],
+  waived: ReadonlySet<GateConditionId> = new Set(),
+): Promise<{ view: GateView; fullCheck?: FullCheckRecord }> {
+  const facts = await collectGateFacts(ctx, ticket, stage, warnings);
+  const draft = judgeBeforeCheck(facts, waived);
+  if (draft.check !== "judge") return { view: concludeGate(draft) };
+  const check = await judgeCheck(ctx, ticket);
+  const latest = facts.latest;
+  const view =
+    latest !== null && rereadsBase(draft, check)
+      ? concludeGate(draft, check, { latest, base: await readBaseFact(ctx, ticket, latest) })
+      : concludeGate(draft, check);
+  return check.fullCheck ? { view, fullCheck: check.fullCheck } : { view };
+}
+
+/** 品質ゲートの判定だけを返す（judgeGateWithCheck の view） */
 export async function judgeGate(
   ctx: CommandContext,
   ticket: Ticket,
@@ -255,14 +277,7 @@ export async function judgeGate(
   warnings: string[] = [],
   waived: ReadonlySet<GateConditionId> = new Set(),
 ): Promise<GateView> {
-  const facts = await collectGateFacts(ctx, ticket, stage, warnings);
-  const draft = judgeBeforeCheck(facts, waived);
-  if (draft.check !== "judge") return concludeGate(draft);
-  const check = await judgeCheck(ctx, ticket);
-  const latest = facts.latest;
-  return latest !== null && rereadsBase(draft, check)
-    ? concludeGate(draft, check, { latest, base: await readBaseFact(ctx, ticket, latest) })
-    : concludeGate(draft, check);
+  return (await judgeGateWithCheck(ctx, ticket, stage, warnings, waived)).view;
 }
 
 // 要件 EX-3（品質ゲートの判定）・TK-9（段ごとに判定する条件）
@@ -293,7 +308,7 @@ export const gate = defineCommand({
     NEVER_OVERRIDDEN +
     "; dg pr merge --help. When review.mode is local it is dg merge --approved-by, and " +
     NEVER_OVERRIDDEN_LOCAL +
-    "; dg merge --help); for ready, a person runs gh (or dg ticket move when review.mode is local). dg gate does not write ticket data (it only records the results of passed checks in deguboard-local)",
+    "; dg merge --help); for ready, a person runs gh (or dg ticket move when review.mode is local). dg gate does not write ticket data (it only records the results of passed checks in deguboard-local), so an actions.test run that dg gate itself makes is not recorded as the ticket's full_check (the seconds of the last passing run; dg ticket show --help): dg pr ready, dg pr merge, dg ready, and dg merge record it when they run actions.test and it passes",
   input: z.object({
     ticket: ticketRef,
     for: z
