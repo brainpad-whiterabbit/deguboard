@@ -1,6 +1,173 @@
-// dg init --branching が新しいボードの config に書き出す、よくあるブランチ戦略の設定（プリセット）の表（判断は ADR-039）。
-// 戦略は dg に組み込まない：プリセットは config の値の組み合わせを書き出すだけで、戦略の名前は記録せず、書いた後は
-// 普通の設定として dg config set で変える。git もファイルも読まない。各プリセットが config の検査を通ることは branching.test.ts が確かめる
+// ブランチ戦略のモードと、config の 5 つの値（git.base_branch・git.label_bases・git.label_prefixes・git.promotions・
+// merge.base_methods）の行き来（判断は ADR-039）。戦略は dg に組み込まない：モードは config の値の組み合わせの呼び名で、
+// 記録せず、値から毎回読み取る。正はモードと中の値から値を作る branchingValuesOf で、読み取り（readBranchingMode）は
+// 各モードで作り直した値が元の値と同じかを見る。dg init --branching のプリセットは、中の値を決め打ちにしたモード。
+// git もファイルも読まない。行き来と、各プリセットが config の検査を通ることは branching.test.ts が確かめる
+
+import { parseLabelPrefix } from "./branch-prefix.js";
+import { parseBaseMethod } from "./merge-method.js";
+import { parsePromotion } from "./promote.js";
+import { parseLabelBase } from "./ticket-base.js";
+
+/** モードの名前。long-lived は「main ＋ 長く続くブランチ」（プリセットの feature と trunk-release をまとめたもの） */
+export const BRANCHING_MODES = ["github-flow", "long-lived", "git-flow", "env"] as const;
+export type BranchingModeName = (typeof BRANCHING_MODES)[number];
+
+/**
+ * モードと中の値。中の値は config に書く形（前後に空白のないブランチ名、小文字のラベル）で渡す。
+ * 使い方（長く続くブランチを Epic の base にして作業を集めるか、backport で 1 つずつ入れるか）は値に表れないので持たない
+ */
+export type BranchingMode =
+  /** 作業ブランチを base から切って base へ squash する */
+  | { mode: "github-flow"; base: string }
+  /** base に加えて、長く続くブランチ（branches のパターン。feature/* や release/* など、1 つ以上）へも squash で入れる */
+  | { mode: "long-lived"; base: string; branches: string[] }
+  /** develop に作業を集めて main へ統合する。hotfixLabel のラベルのチケットは main から hotfixPrefix/<id>-<値> で切る */
+  | { mode: "git-flow"; develop: string; main: string; hotfixLabel: string; hotfixPrefix: string }
+  /** base に作業を集め、環境のブランチ（envs。1 つ以上）へ並びの順に統合する（base → envs[0] → envs[1] → …） */
+  | { mode: "env"; base: string; envs: string[] };
+
+/** 値から読み取った結果。どのモードでも作れない値はカスタム（中の値を持たない） */
+export type BranchingReading = BranchingMode | { mode: "custom" };
+
+/**
+ * モードが書く config の値。書くのは base の既定と、空でない決まりだけ（空の一覧は既定と同じなので書かない）。
+ * 読み取りには、config を読んだ値（空の一覧が入っている）もそのまま渡せる
+ */
+export interface BranchingValues {
+  git: {
+    base_branch: string;
+    label_bases?: readonly string[];
+    label_prefixes?: readonly string[];
+    promotions?: readonly string[];
+  };
+  merge?: {
+    base_methods?: readonly string[];
+  };
+}
+
+/**
+ * モードと中の値から、config の 5 つの値を作る。
+ * merge.base_methods はチケットの base で方法を選び、統合チケットかどうかを見ない。そのため、普通のチケットも base にする
+ * ブランチ（github-flow・long-lived・env の base、git-flow の main と develop）には merge を書かない（書くと、そこを base に
+ * するチケットがみなマージコミットになり、review.mode: local の dg merge に拒まれる）。
+ * 統合の PR は、--method を省いた dg pr merge が base_methods に関わらずマージコミットで入れる（model/merge-method.ts）
+ */
+export function branchingValuesOf(mode: BranchingMode): BranchingValues {
+  switch (mode.mode) {
+    case "github-flow":
+      return { git: { base_branch: mode.base } };
+    // 長く続くブランチへの統合の流れは、dg が作った Epic の base から勧めるので、promotions は書かない。
+    // release/<版> のように base へ戻さないブランチには、もともと統合の流れがない
+    case "long-lived":
+      return {
+        git: { base_branch: mode.base },
+        ...(mode.branches.length > 0
+          ? { merge: { base_methods: mode.branches.map((pattern) => `${pattern}=squash`) } }
+          : {}),
+      };
+    case "git-flow":
+      return {
+        git: {
+          base_branch: mode.develop,
+          label_bases: [`${mode.hotfixLabel}=${mode.main}`],
+          label_prefixes: [`${mode.hotfixLabel}=${mode.hotfixPrefix}`],
+          promotions: [`${mode.develop}=${mode.main}`],
+        },
+      };
+    // review.mode: pr で使う前提。環境のブランチの merge は、PR の形では効き目がない（--method を省いた dg pr merge は
+    // 統合チケットをいつもマージコミットで入れる）。それでも書くのは、外すと review.mode: local の dg merge が統合を squash し、
+    // to に from にないコミットが残って、2 回目からの統合で毎回 to の取り込みが要るため。書いておけば dg merge が拒み（REJECTED）、
+    // その形を始めから避けられる。環境のブランチは統合だけが向かうので、普通のチケットの方法は変わらない
+    case "env": {
+      if (mode.envs.length === 0) return { git: { base_branch: mode.base } };
+      const chain = [mode.base, ...mode.envs];
+      return {
+        git: {
+          base_branch: mode.base,
+          promotions: mode.envs.map((env, i) => `${chain[i]}=${env}`),
+        },
+        merge: { base_methods: mode.envs.map((env) => `${env}=merge`) },
+      };
+    }
+  }
+}
+
+/**
+ * config の 5 つの値から、モードと中の値を読み取る。値から各モードの中の値の候補を取り出し、その候補で作り直した値が
+ * 元の値と同じになるモードを返す。どのモードでも作れなければカスタム。
+ * 「同じ」は、config が読む形（前後の空白を除き、ラベルを小文字にそろえた項目）で、一覧の並びを問わずに比べる
+ * （モードが書く一覧は、項目の並びで意味が変わらない）。中の値のない long-lived と env は github-flow と同じ値なので、github-flow と読む
+ */
+export function readBranchingMode(values: BranchingValues): BranchingReading {
+  const wanted = comparable(values);
+  for (const candidate of candidatesOf(values))
+    if (comparable(branchingValuesOf(candidate)) === wanted) return candidate;
+  return { mode: "custom" };
+}
+
+/** 値から取り出した、各モードの中の値の候補（そのモードで作った値なら、この中の値のはず）。合うかは作り直して確かめる */
+function candidatesOf(values: BranchingValues): BranchingMode[] {
+  const base = values.git.base_branch;
+  const candidates: BranchingMode[] = [{ mode: "github-flow", base }];
+
+  const branches = (values.merge?.base_methods ?? []).flatMap(
+    (entry) => parseBaseMethod(entry)?.pattern ?? [],
+  );
+  if (branches.length > 0) candidates.push({ mode: "long-lived", base, branches });
+
+  const labelBase = parseLabelBase(values.git.label_bases?.[0] ?? "");
+  const labelPrefix = parseLabelPrefix(values.git.label_prefixes?.[0] ?? "");
+  if (labelBase && labelPrefix)
+    candidates.push({
+      mode: "git-flow",
+      develop: base,
+      main: labelBase.base,
+      hotfixLabel: labelBase.label,
+      hotfixPrefix: labelPrefix.prefix,
+    });
+
+  // base から統合の流れをたどった先を、環境のブランチの並びにする。枝分かれや輪のある流れは、作り直した値と合わずにカスタムになる
+  const next = new Map<string, string>();
+  for (const entry of values.git.promotions ?? []) {
+    const promotion = parsePromotion(entry);
+    if (promotion && !next.has(promotion.from)) next.set(promotion.from, promotion.to);
+  }
+  const envs: string[] = [];
+  const seen = new Set([base]);
+  for (let to = next.get(base); to !== undefined && !seen.has(to); to = next.get(to)) {
+    envs.push(to);
+    seen.add(to);
+  }
+  if (envs.length > 0) candidates.push({ mode: "env", base, envs });
+
+  return candidates;
+}
+
+/** 5 つの値を比べられる形（文字列）にする。項目は config が読む形にそろえて並べ替え、空の一覧は書いていないのと同じにする */
+function comparable(values: BranchingValues): string {
+  const list = (entries: readonly string[] | undefined, canonical: (entry: string) => string) =>
+    (entries ?? []).map(canonical).sort();
+  return JSON.stringify([
+    values.git.base_branch,
+    list(values.git.label_bases, (entry) => {
+      const rule = parseLabelBase(entry);
+      return rule ? `${rule.label}=${rule.base}` : entry;
+    }),
+    list(values.git.label_prefixes, (entry) => {
+      const rule = parseLabelPrefix(entry);
+      return rule ? `${rule.label}=${rule.prefix}` : entry;
+    }),
+    list(values.git.promotions, (entry) => {
+      const promotion = parsePromotion(entry);
+      return promotion ? `${promotion.from}=${promotion.to}` : entry;
+    }),
+    list(values.merge?.base_methods, (entry) => {
+      const rule = parseBaseMethod(entry);
+      return rule ? `${rule.pattern}=${rule.method}` : entry;
+    }),
+  ]);
+}
 
 /** dg init --branching が受けるプリセットの名前。先頭が既定（省いたときと同じ設定） */
 export const BRANCHING_PRESETS = [
@@ -15,56 +182,35 @@ export type BranchingPreset = (typeof BRANCHING_PRESETS)[number];
 /** 省いたときのプリセット。今までの dg init と同じ設定（base は main だけで、ほかの決まりを書かない） */
 export const DEFAULT_BRANCHING: BranchingPreset = "github-flow";
 
-/** プリセットが書く config の値。書くのは base の既定と、空でない決まりだけ（空の一覧は既定と同じなので書かない） */
-export interface BranchingValues {
-  git: {
-    base_branch: string;
-    label_bases?: string[];
-    label_prefixes?: string[];
-    promotions?: string[];
-  };
-  merge?: {
-    base_methods?: string[];
-  };
-}
-
 /**
- * プリセットごとの値。ブランチの名前は、それぞれの戦略でよく使われるものにする（チームの名前と違えば、書いた後に dg config set で直す）。
- * merge.base_methods はチケットの base で方法を選び、統合チケットかどうかを見ない。そのため、普通のチケットも base にする
- * main には merge を書かない（書くと main を base にするチケットがみなマージコミットになり、review.mode: local の dg merge に拒まれる）。
- * 統合の PR は、--method を省いた dg pr merge が base_methods に関わらずマージコミットで入れる（model/merge-method.ts）。
- * staging・production のように統合だけが向かうブランチに merge を書く理由は env の項に書く
+ * プリセットごとのモードと中の値。ブランチの名前は、それぞれの戦略でよく使われるものにする（チームの名前と違えば、書いた後に
+ * dg config set で直す）。feature と trunk-release は同じモードで、長く続くブランチの名前と使い方だけが違う
  */
-export const BRANCHING_VALUES: Record<BranchingPreset, BranchingValues> = {
-  // 作業ブランチを main から切って main へ squash する。今までの dg init と同じ
-  "github-flow": { git: { base_branch: "main" } },
-  // Epic の base（feature/<名前>）に作業を集め、統合チケットで main へ入れる。統合の流れは dg が作った Epic の base から勧めるので、promotions は書かない
-  feature: {
-    git: { base_branch: "main" },
-    merge: { base_methods: ["feature/*=squash"] },
-  },
-  // develop に作業を集めて main へ統合する。hotfix のラベルのチケットは main から hotfix/<id>-<値> で切る
+export const BRANCHING_PRESET_MODES: Record<BranchingPreset, BranchingMode> = {
+  // 今までの dg init と同じ
+  "github-flow": { mode: "github-flow", base: "main" },
+  // Epic の base（feature/<名前>）に作業を集め、統合チケットで main へ入れる
+  feature: { mode: "long-lived", base: "main", branches: ["feature/*"] },
   "git-flow": {
-    git: {
-      base_branch: "develop",
-      label_bases: ["hotfix=main"],
-      label_prefixes: ["hotfix=hotfix"],
-      promotions: ["develop=main"],
-    },
+    mode: "git-flow",
+    develop: "develop",
+    main: "main",
+    hotfixLabel: "hotfix",
+    hotfixPrefix: "hotfix",
   },
-  // main に作業を集め、環境のブランチへ順に統合する（main → staging → production）。review.mode: pr で使う前提。
-  // staging=merge・production=merge は、PR の形では効き目がない（--method を省いた dg pr merge は統合チケットをいつもマージコミットで入れる）。
-  // それでも書き続けるのは、外すと review.mode: local の dg merge が統合を squash し、to に from にないコミットが残って、
-  // 2 回目からの統合で毎回 to の取り込みが要るため。書いておけば dg merge が拒み（REJECTED）、その形を始めから避けられる
-  env: {
-    git: { base_branch: "main", promotions: ["main=staging", "staging=production"] },
-    merge: { base_methods: ["staging=merge", "production=merge"] },
-  },
+  // main → staging → production
+  env: { mode: "env", base: "main", envs: ["staging", "production"] },
   // main に作業を集め、release/<版> へは backport のチケットで 1 つずつ入れる（release ブランチは main へ戻さない）
-  "trunk-release": {
-    git: { base_branch: "main" },
-    merge: { base_methods: ["release/*=squash"] },
-  },
+  "trunk-release": { mode: "long-lived", base: "main", branches: ["release/*"] },
+};
+
+/** プリセットが書く config の値（プリセットのモードと中の値から作ったもの） */
+export const BRANCHING_VALUES: Record<BranchingPreset, BranchingValues> = {
+  "github-flow": branchingValuesOf(BRANCHING_PRESET_MODES["github-flow"]),
+  feature: branchingValuesOf(BRANCHING_PRESET_MODES.feature),
+  "git-flow": branchingValuesOf(BRANCHING_PRESET_MODES["git-flow"]),
+  env: branchingValuesOf(BRANCHING_PRESET_MODES.env),
+  "trunk-release": branchingValuesOf(BRANCHING_PRESET_MODES["trunk-release"]),
 };
 
 /** プリセットの説明（dg init --help の --branching に並べる） */
