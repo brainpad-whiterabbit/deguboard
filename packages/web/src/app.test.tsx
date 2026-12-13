@@ -524,6 +524,54 @@ describe("画面", () => {
     expect(groupOf("計画")).toEqual(["Iteration", "Epic", "担当", "優先度"]);
   });
 
+  it("エディタのパネルのチケット詳細は、記録した base と出どころ・統合の from と to・backport の元を読むだけで出し、記録がなければ行も「なし」も出さない（TK-15〜17）", async () => {
+    window.location.hash = "#/tickets/t9";
+    const data = fixture({
+      tickets: [
+        ticket({ id: "t1", title: "元" }),
+        ticket({
+          id: "t9",
+          title: "記録あり",
+          status: "in_progress",
+          base: "release/1.x",
+          base_from: "label",
+          promote: { from: "develop", to: "main" },
+          backport_of: "t1",
+        }),
+        ticket({ id: "t10", title: "記録なし" }),
+      ],
+    });
+    mount(mockClient(data), hostOf("panel"));
+    await screen.findByRole("heading", { level: 1, name: "記録あり" });
+    const aside = document.querySelector(".detail > aside") as HTMLElement;
+    const ddOf = (label: string) =>
+      within(aside).getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
+    const work = within(aside).getByRole("region", { name: "作業" });
+    expect([...work.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["base", "統合"]);
+    expect(ddOf("base").querySelector("code")!.textContent).toBe("release/1.x");
+    expect(ddOf("base").textContent).toContain("label から");
+    expect([...ddOf("統合").querySelectorAll("code")].map((c) => c.textContent)).toEqual([
+      "develop",
+      "main",
+    ]);
+    const links = within(aside).getByRole("region", { name: "つながり" });
+    expect(links.querySelector('a[href="#/tickets/t1"]')).toBeTruthy();
+    expect(ddOf("backport の元").querySelector('a[href="#/tickets/t1"]')).toBeTruthy();
+    // 読むだけなので、値を押して直すボタンにしない
+    expect(ddOf("base").querySelector("button")).toBeNull();
+    cleanup();
+
+    window.location.hash = "#/tickets/t10";
+    mount(mockClient(data), hostOf("panel"));
+    await screen.findByRole("heading", { level: 1, name: "記録なし" });
+    const empty = document.querySelector(".detail > aside") as HTMLElement;
+    for (const label of ["base", "統合", "backport の元"]) {
+      expect(within(empty).queryByText(label, { selector: "dt" })).toBeNull();
+    }
+    const none = empty.querySelector(".props-empty")!.textContent!;
+    for (const label of ["base", "統合", "backport"]) expect(none).not.toContain(label);
+  });
+
   it("エディタのパネルのチケット詳細は、依存先が終わっていなければ依存先の ID と Status の帯を出し、依存先・依存元に Status の丸印を付けて終わった依存先を薄くする", async () => {
     window.location.hash = "#/tickets/t9";
     const data = fixture({
@@ -2967,6 +3015,43 @@ describe("画面", () => {
     );
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByRole("link", { name: "この Iteration でカンバンを見る" })).toBeNull();
+  });
+
+  it("エディタのパネルの Iteration と Epic の詳細は、記録した base を読むだけで出し、記録がなければ行を出さない（IT-5・EP-6）", async () => {
+    const baseOf = () =>
+      screen.queryByText("base", { selector: "dt" })?.nextElementSibling?.textContent ?? null;
+    window.location.hash = "#/iterations/s1";
+    const client = mockClient();
+    client.data.iterations = [
+      iteration({ id: "s1", name: "最初", status: "active", base: "release/2.0" }),
+    ];
+    client.handlers["iteration.show"] = () => iterationDetail(client.data.iterations[0]!);
+    mount(client, hostOf("panel"));
+    await screen.findByRole("heading", { level: 1 });
+    expect(baseOf()).toBe("release/2.0");
+    cleanup();
+    client.data.iterations = [iteration({ id: "s1", name: "最初", status: "active" })];
+    mount(client, hostOf("panel"));
+    await screen.findByRole("heading", { level: 1 });
+    expect(baseOf()).toBeNull();
+    cleanup();
+
+    window.location.hash = "#/epics/e1";
+    let base: string | undefined = "feature/big";
+    client.handlers["epic.show"] = () => ({
+      ...client.data.epics[0],
+      ...(base ? { base } : {}),
+      body: "",
+      tickets: [],
+    });
+    mount(client, hostOf("panel"));
+    await screen.findByRole("heading", { level: 1 });
+    expect(baseOf()).toBe("feature/big");
+    cleanup();
+    base = undefined;
+    mount(client, hostOf("panel"));
+    await screen.findByRole("heading", { level: 1 });
+    expect(baseOf()).toBeNull();
   });
 
   it("エディタのパネルの Iteration 詳細はチケットを未完了・完了・中止の段に分け、完了と中止は畳み、Iteration の列を出さない（UI-5）", async () => {

@@ -286,6 +286,8 @@ describe("dg guide", () => {
       "Mismatches with the documents",
       "## References",
       "mismatch with the references section",
+      // 前の回の食い違いは記録に残り PR の本文に入るので、後の回で重ねて出さない（t1364）
+      "do not report it again",
       "If there is no section, do not compare",
     ])
       expect(look, word).toContain(word);

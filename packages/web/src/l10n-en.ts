@@ -450,9 +450,12 @@ export const EN: Readonly<Record<string, string>> = {
   "＋足す": "+ Add",
   値を入れる属性: "Attribute to set",
   属性を選ぶ: "Choose an attribute",
+  "backport の元": "Backport of",
+  統合: "Promote",
   // components/ticket-props.tsx
   ブランチ名をコピー: "Copy branch name",
   不明: "Unknown",
+  "（{0} から）": "(from {0})",
   // components/ticket-runs.tsx
   "Run はない": "No runs",
   結果: "Result",

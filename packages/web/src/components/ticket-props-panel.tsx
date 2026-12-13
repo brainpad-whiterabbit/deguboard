@@ -233,11 +233,18 @@ export function PanelProps({
       items: [
         row("dependsOn", tr("依存先"), a.dependsOnView),
         row("dependents", tr("依存元"), a.dependentsView),
+        a.backportOfView && propRow("backportOf", tr("backport の元"), a.backportOfView),
       ],
     },
     {
       title: tr("作業"),
-      items: [row("branch", tr("ブランチ"), a.branchView), row("pr", "PR", a.prView)],
+      // base・統合は記録があるときだけの読むだけの行（書き換えは CLI の ticket update --base と起票。TK-15・TK-16）
+      items: [
+        row("branch", tr("ブランチ"), a.branchView),
+        row("pr", "PR", a.prView),
+        a.baseView && propRow("base", "base", a.baseView),
+        a.promoteView && propRow("promote", tr("統合"), a.promoteView),
+      ],
     },
     {
       title: tr("記録"),
