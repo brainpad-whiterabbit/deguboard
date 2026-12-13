@@ -1,0 +1,48 @@
+id: p200
+tickets: [t1365, t1362, t1363, t1366, t1367, t1359, t1368, t1357, t1364, t1358, t1369, t1370]
+after:
+  t1368:
+    - t1365
+  t1359:
+    - t1365
+  t1357:
+    - t1359
+    - t1367
+  t1364:
+    - t1362
+    - t1363
+  t1369:
+    - t1364
+    - t1357
+pending_approval: true
+details:
+  t1365:
+    scope: env の値は変えず、ヘルプ・usage（英日）・プリセットの定義のコメントだけを直す
+    tier: standard
+  t1368:
+    scope: branching.ts の関数とテストまで。コマンドと画面は t1369・t1370
+    approach: モードと中の値から 5 つの値を作る関数を正にし、読み取りは各モードで作り直して一致を見る
+    tier: heavy
+  t1369:
+    scope: dg config branching と要件 5.10・guide-config まで。画面は t1370
+    approach: 結果を決める関数を git を読まない形で置き、コマンドは config と Epic・Iteration を集めて渡すだけにする
+    tier: heavy
+  t1370:
+    scope: 読むだけの節とグラフまで。モードを選んで書く操作は含めない
+    tier: standard
+  t1357:
+    tier: heavy
+  t1358:
+    tier: light
+  t1359:
+    tier: light
+  t1362:
+    tier: light
+  t1363:
+    tier: standard
+  t1364:
+    tier: standard
+  t1366:
+    tier: standard
+  t1367:
+    tier: standard
