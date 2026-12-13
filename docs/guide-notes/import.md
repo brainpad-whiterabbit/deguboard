@@ -6,3 +6,6 @@ Basis: in s44, t1207 put the three states of the setup checklist and the mark sh
 
 When a ticket changes what a command does, its `## References` section names that command's help, the guide that gives its steps, and each file it expects to add, marked `(new)`.
 Basis: in s50, the ticket-caused review findings were 0.462 per reviewed ticket (ticket-cause-findings-per-reviewed), and t1315 alone had 3 of them. Drop this rule when ticket-cause-findings-per-reviewed stays at grade A (0.2 or lower) for 3 Iterations in a row.
+
+When a ticket adds a new mechanism (such as a new field together with the command that uses it), file one ticket that records it and one that uses it, and chain them with depends_on. When the change is expected to exceed 500 changed lines (additions + deletions), divide it further.
+Basis: in s51, 9 of 29 tickets exceeded 500 changed lines (slicing oversized-ticket-rate 0.31, grade C, up from 0.154 in s50); t1341 (1335 lines) added the new field of e46 together with the command that uses it, and 15 of the 25 heavy review findings came from tickets over 500 lines. Drop this rule when slicing oversized-ticket-rate stays at grade A (0.1 or lower) for 3 Iterations in a row.
