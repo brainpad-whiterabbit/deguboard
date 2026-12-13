@@ -1,0 +1,11 @@
+ticket: t1365
+rounds:
+  - at: 2026-12-13T03:25:13Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/usage.md
+        line: 72
+        reason: '"every promote ticket must first bring the target branch into its work branch" (usage.ja.md:72 "入れ先のブランチを作業ブランチへ取り込む" too): a promote ticket has no work branch of its own; its branch is promote.from (dg gate --help). Readers may not see that it means bringing staging into main (or production into staging) each time, and dg gate --help says that is done through a pull request, which the review.mode local setup has none of.'
+        fix: Say "bring the target branch into the source branch (for example staging into main)" in both languages, and leave the how to dg next / dg gate --help.
