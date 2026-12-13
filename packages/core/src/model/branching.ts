@@ -33,7 +33,7 @@ export interface BranchingValues {
  * merge.base_methods はチケットの base で方法を選び、統合チケットかどうかを見ない。そのため、普通のチケットも base にする
  * main には merge を書かない（書くと main を base にするチケットがみなマージコミットになり、review.mode: local の dg merge に拒まれる）。
  * 統合の PR は、--method を省いた dg pr merge が base_methods に関わらずマージコミットで入れる（model/merge-method.ts）。
- * staging・production のように統合の PR だけが向かうブランチには、統合の履歴を残して次の統合が同じ所で競合しないよう merge を書く
+ * staging・production のように統合だけが向かうブランチに merge を書く理由は env の項に書く
  */
 export const BRANCHING_VALUES: Record<BranchingPreset, BranchingValues> = {
   // 作業ブランチを main から切って main へ squash する。今までの dg init と同じ
@@ -52,7 +52,10 @@ export const BRANCHING_VALUES: Record<BranchingPreset, BranchingValues> = {
       promotions: ["develop=main"],
     },
   },
-  // main に作業を集め、環境のブランチへ順に統合する（main → staging → production）
+  // main に作業を集め、環境のブランチへ順に統合する（main → staging → production）。review.mode: pr で使う前提。
+  // staging=merge・production=merge は、PR の形では効き目がない（--method を省いた dg pr merge は統合チケットをいつもマージコミットで入れる）。
+  // それでも書き続けるのは、外すと review.mode: local の dg merge が統合を squash し、to に from にないコミットが残って、
+  // 2 回目からの統合で毎回 to の取り込みが要るため。書いておけば dg merge が拒み（REJECTED）、その形を始めから避けられる
   env: {
     git: { base_branch: "main", promotions: ["main=staging", "staging=production"] },
     merge: { base_methods: ["staging=merge", "production=merge"] },
@@ -72,7 +75,7 @@ export const BRANCHING_SUMMARIES: Record<BranchingPreset, string> = {
     "an Epic gathers its work on its base branch (feature/<name>, set with dg epic update --base), which a promote ticket merges into main; tickets based on main are squashed, and dg pr merge merges a promote pull request with a merge commit",
   "git-flow":
     "work branches are cut from develop; tickets labeled hotfix are cut from main as hotfix/<id>-<value>; dg next suggests promoting develop into main; tickets based on main (hotfix ones included) are squashed, and dg pr merge merges a promote pull request with a merge commit",
-  env: "work branches are cut from main; dg next suggests promoting main into staging and staging into production, merged with merge commits",
+  env: "for review.mode pr: work branches are cut from main; dg next suggests promoting main into staging and staging into production, and dg pr merge merges those promote pull requests with merge commits; merge.base_methods names merge for staging and production, so with review.mode local dg merge (which only squashes) refuses the promote tickets",
   "trunk-release":
     "work branches are cut from main; a fix reaches a release branch (release/<version>) through a backport ticket (backport_to), squashed",
 };
