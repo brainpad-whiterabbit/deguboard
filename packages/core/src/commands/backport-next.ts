@@ -68,6 +68,3 @@ export function backportSuggestionStep(
     ),
   };
 }
-
-// まとめる関数は helpers.ts に置く。backport-next.test.ts がここから引くので、ここからも出す
-export { joinSuggestionSteps } from "./helpers.js";
