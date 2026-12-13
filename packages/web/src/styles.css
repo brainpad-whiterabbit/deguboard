@@ -3454,6 +3454,98 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-tools + .empty {
   margin-top: 0.75rem;
 }
+/* ブランチ戦略の節の先頭（pages/config-branching.tsx。読むだけ）。グラフは横に長くなるので、節の幅で横に送る */
+.config-branching {
+  padding: 0.5rem 0.6rem;
+}
+.config-branching-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin: 0 0 0.3rem;
+}
+.config-branching-mode-name {
+  background: color-mix(in srgb, var(--vscode-focusBorder) 18%, transparent);
+  color: inherit;
+}
+.config-branching-value code {
+  overflow-wrap: anywhere;
+}
+.config-branching-scroll {
+  overflow-x: auto;
+  padding: 0.3rem 0;
+  background: color-mix(in srgb, var(--dg-border) 18%, transparent);
+}
+.config-branching-graph {
+  display: block;
+  max-width: none;
+}
+.config-branching-graph text {
+  fill: currentColor;
+}
+.config-branching-name {
+  font-size: 13px;
+}
+.config-branching-name.long {
+  font-weight: 600;
+}
+.config-branching-graph .config-branching-note,
+.config-branching-graph .config-branching-method {
+  font-size: 10.5px;
+  fill: var(--vscode-descriptionForeground);
+}
+.config-branching-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.config-branching-line.branch {
+  stroke-width: 3;
+}
+.config-branching-line.default {
+  stroke: var(--vscode-focusBorder);
+}
+/* パターンのレーンは当たるブランチの代表なので破線にする */
+.config-branching-line.pattern {
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+}
+.config-branching-commit {
+  fill: var(--vscode-editor-background, transparent);
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.config-branching-merge {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.config-branching-merge.dot {
+  fill: currentColor;
+  stroke: none;
+}
+/* 統合（promote）は長く続くブランチどうしの合流なので、色で作業ブランチの合流と分ける */
+.config-branching-merge.promote {
+  stroke: var(--dg-label-3);
+  stroke-width: 3;
+}
+.config-branching-merge.promote.dot {
+  fill: var(--dg-label-3);
+}
+.config-branching-merge.refused {
+  stroke: var(--vscode-errorForeground);
+  stroke-dasharray: 4 3;
+}
+.config-branching-merge.refused.dot {
+  fill: var(--vscode-errorForeground);
+}
+.config-branching-merges {
+  margin-top: 0.4rem;
+}
+.config-branching-refused {
+  color: var(--vscode-errorForeground);
+}
 /* 振り返りの節（読むだけ）。観点はほかの項目と同じ行（.config-field）、指標はその下に字下げした子の行（ID と数え方の最初の文）にし、全文は「詳しく」に畳む */
 .config-retro > .config-summary,
 .config-labels > .config-summary {

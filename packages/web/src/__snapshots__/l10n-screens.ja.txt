@@ -388,61 +388,6 @@ Plan のチケットを同時に進める数の上限（1〜10）
 既定に戻す
 詳しく
 work.parallel
-マージの方法
-merge.method
-[title] 既定は squash
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 merge.method）
-dg pr merge の既定のマージの方法
-squash
-（既定）
-merge
-rebase
-[title] 既定の squash に戻す
-既定に戻す
-詳しく
-merge.method
-向き先ごとのマージの方法
-merge.base_methods
-[title] 既定は 空
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 merge.base_methods）
-base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
-空
-[aria-label] 項目
-[placeholder] 例 [feature/*=squash, main=merge]
-足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: どの base にも merge.method を使う
-詳しく
-merge.base_methods
-マージしたら作業ブランチを消す
-merge.delete_branch
-[title] 既定は false
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 merge.delete_branch）
-dg pr merge でマージしたら作業ブランチも消す
-無効
-[title] 既定の false に戻す
-既定に戻す
-詳しく
-merge.delete_branch
-マージしたらローカルの base を最新にする
-merge.update_base
-[title] 既定は true
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 merge.update_base）
-PR がマージされたら、ローカルの base を早送りする
-無効
-[title] 既定の true に戻す
-既定に戻す
-詳しく
-merge.update_base
 見直しとマージの進め方
 review.mode
 [title] 既定は pr
@@ -667,6 +612,54 @@ git.data_branch
 空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 詳しく
 git.data_branch
+worktree の置き場所
+worktree.root
+[title] 既定は ../<repo>.worktrees
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 worktree.root）
+作業 worktree の置き場所
+[title] 既定の ../<repo>.worktrees に戻す
+既定に戻す
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+詳しく
+worktree.root
+worktree の準備のコマンド
+worktree.setup
+[title] 既定は 空
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 worktree.setup）
+新しい作業 worktree で最初に回す準備のコマンド
+空
+[aria-label] 項目
+[placeholder] 例 [mise, run, setup]
+足す
+[title] 既定の 空 に戻す
+既定に戻す
+空のとき: 何も回さない
+詳しく
+worktree.setup
+ブランチ戦略
+読み取ったモード
+github-flow
+基準のブランチ
+:
+main
+モードは記録せず、下の値から毎回読み取る（dg の動きはモードで変わらない）。グラフは今の決まりで dg がどこから切り、どこへどの方法で入れるかで、git のブランチの今の姿ではない（
+dg config branching
+）
+[aria-label] ブランチ戦略の git のグラフ
+main
+既定の base
+<id>-<value>
+作業ブランチ
+squash
+[aria-label] 合流とその方法
+<id>-<value>
+→
+main
+squash
 基準のブランチ
 git.base_branch
 [title] エージェントに頼む（Shift+F10）
@@ -724,34 +717,61 @@ git.promotions
 空のとき: dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ
 詳しく
 git.promotions
-worktree の置き場所
-worktree.root
-[title] 既定は ../<repo>.worktrees
+マージの方法
+merge.method
+[title] 既定は squash
 変更あり
 [title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 worktree.root）
-作業 worktree の置き場所
-[title] 既定の ../<repo>.worktrees に戻す
+[aria-label] エージェントに頼む（設定の項目 merge.method）
+dg pr merge の既定のマージの方法
+squash
+（既定）
+merge
+rebase
+[title] 既定の squash に戻す
 既定に戻す
-空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 詳しく
-worktree.root
-worktree の準備のコマンド
-worktree.setup
+merge.method
+向き先ごとのマージの方法
+merge.base_methods
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 worktree.setup）
-新しい作業 worktree で最初に回す準備のコマンド
+[aria-label] エージェントに頼む（設定の項目 merge.base_methods）
+base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
 空
 [aria-label] 項目
-[placeholder] 例 [mise, run, setup]
+[placeholder] 例 [feature/*=squash, main=merge]
 足す
 [title] 既定の 空 に戻す
 既定に戻す
-空のとき: 何も回さない
+空のとき: どの base にも merge.method を使う
 詳しく
-worktree.setup
+merge.base_methods
+マージしたら作業ブランチを消す
+merge.delete_branch
+[title] 既定は false
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 merge.delete_branch）
+dg pr merge でマージしたら作業ブランチも消す
+無効
+[title] 既定の false に戻す
+既定に戻す
+詳しく
+merge.delete_branch
+マージしたらローカルの base を最新にする
+merge.update_base
+[title] 既定は true
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 merge.update_base）
+PR がマージされたら、ローカルの base を早送りする
+無効
+[title] 既定の true に戻す
+既定に戻す
+詳しく
+merge.update_base
 チケット
 優先度 high の判断基準
 priority.high
