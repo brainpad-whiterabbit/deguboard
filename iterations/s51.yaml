@@ -1,7 +1,7 @@
 id: s51
 name: s51
 goal: いろいろなブランチ戦略に対応する（e46 の全体）。PR の向き先を明示し（t1331）、チケットごとの base を決めて記録し（t1332）、判定をその base へ付け替え（t1333）、長く続くブランチを claim で作り（t1334）、作業ブランチの名前に接頭辞を付ける（t1335）。続けて、向き先ごとのマージの方法（t1336）、統合チケット（t1337・t1338）、backport（t1339）、積み上げる PR（t1341）、dg init のプリセット（t1340）を進める。e46 の外では、起票の guide.notes の規則（t1329）と、test:vscode のときどき落ちる検査（t1330）を直す。
-status: active
+status: closed
 started_at: 2026-12-11T11:56:42Z
 checkpoints:
   - name: check
@@ -66,3 +66,6 @@ checkpoints:
     at: 2026-12-13T02:17:57Z
     by: maji/agent
     approved_by: maji
+closed_at: 2026-12-13T02:49:27Z
+completed: 30
+carried_over: 0
