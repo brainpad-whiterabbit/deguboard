@@ -1,0 +1,11 @@
+ticket: t1363
+rounds:
+  - at: 2026-12-13T03:25:37Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/guide-notes/work.md
+        line: 4
+        reason: The list of places to change or confirm names docs/usage*.md but not README*.md and docs/how-it-works*.md, which also state user-facing behavior and are user-facing English/Japanese pairs. An agent reading the list literally may skip them.
+        fix: Add README*.md and docs/how-it-works*.md to the parenthesized list, or replace the list with 'every hit, for example ...' so it reads as examples rather than an exhaustive set.
