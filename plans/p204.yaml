@@ -1,0 +1,51 @@
+id: p204
+tickets: [t1397, t1398, t1399, t1400, t1401, t1405, t1404, t1402, t1406, t1407]
+after:
+  t1405:
+    - t1397
+  t1404:
+    - t1398
+  t1402:
+    - t1404
+  t1399:
+    - t1402
+  t1406:
+    - t1402
+    - t1405
+  t1407:
+    - t1406
+    - t1399
+pending_approval: true
+details:
+  t1397:
+    scope: config.branching.set の判定を読まない関数に移し、表のテストで網羅する。振る舞いは変えない
+    tier: standard
+  t1398:
+    scope: workflow.show の行に値の種類を足し、Workflow のタブはそれで言葉を引く
+    approach: core の行に kind を返し、画面はキーの形を見ない
+    tier: heavy
+  t1399:
+    scope: test:related の対のテストの知らせと、config-list.tsx のテストの置き場、SCREEN_PATHS の決まり
+    tier: standard
+  t1400:
+    scope: 幅 420px の設定の一覧の高さの上限を test/layout で確かめる
+    tier: standard
+  t1401:
+    scope: ask-menu.layout.ts の動いたことを確かめる固定の待ちを、状態を待つ形にする
+    tier: standard
+  t1405:
+    scope: 戦略を替える道具の案内と、ヘルプの古い文を直す
+    tier: light
+  t1404:
+    scope: 設定画面の細部 6 点を直す
+    tier: standard
+  t1402:
+    scope: 設定画面の隠した操作・省いた注記・差し込み先の選択のアクセシビリティを直す
+    tier: standard
+  t1406:
+    scope: web が core を手で写す所と使わない部品を整理する。振る舞いは変えない
+    approach: 入力の名前は core が返す形に寄せ、写しはテストか core の関数で置き換える
+    tier: standard
+  t1407:
+    scope: CLI のオプションの単体テスト、vscode の検査の待ちと比較、古いテスト名
+    tier: standard
