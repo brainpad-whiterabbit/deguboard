@@ -3269,17 +3269,20 @@ button.row-label.label-procedure[aria-pressed="true"] {
   color: var(--vscode-foreground);
   font-weight: 600;
 }
-/* 書き先の範囲の説明。検索欄の下の一覧の先頭に流れる 1 行で出す（上に貼り付けると一覧の見える高さを削る）。
-   直すとチーム全員に効く項目が大半なので注意の色 */
+/* 書き先の範囲の説明。検索欄の下の一覧の先頭に流れる 1 行（見出しだけ。押すと説明を開く）で出す
+   （上に貼り付けたり全文を出したままにしたりすると、一覧の見える高さを削る）。直すとチーム全員に効く項目が大半なので注意の色 */
 .config-scope {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.5rem;
   margin: 0.5rem 0;
   padding: 0.2rem 0.6rem;
   border-left: 3px solid var(--dg-warning);
   background: color-mix(in srgb, var(--dg-warning) 10%, var(--vscode-editor-background));
   font-size: 0.9em;
+}
+.config-scope summary {
+  cursor: pointer;
+}
+.config-scope p {
+  margin: 0.25rem 0 0.1rem;
 }
 /* Workflow のタブは書き先ではなく読むだけなので、注意と情報の色を使わない */
 .config-scope.config-workflow {
@@ -3311,8 +3314,9 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-filter {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.35em;
-  padding: 0.15em 0.6em;
+  gap: 0.3em;
+  padding: 0.1em 0.5em;
+  font-size: 0.9em;
   border: 1px solid var(--dg-border);
   border-radius: 999px;
   background: transparent;

@@ -31,7 +31,7 @@
 // 人が開け閉めしていない節は、変えた項目か上書きのある節と「コミットと push」の節を開く（sectionOpen）。そうして開いた節は、
 // その項目を既定に戻して保存しても（上書きを外しても）画面を開いている間は閉じない。検索か絞り込みをしている間は当たった節をすべて開く。
 // 検索欄の横には絞り込み（すべて・チームで変えた・自分で変えている・自分で変えられる。判定は config-source.ts の filterHit）を
-// 検索に当たった数と一緒に並べ、検索と重ねて当てる。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行で出す（上に貼り付けない）。
+// 検索に当たった数と一緒に並べ、検索と重ねて当てる。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
 // - 上書きしていない項目：欄はチームで共有する config.yaml の値（view.team。書いていなければ既定）を出し、config.set で書く。
 //   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す。個人で上書きできる項目（scope が local）には
 //   「自分だけ変える」を出し、押すとチームの値を入れた欄を行の下に開く。値を変えて確定するまで書かず（開いただけで
@@ -964,28 +964,37 @@ export function ConfigPage() {
             </div>
           ) : null}
         </div>
-        {/* 範囲の説明は一覧の先頭の 1 行にし、スクロールで流す（上に貼り付けると一覧の見える高さを削るため） */}
+        {/* 範囲の説明は一覧の先頭の 1 行（見出しだけ。押すと説明を開く）にし、スクロールで流す（上に貼り付けたり、
+            説明の全文を出したままにしたりすると、狭い左パネルで一覧の見える高さを削るため。書き先は行の 2 段目と保存の確かめ・知らせにも出る） */}
         {tab === WORKFLOW_TAB ? (
-          <p className="config-scope config-workflow" role="note">
-            <strong>{tr("カンバンの流れと権限（読むだけ）")}</strong>
-            <span>
-              {trNode(
-                "deguboard ブランチの {0} の今効いている値（省いた値は既定）。変えるには、行か節の見出しの吹き出しからエージェントに頼む",
-                <code>workflow.yaml</code>,
-              )}
-            </span>
-          </p>
+          <div className="config-scope config-workflow" role="note">
+            <details>
+              <summary>
+                <strong>{tr("カンバンの流れと権限（読むだけ）")}</strong>
+              </summary>
+              <p>
+                {trNode(
+                  "deguboard ブランチの {0} の今効いている値（省いた値は既定）。変えるには、行か節の見出しの吹き出しからエージェントに頼む",
+                  <code>workflow.yaml</code>,
+                )}
+              </p>
+            </details>
+          </div>
         ) : (
-          <p className="config-scope config-team" role="note">
-            <strong>{tr("チームの設定と自分の上書き")}</strong>
-            <span>
-              {trNode(
-                "欄は今効いている値。直すと deguboard ブランチの {0} に書き、push すると全員に効く。「自分」の印の項目は、直すと Git に入らない {1} に書く",
-                <code>config.yaml</code>,
-                <code>deguboard-local/config.yaml</code>,
-              )}
-            </span>
-          </p>
+          <div className="config-scope config-team" role="note">
+            <details>
+              <summary>
+                <strong>{tr("チームの設定と自分の上書き")}</strong>
+              </summary>
+              <p>
+                {trNode(
+                  "欄は今効いている値。直すと deguboard ブランチの {0} に書き、push すると全員に効く。「自分」の印の項目は、直すと Git に入らない {1} に書く",
+                  <code>config.yaml</code>,
+                  <code>deguboard-local/config.yaml</code>,
+                )}
+              </p>
+            </details>
+          </div>
         )}
         {tab === WORKFLOW_TAB ? (
           <WorkflowPanel workflow={store.workflow} query={query} />

@@ -1982,11 +1982,14 @@ describe("設定画面の絞り込みと範囲の説明の行（t1390）", () =>
     expect(shownKeys().sort()).toEqual(["actions.test", "commit.mode", "guide.notes.work"]);
   });
 
-  it("範囲の説明は検索欄と絞り込みの下、一覧の先頭の 1 行に出す（Workflow のタブも同じ）", async () => {
+  it("範囲の説明は検索欄と絞り込みの下、一覧の先頭の 1 行（見出しだけで、説明は畳む）に出す（Workflow のタブも同じ）", async () => {
     const { client } = configClient();
     mount(client);
     await screen.findByText("コミットの仕方");
     const note = screen.getByRole("note");
+    const details = note.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")!.textContent).toBe("チームの設定と自分の上書き");
     const searchbox = screen.getByRole("searchbox", { name: "設定を検索" });
     const follows = (a: Node, b: Node) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
