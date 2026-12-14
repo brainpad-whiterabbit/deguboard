@@ -1,0 +1,32 @@
+ticket: t1395
+rounds:
+  - at: 2026-12-14T15:11:21Z
+    findings:
+      - severity: light
+        category: accessibility
+        cause: implementation
+        file: packages/web/src/pages/config-branching.tsx
+        line: 334
+        reason: "The overview note (and the set-form note in config-branching-set.tsx:158) is kept to one line by CSS nowrap + ellipsis, not by its length: in the VS Code sidebar width the Japanese text (about 45 characters) overflows, so the second sentence (図は dg がどこから切り…) is cut off. The full text stays in the DOM, so screen readers read it, but the title tooltip on a non-focusable <p> cannot be reached by keyboard, so sighted keyboard users cannot read the cut-off part."
+        fix: Shorten the notes further so they fit the sidebar width on their own (for example, drop the second sentence of the overview note, since the graph is right below it), or let them wrap to two lines at narrow widths instead of cutting them off.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/web/src/pages/config-branching.tsx
+        line: 293
+        reason: The note says the mode is read from 「下の値」("the values below"), but most of those values are now folded under 「個別に調整」 below the set form, and the item right below is git.base_branch only, so "below" points less clearly at what it means.
+        fix: Name the values instead of their position (for example 「ブランチ戦略の値から」), or leave as is.
+      - severity: light
+        category: convention (tool use)
+        cause: implementation
+        file: packages/web/src/pages/config-branching.tsx
+        line: 1
+        reason: The implementer edited config-branching.tsx once with Bash python, where the global instructions say to edit existing files with Read then Edit (Bash only for mechanical replacements across many files). The resulting content is correct and passed the check, so it does not affect the deliverable.
+        fix: Nothing to change in the PR; use Edit for such edits next time.
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: docs/usage.md
+        line: 73
+        reason: "The diff changes files not listed in the References section: docs/usage.md, docs/usage.ja.md, packages/web/src/ui-state.ts, test/vscode/sidebar.vscode.ts (and the l10n snapshots). The listed docs/requirements.md (UI-14), ADR-039, and config-branching-set.test.tsx are untouched. The spread is small and appropriate (usage docs describe the section layout; no promise in UI-14 changed)."
+        fix: None needed for this PR; list the usage docs and the VS Code screen test in References for similar tickets.
