@@ -38,7 +38,6 @@ import {
   groupOf,
   isModified,
   fieldMatch,
-  metricSummary,
   retroChanges,
   nameOf,
   remoteHintOf,
@@ -2606,10 +2605,17 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
   const section = () => screen.getByRole("region", { name: "振り返り" });
   const perspectiveOf = (id: string) =>
     document.querySelector<HTMLElement>(`[data-perspective="${id}"]`)!;
-  const metricOf = (key: string) => document.querySelector<HTMLElement>(`[data-metric="${key}"]`)!;
-  /** 指標の「詳しく」 */
-  const moreOf = (key: string) => metricOf(key).querySelector<HTMLDetailsElement>(".config-more")!;
-  const summaryOf = (el: Element) => el.querySelector(":scope > summary")!;
+  /** 指標の ID のチップ */
+  const chipOf = (key: string) =>
+    document.querySelector<HTMLButtonElement>(`button[data-metric="${key}"]`)!;
+  const expanded = (key: string) => chipOf(key).getAttribute("aria-expanded") === "true";
+  /** 開いた指標の定義（閉じていれば null） */
+  const detailOf = (key: string) =>
+    document.querySelector<HTMLElement>(`[data-metric-detail="${key}"]`);
+  const openDetails = () =>
+    [...document.querySelectorAll("[data-metric-detail]")].map((e) =>
+      e.getAttribute("data-metric-detail"),
+    );
 
   it("観点をほかの項目と同じ行（名前・ID・指標の数、下に問いを切らずに）で出し、入力欄も畳む三角も置かない", async () => {
     mount(retroClient());
@@ -2628,10 +2634,12 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
       [true, "コストcost変更あり指標なし", "時間とトークンはどこに使われたか"],
     ]);
     expect(perspectiveOf("review").querySelector(".config-key")!.textContent).toBe("review");
-    // 観点は <details> で畳まない（畳むのは節そのものと、指標の「詳しく」だけ）
-    expect(s.querySelectorAll("details:not(.config-more, .config-fold)")).toHaveLength(0);
-    // ボタンは観点ごとの頼む吹き出しだけ
-    expect(s.querySelectorAll("input, select, textarea, button:not(.ask-bubble)")).toHaveLength(0);
+    // 観点も指標も <details> で畳まない（畳むのは節そのものだけ）
+    expect(s.querySelectorAll("details:not(.config-fold)")).toHaveLength(0);
+    // ボタンは観点ごとの頼む吹き出しと、指標のチップだけ
+    expect(
+      s.querySelectorAll("input, select, textarea, button:not(.ask-bubble, .config-retro-chip)"),
+    ).toHaveLength(0);
     expect(s.querySelectorAll("button.ask-bubble")).toHaveLength(2);
   });
 
@@ -2661,31 +2669,46 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     expect(asks.length).toBeGreaterThan(0);
   });
 
-  it("指標は ID と数え方の最初の文の子の行で出し、全文・出どころ・測れないものは「詳しく」に畳む", async () => {
+  it("指標は観点の行の下に ID のチップで並べ、定義・出どころ・測れないものは押したときだけ出す", async () => {
     mount(retroClient());
     await screen.findByText("コミットの仕方");
-    expect(
-      [...perspectiveOf("review").querySelectorAll("[data-metric] > .config-field-head")].map(
-        (e) => e.textContent,
+    const chips = [
+      ...perspectiveOf("review").querySelectorAll<HTMLButtonElement>(
+        ":scope > .config-retro-chips > button",
       ),
-    ).toEqual([
-      "first-pass-rate最初の見直しで通ったチケットの割合。",
-      "fix-rounds手直しの回数の平均",
+    ];
+    expect(chips.map((e) => [e.type, e.textContent, e.getAttribute("aria-expanded")])).toEqual([
+      ["button", "first-pass-rate", "false"],
+      ["button", "fix-rounds", "false"],
     ]);
-    const more = moreOf("review.first-pass-rate");
-    expect(more.open).toBe(false);
-    expect(summaryOf(more).textContent).toBe("詳しく");
-    fireEvent.click(summaryOf(more));
-    expect(more.open).toBe(true);
-    const dl = within(more.querySelector("dl")!);
+    // 閉じている間は定義の文を出さない
+    expect(openDetails()).toEqual([]);
+    expect(screen.queryByText(/最初の見直しで通ったチケットの割合/)).toBeNull();
+    // 指標のない観点はチップの並びを置かない
+    expect(perspectiveOf("cost").querySelector(".config-retro-chips")).toBeNull();
+
+    fireEvent.click(chipOf("review.first-pass-rate"));
+    expect(expanded("review.first-pass-rate")).toBe(true);
+    const detail = detailOf("review.first-pass-rate")!;
+    expect(chipOf("review.first-pass-rate").getAttribute("aria-controls")).toBe(detail.id);
+    const dl = within(detail.querySelector("dl")!);
     expect(dl.getByText("最初の見直しで通ったチケットの割合。手直しの Run を数える")).toBeTruthy();
     expect(dl.getByText("dg metrics show --iteration <S>")).toBeTruthy();
     expect(dl.getByText("見逃した不具合")).toBeTruthy();
-    // 測れないものがない指標はその見出しを出さない
-    expect(within(metricOf("review.fix-rounds")).queryByText("この指標で測れないもの")).toBeNull();
+
+    // もう 1 つ押すと両方を開いて出し、測れないもののない指標はその見出しを出さない
+    fireEvent.click(chipOf("review.fix-rounds"));
+    expect(openDetails()).toEqual(["review.first-pass-rate", "review.fix-rounds"]);
+    expect(within(detailOf("review.fix-rounds")!).queryByText("この指標で測れないもの")).toBeNull();
+
+    // もう一度押すと閉じる
+    fireEvent.click(chipOf("review.first-pass-rate"));
+    expect(expanded("review.first-pass-rate")).toBe(false);
+    expect(chipOf("review.first-pass-rate").hasAttribute("aria-controls")).toBe(false);
+    expect(openDetails()).toEqual(["review.fix-rounds"]);
   });
 
-  it("評価の基準のある指標は「詳しく」に良い向きと A・B の境目を出し、基準のない指標は見出しごと出さない", async () => {
+  it("評価の基準のある指標は定義に良い向きと A・B の境目を出し、基準のない指標は見出しごと出さない", async () => {
     const { client, config } = configClient();
     const perspectives = structuredClone(RETRO);
     // 低いほど良い指標（境目は A が B より小さい）
@@ -2697,6 +2720,14 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     Object.assign(config, { retro: { perspectives } });
     mount(client);
     await screen.findByText("コミットの仕方");
+    for (const key of [
+      "review.first-pass-rate",
+      "review.fix-rounds",
+      "review.heavy-per-reviewed",
+    ]) {
+      fireEvent.click(chipOf(key));
+    }
+    const metricOf = (key: string) => detailOf(key)!;
     const gradeOf = (key: string) =>
       metricOf(key).querySelector(".config-retro-grade")?.textContent ?? null;
     expect(gradeOf("review.first-pass-rate")).toBe(
@@ -2719,7 +2750,7 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     expect(within(perspectiveOf("review")).queryByText(/指標は振り返りで提案し/)).toBeNull();
   });
 
-  it("検索は観点の名前・問いと指標の ID・数え方・出どころ・測れないもの・評価の基準に当たり、当たった指標の「詳しく」を開いて出す", async () => {
+  it("検索は観点の名前・問いと指標の ID・数え方・出どころ・測れないもの・評価の基準に当たり、当たった指標の定義を開いて出す", async () => {
     mount(retroClient());
     await screen.findByText("コミットの仕方");
     const search = screen.getByLabelText("設定を検索");
@@ -2731,18 +2762,18 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
         e.getAttribute("data-metric"),
       ),
     });
-    // 観点の問いに当たる：指標をすべて出し、指標の「詳しく」は閉じたまま
+    // 観点の問いに当たる：指標のチップをすべて出し、定義は閉じたまま
     fireEvent.change(search, { target: { value: "マージの前" } });
     expect(shown()).toEqual({
       perspectives: ["review"],
       metrics: ["review.first-pass-rate", "review.fix-rounds"],
     });
-    expect(moreOf("review.first-pass-rate").open).toBe(false);
+    expect(openDetails()).toEqual([]);
     // 観点の名前（指標のない観点）
     fireEvent.change(search, { target: { value: "コスト" } });
     expect(shown()).toEqual({ perspectives: ["cost"], metrics: [] });
     // 指標の出どころ・ID・数え方の 2 文目・測れないもの・評価の基準（画面に出す文。基準のない指標には当たらない）に当たる：
-    // 当たった指標だけを、「詳しく」を開いて出す
+    // 当たった指標だけを、定義を開いて出す
     for (const [query, key] of [
       ["GH PR", "review.fix-rounds"],
       ["first-pass", "review.first-pass-rate"],
@@ -2753,8 +2784,15 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     ] as const) {
       fireEvent.change(search, { target: { value: query } });
       expect(shown()).toEqual({ perspectives: ["review"], metrics: [key] });
-      expect(moreOf(key).open).toBe(true);
+      expect(expanded(key)).toBe(true);
+      expect(openDetails()).toEqual([key]);
     }
+    // 当たって開いた定義も、チップを押せば閉じられる
+    fireEvent.click(chipOf("review.first-pass-rate"));
+    expect(openDetails()).toEqual([]);
+    // 検索語が変わると押した分を忘れ、当たった指標をまた開く
+    fireEvent.change(search, { target: { value: "見逃し" } });
+    expect(openDetails()).toEqual(["review.first-pass-rate"]);
     // どれにも当たらなければ節を出さない
     fireEvent.change(search, { target: { value: "見つからない" } });
     expect(screen.queryByRole("region", { name: "振り返り" })).toBeNull();
@@ -2764,17 +2802,8 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     expect(screen.queryByText("該当する設定がない")).toBeNull();
     // 検索を消すと畳む
     fireEvent.change(search, { target: { value: "" } });
-    expect(moreOf("review.first-pass-rate").open).toBe(false);
-  });
-
-  it("要約は数え方の最初の文（「。」か英語の「. 」の先に来る方まで）、文の終わりがなければ全文", () => {
-    expect(metricSummary("一文目。二文目。")).toBe("一文目。");
-    expect(metricSummary("句点のない文")).toBe("句点のない文");
-    expect(metricSummary("Share of tickets. Count the runs. More.")).toBe("Share of tickets.");
-    expect(metricSummary("One sentence only.")).toBe("One sentence only.");
-    // 文の中の「.」（版や小数）は文の終わりとみなさない
-    expect(metricSummary("Runs of v1.2 per ticket")).toBe("Runs of v1.2 per ticket");
-    expect(metricSummary("英語の文 like this. と混ざる。")).toBe("英語の文 like this.");
+    expect(openDetails()).toEqual([]);
+    expect(expanded("review.first-pass-rate")).toBe(false);
   });
 
   it("英語の表示では節の文字列を英語の訳で出す（観点の名前と問いは書いたまま）", async () => {
@@ -2785,6 +2814,12 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
       const s = screen.getByRole("region", { name: "Retro" });
       expect(within(s).getByText("Metrics: 2")).toBeTruthy();
       expect(within(s).getByText("No metrics")).toBeTruthy();
+      fireEvent.click(chipOf("review.first-pass-rate"));
+      // 定義の文は dg retro が照らす正本なので訳さず、書いたまま出す
+      expect(
+        within(s).getByText("最初の見直しで通ったチケットの割合。手直しの Run を数える"),
+      ).toBeTruthy();
+      expect(within(s).getByText("How to count")).toBeTruthy();
       expect(
         within(s).getByText(
           "Higher is better. 0.8 or more is A, 0.6 or more is B, and anything else is C",

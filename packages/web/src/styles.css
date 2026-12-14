@@ -3922,7 +3922,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-branching-custom {
   color: var(--vscode-editorWarning-foreground, var(--dg-warning));
 }
-/* 振り返りの節（読むだけ）。観点はほかの項目と同じ行（.config-field）、指標はその下に字下げした子の行（ID と数え方の最初の文）にし、全文は「詳しく」に畳む */
+/* 振り返りの節（読むだけ）。観点はほかの項目と同じ行（.config-field）、指標はその下に ID のチップ（.chip）を並べ、押した指標の定義だけをその下に字下げして出す */
 .config-retro > .config-fold > .config-summary,
 .config-labels > .config-fold > .config-summary {
   padding: 0 0.6rem;
@@ -3935,16 +3935,23 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-retro-perspective > .config-hint {
   margin: 0;
 }
+.config-retro-chips {
+  margin-top: 0.3rem;
+}
+/* 開いている指標のチップは、絞り込みの選んだチップと同じに塗る */
+.config-retro-chip[aria-expanded="true"],
+.config-retro-chip[aria-expanded="true"]:hover {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border-color: var(--vscode-button-background);
+}
+.config-retro-chip[aria-expanded="true"] code {
+  color: inherit;
+}
 .config-retro-metric {
-  margin-left: 0.8rem;
-  padding: 0.3rem 0 0.3rem 0.6rem;
+  margin: 0.3rem 0 0 0.8rem;
+  padding: 0.2rem 0 0.2rem 0.6rem;
   border-left: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
-}
-.config-retro-summary {
-  font-size: 0.92em;
-}
-.config-retro-metric .config-more {
-  margin-top: 0.15rem;
 }
 .config-retro-metric dl {
   margin: 0.3rem 0 0.2rem;
