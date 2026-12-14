@@ -29,13 +29,14 @@
 // 説明の下の「差し込み先を足す」で選ぶと行が開き、空にして保存すると候補に戻る。検索語があるときは当たった差し込み先をすべて行に出す。
 // models.<tier> と agent ごとの models.<agent>.<tier> は、行が段階・列が共通と agent の 1 つの表にする（分け方は config-models.ts、描くのは modelsTable）。
 // 欄ごとの保存・上書き・既定に戻す・検索と絞り込みはほかの行と同じで、agent の列の空の欄は従う共通の値を薄く出す。
+// 表は項目の名前と要約を出さないので、検索語があるときは表の上の「詳しく」を開き、当たった項目の名前と文をそこで見せる。
 // 検索は表示名・キー・要約・詳しい説明に当て、畳んだ文（キー・詳しい説明）だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
 // 節（まとまり・振り返り・ラベル）は見出しを押して開け閉めし、見出しに項目の数・チームが既定から変えた数・自分で上書きしている数を出す。
 // ブランチ戦略の節は閉じている間、見出しに読み取ったモードも出す。開け閉めは見た目の状態（ui-state.ts の CONFIG_SECTIONS_KEY）に残し、
 // 人が開け閉めしていない節は、変えた項目か上書きのある節と「コミットと push」の節を開く（sectionOpen）。そうして開いた節は、
 // その項目を既定に戻して保存しても（上書きを外しても）画面を開いている間は閉じない。検索か絞り込みをしている間は当たった節をすべて開く。
 // 検索欄の横には絞り込み（すべて・チームで変えた・自分で変えている・自分で変えられる。判定は config-source.ts の filterHit）を
-// 検索に当たった数と一緒に並べ、検索と重ねて当てる。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
+// 検索に当たった数（行に出るものだけ。「差し込み先を足す」の候補は数えない）と一緒に並べ、検索と重ねて当てる。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
 // - 上書きしていない項目：欄はチームで共有する config.yaml の値（view.team。書いていなければ既定）を出し、config.set で書く。
 //   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す。個人で上書きできる項目（scope が local）には
 //   「自分だけ変える」を出し、押すとチームの値を入れた欄を行の下に開く。値を変えて確定するまで書かず（開いただけで
@@ -44,7 +45,8 @@
 //   チームの値を欄に重ねて隠さず、2 段目に「自分」の印とチームの値を並べ、左の線は別の色にする。「外す」は config.unset --local で
 //   上書きを外す。自分の値がチームの値と同じ行は、その旨と、チームの値が変わっても追わないことを出す。
 //   「チームの値を変える」はチームの値を入れた欄を行の下に開き、変えたら config.set でチームに書く（自分の値は効いたまま残る）
-// 行の下に開く欄（OpenedField）は 1 度に 1 つで、書き先（この clone だけか、全員か）を 1 行で出す。開いている間は行の欄を触れない
+// 行の下に開く欄（OpenedField）は 1 度に 1 つで、書き先（この clone だけか、全員か）を 1 行で出す。開いている間は行の欄を触れない。
+// 「自分だけ変える」で空にすると既定に戻る項目を空にして確定したら、書かずに欄をチームの値に戻し、その理由を欄の下に出す
 // VS Code の settings.json は使わない（requirements.md 5.10）。左パネルのビューのタイトル行の歯車で開け閉めする。
 // 選択欄とチェックは変えたらすぐ、テキストと数は Enter か欄を離れたとき、リストは足す・外すたびに保存する。
 // 同期先とブランチの判定・worktree の置き場所・実行するコマンドを変える項目（CONFIRM_KEYS）は、書き先がどちらでも保存の前に欄の下で確かめる
@@ -529,9 +531,25 @@ interface Saved {
 }
 
 interface FieldMessage {
-  /** error は保存できない。reload は保存は通ったが読み直せない（後で読み直せたら消す） */
-  kind: "error" | "reload";
+  /**
+   * error は保存できない。reload は保存は通ったが読み直せない（後で読み直せたら消す）。notice は書かなかった理由の知らせ
+   * （行で開いた欄の値を書かずに戻した。開いた欄を閉じるか、その項目を保存したら消す）
+   */
+  kind: "error" | "reload" | "notice";
   text: string;
+}
+
+/** 項目の欄の下に出すメッセージ。書けなかったことは error の色で、書かなかった理由の知らせは控えめに出す */
+function FieldMessageLine({ message }: { message: FieldMessage }) {
+  return message.kind === "notice" ? (
+    <p className="config-hint config-notice muted" role="status">
+      {message.text}
+    </p>
+  ) : (
+    <p className="config-error error" role="alert">
+      {message.text}
+    </p>
+  );
 }
 
 export function ConfigPage() {
@@ -843,26 +861,50 @@ export function ConfigPage() {
     [view, apply],
   );
 
+  /** 書かなかった理由の知らせ（notice）を外す。開いた欄を閉じたか、ほかの欄を開いたとき */
+  const dropNotices = useCallback(() => {
+    setMessages((m) => {
+      const stale = Object.keys(m).filter((k) => m[k]!.kind === "notice");
+      return stale.length ? stale.reduce((d, k) => without(d, k), m) : m;
+    });
+  }, []);
+
   /**
    * 行の下に開いた欄の値を変えたとき。書き先は開いた欄の layer で、チームの値と比べる（config-source.ts の openedWrite）。
-   * 書かない（チームの値のまま・自分だけ変えるで空にして既定に戻す）なら、欄は開いたまま入力中の値をチームの値に戻す
+   * 書かない（チームの値のまま・自分だけ変えるで空にして既定に戻す）なら、欄は開いたまま入力中の値をチームの値に戻す。
+   * 空にして既定に戻る項目を空にしたときは、黙って戻すと保存が効かなかったように見えるので、理由を欄の下に出す
    */
   const changeOpened = useCallback(
     (field: ConfigField, layer: ConfigScope, value: unknown) => {
       if (!view) return;
       const source = fieldSource(field, view.team, view.local);
       const write = openedWrite(field, source, layer, value, CONFIRM_KEYS.has(field.key));
-      if (write.kind === "none")
+      if (write.kind === "none") {
         setOpened((o) => (o?.key === field.key ? { key: o.key, layer: o.layer } : o));
+        if (write.reason === "clears_to_default")
+          setMessages((m) => ({
+            ...m,
+            [field.key]: {
+              kind: "notice",
+              text: tr(
+                "空にするとチームの値に戻る項目なので、空の自分の値は書かない。欄をチームの値に戻した",
+              ),
+            },
+          }));
+      }
       apply(field.key, write);
     },
     [view, apply],
   );
 
   /** 行の下に欄を開く（同じ欄が開いていれば閉じる）。ほかの行の開いた欄は閉じる */
-  const toggleOpened = useCallback((key: string, layer: ConfigScope) => {
-    setOpened((o) => (o?.key === key && o.layer === layer ? null : { key, layer }));
-  }, []);
+  const toggleOpened = useCallback(
+    (key: string, layer: ConfigScope) => {
+      dropNotices();
+      setOpened((o) => (o?.key === key && o.layer === layer ? null : { key, layer }));
+    },
+    [dropNotices],
+  );
 
   const cancel = useCallback(() => {
     if (pending) {
@@ -873,14 +915,14 @@ export function ConfigPage() {
   }, [pending]);
 
   /**
-   * 出す項目のまとまりと、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）と、検索に当たった項目の絞り込みごとの数（fieldHits）。
+   * 出す項目のまとまりと、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）と、検索に当たった項目（searchHits）。
    * count・changed・own は節の見出しに出す数で、検索と絞り込みの前の項目の数と、そのうち上書きしていなくてチームが既定から変えた項目の数、
    * 自分で上書きしている項目の数（行の左の線と同じ分け方。上書き中の行はチームの値が既定と違っても own にだけ数える）。
    * 節に出す項目は、検索と絞り込みの両方に当たった項目
    */
-  const { groups, detailHits, fieldHits } = useMemo(() => {
+  const { groups, detailHits, searchHits } = useMemo(() => {
     const detailHits = new Set<string>();
-    const fieldHits: Record<FieldFilter, number> = { all: 0, team: 0, own: 0, overridable: 0 };
+    const searchHits: { field: ConfigField; source: FieldSource }[] = [];
     const fields = view?.fields ?? [];
     const shown = new Set<string>();
     for (const f of fields) {
@@ -888,7 +930,7 @@ export function ConfigPage() {
       if (match === null) continue;
       if (match === "detail") detailHits.add(f.key);
       const source = fieldSource(f, view!.team, view!.local);
-      for (const k of FIELD_FILTERS) if (filterHit(k, f, source)) fieldHits[k]++;
+      searchHits.push({ field: f, source });
       if (filterHit(filter, f, source)) shown.add(f.key);
     }
     const branchingKeys = branching?.keys ?? [];
@@ -913,8 +955,18 @@ export function ConfigPage() {
         };
       })
       .filter((g) => g.fields.length > 0);
-    return { groups, detailHits, fieldHits };
+    return { groups, detailHits, searchHits };
   }, [view, query, filter, branching]);
+
+  /**
+   * 検索に当たった項目の絞り込みごとの数。数えるのは行に出る項目だけで、行に出ない差し込み先（「差し込み先を足す」の候補。
+   * notesTable の分け方）は数えない（ボタンの数と、押して出る行の数を揃える）
+   */
+  const fieldHits: Record<FieldFilter, number> = { all: 0, team: 0, own: 0, overridable: 0 };
+  for (const { field, source } of searchHits) {
+    if (isNoteKey(field.key) && query.trim() === "" && !notesShown(field)) continue;
+    for (const k of FIELD_FILTERS) if (filterHit(k, field, source)) fieldHits[k]++;
+  }
 
   /** 振り返りの節に出す観点。既定のままの観点は表示言語の訳にしてから検索する。検索に当たらなければ空 */
   const retro = useMemo(
@@ -1277,7 +1329,14 @@ export function ConfigPage() {
         />
       ) : null;
     const openedNode = open ? (
-      <OpenedField layer={open.layer} onClose={() => setOpened(null)} closeDisabled={toggleLocked}>
+      <OpenedField
+        layer={open.layer}
+        onClose={() => {
+          dropNotices();
+          setOpened(null);
+        }}
+        closeDisabled={toggleLocked}
+      >
         <FieldInput
           field={f}
           id={`${inputId(f.key)}-${open.layer}`}
@@ -1299,8 +1358,8 @@ export function ConfigPage() {
 
   /**
    * models の表（config-models.ts の modelGrid。行が段階、列が共通と agent）。欄はほかの行と同じ rowOf で描き、保存・上書き・
-   * 既定に戻すも同じ処理を通る。説明は表の上に 1 つの「詳しく」にまとめ（キーと各項目の説明・空のときの動き）、検索がキーか
-   * 詳しい説明にだけ当たったら開く。agent の列の空の欄は、従う共通の値（効いている値）をプレースホルダに薄く出す。
+   * 既定に戻すも同じ処理を通る。説明は表の上に 1 つの「詳しく」にまとめ（各項目の名前・キー・要約・詳しい説明・空のときの動き）、
+   * 検索語があれば開く（表は項目の名前と要約を出さないので、どこに当たっても当たった文はここでしか見えない）。agent の列の空の欄は、従う共通の値（効いている値）をプレースホルダに薄く出す。
    * 欄の下の確かめ・行の下に開いた欄・保存のメッセージは、欄の幅では狭いので、段階の行の下に表の幅の行を足して出す
    */
   function modelsTable(grid: ModelGrid) {
@@ -1313,7 +1372,9 @@ export function ConfigPage() {
       <div className="config-models">
         <details
           className="config-more config-field-more"
-          open={fields.some((f) => detailHits.has(f.key))}
+          // 表は項目の名前と要約を出さない（見出しは段階と列、要約は表で 1 つ）ので、検索語があるときは当たった文
+          // （名前・要約・キー・詳しい説明のどれか）が見えるよう、「詳しく」を開いて項目ごとに出す。表の欄は検索に当たった項目だけ
+          open={query.trim() !== "" || fields.some((f) => detailHits.has(f.key))}
         >
           <summary>
             <span className="config-summary muted" title={tr(MODELS_SUMMARY)}>
@@ -1322,17 +1383,22 @@ export function ConfigPage() {
             <span className="config-more-label">{tr("詳しく")}</span>
           </summary>
           <dl className="config-detail config-models-detail">
-            {fields.map((f) => (
-              <div key={f.key}>
-                <dt>
-                  <code className="config-key">{f.key}</code>
-                </dt>
-                <dd>
-                  {detailOf(f) ?? summaryOf(f)}
-                  <FieldHints field={f} current={undefined} />
-                </dd>
-              </div>
-            ))}
+            {fields.map((f) => {
+              const detail = detailOf(f);
+              return (
+                <div key={f.key}>
+                  <dt>
+                    <span className="config-models-name">{nameOf(f.key)}</span>{" "}
+                    <code className="config-key">{f.key}</code>
+                  </dt>
+                  <dd>
+                    {summaryOf(f)}
+                    {detail !== null ? <p className="config-detail-text">{detail}</p> : null}
+                    <FieldHints field={f} current={undefined} />
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         </details>
         <table className="config-models-table">
@@ -1397,11 +1463,7 @@ export function ConfigPage() {
                           <p className="config-model-below-name">{nameOf(f.key)}</p>
                           {openedNode}
                           {confirm}
-                          {message ? (
-                            <p className="config-error error" role="alert">
-                              {message.text}
-                            </p>
-                          ) : null}
+                          {message ? <FieldMessageLine message={message} /> : null}
                         </div>
                       ))}
                     </td>
@@ -1655,11 +1717,7 @@ function FieldRow({
       ) : null}
       {opened}
       {confirm}
-      {message ? (
-        <p className="config-error error" role="alert">
-          {message.text}
-        </p>
-      ) : null}
+      {message ? <FieldMessageLine message={message} /> : null}
     </>
   );
   // 行からエージェントに頼む（UI-15）。対象は持たず、項目のキーを渡す（候補と依頼文は core の ask が決める）

@@ -276,9 +276,9 @@ Workflow
 [placeholder] Search settings (name, key, description)
 [aria-label] Filter settings
 All
-57
+39
 Changed by the team
-52
+34
 Changed by me
 2
 I can change
@@ -480,31 +480,49 @@ Whether dg lint flags tickets that moved past todo or abandoned without being in
 [title] Model for each Plan tier. An agent's column is used instead of the common value when that agent calls dg next, and follows the common value when empty
 Model for each Plan tier. An agent's column is used instead of the common value when that agent calls dg next, and follows the common value when empty
 Details
+Model for tier light
 models.light
+Model for Plan tier light and for research
 Model for Plan tier light (docs, settings, and wording only) and for research within implementation. When empty, the parent's model
 When empty: The parent's model
+Model for tier standard
 models.standard
+Model for Plan tier standard
 Model for Plan tier standard (anything that is not light or heavy). When empty, the parent's model
 When empty: The parent's model
+Model for tier heavy
 models.heavy
+Model for Plan tier heavy
 Model for Plan tier heavy (design decisions, data shapes, multiple packages, bugs of unknown cause). When empty, the parent's model
 When empty: The parent's model
+Model for tier light (Claude Code)
 models.claude-code.light
+Model for Plan tier light when this agent calls dg next
 Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
 When empty: models.light is used
+Model for tier standard (Claude Code)
 models.claude-code.standard
+Model for Plan tier standard when this agent calls dg next
 Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
 When empty: models.standard is used
+Model for tier heavy (Claude Code)
 models.claude-code.heavy
+Model for Plan tier heavy when this agent calls dg next
 Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
 When empty: models.heavy is used
+Model for tier light (Codex)
 models.codex.light
+Model for Plan tier light when this agent calls dg next
 Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
 When empty: models.light is used
+Model for tier standard (Codex)
 models.codex.standard
+Model for Plan tier standard when this agent calls dg next
 Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
 When empty: models.standard is used
+Model for tier heavy (Codex)
 models.codex.heavy
+Model for Plan tier heavy when this agent calls dg next
 Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
 When empty: models.heavy is used
 Common
@@ -741,8 +759,8 @@ github-flow
 Base branch
 :
 main
-[title] The mode is read from the values below each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them
-The mode is read from the values below each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them
+[title] The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them
+The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them
 [aria-label] Git graph of the branching strategy
 main
 Default base
@@ -956,12 +974,11 @@ guide.notes.*
 When empty: Inserts nothing
 Path of a document inserted just after the guide title (just after the section heading when a section is shown). A path relative to the repository root; paths outside the repository are not read. Empty inserts nothing. A document with headings (#) is not inserted.
 Add a target guide
-Choose (19)
+Choose (18)
 Overview
 Import
 Assign
 Check
-Planning
 Work
 Run
 Parallel
@@ -976,6 +993,17 @@ Explain
 Retro
 Settings
 All
+[title] Document inserted into plan (guide.notes.plan)
+Planning
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
+[title] Default: 
+Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting guide.notes.plan)
+[placeholder] e.g. docs/notes.md
+[value] docs/notes/plan.md
 
 ## パネルのチケット詳細
 t2

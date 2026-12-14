@@ -267,7 +267,7 @@ describe("openedWrite（行で開いた欄の書き込み）", () => {
       false,
       { kind: "set", layer: "local", value: "", confirm: false },
     ],
-    // 空にすると既定に戻る項目を空にしても、core は上書きを作らないので書かない
+    // 空にすると既定に戻る項目を空にしても、core は上書きを作らないので書かない。画面が欄の下に知らせる理由を返す
     [
       "自分だけ変える：空にする（既定に戻る項目）",
       SAMPLE,
@@ -275,7 +275,7 @@ describe("openedWrite（行で開いた欄の書き込み）", () => {
       "local",
       "",
       true,
-      { kind: "none" },
+      { kind: "none", reason: "clears_to_default" },
     ],
     // 「チームの値を変える」：上書き中の行で、チームの値と比べてチームに書く。自分の値とは比べない
     [

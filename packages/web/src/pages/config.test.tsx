@@ -1161,6 +1161,31 @@ describe("設定画面", () => {
     expect(ownOf("git.remote")).toBeNull();
   });
 
+  it("「自分だけ変える」で空にすると既定に戻る項目を空にして確定すると、書かずに欄をチームの値に戻し、理由を欄の下に出す。閉じると消す（t1389）", async () => {
+    const { client } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    fireEvent.click(
+      within(fieldOf("models.sample")).getByRole("button", { name: "自分だけ変える" }),
+    );
+    const opened = within(fieldOf("models.sample")).getByRole("group", { name: "自分だけ変える" });
+    const text = within(opened).getByRole<HTMLInputElement>("textbox");
+    expect(text.value).toBe("inherit");
+    fireEvent.change(text, { target: { value: "" } });
+    fireEvent.blur(text);
+    await settle();
+    expect(setCalls(client)).toEqual([]);
+    expect(text.value).toBe("inherit");
+    const notice = within(fieldOf("models.sample")).getByRole("status");
+    expect(notice.textContent).toBe(
+      "空にするとチームの値に戻る項目なので、空の自分の値は書かない。欄をチームの値に戻した",
+    );
+    // 理由は開いた欄の下に出す
+    expect(opened.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(within(opened).getByRole("button", { name: "閉じる" }));
+    expect(within(fieldOf("models.sample")).queryByRole("status")).toBeNull();
+  });
+
   it("上書きしている行の「チームの値を変える」はチームの値を入れた欄を開いてチームに書き、自分の値は効いたまま残る", async () => {
     const { client, config, local } = configClient({ "push.mode": "manual" });
     mount(client);
@@ -1991,13 +2016,25 @@ describe("設定画面の絞り込みと範囲の説明の行（t1390）", () =>
     await screen.findByText("コミットの仕方");
     await settle();
     const scopeLocal = FIELDS.filter((f) => f.scope === "local").length;
+    // 「すべて」は行に出る項目を数え、行に出ない差し込み先（「差し込み先を足す」の候補の guide.notes.plan）は数えない（t1393）
     expect(filters()).toEqual([
-      `すべて${FIELDS.length}`,
+      `すべて${ROW_FIELDS.length}`,
       "チームで変えた2",
       "自分で変えている2",
       `自分で変えられる${scopeLocal}`,
     ]);
+    expect(shownKeys()).toHaveLength(ROW_FIELDS.length);
     expect(filterOf("すべて").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("検索が行に出ない差し込み先に当たると、行に出すのでその数も数える（t1393）", async () => {
+    const { client } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    search("guide.notes");
+    await settle();
+    expect(filters()[0]).toBe("すべて2");
+    expect(shownKeys().sort()).toEqual(["guide.notes.plan", "guide.notes.work"]);
   });
 
   it("絞り込むと当たった項目のある節だけを、閉じていた節も開いて出し、「すべて」に戻すと人の開け閉めに戻る", async () => {
@@ -2232,18 +2269,28 @@ describe("設定画面の models の表（t1392）", () => {
     );
   });
 
-  it("検索で項目の名前やキーに当たると、当たった欄の行と列だけを出し、キーにだけ当たれば表の「詳しく」を開く", async () => {
+  it("検索で項目の名前やキーに当たると、当たった欄の行と列だけを出し、表の「詳しく」を開いて当たった名前と文を見せる", async () => {
     const { client } = modelsClient({ "models.light": "haiku" });
     mount(client);
     await waitFor(() => expect(fieldOf("models.light")).toBeTruthy());
     const search = screen.getByLabelText("設定を検索");
-    // 名前に当たる：Codex の列だけ
+    const more = () => document.querySelector<HTMLDetailsElement>(".config-models > details")!;
+    // 検索していなければ畳む
+    expect(more().open).toBe(false);
+    // 名前に当たる：Codex の列だけ。表は名前を出さないので、「詳しく」を開いて当たった名前を見せる（t1392）
     fireEvent.change(search, { target: { value: "（Codex）" } });
     expect(columns()).toEqual(["Codex"]);
     expect(grid()).toEqual(["light", "standard", "heavy"].map((t) => [t, `models.codex.${t}`]));
-    expect(document.querySelector<HTMLDetailsElement>(".config-models > details")!.open).toBe(
-      false,
+    expect(more().open).toBe(true);
+    expect([...more().querySelectorAll(".config-models-name")].map((e) => e.textContent)).toEqual(
+      ["light", "standard", "heavy"].map((t) => nameOf(`models.codex.${t}`)),
     );
+    // 要約に当たる：当たった要約の文を「詳しく」に出す
+    const summary = "が dg next を呼んだときに、Plan の段階 light";
+    fireEvent.change(search, { target: { value: summary } });
+    expect(grid()).toEqual([["light", "models.claude-code.light", "models.codex.light"]]);
+    expect(more().open).toBe(true);
+    expect(more().querySelector(".config-models-detail")!.textContent).toContain(summary);
     // キーに当たる：その欄だけ。キーは表の「詳しく」にあるので開く
     fireEvent.change(search, { target: { value: "models.claude-code.standard" } });
     expect(columns()).toEqual(["Claude Code"]);

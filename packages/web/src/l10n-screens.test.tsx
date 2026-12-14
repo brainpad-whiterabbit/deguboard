@@ -192,6 +192,8 @@ function richClient(): MockClient {
   const config = {
     git: { remote: "origin", data_remote: "", data_branch: "deguboard", base_branch: "main" },
     commit: { mode: "each" },
+    // 差し込み先を 1 つ書き、ガイドの差し込みの節に値のある行と「差し込み先を足す」の候補の両方を出す
+    guide: { notes: { plan: "docs/notes/plan.md" } },
   };
   // 項目の説明は、core の説明を鍵に表示言語の訳を引き、訳がなければ core の説明のまま出す（UI-11・t649）。
   // 日本語のスナップショットが core の説明の書き換えで動かないよう、日本語では説明をキーに差し替える（表にない文なのでそのまま出る）。

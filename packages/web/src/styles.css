@@ -3656,6 +3656,10 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-models {
   padding: 0.5rem 0.6rem;
 }
+/* 表の「詳しく」の項目ごとの名前（表は名前を出さないので、検索で当たった名前をここで見せる） */
+.config-models-name {
+  font-weight: 600;
+}
 .config-models-table {
   width: 100%;
   margin-top: 0.4rem;
