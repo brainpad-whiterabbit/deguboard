@@ -207,7 +207,7 @@ export const init = defineCommand({
       .enum(BRANCHING_PRESETS)
       .optional()
       .describe(
-        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config set. The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base (develop for git-flow, main for the others) before the values are made, so the promote flow starts from it (a base that is another branch of the preset is refused). Has no effect when the board already has a config (a warning says so)`,
+        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config branching set (the five values together) or dg config set (one item). The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base (develop for git-flow, main for the others) before the values are made, so the promote flow starts from it (a base that is another branch of the preset is refused). Has no effect when the board already has a config (a warning says so)`,
       ),
     new_board: z
       .boolean()
@@ -1687,8 +1687,12 @@ function teamWriteOptions(input: PermissionInput & { key: string }): { immediate
   return hasRecord(input) ? { immediate: true } : moveOptions(input.key);
 }
 
-export const TEAM_CONFIG_NOTE =
-  "Changing the team's config.yaml is judged by the Workflow's governance.config (dg workflow show gives its value; see dg workflow show --help for the values): an agent passes --approved-by after a person approved the change, and the approver is recorded in the commit message (--auto goes ahead without asking only when the value is ask_unless_auto). Personal settings (--local) are not judged";
+/** チームの config.yaml を変える操作のヘルプの決まり（個人の設定の --local を除く）。--local を持たない dg config branching set もこれを使う */
+export const TEAM_GOVERNANCE_NOTE =
+  "Changing the team's config.yaml is judged by the Workflow's governance.config (dg workflow show gives its value; see dg workflow show --help for the values): an agent passes --approved-by after a person approved the change, and the approver is recorded in the commit message (--auto goes ahead without asking only when the value is ask_unless_auto).";
+
+/** dg config set と dg config unset のヘルプの決まり。--local を持つので、個人の設定が判定されないことを足す */
+export const TEAM_CONFIG_NOTE = `${TEAM_GOVERNANCE_NOTE} Personal settings (--local) are not judged`;
 
 /** config.set と config.unset のヘルプに足す、git.base_branch を変えるときの書き込みの案内（pinBaseBeforeChange） */
 export const BASE_PIN_NOTE =
