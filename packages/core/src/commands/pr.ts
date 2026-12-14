@@ -30,7 +30,7 @@ import {
 import { updateLocalBase, type BaseUpdated } from "./base-update.js";
 import { setupFailureIn } from "./claim-setup.js";
 import { defineCommand, ok, outsideWarning, rebaseWarning, type CommandContext } from "./define.js";
-import { advancePolicy, passGate, recordFullCheck } from "./advance.js";
+import { advancePolicy, passGate, recordFullCheck, unreturnedRecordWarnings } from "./advance.js";
 import { type GateConditionId, type GateStage, type GateView } from "./gate-judge.js";
 import { ticketRef } from "./helpers.js";
 import { judgePrBase } from "./pr-base.js";
@@ -300,6 +300,7 @@ export const prReady = defineCommand({
     const running = (await readRunningRuns(ctx.repo)).runs.map((r) => r.data);
     let recorded: RecordedOrphanReviews = { written: [], linked: [] };
     // 全体の検査の秒数を書いていれば（passGate。TK-18）その書き込みを返し、保留も書いたら後の書き込みを返す
+    // （返さない秒数の書き込みの警告は、最後に warnings に足す）
     let write: WriteOutcome | undefined = passed.recorded;
     if ((await orphanReviewRuns(ctx, ticket, running)).length === 0) {
       const check = await checkOutside(ctx.repo);
@@ -326,6 +327,7 @@ export const prReady = defineCommand({
       noted,
       reviews_recorded: recorded.written.map((w) => w.id),
     };
+    warnings.push(...unreturnedRecordWarnings(passed.recorded, write));
     return ok(view, write, warnings);
   },
 });

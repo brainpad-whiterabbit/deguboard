@@ -24,7 +24,7 @@ import { isTerminal } from "../model/common.js";
 import { gateLevelOf, type MergeRecord, type Ticket } from "../model/ticket.js";
 import { deletesBranchAfterMerge, removeMergedWork, type RemovedWork } from "./branch-cleanup.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
-import { advancePolicy, passGate, rejectPrMode } from "./advance.js";
+import { advancePolicy, passGate, rejectPrMode, unreturnedRecordWarnings } from "./advance.js";
 import { gateReads, type GateView } from "./gate-judge.js";
 import { nowIso, ticketRef } from "./helpers.js";
 import {
@@ -360,7 +360,8 @@ export const merge = defineCommand({
         `${errorLine(error)}\n${note}`,
       );
     }
-    const warnings = [...passed.warnings];
+    // 返すのはマージの記録の書き込みなので、full_check の書き込み（passGate）の警告はここで足す
+    const warnings = [...passed.warnings, ...unreturnedRecordWarnings(passed.recorded, write)];
     const finished = await finishMerge(ctx, ticket, record, {
       push: true,
       deleteBranch,

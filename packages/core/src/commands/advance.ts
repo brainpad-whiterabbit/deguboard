@@ -57,7 +57,8 @@ export function rejectPrMode(ctx: CommandContext, ticketId: string, action: Gate
  * PR を使わない形の dg ready・dg merge も同じ通し方をする（止めるときの文だけが gh の代わりに dg の名前になる）。
  * 全体の検査を実際に回して通ったときは、止める前にその 1 回をチケットに記録する（recordFullCheck。TK-18）：検査の後に base で
  * 止まっても回して通った事実で、次の呼び出しは覚えた結果を使うので、ここで書かないと測った値を失う。
- * recorded はその書き込み（書かなければ undefined）、warnings は書けなかったときの警告。
+ * recorded はその書き込み（書かなければ undefined）、warnings は書けなかったときの警告。ほかの書き込みを返す呼び出し側は、
+ * recorded の警告（push を拒まれたときなど）を unreturnedRecordWarnings で出力の warnings に足す。
  * recordLater（dg pr merge だけ）を渡すと、通したときはここで書かず、まだ書いていない 1 回を pending に返す：ゲートは検査の後に
  * base を読み直す（gate-judge.ts の rereadsBase）が、gh pr merge が固定するのは PR の先端だけなので、読み直しから gh までの間に
  * データの fetch・コミット・push を挟むと、その間に base が動いても組み合わせを検査しないままマージする幅が広がる。
@@ -93,6 +94,18 @@ export async function passGate(
     pending: later ? fullCheck : undefined,
     warnings,
   };
+}
+
+/**
+ * passGate が書いた full_check の書き込み（recorded）の警告のうち、返す書き込み（returned）に入らないもの。
+ * 出力の warnings は返す書き込みの警告しか拾わない（define.ts の ok）ので、ほかの書き込みを返すコマンドは、
+ * これを出力の warnings に足して、full_check の書き込みの push が拒まれたことなども知らせる
+ */
+export function unreturnedRecordWarnings(
+  recorded: WriteOutcome | undefined,
+  returned: WriteOutcome | undefined,
+): string[] {
+  return recorded && recorded !== returned ? recorded.warnings : [];
 }
 
 /**
