@@ -1040,7 +1040,7 @@ describe("設定画面", () => {
       [...fieldOf("push.mode").querySelector(".config-field-second")!.children].map(
         (e) => e.className,
       ),
-    ).toEqual(["config-unset config-own-start", "config-more config-field-more"]);
+    ).toEqual(["config-own-action config-own-start", "config-more config-field-more"]);
     // 「チームの値を変える」は上書き中の行にだけ
     expect(
       within(ownOf("commit.mode")!).getByRole("button", { name: "チームの値を変える" }),

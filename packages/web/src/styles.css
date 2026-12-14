@@ -3382,8 +3382,9 @@ button.row-label.label-procedure[aria-pressed="true"] {
   border-color: var(--dg-config-own);
   color: inherit;
 }
-/* 「外す」。行の高さを増やさない小さなボタン */
-.config-unset {
+/* 「外す」と「自分だけ変える」「チームの値を変える」（.config-own-action）と開いた欄の「閉じる」。行の高さを増やさない小さなボタン */
+.config-unset,
+.config-own-action {
   padding: 0 0.4em;
   border: none;
   background: transparent;
@@ -3391,7 +3392,8 @@ button.row-label.label-procedure[aria-pressed="true"] {
   font: inherit;
   line-height: 1.3;
 }
-.config-unset:hover:not(:disabled) {
+.config-unset:hover:not(:disabled),
+.config-own-action:hover:not(:disabled) {
   background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
 }
 /* 「自分だけ変える」。上書きしていない行の 2 段目の先頭に置く（.config-own と同じ大きさ） */

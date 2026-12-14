@@ -1104,7 +1104,7 @@ export function ConfigPage() {
             // 上書きできて上書きしていない行だけ。押しても書かず、チームの値を入れた欄を開く
             <button
               type="button"
-              className="config-unset config-own-start"
+              className="config-own-action config-own-start"
               aria-expanded={open?.layer === "local"}
               disabled={toggleLocked}
               onClick={() => toggleOpened(f.key, "local")}
@@ -1373,7 +1373,7 @@ function OwnInfo({
       )}
       <button
         type="button"
-        className="config-unset config-team-edit"
+        className="config-own-action config-team-edit"
         aria-expanded={editing}
         disabled={editDisabled}
         onClick={onEditTeam}
