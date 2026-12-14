@@ -1,0 +1,18 @@
+ticket: t1387
+rounds:
+  - at: 2026-12-14T09:31:05Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 128
+        reason: Whether a section the person has not toggled is open is worked out on every render from the live changed count (sectionOpen uses changed > 0). When the person edits a field in a section that is open only because it has a changed item, and saves it back to the default (team tab) or removes the override (local tab), the reloaded view gives changed = 0 and the section closes at once under the person, hiding the row they just saved and its saved message.
+        fix: "Do not let a save close the section the person is working in. For example, fix the set of sections opened by default when the tab's view is first read (keep it in state per tab), or write the section's open state to CONFIG_SECTIONS_KEY when a field in it is saved. Add a test in config.test.tsx: save the only changed field of a section back to the default and check that the section stays open."
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/web/src/pages/config-branching.tsx
+        line: 283
+        reason: The diff also changes config-branching.tsx (branchingModeName), the l10n snapshots, test/layout/sidebar.layout.ts and test/vscode/sidebar.vscode.ts, which are not in the References section; docs/requirements.md (UI-14) is listed but not changed (no change is needed there, since the detail belongs to the code and tests).
+        fix: No code change needed; the spread is small and follows from the change. Add these files to the References section of similar tickets.
