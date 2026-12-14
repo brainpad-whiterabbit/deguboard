@@ -535,4 +535,38 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     expect(handed).toContain(recorded.full_check!.at);
     expect(recorded.merged).toMatchObject({ commit: view.commit, head: tip });
   });
+
+  // 検査はほかの条件をすべて満たすか越えるときだけ回るので、検査が通った後に落ちるのは、検査の後に読み直す base が進んだとき
+  it("全体の検査が通った後に、検査の間に進んだ base で GATE_FAILED になっても、回して通った回を full_check に記録し、マージはしない（TK-18。t1371）", async () => {
+    const { f, ctx: first, ticket, remoteMain, tip } = await prepared();
+    // 検査の間に main を進めるコミットを、別の clone に用意しておく（台本が検査の中で push する）
+    await git(f.cloneB, ["fetch", "-q", "origin"]);
+    await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
+    await git(f.cloneB, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
+    const moved = (await git(f.cloneB, ["rev-parse", "HEAD"])).stdout.trim();
+    const script = path.join(f.root, "full-check.sh");
+    await writeFile(script, `#!/bin/sh\ngit -C '${f.cloneB}' push -q origin HEAD:main\nexit 0\n`, {
+      mode: 0o755,
+    });
+    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
+    const ctx = await openContext({ cwd: f.cloneA, actor });
+    // 呼ぶたびに 6 秒進む時計（上の件と同じ。始まりは作業ブランチの先端のコミットの時刻から取る）
+    const tipSeconds = Number((await git(f.cloneA, ["log", "-1", "--format=%ct", tip])).stdout);
+    const handed: string[] = [];
+    let n = 0;
+    ctx.now = () => {
+      const at = new Date((tipSeconds + 120 + 6 * n++) * 1000);
+      handed.push(at.toISOString().replace(".000Z", "Z"));
+      return at;
+    };
+    const err = await rejection(runCommand(merge, ctx, { ticket: "t1", approved_by: "human" }));
+    expect(err!.code).toBe("GATE_FAILED");
+    expect(err!.detail).toContain("base: ");
+    expect(err!.detail).not.toContain("check: ");
+    expect(await remoteMain()).toBe(moved);
+    const recorded = await ticket();
+    expect(recorded.merged).toBeUndefined();
+    expect(recorded.full_check).toEqual({ seconds: 6, commit: tip, at: expect.any(String) });
+    expect(handed).toContain(recorded.full_check!.at);
+  });
 });
