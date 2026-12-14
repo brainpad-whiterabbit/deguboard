@@ -127,6 +127,8 @@ flowchart LR
 
 The recorded base does not follow later changes to the config, the Epic, or the Iteration. Only `dg ticket update --base` and the retargeting of stacked work below change it.
 
+The ticket's screen shows its recorded base in the "Work" group, with the source (`base_from`) beside it when it is not the ticket's own. `dg ticket show` gives `base` and `base_from`. The Epic and Iteration screens show the base they name, which is where their tickets' base comes from when they have none of their own.
+
 ### Integration, stacked work, and backport
 
 Each diagram shows one case. The ticket names are examples.
