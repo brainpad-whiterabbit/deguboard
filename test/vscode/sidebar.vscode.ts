@@ -4,7 +4,7 @@
 // - 行を押すとエディタ領域のパネルに詳細が開くこと（Webview → 拡張ホストのやり取り）
 // - ウィンドウ全体（ワークベンチと Webview）に CSP 違反と捕まえていない例外が 1 つもないこと（検出が効くことは、Webview の中でわざと違反と例外を起こして確かめる）
 // - 未 push のコミットがある間はタイトル行の同期のボタンが点付きになり、押して同期すると元に戻ること（UI-6）
-// - ライトとダークのテーマでスクリーンショット（カンバン・バックログ・「表示」のメニュー・行のラベルで絞ったところ・統合済みの名前で絞ったところ・詳細のラベルの語彙の選択・更新日で並べたメニューと行・選んだ行の帯と ID のコピーの形のメニューとコピーした後の帯・頼む小窓とコピーした後のボタン・Epic の札に触れて光らせた行・選んでいる Epic の見出し・Run の丸と回数を出した Done の行・実行計画の依存グラフ・設定画面と見直しとマージの進め方の選択欄とブランチ戦略の節と振り返りの節と Workflow のタブ・履歴の見方の切り替え・Walkthrough の「エージェントの指示を書く」ステップ）を test/vscode/screenshots/ に出すこと
+// - ライトとダークのテーマでスクリーンショット（カンバン・バックログ・「表示」のメニュー・行のラベルで絞ったところ・統合済みの名前で絞ったところ・詳細のラベルの語彙の選択・更新日で並べたメニューと行・選んだ行の帯と ID のコピーの形のメニューとコピーした後の帯・頼む小窓とコピーした後のボタン・Epic の札に触れて光らせた行・選んでいる Epic の見出し・Run の丸と回数を出した Done の行・実行計画の依存グラフ・設定画面と見直しとマージの進め方の選択欄とブランチ戦略の節と書き先を出した確かめと保存の通知と振り返りの節と Workflow のタブ・履歴の見方の切り替え・Walkthrough の「エージェントの指示を書く」ステップ）を test/vscode/screenshots/ に出すこと
 // - 導入のチェックリストの「アンインストール」の節で、消すものを確かめてから一時リポジトリを外せること（閉じた節・開いた節・確認・外した後の知らせを撮る。
 //   ボードを消すので、ボードの要る検査の後に置く。HOME は一時ディレクトリなので、手元の個人の設定には触れない）
 // VS Code 本体のダウンロードと画面が要るので mise run test には入れず、mise run test:vscode で回す（先に mise run build）
@@ -655,6 +655,47 @@ describe("VS Code の実機の左パネル", () => {
       for (const theme of ["dark", "light"] as const) {
         await host.setTheme(theme);
         const shot = await host.screenshot("config-own", theme);
+        await access(shot.sidebar);
+      }
+      // 確かめの文と保存の後の通知の頭に書き先を出す（t1391）。チームの欄（git.remote）を変えると全員に効くと確かめ、
+      // 撮ったらやめる（保存しない）。上書き中の行の「外す」は、この clone だけに効くと確かめ、外した後の通知は自分の設定に保存したと出す
+      const teamRemote = remote.locator("input.config-text");
+      await teamRemote.fill("upstream");
+      await teamRemote.press("Enter");
+      const teamConfirm = remote.locator(".config-confirm");
+      await teamConfirm.waitFor();
+      expect(await teamConfirm.locator("p").textContent()).toContain("applies to everyone");
+      await remote.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      for (const theme of ["dark", "light"] as const) {
+        await host.setTheme(theme);
+        const shot = await host.screenshot("config-confirm-team", theme);
+        await access(shot.sidebar);
+      }
+      await teamConfirm.locator(".config-confirm-actions button:not(.primary)").click();
+      await teamConfirm.waitFor({ state: "detached" });
+      await own.locator("button.config-unset").click();
+      const ownConfirm = dataRemote.locator(".config-confirm");
+      await ownConfirm.waitFor();
+      expect(await ownConfirm.locator("p").textContent()).toContain("this clone only");
+      await dataRemote.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      for (const theme of ["dark", "light"] as const) {
+        await host.setTheme(theme);
+        const shot = await host.screenshot("config-confirm-own", theme);
+        await access(shot.sidebar);
+      }
+      await ownConfirm.locator(".config-confirm-actions button.primary").click();
+      const saved = sidebar.locator(".config-saved");
+      await saved
+        .filter({ hasText: "Saved to your own settings (this clone only)" })
+        .waitFor({ timeout: 60_000 });
+      // 通知は一覧の頭にあり、上に貼り付くタブの説明に隠れないよう、スクロールする箱ごと先頭に戻す
+      await saved.evaluate((el) => {
+        for (let box = el.parentElement; box; box = box.parentElement) box.scrollTop = 0;
+        document.scrollingElement?.scrollTo(0, 0);
+      });
+      for (const theme of ["dark", "light"] as const) {
+        await host.setTheme(theme);
+        const shot = await host.screenshot("config-saved-own", theme);
         await access(shot.sidebar);
       }
     } finally {
