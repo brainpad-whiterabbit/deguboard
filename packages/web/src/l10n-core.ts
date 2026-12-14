@@ -478,6 +478,18 @@ export const CORE_MESSAGES: CoreTextTable = {
   "A value is required. Options: {0}": { ja: "値を省けない。選択肢：{0}" },
   "The config update does not match the schema": { ja: "config の更新がスキーマに合わない" },
   "Items that cannot be set in personal settings": { ja: "個人の設定に書けない項目" },
+  // 接頭辞の拒否（config.set・config.branching.set）。理由の文は core が別に組むので、文の {1} として訳す（core の文を部品に分けない）
+  "git.label_prefixes cannot use the prefix {0}: {1}": {
+    ja: "git.label_prefixes は接頭辞 {0} に使えない：{1}",
+  },
+  "a branch with the same name exists, and git cannot hold both {0} and {1}/<id>-<value>": {
+    ja: "同じ名前のブランチがあり、git は {0} と {1}/<id>-<value> を両方持てない",
+  },
+  // base の記録の警告（config.set・config.branching.set の git.base_branch を変えたとき）
+  "Recorded the previous git.base_branch ({0}) as the base of the tickets in progress or in review that had none: {1}. To move one to another base, use dg ticket update <ticket> --base":
+    {
+      ja: "前の git.base_branch（{0}）を、作業中・レビュー中で base がなかったチケットの base として記録した：{1}。別の base に移すには dg ticket update <ticket> --base を使う",
+    },
   // ブランチ戦略のモードを選んで書くときの拒否（config.branching.set。画面は選んだモードの値だけを渡すので、ほかのモードの値の拒否は届かない）
   "The values of the mode {0} do not make valid settings": {
     ja: "モード {0} の値は、正しい設定にならない",
