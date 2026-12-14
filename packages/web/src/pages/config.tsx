@@ -29,7 +29,9 @@
 // 節（まとまり・振り返り・ラベル）は見出しを押して開け閉めし、見出しに項目の数・チームが既定から変えた数・自分で上書きしている数を出す。
 // ブランチ戦略の節は閉じている間、見出しに読み取ったモードも出す。開け閉めは見た目の状態（ui-state.ts の CONFIG_SECTIONS_KEY）に残し、
 // 人が開け閉めしていない節は、変えた項目か上書きのある節と「コミットと push」の節を開く（sectionOpen）。そうして開いた節は、
-// その項目を既定に戻して保存しても（上書きを外しても）画面を開いている間は閉じない。検索している間は当たった節をすべて開く。
+// その項目を既定に戻して保存しても（上書きを外しても）画面を開いている間は閉じない。検索か絞り込みをしている間は当たった節をすべて開く。
+// 検索欄の横には絞り込み（すべて・チームで変えた・自分で変えている・自分で変えられる。判定は config-source.ts の filterHit）を
+// 検索に当たった数と一緒に並べ、検索と重ねて当てる。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行で出す（上に貼り付けない）。
 // - 上書きしていない項目：欄はチームで共有する config.yaml の値（view.team。書いていなければ既定）を出し、config.set で書く。
 //   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す。個人で上書きできる項目（scope が local）には
 //   「自分だけ変える」を出し、押すとチームの値を入れた欄を行の下に開く。値を変えて確定するまで書かず（開いただけで
@@ -83,11 +85,14 @@ import { formatValue, ListInput } from "./config-list.js";
 import {
   changeWrite,
   clearsToDefault,
+  FIELD_FILTERS,
   fieldSource,
+  filterHit,
   isModified,
   openedWrite,
   unsetWrite,
   valueAt,
+  type FieldFilter,
   type FieldSource,
   type FieldWrite,
 } from "./config-source.js";
@@ -136,9 +141,17 @@ const NO_IDS: ReadonlySet<string> = new Set();
 /** 変えた項目がなくても初めから開いておく節。よく変える項目（コミットと push の仕方）の節 */
 export const DEFAULT_OPEN_GROUP = "commit";
 
+/** 検索欄の横の絞り込みの名前（並びは FIELD_FILTERS） */
+const FILTER_LABELS: Record<FieldFilter, string> = {
+  all: msg("すべて"),
+  team: msg("チームで変えた"),
+  own: msg("自分で変えている"),
+  overridable: msg("自分で変えられる"),
+};
+
 /**
- * 節を開いて出すか。検索している間（searching）は、当たった節（出している節）をすべて開き、その検索の間に人が閉じた節（closedInSearch）だけ閉じる。
- * 検索していなければ、人が開け閉めした節はそのとおり（stored。設定画面を開き直しても残る）、していない節は、
+ * 節を開いて出すか。検索か絞り込みをしている間（searching）は、当たった節（出している節）をすべて開き、その検索と絞り込みの間に人が閉じた節（closedInSearch）だけ閉じる。
+ * どちらもしていなければ、人が開け閉めした節はそのとおり（stored。設定画面を開き直しても残る）、していない節は、
  * 既定から変えた項目か上書きしている項目がある節（changed はその数の合計）と DEFAULT_OPEN_GROUP を開く。
  * 変えた項目があって開いた節（autoOpened。画面を開いている間だけ覚える）は、変えた数が 0 になっても開いたままにする
  * （その節の項目を既定に戻して保存した・上書きを外したとたんに節が閉じ、保存した行とその知らせが隠れないため）
@@ -476,6 +489,8 @@ export function ConfigPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<PageTab>(SETTINGS_TAB);
   const [query, setQuery] = useState("");
+  /** 検索欄の横の絞り込み。検索と重ねて当てる（設定のタブだけ） */
+  const [filter, setFilter] = useState<FieldFilter>("all");
   /** 入力中の値（テキスト）。保存か取り消しかタブの切り替えで消す */
   const [drafts, setDrafts] = useState<Values>({});
   /** 確かめを待っている保存 */
@@ -490,12 +505,17 @@ export function ConfigPage() {
   const [storedOpen, setStoredOpen] = useUiState<ConfigSectionsOpen>(CONFIG_SECTIONS_KEY, {});
   const stored: ConfigSectionsOpen =
     typeof storedOpen === "object" && storedOpen !== null ? storedOpen : {};
-  /** 検索の間に人が閉じた節と、そのときの検索語（検索語が変わったら、当たった節をまた全部開く。残さない） */
-  const [searchClosed, setSearchClosed] = useState<{ query: string; ids: ReadonlySet<string> }>(
-    () => ({ query: "", ids: new Set() }),
-  );
-  const searching = query.trim() !== "";
-  const closedInSearch = searchClosed.query === query ? searchClosed.ids : NO_IDS;
+  /**
+   * 検索か絞り込みの間に人が閉じた節と、そのときの検索語と絞り込み（どちらかが変わったら、当たった節をまた全部開く。残さない）
+   */
+  const [searchClosed, setSearchClosed] = useState<{
+    query: string;
+    filter: FieldFilter;
+    ids: ReadonlySet<string>;
+  }>(() => ({ query: "", filter: "all", ids: new Set() }));
+  const searching = query.trim() !== "" || (tab === SETTINGS_TAB && filter !== "all");
+  const closedInSearch =
+    searchClosed.query === query && searchClosed.filter === filter ? searchClosed.ids : NO_IDS;
   /**
    * 変えた項目か上書きがあって既定で開いた節（sectionOpen の autoOpened）。見た目の状態には残さず、画面を開いている間だけ覚える
    * （下の効果で、変えた数が 1 以上になった節を足していく。足すだけで減らさない）
@@ -503,13 +523,13 @@ export function ConfigPage() {
   const [autoOpened, setAutoOpened] = useState<ReadonlySet<string>>(NO_IDS);
   const isOpen = (id: string, changed: number) =>
     sectionOpen(id, changed, stored, searching, closedInSearch, autoOpened);
-  /** 人が節の見出しを押したとき。検索の間はその検索の間だけ、ほかは見た目の状態に残す */
+  /** 人が節の見出しを押したとき。検索か絞り込みの間はその間だけ、ほかは見た目の状態に残す */
   const setOpen = (id: string, open: boolean) => {
     if (searching) {
       const ids = new Set(closedInSearch);
       if (open) ids.delete(id);
       else ids.add(id);
-      setSearchClosed({ query, ids });
+      setSearchClosed({ query, filter, ids });
     } else setStoredOpen({ ...stored, [id]: open });
   };
   /**
@@ -583,7 +603,7 @@ export function ConfigPage() {
     setOpened(null);
     setMessages({});
     setSaved(null);
-    setSearchClosed({ query: "", ids: new Set() });
+    setSearchClosed({ query: "", filter: "all", ids: new Set() });
   };
 
   /** 項目の定義（既定の表示と値の表示に使う）。読み終えるまでは undefined */
@@ -786,22 +806,24 @@ export function ConfigPage() {
   }, [pending]);
 
   /**
-   * 出す項目のまとまりと、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）。count・changed・own は節の見出しに出す数で、
-   * 検索で絞る前の項目の数と、そのうち上書きしていなくてチームが既定から変えた項目の数、自分で上書きしている項目の数
-   * （行の左の線と同じ分け方。上書き中の行はチームの値が既定と違っても own にだけ数える）
+   * 出す項目のまとまりと、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）と、検索に当たった項目の絞り込みごとの数（fieldHits）。
+   * count・changed・own は節の見出しに出す数で、検索と絞り込みの前の項目の数と、そのうち上書きしていなくてチームが既定から変えた項目の数、
+   * 自分で上書きしている項目の数（行の左の線と同じ分け方。上書き中の行はチームの値が既定と違っても own にだけ数える）。
+   * 節に出す項目は、検索と絞り込みの両方に当たった項目
    */
-  const { groups, detailHits } = useMemo(() => {
+  const { groups, detailHits, fieldHits } = useMemo(() => {
     const detailHits = new Set<string>();
+    const fieldHits: Record<FieldFilter, number> = { all: 0, team: 0, own: 0, overridable: 0 };
     const fields = view?.fields ?? [];
-    const matched = new Set(
-      fields
-        .filter((f) => {
-          const match = fieldMatch(f, query);
-          if (match === "detail") detailHits.add(f.key);
-          return match !== null;
-        })
-        .map((f) => f.key),
-    );
+    const shown = new Set<string>();
+    for (const f of fields) {
+      const match = fieldMatch(f, query);
+      if (match === null) continue;
+      if (match === "detail") detailHits.add(f.key);
+      const source = fieldSource(f, view!.team, view!.local);
+      for (const k of FIELD_FILTERS) if (filterHit(k, f, source)) fieldHits[k]++;
+      if (filterHit(filter, f, source)) shown.add(f.key);
+    }
     const branchingKeys = branching?.keys ?? [];
     const groups = [...GROUPS, OTHER_GROUP]
       .map((g) => {
@@ -812,12 +834,12 @@ export function ConfigPage() {
           count: all.length,
           changed: sources.filter((s) => s.modified).length,
           own: sources.filter((s) => s.layer === "local").length,
-          fields: all.filter((f) => matched.has(f.key)),
+          fields: all.filter((f) => shown.has(f.key)),
         };
       })
       .filter((g) => g.fields.length > 0);
-    return { groups, detailHits };
-  }, [view, query, branching]);
+    return { groups, detailHits, fieldHits };
+  }, [view, query, filter, branching]);
 
   /** 振り返りの節に出す観点。既定のままの観点は表示言語の訳にしてから検索する。検索に当たらなければ空 */
   const retro = useMemo(
@@ -866,6 +888,23 @@ export function ConfigPage() {
         : [],
     [hasLabels, teamAxes, view, query],
   );
+  /**
+   * 絞り込みで出す観点と軸。観点はチームだけが持つので、「チームで変えた」には既定と違う観点（retroChanged）を出し、自分の 2 つには出さない。
+   * 軸は既定を持たず（書いていないのが既定）チームだけが持つので、「すべて」のときだけ出す
+   */
+  const shownRetro =
+    filter === "all"
+      ? retro
+      : filter === "team"
+        ? retro.filter((m) => Object.hasOwn(retroChanged, m.id))
+        : [];
+  const shownAxes = filter === "all" ? labelAxes : [];
+  /** 絞り込みごとの数。検索に当たったもの（項目・観点・軸）を数える */
+  const filterCounts: Record<FieldFilter, number> = {
+    ...fieldHits,
+    all: fieldHits.all + retro.length + labelAxes.length,
+    team: fieldHits.team + retro.filter((m) => Object.hasOwn(retroChanged, m.id)).length,
+  };
 
   return (
     <div className="config-page">
@@ -895,6 +934,37 @@ export function ConfigPage() {
         </button>
       </div>
       <div id="config-panel" role="tabpanel" aria-labelledby={`config-tab-${tab}`}>
+        <div className="config-tools">
+          <input
+            type="search"
+            placeholder={
+              tab === WORKFLOW_TAB
+                ? tr("Workflow を検索（名前・キー・値）")
+                : tr("設定を検索（名前・キー・説明）")
+            }
+            aria-label={tr("設定を検索")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {tab === SETTINGS_TAB ? (
+            <div className="config-filters" role="group" aria-label={tr("設定を絞り込む")}>
+              {FIELD_FILTERS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`config-filter${filter === k ? " active" : ""}`}
+                  aria-pressed={filter === k}
+                  data-filter={k}
+                  onClick={() => setFilter(k)}
+                >
+                  {tr(FILTER_LABELS[k])}
+                  <span className="config-filter-count">{view ? filterCounts[k] : ""}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {/* 範囲の説明は一覧の先頭の 1 行にし、スクロールで流す（上に貼り付けると一覧の見える高さを削るため） */}
         {tab === WORKFLOW_TAB ? (
           <p className="config-scope config-workflow" role="note">
             <strong>{tr("カンバンの流れと権限（読むだけ）")}</strong>
@@ -917,19 +987,6 @@ export function ConfigPage() {
             </span>
           </p>
         )}
-        <div className="config-tools">
-          <input
-            type="search"
-            placeholder={
-              tab === WORKFLOW_TAB
-                ? tr("Workflow を検索（名前・キー・値）")
-                : tr("設定を検索（名前・キー・説明）")
-            }
-            aria-label={tr("設定を検索")}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
         {tab === WORKFLOW_TAB ? (
           <WorkflowPanel workflow={store.workflow} query={query} />
         ) : (
@@ -952,7 +1009,7 @@ export function ConfigPage() {
         </p>
         {loadError ? <p className="error">{trNode("設定を読めない: {0}", loadError)}</p> : null}
         {!view && !loadError ? <p className="muted">{tr("読み込み中…")}</p> : null}
-        {view && groups.length === 0 && retro.length === 0 && labelAxes.length === 0 ? (
+        {view && groups.length === 0 && shownRetro.length === 0 && shownAxes.length === 0 ? (
           <p className="empty">{tr("該当する設定がない")}</p>
         ) : null}
         {groups.map((g) => {
@@ -997,19 +1054,20 @@ export function ConfigPage() {
             </ConfigFold>
           );
         })}
-        {hasRetro && (retro.length > 0 || !query.trim()) ? (
+        {/* 検索か絞り込みの間は、当たった観点か軸がなければ節ごと出さない */}
+        {hasRetro && (shownRetro.length > 0 || !searching) ? (
           <RetroSection
-            perspectives={retro}
+            perspectives={shownRetro}
             count={Object.keys(view?.team.retro?.perspectives ?? {}).length}
             changes={retroChanged}
             open={isOpen(RETRO_GROUP, Object.keys(retroChanged).length)}
             onOpen={(next) => setOpen(RETRO_GROUP, next)}
           />
         ) : null}
-        {hasLabels && labelAxesState && (labelAxes.length > 0 || !query.trim()) ? (
+        {hasLabels && labelAxesState && (shownAxes.length > 0 || !searching) ? (
           <LabelsSection
             state={labelAxesState}
-            axes={labelAxes}
+            axes={shownAxes}
             count={teamAxes?.length ?? 0}
             // 軸は既定を持たない（書いていないのが既定）ので、変えた数は出さず、変えた節として開くこともしない
             open={isOpen(LABELS_GROUP, 0)}

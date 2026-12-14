@@ -272,14 +272,23 @@ e1
 [aria-label] 設定の種類
 設定
 Workflow
+[aria-label] 設定を検索
+[placeholder] 設定を検索（名前・キー・説明）
+[aria-label] 設定を絞り込む
+すべて
+57
+チームで変えた
+52
+自分で変えている
+2
+自分で変えられる
+18
 チームの設定と自分の上書き
 欄は今効いている値。直すと deguboard ブランチの
 config.yaml
 に書き、push すると全員に効く。「自分」の印の項目は、直すと Git に入らない
 deguboard-local/config.yaml
 に書く
-[aria-label] 設定を検索
-[placeholder] 設定を検索（名前・キー・説明）
 コミットと push
 2 項目
 変更 1

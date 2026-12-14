@@ -545,7 +545,7 @@ describe("VS Code の実機の左パネル", () => {
       const shot = await host.screenshot("config", theme);
       await access(shot.sidebar);
     }
-    // 見直しとマージの進め方（review.mode）の選択欄：行の頭を、上に貼り付くタブの説明の下に出して撮る
+    // 見直しとマージの進め方（review.mode）の選択欄：行を真ん中に出して撮る
     const mode = sidebar.locator('[data-key="review.mode"]');
     expect(await mode.locator("select").inputValue()).toBe("pr");
     await mode.evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -558,22 +558,9 @@ describe("VS Code の実機の左パネル", () => {
     const branching = sidebar.locator(".config-branching");
     await branching.locator(".config-branching-graph").waitFor();
     expect(await branching.locator(".config-branching-mode-name").count()).toBe(1);
-    // 上に貼り付くタブの説明に見出しが隠れないよう、見出しを説明の下に出す（振り返りの節と同じ）
+    // 範囲の説明は上に貼り付かない（一覧の先頭の 1 行。t1390）ので、見出しを上端に出すだけでよい
     await sidebar.locator("#config-group-branching").evaluate((el) => {
       el.scrollIntoView({ block: "start" });
-      const note = document.querySelector(".config-scope");
-      const covered = note
-        ? note.getBoundingClientRect().bottom - el.getBoundingClientRect().top + 8
-        : 0;
-      let box = el.parentElement;
-      while (
-        box &&
-        !(
-          box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY)
-        )
-      )
-        box = box.parentElement;
-      if (covered > 0) (box ?? document.scrollingElement)?.scrollBy(0, -covered);
     });
     for (const theme of ["dark", "light"] as const) {
       await host.setTheme(theme);
@@ -725,7 +712,7 @@ describe("VS Code の実機の左パネル", () => {
       await saved
         .filter({ hasText: "Saved to your own settings (this clone only)" })
         .waitFor({ timeout: 60_000 });
-      // 通知は一覧の頭にあり、上に貼り付くタブの説明に隠れないよう、スクロールする箱ごと先頭に戻す
+      // 通知は一覧の頭にあるので、スクロールする箱ごと先頭に戻して見せる
       await saved.evaluate((el) => {
         for (let box = el.parentElement; box; box = box.parentElement) box.scrollTop = 0;
         document.scrollingElement?.scrollTo(0, 0);
@@ -743,7 +730,7 @@ describe("VS Code の実機の左パネル", () => {
     await reopenConfig();
     await dataRemote.locator(".config-remote-url:has(code)").waitFor();
     // 振り返りの節：観点の行と指標の子の行（1 つ目の指標の「詳しく」を開く）、下の方の変更ありの観点（問いを書き換えた cost・足した flow）を撮る。
-    // 上に貼り付くタブの説明に観点の行の頭が隠れないよう、行の頭を説明の下に出す
+    // 観点の行の頭を上端に出す
     const review = sidebar.locator('[data-perspective="review"]');
     await review
       .locator('[data-metric="review.heavy-per-reviewed"] .config-more > summary')
@@ -755,20 +742,6 @@ describe("VS Code の実機の左パネル", () => {
     ] as const) {
       await sidebar.locator(`[data-perspective="${id}"]`).evaluate((el) => {
         el.scrollIntoView({ block: "start" });
-        const note = document.querySelector(".config-scope");
-        const covered = note
-          ? note.getBoundingClientRect().bottom - el.getBoundingClientRect().top + 8
-          : 0;
-        let box = el.parentElement;
-        while (
-          box &&
-          !(
-            box.scrollHeight > box.clientHeight &&
-            /auto|scroll/.test(getComputedStyle(box).overflowY)
-          )
-        )
-          box = box.parentElement;
-        if (covered > 0) (box ?? document.scrollingElement)?.scrollBy(0, -covered);
       });
       for (const theme of ["dark", "light"] as const) {
         await host.setTheme(theme);
@@ -776,7 +749,7 @@ describe("VS Code の実機の左パネル", () => {
         await access(shot.sidebar);
       }
     }
-    // Workflow のタブ（読むだけ）：頭（帯・検索・状態の節）と、既定と違う行と独自の段階のある流れの段階の節を撮る。入力欄は検索だけ
+    // Workflow のタブ（読むだけ）：頭（検索・範囲の説明・状態の節）と、既定と違う行と独自の段階のある流れの段階の節を撮る。入力欄は検索だけ
     await sidebar.locator("#config-tab-workflow").click();
     const flow = sidebar.locator('section[data-section="flow"]');
     await flow

@@ -1739,7 +1739,7 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
           // 項目の中の部品が .page の中身の幅から右にはみ出していないか
           const outside = [
             ...document.querySelectorAll(
-              ".config-field, .config-field input, .config-field select, .config-list-item, .config-confirm, .config-confirm code, .config-confirm button",
+              ".config-field, .config-field input, .config-field select, .config-list-item, .config-confirm, .config-confirm code, .config-confirm button, .config-tools input, .config-filter, .config-scope",
             ),
           ]
             .filter((el) => el.getBoundingClientRect().right > right + 0.5)
@@ -1750,6 +1750,8 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
             listItems: document.querySelectorAll('[data-key="actions.test"] .config-list-item')
               .length,
             confirm: document.querySelector(".config-confirm")?.textContent ?? "",
+            // 範囲の説明は一覧の先頭に流れる 1 行で、上に貼り付けない（t1390）
+            scopePosition: getComputedStyle(document.querySelector(".config-scope")!).position,
             outside,
             pageScroll: main.scrollWidth,
             pageClient: main.clientWidth,
@@ -1768,6 +1770,7 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
         expect(m.fields, "設定の項目").toBeGreaterThan(10);
         expect(m.listItems, "actions.test の項目").toBe(TEST_COMMAND.length);
         expect(m.confirm, "確認の帯に新しい値").toContain(`${LONG_ROOT}/next`);
+        expect(m.scopePosition, "範囲の説明の位置").not.toBe("sticky");
         expect(m.outside, "幅からはみ出した部品").toEqual([]);
         expect(m.pageScroll, "画面（.page）の横スクロール").toBeLessThanOrEqual(m.pageClient);
         expect(m.docScroll, "文書の横スクロール").toBeLessThanOrEqual(m.docClient);

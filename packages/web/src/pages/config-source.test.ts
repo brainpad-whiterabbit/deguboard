@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   changeWrite,
+  FIELD_FILTERS,
   fieldSource,
+  filterHit,
   openedWrite,
   unsetWrite,
+  type FieldFilter,
   type FieldSource,
 } from "./config-source.js";
 
@@ -314,5 +317,39 @@ describe("openedWrite（行で開いた欄の書き込み）", () => {
     ],
   ])("%s", (_name, f, source, layer, value, confirmKey, expected) => {
     expect(openedWrite(f, source, layer, value, confirmKey)).toEqual(expected);
+  });
+});
+
+describe("filterHit（検索欄の横の絞り込み）", () => {
+  // commit.mode はチームが既定（batch）から変えた（each）。push.mode はチームは既定のまま
+  const cases: [string, FieldSource, "team" | "local", Record<FieldFilter, boolean>][] = [
+    [
+      "上書きできて、チームが既定のまま",
+      fieldSource(PUSH, TEAM, {}),
+      "local",
+      { all: true, team: false, own: false, overridable: true },
+    ],
+    [
+      "上書きできず、チームが既定から変えた",
+      fieldSource(COMMIT, TEAM, {}),
+      "team",
+      { all: true, team: true, own: false, overridable: false },
+    ],
+    [
+      "チームが既定から変えて、自分も上書きしている（チームで変えたには入れない）",
+      fieldSource(COMMIT, TEAM, { "commit.mode": "manual" }),
+      "local",
+      { all: true, team: false, own: true, overridable: true },
+    ],
+    [
+      "チームと同じ値で上書きしている",
+      fieldSource(PUSH, TEAM, { "push.mode": "auto" }),
+      "local",
+      { all: true, team: false, own: true, overridable: true },
+    ],
+  ];
+  it.each(cases)("%s", (_name, source, scope, expected) => {
+    const hits = Object.fromEntries(FIELD_FILTERS.map((f) => [f, filterHit(f, { scope }, source)]));
+    expect(hits).toEqual(expected);
   });
 });

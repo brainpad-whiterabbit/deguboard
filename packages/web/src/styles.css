@@ -3269,18 +3269,17 @@ button.row-label.label-procedure[aria-pressed="true"] {
   color: var(--vscode-foreground);
   font-weight: 600;
 }
-/* 書き先の帯。直すとチーム全員に効く項目が大半なので注意の色 */
+/* 書き先の範囲の説明。検索欄の下の一覧の先頭に流れる 1 行で出す（上に貼り付けると一覧の見える高さを削る）。
+   直すとチーム全員に効く項目が大半なので注意の色 */
 .config-scope {
-  position: sticky;
-  top: -1rem;
-  z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.6rem;
-  margin: 0.75rem 0;
-  padding: 0.5rem 0.75rem;
+  gap: 0 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.2rem 0.6rem;
   border-left: 3px solid var(--dg-warning);
   background: color-mix(in srgb, var(--dg-warning) 10%, var(--vscode-editor-background));
+  font-size: 0.9em;
 }
 /* Workflow のタブは書き先ではなく読むだけなので、注意と情報の色を使わない */
 .config-scope.config-workflow {
@@ -3291,8 +3290,47 @@ button.row-label.label-procedure[aria-pressed="true"] {
     var(--vscode-editor-background)
   );
 }
+/* 検索欄と絞り込み。狭い幅では絞り込みを検索欄の下に折り返す */
+.config-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  margin-top: 0.75rem;
+}
 .config-tools input[type="search"] {
-  width: 100%;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.config-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+/* 絞り込みの 1 つ。選んでいるものは枠と濃い文字で示し、名前の後ろに当たった数を出す */
+.config-filter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  padding: 0.15em 0.6em;
+  border: 1px solid var(--dg-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+.config-filter:hover {
+  color: var(--vscode-foreground);
+  background: transparent;
+}
+.config-filter.active {
+  border-color: var(--vscode-focusBorder);
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+.config-filter-count {
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
 }
 .config-saved {
   min-height: 1.4em;
@@ -3606,10 +3644,10 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-workflow-missing {
   margin: 0.5rem 0;
 }
-/* 設定のタブでは「保存した」の行が検索欄との間を空ける。Workflow のタブにはその行がないので、ここで空ける */
-.config-tools + .config-workflow-group,
-.config-tools + .config-workflow-missing,
-.config-tools + .empty {
+/* 設定のタブでは「保存した」の行が範囲の説明との間を空ける。Workflow のタブにはその行がないので、ここで空ける */
+.config-scope + .config-workflow-group,
+.config-scope + .config-workflow-missing,
+.config-scope + .empty {
   margin-top: 0.75rem;
 }
 /* ブランチ戦略の節の先頭（pages/config-branching.tsx。読むだけ）。グラフは横に長くなるので、節の幅で横に送る */
