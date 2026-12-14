@@ -1,0 +1,25 @@
+ticket: t1380
+rounds:
+  - at: 2026-12-14T06:20:42Z
+    findings:
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: packages/web/src/pages/config-branching-set.tsx
+        line: 317
+        reason: "受け入れ条件 3 の「自分の設定に同じキーの上書きがあるとき」は起こらない。5 つのキーはどれも configScopeOf が team を返し（packages/core/src/model/config.ts の LOCAL_KEYS にない）、store は個人のファイルのチーム専用の項目を localConfig に入れないので、この知らせは実際のボードでは出ない。テスト（config-branching-set.test.tsx の local: { git.base_branch: mine }）も現れない応答で確かめている。PR の本文は開示済み"
+        fix: 受け入れ条件 3 のこの句を、5 つのキーがチーム専用であることに合わせて外すか、将来個人の上書きを許すときの条件として書き直す。コードは残すなら、そのキーが今は個人の設定に書けないことをコメントで添える
+      - severity: light
+        category: behavior
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 624
+        reason: branchingWritten が setDrafts({}) で入力中の値をすべて捨てる。5 つの値と関係のない項目（同じ節の merge.method など、ほかの節の項目）を入力して保存する前にモードを書くと、その入力も黙って消える
+        fix: 捨てる下書きを書いた 5 つのキー（result.changes の key）に限る（setDrafts((d) => without(d, ...keys)) の形）
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/cli/src/program.ts
+        line: 616
+        reason: 参考の節にない場所へ広がった：CLI のコマンドが群も兼ねる作り（packages/cli/src/program.ts）と繰り返すオプションの単数形の規則（packages/cli/src/options.ts）、packages/core/src/model/branching-graph.ts（starts）、packages/core/src/guide/guide-config.md、docs/usage.md・docs/usage.ja.md、packages/web/src/pages/config-list.tsx（ListInput の移動）、packages/web/src/l10n-core.ts、packages/web/src/styles.css
+        fix: 直さなくてよい。起票の参考の節に、CLI の 3 語のコマンドの登録（program.ts・options.ts）と guide-config.md・usage の文書が要ることを入れる
