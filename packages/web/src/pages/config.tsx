@@ -6,9 +6,9 @@
 // 振り返りの観点（retro.perspectives）は観点ごとの入れ子で 1 つの欄に収まらず fields に入らないので、「振り返り」の節に
 // view.team から読むだけで出す（入力欄は置かない。書くのは振り返りの dg retro。観点はチームだけが持つ）。
 // 名前と問いが既定（view.defaults）のままの観点は表示言語の訳で出し、書き換えた観点は書いたまま出す（shownRetroPerspectives）。
-// 観点はほかの項目と同じ行（名前・ID・指標の数、下に問い）、指標はその子の行（ID と数え方の最初の文）で出し、指標の全文・出どころ・
-// 測れないものは「詳しく」に畳む。既定と違う観点（名前・問いを変えた、足した）にはほかの項目と同じ左の線と「変更あり」を付ける（retroChanges）。
-// 検索は観点の名前・問いと、指標の ID・数え方・出どころ・測れないものに当て、当たった指標の「詳しく」を開いて出す。
+// 観点はほかの項目と同じ行（名前・ID・指標の数、下に問い）で出し、その下に指標の ID のチップを並べる。指標の定義・出どころ・
+// 測れないものはチップを押したときだけ出す。既定と違う観点（名前・問いを変えた、足した）にはほかの項目と同じ左の線と「変更あり」を付ける（retroChanges）。
+// 検索は観点の名前・問いと、指標の ID・数え方・出どころ・測れないものに当て、当たった指標の定義を開いて出す。
 // ラベルの軸（labels.axes）も軸の一覧で fields に入らないので、「ラベル」の節に view.team から読むだけで出す
 // （書くのは dg label axis。チームだけが持つ）。書いていない（まだ決めていない）・[]（使わないと決めた）は
 // その旨の 1 行を出し（どちらかは画面で見分けず、core が返す view.label_axes_state を出す）、一覧は軸ごとに名前と説明を出す。
@@ -55,7 +55,7 @@
 // 渡すだけで、候補（項目は /dgconfig の説明と変更、観点は /dgretro の振り返り）と依頼文は core の ask が決める。
 // 頼める場所は名前の行だけにする（行の全体にすると、入力欄の右クリックの切り取り・貼り付けまで止める）
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { failureOf } from "../client/http.js";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
 import type {
@@ -1145,6 +1145,7 @@ export function ConfigPage() {
         {hasRetro && (shownRetro.length > 0 || !searching) ? (
           <RetroSection
             perspectives={shownRetro}
+            query={query}
             count={Object.keys(view?.team.retro?.perspectives ?? {}).length}
             changes={retroChanged}
             open={isOpen(RETRO_GROUP, Object.keys(retroChanged).length)}
@@ -1903,27 +1904,6 @@ function FieldHints({ field, current }: { field: ConfigField; current: unknown }
 }
 
 /**
- * 詳しい説明の全文。畳んで出し、検索が詳しい説明にだけ当たったときは開いて出す（開いた後は利用者が開け閉めできる）。
- * children を渡すと、文の代わりにそれを畳む（振り返りの指標の全文・出どころ・測れないもの）
- */
-function FieldDetail({
-  text,
-  open,
-  children,
-}: {
-  text?: string;
-  open: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <details className="config-more" open={open}>
-      <summary>{tr("詳しく")}</summary>
-      {children ?? <p className="config-detail muted">{text}</p>}
-    </details>
-  );
-}
-
-/**
  * guide.notes.* の表。どの行も同じ説明（core の noteField）なので、要約（「詳しく」を兼ねる）を表の上に 1 つだけ出し、
  * 行は差し込む先の名前と入力欄だけにする（キーは名前のツールチップと「詳しく」の guide.notes.*）。field は説明を引く代表の項目。
  * add は説明の下に置く「差し込み先を足す」（候補がなければ null）。行がなければ表を置かない
@@ -1988,15 +1968,6 @@ function NoteAdd({
 }
 
 /**
- * 指標の 1 行の要約：数え方の最初の文。日本語の「。」と英語の文の終わり（「. 」）のうち先に来るところまでで切り、
- * どちらもなければ全文（推薦の指標と新しいリポジトリの既定は英語で書くので、英語の文も切る）
- */
-export function metricSummary(definition: string): string {
-  const ends = [definition.indexOf("。"), definition.indexOf(". ")].filter((i) => i >= 0);
-  return ends.length === 0 ? definition : definition.slice(0, Math.min(...ends) + 1);
-}
-
-/**
  * 振り返りの観点を画面に出す形にする。既定（config.show の defaults の同じ ID の観点）のままの観点（isDefaultPerspective）だけ、
  * 名前と問いを表示言語の訳で出す（shownDefaultText。UI-11）。片方でも書き換えた観点と、既定にない観点は書いたまま出す
  * （観点ごとに決める。名前だけ訳して問いが別の言語になるのを避ける）。指標の定義は訳さない
@@ -2048,7 +2019,7 @@ export function retroChanges(
   return out;
 }
 
-/** 振り返りの節に出す観点 1 つ。指標の open は検索に当たったので「詳しく」を開いて出す */
+/** 振り返りの節に出す観点 1 つ。指標の open は検索に当たったので定義を開いて出す */
 export interface RetroMatch {
   id: string;
   perspective: RetroPerspective;
@@ -2063,8 +2034,8 @@ function gradeText(grade: NonNullable<RetroMetric["grade"]>): string {
 }
 
 /**
- * 振り返りの節に出す観点と指標。検索語が空ならすべてを、「詳しく」を閉じて出す。検索語があれば、名前・問いに当たった観点は指標をすべて、
- * 指標の ID・数え方・出どころ・測れないもの・評価の基準（画面に出す文）に当たった観点はその指標だけを出し、当たった指標の「詳しく」を開く（大文字小文字は区別しない）
+ * 振り返りの節に出す観点と指標。検索語が空ならすべてを、定義を閉じて出す。検索語があれば、名前・問いに当たった観点は指標をすべて、
+ * 指標の ID・数え方・出どころ・測れないもの・評価の基準（画面に出す文）に当たった観点はその指標だけを出し、当たった指標の定義を開く（大文字小文字は区別しない）
  */
 export function retroMatches(
   perspectives: Record<string, RetroPerspective>,
@@ -2100,18 +2071,21 @@ export function retroMatches(
 
 /**
  * 「振り返り」の節。読むだけで入力欄は置かない（観点と定義は振り返りの dg retro が検査して書く）。
- * 観点はほかの項目と同じ行（名前・ID・札、その下に問いを 1 行の説明として折り返して出す）、指標はその子の行（ID と数え方の最初の文）にし、
- * 指標の全文・出どころ・測れないもの・評価の基準（ある指標だけ）は「詳しく」（FieldDetail）に畳む。検索で当たった指標は「詳しく」を開いて出す。
+ * 観点はほかの項目と同じ行（名前・ID・札、その下に問いを 1 行の説明として折り返して出す）にし、その下に指標の ID のチップを並べる。
+ * 指標の定義・出どころ・測れないもの・評価の基準（ある指標だけ）は、チップを押したときと検索で当たったときだけ出す（RetroMetrics）。
  * changes は既定と違う観点（retroChanges）で、ほかの項目と同じ左の線と「変更あり」の札を付ける
  */
 function RetroSection({
   perspectives,
+  query,
   count,
   changes,
   open,
   onOpen,
 }: {
   perspectives: RetroMatch[];
+  /** 検索語。変わったら、押して開いた指標を忘れて検索に当たった指標を開く（RetroMetrics） */
+  query: string;
   /** 見出しに出す観点の数（検索で絞る前） */
   count: number;
   changes: Record<string, RetroPerspective | "added">;
@@ -2182,47 +2156,102 @@ function RetroSection({
                 {tr("指標は振り返りで提案し、人が承認するとここに出る")}
               </p>
             ) : null}
-            {metrics.map((m) => (
-              <div key={m.id} className="config-retro-metric" data-metric={`${id}.${m.id}`}>
-                <div className="config-field-head">
-                  <code className="config-key">{m.id}</code>
-                  <span className="config-retro-summary">{metricSummary(m.metric.definition)}</span>
-                </div>
-                <FieldDetail open={m.open}>
-                  <dl className="config-detail">
-                    <dt>{tr("数え方")}</dt>
-                    <dd>{m.metric.definition}</dd>
-                    <dt>{tr("数字の出どころ")}</dt>
-                    <dd>
-                      <ul>
-                        {m.metric.sources.map((s, i) => (
-                          <li key={`${i}-${s}`}>
-                            <code>{s}</code>
-                          </li>
-                        ))}
-                      </ul>
-                    </dd>
-                    {m.metric.unmeasured !== undefined ? (
-                      <>
-                        <dt>{tr("この指標で測れないもの")}</dt>
-                        <dd>{m.metric.unmeasured}</dd>
-                      </>
-                    ) : null}
-                    {/* 評価の基準は任意。基準のない指標は評価しないので、見出しごと出さない */}
-                    {m.metric.grade !== undefined ? (
-                      <>
-                        <dt>{tr("評価の基準")}</dt>
-                        <dd className="config-retro-grade">{gradeText(m.metric.grade)}</dd>
-                      </>
-                    ) : null}
-                  </dl>
-                </FieldDetail>
-              </div>
-            ))}
+            {metrics.length > 0 ? (
+              <RetroMetrics perspective={id} metrics={metrics} query={query} />
+            ) : null}
           </div>
         );
       })}
     </ConfigFold>
+  );
+}
+
+/**
+ * 観点の指標。ID のチップ（押すと開け閉めするボタン。aria-expanded で開いているかを伝える）を折り返して並べ、
+ * 開いた指標だけ、チップの下に定義（数え方の全文）・出どころ・測れないもの・評価の基準（ある指標だけ）を出す。定義の文は dg retro が照らす正本なので訳さない。
+ * 開いているかは、利用者が押したチップはその向き、押していないチップは検索に当たったか（RetroMatch の open）で決め、検索語が変わったら押した分を忘れる
+ */
+function RetroMetrics({
+  perspective,
+  metrics,
+  query,
+}: {
+  perspective: string;
+  metrics: RetroMatch["metrics"];
+  query: string;
+}) {
+  const [pressed, setPressed] = useState<{ query: string; open: Record<string, boolean> }>({
+    query,
+    open: {},
+  });
+  // 検索語が変わったら、押して開け閉めした分を捨てて検索に当たった指標を開く（描画の中で前の検索語と比べて直す）
+  if (pressed.query !== query) setPressed({ query, open: {} });
+  const isOpen = (m: RetroMatch["metrics"][number]) =>
+    pressed.query === query && Object.hasOwn(pressed.open, m.id) ? pressed.open[m.id]! : m.open;
+  const baseId = useId();
+  const detailId = (mid: string) => `${baseId}-${mid}`;
+  return (
+    <>
+      <div className="chip-row config-retro-chips">
+        {metrics.map((m) => {
+          const open = isOpen(m);
+          return (
+            <button
+              key={m.id}
+              type="button"
+              className="chip config-retro-chip"
+              data-metric={`${perspective}.${m.id}`}
+              aria-expanded={open}
+              aria-controls={open ? detailId(m.id) : undefined}
+              onClick={() =>
+                setPressed((p) => ({ query: p.query, open: { ...p.open, [m.id]: !open } }))
+              }
+            >
+              <code>{m.id}</code>
+            </button>
+          );
+        })}
+      </div>
+      {metrics
+        .filter((m) => isOpen(m))
+        .map((m) => (
+          <div
+            key={m.id}
+            id={detailId(m.id)}
+            className="config-retro-metric"
+            data-metric-detail={`${perspective}.${m.id}`}
+          >
+            <code className="config-key">{m.id}</code>
+            <dl className="config-detail">
+              <dt>{tr("数え方")}</dt>
+              <dd>{m.metric.definition}</dd>
+              <dt>{tr("数字の出どころ")}</dt>
+              <dd>
+                <ul>
+                  {m.metric.sources.map((s, i) => (
+                    <li key={`${i}-${s}`}>
+                      <code>{s}</code>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+              {m.metric.unmeasured !== undefined ? (
+                <>
+                  <dt>{tr("この指標で測れないもの")}</dt>
+                  <dd>{m.metric.unmeasured}</dd>
+                </>
+              ) : null}
+              {/* 評価の基準は任意。基準のない指標は評価しないので、見出しごと出さない */}
+              {m.metric.grade !== undefined ? (
+                <>
+                  <dt>{tr("評価の基準")}</dt>
+                  <dd className="config-retro-grade">{gradeText(m.metric.grade)}</dd>
+                </>
+              ) : null}
+            </dl>
+          </div>
+        ))}
+    </>
   );
 }
 

@@ -742,12 +742,11 @@ describe("VS Code の実機の左パネル", () => {
     }
     await reopenConfig();
     await dataRemote.locator(".config-remote-url:has(code)").waitFor();
-    // 振り返りの節：観点の行と指標の子の行（1 つ目の指標の「詳しく」を開く）、下の方の変更ありの観点（問いを書き換えた cost・足した flow）を撮る。
+    // 振り返りの節：観点の行と指標の ID のチップ（1 つのチップを押して定義を開く）、下の方の変更ありの観点（問いを書き換えた cost・足した flow）を撮る。
     // 観点の行の頭を上端に出す
     const review = sidebar.locator('[data-perspective="review"]');
-    await review
-      .locator('[data-metric="review.heavy-per-reviewed"] .config-more > summary')
-      .click();
+    await review.locator('button[data-metric="review.heavy-per-reviewed"]').click();
+    await review.locator('[data-metric-detail="review.heavy-per-reviewed"]').waitFor();
     await sidebar.locator('[data-perspective="flow"].modified').waitFor();
     for (const [name, id] of [
       ["config-retro", "review"],
