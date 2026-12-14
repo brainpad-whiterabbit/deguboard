@@ -24,7 +24,7 @@ after:
     - t1395
   t1396:
     - t1394
-pending_approval: true
+pending_approval: false
 details:
   t1384:
     scope: config.set の接頭辞の拒否と base の記録の警告の文に、画面の日本語の訳を足す
@@ -78,3 +78,5 @@ details:
     scope: Workflow のタブの値を言葉で出し、governance.* を操作とだれがの表にする。書く欄は足さない
     approach: config-workflow.tsx で値ごとの言葉を l10n-en.ts の表から引き、既定値は書き写さない
     tier: standard
+approved_by: Eiki Kitajima
+approved_at: 2026-12-14T08:15:29Z
