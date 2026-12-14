@@ -1,0 +1,18 @@
+ticket: t1396
+rounds:
+  - at: 2026-12-14T15:55:09Z
+    findings:
+      - severity: light
+        category: bug (edge case)
+        cause: implementation
+        file: packages/web/src/pages/config-workflow.tsx
+        line: 160
+        reason: workflowValueWord picks the fact table by rowKey.endsWith(".requires"). A custom flow stage may be named "requires" (STAGE_NAME in validate.ts allows it), so its decide row flow.requires is looked up in FACT_WORDS and shows only the raw value without the decision word.
+        fix: Choose the fact table with rowKey.startsWith("boundaries.") && rowKey.endsWith(".requires"), and add a test case for a custom stage named requires.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/web/src/pages/config-workflow.tsx
+        line: 121
+        reason: agent_only is shown as "エージェントだけ" / "Agents only", but core (workflow/conditions.ts HUMAN_PERMISSION) lets a person do it with --override. The other words describe both sides (e.g. always_ask), so this one may read as people can never do it.
+        fix: Consider wording like "エージェント（人は --override のときだけ）" if the short form is judged misleading; otherwise leave as is.
