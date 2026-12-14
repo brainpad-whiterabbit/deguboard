@@ -305,6 +305,47 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
   });
 
+  it("モードを書いて消す項目の下のメッセージは書いた 5 つの値のキーだけで、ほかの項目の保存のメッセージは残す（t1385）", async () => {
+    const { client, sets } = setClient({
+      reading: GIT_FLOW,
+      base: "dev",
+      plan: () => ({
+        mode: { mode: "env", base: "main", envs: ["staging", "production"] },
+        previous: GIT_FLOW,
+        changes: TO_ENV,
+      }),
+    });
+    client.handlers["config.set"] = (raw) => {
+      const { key } = raw as { key: string };
+      throw new ClientError({ code: "VALIDATION_FAILED", message: `${key} の値が正しくない` });
+    };
+    const form = await mount(client);
+    const row = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
+    const input = (key: string) => row(key).querySelector<HTMLInputElement>("input.config-text")!;
+    // 書く 5 つの値の 1 つと、関係のない項目の保存が拒まれて、それぞれの下にメッセージが出ている
+    // （どちらも保存の前に確かめる項目なので、欄の下の「保存する」で保存する）
+    for (const key of ["git.base_branch", "worktree.root"]) {
+      fireEvent.change(input(key), { target: { value: "bad" } });
+      fireEvent.blur(input(key));
+      fireEvent.click(within(row(key)).getByText("保存する"));
+      expect((await within(row(key)).findByRole("alert")).textContent).toBe(
+        `保存できない: ${key} の値が正しくない`,
+      );
+    }
+
+    choose(form, "env");
+    fireEvent.click(within(form).getByText("変更を確かめる"));
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    fireEvent.click(within(confirmBox()!).getByText("保存する"));
+    await waitFor(() => expect(sets()).toHaveLength(2));
+    await screen.findByText("保存した: ブランチ戦略の値を env の値にした");
+    // 書いたキーのメッセージは古いので消し、関係のない項目のメッセージは残す
+    expect(within(row("git.base_branch")).queryByRole("alert")).toBeNull();
+    expect(within(row("worktree.root")).getByRole("alert").textContent).toBe(
+      "保存できない: worktree.root の値が正しくない",
+    );
+  });
+
   it("今の値がカスタムのときは、手で入れた決まりが消えることを確かめの枠に出す。中の値の名前は core の入力の名前で渡す", async () => {
     const { client, sets } = setClient({
       reading: { mode: "custom" },
