@@ -1,0 +1,47 @@
+id: p201
+tickets: [t1371, t1373, t1372, t1378, t1374, t1377, t1375, t1376]
+after:
+  t1374:
+    - t1371
+  t1377:
+    - t1373
+  t1375:
+    - t1373
+  t1376:
+    - t1372
+    - t1374
+    - t1377
+pending_approval: true
+details:
+  t1371:
+    scope: pr.test.ts と merge.test.ts に、検査が通ったあとの GATE_FAILED と書けないときの記録のテストを足す。約束とコードは変えない
+    approach: ほかの条件（受け入れ条件の印か base の進み）を落としたチケットと、検査の間に消すチケットを用意し、full_check と warnings を確かめる
+    tier: standard
+  t1373:
+    scope: dg init の --base-branch を 5 つのプリセットのモードに通し、ヘルプと usage の説明を合わせる
+    approach: プリセットのモードの base（git-flow では develop）を --base-branch に替えてから branchingValuesOf で値を作り、readBranchingMode で同じモードと読まれることをテストで確かめる
+    tier: standard
+  t1372:
+    scope: ブランチ戦略の節のテストを config-branching.test.tsx に移し、store の読み直しのあとの描き直しのテストを足す
+    approach: config-workflow.test.tsx の形にならってテストを移し、config.branching の応答を差し替えて読み直させる
+    tier: standard
+  t1378:
+    scope: docs/guide-notes/work.md の規則に README*.md と docs/how-it-works*.md を足し、guide のスナップショットを更新する
+    approach: 規則の確かめる場所の列挙に 2 つを足すだけにする
+    tier: light
+  t1374:
+    scope: dg pr ready と dg merge で、full_check の書き込みの警告を出力の warnings に合わせて出す
+    approach: recordFullCheck が返す警告を集め、最後に返す書き込みの warnings に足す
+    tier: standard
+  t1377:
+    scope: チケット詳細の base_from の訳を足し、ブランチやの環境の一覧が空のモードを受け付けないか区別する
+    approach: base_from の値ごとに l10n のキーを足し、空の一覧は readBranchingMode と branchingValuesOf で扱いを決めてテストする
+    tier: standard
+  t1375:
+    scope: usage と how-it-works（英語と日本語）に、プリセットとモードの対応、図を描く場所、base を見る場所を書く
+    approach: t1373 で決まった --base-branch の振る舞いも合わせて、既存の節に書き足す
+    tier: light
+  t1376:
+    scope: 使われない export・古いコメント・重複した判定・手で並べたキーの一覧を整理する。振る舞いは変えない
+    approach: 重複した判定は model の読まない関数に 1 つにまとめて両方の呼び出し元から使い、キーの一覧は core の定数を web から使う
+    tier: standard
