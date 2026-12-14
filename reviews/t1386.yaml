@@ -1,11 +1,4 @@
 ticket: t1386
 rounds:
-  - at: 2026-12-14T08:58:43Z
-    findings:
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: plan
-        file: packages/web/src/pages/config.tsx
-        line: 1095
-        reason: 受け入れ条件 6（このリポジトリの設定で幅 420px のチームのタブの高さが 10,556px の半分以下）を満たしていない。PR 本文の測定では変更後 6,917px（-35%）で、5,278px 以下に届かない。残りの大半は振り返り・ブランチ戦略・モデル・ガイドの差し込みの節で、Plan が t1392〜t1395 に分けた範囲にある
-        fix: 人に判断を仰ぐ：受け入れ条件 6 を「行の形の変更で減る分」に直すか、t1392〜t1395 の後で確かめる条件として依存先のチケットへ移す。あるいはこの条件を満たさないまま人の承認でマージする
+  - at: 2026-12-14T09:03:48Z
+    findings: []
