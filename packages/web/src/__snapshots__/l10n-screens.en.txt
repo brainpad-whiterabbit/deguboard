@@ -269,38 +269,41 @@ Board
 Backlog
 History
 Settings
-[aria-label] Where settings are saved
-Team
-Mine
+[aria-label] Kind of settings
+Settings
 Workflow
-Settings shared by the whole team
-Saved to
+The team's settings and your overrides
+Each field shows the value in effect. A change is written to
 config.yaml
-on the deguboard branch. Once pushed, it applies to everyone using this repository. To change a setting only for yourself, override it on the "Mine" tab
+on the deguboard branch and, once pushed, applies to everyone. A change to a setting marked "Mine" is written to
+deguboard-local/config.yaml
+, which is not in Git
 [aria-label] Search settings
 [placeholder] Search settings (name, key, description)
 Commit and Push
 2 settings
-2 changed
+1 changed
+1 mine
 Commit mode
-[title] Reset to default batch
-[aria-label] Reset to Default
-↺
-[title] Default: batch
-Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting commit.mode)
 each
 batch
 (default)
 manual
+[title] Overridden with your own value (deguboard-local/config.yaml)
+Mine
+Team: each
+[title] Remove your value and use the team's each
+[aria-label] Remove your value for Commit mode
+Remove
 [title] When ticket writes are committed
 When ticket writes are committed
 Details
 commit.mode
 [aria-label] What the chosen values do
-each
-Commit on every write
+manual
+Commit only on dg commit and immediate operations
 each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations
 Push mode
 [title] Reset to default auto
@@ -653,10 +656,17 @@ Whether the VS Code extension shows a notification when Plans awaiting approval 
 Git
 5 settings
 2 changed
+1 mine
 Code remote
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.remote)
 [value] origin
+[title] Overridden with your own value (deguboard-local/config.yaml)
+Mine
+Same as the team's value. It does not follow the team's value when that changes
+[title] Remove your value and use the team's origin
+[aria-label] Remove your value for Code remote
+Remove
 [title] Git remote of the code (work branches and pull requests)
 Git remote of the code (work branches and pull requests)
 Details

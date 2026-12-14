@@ -2,7 +2,7 @@
 // config の 5 つの値をまとめて書く。値を作るのも、入れ始めの中の値・書く前後・使わないキーを空にすることを決めるのも
 // core（config.branching の starts と、config.branching.set）で、画面は選んだモードと欄の値を渡し、返った前後を出すだけにする。
 // 保存の前に config.branching.set を dry_run で呼んで 5 つの値の変更前と変更後を見せ、「保存する」で同じ入力を書く。
-// モードの名前は記録しない（書くのは値だけ）。書き先はチームの config.yaml だけなので、チームのタブにだけ出す
+// モードの名前は記録しない（書くのは値だけ）。書き先はチームの config.yaml だけ
 
 import { useState } from "react";
 import { failureOf } from "../client/http.js";

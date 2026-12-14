@@ -473,15 +473,6 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(sets()).toHaveLength(1);
   });
 
-  it("書き先はチームの config.yaml だけなので、「自分」のタブには出さない", async () => {
-    const { client } = setClient({ reading: { mode: "github-flow", base: "main" } });
-    await mount(client);
-    fireEvent.click(screen.getByRole("tab", { name: /^自分/ }));
-    expect(document.querySelector(".config-branching-set")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "チーム" }));
-    expect(document.querySelector(".config-branching-set")).toBeTruthy();
-  });
-
   it("英語の表示では、欄と確かめの枠を英語で出す", async () => {
     setLanguage("en");
     try {

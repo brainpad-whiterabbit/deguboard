@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import { changeWrite, fieldSource, unsetWrite, type FieldSource } from "./config-source.js";
+
+/** チームの値（config.show の team。入れ子で、書いていない値は core が既定で補ってある） */
+const TEAM = {
+  commit: { mode: "each" },
+  push: { mode: "auto" },
+  notify: { approvals: true },
+  models: { light: "", sample: "inherit" },
+  actions: { test: ["mise", "run", "check"] },
+};
+
+const field = (key: string, defaultValue: unknown, clears = false) => ({
+  key,
+  default: defaultValue,
+  clears_to_default: clears,
+});
+const COMMIT = field("commit.mode", "batch");
+const PUSH = field("push.mode", "auto");
+const NOTIFY = field("notify.approvals", true);
+const LIGHT = field("models.light", "");
+const SAMPLE = field("models.sample", "inherit", true);
+const TEST = field("actions.test", []);
+
+describe("fieldSource（欄に出す値とその出どころ）", () => {
+  it("上書きがなければチームの値を出し、書き先はチーム。既定と違うときだけ modified", () => {
+    expect(fieldSource(COMMIT, TEAM, {})).toEqual({
+      layer: "team",
+      value: "each",
+      team: "each",
+      sameAsTeam: false,
+      modified: true,
+    });
+    expect(fieldSource(PUSH, TEAM, {})).toEqual({
+      layer: "team",
+      value: "auto",
+      team: "auto",
+      sameAsTeam: false,
+      modified: false,
+    });
+    // リストは中身で比べる
+    expect(fieldSource(TEST, TEAM, {}).modified).toBe(true);
+    expect(fieldSource(TEST, { actions: { test: [] } }, {}).modified).toBe(false);
+  });
+
+  it("上書きがあれば自分の値を出し、書き先は自分の設定。チームの値を並べて持ち、modified にはしない", () => {
+    expect(fieldSource(COMMIT, TEAM, { "commit.mode": "manual" })).toEqual({
+      layer: "local",
+      value: "manual",
+      team: "each",
+      sameAsTeam: false,
+      modified: false,
+    });
+  });
+
+  it("自分の値がチームの値と同じでも上書きは上書き（sameAsTeam）。空や false の値でも、キーがあれば上書き", () => {
+    expect(fieldSource(PUSH, TEAM, { "push.mode": "auto" })).toMatchObject({
+      layer: "local",
+      sameAsTeam: true,
+    });
+    expect(fieldSource(NOTIFY, TEAM, { "notify.approvals": false })).toMatchObject({
+      layer: "local",
+      value: false,
+      team: true,
+      sameAsTeam: false,
+    });
+    expect(fieldSource(LIGHT, TEAM, { "models.light": "" })).toMatchObject({
+      layer: "local",
+      value: "",
+      sameAsTeam: true,
+    });
+    // ほかの項目の上書きは関わらない。Object の持ち前の名前（toString など）を上書きと読まない
+    expect(fieldSource(PUSH, TEAM, { "commit.mode": "manual" }).layer).toBe("team");
+    expect(fieldSource(field("toString", ""), {}, {}).layer).toBe("team");
+  });
+});
+
+describe("changeWrite（欄を直したときの書き込み）", () => {
+  const team = (f: typeof COMMIT) => fieldSource(f, TEAM, {});
+  const own = (f: typeof COMMIT, value: unknown) => fieldSource(f, TEAM, { [f.key]: value });
+
+  it.each<[string, typeof COMMIT, FieldSource, unknown, boolean, ReturnType<typeof changeWrite>]>([
+    // 欄の値と同じなら書かない（上書きの有無によらない。確かめる項目でも）
+    ["チームの値と同じ", COMMIT, team(COMMIT), "each", false, { kind: "none" }],
+    ["チームの値と同じ（確かめる項目）", COMMIT, team(COMMIT), "each", true, { kind: "none" }],
+    ["自分の値と同じ", COMMIT, own(COMMIT, "manual"), "manual", false, { kind: "none" }],
+    ["同じ中身のリスト", TEST, team(TEST), ["mise", "run", "check"], false, { kind: "none" }],
+    // 上書きがなければチームに書く
+    [
+      "チームの値を変える",
+      COMMIT,
+      team(COMMIT),
+      "manual",
+      false,
+      { kind: "set", layer: "team", value: "manual", confirm: false },
+    ],
+    [
+      "チームの値を変える（確かめる項目）",
+      COMMIT,
+      team(COMMIT),
+      "manual",
+      true,
+      { kind: "set", layer: "team", value: "manual", confirm: true },
+    ],
+    // 空にすると既定に戻る項目をチームで空にするのは、そのまま set（値を消すのは core）
+    [
+      "チームの値を空にする（既定に戻る項目）",
+      SAMPLE,
+      team(SAMPLE),
+      "",
+      false,
+      { kind: "set", layer: "team", value: "", confirm: false },
+    ],
+    // 上書き中は自分の設定に書く。チームの値と同じ値を選んでも、上書きは残して自分に書く
+    [
+      "自分の値を変える",
+      COMMIT,
+      own(COMMIT, "manual"),
+      "batch",
+      false,
+      { kind: "set", layer: "local", value: "batch", confirm: false },
+    ],
+    [
+      "自分の値を変える（確かめる項目）",
+      COMMIT,
+      own(COMMIT, "manual"),
+      "batch",
+      true,
+      { kind: "set", layer: "local", value: "batch", confirm: true },
+    ],
+    [
+      "自分の値をチームの値と同じにする",
+      COMMIT,
+      own(COMMIT, "manual"),
+      "each",
+      false,
+      { kind: "set", layer: "local", value: "each", confirm: false },
+    ],
+    // 空にしても既定に戻らない項目は、上書き中に空にしても空の値を自分に書く
+    [
+      "自分の値を空にする（既定に戻らない項目）",
+      LIGHT,
+      own(LIGHT, "sonnet"),
+      "",
+      false,
+      { kind: "set", layer: "local", value: "", confirm: false },
+    ],
+    // 空にすると既定に戻る項目を上書き中に空にすると、外すのと同じ。効く値が変わるので確かめる（確かめる項目でなくても）
+    [
+      "自分の値を空にする（既定に戻る項目）",
+      SAMPLE,
+      own(SAMPLE, "mine"),
+      "",
+      false,
+      { kind: "unset", value: "inherit", confirm: true },
+    ],
+    [
+      "自分の値を空にする（既定に戻る項目。確かめる項目）",
+      SAMPLE,
+      own(SAMPLE, "mine"),
+      "",
+      true,
+      { kind: "unset", value: "inherit", confirm: true },
+    ],
+    [
+      "チームの値と同じ自分の値を空にする（既定に戻る項目）",
+      SAMPLE,
+      own(SAMPLE, "inherit"),
+      "",
+      false,
+      { kind: "unset", value: "inherit", confirm: false },
+    ],
+  ])("%s", (_name, f, source, value, confirmKey, expected) => {
+    expect(changeWrite(f, source, value, confirmKey)).toEqual(expected);
+  });
+});
+
+describe("unsetWrite（「外す」の書き込み）", () => {
+  it("効く値が変わるときは、戻るチームの値を持って確かめる", () => {
+    expect(unsetWrite(fieldSource(NOTIFY, TEAM, { "notify.approvals": false }))).toEqual({
+      kind: "unset",
+      value: true,
+      confirm: true,
+    });
+  });
+
+  it("自分の値がチームの値と同じなら、効く値は変わらないので確かめない", () => {
+    expect(unsetWrite(fieldSource(PUSH, TEAM, { "push.mode": "auto" }))).toEqual({
+      kind: "unset",
+      value: "auto",
+      confirm: false,
+    });
+  });
+
+  it("上書きしていなければ何もしない", () => {
+    expect(unsetWrite(fieldSource(PUSH, TEAM, {}))).toEqual({ kind: "none" });
+  });
+});

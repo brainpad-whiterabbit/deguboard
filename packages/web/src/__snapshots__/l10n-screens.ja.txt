@@ -269,38 +269,41 @@ e1
 バックログ
 履歴
 設定
-[aria-label] 設定の書き先
-チーム
-自分
+[aria-label] 設定の種類
+設定
 Workflow
-チーム全員に効く設定
-deguboard ブランチの
+チームの設定と自分の上書き
+欄は今効いている値。直すと deguboard ブランチの
 config.yaml
-に保存し、push すると同じリポジトリを使う全員に効く。自分だけ変えたい項目は「自分」のタブで上書きする
+に書き、push すると全員に効く。「自分」の印の項目は、直すと Git に入らない
+deguboard-local/config.yaml
+に書く
 [aria-label] 設定を検索
 [placeholder] 設定を検索（名前・キー・説明）
 コミットと push
 2 項目
-変更 2
+変更 1
+自分の値 1
 コミットの仕方
-[title] 既定の batch に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は batch
-変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 commit.mode）
 each
 batch
 （既定）
 manual
+[title] 自分だけの値で上書きしている（deguboard-local/config.yaml）
+自分
+チーム：each
+[title] 自分の値を外し、チームの each を使う
+[aria-label] コミットの仕方 の自分の値を外す
+外す
 [title] チケットの書き込みをいつコミットするか
 チケットの書き込みをいつコミットするか
 詳しく
 commit.mode
 [aria-label] 選んでいる値の説明
-each
-書き込みのたびにコミットする
+manual
+dg commit と即時の操作のときだけコミットする
 commit.mode
 push の仕方
 [title] 既定の auto に戻す
@@ -653,10 +656,17 @@ notify.approvals
 Git
 5 項目
 変更 2
+自分の値 1
 コードのリモート
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.remote）
 [value] origin
+[title] 自分だけの値で上書きしている（deguboard-local/config.yaml）
+自分
+チームの値と同じ。チームの値が変わっても追わない
+[title] 自分の値を外し、チームの origin を使う
+[aria-label] コードのリモート の自分の値を外す
+外す
 [title] コードのリモート（作業ブランチと PR）
 コードのリモート（作業ブランチと PR）
 詳しく

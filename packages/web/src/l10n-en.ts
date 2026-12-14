@@ -776,15 +776,10 @@ export const EN: Readonly<Record<string, string>> = {
   "{0} を自分だけ {1} にした": "Set {0} to {1} for yourself only",
   "保存できない: {0}{1}": "Could not save: {0}{1}",
   "保存したが、読み直せない: {0}{1}": "Saved, but could not reload: {0}{1}",
-  設定の書き先: "Where settings are saved",
-  チーム: "Team",
-  "自分で上書きしている項目 {0} 件": "{0} settings overridden by you",
-  チーム全員に効く設定: "Settings shared by the whole team",
-  "deguboard ブランチの {0} に保存し、push すると同じリポジトリを使う全員に効く。自分だけ変えたい項目は「自分」のタブで上書きする":
-    'Saved to {0} on the deguboard branch. Once pushed, it applies to everyone using this repository. To change a setting only for yourself, override it on the "Mine" tab',
-  自分だけに効く設定: "Settings that apply only to you",
-  "Git に入らない {0} に保存し、コミットも push もしない。上書きできる項目だけを出し、使わない項目はチームの値が効く":
-    "Saved to {0}, which is not in Git, and never committed or pushed. Only settings you can override are shown; the rest use the team's values",
+  設定の種類: "Kind of settings",
+  チームの設定と自分の上書き: "The team's settings and your overrides",
+  "欄は今効いている値。直すと deguboard ブランチの {0} に書き、push すると全員に効く。「自分」の印の項目は、直すと Git に入らない {1} に書く":
+    'Each field shows the value in effect. A change is written to {0} on the deguboard branch and, once pushed, applies to everyone. A change to a setting marked "Mine" is written to {1}, which is not in Git',
   "カンバンの流れと権限（読むだけ）": "The board's flow and permissions (read-only)",
   "deguboard ブランチの {0} の今効いている値（省いた値は既定）。変えるには、行か節の見出しの吹き出しからエージェントに頼む":
     "The values in effect from {0} on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a row or a section heading",
@@ -803,9 +798,11 @@ export const EN: Readonly<Record<string, string>> = {
   "軸 {0}": "Axes: {0}",
   "既定は {0}": "Default: {0}",
   変更あり: "Modified",
-  "自分の値で上書きしている。押すと「自分」のタブで開く":
-    'You override this with your own value. Click to open it on the "Mine" tab',
-  "自分：{0}": "Mine: {0}",
+  "自分だけの値で上書きしている（{0}）": "Overridden with your own value ({0})",
+  "チームの値と同じ。チームの値が変わっても追わない":
+    "Same as the team's value. It does not follow the team's value when that changes",
+  "{0} の自分の値を外す": "Remove your value for {0}",
+  "自分の値を外し、チームの {0} を使う": "Remove your value and use the team's {0}",
   "保存中…": "Saving…",
   選んでいる値の説明: "What the chosen values do",
   "空のとき: {0}": "When empty: {0}",
@@ -827,8 +824,6 @@ export const EN: Readonly<Record<string, string>> = {
   項目を足す: "Add item",
   足す: "Add",
   "チーム：{0}": "Team: {0}",
-  自分の値を使う: "Use my own value",
-  チームの値を使っている: "Using the team's value",
   "{0} の保存の確認": "Confirm saving {0}",
   "{0} を {1} にする。{2}。チーム全員に効く。保存する？":
     "Set {0} to {1}. This {2}. It applies to the whole team. Save?",
@@ -836,6 +831,8 @@ export const EN: Readonly<Record<string, string>> = {
     "Clear {0} and go back to the default {1}. This {2}. It applies to the whole team. Save?",
   "{0} の自分の値を外し、チームの {1} に戻す。{2}。自分だけに効く。保存する？":
     "Remove your value for {0} and go back to the team's {1}. This {2}. It applies only to you. Save?",
+  "{0} の自分の値を外し、チームの {1} に戻す。自分だけに効く。外す？":
+    "Remove your value for {0} and go back to the team's {1}. It applies only to you. Remove?",
   "{0} を {1} にする。{2}。自分だけに効く。保存する？":
     "Set {0} to {1}. This {2}. It applies only to you. Save?",
   保存する: "Save",
@@ -941,7 +938,6 @@ export const EN: Readonly<Record<string, string>> = {
  */
 export const EN_ONE: Readonly<Record<string, { arg: number; text: string }>> = {
   "{0} 件": { arg: 0, text: "{0} item" },
-  "自分で上書きしている項目 {0} 件": { arg: 0, text: "{0} setting overridden by you" },
   "{0} 項目": { arg: 0, text: "{0} setting" },
   "{0} / {1} 件": { arg: 1, text: "{0} / {1} item" },
   "全 {0} 件のうち {1} 件": { arg: 0, text: "{1} of {0} item" },

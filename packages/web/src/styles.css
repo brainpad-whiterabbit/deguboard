@@ -3235,11 +3235,13 @@ button.row-label.label-procedure[aria-pressed="true"] {
 /* 設定画面（#/config）。まとまりごとの節に項目を縦に並べ、既定から変えた項目は左の線で示す */
 .config-page {
   max-width: 760px;
+  /* 自分で上書きしている項目の色（左の線と「自分」の印）。チームが既定から変えた項目の色（--vscode-focusBorder）と違う色にする */
+  --dg-config-own: var(--vscode-charts-purple, #b180d7);
 }
 .config-head {
   margin: 0;
 }
-/* 「チーム」「自分」のタブ。選んだタブは下線と濃い文字で示し、自分のタブには上書きしている件数を添える */
+/* 「設定」「Workflow」のタブ。選んだタブは下線と濃い文字で示す */
 .config-tabs {
   display: flex;
   gap: 0.25rem;
@@ -3267,7 +3269,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
   color: var(--vscode-foreground);
   font-weight: 600;
 }
-/* 書き先の帯。チームは全員に効くので注意の色、自分は自分だけに効くので情報の色 */
+/* 書き先の帯。直すとチーム全員に効く項目が大半なので注意の色 */
 .config-scope {
   position: sticky;
   top: -1rem;
@@ -3279,10 +3281,6 @@ button.row-label.label-procedure[aria-pressed="true"] {
   padding: 0.5rem 0.75rem;
   border-left: 3px solid var(--dg-warning);
   background: color-mix(in srgb, var(--dg-warning) 10%, var(--vscode-editor-background));
-}
-.config-scope.config-local {
-  border-left-color: var(--dg-info);
-  background: color-mix(in srgb, var(--dg-info) 10%, var(--vscode-editor-background));
 }
 /* Workflow のタブは書き先ではなく読むだけなので、注意と情報の色を使わない */
 .config-scope.config-workflow {
@@ -3307,7 +3305,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
   padding-bottom: 0.3em;
   border-bottom: 1px solid var(--dg-border);
 }
-/* 開け閉めする節（チームと自分のタブ）。閉じた節は見出しだけを詰めて並べる */
+/* 開け閉めする節。閉じた節は見出しだけを詰めて並べる */
 .config-group:has(> .config-fold:not([open])) {
   margin-bottom: 0.4rem;
 }
@@ -3339,6 +3337,10 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-field.modified {
   border-left-color: var(--vscode-focusBorder);
 }
+/* 自分で上書きしている行。チームが既定から変えた行（.modified）と線の色で見分ける */
+.config-field.own {
+  border-left-color: var(--dg-config-own);
+}
 .config-field-head {
   display: flex;
   flex-wrap: wrap;
@@ -3355,26 +3357,42 @@ button.row-label.label-procedure[aria-pressed="true"] {
   background: color-mix(in srgb, var(--vscode-focusBorder) 18%, transparent);
   color: inherit;
 }
-/* チームのタブで自分が上書きしている項目の印。押すと自分のタブのその項目に移る */
-.config-override {
-  cursor: pointer;
-  font: inherit;
+/* 上書き中の行の 2 段目：「自分」の印・チームの値・「外す」を先に置き、後ろに要約（「詳しく」を兼ねる）を並べる。狭い幅では要約を次の行に折り返す */
+.config-field-second {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+}
+.config-field-second > .config-field-more {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.config-own {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.4rem;
+  margin-top: 0.15rem;
   font-size: 0.85em;
-  background: color-mix(in srgb, var(--dg-info) 18%, transparent);
-  border-color: var(--dg-info);
+}
+.config-own-mark,
+.config-group-own {
+  background: color-mix(in srgb, var(--dg-config-own) 18%, transparent);
+  border-color: var(--dg-config-own);
   color: inherit;
 }
-.config-override:hover {
-  background: color-mix(in srgb, var(--dg-info) 30%, transparent);
-}
-.config-team-value {
+/* 「外す」。行の高さを増やさない小さなボタン */
+.config-unset {
+  padding: 0 0.4em;
+  border: none;
   background: transparent;
-  border-color: var(--dg-border);
-  color: var(--vscode-descriptionForeground);
+  color: var(--vscode-textLink-foreground);
+  font: inherit;
+  line-height: 1.3;
 }
-.config-own,
-.config-own-note {
-  font-size: 0.85em;
+.config-unset:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
 }
 /* 項目の行の 1 段目：名前（と横の小さな操作・札）と欄を並べ、収まらなければ欄を次の行に折り返す */
 .config-field-line {
@@ -3528,6 +3546,9 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-notes-table tr.config-field.modified th {
   box-shadow: inset 3px 0 var(--vscode-focusBorder);
 }
+.config-notes-table tr.config-field.own th {
+  box-shadow: inset 3px 0 var(--dg-config-own);
+}
 .config-note .config-text {
   width: 100%;
 }
@@ -3556,7 +3577,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-workflow-missing {
   margin: 0.5rem 0;
 }
-/* チームと自分のタブでは「保存した」の行が検索欄との間を空ける。Workflow のタブにはその行がないので、ここで空ける */
+/* 設定のタブでは「保存した」の行が検索欄との間を空ける。Workflow のタブにはその行がないので、ここで空ける */
 .config-tools + .config-workflow-group,
 .config-tools + .config-workflow-missing,
 .config-tools + .empty {
@@ -3840,7 +3861,11 @@ button.row-label.label-procedure[aria-pressed="true"] {
 [data-surface="sidebar"] .config-notes-table tr.config-field.modified {
   border-left-color: var(--vscode-focusBorder);
 }
-[data-surface="sidebar"] .config-notes-table tr.config-field.modified th {
+[data-surface="sidebar"] .config-notes-table tr.config-field.own {
+  border-left-color: var(--dg-config-own);
+}
+[data-surface="sidebar"] .config-notes-table tr.config-field.modified th,
+[data-surface="sidebar"] .config-notes-table tr.config-field.own th {
   box-shadow: none;
 }
 [data-surface="sidebar"] .config-notes-table th,

@@ -1,39 +1,45 @@
 // 設定画面（#/config）。config.show の fields で葉の項目を既定値・文（configDescription で表示言語の訳にする）・範囲（scope）つきで読み、
-// 「チーム」と「自分」のタブで書き分ける。値を変えるたびに 1 項目ずつ保存する。
-// 3 つ目のタブ「Workflow」は workflow.yaml を読むだけで出す（書き先ではない。中身は config-workflow.tsx）。
-// 振り返りの観点（retro.perspectives）は観点ごとの入れ子で 1 つの欄に収まらず fields に入らないので、チームのタブの「振り返り」の節に
-// view.team から読むだけで出す（入力欄は置かない。書くのは振り返りの dg retro。観点はチームだけが持つので自分のタブには出さない）。
+// 「設定」のタブの 1 つの一覧に出す。欄は効いている値（個人の上書きがあれば自分の値、なければチームの値）を出し、
+// 直すとその値の出どころ（チームの config.yaml か、個人の deguboard-local/config.yaml）に書く（決めるのは config-source.ts）。
+// 値を変えるたびに 1 項目ずつ保存する。
+// もう 1 つのタブ「Workflow」は workflow.yaml を読むだけで出す（書き先ではない。中身は config-workflow.tsx）。
+// 振り返りの観点（retro.perspectives）は観点ごとの入れ子で 1 つの欄に収まらず fields に入らないので、「振り返り」の節に
+// view.team から読むだけで出す（入力欄は置かない。書くのは振り返りの dg retro。観点はチームだけが持つ）。
 // 名前と問いが既定（view.defaults）のままの観点は表示言語の訳で出し、書き換えた観点は書いたまま出す（shownRetroPerspectives）。
 // 観点はほかの項目と同じ行（名前・ID・指標の数、下に問い）、指標はその子の行（ID と数え方の最初の文）で出し、指標の全文・出どころ・
 // 測れないものは「詳しく」に畳む。既定と違う観点（名前・問いを変えた、足した）にはほかの項目と同じ左の線と「変更あり」を付ける（retroChanges）。
 // 検索は観点の名前・問いと、指標の ID・数え方・出どころ・測れないものに当て、当たった指標の「詳しく」を開いて出す。
-// ラベルの軸（labels.axes）も軸の一覧で fields に入らないので、チームのタブの「ラベル」の節に view.team から読むだけで出す
-// （書くのは dg label axis。チームだけが持つので自分のタブには出さない）。書いていない（まだ決めていない）・[]（使わないと決めた）は
+// ラベルの軸（labels.axes）も軸の一覧で fields に入らないので、「ラベル」の節に view.team から読むだけで出す
+// （書くのは dg label axis。チームだけが持つ）。書いていない（まだ決めていない）・[]（使わないと決めた）は
 // その旨の 1 行を出し（どちらかは画面で見分けず、core が返す view.label_axes_state を出す）、一覧は軸ごとに名前と説明を出す。
 // 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
-// 「ブランチ戦略」のまとまりは、チームのタブでは先頭に、core の config.branching が値から読み取ったモードと git のグラフを読むだけで出す
+// 「ブランチ戦略」のまとまりは、先頭に、core の config.branching が値から読み取ったモードと git のグラフを読むだけで出す
 // （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードは記録せず値から読むので、保存した値で描き直す）。
 // その下に、モードと中の値を選んで 5 つの値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
-// 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」か「自分の値を使う」と札）と欄を並べ（狭い幅では折り返す）、
-// 2 段目に要約（summary）を 1 行出す。要約は「詳しく」の開け閉めを兼ね、開くとキー・選んでいる値の説明（option_descriptions）・
+// 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」と札）と欄を並べ（狭い幅では折り返す）、
+// 2 段目に要約（summary）を 1 行出す（上書き中の行は、その前に「自分」の印・チームの値・「外す」を出す）。
+// 要約は「詳しく」の開け閉めを兼ね、開くとキー・選んでいる値の説明（option_descriptions）・
 // 空のときの動き（empty）・詳しい説明（description）の全文を出す。空のときの動きは、欄の値が空のときだけ欄の下にも出す。
 // 例（example）は入力欄のプレースホルダに出す。
 // リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes と、
 // 保存済みのデータのリモートは core が決めた data_remotes。remoteHintOf）。
 // guide.notes.* は同じ説明の項目なので、説明を 1 つだけ出し、差し込む先ごとの行の表にする。
 // 検索は表示名・キー・要約・詳しい説明に当て、畳んだ文（キー・詳しい説明）だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
-// 節（まとまり・振り返り・ラベル）は見出しを押して開け閉めし、見出しに項目の数と既定から変えた数（自分のタブでは上書きしている数）を出す。
+// 節（まとまり・振り返り・ラベル）は見出しを押して開け閉めし、見出しに項目の数・チームが既定から変えた数・自分で上書きしている数を出す。
 // ブランチ戦略の節は閉じている間、見出しに読み取ったモードも出す。開け閉めは見た目の状態（ui-state.ts の CONFIG_SECTIONS_KEY）に残し、
-// 人が開け閉めしていない節は、変えた項目のある節と「コミットと push」の節を開く（sectionOpen）。変えた項目があって開いた節は、
-// その項目を既定に戻して保存しても画面を開いている間は閉じない。検索している間は当たった節をすべて開く。
-// - チーム：fields の全項目を出し、チームで共有する config.yaml の値（view.team）を config.set で書く。欄に個人の上書きを重ねない
-//   （重ねた値を出すと保存が効かなかったように見える）。自分で上書きしている項目には「自分：値」の印を出し、押すと自分のタブのその項目に移る
-// - 自分：個人で上書きできる項目（scope が local）だけを出し、deguboard-local/config.yaml（view.local）を config.set --local で書く。
-//   「自分の値を使う」を入れるとチームの値を自分の値として写し、外すと config.unset --local で上書きを外してチームの値を出す
+// 人が開け閉めしていない節は、変えた項目か上書きのある節と「コミットと push」の節を開く（sectionOpen）。そうして開いた節は、
+// その項目を既定に戻して保存しても（上書きを外しても）画面を開いている間は閉じない。検索している間は当たった節をすべて開く。
+// - 上書きしていない項目：欄はチームで共有する config.yaml の値（view.team。書いていなければ既定）を出し、config.set で書く。
+//   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す
+// - 上書きしている項目（view.local にキーがある）：欄は自分の値を出し、config.set --local で deguboard-local/config.yaml に書く。
+//   チームの値を欄に重ねて隠さず、2 段目に「自分」の印とチームの値を並べ、左の線は別の色にする。「外す」は config.unset --local で
+//   上書きを外す。自分の値がチームの値と同じ行は、その旨と、チームの値が変わっても追わないことを出す。
+//   上書きを画面から始める操作はまだなく、dg config set <key> <value> --local で始める
 // VS Code の settings.json は使わない（requirements.md 5.10）。左パネルのビューのタイトル行の歯車で開け閉めする。
 // 選択欄とチェックは変えたらすぐ、テキストと数は Enter か欄を離れたとき、リストは足す・外すたびに保存する。
-// 同期先とブランチの判定・worktree の置き場所・実行するコマンドを変える項目（CONFIRM_KEYS）は、どちらのタブでも保存の前に欄の下で確かめる
-// （自分の値を外して効く値が変わるときも確かめる。空にすると既定に戻る項目を空にするときは、戻る既定の値を出す）。拒否されたら理由を項目の下にだけ出し（上の通知の帯には出さない）、値を保存されている値に戻す。
+// 同期先とブランチの判定・worktree の置き場所・実行するコマンドを変える項目（CONFIRM_KEYS）は、書き先がどちらでも保存の前に欄の下で確かめる
+// （空にすると既定に戻る項目を空にするときは、戻る既定の値を出す）。上書きを外して効く値が変わるときは、どの項目でも戻るチームの値を出して確かめる。
+// 拒否されたら理由を項目の下にだけ出し（上の通知の帯には出さない）、値を保存されている値に戻す。
 // 保存は通って読み直しだけが失敗したら、保存できたことと読み直せないことを分けて出し、欄は保存した値で出す。
 // 項目の行と観点の行の名前の横には、エージェントに頼む吹き出しを出す（UI-15）。項目の行はそのキーを、観点の行は retro.perspectives.<id> を
 // 渡すだけで、候補（項目は /dgconfig の説明と変更、観点は /dgretro の振り返り）と依頼文は core の ask が決める。
@@ -70,9 +76,19 @@ import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
 import { BranchingOverview, branchingModeName } from "./config-branching.js";
 import { BranchingSetForm } from "./config-branching-set.js";
 import { formatValue, ListInput } from "./config-list.js";
+import {
+  changeWrite,
+  clearsToDefault,
+  fieldSource,
+  isModified,
+  unsetWrite,
+  valueAt,
+  type FieldSource,
+  type FieldWrite,
+} from "./config-source.js";
 import { WorkflowPanel } from "./config-workflow.js";
 
-export { formatValue };
+export { clearsToDefault, formatValue, isModified, valueAt };
 
 /** 振り返りの観点の行から頼むときに渡す項目の頭（core の ask の key：retro.perspectives.<id>。ASK_PERSPECTIVE_KEY の写しで、一致はテストが確かめる） */
 export const RETRO_ITEM_PREFIX = "retro.perspectives.";
@@ -118,8 +134,8 @@ export const DEFAULT_OPEN_GROUP = "commit";
 /**
  * 節を開いて出すか。検索している間（searching）は、当たった節（出している節）をすべて開き、その検索の間に人が閉じた節（closedInSearch）だけ閉じる。
  * 検索していなければ、人が開け閉めした節はそのとおり（stored。設定画面を開き直しても残る）、していない節は、
- * 既定から変えた項目（自分のタブでは上書きしている項目）がある節と DEFAULT_OPEN_GROUP を開く。
- * 変えた項目があって開いた節（autoOpened。画面を開いている間、タブごとに覚える）は、変えた数が 0 になっても開いたままにする
+ * 既定から変えた項目か上書きしている項目がある節（changed はその数の合計）と DEFAULT_OPEN_GROUP を開く。
+ * 変えた項目があって開いた節（autoOpened。画面を開いている間だけ覚える）は、変えた数が 0 になっても開いたままにする
  * （その節の項目を既定に戻して保存した・上書きを外したとたんに節が閉じ、保存した行とその知らせが隠れないため）
  */
 export function sectionOpen(
@@ -240,7 +256,7 @@ function noteLabel(key: string): string {
 
 /**
  * 保存の前に確かめる項目と、確かめの文に出す変わること。誤ると同期・照合・worktree・実行するコマンドを壊し、
- * 戻すまで気づきにくい（チームのタブでは全員に効く）。どちらのタブでも確かめる。
+ * 戻すまで気づきにくい（チームの値は全員に効く）。書き先がチームでも自分でも確かめる。
  * actions.test・actions.light_test・actions.pre_review_test と worktree.setup は確認なしで実行するコマンドなので、シェルの許可と同じ重さで扱う
  */
 export const CONFIRM_KEYS: ReadonlyMap<string, string> = new Map([
@@ -270,16 +286,6 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return next;
 }
 
-/** config（入れ子）から項目のキー（commit.mode）の値を引く */
-export function valueAt(config: unknown, key: string): unknown {
-  let cursor = config;
-  for (const k of key.split(".")) {
-    if (typeof cursor !== "object" || cursor === null) return undefined;
-    cursor = (cursor as Record<string, unknown>)[k];
-  }
-  return cursor;
-}
-
 /**
  * 項目の値の表示。既定のままの値は、訳のある既定なら表示言語の訳で出す（shownDefault。UI-11）。field がなければ値のまま
  * （保存した・外した・チームの値・確かめの文が使う）
@@ -291,11 +297,6 @@ function valueText(field: ConfigField | undefined, value: unknown): string {
 /** 既定の値の表示。既定そのものを出すので比べずに訳を引く（shownDefaultText。UI-11） */
 function defaultText(field: ConfigField): string {
   return formatValue(shownDefaultText(field.default));
-}
-
-/** 既定から変えたか。リストは中身で比べる */
-export function isModified(value: unknown, defaultValue: unknown): boolean {
-  return JSON.stringify(value) !== JSON.stringify(defaultValue);
 }
 
 /**
@@ -346,21 +347,12 @@ function exampleText(field: ConfigField): string | undefined {
   return tr("例 {0}", text);
 }
 
-/** 書き分ける先：チームの config.yaml か、個人の deguboard-local/config.yaml */
-type Tab = ConfigScope;
-
+/** 設定のタブ。チームの値と個人の上書きを 1 つの一覧に出す */
+const SETTINGS_TAB = "settings";
 /** Workflow のタブ。書き先ではなく、workflow.yaml を読むだけで出す */
 const WORKFLOW_TAB = "workflow";
-/** 画面のタブ：書き先の 2 つと Workflow */
-type PageTab = Tab | typeof WORKFLOW_TAB;
-
-/**
- * 空にすると既定に戻る（core の config.set が値を消す）項目と値か。
- * どの項目がそうかは core の項目の定義（config.show の fields の clears_to_default）が決め、画面では型や既定値から判断しない
- */
-export function clearsToDefault(field: ConfigField, value: unknown): boolean {
-  return field.clears_to_default && (value === "" || value === undefined || value === null);
-}
+/** 画面のタブ */
+type PageTab = typeof SETTINGS_TAB | typeof WORKFLOW_TAB;
 
 /**
  * リモートの欄（git.remote・git.data_remote）の下に出すもの（core の DataRemoteView と同じ形）。url はそのリモートの URL
@@ -370,14 +362,14 @@ export function clearsToDefault(field: ConfigField, value: unknown): boolean {
  */
 export type RemoteHint = DataRemoteView | { kind: "unsaved" };
 
-/** 保存済みの git.data_remote（同じタブで効く値）と、core がその値について返した、このクローンで指すもの（config.show の data_remotes） */
+/** 保存済みの git.data_remote（欄に出している値）と、core がその値について返した、このクローンで指すもの（config.show の data_remotes） */
 export interface SavedDataRemote {
   value: unknown;
   hint: DataRemoteView | null | undefined;
 }
 
 /**
- * リモートの欄の値が指すリモート（UI-14）。value は欄に出している値、codeRemote は同じタブで効く git.remote の値、
+ * リモートの欄の値が指すリモート（UI-14）。value は欄に出している値、codeRemote は効いている git.remote の値、
  * remotes は config.show の remotes（URL は core が認証情報を落としてある）。リモートの欄でない・remotes を返さない古い応答・
  * 名前が空なら null。
  * データのリモートの欄が保存済みの値のときは、core が決めたもの（saved.hint）をそのまま出す：URL を手元のリモートと比べるのも、
@@ -431,11 +423,24 @@ function RemoteHintLine({ hint }: { hint: RemoteHint }) {
 }
 
 interface Pending {
-  tab: Tab;
+  /** 書き先（config-source.ts の FieldSource の layer） */
+  layer: ConfigScope;
   key: string;
   value: unknown;
   /** 自分の値を外す（config.unset --local）。value は外した後に効くチームの値 */
   unset?: boolean;
+}
+
+/** 書き込み（config-source.ts の FieldWrite）を、保存か確かめの待ちに渡す形にする */
+function pendingOf(
+  key: string,
+  write: Exclude<FieldWrite, { kind: "none" }>,
+): Pending & {
+  confirm: boolean;
+} {
+  return write.kind === "unset"
+    ? { layer: "local", key, value: write.value, unset: true, confirm: write.confirm }
+    : { layer: write.layer, key, value: write.value, confirm: write.confirm };
 }
 
 interface FieldMessage {
@@ -448,7 +453,7 @@ export function ConfigPage() {
   const store = useStore();
   const [view, setView] = useState<ConfigShowView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tab, setTab] = useState<PageTab>("team");
+  const [tab, setTab] = useState<PageTab>(SETTINGS_TAB);
   const [query, setQuery] = useState("");
   /** 入力中の値（テキスト）。保存か取り消しかタブの切り替えで消す */
   const [drafts, setDrafts] = useState<Values>({});
@@ -458,8 +463,6 @@ export function ConfigPage() {
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
   const [saved, setSaved] = useState<string | null>(null);
   const [messages, setMessages] = useState<Record<string, FieldMessage>>({});
-  /** チームのタブの「自分：値」から移ったとき、自分のタブで前に出す項目 */
-  const [focusKey, setFocusKey] = useState<string | null>(null);
   /** 人が開け閉めした節（見た目の状態に残す。sectionOpen） */
   const [storedOpen, setStoredOpen] = useUiState<ConfigSectionsOpen>(CONFIG_SECTIONS_KEY, {});
   const stored: ConfigSectionsOpen =
@@ -471,16 +474,12 @@ export function ConfigPage() {
   const searching = query.trim() !== "";
   const closedInSearch = searchClosed.query === query ? searchClosed.ids : NO_IDS;
   /**
-   * 変えた項目があって既定で開いた節（タブごと。sectionOpen の autoOpened）。見た目の状態には残さず、画面を開いている間だけ覚える
+   * 変えた項目か上書きがあって既定で開いた節（sectionOpen の autoOpened）。見た目の状態には残さず、画面を開いている間だけ覚える
    * （下の効果で、変えた数が 1 以上になった節を足していく。足すだけで減らさない）
    */
-  const [autoOpened, setAutoOpened] = useState<Record<Tab, ReadonlySet<string>>>(() => ({
-    team: new Set(),
-    local: new Set(),
-  }));
-  const tabAutoOpened = tab === WORKFLOW_TAB ? NO_IDS : autoOpened[tab];
+  const [autoOpened, setAutoOpened] = useState<ReadonlySet<string>>(NO_IDS);
   const isOpen = (id: string, changed: number) =>
-    sectionOpen(id, changed, stored, searching, closedInSearch, tabAutoOpened);
+    sectionOpen(id, changed, stored, searching, closedInSearch, autoOpened);
   /** 人が節の見出しを押したとき。検索の間はその検索の間だけ、ほかは見た目の状態に残す */
   const setOpen = (id: string, open: boolean) => {
     if (searching) {
@@ -490,9 +489,6 @@ export function ConfigPage() {
       setSearchClosed({ query, ids });
     } else setStoredOpen({ ...stored, [id]: open });
   };
-  /** 節の見出しに出す変えた数（チームのタブは既定から変えた項目、自分のタブは上書きしている項目） */
-  const changedText = (n: number) => (tab === "local" ? tr("自分の値 {0}", n) : tr("変更 {0}", n));
-
   /**
    * config.show の読み始めの連番。読み直しは逆の順に返りうるので、最後に始めた読み直しの応答だけを画面に出す
    * （開いたときの読み込みと保存の後の読み直しで共有する）。保存の応答を画面に入れるときも進め、
@@ -556,29 +552,14 @@ export function ConfigPage() {
     if (!store.loading) void load();
   }, [store.loading, load]);
 
-  // 「自分：値」から移ったら、その項目を見える所に出し、「自分の値を使う」に焦点を移す
-  useEffect(() => {
-    if (tab !== "local" || focusKey === null) return;
-    const row = document.querySelector<HTMLElement>(`.config-page [data-key="${focusKey}"]`);
-    row?.scrollIntoView?.({ block: "center" });
-    row?.querySelector<HTMLElement>(".config-own input")?.focus();
-    // oxlint-disable-next-line react/set-state-in-effect
-    setFocusKey(null);
-  }, [tab, focusKey]);
-
-  /**
-   * タブを切り替える。入力中の値と確かめの待ちはタブごとの値に対するものなので捨てる。
-   * 移った先で前に出す項目（key）があれば、その項目の節を開く（閉じた節の中の行は見えないため）
-   */
-  const switchTab = (next: PageTab, key: string | null = null) => {
+  /** タブを切り替える。入力中の値と確かめの待ちは、欄が見えなくなるので捨てる */
+  const switchTab = (next: PageTab) => {
     setTab(next);
     setDrafts({});
     setPending(null);
     setMessages({});
     setSaved(null);
-    setFocusKey(key);
     setSearchClosed({ query: "", ids: new Set() });
-    if (key !== null) setStoredOpen({ ...stored, [groupOf(key, branching?.keys ?? [])]: true });
   };
 
   /** 項目の定義（既定の表示と値の表示に使う）。読み終えるまでは undefined */
@@ -606,10 +587,10 @@ export function ConfigPage() {
       // store.run は失敗を上の通知の帯にも出すので使わない（拒否の理由は項目の下にだけ出す）。
       // 保存の失敗と、保存は通って読み直しだけが失敗したときは分けて出す
       let warnings: string[];
-      /** 自分のタブの保存が返した、個人を重ねた値 */
+      /** 自分の設定への保存が返した、個人を重ねた値 */
       let merged: ConfigShowView["config"] | null = null;
       try {
-        if (p.tab === "team") {
+        if (p.layer === "team") {
           // --local なしの config.set はチームの値を返す
           const res = await store.client.run<ConfigShowView["team"]>("config.set", {
             key,
@@ -652,7 +633,7 @@ export function ConfigPage() {
       void loadBranching();
       if (warnings.length) store.notify({ kind: "info", text: warnings.join(" / ") });
       try {
-        if (p.tab === "local") {
+        if (p.layer === "local") {
           const next = await show();
           if (latest()) setSaved(localSaved(key, next.config, key in next.local, fieldFor(key)));
         }
@@ -707,54 +688,41 @@ export function ConfigPage() {
     [store, load],
   );
 
-  /** 自分の値を外す。確かめる項目で効く値が変わるときは確かめ、確かめの文は外すときのものにする */
-  const unsetOwn = useCallback(
-    (key: string) => {
-      if (!view) return;
-      const team = valueAt(view.team, key);
-      const p: Pending = { tab: "local", key, value: team, unset: true };
-      if (CONFIRM_KEYS.has(key) && isModified(view.local[key], team)) setPending(p);
-      else void save(p);
-    },
-    [view, save],
-  );
-
-  /** 値を変えたとき。確かめる項目は待たせ、それ以外はすぐ保存する。変わっていなければ待ちを解くだけ */
-  const change = useCallback(
-    (key: string, value: unknown) => {
-      // Workflow のタブには入力欄がない
-      if (!view || tab === WORKFLOW_TAB) return;
-      const current = tab === "team" ? valueAt(view.team, key) : view.local[key];
-      if (!isModified(value, current)) {
+  /**
+   * 書き込み（何を、どこへ、確かめてからか。決めるのは config-source.ts）を進める。確かめるものは待たせ、ほかはすぐ保存する。
+   * 何もしない（欄の値が保存されている値と同じ）なら、入力中の値と待ちを解くだけ
+   */
+  const apply = useCallback(
+    (key: string, write: FieldWrite) => {
+      if (write.kind === "none") {
         setDrafts((d) => without(d, key));
         // 確かめを待つ間に保存されている値へ戻したら、待っている古い値を保存させない
         setPending((p) => (p?.key === key ? null : p));
         return;
       }
-      // 自分のタブで空にすると既定に戻る項目（clears_to_default）を空にすると、core は上書きを消す（config set --help）。外すのと同じに扱う
-      const field = view.fields.find((f) => f.key === key);
-      if (tab === "local" && field && clearsToDefault(field, value)) {
-        unsetOwn(key);
-        return;
-      }
-      const p: Pending = { tab, key, value };
-      if (CONFIRM_KEYS.has(key)) setPending(p);
+      const { confirm, ...p } = pendingOf(key, write);
+      if (confirm) setPending(p);
       else void save(p);
     },
-    [view, tab, save, unsetOwn],
+    [save],
   );
 
-  /**
-   * 「自分の値を使う」の付け外し。入れるとチームの値を自分の値として写す（効く値は変わらないので確かめない）。
-   * 外すと上書きを外してチームの値に戻す。確かめる項目で効く値が変わるときは確かめる
-   */
-  const toggleOwn = useCallback(
-    (key: string, on: boolean) => {
-      if (!view) return;
-      if (on) void save({ tab: "local", key, value: valueAt(view.team, key) });
-      else unsetOwn(key);
+  /** 自分の値を外す（「外す」）。効く値が変わるときは、戻るチームの値を出して確かめる */
+  const unsetOwn = useCallback(
+    (field: ConfigField) => {
+      if (view) apply(field.key, unsetWrite(fieldSource(field, view.team, view.local)));
     },
-    [view, save, unsetOwn],
+    [view, apply],
+  );
+
+  /** 欄の値を変えたとき。書き先は欄の値の出どころ（上書き中なら自分の設定、ほかはチームの config.yaml） */
+  const change = useCallback(
+    (field: ConfigField, value: unknown) => {
+      if (!view) return;
+      const source = fieldSource(field, view.team, view.local);
+      apply(field.key, changeWrite(field, source, value, CONFIRM_KEYS.has(field.key)));
+    },
+    [view, apply],
   );
 
   const cancel = useCallback(() => {
@@ -763,16 +731,15 @@ export function ConfigPage() {
   }, [pending]);
 
   /**
-   * 出す項目のまとまりと、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）。count と changed は節の見出しに出す数で、
-   * 検索で絞る前のタブの項目の数と、そのうちチームのタブでは既定から変えた項目、自分のタブでは上書きしている項目の数
+   * 出す項目のまとまりと、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）。count・changed・own は節の見出しに出す数で、
+   * 検索で絞る前の項目の数と、そのうち上書きしていなくてチームが既定から変えた項目の数、自分で上書きしている項目の数
+   * （行の左の線と同じ分け方。上書き中の行はチームの値が既定と違っても own にだけ数える）
    */
   const { groups, detailHits } = useMemo(() => {
     const detailHits = new Set<string>();
-    const tabFields = (view?.fields ?? []).filter(
-      (f) => tab !== WORKFLOW_TAB && (tab === "team" || f.scope === "local"),
-    );
+    const fields = view?.fields ?? [];
     const matched = new Set(
-      tabFields
+      fields
         .filter((f) => {
           const match = fieldMatch(f, query);
           if (match === "detail") detailHits.add(f.key);
@@ -780,27 +747,27 @@ export function ConfigPage() {
         })
         .map((f) => f.key),
     );
-    const changedOf = (f: ConfigField) =>
-      tab === "team" ? isModified(valueAt(view?.team, f.key), f.default) : f.key in view!.local;
     const branchingKeys = branching?.keys ?? [];
     const groups = [...GROUPS, OTHER_GROUP]
       .map((g) => {
-        const all = tabFields.filter((f) => groupOf(f.key, branchingKeys) === g.id);
+        const all = fields.filter((f) => groupOf(f.key, branchingKeys) === g.id);
+        const sources = all.map((f) => fieldSource(f, view!.team, view!.local));
         return {
           ...g,
           count: all.length,
-          changed: all.filter(changedOf).length,
+          changed: sources.filter((s) => s.modified).length,
+          own: sources.filter((s) => s.layer === "local").length,
           fields: all.filter((f) => matched.has(f.key)),
         };
       })
       .filter((g) => g.fields.length > 0);
     return { groups, detailHits };
-  }, [view, tab, query, branching]);
+  }, [view, query, branching]);
 
-  /** 振り返りの節に出す観点（チームのタブだけ）。既定のままの観点は表示言語の訳にしてから検索する。検索に当たらなければ空 */
+  /** 振り返りの節に出す観点。既定のままの観点は表示言語の訳にしてから検索する。検索に当たらなければ空 */
   const retro = useMemo(
     () =>
-      view && tab === "team"
+      view
         ? retroMatches(
             shownRetroPerspectives(
               view.team.retro?.perspectives ?? {},
@@ -809,7 +776,7 @@ export function ConfigPage() {
             query,
           )
         : [],
-    [view, tab, query],
+    [view, query],
   );
   /** 既定と違う観点。訳す前の書いたままの観点を既定と比べる */
   const retroChanged = useMemo(
@@ -817,28 +784,25 @@ export function ConfigPage() {
       retroChanges(view?.team.retro?.perspectives ?? {}, view?.defaults?.retro?.perspectives ?? {}),
     [view],
   );
-  const hasRetro = tab === "team" && view?.team.retro?.perspectives !== undefined;
+  const hasRetro = view?.team.retro?.perspectives !== undefined;
 
-  // 変えた項目のある節を、そのタブの autoOpened に足す。描いた後に足すので、保存で変えた数が 0 になる前に足してある
+  // 変えた項目か上書きのある節を autoOpened に足す。描いた後に足すので、保存で数が 0 になる前に足してある
   useEffect(() => {
-    if (tab === WORKFLOW_TAB) return;
-    const ids = groups.filter((g) => g.changed > 0).map((g) => g.id);
+    const ids = groups.filter((g) => g.changed + g.own > 0).map((g) => g.id);
     if (hasRetro && Object.keys(retroChanged).length > 0) ids.push(RETRO_GROUP);
-    const known = autoOpened[tab];
-    const added = ids.filter((id) => !known.has(id));
+    const added = ids.filter((id) => !autoOpened.has(id));
     if (added.length === 0) return;
     // oxlint-disable-next-line react/set-state-in-effect
-    setAutoOpened((a) => ({ ...a, [tab]: new Set([...a[tab], ...added]) }));
-  }, [tab, groups, hasRetro, retroChanged, autoOpened]);
+    setAutoOpened((a) => new Set([...a, ...added]));
+  }, [groups, hasRetro, retroChanged, autoOpened]);
 
   /**
-   * チームの軸（書いていなければ undefined）と、その状態（core が判定する）。ラベルの節はチームのタブだけに出し、
+   * チームの軸（書いていなければ undefined）と、その状態（core が判定する）。ラベルの節は、
    * 状態と候補を返さない古い応答では出さない（軸を知らない版）
    */
   const teamAxes = view?.team.labels?.axes;
   const labelAxesState = view?.label_axes_state;
-  const hasLabels =
-    tab === "team" && labelAxesState !== undefined && view?.label_axis_candidates !== undefined;
+  const hasLabels = labelAxesState !== undefined && view?.label_axis_candidates !== undefined;
   /** ラベルの節に出す軸。候補のままの軸は説明を表示言語の訳にしてから検索する。検索に当たらなければ空 */
   const labelAxes = useMemo(
     () =>
@@ -848,38 +812,20 @@ export function ConfigPage() {
     [hasLabels, teamAxes, view, query],
   );
 
-  const overrides = view ? Object.keys(view.local).length : 0;
-
   return (
     <div className="config-page">
       <h2 className="config-head">{tr("設定")}</h2>
-      <div className="config-tabs" role="tablist" aria-label={tr("設定の書き先")}>
+      <div className="config-tabs" role="tablist" aria-label={tr("設定の種類")}>
         <button
           type="button"
           role="tab"
-          id="config-tab-team"
-          aria-selected={tab === "team"}
+          id="config-tab-settings"
+          aria-selected={tab === SETTINGS_TAB}
           aria-controls="config-panel"
-          className={`config-tab${tab === "team" ? " active" : ""}`}
-          onClick={() => switchTab("team")}
+          className={`config-tab${tab === SETTINGS_TAB ? " active" : ""}`}
+          onClick={() => switchTab(SETTINGS_TAB)}
         >
-          {tr("チーム")}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="config-tab-local"
-          aria-selected={tab === "local"}
-          aria-controls="config-panel"
-          className={`config-tab${tab === "local" ? " active" : ""}`}
-          onClick={() => switchTab("local")}
-        >
-          {tr("自分")}
-          {overrides > 0 ? (
-            <span className="badge" title={tr("自分で上書きしている項目 {0} 件", overrides)}>
-              {overrides}
-            </span>
-          ) : null}
+          {tr("設定")}
         </button>
         <button
           type="button"
@@ -904,22 +850,13 @@ export function ConfigPage() {
               )}
             </span>
           </p>
-        ) : tab === "team" ? (
-          <p className="config-scope config-team" role="note">
-            <strong>{tr("チーム全員に効く設定")}</strong>
-            <span>
-              {trNode(
-                "deguboard ブランチの {0} に保存し、push すると同じリポジトリを使う全員に効く。自分だけ変えたい項目は「自分」のタブで上書きする",
-                <code>config.yaml</code>,
-              )}
-            </span>
-          </p>
         ) : (
-          <p className="config-scope config-local" role="note">
-            <strong>{tr("自分だけに効く設定")}</strong>
+          <p className="config-scope config-team" role="note">
+            <strong>{tr("チームの設定と自分の上書き")}</strong>
             <span>
               {trNode(
-                "Git に入らない {0} に保存し、コミットも push もしない。上書きできる項目だけを出し、使わない項目はチームの値が効く",
+                "欄は今効いている値。直すと deguboard ブランチの {0} に書き、push すると全員に効く。「自分」の印の項目は、直すと Git に入らない {1} に書く",
+                <code>config.yaml</code>,
                 <code>deguboard-local/config.yaml</code>,
               )}
             </span>
@@ -947,7 +884,7 @@ export function ConfigPage() {
     </div>
   );
 
-  /** チームと自分のタブの中身：保存の知らせ・読み込みの状態・まとまりごとの項目・振り返りの節 */
+  /** 設定のタブの中身：保存の知らせ・読み込みの状態・まとまりごとの項目・振り返りとラベルの節 */
   function settingsBody() {
     return (
       <>
@@ -961,25 +898,26 @@ export function ConfigPage() {
         ) : null}
         {groups.map((g) => {
           const notes = g.fields.filter((f) => isNoteKey(f.key));
-          const open = isOpen(g.id, g.changed);
+          const open = isOpen(g.id, g.changed + g.own);
           return (
             <ConfigFold
               key={g.id}
               id={g.id}
               label={tr(g.label)}
               count={tr("{0} 項目", g.count)}
-              changed={g.changed > 0 ? changedText(g.changed) : null}
-              // 閉じている間は、節の先頭のモードが見えないので見出しに出す（モードを出すのはチームのタブだけ）
+              changed={g.changed > 0 ? tr("変更 {0}", g.changed) : null}
+              own={g.own > 0 ? tr("自分の値 {0}", g.own) : null}
+              // 閉じている間は、節の先頭のモードが見えないので見出しに出す
               mode={
-                g.id === BRANCHING_GROUP && tab === "team" && !open && branching
+                g.id === BRANCHING_GROUP && !open && branching
                   ? branchingModeName(branching.mode)
                   : null
               }
               open={open}
               onOpen={(next) => setOpen(g.id, next)}
             >
-              {/* 読み取ったモードとグラフはチームの値から作るので、チームのタブにだけ出す（モードとグラフを作る値はどれもチームだけが持つ） */}
-              {g.id === BRANCHING_GROUP && tab === "team" ? (
+              {/* 読み取ったモードとグラフはチームの値から作る（モードとグラフを作る値はどれもチームだけが持つ） */}
+              {g.id === BRANCHING_GROUP ? (
                 <>
                   <BranchingOverview view={branching} error={branchingError} />
                   {/* モードを選んで書く欄。書き先はチームの config.yaml だけ。項目の保存や確かめの間は触れない */}
@@ -1025,9 +963,10 @@ export function ConfigPage() {
 
   /** 項目の行。block は説明つきの 1 項目、note は guide.notes.* の表の 1 行（説明は表の上に 1 つだけ出す） */
   function rowOf(f: ConfigField, layout: "block" | "note") {
-    const team = valueAt(view!.team, f.key);
-    const own = f.key in view!.local;
-    const value = tab === "local" && own ? view!.local[f.key] : team;
+    // 欄に出す値と書き先は、効いている値の出どころで決まる（config-source.ts）
+    const source = fieldSource(f, view!.team, view!.local);
+    const { value, modified } = source;
+    const own = source.layer === "local";
     // 確かめを待つ間は、待っている項目のほかは入力欄も「既定に戻す」も触れない
     // （触れると待ちが移り、元の項目の下書きが確かめの枠なしで残る）
     const locked = saving.has(f.key) || (pending !== null && pending.key !== f.key);
@@ -1040,18 +979,18 @@ export function ConfigPage() {
           onCancel={cancel}
         />
       ) : null;
-    // データのリモートが空のときに使う git.remote と、保存済みのデータのリモートが指すものは、同じタブで効く値のもの
-    // （チームのタブはチームの値、自分のタブは個人を重ねた値）
-    const shown = tab === "team" ? "team" : "config";
+    // データのリモートが空のときに使う git.remote と、保存済みのデータのリモートが指すものは、効いている値のもの。
+    // core は、チームの値のもの（team）と個人を重ねた値のもの（config）を返すので、2 つのリモートの項目のどちらかを
+    // 上書きしていれば重ねた値のものを、どちらも上書きしていなければチームの値のもの（チームの値の保存ですぐ新しくなる）を使う
+    const overridden = (key: string) => Object.hasOwn(view!.local, key);
+    const shown = overridden("git.remote") || overridden("git.data_remote") ? "config" : "team";
     const remote = remoteHintOf(
       f.key,
       drafts[f.key] ?? value,
-      valueAt(view![shown], "git.remote"),
+      overridden("git.remote") ? view!.local["git.remote"] : valueAt(view!.team, "git.remote"),
       view!.remotes,
       { value, hint: view!.data_remotes?.[shown] },
     );
-    // チームと自分のタブで違うのは、印・札・名前の横の操作・欄の後ろの文と、欄を触れるかだけ。行の形は FieldRow が 1 つで決める
-    const modified = tab === "team" && isModified(team, f.default);
     return (
       <FieldRow
         key={f.key}
@@ -1060,73 +999,51 @@ export function ConfigPage() {
         detailOpen={detailHits.has(f.key)}
         current={drafts[f.key] ?? value}
         remote={remote}
-        marked={tab === "team" ? modified : own}
+        marked={own ? "own" : modified ? "modified" : null}
         badges={
-          tab === "team" ? (
-            <>
-              {modified ? (
-                <span className="badge config-modified" title={tr("既定は {0}", defaultText(f))}>
-                  {tr("変更あり")}
-                </span>
-              ) : null}
-              {own ? (
-                <button
-                  type="button"
-                  className="badge config-override"
-                  title={tr("自分の値で上書きしている。押すと「自分」のタブで開く")}
-                  onClick={() => switchTab("local", f.key)}
-                >
-                  {tr("自分：{0}", valueText(f, view!.local[f.key]))}
-                </button>
-              ) : null}
-            </>
-          ) : own && isModified(value, team) ? (
-            <span className="badge config-team-value">{tr("チーム：{0}", valueText(f, team))}</span>
+          modified ? (
+            <span className="badge config-modified" title={tr("既定は {0}", defaultText(f))}>
+              {tr("変更あり")}
+            </span>
           ) : null
         }
         busy={saving.has(f.key)}
         message={messages[f.key]}
         confirm={confirm}
         nameAction={
-          tab === "team" ? (
-            modified ? (
-              // 名前の横の小さなボタン。押したときの動きは既定の値を選んだときと同じ（確かめる項目は確かめる）
-              <button
-                type="button"
-                className="config-reset"
-                onClick={() => change(f.key, f.default)}
-                disabled={locked}
-                aria-label={tr("既定に戻す")}
-                title={tr("既定の {0} に戻す", defaultText(f))}
-              >
-                ↺
-              </button>
-            ) : null
-          ) : (
-            <>
-              <label className="config-check config-own">
-                <input
-                  type="checkbox"
-                  checked={own}
-                  disabled={locked}
-                  onChange={(e) => toggleOwn(f.key, e.target.checked)}
-                />
-                {tr("自分の値を使う")}
-              </label>
-              {own ? null : (
-                <span className="config-own-note muted">{tr("チームの値を使っている")}</span>
-              )}
-            </>
-          )
+          modified ? (
+            // 名前の横の小さなボタン。押したときの動きは既定の値を選んだときと同じ（確かめる項目は確かめる）。
+            // 上書き中の行には出さない（欄は自分の値で、チームの値を既定に戻しても効く値は変わらない）
+            <button
+              type="button"
+              className="config-reset"
+              onClick={() => change(f, f.default)}
+              disabled={locked}
+              aria-label={tr("既定に戻す")}
+              title={tr("既定の {0} に戻す", defaultText(f))}
+            >
+              ↺
+            </button>
+          ) : null
+        }
+        own={
+          own ? (
+            <OwnInfo
+              field={f}
+              source={source}
+              disabled={locked || pending?.key === f.key}
+              onUnset={() => unsetOwn(f)}
+            />
+          ) : null
         }
       >
         <FieldInput
           field={f}
           value={value}
           draft={drafts[f.key]}
-          disabled={locked || (tab === "local" && !own)}
+          disabled={locked}
           onDraft={(v) => setDrafts((d) => ({ ...d, [f.key]: v }))}
-          onChange={(v) => change(f.key, v)}
+          onChange={(v) => change(f, v)}
         />
       </FieldRow>
     );
@@ -1134,8 +1051,8 @@ export function ConfigPage() {
 }
 
 /**
- * 設定画面の 1 つの節。見出しを押すと開け閉めし、見出しに節の名前・項目の数（count）・変えた数（changed。ないときは null）と、
- * ブランチ戦略の節が閉じている間は読み取ったモード（mode）を出す。開いているか（open）は親が決め（sectionOpen）、
+ * 設定画面の 1 つの節。見出しを押すと開け閉めし、見出しに節の名前・項目の数（count）・チームが既定から変えた数（changed）・
+ * 自分で上書きしている数（own。どちらもないときは null）と、ブランチ戦略の節が閉じている間は読み取ったモード（mode）を出す。開いているか（open）は親が決め（sectionOpen）、
  * 人が見出しを押したときだけ onOpen を呼ぶ（親が open を変えて描き直したときにも toggle は起きるが、そのときは
  * 要素の開け閉めが open と同じなので呼ばない。呼ぶと既定で開いた節まで人が開けたものとして残る）
  */
@@ -1144,6 +1061,7 @@ function ConfigFold({
   label,
   count,
   changed,
+  own,
   mode,
   open,
   onOpen,
@@ -1154,6 +1072,7 @@ function ConfigFold({
   label: string;
   count: string;
   changed: string | null;
+  own?: string | null;
   mode?: string | null;
   open: boolean;
   onOpen(open: boolean): void;
@@ -1177,6 +1096,7 @@ function ConfigFold({
           <h3 id={`config-group-${id}`}>{label}</h3>
           <span className="config-group-count muted">{count}</span>
           {changed !== null ? <span className="badge config-group-changed">{changed}</span> : null}
+          {own ? <span className="badge config-group-own">{own}</span> : null}
           {mode ? (
             <span className="config-group-mode muted">
               {trNode("モード {0}", <span className="badge">{mode}</span>)}
@@ -1200,6 +1120,7 @@ function FieldRow({
   message,
   confirm,
   nameAction,
+  own,
   remote,
   children,
 }: {
@@ -1210,20 +1131,22 @@ function FieldRow({
   detailOpen: boolean;
   /** 欄に出している値（入力中の値があればそれ）。選択肢の説明と空のときの 1 行はこの値で決める */
   current: unknown;
-  /** 左の線で示す（チームは既定から変えた項目、自分は上書きしている項目） */
-  marked: boolean;
+  /** 左の線で示す。modified はチームが既定から変えた項目、own は自分で上書きしている項目（線の色を分ける） */
+  marked: "modified" | "own" | null;
   badges: ReactNode;
   busy: boolean;
   message: FieldMessage | undefined;
   confirm: ReactNode;
-  /** 名前の横に置く小さな操作（チームのタブの「既定に戻す」、自分のタブの「自分の値を使う」と「チームの値を使っている」） */
+  /** 名前の横に置く小さな操作（「既定に戻す」） */
   nameAction: ReactNode;
+  /** 上書き中の行の 2 段目の先頭に出すもの（OwnInfo。上書きしていなければ null） */
+  own: ReactNode;
   /** リモートの欄の下に出す、欄の値が指すリモート（remoteHintOf。リモートの欄でなければ null） */
   remote: RemoteHint | null;
   children: ReactNode;
 }) {
   const id = inputId(field.key);
-  const className = `config-field${layout === "note" ? " config-note" : ""}${marked ? " modified" : ""}`;
+  const className = `config-field${layout === "note" ? " config-note" : ""}${marked ? ` ${marked}` : ""}`;
   const name = (
     <>
       <label
@@ -1271,6 +1194,7 @@ function FieldRow({
         </AskSpotBox>
         <td>
           {control}
+          {own}
           {below}
         </td>
       </tr>
@@ -1283,9 +1207,64 @@ function FieldRow({
         </AskSpotBox>
         {control}
       </div>
-      <FieldMore field={field} keyText={field.key} current={current} open={detailOpen} />
+      {/* 2 段目：上書き中の行は「自分」の印・チームの値・「外す」を先に置き、その後ろに要約を出す */}
+      {own ? (
+        <div className="config-field-second">
+          {own}
+          <FieldMore field={field} keyText={field.key} current={current} open={detailOpen} />
+        </div>
+      ) : (
+        <FieldMore field={field} keyText={field.key} current={current} open={detailOpen} />
+      )}
       {below}
     </div>
+  );
+}
+
+/**
+ * 上書き中の行の 2 段目の先頭：「自分」の印、チームの値、「外す」。欄は自分の値を出すので、チームの値をここに並べて
+ * 両方が見えるようにする（片方を隠すと、保存が効かなかったように見える）。自分の値がチームの値と同じ行は、同じであることと、
+ * チームの値が変わっても追わないこと（上書きは値を持ち続ける）を出す。「外す」は config.unset --local で上書きを外す
+ */
+function OwnInfo({
+  field,
+  source,
+  disabled,
+  onUnset,
+}: {
+  field: ConfigField;
+  source: FieldSource;
+  disabled: boolean;
+  onUnset(): void;
+}) {
+  return (
+    <span className="config-own">
+      <span
+        className="badge config-own-mark"
+        title={tr("自分だけの値で上書きしている（{0}）", "deguboard-local/config.yaml")}
+      >
+        {tr("自分")}
+      </span>
+      {source.sameAsTeam ? (
+        <span className="config-own-same muted">
+          {tr("チームの値と同じ。チームの値が変わっても追わない")}
+        </span>
+      ) : (
+        <span className="config-team-value muted">
+          {tr("チーム：{0}", valueText(field, source.team))}
+        </span>
+      )}
+      <button
+        type="button"
+        className="config-unset"
+        disabled={disabled}
+        onClick={onUnset}
+        aria-label={tr("{0} の自分の値を外す", nameOf(field.key))}
+        title={tr("自分の値を外し、チームの {0} を使う", valueText(field, source.team))}
+      >
+        {tr("外す")}
+      </button>
+    </span>
   );
 }
 
@@ -1520,7 +1499,7 @@ export function retroMatches(
 }
 
 /**
- * チームのタブの「振り返り」の節。読むだけで入力欄は置かない（観点と定義は振り返りの dg retro が検査して書く）。
+ * 「振り返り」の節。読むだけで入力欄は置かない（観点と定義は振り返りの dg retro が検査して書く）。
  * 観点はほかの項目と同じ行（名前・ID・札、その下に問いを 1 行の説明として折り返して出す）、指標はその子の行（ID と数え方の最初の文）にし、
  * 指標の全文・出どころ・測れないもの・評価の基準（ある指標だけ）は「詳しく」（FieldDetail）に畳む。検索で当たった指標は「詳しく」を開いて出す。
  * changes は既定と違う観点（retroChanges）で、ほかの項目と同じ左の線と「変更あり」の札を付ける
@@ -1670,7 +1649,7 @@ export function labelAxisMatches(axes: readonly LabelAxis[], query: string): Lab
 }
 
 /**
- * チームのタブの「ラベル」の節。読むだけで入力欄は置かない（軸は dg label axis が検査して書く）。
+ * 「ラベル」の節。読むだけで入力欄は置かない（軸は dg label axis が検査して書く）。
  * 軸を書いていない（undecided）ときと、使わないと決めた（off。labels.axes が []）ときは、その旨の 1 行だけを出す。
  * 軸はほかの項目と同じ行（名前と、その下に説明を 1 行の説明として折り返して出す）にする
  */
@@ -1721,7 +1700,7 @@ function LabelsSection({
   );
 }
 
-/** 自分のタブで保存した後の「保存した」の文。kept は上書きが残ったか */
+/** 自分の設定に保存した後の「保存した」の文。kept は上書きが残ったか */
 function localSaved(
   key: string,
   config: ConfigShowView["config"],
@@ -1840,7 +1819,10 @@ function FieldInput({
   }
 }
 
-/** 確かめる項目の保存の前に出す枠。保存するまで値は config.yaml（自分のタブでは deguboard-local/config.yaml）に書かない */
+/**
+ * 保存の前に出す枠。保存するまで値は config.yaml（書き先が自分なら deguboard-local/config.yaml）に書かない。
+ * 確かめる項目（CONFIRM_KEYS）は変わることを添える。上書きを外すときは、どの項目でも戻るチームの値を出す
+ */
 function ConfirmBox({
   field,
   pending,
@@ -1854,7 +1836,8 @@ function ConfirmBox({
 }) {
   const key = <code>{field.key}</code>;
   const value = <code>{valueText(field, pending.value)}</code>;
-  const effect = tr(CONFIRM_KEYS.get(field.key) ?? "");
+  const confirmEffect = CONFIRM_KEYS.get(field.key);
+  const effect = tr(confirmEffect ?? "");
   return (
     <div
       className="config-confirm"
@@ -1862,7 +1845,7 @@ function ConfirmBox({
       aria-label={tr("{0} の保存の確認", field.key)}
     >
       <p>
-        {pending.tab === "team"
+        {pending.layer === "team"
           ? clearsToDefault(field, pending.value)
             ? // 空にすると core が値を消して既定に戻す（config.set の clears_to_default）。空の値でなく戻る既定の値を出す
               trNode(
@@ -1873,17 +1856,23 @@ function ConfirmBox({
               )
             : trNode("{0} を {1} にする。{2}。チーム全員に効く。保存する？", key, value, effect)
           : pending.unset
-            ? trNode(
-                "{0} の自分の値を外し、チームの {1} に戻す。{2}。自分だけに効く。保存する？",
-                key,
-                value,
-                effect,
-              )
+            ? confirmEffect !== undefined
+              ? trNode(
+                  "{0} の自分の値を外し、チームの {1} に戻す。{2}。自分だけに効く。保存する？",
+                  key,
+                  value,
+                  effect,
+                )
+              : trNode(
+                  "{0} の自分の値を外し、チームの {1} に戻す。自分だけに効く。外す？",
+                  key,
+                  value,
+                )
             : trNode("{0} を {1} にする。{2}。自分だけに効く。保存する？", key, value, effect)}
       </p>
       <div className="config-confirm-actions">
         <button type="button" className="primary" onClick={onSave}>
-          {tr("保存する")}
+          {pending.unset ? tr("外す") : tr("保存する")}
         </button>
         <button type="button" onClick={onCancel}>
           {tr("やめる")}

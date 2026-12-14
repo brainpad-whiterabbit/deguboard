@@ -372,15 +372,6 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     expect(within(fieldOf("git.base_branch")).getByRole("textbox")).toBeTruthy();
   });
 
-  it("自分のタブではモードとグラフを出さない（作る値はどれもチームだけが持つ）", async () => {
-    const { client } = branchingClient();
-    mount(client);
-    await screen.findByText("コミットの仕方");
-    await waitFor(() => expect(section()!.querySelector(".config-branching-graph")).toBeTruthy());
-    fireEvent.click(screen.getByRole("tab", { name: /^自分/ }));
-    expect(document.querySelector(".config-branching")).toBeNull();
-  });
-
   it("英語の表示では、節の名前とモードの中の値の名前を英語で出す", async () => {
     setLanguage("en");
     try {

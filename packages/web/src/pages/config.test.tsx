@@ -56,7 +56,7 @@ afterEach(() => {
 /**
  * core の configFields と同じ形の項目（説明は短くしたもの）。scope は core と同じ：local は個人で上書きできる項目。
  * models.sample だけは core にない作りものの項目：保存の前に確かめない・既定が空でない文字列で、個人で上書きできる項目を、
- * 自分のタブで空にしたときの動きを試すため（core の local の項目にはこの組み合わせがない）。
+ * 上書き中に空にしたときの動きを試すため（core の local の項目にはこの組み合わせがない）。
  * clears_to_default（空にすると既定に戻る）も core と同じで、既定が空でない文字列の項目だけ true。
  * 要約（summary）は書いていない項目では説明と同じ文にする（画面は「詳しく」を出さない）。
  * 要約と詳しい説明を分ける項目・例・空のときの動き・選択肢ごとの説明は、core と同じ形で一部の項目にだけ持たせる
@@ -312,10 +312,13 @@ const setCalls = (client: ReturnType<typeof mockClient>) =>
   client.calls.filter((c) => c.name === "config.set").map((c) => c.input);
 const unsetCalls = (client: ReturnType<typeof mockClient>) =>
   client.calls.filter((c) => c.name === "config.unset").map((c) => c.input);
-const tabOf = (name: "チーム" | "自分") =>
-  screen.getByRole("tab", { name: new RegExp(`^${name}`) });
-const ownOf = (key: string) =>
-  within(fieldOf(key)).getByRole<HTMLInputElement>("checkbox", { name: "自分の値を使う" });
+const tabOf = (name: "設定" | "Workflow") => screen.getByRole("tab", { name });
+/** 上書き中の行の 2 段目の先頭（「自分」の印・チームの値・「外す」）。上書きしていない行にはない */
+const ownOf = (key: string) => fieldOf(key).querySelector<HTMLElement>(".config-own");
+/** 上書き中の行の「外す」 */
+const unsetOf = (key: string) =>
+  within(fieldOf(key)).getByRole<HTMLButtonElement>("button", { name: /の自分の値を外す$/ });
+const selectOf = (key: string) => within(fieldOf(key)).getByRole<HTMLSelectElement>("combobox");
 
 describe("設定画面", () => {
   it("まとまりごとに全項目を名前・キー・要約・型に合う入力欄と一緒に出し、チーム全員に効く帯を出す", async () => {
@@ -345,27 +348,43 @@ describe("設定画面", () => {
     expect(client.calls).toContainEqual({ name: "config.show", input: { fields: true } });
   });
 
-  it("個人の上書きがあってもチームのタブの欄にはチームの値を出し、保存の後もチームの値（config.set の戻り）を出す", async () => {
-    // 個人は commit.mode を manual で上書きしている。config.show は重ねた値と、チームの値・個人の上書きを別に返す
+  it("タブは「設定」と Workflow の 2 つで、「チーム」と「自分」のタブはない。設定の項目は 1 つの一覧に出る", async () => {
     const { client } = configClient({ "commit.mode": "manual" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    expect(tabOf("チーム").getAttribute("aria-selected")).toBe("true");
-    const select = within(fieldOf("commit.mode")).getByRole<HTMLSelectElement>("combobox");
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["設定", "Workflow"]);
+    expect(tabOf("設定").getAttribute("aria-selected")).toBe("true");
+    // 個人で上書きできない項目（scope が team）も、上書きしている項目も、同じ一覧に 1 行ずつ出る
+    expect(document.querySelectorAll(".config-field")).toHaveLength(FIELDS.length);
+    const note = screen.getByRole("note").textContent;
+    expect(note).toContain("config.yaml");
+    expect(note).toContain("deguboard-local/config.yaml");
+  });
+
+  it("上書きしていない項目の欄はチームの値を出し、直すとチームの config.yaml に書く（config.set。--local なし）", async () => {
+    // 個人は push.mode だけを上書きしている。commit.mode は上書きしていない
+    const { client, config, local } = configClient({ "push.mode": "manual" });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const select = selectOf("commit.mode");
     expect(select.value).toBe("each");
-    expect(screen.getByRole("note").textContent).toContain("「自分」のタブ");
+    expect(ownOf("commit.mode")).toBeNull();
     // チームの値（each）を選び直しても変わっていないので保存しない
     fireEvent.change(select, { target: { value: "each" } });
     expect(setCalls(client)).toEqual([]);
-    // batch に変えるとチームに保存し、欄と「保存した」はチームの値になる（個人の manual は出ない）
-    fireEvent.change(select, { target: { value: "batch" } });
-    await waitFor(() => expect(setCalls(client)).toEqual([{ key: "commit.mode", value: "batch" }]));
-    expect(await screen.findByText("保存した: commit.mode を batch にした")).toBeTruthy();
+    fireEvent.change(select, { target: { value: "manual" } });
     await waitFor(() =>
-      expect(within(fieldOf("commit.mode")).getByRole<HTMLSelectElement>("combobox").value).toBe(
-        "batch",
-      ),
+      expect(setCalls(client)).toEqual([{ key: "commit.mode", value: "manual" }]),
     );
+    expect(await screen.findByText("保存した: commit.mode を manual にした")).toBeTruthy();
+    await waitFor(() => expect(selectOf("commit.mode").value).toBe("manual"));
+    expect(config.commit.mode).toBe("manual");
+    expect(local["commit.mode"]).toBeUndefined();
+    // 書いていない項目は既定を出す（チームの値は core が既定で補う）
+    expect(selectOf("push.mode").value).toBe("manual");
+    expect(
+      within(fieldOf("merge.delete_branch")).getByRole<HTMLInputElement>("checkbox").checked,
+    ).toBe(false);
   });
 
   it("既定から変えた項目に印と、名前の横の小さな「既定に戻す」を出し、押すと既定値を config.set で保存する", async () => {
@@ -493,64 +512,67 @@ describe("設定画面", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
-  it("自分のタブで保存が通って読み直しだけが失敗したら、保存できたことと読み直せないことを分けて出す", async () => {
-    const { client, local } = configClient();
+  it("自分の設定への保存が通って読み直しだけが失敗したら、保存できたことと読み直せないことを分けて出す", async () => {
+    const { client, local } = configClient({ "push.mode": "auto", "commit.mode": "manual" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
     const show = client.handlers["config.show"]!;
     client.handlers["config.show"] = () => {
       throw new ClientError({ code: "IO_ERROR", message: "読めない" });
     };
-    fireEvent.click(ownOf("push.mode"));
-    expect(await screen.findByText("保存した: push.mode を自分だけ auto にした")).toBeTruthy();
+    fireEvent.change(selectOf("push.mode"), { target: { value: "manual" } });
+    expect(await screen.findByText("保存した: push.mode を自分だけ manual にした")).toBeTruthy();
     const alert = await within(fieldOf("push.mode")).findByRole("alert");
     expect(alert.textContent).toBe("保存したが、読み直せない: 読めない");
     expect(alert.textContent).not.toContain("保存できない");
-    expect(local["push.mode"]).toBe("auto");
-    // 欄は保存前の値に戻さず、保存した値（自分の値を使う）で出す
-    expect(ownOf("push.mode").checked).toBe(true);
-    expect(within(fieldOf("push.mode")).getByRole<HTMLSelectElement>("combobox").disabled).toBe(
-      false,
-    );
+    expect(local["push.mode"]).toBe("manual");
+    // 欄は保存前の値に戻さず、保存した値（上書きしたまま）で出す
+    expect(selectOf("push.mode").value).toBe("manual");
+    expect(ownOf("push.mode")?.textContent).toContain("チーム：auto");
 
     // 外すほうも、読み直せなくても上書きなしで出す
-    fireEvent.click(ownOf("push.mode"));
+    fireEvent.click(unsetOf("push.mode"));
+    fireEvent.click(
+      within(within(fieldOf("push.mode")).getByRole("alertdialog")).getByRole("button", {
+        name: "外す",
+      }),
+    );
     expect(
       await screen.findByText("保存した: push.mode の自分の値を外した（チームの auto を使う）"),
     ).toBeTruthy();
     expect(local["push.mode"]).toBeUndefined();
-    expect(ownOf("push.mode").checked).toBe(false);
+    expect(ownOf("push.mode")).toBeNull();
+    expect(selectOf("push.mode").value).toBe("auto");
 
     // 後で読み直せたら「読み直せない」を消す
     client.handlers["config.show"] = show;
-    fireEvent.click(ownOf("commit.mode"));
-    expect(await screen.findByText("保存した: commit.mode を自分だけ each にした")).toBeTruthy();
+    fireEvent.change(selectOf("commit.mode"), { target: { value: "batch" } });
+    expect(await screen.findByText("保存した: commit.mode を自分だけ batch にした")).toBeTruthy();
     await waitFor(() => expect(within(fieldOf("push.mode")).queryByRole("alert")).toBeNull());
   });
 
-  it("自分のタブで保存そのものが失敗したら、今までどおり保存できない旨を出し、読み直さない", async () => {
-    const { client } = configClient();
+  it("自分の設定への保存そのものが失敗したら、保存できない旨を出し、読み直さない", async () => {
+    const { client } = configClient({ "push.mode": "manual" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
     client.handlers["config.set"] = () => {
       throw new ClientError({ code: "VALIDATION_FAILED", message: "push.mode の値が正しくない" });
     };
     const before = client.calls.filter((c) => c.name === "config.show").length;
-    fireEvent.click(ownOf("push.mode"));
+    fireEvent.change(selectOf("push.mode"), { target: { value: "auto" } });
     expect((await within(fieldOf("push.mode")).findByRole("alert")).textContent).toBe(
       "保存できない: push.mode の値が正しくない",
     );
     expect(screen.queryByText(/^保存した:/)).toBeNull();
     expect(client.calls.filter((c) => c.name === "config.show")).toHaveLength(before);
+    // 欄は保存されている自分の値に戻す
+    await waitFor(() => expect(selectOf("push.mode").value).toBe("manual"));
   });
 
   it("2 つの保存の読み直しが逆の順に返っても、後に始めた保存の結果を画面に残す", async () => {
-    const { client } = configClient();
+    const { client } = configClient({ "push.mode": "manual", "commit.mode": "manual" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
     // 保存の後の読み直しを止め、返す順を決める
     const show = client.handlers["config.show"]!;
     const held: (() => void)[] = [];
@@ -558,23 +580,24 @@ describe("設定画面", () => {
       const data = show(input);
       return new Promise((resolve) => held.push(() => resolve(data)));
     };
-    fireEvent.click(ownOf("push.mode"));
+    fireEvent.change(selectOf("push.mode"), { target: { value: "auto" } });
     await waitFor(() => expect(held).toHaveLength(1));
-    fireEvent.click(ownOf("commit.mode"));
+    fireEvent.change(selectOf("commit.mode"), { target: { value: "batch" } });
     await waitFor(() => expect(held).toHaveLength(2));
     // 後に始めた保存（commit.mode）の読み直しが先に返り、先に始めた保存（push.mode）の古い応答が後で返る
     held[1]!();
-    expect(await screen.findByText("保存した: commit.mode を自分だけ each にした")).toBeTruthy();
+    expect(await screen.findByText("保存した: commit.mode を自分だけ batch にした")).toBeTruthy();
     held[0]!();
     client.handlers["config.show"] = show;
-    // 古い応答（commit.mode の上書きがない）で置き換えない
-    await waitFor(() => expect(ownOf("push.mode").checked).toBe(true));
-    expect(ownOf("commit.mode").checked).toBe(true);
-    expect(screen.getByText("保存した: commit.mode を自分だけ each にした")).toBeTruthy();
+    await settle();
+    // 古い応答（commit.mode が manual のまま）で置き換えない
+    expect(selectOf("push.mode").value).toBe("auto");
+    expect(selectOf("commit.mode").value).toBe("batch");
+    expect(screen.getByText("保存した: commit.mode を自分だけ batch にした")).toBeTruthy();
     expect(screen.queryByText("保存した: push.mode を自分だけ auto にした")).toBeNull();
   });
 
-  it("チームのタブで保存した後に、保存の前に始まった読み込みの古い応答が返っても、画面は保存した値のまま", async () => {
+  it("チームの値を保存した後に、保存の前に始まった読み込みの古い応答が返っても、画面は保存した値のまま", async () => {
     const { client } = configClient();
     mount(client);
     await screen.findByText("コミットの仕方");
@@ -712,7 +735,7 @@ describe("設定画面", () => {
     expect(within(fieldOf("worktree.root")).queryByRole("alertdialog")).toBeNull();
   });
 
-  it("チームのタブで既定が空でない文字列の項目を空にすると、確かめの文は既定の値に戻すことを示し、空でない値に変えるときの文は今のまま", async () => {
+  it("上書きしていない、既定が空でない文字列の項目を空にすると、確かめの文は既定の値に戻すことを示し、空でない値に変えるときの文は今のまま", async () => {
     const { client } = configClient();
     mount(client);
     await screen.findByText("コミットの仕方");
@@ -739,7 +762,7 @@ describe("設定画面", () => {
     expect(setCalls(client)).toEqual([{ key: "git.remote", value: "" }]);
   });
 
-  it("英語の表示でも、チームのタブで既定に戻る項目を空にしたときの確かめの文が崩れない", async () => {
+  it("英語の表示でも、上書きしていない既定に戻る項目を空にしたときの確かめの文が崩れない", async () => {
     setLanguage("en");
     try {
       const { client } = configClient();
@@ -853,14 +876,19 @@ describe("設定画面", () => {
       expect(hintOf("git.data_remote")).toBe("kanban の URL: git@github.com:acme/kanban.git");
     });
 
-    it("チームのタブはチームの値に、自分のタブは個人を重ねた値に当たったリモートを出す", async () => {
+    it("上書きしているリモートの欄は、個人を重ねた値（効いている値）に当たったリモートを出す", async () => {
+      // チームのデータのリモートは空（git.remote の origin を使う）。個人が URL で上書きしている
       mount(remoteClient("", [KANBAN, ORIGIN], { "git.data_remote": KANBAN_HTTPS }));
       await screen.findByText("コミットの仕方");
-      expect(hintOf("git.data_remote")).toBe(
-        "空なので git.remote の origin を使う: https://github.com/owner/repo.git",
-      );
-      fireEvent.click(tabOf("自分"));
       expect(hintOf("git.data_remote")).toBe("kanban の URL: git@github.com:acme/kanban.git");
+      cleanup();
+      // git.remote だけを上書きしていれば、空のデータのリモートは自分の git.remote のリモートを使う
+      mount(remoteClient("", [KANBAN, ORIGIN], { "git.remote": "kanban" }));
+      await screen.findByText("コミットの仕方");
+      expect(hintOf("git.remote")).toBe("kanban の URL: git@github.com:acme/kanban.git");
+      expect(hintOf("git.data_remote")).toBe(
+        "空なので git.remote の kanban を使う: git@github.com:acme/kanban.git",
+      );
     });
 
     it("保存済みの値に当たるリモートがなければ、URL は dg が結ぶことを、名前はそのリモートがないことを出す", async () => {
@@ -905,120 +933,122 @@ describe("設定画面", () => {
     });
   });
 
-  it("チームのタブは自分で上書きしている項目に「自分：値」の印を出し、押すと自分のタブのその項目に移る", async () => {
+  it("上書きしている項目の行は、欄に自分の値を、2 段目に「自分」の印・チームの値・「外す」を出し、左の線の色をチームで変えた項目と分ける", async () => {
     const { client } = configClient({ "commit.mode": "manual", "notify.approvals": false });
     mount(client);
     await screen.findByText("コミットの仕方");
-    // チームのタブは全項目を出し、上書きしている 2 項目にだけ印を出す
-    expect(document.querySelectorAll(".config-field")).toHaveLength(FIELDS.length);
-    expect([...document.querySelectorAll(".config-override")].map((e) => e.textContent)).toEqual([
-      "自分：manual",
-      "自分：false",
-    ]);
-    expect(within(fieldOf("push.mode")).queryByText(/^自分：/)).toBeNull();
-    // 自分のタブには上書きしている件数を添える
-    expect(tabOf("自分").textContent).toBe("自分2");
-
-    fireEvent.click(within(fieldOf("commit.mode")).getByRole("button", { name: "自分：manual" }));
-    expect(tabOf("自分").getAttribute("aria-selected")).toBe("true");
-    expect(tabOf("チーム").getAttribute("aria-selected")).toBe("false");
-    expect(screen.getByRole("note").textContent).toContain("deguboard-local/config.yaml");
-    // 移った項目の「自分の値を使う」に焦点が移る
-    await waitFor(() => expect(document.activeElement).toBe(ownOf("commit.mode")));
-    expect(ownOf("commit.mode").checked).toBe(true);
-    expect(within(fieldOf("commit.mode")).getByRole<HTMLSelectElement>("combobox").value).toBe(
-      "manual",
-    );
-
-    // タブで戻れる
-    fireEvent.click(tabOf("チーム"));
-    expect(within(fieldOf("commit.mode")).getByRole<HTMLSelectElement>("combobox").value).toBe(
-      "each",
-    );
-  });
-
-  it("自分のタブは上書きできる項目（scope が local）だけを出し、使わない項目はチームの値を触れない欄で出す", async () => {
-    const { client } = configClient({ "commit.mode": "manual" });
-    mount(client);
-    await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
+    // 上書きしている 2 項目にだけ出す
     expect(
-      [...document.querySelectorAll(".config-field")].map((e) => e.getAttribute("data-key")),
-    ).toEqual([
-      // まとまりの順（コミットと push・エージェント・通知・Git）
-      "commit.mode",
-      "push.mode",
-      "models.light",
-      "models.sample",
-      "notify.approvals",
-      "git.remote",
-      "worktree.root",
-    ]);
-    expect(document.querySelectorAll(".config-field")).toHaveLength(
-      FIELDS.filter((f) => f.scope === "local").length,
-    );
-    // チーム専用の項目は出さない
-    expect(document.querySelector('[data-key="merge.delete_branch"]')).toBeNull();
-    // 上書きしている項目は自分の値で触れ、チームの値を添える
+      [...document.querySelectorAll(".config-field.own")].map((e) => e.getAttribute("data-key")),
+    ).toEqual(["commit.mode", "notify.approvals"]);
     const commit = fieldOf("commit.mode");
-    expect(commit.classList.contains("modified")).toBe(true);
-    expect(within(commit).getByText("チーム：each")).toBeTruthy();
-    expect(within(commit).getByRole<HTMLSelectElement>("combobox").disabled).toBe(false);
-    // 使わない項目はチームの値を出し、欄は触れない
-    const push = fieldOf("push.mode");
-    expect(ownOf("push.mode").checked).toBe(false);
-    expect(within(push).getByRole<HTMLSelectElement>("combobox").value).toBe("auto");
-    expect(within(push).getByRole<HTMLSelectElement>("combobox").disabled).toBe(true);
-    expect(within(push).getByText("チームの値を使っている")).toBeTruthy();
+    // 欄は自分の値で、触れる
+    expect(selectOf("commit.mode").value).toBe("manual");
+    expect(selectOf("commit.mode").disabled).toBe(false);
+    // 2 段目（要約の段）の先頭に「自分」の印とチームの値と「外す」を出し、その後ろに要約を出す
+    const second = commit.querySelector(".config-field-second")!;
+    expect([...second.children].map((e) => e.className)).toEqual([
+      "config-own",
+      "config-more config-field-more",
+    ]);
+    expect(ownOf("commit.mode")!.querySelector(".config-own-mark")!.textContent).toBe("自分");
+    expect(within(ownOf("commit.mode")!).getByText("チーム：each")).toBeTruthy();
+    expect(unsetOf("commit.mode").textContent).toBe("外す");
+    expect(
+      within(fieldOf("notify.approvals")).getByRole<HTMLInputElement>("checkbox").checked,
+    ).toBe(false);
+    expect(within(ownOf("notify.approvals")!).getByText("チーム：true")).toBeTruthy();
+    // 左の線：上書き中は own、チームが既定から変えた項目は modified（色が違う）。チームの commit.mode は既定と違うが、
+    // 欄は自分の値なので「変更あり」と「既定に戻す」は出さない
+    expect(commit.classList.contains("own")).toBe(true);
+    expect(commit.classList.contains("modified")).toBe(false);
+    expect(within(commit).queryByText("変更あり")).toBeNull();
+    expect(within(commit).queryByRole("button", { name: "既定に戻す" })).toBeNull();
+    const test = fieldOf("actions.test");
+    expect(test.classList.contains("modified")).toBe(true);
+    expect(test.classList.contains("own")).toBe(false);
+    // 上書きしていない項目には出さない
+    expect(ownOf("push.mode")).toBeNull();
+    expect(fieldOf("push.mode").querySelector(".config-field-second")).toBeNull();
+    expect(fieldOf("push.mode").classList.contains("own")).toBe(false);
   });
 
-  it("「自分の値を使う」を入れるとチームの値を config.set --local で写し、外すと config.unset --local でチームの値に戻す", async () => {
-    const { client } = configClient();
+  it("上書きしている項目を直すと自分の設定に書き（config.set --local）、チームの値は変えない", async () => {
+    const { client, config, local } = configClient({ "push.mode": "manual" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
-    // 入れる：チームの値（auto）を自分の値として写し、欄を触れるようにする
-    fireEvent.click(ownOf("push.mode"));
+    expect(within(ownOf("push.mode")!).getByText("チーム：auto")).toBeTruthy();
+    // 自分の値（manual）を選び直しても変わっていないので保存しない
+    fireEvent.change(selectOf("push.mode"), { target: { value: "manual" } });
+    expect(setCalls(client)).toEqual([]);
+    fireEvent.change(selectOf("push.mode"), { target: { value: "auto" } });
     await waitFor(() =>
       expect(setCalls(client)).toEqual([{ key: "push.mode", value: "auto", local: true }]),
     );
     expect(await screen.findByText("保存した: push.mode を自分だけ auto にした")).toBeTruthy();
-    await waitFor(() => expect(ownOf("push.mode").checked).toBe(true));
-    const select = within(fieldOf("push.mode")).getByRole<HTMLSelectElement>("combobox");
-    expect(select.disabled).toBe(false);
+    expect(local["push.mode"]).toBe("auto");
+    expect(config.push.mode).toBe("auto");
+    // 自分の値がチームの値と同じになった：その旨と、チームの値が変わっても追わないことを出す（上書きは残る）
+    expect(
+      await within(fieldOf("push.mode")).findByText(
+        "チームの値と同じ。チームの値が変わっても追わない",
+      ),
+    ).toBeTruthy();
+    expect(within(fieldOf("push.mode")).queryByText(/^チーム：/)).toBeNull();
+    expect(fieldOf("push.mode").classList.contains("own")).toBe(true);
+    expect(unsetOf("push.mode")).toBeTruthy();
+  });
 
-    // 自分の値を変える：--local で保存し、チームの値は変えない
-    fireEvent.change(select, { target: { value: "manual" } });
-    await waitFor(() =>
-      expect(setCalls(client)).toContainEqual({ key: "push.mode", value: "manual", local: true }),
-    );
-    expect(await within(fieldOf("push.mode")).findByText("チーム：auto")).toBeTruthy();
-    fireEvent.click(tabOf("チーム"));
-    expect(within(fieldOf("push.mode")).getByRole<HTMLSelectElement>("combobox").value).toBe(
-      "auto",
-    );
-    expect(within(fieldOf("push.mode")).getByRole("button", { name: "自分：manual" })).toBeTruthy();
-
-    // 外す：上書きを外し、チームの値を出す
-    fireEvent.click(tabOf("自分"));
-    fireEvent.click(ownOf("push.mode"));
+  it("「外す」は config.unset --local で上書きを外す。効く値が変わるときは戻るチームの値を出して確かめ、変わらないときは確かめない", async () => {
+    // push.mode は自分の値がチームの値（auto）と同じ。notify.approvals は違う（チームは true）
+    const { client } = configClient({ "push.mode": "auto", "notify.approvals": false });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    // 同じ値：外しても効く値は変わらないので確かめない
+    fireEvent.click(unsetOf("push.mode"));
     await waitFor(() => expect(unsetCalls(client)).toEqual([{ key: "push.mode", local: true }]));
     expect(
       await screen.findByText("保存した: push.mode の自分の値を外した（チームの auto を使う）"),
     ).toBeTruthy();
-    await waitFor(() => expect(ownOf("push.mode").checked).toBe(false));
-    expect(within(fieldOf("push.mode")).getByRole<HTMLSelectElement>("combobox").value).toBe(
-      "auto",
+    await waitFor(() => expect(ownOf("push.mode")).toBeNull());
+
+    // 違う値：確かめる項目（CONFIRM_KEYS）でなくても、戻る値を出して確かめる。やめると上書きを残す
+    fireEvent.click(unsetOf("notify.approvals"));
+    const confirm = within(fieldOf("notify.approvals")).getByRole("alertdialog");
+    expect(confirm.textContent).toContain(
+      "notify.approvals の自分の値を外し、チームの true に戻す。自分だけに効く。外す？",
     );
-    fireEvent.click(tabOf("チーム"));
-    expect(within(fieldOf("push.mode")).queryByText(/^自分：/)).toBeNull();
+    await settle();
+    expect(unsetCalls(client)).toHaveLength(1);
+    fireEvent.click(within(confirm).getByText("やめる"));
+    expect(within(fieldOf("notify.approvals")).queryByRole("alertdialog")).toBeNull();
+    expect(ownOf("notify.approvals")).toBeTruthy();
+    fireEvent.click(unsetOf("notify.approvals"));
+    fireEvent.click(
+      within(within(fieldOf("notify.approvals")).getByRole("alertdialog")).getByRole("button", {
+        name: "外す",
+      }),
+    );
+    await waitFor(() =>
+      expect(unsetCalls(client)).toContainEqual({ key: "notify.approvals", local: true }),
+    );
+    expect(
+      await screen.findByText(
+        "保存した: notify.approvals の自分の値を外した（チームの true を使う）",
+      ),
+    ).toBeTruthy();
+    // 欄はチームの値に戻り、直すとチームに書く行になる
+    await waitFor(() => expect(ownOf("notify.approvals")).toBeNull());
+    expect(
+      within(fieldOf("notify.approvals")).getByRole<HTMLInputElement>("checkbox").checked,
+    ).toBe(true);
+    expect(setCalls(client)).toEqual([]);
   });
 
-  it("自分のタブでも確かめる項目（CONFIRM_KEYS）は保存の前に確かめ、効く値が変わる外し方も確かめる", async () => {
+  it("書き先が自分の設定でも確かめる項目（CONFIRM_KEYS）は保存の前に確かめ、外すときの確かめには変わることも出す", async () => {
     const { client } = configClient({ "git.remote": "upstream" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
     // 自分の値を変える：確かめるまで書かず、文は自分だけに効くと伝える
     const remote = within(fieldOf("git.remote")).getByRole<HTMLInputElement>("textbox");
     expect(remote.value).toBe("upstream");
@@ -1035,47 +1065,46 @@ describe("設定画面", () => {
     expect(setCalls(client)).toEqual([{ key: "git.remote", value: "fork", local: true }]);
 
     // 外す：チームの origin に戻るとリモートが変わるので確かめ、やめると上書きを残す
-    fireEvent.click(ownOf("git.remote"));
+    await waitFor(() => expect(unsetOf("git.remote").disabled).toBe(false));
+    fireEvent.click(unsetOf("git.remote"));
     const unset = within(fieldOf("git.remote")).getByRole("alertdialog");
     expect(unset.textContent).toContain("チームの origin に戻す");
+    expect(unset.textContent).toContain("作業ブランチと PR の先が変わる");
     fireEvent.click(within(unset).getByText("やめる"));
-    expect(ownOf("git.remote").checked).toBe(true);
+    expect(ownOf("git.remote")).toBeTruthy();
     expect(unsetCalls(client)).toEqual([]);
-    fireEvent.click(ownOf("git.remote"));
-    fireEvent.click(within(fieldOf("git.remote")).getByText("保存する"));
-    await waitFor(() => expect(unsetCalls(client)).toEqual([{ key: "git.remote", local: true }]));
-
-    // 入れるのは効く値が変わらないので確かめない
-    fireEvent.click(ownOf("worktree.root"));
-    await waitFor(() =>
-      expect(setCalls(client)).toContainEqual({
-        key: "worktree.root",
-        value: "../<repo>.worktrees",
-        local: true,
+    fireEvent.click(unsetOf("git.remote"));
+    fireEvent.click(
+      within(within(fieldOf("git.remote")).getByRole("alertdialog")).getByRole("button", {
+        name: "外す",
       }),
     );
+    await waitFor(() => expect(unsetCalls(client)).toEqual([{ key: "git.remote", local: true }]));
   });
 
-  it("自分のタブで既定が空でない文字列の項目を空にすると、外すのと同じに扱い、印と件数を core の値で読み直す", async () => {
+  it("上書きしている、既定が空でない文字列の項目を空にすると、外すのと同じに扱い、印と数を core の値で読み直す", async () => {
     const { client } = configClient({ "git.remote": "upstream", "models.sample": "mine" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    expect(tabOf("自分").textContent).toBe("自分2");
-    fireEvent.click(tabOf("自分"));
+    const owns = () => document.querySelectorAll(".config-field.own").length;
+    expect(owns()).toBe(2);
 
-    // 確かめない項目：空にすると上書きが外れ、チームの値を出す
+    // 空にすると上書きが外れる。効く値が変わるので、戻るチームの値を出して確かめる（空の値を出さない）
     const sample = within(fieldOf("models.sample")).getByRole<HTMLInputElement>("textbox");
     fireEvent.change(sample, { target: { value: "" } });
     fireEvent.blur(sample);
+    const sampleConfirm = within(fieldOf("models.sample")).getByRole("alertdialog");
+    expect(sampleConfirm.textContent).toContain("自分の値を外し、チームの inherit に戻す");
+    fireEvent.click(within(sampleConfirm).getByRole("button", { name: "外す" }));
     expect(
       await screen.findByText(
         "保存した: models.sample の自分の値を外した（チームの inherit を使う）",
       ),
     ).toBeTruthy();
     expect(unsetCalls(client)).toEqual([{ key: "models.sample", local: true }]);
-    await waitFor(() => expect(ownOf("models.sample").checked).toBe(false));
+    await waitFor(() => expect(ownOf("models.sample")).toBeNull());
     expect(sample.value).toBe("inherit");
-    expect(tabOf("自分").textContent).toBe("自分1");
+    expect(owns()).toBe(1);
 
     // 確かめる項目：確かめの文は外すときのもの（空の値を出さない）
     const remote = within(fieldOf("git.remote")).getByRole<HTMLInputElement>("textbox");
@@ -1083,18 +1112,15 @@ describe("設定画面", () => {
     fireEvent.blur(remote);
     const confirm = within(fieldOf("git.remote")).getByRole("alertdialog");
     expect(confirm.textContent).toContain("自分の値を外し、チームの origin に戻す");
-    fireEvent.click(within(confirm).getByText("保存する"));
-    await waitFor(() => expect(ownOf("git.remote").checked).toBe(false));
-    expect(tabOf("自分").textContent).toBe("自分");
-    fireEvent.click(tabOf("チーム"));
-    expect(document.querySelectorAll(".config-override")).toHaveLength(0);
+    fireEvent.click(within(confirm).getByRole("button", { name: "外す" }));
+    await waitFor(() => expect(ownOf("git.remote")).toBeNull());
+    expect(owns()).toBe(0);
   });
 
-  it("自分のタブで空にしても既定に戻らない項目（clears_to_default が false）を空にすると、外さずに空の値を保存する", async () => {
+  it("上書きしている、空にしても既定に戻らない項目（clears_to_default が false）を空にすると、外さずに空の値を保存する", async () => {
     const { client } = configClient({ "models.light": "sonnet" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
     const light = within(fieldOf("models.light")).getByRole<HTMLInputElement>("textbox");
     fireEvent.change(light, { target: { value: "" } });
     fireEvent.blur(light);
@@ -1102,21 +1128,21 @@ describe("設定画面", () => {
     expect(await screen.findByText(/^保存した: models\.light を自分だけ\s+にした$/)).toBeTruthy();
     expect(setCalls(client)).toEqual([{ key: "models.light", value: "", local: true }]);
     expect(unsetCalls(client)).toEqual([]);
-    // 自分の値（空）は残る
-    expect(ownOf("models.light").checked).toBe(true);
-    expect(tabOf("自分").textContent).toBe("自分1");
+    // 自分の値（空）は残る（チームの値も空なので、同じ値の上書きとして出す）
+    await waitFor(() => expect(ownOf("models.light")?.textContent).toContain("チームの値と同じ"));
+    expect(document.querySelectorAll(".config-field.own")).toHaveLength(1);
   });
 
   it("set --local で空文字を渡しても、core が上書きを消したなら画面も上書きなしで出す（config.show で読み直す）", async () => {
-    const { client } = configClient({ "worktree.root": "/w" });
+    const { client } = configClient({ "worktree.root": "/w", "push.mode": "manual" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
+    expect(ownOf("worktree.root")).toBeTruthy();
     // 画面の判断を通らない経路（core が上書きを消す）でも、読み直した値に従う
     client.handlers["config.set"]!({ key: "worktree.root", value: "", local: true });
-    fireEvent.click(ownOf("push.mode"));
-    await waitFor(() => expect(ownOf("push.mode").checked).toBe(true));
-    expect(ownOf("worktree.root").checked).toBe(false);
+    fireEvent.change(selectOf("push.mode"), { target: { value: "auto" } });
+    await waitFor(() => expect(ownOf("push.mode")?.textContent).toContain("チームの値と同じ"));
+    expect(ownOf("worktree.root")).toBeNull();
   });
 
   it("タブを切り替えると、確かめの待ちと入力中の値を捨てる", async () => {
@@ -1127,16 +1153,16 @@ describe("設定画面", () => {
     fireEvent.change(add, { target: { value: "pnpm" } });
     fireEvent.keyDown(add, { key: "Enter" });
     expect(within(fieldOf("worktree.setup")).getByRole("alertdialog")).toBeTruthy();
-    fireEvent.click(tabOf("自分"));
+    fireEvent.click(tabOf("Workflow"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    fireEvent.click(tabOf("チーム"));
+    fireEvent.click(tabOf("設定"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     // 「保存した」も前のタブのものなので消す
     fireEvent.click(within(fieldOf("metrics.read_transcripts")).getByRole("checkbox"));
     expect(await screen.findByText(/^保存した: /)).toBeTruthy();
-    fireEvent.click(tabOf("自分"));
+    fireEvent.click(tabOf("Workflow"));
     expect(screen.queryByText(/^保存した: /)).toBeNull();
-    fireEvent.click(tabOf("チーム"));
+    fireEvent.click(tabOf("設定"));
     expect(within(fieldOf("worktree.setup")).queryByText("pnpm")).toBeNull();
     expect(setCalls(client)).toEqual([{ key: "metrics.read_transcripts", value: true }]);
   });
@@ -1384,12 +1410,12 @@ describe("設定画面", () => {
     expect(setCalls(client)).toEqual([]);
   });
 
-  it("自分のタブの行にも頼む吹き出しを出す", async () => {
-    const { client } = configClient();
+  it("上書きしている行にも頼む吹き出しを出す", async () => {
+    const { client } = configClient({ "commit.mode": "manual" });
     mountWithHost(client);
     await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
     await settle();
+    expect(ownOf("commit.mode")).toBeTruthy();
     expect(
       within(fieldOf("commit.mode")).getByRole("button", {
         name: "エージェントに頼む（設定の項目 commit.mode）",
@@ -1470,18 +1496,41 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     expect(headOf("guide").textContent).toBe("ガイドの差し込み2 項目変更 1");
   });
 
-  it("変えた項目がなくても「コミットと push」の節は開き、自分のタブでは上書きしている数を出してその節を開く", async () => {
-    const { client } = configClient({ "notify.approvals": false });
+  it("見出しに自分で上書きしている数も出し、上書きのある節を開く。上書き中の項目はチームで変えた数に数えない", async () => {
+    // commit.mode はチームが既定から変えていて、個人も上書きしている。通知はチームは既定のままで、個人が上書きしている
+    const { client } = configClient({ "notify.approvals": false, "commit.mode": "manual" });
     mountWithState(client);
     await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
     await settle();
-    expect(openOf(["commit", "notify"])).toEqual({ commit: true, notify: true });
+    expect(openOf(["commit", "notify", "metrics"])).toEqual({
+      commit: true,
+      notify: true,
+      metrics: false,
+    });
     expect(headOf("notify").textContent).toBe("通知1 項目自分の値 1");
-    expect(headOf("commit").textContent).toBe("コミットと push2 項目");
+    expect(headOf("commit").textContent).toBe("コミットと push2 項目自分の値 1");
+    expect(headOf("agent").textContent).toBe("エージェント4 項目変更 1");
   });
 
-  it("変えた項目があって開いた節は、その項目を既定に戻して保存しても閉じない（自分のタブで上書きを外しても）", async () => {
+  it("前の版が残した見た目の状態（節の ID のほかの鍵や、真偽でない値）があっても読めて、節の開け閉めは既定で出す", async () => {
+    const { client } = configClient();
+    const state = createUiState(
+      memoryBackend({
+        [CONFIG_SECTIONS_KEY]: { team: { metrics: true }, local: { notify: true }, git: true },
+      }),
+    );
+    mountWithState(client, state);
+    await screen.findByText("コミットの仕方");
+    // 真偽の値だけを人の開け閉めとして読む（git）。ほかは既定（計測と通知は変えた項目がないので閉じる）
+    expect(openOf(["commit", "metrics", "notify", "git"])).toEqual({
+      commit: true,
+      metrics: false,
+      notify: false,
+      git: true,
+    });
+  });
+
+  it("変えた項目があって開いた節は、その項目を既定に戻して保存しても閉じない（上書きを外しても）", async () => {
     const { client } = configClient({ "notify.approvals": false });
     const state = mountWithState(client);
     await screen.findByText("コミットの仕方");
@@ -1496,11 +1545,14 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     expect(foldOf("agent").open).toBe(true);
     expect(foldOf("agent").contains(fieldOf("actions.test"))).toBe(true);
     expect(await screen.findByText(/^保存した: actions\.test を/)).toBeTruthy();
-    // 自分のタブ：通知の節は notify.approvals の上書きだけで開いている。外しても閉じない
-    fireEvent.click(tabOf("自分"));
-    await settle();
+    // 通知の節は notify.approvals の上書きだけで開いている。外しても閉じない
     expect(foldOf("notify").open).toBe(true);
-    fireEvent.click(within(fieldOf("notify.approvals")).getByLabelText("自分の値を使う"));
+    fireEvent.click(unsetOf("notify.approvals"));
+    fireEvent.click(
+      within(within(fieldOf("notify.approvals")).getByRole("alertdialog")).getByRole("button", {
+        name: "外す",
+      }),
+    );
     await waitFor(() => expect(headOf("notify").textContent).toBe("通知1 項目"));
     expect(foldOf("notify").open).toBe(true);
     // 人が開け閉めしたものではないので、見た目の状態には残さない
@@ -1569,17 +1621,6 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     expect(foldOf("branching").querySelector(".config-branching-mode-name")!.textContent).toBe(
       "github-flow",
     );
-  });
-
-  it("チームのタブの「自分：値」から自分のタブに移ると、その項目の節を開く", async () => {
-    const { client } = configClient({ "git.remote": "upstream" });
-    mountWithState(client);
-    await screen.findByText("コミットの仕方");
-    expect(foldOf("git").open).toBe(false);
-    fireEvent.click(within(fieldOf("git.remote")).getByRole("button", { name: /^自分：/ }));
-    await settle();
-    expect(tabOf("自分").getAttribute("aria-selected")).toBe("true");
-    expect(foldOf("git").open).toBe(true);
   });
 
   it("開くかは、検索の間は当たった節すべて（その検索で閉じた節を除く）、ほかは人の開け閉め、なければ変えた項目のある節と DEFAULT_OPEN_GROUP", () => {
@@ -2055,13 +2096,6 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
     expect(within(perspectiveOf("review")).queryByText(/指標は振り返りで提案し/)).toBeNull();
   });
 
-  it("自分のタブには出さない", async () => {
-    mount(retroClient());
-    await screen.findByText("コミットの仕方");
-    fireEvent.click(tabOf("自分"));
-    expect(screen.queryByRole("region", { name: "振り返り" })).toBeNull();
-  });
-
   it("検索は観点の名前・問いと指標の ID・数え方・出どころ・測れないもの・評価の基準に当たり、当たった指標の「詳しく」を開いて出す", async () => {
     mount(retroClient());
     await screen.findByText("コミットの仕方");
@@ -2296,9 +2330,6 @@ describe("設定画面のラベルの節（labels.axes を読むだけで出す�
     ]);
     expect(s.querySelectorAll("input, select, textarea, button")).toHaveLength(0);
     expect(s.querySelector(".empty")).toBeNull();
-    // 軸はチームだけが持つので、自分のタブには出さない
-    fireEvent.click(tabOf("自分"));
-    expect(section()).toBeNull();
   });
 
   it("書いていないときは「まだ決めていない」、[] のときは「使わないと決めている」の 1 行を出して見分ける", async () => {
