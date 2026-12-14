@@ -788,7 +788,8 @@ describe("VS Code の実機の左パネル", () => {
       const shot = await host.screenshot("config-guide-notes-add", theme);
       await access(shot.sidebar);
     }
-    // Workflow のタブ（読むだけ）：頭（検索・範囲の説明・状態の節）と、既定と違う行と独自の段階のある流れの段階の節を撮る。入力欄は検索だけ
+    // Workflow のタブ（読むだけ）：頭（検索・範囲の説明・状態の節）と、既定と違う行と独自の段階のある流れの段階の節と、
+    // 「操作｜だれが」の 2 列の表の権限の節を撮る。入力欄は検索だけ
     await sidebar.locator("#config-tab-workflow").click();
     const flow = sidebar.locator('section[data-section="flow"]');
     await flow
@@ -796,9 +797,20 @@ describe("VS Code の実機の左パネル", () => {
       .waitFor();
     await flow.locator('tr[data-key="workflow.flow.release"].modified').waitFor();
     expect(await sidebar.locator("#config-panel input, #config-panel select").count()).toBe(1);
+    // 左パネルの幅でも、権限の表は 2 列のまま（操作の th と、だれがの td が横に並ぶ）
+    const who = sidebar.locator(
+      'section[data-section="governance"] tr[data-key="workflow.governance.delete"]',
+    );
+    const [op, by] = await Promise.all([
+      who.locator("th").boundingBox(),
+      who.locator("td").boundingBox(),
+    ]);
+    expect(op!.y).toBe(by!.y);
+    expect(by!.x).toBeGreaterThan(op!.x);
     for (const [name, key, block] of [
       ["config-workflow", "states", "end"],
       ["config-workflow-flow", "flow", "center"],
+      ["config-workflow-governance", "governance", "end"],
     ] as const) {
       await sidebar
         .locator(`section[data-section="${key}"]`)

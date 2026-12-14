@@ -3756,6 +3756,24 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-workflow-missing {
   margin: 0.5rem 0;
 }
+/* 値は言葉と元の値（code）を並べ、リストの値どうしは間を空ける。元の値は言葉の補いなので小さく出す */
+.config-workflow-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+}
+.config-workflow-item code {
+  font-size: 0.85em;
+}
+/* 権限（governance）の表の列の見出し（操作｜だれが） */
+.config-workflow-who thead th {
+  width: auto;
+  border-top: none;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--vscode-descriptionForeground);
+}
 /* 設定のタブでは「保存した」の行が範囲の説明との間を空ける。Workflow のタブにはその行がないので、ここで空ける */
 .config-scope + .config-workflow-group,
 .config-scope + .config-workflow-missing,
@@ -4095,6 +4113,25 @@ button.row-label.label-procedure[aria-pressed="true"] {
 [data-surface="sidebar"] .config-workflow-group th .config-key {
   display: block;
   margin-left: 0;
+}
+/* 権限（governance）の表は、左パネルでも「操作｜だれが」の 2 列の表のままにする。変更した行の印は広い画面と同じ th の影 */
+[data-surface="sidebar"] .config-workflow-who tr {
+  display: table-row;
+  padding: 0;
+  border-left: none;
+}
+[data-surface="sidebar"] .config-workflow-who th,
+[data-surface="sidebar"] .config-workflow-who td {
+  display: table-cell;
+  width: 50%;
+  padding: 0.3rem 0.4rem;
+  border-top: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
+}
+[data-surface="sidebar"] .config-workflow-who thead th {
+  border-top: none;
+}
+[data-surface="sidebar"] .config-workflow-who tr.config-field.modified th {
+  box-shadow: inset 3px 0 var(--vscode-focusBorder);
 }
 
 /* エージェントに頼む入力欄（UI-15）。ページの下に出し、一番上が見出しの行（頼む・対象の札・×）、その下が頼むことの候補、
