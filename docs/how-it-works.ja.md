@@ -127,6 +127,8 @@ flowchart LR
 
 記録した base は、後で config・Epic・Iteration を変えても動きません。動かすのは `dg ticket update --base` と、下の積み上げた作業の付け替えだけです。
 
+チケットの画面は、記録した base を「作業」の組に出します。base が自分の指定でないときは、その出どころ（`base_from`）を横に添えます。`dg ticket show` は `base` と `base_from` を返します。Epic と Iteration の画面は、それぞれが指定した base を出します。チケットに指定がないとき、その base がチケットの base の元になります。
+
 ### 統合・積み上げ・backport
 
 図は 1 つずつの場合を示します。チケットの名前は例です。
