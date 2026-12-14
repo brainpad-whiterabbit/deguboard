@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { failureOf } from "../client/http.js";
-import { tr } from "../l10n.js";
+import { msg, tr } from "../l10n.js";
 import { trNode } from "../l10n-node.js";
 import { useStore } from "../store.js";
 import type {
@@ -17,6 +17,11 @@ import type {
 } from "../types.js";
 import { modeValueLabel } from "./config-branching.js";
 import { formatValue, ListInput } from "./config-list.js";
+
+/** モードを選ぶ欄の下の注記 */
+const SET_NOTE = msg(
+  "選んだモードの値で、ブランチ戦略の 5 つの値をまとめて書く（使わない値は空にする）",
+);
 
 /** 欄の値。鍵は core の BranchingMode の中の値の名前で、一覧の値（branches・envs）は配列 */
 type ModeDraft = Record<string, string | string[]>;
@@ -149,11 +154,9 @@ export function BranchingSetForm({
           ))}
         </select>
       </p>
-      <p className="config-summary muted">
-        {trNode(
-          "選んだモードと中の値から、下の 5 つの値をまとめて書き換える（そのモードが使わない値は空にする）。モードの名前は記録しない（{0}）",
-          <code>dg config branching set</code>,
-        )}
+      {/* 図の直下に出るので 1 行に収める（収まらない分は … にし、全文はツールチップ）。書く前後は確かめの枠が出す */}
+      <p className="config-summary config-branching-line-note muted" title={tr(SET_NOTE)}>
+        {tr(SET_NOTE)}
       </p>
       {name !== "" ? (
         <>

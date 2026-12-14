@@ -645,8 +645,8 @@ export const EN: Readonly<Record<string, string>> = {
   読み取ったモード: "Mode read from the values",
   カスタム: "Custom",
   どのモードの値とも一致しない: "The values match no mode",
-  "モードは記録せず、下の値から毎回読み取る（dg の動きはモードで変わらない）。グラフは今の決まりで dg がどこから切り、どこへどの方法で入れるかで、git のブランチの今の姿ではない（{0}）":
-    "The mode is not recorded: it is read from the values below every time (what dg does does not change with the mode). The graph shows where dg cuts branches from and where and how it merges them under the current rules, not the branches git has now ({0})",
+  "モードは下の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか":
+    "The mode is read from the values below each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them",
   合流とその方法: "Merges and their methods",
   "統合 {0}": "promote {0}",
   "（review.mode が local の dg merge は squash でないので拒む）":
@@ -655,8 +655,8 @@ export const EN: Readonly<Record<string, string>> = {
   // pages/config-branching-set.tsx
   モードを選んで書く: "Choose a mode and write it",
   "モードを選ぶ…": "Choose a mode…",
-  "選んだモードと中の値から、下の 5 つの値をまとめて書き換える（そのモードが使わない値は空にする）。モードの名前は記録しない（{0}）":
-    "Replaces the five values below together with the ones that the chosen mode and its values make (the values that the mode does not use are emptied). The name of the mode is not recorded ({0})",
+  "選んだモードの値で、ブランチ戦略の 5 つの値をまとめて書く（使わない値は空にする）":
+    "Writes the five branching values together from the chosen mode (the values it does not use are emptied)",
   空の欄がある: "A field is empty",
   変更を確かめる: "Review the changes",
   "確かめられない: {0}{1}": "Could not review: {0}{1}",
@@ -806,6 +806,7 @@ export const EN: Readonly<Record<string, string>> = {
   "変更 {0}": "{0} changed",
   "自分の値 {0}": "{0} mine",
   "モード {0}": "Mode: {0}",
+  個別に調整: "Adjust individually",
   "観点 {0}": "Perspectives: {0}",
   "軸 {0}": "Axes: {0}",
   "既定は {0}": "Default: {0}",

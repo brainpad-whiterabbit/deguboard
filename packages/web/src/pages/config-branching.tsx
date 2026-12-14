@@ -3,10 +3,10 @@
 // 画面が決めるのは、レーンの並べ方と座標だけ（branchingLayout）：長く続くレーンを core の順に置き、その base の作業ブランチのレーンを
 // すぐ下に置く。横の位置は、Epic・Iteration の base の分かれ目、作業ブランチ、統合の合流の順に左から並べる（時刻ではなく順番の図）。
 // モードは記録せず値から毎回読むので、節の値を保存したら設定画面が config.branching を読み直してここを描き直す。
-// ここは読むだけで、モードを選んで書く欄はこの下の別の部品（config-branching-set.tsx）
+// ここは読むだけで、モードを選んで書く欄は別の部品（config-branching-set.tsx）。設定画面がそれを children として図の直下に置く
 
+import type { ReactNode } from "react";
 import { msg, tr } from "../l10n.js";
-import { trNode } from "../l10n-node.js";
 import type { BranchingGraph, BranchingLane, BranchingMerge, BranchingView } from "../types.js";
 
 /** モードの中の値の表示名。鍵は core の BranchingMode（model/branching.ts）の値の名前で、ない名前はそのまま出す */
@@ -285,15 +285,26 @@ export function branchingModeName(mode: BranchingView["mode"]): string {
 }
 
 /**
- * 節の先頭：読み取ったモードと中の値（どのモードの値とも一致しなければカスタム）、git のグラフ、合流の一覧。
+ * モードの行の下の注記。図より先に目に入るので 1 行に収め（収まらない分は … にし、全文はツールチップ）、
+ * 細部（dg の動きはモードで変わらないこと、グラフのデータ）は dg config branching --help に任せる
+ */
+const OVERVIEW_NOTE = msg(
+  "モードは下の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか",
+);
+
+/**
+ * 節の先頭：読み取ったモードと中の値（どのモードの値とも一致しなければカスタム）、git のグラフと合流の一覧、その直下の children。
  * view がまだなければ読み込み中、読めなければその理由を出す（ほかの項目の欄は使える）
  */
 export function BranchingOverview({
   view,
   error,
+  children,
 }: {
   view: BranchingView | null;
   error: string | null;
+  /** 図の直下に出すもの（設定画面はモードを選んで書く欄を置く）。読み込み中と読めないときは出さない */
+  children?: ReactNode;
 }) {
   if (error !== null && view === null)
     return (
@@ -317,34 +328,37 @@ export function BranchingOverview({
           ))
         )}
       </p>
-      <p className="config-summary muted">
-        {trNode(
-          "モードは記録せず、下の値から毎回読み取る（dg の動きはモードで変わらない）。グラフは今の決まりで dg がどこから切り、どこへどの方法で入れるかで、git のブランチの今の姿ではない（{0}）",
-          <code>dg config branching</code>,
-        )}
+      <p className="config-summary config-branching-line-note muted" title={tr(OVERVIEW_NOTE)}>
+        {tr(OVERVIEW_NOTE)}
       </p>
-      <div className="config-branching-scroll">
-        <BranchingGraphSvg graph={graph} />
-      </div>
-      <ul className="config-hint config-branching-merges" aria-label={tr("合流とその方法")}>
-        {graph.merges.map((m, i) => (
-          <li key={`${i}-${m.from}-${m.to}`} data-merge={`${m.from}>${m.to}`}>
-            <code>{m.from}</code> → <code>{m.to}</code>{" "}
-            {m.kind === "promote" ? tr("統合 {0}", m.method) : m.method}
-            {m.refused ? (
-              <span className="config-branching-refused">
-                {" "}
-                {tr("（review.mode が local の dg merge は squash でないので拒む）")}
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
       {error !== null ? (
         <p className="error config-branching-error">
           {tr("ブランチ戦略を読み直せない: {0}", error)}
         </p>
       ) : null}
+      {/* 合流の一覧はグラフを文で読む凡例なので、図（figure）の中に置く */}
+      <figure className="config-branching-figure">
+        <div className="config-branching-scroll">
+          <BranchingGraphSvg graph={graph} />
+        </div>
+        <figcaption>
+          <ul className="config-hint config-branching-merges" aria-label={tr("合流とその方法")}>
+            {graph.merges.map((m, i) => (
+              <li key={`${i}-${m.from}-${m.to}`} data-merge={`${m.from}>${m.to}`}>
+                <code>{m.from}</code> → <code>{m.to}</code>{" "}
+                {m.kind === "promote" ? tr("統合 {0}", m.method) : m.method}
+                {m.refused ? (
+                  <span className="config-branching-refused">
+                    {" "}
+                    {tr("（review.mode が local の dg merge は squash でないので拒む）")}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </figcaption>
+      </figure>
+      {children}
     </div>
   );
 }
