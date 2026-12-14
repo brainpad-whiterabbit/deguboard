@@ -468,6 +468,25 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     expect(trCoreMessage("訳のない文")).toBe("訳のない文");
     expect(trCoreMessage("")).toBe("");
   });
+  it("config.set の接頭辞の拒否と base の記録の警告は、日本語の表示で日本語に訳す（t1384）", () => {
+    // core の文（setup.ts の prefixBranchExistsError と pinBaseBeforeChange）をそのまま渡し、可変の部分を埋めた訳を見る
+    setLanguage("ja");
+    expect(
+      trCoreMessage(
+        "git.label_prefixes cannot use the prefix hotfix: a branch with the same name exists, and git cannot hold both hotfix and hotfix/<id>-<value>",
+      ),
+    ).toBe(
+      "git.label_prefixes は接頭辞 hotfix に使えない：同じ名前のブランチがあり、git は hotfix と hotfix/<id>-<value> を両方持てない",
+    );
+    expect(
+      trCoreMessage(
+        "Recorded the previous git.base_branch (main) as the base of the tickets in progress or in review that had none: t12, t13. To move one to another base, use dg ticket update <ticket> --base",
+      ),
+    ).toBe(
+      "前の git.base_branch（main）を、作業中・レビュー中で base がなかったチケットの base として記録した：t12, t13。別の base に移すには dg ticket update <ticket> --base を使う",
+    );
+    setLanguage("en");
+  });
   it("core が Run の error に書く定数は、どれも CORE_MESSAGES の鍵にあって日本語の訳を持つ（t950）", () => {
     // 上の検査は表の鍵が core にあるかの向きだけなので、定数を足したり文を書き換えたりして表を直し忘れると、
     // 日本語の画面に英語の error が出る。core のソースで error に渡す定数の名前を拾い、ここの一覧と突き合わせて足し忘れにも気づく
