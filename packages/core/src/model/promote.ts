@@ -41,6 +41,24 @@ export function parsePromotion(entry: string): Promote | undefined {
   return promoteProblem(promote) === undefined ? promote : undefined;
 }
 
+/**
+ * Epic の base を統合する先。base が dg の作ったブランチ（base_created の branch と同じ）のときだけ決まり、
+ * git.promotions にその base を from とする宣言があればその to、なければ既定の base（dg はそこから Epic の base を作った）。
+ * 人が用意したブランチ（base_created がない）は、いつ統合するかを dg が知らないので宣言に任せ、ここでは undefined。
+ * 統合する先が base 自身（既定の base を Epic の base にした）のときも undefined。
+ * dg next の統合の勧め（commands/promote-next.ts）と config.branching のグラフ（branching-graph.ts）が同じ答えを読む
+ */
+export function epicPromoteTargetOf(
+  epic: { base?: string | undefined; baseCreated?: string | undefined },
+  promotions: readonly Promote[],
+  defaultBase: string,
+): string | undefined {
+  const { base } = epic;
+  if (base === undefined || base !== epic.baseCreated) return undefined;
+  const to = promotions.find((p) => p.from === base)?.to ?? defaultBase;
+  return to === base ? undefined : to;
+}
+
 /** 統合の流れの宣言の一覧（git.promotions）の誤り。なければ undefined。形に合わない項目と、同じ組の 2 つ目を弾く */
 export function promotionsProblem(entries: readonly string[]): string | undefined {
   return keyValueListProblem(entries, {

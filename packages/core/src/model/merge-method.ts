@@ -1,6 +1,6 @@
 // マージの方法を、マージの向き先（チケットの base）のブランチ名のパターンから決める（config の merge.base_methods。判断は ADR-039）。
 // git もファイルも読まない：決まりの形の検査（スキーマが呼ぶ）と、base から方法を選ぶ判定だけを置き、
-// dg pr merge と dg merge がここを呼ぶ（統合チケットに merge を選ぶのは dg pr merge だけ）。組み合わせは merge-method.test.ts が網羅する
+// dg pr merge と dg merge がここを呼ぶ（統合チケットに merge を選ぶのは dg pr merge だけ。dg merge は decideLocalMergeMethod）。組み合わせは merge-method.test.ts が網羅する
 
 import { isSafeBranchName, keyValueListProblem, splitKeyValue } from "./common.js";
 
@@ -106,4 +106,18 @@ export function decideMergeMethod(facts: {
       return { method: rule.method, from: "base_methods", pattern: rule.pattern };
   }
   return { method: facts.fallback, from: "default" };
+}
+
+/**
+ * review.mode が local のときの方法（dg merge が作るもの）。dg merge は squash しか作れないので、決まり（merge.base_methods）が
+ * base に squash 以外を言うときは refused（dg merge が拒む）。決まりに当たらないときの merge.method は見ない（dg pr merge の
+ * 既定で、dg merge には効かない）。統合チケットも同じに扱う（promote を渡さない）。
+ * dg merge の拒否（commands/merge.ts）と config.branching のグラフ（branching-graph.ts）が同じ答えを読む
+ */
+export function decideLocalMergeMethod(facts: {
+  base: string;
+  baseMethods: readonly string[];
+}): DecidedMergeMethod & { refused: boolean } {
+  const decided = decideMergeMethod({ ...facts, fallback: "squash" });
+  return { ...decided, refused: decided.method !== "squash" };
 }

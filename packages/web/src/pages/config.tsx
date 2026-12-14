@@ -32,6 +32,7 @@
 // 渡すだけで、候補（項目は /dgconfig の説明と変更、観点は /dgretro の振り返り）と依頼文は core の ask が決める。
 // 頼める場所は名前の行だけにする（行の全体にすると、入力欄の右クリックの切り取り・貼り付けまで止める）
 
+import type { BRANCHING_CONFIG_KEYS } from "@deguboard/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { failureOf } from "../client/http.js";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
@@ -67,11 +68,23 @@ export const RETRO_ITEM_PREFIX = "retro.perspectives.";
 const BRANCHING_GROUP = "branching";
 
 /**
+ * 「ブランチ戦略」に集める、core の config.branching が読む 5 つの値。正本は core の BRANCHING_CONFIG_KEYS で、
+ * web は実行時のコードを取り込めないので、その型で同じ並びを書く（core が足したり変えたりすると型の検査が落ちる）
+ */
+const BRANCHING_KEYS: typeof BRANCHING_CONFIG_KEYS = [
+  "git.base_branch",
+  "git.label_bases",
+  "git.label_prefixes",
+  "git.promotions",
+  "merge.base_methods",
+];
+
+/**
  * 画面のまとまり。keys に挙げた項目はそのまとまりへ、ほかはキーの最上位（commit.mode なら commit）で振り分ける。
  * 「ブランチ戦略」は、どこから切ってどこへどう入れるかを決める項目（core の config.branching が読む 5 つの値と、
  * マージの方法・後始末）を 1 つに集め、先頭に読み取ったモードと git のグラフを出す（config-branching.tsx）
  */
-const GROUPS: { id: string; label: string; tops: string[]; keys?: string[] }[] = [
+const GROUPS: { id: string; label: string; tops: string[]; keys?: readonly string[] }[] = [
   { id: "commit", label: msg("コミットと push"), tops: ["commit", "push"] },
   {
     id: "agent",
@@ -85,7 +98,7 @@ const GROUPS: { id: string; label: string; tops: string[]; keys?: string[] }[] =
     id: BRANCHING_GROUP,
     label: msg("ブランチ戦略"),
     tops: ["merge"],
-    keys: ["git.base_branch", "git.label_bases", "git.label_prefixes", "git.promotions"],
+    keys: BRANCHING_KEYS,
   },
   { id: "ticket", label: msg("チケット"), tops: ["priority"] },
   { id: "guide", label: msg("ガイドの差し込み"), tops: ["guide"] },

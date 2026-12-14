@@ -44,7 +44,7 @@ import {
 } from "./permission.js";
 import { NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
 import { baseOfTicket, repoOfTicket } from "./ticket-base.js";
-import { decideMergeMethod } from "../model/merge-method.js";
+import { decideLocalMergeMethod } from "../model/merge-method.js";
 
 export interface MergeView {
   ticket: string;
@@ -171,16 +171,11 @@ async function resumeMerge(
 
 /**
  * 向き先の決まり（merge.base_methods）が base に squash 以外を言うときは、ゲートを判定する前に拒む。dg merge は squash しか作れず、
- * 決まりと違う形のコミットを base に push すると戻せないため。
- * 決まりに当たらないときの merge.method は今までどおり見ない（dg pr merge の既定で、dg merge には効かないと約束してきた）
+ * 決まりと違う形のコミットを base に push すると戻せないため。拒むかは model/merge-method.ts の decideLocalMergeMethod が決める
  */
 function rejectNonSquashRule(ctx: CommandContext, ticketId: string, base: string): void {
-  const decided = decideMergeMethod({
-    base,
-    baseMethods: ctx.config.merge.base_methods,
-    fallback: "squash",
-  });
-  if (decided.method === "squash") return;
+  const decided = decideLocalMergeMethod({ base, baseMethods: ctx.config.merge.base_methods });
+  if (!decided.refused) return;
   throw new OperationError(
     "REJECTED",
     `config's merge.base_methods says ${decided.method} for the base ${base} of ${ticketId} (${decided.pattern}=${decided.method}), and dg merge only squashes`,

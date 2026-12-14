@@ -5,8 +5,13 @@
 
 import { parseLabelPrefix, withBranchPrefix } from "./branch-prefix.js";
 import { type BranchingReading, type BranchingValues, readBranchingMode } from "./branching.js";
-import { decideMergeMethod, parseBaseMethod, type MergeMethod } from "./merge-method.js";
-import { parsePromotion } from "./promote.js";
+import {
+  decideLocalMergeMethod,
+  decideMergeMethod,
+  parseBaseMethod,
+  type MergeMethod,
+} from "./merge-method.js";
+import { epicPromoteTargetOf, parsePromotion } from "./promote.js";
 import type { ReviewMode } from "./review-mode.js";
 import { parseLabelBase } from "./ticket-base.js";
 
@@ -115,12 +120,12 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
  * Epic・Iteration・既定から決まるので、代表として既定に描く）。
  *
  * 統合の合流は、git.promotions の宣言と、dg が作ったと記録した Epic の base（宣言があればその to、なければ既定の base へ。
- * dg next が統合を勧める条件と同じ。commands/promote-next.ts）。人が用意した Epic の base と Iteration の base は、宣言がなければ
+ * dg next が統合を勧めるときと同じ model/promote.ts の epicPromoteTargetOf で決める）。人が用意した Epic の base と Iteration の base は、宣言がなければ
  * 統合の合流を持たない。
  *
- * 方法は、マージするコマンドと同じ関数（decideMergeMethod）で決める。review.mode が pr なら dg pr merge の決め方
- * （統合はマージコミット、ほかは決まり、なければ merge.method）。local なら dg merge の決め方（squash。決まりが squash 以外を
- * 言う base は拒む）で、統合チケットも同じに扱われる
+ * 方法は、マージするコマンドと同じ関数で決める。review.mode が pr なら dg pr merge の決め方（decideMergeMethod。
+ * 統合はマージコミット、ほかは決まり、なければ merge.method）。local なら dg merge の決め方（decideLocalMergeMethod。squash で、
+ * 決まりが squash 以外を言う base は拒む）で、統合チケットも同じに扱われる
  */
 export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const { values } = facts;
@@ -164,8 +169,8 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
 
   const mergeInto = (to: string, promote: boolean): Pick<BranchingMerge, "method" | "refused"> => {
     if (facts.reviewMode === "local") {
-      const { method } = decideMergeMethod({ base: to, baseMethods, fallback: "squash" });
-      return { method, refused: method !== "squash" };
+      const { method, refused } = decideLocalMergeMethod({ base: to, baseMethods });
+      return { method, refused };
     }
     const { method } = decideMergeMethod({
       base: to,
@@ -222,14 +227,10 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   for (const promotion of promotions)
     merges.push({ ...promotion, kind: "promote", ...mergeInto(promotion.to, true) });
   for (const epic of epics) {
-    if (epic.baseCreated !== epic.base || epic.base === defaultBase) continue;
+    const to = epicPromoteTargetOf(epic, promotions, defaultBase);
+    if (to === undefined) continue;
     if (merges.some((m) => m.kind === "promote" && m.from === epic.base)) continue;
-    merges.push({
-      from: epic.base,
-      to: defaultBase,
-      kind: "promote",
-      ...mergeInto(defaultBase, true),
-    });
+    merges.push({ from: epic.base, to, kind: "promote", ...mergeInto(to, true) });
   }
 
   return { lanes, forks, merges };

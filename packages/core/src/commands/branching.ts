@@ -9,20 +9,20 @@ import {
   type BranchingGroupFacts,
   type BranchingView,
 } from "../model/branching-graph.js";
-import { BRANCHING_MODES } from "../model/branching.js";
+import { BRANCHING_CONFIG_KEYS_TEXT, BRANCHING_MODES } from "../model/branching.js";
 import type { BaseCreated } from "../model/common.js";
 import { defineCommand, ok } from "./define.js";
 import { sortedDocs } from "./helpers.js";
 
 // 結果の型（設定画面が描くときに読む）
 export type {
-  BranchingFork,
   BranchingGraph,
   BranchingLane,
   BranchingMerge,
   BranchingView,
 } from "../model/branching-graph.js";
-export type { BranchingMode, BranchingReading } from "../model/branching.js";
+// 設定画面がブランチ戦略の節に集める項目（web は型で同じ並びを書く）
+export { BRANCHING_CONFIG_KEYS } from "../model/branching.js";
 
 const groupFacts = (data: {
   id: string;
@@ -38,7 +38,7 @@ export const configBranching = defineCommand({
   name: "config.branching",
   group: "setup",
   summary:
-    `Show the branching strategy that the current settings make, without writing anything: the mode read from config's git.base_branch, git.label_bases, git.label_prefixes, git.promotions, and merge.base_methods, and the data of its git graph. ` +
+    `Show the branching strategy that the current settings make, without writing anything: the mode read from config's ${BRANCHING_CONFIG_KEYS_TEXT}, and the data of its git graph. ` +
     `mode.mode is one of ${BRANCHING_MODES.join(", ")}, with the mode's values beside it: github-flow has base; long-lived (the base plus long-lived branches) has base and branches (the patterns of the long-lived branches, such as feature/* or release/*); git-flow has develop, main, hotfixLabel, and hotfixPrefix; env has base and envs (the environment branches, in the order they are promoted through). It is custom, with no values, when no mode makes exactly these five values. The mode is not recorded anywhere: it is read from the values every time, and dg does not change what it does by it. ` +
     `graph shows what dg does under the current rules, for the config values and the base branches of the open Epics and the Iterations that are not closed. Git is not read, so it does not tell which branches exist. ` +
     `graph.lanes: each lane has name, kind, base, default, labels, epics, and iterations. kind branch is a long-lived branch that the settings, an Epic, or an Iteration name (default: it is git.base_branch; labels: the labels that git.label_bases sends here; epics and iterations: the ones whose base it is). kind pattern is a pattern of merge.base_methods with a *, standing for the branches it matches. kind work stands for the work branches of the tickets based on the lane named by base: name is the form of their names (${WORK_BRANCH_FORM}, or <prefix>/${WORK_BRANCH_FORM} under a rule of git.label_prefixes) and labels are the labels whose rules lead a ticket to it (empty: the tickets no rule applies to). A work lane is told apart by its name and base together; a prefix rule whose label has no base rule is drawn on git.base_branch. A branch or pattern that only merge.base_methods names gets a work lane unless git.promotions promotes into it. ` +

@@ -1,4 +1,4 @@
-// PR を進めるコマンド（EX-6・AG-10、ADR-026）。品質ゲート（gate.ts の judgeGate と gate-judge.ts の gatePassage）を満たすときだけ gh を呼ぶ。
+// PR を進めるコマンド（EX-6・AG-10、ADR-026）。品質ゲート（advance.ts の passGate：gate.ts の judgeGateWithCheck で判定し、gate-judge.ts の gatePassage で通すかを決める）を満たすときだけ gh を呼ぶ。
 // エージェントが PR を ready にする・マージする正しい道で、フックは dg を経由しない gh pr ready・merge を拒む（hook.ts）。
 // PR を使わない形（review.mode が local）の ready は dg ready（ready.ts）、マージは dg merge（merge.ts）で、
 // ゲートの通し方（passGate）と境目の方針（advancePolicy）はどちらも advance.ts のものを使う

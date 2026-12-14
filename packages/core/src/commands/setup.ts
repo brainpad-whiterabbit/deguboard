@@ -99,6 +99,7 @@ import {
 import { hasBodySection, parseAcceptance, type Ticket } from "../model/ticket.js";
 import { blockedPrefixes, prefixesOf } from "../model/branch-prefix.js";
 import {
+  BRANCHING_CONFIG_KEYS_TEXT,
   BRANCHING_PRESETS,
   BRANCHING_SUMMARIES,
   DEFAULT_BRANCHING,
@@ -206,7 +207,7 @@ export const init = defineCommand({
       .enum(BRANCHING_PRESETS)
       .optional()
       .describe(
-        `Branching strategy whose settings a new board writes to config (git.base_branch, git.label_bases, git.label_prefixes, git.promotions, and merge.base_methods). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config set. The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base (develop for git-flow, main for the others) before the values are made, so the promote flow starts from it (a base that is another branch of the preset is refused). Has no effect when the board already has a config (a warning says so)`,
+        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config set. The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base (develop for git-flow, main for the others) before the values are made, so the promote flow starts from it (a base that is another branch of the preset is refused). Has no effect when the board already has a config (a warning says so)`,
       ),
     new_board: z
       .boolean()
@@ -358,7 +359,7 @@ export const init = defineCommand({
         // 既にある config は書き換えない：プリセットはチームの決まりを覆すので、黙って捨てずに知らせる
         ...(input.branching !== undefined && !newConfig
           ? [
-              `The board already has a config, so --branching ${input.branching} wrote nothing. To change the branching settings, use dg config set (dg config show lists git.base_branch, git.label_bases, git.label_prefixes, git.promotions, and merge.base_methods)`,
+              `The board already has a config, so --branching ${input.branching} wrote nothing. To change the branching settings, use dg config set (dg config show lists ${BRANCHING_CONFIG_KEYS_TEXT})`,
             ]
           : []),
       ],

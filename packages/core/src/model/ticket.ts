@@ -18,7 +18,7 @@ export type Priority = (typeof PRIORITIES)[number];
 /**
  * 品質ゲートの段（TK-9）。high は見直しを含むすべての条件、low は見直しを除く条件、free は PR が開いていることと
  * 衝突しないことだけを判定する。段の既定と、段ごとに何を判定するかはこのファイルの gateLevelOf・gateScopeOf で決まり、
- * 判定の手順は commands/gate.ts の judgeGate（条件を決めるのは commands/gate-judge.ts）。チケットに gate がなければ high
+ * 判定の手順は commands/gate.ts の judgeGateWithCheck（条件を決めるのは commands/gate-judge.ts）。チケットに gate がなければ high
  */
 export const GATE_LEVELS = ["high", "low", "free"] as const;
 export type GateLevel = (typeof GATE_LEVELS)[number];
