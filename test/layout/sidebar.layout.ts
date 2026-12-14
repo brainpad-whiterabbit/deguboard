@@ -1780,6 +1780,62 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
       }
     },
   );
+
+  // models の表の「自分だけ変える」は見えない間も読み上げと Tab の順に残し、ブランチ戦略の注記は切り詰めない（t1402）
+  it.each(WIDTHS)(
+    "幅 %ipx で、models の表の隠した「自分だけ変える」は読み上げと Tab で届き、ブランチ戦略の注記は全文が見える",
+    async (width) => {
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+        colorScheme: scheme,
+      });
+      const page = await context.newPage();
+      try {
+        await page.goto(`${server.url}?surface=sidebar#/config`, { waitUntil: "networkidle" });
+        await openConfigSections(page);
+        const table = page.locator(".config-models-table");
+        await table.waitFor();
+        // 読み上げの木（role で引く。display: none なら外れる）に、マウスを載せていない欄の「自分だけ変える」が残る
+        const starts = table.getByRole("button", { name: "自分だけ変える" });
+        expect(await starts.count(), "表の「自分だけ変える」").toBeGreaterThan(0);
+        // 欄から Tab で届き、フォーカスが来たら見える
+        const cell = table
+          .locator("td.config-model-cell")
+          .filter({ has: page.locator(".config-own-start") })
+          .first();
+        const hiddenWidth = await cell
+          .locator(".config-own-start")
+          .evaluate((el) => el.getBoundingClientRect().width);
+        expect(hiddenWidth, "見えない間の幅").toBeLessThanOrEqual(1);
+        await cell.locator("input, select").first().focus();
+        await page.keyboard.press("Tab");
+        const focused = await page.evaluate(() => {
+          const el = document.activeElement!;
+          return {
+            own: el.classList.contains("config-own-start"),
+            width: el.getBoundingClientRect().width,
+          };
+        });
+        expect(focused.own, "Tab で「自分だけ変える」に届く").toBe(true);
+        expect(focused.width, "フォーカスが来たら見える").toBeGreaterThan(1);
+        // ブランチ戦略の注記（モードの行の下と、モードを選ぶ欄の下）は、狭い幅でも切り詰めずに全文を出す
+        const notes = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".config-branching-line-note")].map((el) => ({
+            text: el.textContent?.slice(0, 20),
+            clipped: el.scrollWidth > el.clientWidth + 0.5,
+            ellipsis: getComputedStyle(el).textOverflow === "ellipsis",
+          })),
+        );
+        expect(notes, "ブランチ戦略の注記").toHaveLength(2);
+        expect(
+          notes.filter((n) => n.clipped || n.ellipsis),
+          "切り詰めた注記",
+        ).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    },
+  );
 });
 
 /**

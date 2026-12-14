@@ -759,7 +759,6 @@ github-flow
 Base branch
 :
 main
-[title] The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them
 The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them
 [aria-label] Git graph of the branching strategy
 main
@@ -778,7 +777,6 @@ github-flow
 long-lived
 git-flow
 env
-[title] Writes the five branching values together from the chosen mode (the values it does not use are emptied)
 Writes the five branching values together from the chosen mode (the values it does not use are emptied)
 Base branch
 [title] Ask Agent (Shift+F10)
@@ -993,6 +991,7 @@ Explain
 Retro
 Settings
 All
+Add
 [title] Document inserted into plan (guide.notes.plan)
 Planning
 [title] Reset to default 

@@ -285,7 +285,7 @@ export function branchingModeName(mode: BranchingView["mode"]): string {
 }
 
 /**
- * モードの行の下の注記。図より先に目に入るので 1 行に収め（収まらない分は … にし、全文はツールチップ）、
+ * モードの行の下の注記。図より先に目に入るので短くし（狭い幅では折り返して全文を出す。切り詰めない）、
  * 細部（dg の動きはモードで変わらないこと、グラフのデータ）は dg config branching --help に任せる
  */
 const OVERVIEW_NOTE = msg(
@@ -329,9 +329,7 @@ export function BranchingOverview({
           ))
         )}
       </p>
-      <p className="config-summary config-branching-line-note muted" title={tr(OVERVIEW_NOTE)}>
-        {tr(OVERVIEW_NOTE)}
-      </p>
+      <p className="config-summary config-branching-line-note muted">{tr(OVERVIEW_NOTE)}</p>
       {error !== null ? (
         <p className="error config-branching-error">
           {tr("ブランチ戦略を読み直せない: {0}", error)}

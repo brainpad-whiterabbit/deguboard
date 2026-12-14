@@ -155,9 +155,7 @@ export function BranchingSetForm({
         </select>
       </p>
       {/* 図の直下に出るので 1 行に収める（収まらない分は … にし、全文はツールチップ）。書く前後は確かめの枠が出す */}
-      <p className="config-summary config-branching-line-note muted" title={tr(SET_NOTE)}>
-        {tr(SET_NOTE)}
-      </p>
+      <p className="config-summary config-branching-line-note muted">{tr(SET_NOTE)}</p>
       {name !== "" ? (
         <>
           <div className="config-branching-set-values">

@@ -776,8 +776,8 @@ describe("VS Code の実機の左パネル", () => {
       }
     }
     // ガイドの差し込みの節（t1393）：値のある差し込み先だけを行に出し、ほかは説明の下の「差し込み先を足す」で選ぶ。
-    // 一時リポジトリはどの差し込み先も空なので行はなく、選ぶとその行の欄が開いてフォーカスが移る（選んだだけでは書かない）。
-    // 足した行は書かないので、Workflow のタブに移ると消える
+    // 一時リポジトリはどの差し込み先も空なので行はなく、選んで「足す」で確定するとその行の欄が開いてフォーカスが移る
+    // （選んだだけでは足さず、足しただけでは書かない。t1402）。足した行は書かないので、Workflow のタブに移ると消える
     const notes = sidebar.locator('section[data-group="guide"]');
     await notes.locator("details.config-fold").evaluate((d: HTMLDetailsElement) => {
       d.open = true;
@@ -792,6 +792,8 @@ describe("VS Code の実機の左パネル", () => {
       await access(shot.sidebar);
     }
     await notesAdd.selectOption("guide.notes.work");
+    expect(await notes.locator("tr.config-field").count()).toBe(0);
+    await notes.locator(".config-notes-add button").click();
     const workNote = notes.locator("#config-guide-notes-work");
     await workNote.waitFor();
     expect(await workNote.evaluate((el) => el === document.activeElement)).toBe(true);
