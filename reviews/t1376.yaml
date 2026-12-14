@@ -1,0 +1,11 @@
+ticket: t1376
+rounds:
+  - at: 2026-12-14T02:12:17Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 74
+        reason: Criterion 4 says the settings section's key list comes from a core constant or from the config.branching result. BRANCHING_KEYS is still typed out by hand in web; typing it as typeof BRANCHING_CONFIG_KEYS makes drift fail the type check, but the list does not come from either source. ADR-033 rules out importing the core constant at run time, but the other route the criterion names (the config.branching result) is allowed and was not used.
+        fix: "Add the keys to the config.branching result (for example keys: BRANCHING_CONFIG_KEYS in BranchingView, documented in the command summary). config.tsx already loads that result for the team tab; build the branching group's keys from it, and drop the hand-written list. Or, if a human accepts the type tie as enough, reword criterion 4 to say so (for example: the list is checked against the core constant by type) and record their approval."
