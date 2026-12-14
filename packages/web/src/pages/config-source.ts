@@ -3,6 +3,7 @@
 // 上書きがなければチームの config.yaml（config.set）、上書き中なら deguboard-local/config.yaml（config.set --local）。
 // チームの欄に個人の値を黙って重ねると保存が効かなかったように見えるので、上書き中の行は画面が両方の値を並べて出す。
 // 効いている方でない書き先には、行で開く欄から書く（openedWrite：上書きを始める「自分だけ変える」と、上書き中の「チームの値を変える」）。
+// 検索欄の横の絞り込み（filterHit）も、行の印と同じ出どころで当てる。
 // ここの関数は view を読むだけで、何も書かない（組み合わせは config-source.test.ts が網羅する）
 
 import type { ConfigField, ConfigScope } from "../types.js";
@@ -127,4 +128,33 @@ export function openedWrite(
   if (!isModified(value, source.team)) return { kind: "none" };
   if (layer === "local" && clearsToDefault(field, value)) return { kind: "none" };
   return { kind: "set", layer, value, confirm: confirmKey };
+}
+
+/**
+ * 設定の一覧の絞り込み（検索欄の横）。all はすべて、team はチームで変えた（「変更あり」の印の行）、
+ * own は自分で変えている（「自分」の印の行）、overridable は自分で変えられる（scope が local。上書き中の行も入る）
+ */
+export type FieldFilter = "all" | "team" | "own" | "overridable";
+/** 絞り込みを並べる順 */
+export const FIELD_FILTERS: readonly FieldFilter[] = ["all", "team", "own", "overridable"];
+
+/**
+ * 項目が絞り込みに当たるか。team と own は行の左の線と節の見出しの数と同じ分け方にする（fieldSource の modified と layer）。
+ * 上書き中の行はチームの値が既定と違っても team に入れない（その行に「変更あり」の印は出ず、見出しでも own にだけ数えるため）
+ */
+export function filterHit(
+  filter: FieldFilter,
+  field: Pick<ConfigField, "scope">,
+  source: Pick<FieldSource, "layer" | "modified">,
+): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "team":
+      return source.modified;
+    case "own":
+      return source.layer === "local";
+    case "overridable":
+      return field.scope === "local";
+  }
 }

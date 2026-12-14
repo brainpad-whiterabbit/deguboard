@@ -1889,6 +1889,120 @@ describe("設定画面の節の開け閉め（t1387）", () => {
   });
 });
 
+describe("設定画面の絞り込みと範囲の説明の行（t1390）", () => {
+  const foldOf = (id: string) =>
+    document.querySelector<HTMLDetailsElement>(`[data-group="${id}"] > details`);
+  const filterOf = (name: string) =>
+    within(screen.getByRole("group", { name: "設定を絞り込む" })).getByRole("button", {
+      name: new RegExp(`^${name}`),
+    });
+  /** 絞り込みの名前と数 */
+  const filters = () =>
+    within(screen.getByRole("group", { name: "設定を絞り込む" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+  const shownKeys = () =>
+    [...document.querySelectorAll<HTMLElement>(".config-field[data-key]")].map(
+      (e) => e.dataset.key,
+    );
+  const search = (value: string) =>
+    fireEvent.change(screen.getByRole("searchbox", { name: "設定を検索" }), {
+      target: { value },
+    });
+
+  it("検索欄の横に 4 つの絞り込みと件数を出す。チームで変えた・自分で変えているは行の印と同じ分け方で数える", async () => {
+    // commit.mode はチームが既定から変えていて、自分も上書きしている（チームで変えたには数えない）。notify.approvals は自分だけが変えた
+    const { client } = configClient({ "notify.approvals": false, "commit.mode": "manual" });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await settle();
+    const scopeLocal = FIELDS.filter((f) => f.scope === "local").length;
+    expect(filters()).toEqual([
+      `すべて${FIELDS.length}`,
+      "チームで変えた2",
+      "自分で変えている2",
+      `自分で変えられる${scopeLocal}`,
+    ]);
+    expect(filterOf("すべて").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("絞り込むと当たった項目のある節だけを、閉じていた節も開いて出し、「すべて」に戻すと人の開け閉めに戻る", async () => {
+    const { client } = configClient({ "notify.approvals": false, "commit.mode": "manual" });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await settle();
+    // Git の節は変えた項目がないので閉じている
+    expect(foldOf("git")!.open).toBe(false);
+    fireEvent.click(filterOf("自分で変えられる"));
+    await settle();
+    expect(filterOf("自分で変えられる").getAttribute("aria-pressed")).toBe("true");
+    expect(shownKeys().sort()).toEqual(
+      FIELDS.filter((f) => f.scope === "local")
+        .map((f) => f.key)
+        .sort(),
+    );
+    // 当たった項目のない節（計測）は出さず、当たった節は閉じていても開く
+    expect(foldOf("metrics")).toBeNull();
+    expect(foldOf("git")!.open).toBe(true);
+    fireEvent.click(filterOf("自分で変えている"));
+    await settle();
+    expect(shownKeys().sort()).toEqual(["commit.mode", "notify.approvals"]);
+    fireEvent.click(filterOf("チームで変えた"));
+    await settle();
+    expect(shownKeys().sort()).toEqual(["actions.test", "guide.notes.work"]);
+    fireEvent.click(filterOf("すべて"));
+    await settle();
+    expect(shownKeys()).toHaveLength(FIELDS.length);
+    expect(foldOf("git")!.open).toBe(false);
+  });
+
+  it("検索と絞り込みを重ねて当て、件数は検索に当たった項目を数える。当たらなければ該当なしを出す", async () => {
+    const { client } = configClient({ "notify.approvals": false });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await settle();
+    fireEvent.click(filterOf("自分で変えている"));
+    search("コミット");
+    await settle();
+    // 「コミット」に当たるのは commit.mode（要約）と push.mode（説明）。どちらも自分では上書きしていない
+    expect(filters()).toEqual([
+      "すべて2",
+      "チームで変えた1",
+      "自分で変えている0",
+      "自分で変えられる2",
+    ]);
+    expect(shownKeys()).toEqual([]);
+    expect(screen.getByText("該当する設定がない")).toBeTruthy();
+    fireEvent.click(filterOf("チームで変えた"));
+    await settle();
+    expect(shownKeys()).toEqual(["commit.mode"]);
+    // 検索をやめても絞り込みは残る
+    search("");
+    await settle();
+    expect(shownKeys().sort()).toEqual(["actions.test", "commit.mode", "guide.notes.work"]);
+  });
+
+  it("範囲の説明は検索欄と絞り込みの下、一覧の先頭の 1 行（見出しだけで、説明は畳む）に出す（Workflow のタブも同じ）", async () => {
+    const { client } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const note = screen.getByRole("note");
+    const details = note.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")!.textContent).toBe("チームの設定と自分の上書き");
+    const searchbox = screen.getByRole("searchbox", { name: "設定を検索" });
+    const follows = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(searchbox, note)).toBe(true);
+    expect(follows(screen.getByRole("group", { name: "設定を絞り込む" }), note)).toBe(true);
+    expect(follows(note, document.querySelector(".config-group")!)).toBe(true);
+    fireEvent.click(tabOf("Workflow"));
+    // Workflow のタブには書き先の層がないので絞り込みを出さない
+    expect(screen.queryByRole("group", { name: "設定を絞り込む" })).toBeNull();
+    expect(follows(screen.getByRole("searchbox"), screen.getByRole("note"))).toBe(true);
+  });
+});
+
 describe("設定画面の部品", () => {
   it("core の configFields の全キーに表示名があり、どれも「その他」に落ちない（スキーマに足した項目の漏れを防ぐ）", () => {
     for (const { key } of configFields()) {

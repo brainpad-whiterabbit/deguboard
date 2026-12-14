@@ -272,14 +272,23 @@ Settings
 [aria-label] Kind of settings
 Settings
 Workflow
+[aria-label] Search settings
+[placeholder] Search settings (name, key, description)
+[aria-label] Filter settings
+All
+57
+Changed by the team
+52
+Changed by me
+2
+I can change
+18
 The team's settings and your overrides
 Each field shows the value in effect. A change is written to
 config.yaml
 on the deguboard branch and, once pushed, applies to everyone. A change to a setting marked "Mine" is written to
 deguboard-local/config.yaml
 , which is not in Git
-[aria-label] Search settings
-[placeholder] Search settings (name, key, description)
 Commit and Push
 2 settings
 1 changed

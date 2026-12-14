@@ -280,7 +280,7 @@ You can turn approval notifications off in the settings screen (the gear icon) u
 dg config set notify.approvals false --local
 ```
 
-The settings screen then marks that setting "Mine" and shows the team's value beside it. A change to the field is saved to your own value, "Change team value" changes the team's value while your own value stays in effect, and "Remove" drops the override so that the team's value applies again.
+The settings screen then marks that setting "Mine" and shows the team's value beside it. A change to the field is saved to your own value, "Change team value" changes the team's value while your own value stays in effect, and "Remove" drops the override so that the team's value applies again. To list only the settings you override, choose "Changed by me" among the filters beside the search box.
 
 ## Take in remote updates
 

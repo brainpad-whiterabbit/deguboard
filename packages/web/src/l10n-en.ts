@@ -786,6 +786,10 @@ export const EN: Readonly<Record<string, string>> = {
   "Workflow を検索（名前・キー・値）": "Search the Workflow (name, key, value)",
   "設定を検索（名前・キー・説明）": "Search settings (name, key, description)",
   設定を検索: "Search settings",
+  設定を絞り込む: "Filter settings",
+  チームで変えた: "Changed by the team",
+  自分で変えている: "Changed by me",
+  自分で変えられる: "I can change",
   "チームに保存した（全員に届く）: {0}": "Saved to the team's settings (reaches everyone): {0}",
   "自分の設定に保存した（この clone だけ）: {0}":
     "Saved to your own settings (this clone only): {0}",
