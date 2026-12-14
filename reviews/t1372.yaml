@@ -1,0 +1,11 @@
+ticket: t1372
+rounds:
+  - at: 2026-12-14T00:11:47Z
+    findings:
+      - severity: light
+        category: documents mismatch
+        cause: implementation
+        file: docs/requirements.md
+        line: 270
+        reason: UI-14 names only packages/web/src/pages/config.test.tsx as the place for details, but the tests of the branching section (its mode and graph are named in UI-14) now live in config-branching.test.tsx. The Workflow section's tests were already in config-workflow.test.tsx, so the pointer was already partial before this PR.
+        fix: Point UI-14 to packages/web/src/pages/config*.test.tsx, or list config-branching.test.tsx (and config-workflow.test.tsx) next to config.test.tsx. This can also go to the Iteration's doc review.
