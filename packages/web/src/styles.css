@@ -3626,6 +3626,90 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-note th .config-name {
   margin-right: 0.3em;
 }
+/* models.* の表（pages/config.tsx の modelsTable）。行が段階、列が共通と agent。説明は表の上に 1 つ。
+   欄の印はほかの行と同じ左の線（.config-field.modified・.own）で、欄どうしの線と重ならないよう線は分けて引く。
+   幅は列で等分し（狭い左パネルでも欄が幅からはみ出さない）、欄は幅いっぱいにする */
+.config-models {
+  padding: 0.5rem 0.6rem;
+}
+.config-models-table {
+  width: 100%;
+  margin-top: 0.4rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.config-models-table th {
+  padding: 0.2rem 0.4rem;
+  font-weight: normal;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.config-models-table thead th {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+.config-models-table thead td,
+.config-models-table tbody th {
+  width: 4.6em;
+}
+.config-models-table tbody th {
+  padding: 0.55rem 0.2rem 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+/* 上書きしていない欄の「自分だけ変える」は、欄にマウスを載せたときとフォーカスがあるときだけ出す（9 つの欄に並ぶと表が縦に伸びるため）。
+   開いている間と、タッチの画面では常に出す */
+.config-model-cell .config-own-start {
+  display: none;
+}
+.config-model-cell:hover .config-own-start,
+.config-model-cell:focus-within .config-own-start,
+.config-model-cell .config-own-start[aria-expanded="true"] {
+  display: inline-block;
+}
+@media (hover: none) {
+  .config-model-cell .config-own-start {
+    display: inline-block;
+  }
+}
+.config-models-table td.config-field {
+  padding: 0.3rem 0.4rem;
+  border-top: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
+  vertical-align: top;
+}
+.config-models-table td.config-model-none {
+  border-top: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
+}
+.config-models-table .config-control,
+.config-models-table .config-text {
+  width: 100%;
+  min-width: 0;
+}
+/* 欄の上の小さな見出し（既定に戻す・札・保存中と、頼む吹き出し）。何もないときも吹き出しの高さを取る */
+.config-model-head {
+  min-height: 22px;
+  font-size: 0.85em;
+}
+/* agent の列の空の欄：従う共通の値をプレースホルダで薄く出す */
+.config-model-inherit .config-text::placeholder {
+  font-style: italic;
+}
+.config-models-table .config-own,
+.config-models-table .config-own-start {
+  overflow-wrap: anywhere;
+}
+/* 欄の下に出すもの（確かめ・開いた欄・保存のメッセージ）は、段階の行の下の表の幅の行に出す */
+.config-model-below > td {
+  padding: 0 0.4rem 0.4rem;
+}
+.config-model-below-name {
+  margin: 0.3rem 0 0;
+  font-size: 0.9em;
+  font-weight: 600;
+}
 /* Workflow のタブ（pages/config-workflow.tsx。読むだけ）。節の見出しは名前とキーを並べ、下の線は見出しの行に引く。行は guide.notes.* の表と同じ */
 .config-section-head {
   display: flex;

@@ -754,6 +754,11 @@ export const EN: Readonly<Record<string, string>> = {
   説明: "Explain",
   振り返り: "Retro",
   一気通し: "All",
+  "Plan の段階ごとに使うモデル。agent の列は、その agent が dg next を呼んだときに共通の値の代わりに使い、空なら共通の値に従う":
+    "Model for each Plan tier. An agent's column is used instead of the common value when that agent calls dg next, and follows the common value when empty",
+  共通: "Common",
+  "{0}（共通に従う）": "{0} (follows common)",
+  共通に従う: "Follows common",
   "作業ブランチと PR の先が変わる（git.data_remote が空ならデータの同期先も）":
     "changes where work branches and pull requests go (and where the kanban data is synced, when git.data_remote is empty)",
   データの同期先が変わる: "changes where the kanban data is synced",
