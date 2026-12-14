@@ -119,7 +119,8 @@ const DECISION_WORDS: Record<string, string> = {
   always_ask: msg("エージェントはいつも人に聞く"),
   ask_unless_auto: msg("エージェントは --auto のほかは人に聞く"),
   anyone: msg("だれでも"),
-  agent_only: msg("エージェントだけ"),
+  // 人も --override で越えられる（エージェントだけと言い切ると、人にできることが隠れる）
+  agent_only: msg("エージェントだけ（人は --override で越える）"),
 };
 
 /** 越える条件（requires）の事実の言葉。鍵は core の FACT_NAMES（どの事実にも言葉があることをテストが確かめる）。! の付いた否定は「否定：」を前に付ける */

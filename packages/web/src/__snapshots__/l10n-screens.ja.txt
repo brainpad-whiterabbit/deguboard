@@ -276,9 +276,9 @@ Workflow
 [placeholder] 設定を検索（名前・キー・説明）
 [aria-label] 設定を絞り込む
 すべて
-57
+39
 チームで変えた
-52
+34
 自分で変えている
 2
 自分で変えられる
@@ -480,31 +480,49 @@ lint.require_iteration
 [title] Plan の段階ごとに使うモデル。agent の列は、その agent が dg next を呼んだときに共通の値の代わりに使い、空なら共通の値に従う
 Plan の段階ごとに使うモデル。agent の列は、その agent が dg next を呼んだときに共通の値の代わりに使い、空なら共通の値に従う
 詳しく
+段階 light のモデル
 models.light
+Plan の段階 light と調べものに使うモデル
 models.light
 空のとき: 親のモデル
+段階 standard のモデル
 models.standard
+Plan の段階 standard に使うモデル
 models.standard
 空のとき: 親のモデル
+段階 heavy のモデル
 models.heavy
+Plan の段階 heavy に使うモデル
 models.heavy
 空のとき: 親のモデル
+段階 light のモデル（Claude Code）
 models.claude-code.light
+この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
 models.claude-code.light
 空のとき: models.light を使う
+段階 standard のモデル（Claude Code）
 models.claude-code.standard
+この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
 models.claude-code.standard
 空のとき: models.standard を使う
+段階 heavy のモデル（Claude Code）
 models.claude-code.heavy
+この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
 models.claude-code.heavy
 空のとき: models.heavy を使う
+段階 light のモデル（Codex）
 models.codex.light
+この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
 models.codex.light
 空のとき: models.light を使う
+段階 standard のモデル（Codex）
 models.codex.standard
+この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
 models.codex.standard
 空のとき: models.standard を使う
+段階 heavy のモデル（Codex）
 models.codex.heavy
+この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
 models.codex.heavy
 空のとき: models.heavy を使う
 共通
@@ -741,8 +759,8 @@ github-flow
 基準のブランチ
 :
 main
-[title] モードは下の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか
-モードは下の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか
+[title] モードはこの節の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか
+モードはこの節の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか
 [aria-label] ブランチ戦略の git のグラフ
 main
 既定の base
@@ -956,12 +974,11 @@ guide.notes.*
 空のとき: 差し込まない
 guide.notes.overview
 差し込み先を足す
-選ぶ（19 件）
+選ぶ（18 件）
 概要
 チケットの起票
 割り当て
 点検
-計画
 作業
 Run
 並べて進める
@@ -976,6 +993,17 @@ Run
 振り返り
 設定
 一気通し
+[title] 差し込む文書（計画） (guide.notes.plan)
+計画
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
+[title] 既定は 
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 guide.notes.plan）
+[placeholder] 例 docs/notes.md
+[value] docs/notes/plan.md
 
 ## パネルのチケット詳細
 t2

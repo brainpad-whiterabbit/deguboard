@@ -79,10 +79,12 @@ export function fieldSource(
 
 /**
  * 1 つの書き込み。set は layer に value を書く（config.set。local なら --local）。unset は個人の上書きを外す
- * （config.unset --local。value は外した後に効くチームの値）。confirm は書く前に欄の下で確かめるか
+ * （config.unset --local。value は外した後に効くチームの値）。confirm は書く前に欄の下で確かめるか。
+ * none の reason は、人が値を変えたのに書かない理由（画面は欄の下に知らせる。黙って欄を戻すと保存が効かなかったように見える）。
+ * clears_to_default は「自分だけ変える」で空にすると既定に戻る項目を空にした（core は上書きを作らない）
  */
 export type FieldWrite =
-  | { kind: "none" }
+  | { kind: "none"; reason?: "clears_to_default" }
   | { kind: "set"; layer: ConfigScope; value: unknown; confirm: boolean }
   | { kind: "unset"; value: unknown; confirm: boolean };
 
@@ -126,7 +128,8 @@ export function openedWrite(
   confirmKey: boolean,
 ): FieldWrite {
   if (!isModified(value, source.team)) return { kind: "none" };
-  if (layer === "local" && clearsToDefault(field, value)) return { kind: "none" };
+  if (layer === "local" && clearsToDefault(field, value))
+    return { kind: "none", reason: "clears_to_default" };
   return { kind: "set", layer, value, confirm: confirmKey };
 }
 

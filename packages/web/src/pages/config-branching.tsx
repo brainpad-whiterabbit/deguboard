@@ -289,7 +289,8 @@ export function branchingModeName(mode: BranchingView["mode"]): string {
  * 細部（dg の動きはモードで変わらないこと、グラフのデータ）は dg config branching --help に任せる
  */
 const OVERVIEW_NOTE = msg(
-  "モードは下の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか",
+  // 「下の値」とは書かない（値の多くは「個別に調整」に畳むので、下を見ても値が見えない）
+  "モードはこの節の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか",
 );
 
 /**

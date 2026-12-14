@@ -626,7 +626,7 @@ export const EN: Readonly<Record<string, string>> = {
   エージェントはいつも人に聞く: "Agents always ask a person",
   "エージェントは --auto のほかは人に聞く": "Agents ask a person unless under --auto",
   だれでも: "Anyone",
-  エージェントだけ: "Agents only",
+  "エージェントだけ（人は --override で越える）": "Agents only (a person passes with --override)",
   依存先が終わった: "Dependencies are done",
   ブランチがある: "The branch exists",
   "ブランチを push した": "The branch is pushed",
@@ -661,8 +661,8 @@ export const EN: Readonly<Record<string, string>> = {
   読み取ったモード: "Mode read from the values",
   カスタム: "Custom",
   どのモードの値とも一致しない: "The values match no mode",
-  "モードは下の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか":
-    "The mode is read from the values below each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them",
+  "モードはこの節の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか":
+    "The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them",
   合流とその方法: "Merges and their methods",
   "統合 {0}": "promote {0}",
   "（review.mode が local の dg merge は squash でないので拒む）":
@@ -798,6 +798,8 @@ export const EN: Readonly<Record<string, string>> = {
     "Removed your value for {0} (using the team's {1})",
   "保存できない: {0}{1}": "Could not save: {0}{1}",
   "保存したが、読み直せない: {0}{1}": "Saved, but could not reload: {0}{1}",
+  "空にするとチームの値に戻る項目なので、空の自分の値は書かない。欄をチームの値に戻した":
+    "Emptying this setting returns it to the team's value, so an empty value of your own is not written. The field is back to the team's value",
   設定の種類: "Kind of settings",
   チームの設定と自分の上書き: "The team's settings and your overrides",
   "欄は今効いている値。直すと deguboard ブランチの {0} に書き、push すると全員に効く。「自分」の印の項目は、直すと Git に入らない {1} に書く":
