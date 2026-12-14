@@ -8,7 +8,7 @@ import { withWrite } from "../git/write.js";
 import type { RunId } from "../model/run.js";
 import { readRunningRuns } from "../run/record.js";
 import { requiresForTicket } from "../workflow/resolve.js";
-import { advancePolicy, passGate, rejectPrMode } from "./advance.js";
+import { advancePolicy, passGate, rejectPrMode, unreturnedRecordWarnings } from "./advance.js";
 import { defineCommand, ok } from "./define.js";
 import type { GateView } from "./gate-judge.js";
 import { nowIso, ticketRef } from "./helpers.js";
@@ -70,7 +70,8 @@ export const ready = defineCommand({
         );
     };
     requireInProgress(ctx.store.require("ticket", ticketId).data.status);
-    const { ticket, gate, warnings } = await passGate(ctx, ticketId, "ready");
+    const passed = await passGate(ctx, ticketId, "ready");
+    const { ticket, gate, warnings } = passed;
     // ゲートを満たさないうちは承認を求めない（dg pr ready と同じ順。満たさない条件と進め方を先に返す）
     const crossed = advancePolicy(ctx, ticket, "ready", "ready");
     const requires = requiresForTicket(crossed.requires, ticket).filter(
@@ -116,7 +117,11 @@ export const ready = defineCommand({
       reviews_recorded: result.value.recorded.written.map((w) => w.id),
       approved_by: granted.approver,
     };
-    return ok(view, result.write, warnings);
+    // 返すのは移動の書き込みなので、full_check の書き込み（passGate）の警告はここで足す
+    return ok(view, result.write, [
+      ...warnings,
+      ...unreturnedRecordWarnings(passed.recorded, result.write),
+    ]);
   },
 });
 

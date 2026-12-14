@@ -1407,6 +1407,51 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(await p.calls()).toEqual(["pr ready 7"]);
   });
 
+  // 出力の warnings は返す書き込みの警告しか拾わないので、保留の見直しの記録を書いて返すときも、秒数の書き込みの警告を落とさない
+  /**
+   * 秒数の書き込みにだけ警告を出させた文脈：まとめ待ちの変更を作り、書き込みのたびにコミットする文脈を開く。
+   * 先の書き込み（full_check）がまとめ待ちの変更を先にコミットして警告し、後の書き込みは警告しない。
+   * 見直しは Run のない結果（保留）で置き、ゲートが見直しとして数え、呼んだコマンドが閉じた Run として書く
+   */
+  async function pendingBeforeRecord(extra: Record<string, string> = {}) {
+    const p = await prepared();
+    const { stored } = await withCheck(p.ctx, p.f.root, extra);
+    const local = async (value: string) =>
+      runCommand(configSet, asHuman(p.ctx), { key: "commit.mode", value, local: true });
+    await local("batch");
+    const batch = await openContext({ cwd: p.f.cloneA, actor: p.ctx.actor });
+    await runCommand(ticketUpdate, asHuman(batch), { ticket: "t1", priority: "high" });
+    await local("each");
+    const ctx = await openContext({ cwd: p.f.cloneA, actor: p.ctx.actor });
+    await putReviewRound(ctx.repo, "t1", {
+      run: null,
+      at: toIsoDateTime(await afterTip(ctx, 60)),
+      review: { heavy: 0, light: 0, passed: true },
+    });
+    return { p, ctx, stored };
+  }
+  const PENDING = "Committed the pending changes first";
+
+  // 出力の warnings は返す書き込みの警告しか拾わないので、ほかの書き込みを返すときも、秒数の書き込みの警告を落とさない
+  it("保留の見直しの記録の書き込みを返すときも、dg pr ready は full_check の書き込みの警告を出力の warnings に出す（t1374）", async () => {
+    const { p, ctx, stored } = await pendingBeforeRecord();
+    const result = await runCommand(prReady, ctx, { ticket: "t1" });
+    expect((result.data as PrAdvanceView).reviews_recorded).toHaveLength(1);
+    expect(result.warnings.filter((w) => w === PENDING)).toHaveLength(1);
+    expect((await stored()).full_check).toMatchObject({ commit: p.tip });
+    expect(await p.calls()).toEqual(["pr ready 7"]);
+  });
+
+  it("移動の書き込みを返す dg ready（review.mode: local）も、full_check の書き込みの警告を出力の warnings に出す（t1374）", async () => {
+    const { p, ctx, stored } = await pendingBeforeRecord({ "review.mode": "local" });
+    const result = await runCommand(ready, ctx, { ticket: "t1" });
+    expect((result.data as ReadyView).reviews_recorded).toHaveLength(1);
+    expect(result.warnings.filter((w) => w === PENDING)).toHaveLength(1);
+    const ticket = await stored();
+    expect(ticket.status).toBe("review");
+    expect(ticket.full_check).toMatchObject({ commit: p.tip });
+  });
+
   /** 品質ゲートを通る状態（見直し済み・draft でない・受け入れ条件に印）で、偽の gh がマージの時点の full_check を見る */
   async function mergeableWithProbe(free: boolean) {
     const p = await prepared(free);
