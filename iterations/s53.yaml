@@ -25,4 +25,26 @@ checkpoints:
     at: 2026-12-14T16:02:19Z
     by: maji/agent
     approved_by: maji/agent
+  - name: audit
+    at: 2026-12-14T21:14:21Z
+    by: maji/agent
+    approved_by: maji
+    basis:
+      done:
+        - t1379
+        - t1380
+        - t1383
+        - t1384
+        - t1385
+        - t1386
+        - t1387
+        - t1388
+        - t1389
+        - t1390
+        - t1391
+        - t1392
+        - t1393
+        - t1394
+        - t1395
+        - t1396
 started_at: 2026-12-14T05:40:19Z
