@@ -9,7 +9,7 @@ import { createHost, HostProvider } from "../host.js";
 import { toggleRoute } from "../router.js";
 import { StoreProvider } from "../store.js";
 import { BRANCHING_KEYS, mockClient } from "../test-helpers.js";
-import { createUiState, memoryBackend } from "../ui-state.js";
+import { CONFIG_SECTIONS_KEY, createUiState, memoryBackend } from "../ui-state.js";
 import type {
   ConfigField,
   ConfigShowView,
@@ -30,7 +30,9 @@ import {
 } from "@deguboard/core";
 import {
   CONFIRM_KEYS,
+  DEFAULT_OPEN_GROUP,
   RETRO_ITEM_PREFIX,
+  sectionOpen,
   clearsToDefault,
   formatValue,
   groupOf,
@@ -1421,6 +1423,187 @@ describe("設定画面", () => {
   });
 });
 
+describe("設定画面の節の開け閉め（t1387）", () => {
+  /** 見た目の状態の置き場を渡して載せる。同じ置き場で載せ直すと、設定画面を開き直したことになる */
+  function mountWithState(
+    client: ReturnType<typeof mockClient>,
+    state = createUiState(memoryBackend()),
+  ) {
+    window.location.hash = "#/config";
+    render(
+      <StoreProvider client={client}>
+        <HostProvider host={{ ...createHost("sidebar", null), state }}>
+          <App />
+        </HostProvider>
+      </StoreProvider>,
+    );
+    return state;
+  }
+  const foldOf = (id: string) =>
+    document.querySelector<HTMLDetailsElement>(`[data-group="${id}"] > details`)!;
+  const headOf = (id: string) => foldOf(id).querySelector("summary")!;
+  const openOf = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, foldOf(id).open]));
+  /** 見出しを押す（jsdom は summary を押しても details を開け閉めしないので、ブラウザと同じく open を替えて toggle を起こす） */
+  const press = (id: string) =>
+    act(() => {
+      const d = foldOf(id);
+      d.open = !d.open;
+      d.dispatchEvent(new Event("toggle"));
+    });
+
+  it("見出しに項目の数とチームで既定から変えた数を出し、初めは変えた項目のある節と「コミットと push」の節だけを開く", async () => {
+    const { client } = configClient();
+    mountWithState(client);
+    await screen.findByText("コミットの仕方");
+    // commit.mode・actions.test・guide.notes.work を既定から変えている。計測・通知・Git・ブランチ戦略は既定のまま
+    expect(openOf(["commit", "agent", "metrics", "notify", "git", "branching", "guide"])).toEqual({
+      commit: true,
+      agent: true,
+      metrics: false,
+      notify: false,
+      git: false,
+      branching: false,
+      guide: true,
+    });
+    expect(headOf("commit").textContent).toBe("コミットと push2 項目変更 1");
+    expect(headOf("metrics").textContent).toBe("計測1 項目");
+    expect(headOf("guide").textContent).toBe("ガイドの差し込み2 項目変更 1");
+  });
+
+  it("変えた項目がなくても「コミットと push」の節は開き、自分のタブでは上書きしている数を出してその節を開く", async () => {
+    const { client } = configClient({ "notify.approvals": false });
+    mountWithState(client);
+    await screen.findByText("コミットの仕方");
+    fireEvent.click(tabOf("自分"));
+    await settle();
+    expect(openOf(["commit", "notify"])).toEqual({ commit: true, notify: true });
+    expect(headOf("notify").textContent).toBe("通知1 項目自分の値 1");
+    expect(headOf("commit").textContent).toBe("コミットと push2 項目");
+  });
+
+  it("変えた項目があって開いた節は、その項目を既定に戻して保存しても閉じない（自分のタブで上書きを外しても）", async () => {
+    const { client } = configClient({ "notify.approvals": false });
+    const state = mountWithState(client);
+    await screen.findByText("コミットの仕方");
+    // エージェントの節は、変えた項目が actions.test だけなので開いている
+    expect(foldOf("agent").open).toBe(true);
+    expect(headOf("agent").textContent).toMatch(/変更 1$/);
+    const test = fieldOf("actions.test");
+    fireEvent.click(within(test).getByRole("button", { name: "既定に戻す" }));
+    fireEvent.click(within(test).getByRole("button", { name: "保存する" }));
+    await waitFor(() => expect(headOf("agent").textContent).not.toMatch(/変更/));
+    // 節は開いたままで、保存した行と保存の知らせが見える
+    expect(foldOf("agent").open).toBe(true);
+    expect(foldOf("agent").contains(fieldOf("actions.test"))).toBe(true);
+    expect(await screen.findByText(/^保存した: actions\.test を/)).toBeTruthy();
+    // 自分のタブ：通知の節は notify.approvals の上書きだけで開いている。外しても閉じない
+    fireEvent.click(tabOf("自分"));
+    await settle();
+    expect(foldOf("notify").open).toBe(true);
+    fireEvent.click(within(fieldOf("notify.approvals")).getByLabelText("自分の値を使う"));
+    await waitFor(() => expect(headOf("notify").textContent).toBe("通知1 項目"));
+    expect(foldOf("notify").open).toBe(true);
+    // 人が開け閉めしたものではないので、見た目の状態には残さない
+    expect(state.get(CONFIG_SECTIONS_KEY) ?? {}).toEqual({});
+  });
+
+  it("見出しを押すと開け閉めし、設定画面を開き直しても残る", async () => {
+    const { client } = configClient();
+    const state = mountWithState(client);
+    await screen.findByText("コミットの仕方");
+    press("commit");
+    press("metrics");
+    expect(openOf(["commit", "metrics"])).toEqual({ commit: false, metrics: true });
+    // 人が押した節だけを残す（既定で開いた節は残さず、既定の決まりのまま）
+    expect(state.get(CONFIG_SECTIONS_KEY)).toEqual({ commit: false, metrics: true });
+    cleanup();
+    mountWithState(configClient().client, state);
+    await screen.findByText("コミットの仕方");
+    expect(openOf(["commit", "metrics", "agent", "notify"])).toEqual({
+      commit: false,
+      metrics: true,
+      agent: true,
+      notify: false,
+    });
+  });
+
+  it("検索で当たった項目のある節は、閉じていても開いて出し、検索をやめると人が決めた開け閉めに戻る", async () => {
+    const { client } = configClient();
+    const state = mountWithState(client);
+    await screen.findByText("コミットの仕方");
+    press("commit");
+    fireEvent.change(screen.getByRole("searchbox", { name: "設定を検索" }), {
+      target: { value: "mode" },
+    });
+    await settle();
+    // commit.mode と push.mode（コミットと push の節）に当たる。閉じていた節も開く
+    expect(foldOf("commit").open).toBe(true);
+    // 検索の間に閉じても、その検索の間だけで残さない
+    press("commit");
+    expect(foldOf("commit").open).toBe(false);
+    expect(state.get(CONFIG_SECTIONS_KEY)).toEqual({ commit: false });
+    fireEvent.change(screen.getByRole("searchbox", { name: "設定を検索" }), {
+      target: { value: "通知" },
+    });
+    await settle();
+    expect(foldOf("notify").open).toBe(true);
+    fireEvent.change(screen.getByRole("searchbox", { name: "設定を検索" }), {
+      target: { value: "" },
+    });
+    await settle();
+    expect(openOf(["commit", "notify"])).toEqual({ commit: false, notify: false });
+    expect(state.get(CONFIG_SECTIONS_KEY)).toEqual({ commit: false });
+  });
+
+  it("ブランチ戦略の閉じた見出しに読み取ったモードを出し、開くと見出しからは消す（節の先頭に出す）", async () => {
+    const { client } = configClient();
+    mountWithState(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() =>
+      expect(headOf("branching").querySelector(".config-group-mode")?.textContent).toBe(
+        "モード github-flow",
+      ),
+    );
+    press("branching");
+    expect(headOf("branching").querySelector(".config-group-mode")).toBeNull();
+    expect(foldOf("branching").querySelector(".config-branching-mode-name")!.textContent).toBe(
+      "github-flow",
+    );
+  });
+
+  it("チームのタブの「自分：値」から自分のタブに移ると、その項目の節を開く", async () => {
+    const { client } = configClient({ "git.remote": "upstream" });
+    mountWithState(client);
+    await screen.findByText("コミットの仕方");
+    expect(foldOf("git").open).toBe(false);
+    fireEvent.click(within(fieldOf("git.remote")).getByRole("button", { name: /^自分：/ }));
+    await settle();
+    expect(tabOf("自分").getAttribute("aria-selected")).toBe("true");
+    expect(foldOf("git").open).toBe(true);
+  });
+
+  it("開くかは、検索の間は当たった節すべて（その検索で閉じた節を除く）、ほかは人の開け閉め、なければ変えた項目のある節と DEFAULT_OPEN_GROUP", () => {
+    const none = new Set<string>();
+    expect(sectionOpen("metrics", 0, {}, false, none)).toBe(false);
+    expect(sectionOpen("metrics", 1, {}, false, none)).toBe(true);
+    expect(sectionOpen(DEFAULT_OPEN_GROUP, 0, {}, false, none)).toBe(true);
+    expect(sectionOpen(DEFAULT_OPEN_GROUP, 0, { commit: false }, false, none)).toBe(false);
+    expect(sectionOpen("metrics", 3, { metrics: false }, false, none)).toBe(false);
+    expect(sectionOpen("metrics", 0, { metrics: true }, false, none)).toBe(true);
+    // 壊れた値は持たないものと同じに扱う
+    expect(sectionOpen("metrics", 0, { metrics: "yes" as unknown as boolean }, false, none)).toBe(
+      false,
+    );
+    expect(sectionOpen("metrics", 0, { metrics: false }, true, none)).toBe(true);
+    expect(sectionOpen("metrics", 0, {}, true, new Set(["metrics"]))).toBe(false);
+    // 変えた項目があって開いた節は、変えた数が 0 になっても開いたまま。人が閉じたらそれに従う
+    expect(sectionOpen("metrics", 0, {}, false, none, new Set(["metrics"]))).toBe(true);
+    expect(sectionOpen("metrics", 0, { metrics: false }, false, none, new Set(["metrics"]))).toBe(
+      false,
+    );
+  });
+});
+
 describe("設定画面の部品", () => {
   it("core の configFields の全キーに表示名があり、どれも「その他」に落ちない（スキーマに足した項目の漏れを防ぐ）", () => {
     for (const { key } of configFields()) {
@@ -1781,8 +1964,8 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
       [true, "コストcost変更あり指標なし", "時間とトークンはどこに使われたか"],
     ]);
     expect(perspectiveOf("review").querySelector(".config-key")!.textContent).toBe("review");
-    // 観点は <details> で畳まない（畳むのは指標の「詳しく」だけ）
-    expect(s.querySelectorAll("details:not(.config-more)")).toHaveLength(0);
+    // 観点は <details> で畳まない（畳むのは節そのものと、指標の「詳しく」だけ）
+    expect(s.querySelectorAll("details:not(.config-more, .config-fold)")).toHaveLength(0);
     // ボタンは観点ごとの頼む吹き出しだけ
     expect(s.querySelectorAll("input, select, textarea, button:not(.ask-bubble)")).toHaveLength(0);
     expect(s.querySelectorAll("button.ask-bubble")).toHaveLength(2);

@@ -279,6 +279,11 @@ function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
   );
 }
 
+/** 読み取ったモードの表示名（どのモードの値とも一致しなければカスタム）。節の先頭と、閉じた節の見出し（config.tsx）が出す */
+export function branchingModeName(mode: BranchingView["mode"]): string {
+  return mode.mode === "custom" ? tr("カスタム") : mode.mode;
+}
+
 /**
  * 節の先頭：読み取ったモードと中の値（どのモードの値とも一致しなければカスタム）、git のグラフ、合流の一覧。
  * view がまだなければ読み込み中、読めなければその理由を出す（ほかの項目の欄は使える）
@@ -301,9 +306,7 @@ export function BranchingOverview({
     <div className="config-branching">
       <p className="config-branching-mode">
         <strong>{tr("読み取ったモード")}</strong>{" "}
-        <span className="badge config-branching-mode-name">
-          {mode.mode === "custom" ? tr("カスタム") : mode.mode}
-        </span>{" "}
+        <span className="badge config-branching-mode-name">{branchingModeName(mode)}</span>{" "}
         {mode.mode === "custom" ? (
           <span className="muted">{tr("どのモードの値とも一致しない")}</span>
         ) : (

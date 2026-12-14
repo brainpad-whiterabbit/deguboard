@@ -524,7 +524,19 @@ describe("VS Code の実機の左パネル", () => {
       location.hash = "#/config";
     });
     const input = sidebar.locator("#config-work-parallel");
-    await input.waitFor({ timeout: 60_000 });
+    await input.waitFor({ state: "attached", timeout: 60_000 });
+    // 節は変えた項目のある節と「コミットと push」だけが初めから開く（t1387）。見出しに項目の数と変えた数を出した初めの姿を撮り、
+    // 後の検査が閉じた節の中の項目を見られるよう、すべての節を開く（開け閉めは見た目の状態に残り、開き直しても開いたまま）
+    await sidebar.locator(".config-fold > summary").first().waitFor();
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-sections", theme);
+      await access(shot.sidebar);
+    }
+    await sidebar.locator("body").evaluate(() => {
+      for (const d of document.querySelectorAll<HTMLDetailsElement>(".config-fold")) d.open = true;
+    });
+    await input.waitFor();
     expect(await input.getAttribute("type")).toBe("number");
     expect(await input.inputValue()).toBe("3");
     await input.scrollIntoViewIfNeeded();

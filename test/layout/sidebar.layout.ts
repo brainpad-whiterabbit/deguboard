@@ -237,6 +237,17 @@ afterAll(async () => {
 });
 
 /**
+ * 設定画面の節をすべて開く。節は変えた項目のある節と「コミットと push」だけが初めから開くので（t1387）、
+ * 閉じた節の中の項目を確かめる前に開く（開け閉めは画面の toggle で見た目の状態に残る）
+ */
+async function openConfigSections(page: Page): Promise<void> {
+  await page.locator(".config-fold").first().waitFor({ state: "attached" });
+  await page.evaluate(() => {
+    for (const d of document.querySelectorAll<HTMLDetailsElement>(".config-fold")) d.open = true;
+  });
+}
+
+/**
  * 画面の幅と、決めた行数に収まらない要素を集める。
  * 行は「文字の矩形が、今の行の下端より下から始まったら次の行」で数える（大きさの違う文字が並んでも上端のずれで誤らない）。
  * 要素の枠の下端より下にある矩形は、切られて見えない行なので数えない
@@ -1714,6 +1725,7 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
       const page = await context.newPage();
       try {
         await page.goto(`${server.url}?surface=sidebar#/config`, { waitUntil: "networkidle" });
+        await openConfigSections(page);
         const root = page.locator('[data-key="worktree.root"] input[type="text"]');
         await root.waitFor();
         // 長い値のまま、確認の帯を開く（保存はしない）
@@ -1774,6 +1786,7 @@ it.each(["sidebar", "panel"])(
     const page = await context.newPage();
     try {
       await page.goto(`${server.url}?surface=${surface}#/config`, { waitUntil: "networkidle" });
+      await openConfigSections(page);
       const row = page.locator('tr[data-key="guide.notes.plan"]');
       await row.waitFor();
       const marks = await row.evaluate((tr) => {

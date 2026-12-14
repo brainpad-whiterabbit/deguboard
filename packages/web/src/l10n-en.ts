@@ -795,6 +795,12 @@ export const EN: Readonly<Record<string, string>> = {
   "保存した: {0}": "Saved: {0}",
   "設定を読めない: {0}": "Could not read settings: {0}",
   該当する設定がない: "No matching settings",
+  "{0} 項目": "{0} settings",
+  "変更 {0}": "{0} changed",
+  "自分の値 {0}": "{0} mine",
+  "モード {0}": "Mode: {0}",
+  "観点 {0}": "Perspectives: {0}",
+  "軸 {0}": "Axes: {0}",
   "既定は {0}": "Default: {0}",
   変更あり: "Modified",
   "自分の値で上書きしている。押すと「自分」のタブで開く":
@@ -936,6 +942,7 @@ export const EN: Readonly<Record<string, string>> = {
 export const EN_ONE: Readonly<Record<string, { arg: number; text: string }>> = {
   "{0} 件": { arg: 0, text: "{0} item" },
   "自分で上書きしている項目 {0} 件": { arg: 0, text: "{0} setting overridden by you" },
+  "{0} 項目": { arg: 0, text: "{0} setting" },
   "{0} / {1} 件": { arg: 1, text: "{0} / {1} item" },
   "全 {0} 件のうち {1} 件": { arg: 0, text: "{1} of {0} item" },
   "すべて {0} 件": { arg: 0, text: "All {0} item" },

@@ -280,6 +280,8 @@ on the deguboard branch. Once pushed, it applies to everyone using this reposito
 [aria-label] Search settings
 [placeholder] Search settings (name, key, description)
 Commit and Push
+2 settings
+2 changed
 Commit mode
 [title] Reset to default batch
 [aria-label] Reset to Default
@@ -317,6 +319,8 @@ Details
 push.mode
 auto: push on every commit / manual: dg sync pushes (immediate operations push even in manual)
 Agents
+17 settings
+17 changed
 Test command
 [title] Reset to default Empty
 [aria-label] Reset to Default
@@ -594,6 +598,8 @@ When empty: models.heavy is used
 Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
 When empty: models.heavy is used
 Metrics
+2 settings
+2 changed
 Read usage from transcripts
 [title] Reset to default true
 [aria-label] Reset to Default
@@ -628,6 +634,8 @@ When empty: Only the defaults are counted
 Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: actions.test, actions.light_test, actions.pre_review_test, and dg gate --only check. One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of claude-code, from the conversation record (metrics.read_transcripts); the command strings are not recorded
 When empty: Only the defaults are counted
 Notifications
+1 setting
+1 changed
 Notify when approvals are waiting
 [title] Reset to default true
 [aria-label] Reset to Default
@@ -643,6 +651,8 @@ Details
 notify.approvals
 Whether the VS Code extension shows a notification when Plans awaiting approval or tickets in review increase (the count is always shown)
 Git
+5 settings
+2 changed
 Code remote
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.remote)
@@ -710,6 +720,8 @@ When empty: Runs nothing
 Argument array of the setup command run first in a work worktree that claim created (e.g. [mise, run, setup]). Empty runs nothing. If it fails, claim still succeeds and the warnings give the failure and the command to run by hand
 When empty: Runs nothing
 Branching strategy
+8 settings
+7 changed
 Mode read from the values
 github-flow
 Base branch
@@ -870,6 +882,8 @@ Details
 merge.update_base
 Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge
 Tickets
+3 settings
+3 changed
 Criteria for priority high
 [title] Reset to default User-visible bugs, documents that mislead users, exploitable vulnerabilities, license omissions, failing checks, and anything blocking other tickets
 [aria-label] Reset to Default
@@ -916,6 +930,8 @@ When empty: Returns to the default (in personal settings, to the team's value)
 Criteria for priority low. Used when creating and reviewing tickets, and by the priority marks and selection hints on screen
 When empty: Returns to the default (in personal settings, to the team's value)
 Guide notes
+19 settings
+19 changed
 [title] Document inserted just after the guide title. A path relative to the repository root
 Document inserted just after the guide title. A path relative to the repository root
 Details
