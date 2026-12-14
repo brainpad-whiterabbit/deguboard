@@ -455,6 +455,12 @@ export const EN: Readonly<Record<string, string>> = {
   // components/ticket-props.tsx
   ブランチ名をコピー: "Copy branch name",
   不明: "Unknown",
+  "（統合の入れ先）": "(promote target)",
+  "（チケットの指定）": "(set on the ticket)",
+  "（ラベルの決まり）": "(label rule)",
+  "（Epic の base）": "(Epic's base)",
+  "（Iteration の base）": "(Iteration's base)",
+  "（既定の base）": "(default base)",
   "（{0} から）": "(from {0})",
   // components/ticket-runs.tsx
   "Run はない": "No runs",

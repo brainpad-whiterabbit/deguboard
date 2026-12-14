@@ -13,19 +13,28 @@ import { parseLabelBase } from "./ticket-base.js";
 export const BRANCHING_MODES = ["github-flow", "long-lived", "git-flow", "env"] as const;
 export type BranchingModeName = (typeof BRANCHING_MODES)[number];
 
+/** 1 つ以上の項目の一覧 */
+export type NonEmptyList<T> = [T, ...T[]];
+
 /**
  * モードと中の値。中の値は config に書く形（前後に空白のないブランチ名、小文字のラベル）で渡す。
- * 使い方（長く続くブランチを Epic の base にして作業を集めるか、backport で 1 つずつ入れるか）は値に表れないので持たない
+ * 使い方（長く続くブランチを Epic の base にして作業を集めるか、backport で 1 つずつ入れるか）は値に表れないので持たない。
+ * long-lived と env の一覧は 1 つ以上に限る：空の一覧のモードは github-flow と同じ値になり、読み取ると github-flow に
+ * なって行き来が合わないため、型と branchingValuesOf で受け付けない
  */
 export type BranchingMode =
   /** 作業ブランチを base から切って base へ squash する */
   | { mode: "github-flow"; base: string }
-  /** base に加えて、長く続くブランチ（branches のパターン。feature/* や release/* など、1 つ以上）へも squash で入れる */
-  | { mode: "long-lived"; base: string; branches: string[] }
+  /** base に加えて、長く続くブランチ（branches のパターン。feature/* や release/* など）へも squash で入れる */
+  | { mode: "long-lived"; base: string; branches: NonEmptyList<string> }
   /** develop に作業を集めて main へ統合する。hotfixLabel のラベルのチケットは main から hotfixPrefix/<id>-<値> で切る */
   | { mode: "git-flow"; develop: string; main: string; hotfixLabel: string; hotfixPrefix: string }
-  /** base に作業を集め、環境のブランチ（envs。1 つ以上）へ並びの順に統合する（base → envs[0] → envs[1] → …） */
-  | { mode: "env"; base: string; envs: string[] };
+  /** base に作業を集め、環境のブランチ（envs）へ並びの順に統合する（base → envs[0] → envs[1] → …） */
+  | { mode: "env"; base: string; envs: NonEmptyList<string> };
+
+function isNonEmpty<T>(list: T[]): list is NonEmptyList<T> {
+  return list.length > 0;
+}
 
 /** 値から読み取った結果。どのモードでも作れない値はカスタム（中の値を持たない） */
 export type BranchingReading = BranchingMode | { mode: "custom" };
@@ -54,6 +63,12 @@ export interface BranchingValues {
  * 統合の PR は、--method を省いた dg pr merge が base_methods に関わらずマージコミットで入れる（model/merge-method.ts）
  */
 export function branchingValuesOf(mode: BranchingMode): BranchingValues {
+  // 型の外から来た空の一覧（JSON など）も受け付けない。作ると github-flow の値になり、読み取りと合わない
+  if (
+    (mode.mode === "long-lived" && mode.branches.length === 0) ||
+    (mode.mode === "env" && mode.envs.length === 0)
+  )
+    throw new Error(`branching mode ${mode.mode} needs at least one branch`);
   switch (mode.mode) {
     case "github-flow":
       return { git: { base_branch: mode.base } };
@@ -62,9 +77,7 @@ export function branchingValuesOf(mode: BranchingMode): BranchingValues {
     case "long-lived":
       return {
         git: { base_branch: mode.base },
-        ...(mode.branches.length > 0
-          ? { merge: { base_methods: mode.branches.map((pattern) => `${pattern}=squash`) } }
-          : {}),
+        merge: { base_methods: mode.branches.map((pattern) => `${pattern}=squash`) },
       };
     case "git-flow":
       return {
@@ -80,7 +93,6 @@ export function branchingValuesOf(mode: BranchingMode): BranchingValues {
     // to に from にないコミットが残って、2 回目からの統合で毎回 to の取り込みが要るため。書いておけば dg merge が拒み（REJECTED）、
     // その形を始めから避けられる。環境のブランチは統合だけが向かうので、普通のチケットの方法は変わらない
     case "env": {
-      if (mode.envs.length === 0) return { git: { base_branch: mode.base } };
       const chain = [mode.base, ...mode.envs];
       return {
         git: {
@@ -97,7 +109,8 @@ export function branchingValuesOf(mode: BranchingMode): BranchingValues {
  * config の 5 つの値から、モードと中の値を読み取る。値から各モードの中の値の候補を取り出し、その候補で作り直した値が
  * 元の値と同じになるモードを返す。どのモードでも作れなければカスタム。
  * 「同じ」は、config が読む形（前後の空白を除き、ラベルを小文字にそろえた項目）で、一覧の並びを問わずに比べる
- * （モードが書く一覧は、項目の並びで意味が変わらない）。中の値のない long-lived と env は github-flow と同じ値なので、github-flow と読む
+ * （モードが書く一覧は、項目の並びで意味が変わらない）。long-lived と env の候補は一覧が 1 つ以上のときだけ作るので、
+ * 空の一覧の値（書いていないのと同じ）は github-flow と読む
  */
 export function readBranchingMode(values: BranchingValues): BranchingReading {
   const wanted = comparable(values);
@@ -114,7 +127,7 @@ function candidatesOf(values: BranchingValues): BranchingMode[] {
   const branches = (values.merge?.base_methods ?? []).flatMap(
     (entry) => parseBaseMethod(entry)?.pattern ?? [],
   );
-  if (branches.length > 0) candidates.push({ mode: "long-lived", base, branches });
+  if (isNonEmpty(branches)) candidates.push({ mode: "long-lived", base, branches });
 
   const labelBase = parseLabelBase(values.git.label_bases?.[0] ?? "");
   const labelPrefix = parseLabelPrefix(values.git.label_prefixes?.[0] ?? "");
@@ -139,7 +152,7 @@ function candidatesOf(values: BranchingValues): BranchingMode[] {
     envs.push(to);
     seen.add(to);
   }
-  if (envs.length > 0) candidates.push({ mode: "env", base, envs });
+  if (isNonEmpty(envs)) candidates.push({ mode: "env", base, envs });
 
   return candidates;
 }
