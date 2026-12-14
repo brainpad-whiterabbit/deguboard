@@ -240,6 +240,158 @@ export const BRANCHING_VALUES: Record<BranchingPreset, BranchingValues> = {
   "trunk-release": branchingValuesOf(BRANCHING_PRESET_MODES["trunk-release"]),
 };
 
+/** モードの中の、base のほかのブランチ（git-flow の main、env の環境のブランチ）。base と同じ名前にはできない */
+function otherBranchesOf(mode: BranchingMode): readonly string[] {
+  return mode.mode === "git-flow" ? [mode.main] : mode.mode === "env" ? mode.envs : [];
+}
+
+export type BranchingModeName = (typeof BRANCHING_MODES)[number];
+
+/**
+ * モードごとの既定の中の値（モードを選んで書くとき、今の値がそのモードでなければここから始める）。
+ * プリセットの中の値と同じで、long-lived は feature のもの（パターンは feature/*）
+ */
+const MODE_DEFAULTS: Record<BranchingModeName, BranchingMode> = {
+  "github-flow": BRANCHING_PRESET_MODES["github-flow"],
+  "long-lived": BRANCHING_PRESET_MODES.feature,
+  "git-flow": BRANCHING_PRESET_MODES["git-flow"],
+  env: BRANCHING_PRESET_MODES.env,
+};
+
+/**
+ * モードを選んで書くときの、入れ始めの中の値（dg config branching set が省いた値に使い、設定画面が欄の初めの値に出す）。
+ * 今の値から読み取ったモードが同じならその中の値、違うモードかカスタムならそのモードの既定で、base を今の git.base_branch にする。
+ * 今の base が既定のほかのブランチ（git-flow の main、env の staging・production）と同じ名前なら、base を替えると統合の流れの
+ * 入れ元と入れ先が同じになるので、既定のままにする
+ */
+export function branchingStartOf(
+  name: BranchingModeName,
+  reading: BranchingReading,
+  base: string,
+): BranchingMode {
+  if (reading.mode === name) return reading;
+  const defaults = MODE_DEFAULTS[name];
+  return otherBranchesOf(defaults).includes(base) ? defaults : withBase(defaults, base);
+}
+
+/** 4 つのモードそれぞれの入れ始めの中の値（BRANCHING_MODES の順） */
+export function branchingStartsOf(
+  reading: BranchingReading,
+  base: string,
+): Record<BranchingModeName, BranchingMode> {
+  return Object.fromEntries(
+    BRANCHING_MODES.map((name) => [name, branchingStartOf(name, reading, base)]),
+  ) as Record<BranchingModeName, BranchingMode>;
+}
+
+/** モードの中の値の名前（BranchingMode の、mode のほかの項目）。モードごとに使う名前は BRANCHING_MODE_VALUES */
+export interface BranchingModeValues {
+  base?: string | undefined;
+  branches?: readonly string[] | undefined;
+  develop?: string | undefined;
+  main?: string | undefined;
+  hotfixLabel?: string | undefined;
+  hotfixPrefix?: string | undefined;
+  envs?: readonly string[] | undefined;
+}
+
+/** モードごとの中の値の名前（ヘルプと、モードが使わない値を渡したときの誤りの正本） */
+export const BRANCHING_MODE_VALUES: Record<
+  BranchingModeName,
+  readonly (keyof BranchingModeValues)[]
+> = {
+  "github-flow": ["base"],
+  "long-lived": ["base", "branches"],
+  "git-flow": ["develop", "main", "hotfixLabel", "hotfixPrefix"],
+  env: ["base", "envs"],
+};
+
+/** 渡した中の値のうち、そのモードが使わないものの名前 */
+export function unusedModeValues(
+  name: BranchingModeName,
+  given: BranchingModeValues,
+): (keyof BranchingModeValues)[] {
+  const used = BRANCHING_MODE_VALUES[name];
+  return (Object.keys(given) as (keyof BranchingModeValues)[]).filter(
+    (key) => given[key] !== undefined && !used.includes(key),
+  );
+}
+
+/**
+ * 入れ始めの中の値（start）に、渡した中の値を重ねたモード。値は config に書く形にそろえる（前後の空白を除き、ラベルは小文字）。
+ * そのモードが使わない値は見ない（呼ぶ側が unusedModeValues で先に断る）
+ */
+export function branchingModeWith(start: BranchingMode, given: BranchingModeValues): BranchingMode {
+  const text = (value: string | undefined, fallback: string) => (value ?? fallback).trim();
+  const list = (value: readonly string[] | undefined, fallback: readonly string[]) =>
+    (value ?? fallback).map((entry) => entry.trim()) as NonEmptyList<string>;
+  switch (start.mode) {
+    case "github-flow":
+      return { mode: start.mode, base: text(given.base, start.base) };
+    case "long-lived":
+      return {
+        mode: start.mode,
+        base: text(given.base, start.base),
+        branches: list(given.branches, start.branches),
+      };
+    case "git-flow":
+      return {
+        mode: start.mode,
+        develop: text(given.develop, start.develop),
+        main: text(given.main, start.main),
+        hotfixLabel: text(given.hotfixLabel, start.hotfixLabel).toLowerCase(),
+        hotfixPrefix: text(given.hotfixPrefix, start.hotfixPrefix),
+      };
+    case "env":
+      return {
+        mode: start.mode,
+        base: text(given.base, start.base),
+        envs: list(given.envs, start.envs),
+      };
+  }
+}
+
+export type BranchingConfigKey = (typeof BRANCHING_CONFIG_KEYS)[number];
+
+/** 5 つの値のうちの 1 つの、書く前と後。一覧は、書いていないとき空（[]） */
+export interface BranchingChange {
+  key: BranchingConfigKey;
+  before: string | readonly string[];
+  after: string | readonly string[];
+  changed: boolean;
+}
+
+/** 5 つの値を、キー（BRANCHING_CONFIG_KEYS の順）ごとの値にする。書いていない一覧は空 */
+function valuesByKey(
+  values: BranchingValues,
+): Record<BranchingConfigKey, string | readonly string[]> {
+  return {
+    "git.base_branch": values.git.base_branch,
+    "git.label_bases": values.git.label_bases ?? [],
+    "git.label_prefixes": values.git.label_prefixes ?? [],
+    "git.promotions": values.git.promotions ?? [],
+    "merge.base_methods": values.merge?.base_methods ?? [],
+  };
+}
+
+/**
+ * モードを選んで書くときの、5 つの値それぞれの書く前（今のチームの値）と後（モードが作る値）。モードが使わないキーは後が空になる。
+ * 変わるかは値をそのまま比べる（並びも見る）：書き込みは後の値で置き換えるので、並びだけの違いも書き換えになる
+ */
+export function branchingChangesOf(
+  before: BranchingValues,
+  after: BranchingValues,
+): BranchingChange[] {
+  const from = valuesByKey(before);
+  const to = valuesByKey(after);
+  return BRANCHING_CONFIG_KEYS.map((key) => ({
+    key,
+    before: from[key],
+    after: to[key],
+    changed: JSON.stringify(from[key]) !== JSON.stringify(to[key]),
+  }));
+}
+
 /**
  * モードの base（作業ブランチを切るブランチ。git-flow では develop）を替えたモード。
  * dg init --base-branch はこれでプリセットの base を替えてから値を作り直す。base_branch だけを書き換えると、統合の流れ
@@ -255,9 +407,7 @@ export function withBase(mode: BranchingMode, base: string): BranchingMode {
  * 統合の流れを黙って落とすと頼んだプリセットと違う戦略を書くので、dg init は書く前に断る
  */
 export function presetBaseClash(preset: BranchingPreset, base: string): string | null {
-  const mode = BRANCHING_PRESET_MODES[preset];
-  const others = mode.mode === "git-flow" ? [mode.main] : mode.mode === "env" ? mode.envs : [];
-  return others.includes(base) ? base : null;
+  return otherBranchesOf(BRANCHING_PRESET_MODES[preset]).includes(base) ? base : null;
 }
 
 /** dg init --branching が書く値。base を渡したときは、プリセットのモードの base を替えてから作る */

@@ -40,6 +40,8 @@ const ALLOWED_WRITES: Readonly<Record<string, readonly string[]>> = {
   "components/ticket-props.tsx": ["ticket.move"],
   "components/ticket-props-panel.tsx": ["ticket.update"],
   "pages/config.tsx": ["config.set", "config.unset"],
+  // 設定画面のブランチ戦略の節の、モードを選んで書く欄
+  "pages/config-branching-set.tsx": ["config.branching.set"],
 };
 
 describe("画面から呼ぶ書き込みのコマンド（UI-7）", () => {

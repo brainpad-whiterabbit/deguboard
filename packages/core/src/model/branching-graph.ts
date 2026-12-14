@@ -6,8 +6,11 @@
 import { parseLabelPrefix, withBranchPrefix } from "./branch-prefix.js";
 import {
   BRANCHING_CONFIG_KEYS,
+  type BranchingMode,
+  type BranchingModeName,
   type BranchingReading,
   type BranchingValues,
+  branchingStartsOf,
   readBranchingMode,
 } from "./branching.js";
 import {
@@ -106,14 +109,22 @@ export interface BranchingView {
   graph: BranchingGraph;
   /** モードを読み取る config のキー（BRANCHING_CONFIG_KEYS）。設定画面はこの並びでブランチ戦略の節に項目を集める */
   keys: readonly string[];
+  /**
+   * モードを選んで書くとき（dg config branching set）の、モードごとの入れ始めの中の値：読み取ったモードはその中の値、
+   * ほかはそのモードの既定で base を今の git.base_branch にしたもの（model/branching.ts の branchingStartOf）。
+   * 設定画面はこれを欄の初めの値に出す
+   */
+  starts: Record<BranchingModeName, BranchingMode>;
 }
 
 /** 読み取ったモードとグラフ。どちらも同じ値から作る（モードはグラフを変えない） */
 export function branchingViewOf(facts: BranchingFacts): BranchingView {
+  const mode = readBranchingMode(facts.values);
   return {
-    mode: readBranchingMode(facts.values),
+    mode,
     graph: branchingGraphOf(facts),
     keys: BRANCHING_CONFIG_KEYS,
+    starts: branchingStartsOf(mode, facts.values.git.base_branch),
   };
 }
 

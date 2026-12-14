@@ -660,6 +660,15 @@ squash
 →
 main
 squash
+Choose a mode and write it
+Choose a mode…
+github-flow
+long-lived
+git-flow
+env
+Replaces the five values below together with the ones that the chosen mode and its values make (the values that the mode does not use are emptied). The name of the mode is not recorded (
+dg config branching set
+)
 Base branch
 git.base_branch
 [title] Ask Agent (Shift+F10)

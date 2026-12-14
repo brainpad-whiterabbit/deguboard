@@ -2,7 +2,8 @@
 // 描くだけで、モードの判定も、レーン・分かれ目・合流とその方法の決め方も画面では持たない（core の model/branching-graph.ts）。
 // 画面が決めるのは、レーンの並べ方と座標だけ（branchingLayout）：長く続くレーンを core の順に置き、その base の作業ブランチのレーンを
 // すぐ下に置く。横の位置は、Epic・Iteration の base の分かれ目、作業ブランチ、統合の合流の順に左から並べる（時刻ではなく順番の図）。
-// モードは記録せず値から毎回読むので、節の値を保存したら設定画面が config.branching を読み直してここを描き直す
+// モードは記録せず値から毎回読むので、節の値を保存したら設定画面が config.branching を読み直してここを描き直す。
+// ここは読むだけで、モードを選んで書く欄はこの下の別の部品（config-branching-set.tsx）
 
 import { msg, tr } from "../l10n.js";
 import { trNode } from "../l10n-node.js";
@@ -19,14 +20,19 @@ const MODE_VALUE_LABELS: Record<string, string> = {
   envs: msg("環境の並び"),
 };
 
+/** モードの中の値の表示名（モードを選んで書く欄の見出しにも使う） */
+export function modeValueLabel(key: string): string {
+  const label = MODE_VALUE_LABELS[key];
+  return label === undefined ? key : tr(label);
+}
+
 /** モードの中の値を、表示名と値の組にする。環境の並びは統合の順なので矢印でつなぐ */
 export function modeValues(mode: BranchingView["mode"]): [string, string][] {
   return Object.entries(mode)
     .filter(([key]) => key !== "mode")
     .map(([key, value]) => {
-      const label = MODE_VALUE_LABELS[key];
       const text = Array.isArray(value) ? value.join(key === "envs" ? " → " : ", ") : String(value);
-      return [label === undefined ? key : tr(label), text];
+      return [modeValueLabel(key), text];
     });
 }
 

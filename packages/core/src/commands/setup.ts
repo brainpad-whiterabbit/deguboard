@@ -359,7 +359,7 @@ export const init = defineCommand({
         // 既にある config は書き換えない：プリセットはチームの決まりを覆すので、黙って捨てずに知らせる
         ...(input.branching !== undefined && !newConfig
           ? [
-              `The board already has a config, so --branching ${input.branching} wrote nothing. To change the branching settings, use dg config set (dg config show lists ${BRANCHING_CONFIG_KEYS_TEXT})`,
+              `The board already has a config, so --branching ${input.branching} wrote nothing. To change the branching settings, use dg config branching set <mode> (it writes a mode's values over ${BRANCHING_CONFIG_KEYS_TEXT}; --dry-run shows before and after), or dg config set for one item`,
             ]
           : []),
       ],
@@ -1687,11 +1687,11 @@ function teamWriteOptions(input: PermissionInput & { key: string }): { immediate
   return hasRecord(input) ? { immediate: true } : moveOptions(input.key);
 }
 
-const TEAM_CONFIG_NOTE =
+export const TEAM_CONFIG_NOTE =
   "Changing the team's config.yaml is judged by the Workflow's governance.config (dg workflow show gives its value; see dg workflow show --help for the values): an agent passes --approved-by after a person approved the change, and the approver is recorded in the commit message (--auto goes ahead without asking only when the value is ask_unless_auto). Personal settings (--local) are not judged";
 
 /** config.set と config.unset のヘルプに足す、git.base_branch を変えるときの書き込みの案内（pinBaseBeforeChange） */
-const BASE_PIN_NOTE =
+export const BASE_PIN_NOTE =
   "A change to the team's git.base_branch also writes, in the same commit, the previous value as base to the tickets in progress or in review that have no base recorded, so that work already started keeps its base (the result's warnings list them). ";
 
 export const configSet = defineCommand({
@@ -1813,7 +1813,7 @@ async function requireDataRemoteNoneAllowed(
  * 記録のないチケットは既定を base として読むので、書かずに変えると、始めた作業の base が新しい既定へ動く。
  * 同じ書き込み（同じコミット）に入れ、設定だけが先に届くことをなくす。ほかの項目と、値が変わらない書き込みでは何もしない
  */
-async function pinBaseBeforeChange(
+export async function pinBaseBeforeChange(
   ctx: CommandContext,
   key: string,
   next: unknown,
@@ -1834,7 +1834,11 @@ async function pinBaseBeforeChange(
  * git は `hotfix` と `hotfix/t12-x` を同時に持てないので、書かせると、その決まりに当たるチケットの作業ブランチを作れなくなる。
  * どれを拒むかは model/branch-prefix.ts の blockedPrefixes が決め、ここはブランチがあるかを読んで渡す。ほかの項目では何もしない
  */
-async function requirePrefixesFree(ctx: CommandContext, key: string, next: unknown): Promise<void> {
+export async function requirePrefixesFree(
+  ctx: CommandContext,
+  key: string,
+  next: unknown,
+): Promise<void> {
   if (key !== "git.label_prefixes" || !Array.isArray(next)) return;
   const entries = next.filter((entry): entry is string => typeof entry === "string");
   const previous = ctx.store.teamConfig.git.label_prefixes;

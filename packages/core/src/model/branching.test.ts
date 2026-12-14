@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BRANCHING_CONFIG_KEYS,
+  BRANCHING_MODE_VALUES,
   BRANCHING_MODES,
   BRANCHING_PRESET_MODES,
   BRANCHING_PRESETS,
@@ -7,7 +9,12 @@ import {
   type BranchingMode,
   type BranchingPreset,
   type BranchingValues,
+  branchingChangesOf,
+  branchingModeWith,
+  branchingStartOf,
+  branchingStartsOf,
   branchingValuesOf,
+  unusedModeValues,
   DEFAULT_BRANCHING,
   presetBaseClash,
   presetValuesOf,
@@ -15,6 +22,108 @@ import {
 } from "./branching.js";
 import { configSchema } from "./config.js";
 import { decideMergeMethod } from "./merge-method.js";
+
+describe("モードを選んで書くときの入れ始めの中の値と、書く前後の値", () => {
+  const GIT_FLOW = BRANCHING_PRESET_MODES["git-flow"];
+
+  it("読み取ったモードと同じモードはその中の値、ほかのモードは既定で base を今の base にする", () => {
+    const reading: BranchingMode = { mode: "long-lived", base: "trunk", branches: ["lts/*"] };
+    expect(branchingStartsOf(reading, "trunk")).toEqual({
+      "github-flow": { mode: "github-flow", base: "trunk" },
+      "long-lived": reading,
+      "git-flow": { ...GIT_FLOW, develop: "trunk" },
+      env: { mode: "env", base: "trunk", envs: ["staging", "production"] },
+    });
+  });
+
+  it("カンバンの値がカスタムなら、どのモードも既定で base を今の base にする", () => {
+    const starts = branchingStartsOf({ mode: "custom" }, "develop");
+    expect(Object.keys(starts)).toEqual([...BRANCHING_MODES]);
+    expect(starts["long-lived"]).toEqual({
+      mode: "long-lived",
+      base: "develop",
+      branches: ["feature/*"],
+    });
+    expect(starts["git-flow"]).toEqual(GIT_FLOW);
+  });
+
+  it("今の base が既定のほかのブランチと同じ名前なら、base を替えずに既定のままにする（入れ元と入れ先を同じにしない）", () => {
+    // git-flow の main、env の staging・production
+    expect(branchingStartOf("git-flow", { mode: "custom" }, "main")).toEqual(GIT_FLOW);
+    expect(branchingStartOf("env", { mode: "custom" }, "staging")).toEqual(
+      BRANCHING_PRESET_MODES.env,
+    );
+    for (const name of BRANCHING_MODES)
+      for (const base of ["main", "develop", "staging", "production", "trunk"]) {
+        const values = branchingValuesOf(branchingStartOf(name, { mode: "custom" }, base));
+        expect(configSchema.safeParse(values).success, `${name} ${base}`).toBe(true);
+        expect(readBranchingMode(values).mode, `${name} ${base}`).toBe(name);
+      }
+  });
+
+  it("渡した中の値を入れ始めの値に重ね、config に書く形にそろえる（前後の空白・ラベルの小文字）", () => {
+    expect(
+      branchingModeWith(GIT_FLOW, { main: " release ", hotfixLabel: " Urgent ", envs: ["x"] }),
+    ).toEqual({ ...GIT_FLOW, main: "release", hotfixLabel: "urgent" });
+    expect(
+      branchingModeWith(BRANCHING_PRESET_MODES.env, { base: "trunk", envs: [" qa ", "prod"] }),
+    ).toEqual({ mode: "env", base: "trunk", envs: ["qa", "prod"] });
+    expect(branchingModeWith(BRANCHING_PRESET_MODES.feature, {})).toEqual(
+      BRANCHING_PRESET_MODES.feature,
+    );
+  });
+
+  it("モードが使わない中の値の名前を返す（省いた値は数えない）", () => {
+    expect(unusedModeValues("github-flow", { base: "main", envs: ["x"], develop: "d" })).toEqual([
+      "envs",
+      "develop",
+    ]);
+    expect(unusedModeValues("git-flow", { base: "main" })).toEqual(["base"]);
+    expect(unusedModeValues("env", { base: "main", envs: ["x"], main: undefined })).toEqual([]);
+    // どのモードの値の名前も、BranchingMode の項目と同じ
+    for (const mode of Object.values(BRANCHING_PRESET_MODES))
+      expect([...BRANCHING_MODE_VALUES[mode.mode]]).toEqual(
+        Object.keys(mode).filter((key) => key !== "mode"),
+      );
+  });
+
+  it("5 つの値の前後を決まった順に返し、モードが使わないキーは後が空になる", () => {
+    const before: BranchingValues = {
+      git: {
+        base_branch: "develop",
+        label_bases: ["hotfix=main", "core=lts"],
+        label_prefixes: ["hotfix=hotfix"],
+        promotions: ["develop=main"],
+      },
+      merge: { base_methods: [] },
+    };
+    const changes = branchingChangesOf(before, branchingValuesOf(BRANCHING_PRESET_MODES.env));
+    expect(changes).toEqual([
+      { key: "git.base_branch", before: "develop", after: "main", changed: true },
+      { key: "git.label_bases", before: ["hotfix=main", "core=lts"], after: [], changed: true },
+      { key: "git.label_prefixes", before: ["hotfix=hotfix"], after: [], changed: true },
+      {
+        key: "git.promotions",
+        before: ["develop=main"],
+        after: ["main=staging", "staging=production"],
+        changed: true,
+      },
+      {
+        key: "merge.base_methods",
+        before: [],
+        after: ["staging=merge", "production=merge"],
+        changed: true,
+      },
+    ]);
+    expect(changes.map((c) => c.key)).toEqual([...BRANCHING_CONFIG_KEYS]);
+    // 同じ値は変わらない（書いていない一覧と空の一覧は同じ）
+    expect(
+      branchingChangesOf({ git: { base_branch: "main", promotions: [] } }, BRANCHING_VALUES.env)
+        .filter((c) => !c.changed)
+        .map((c) => c.key),
+    ).toEqual(["git.base_branch", "git.label_bases", "git.label_prefixes"]);
+  });
+});
 
 /** プリセットとは違う名前の中の値（決め打ちの名前でしか行き来できない、という誤りを見つける） */
 const MODES: BranchingMode[] = [
