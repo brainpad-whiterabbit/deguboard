@@ -477,162 +477,123 @@ Have dg lint flag tickets worked on outside an Iteration
 Details
 lint.require_iteration
 Whether dg lint flags tickets that moved past todo or abandoned without being in an Iteration (except done tickets in closed Epics). dg guide work asks to add the ticket to an Iteration before claim
-Model for tier light
+[title] Model for each Plan tier. An agent's column is used instead of the common value when that agent calls dg next, and follows the common value when empty
+Model for each Plan tier. An agent's column is used instead of the common value when that agent calls dg next, and follows the common value when empty
+Details
+models.light
+Model for Plan tier light (docs, settings, and wording only) and for research within implementation. When empty, the parent's model
+When empty: The parent's model
+models.standard
+Model for Plan tier standard (anything that is not light or heavy). When empty, the parent's model
+When empty: The parent's model
+models.heavy
+Model for Plan tier heavy (design decisions, data shapes, multiple packages, bugs of unknown cause). When empty, the parent's model
+When empty: The parent's model
+models.claude-code.light
+Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
+When empty: models.light is used
+models.claude-code.standard
+Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
+When empty: models.standard is used
+models.claude-code.heavy
+Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
+When empty: models.heavy is used
+models.codex.light
+Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
+When empty: models.light is used
+models.codex.standard
+Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
+When empty: models.standard is used
+models.codex.heavy
+Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
+When empty: models.heavy is used
+Common
+Claude Code
+Codex
+light
 [title] Reset to default 
 [aria-label] Reset to Default
 ↺
-[title] Default: 
-Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.light)
+[aria-label] Model for tier light
 [placeholder] e.g. haiku
 [title] Override with a value for this clone only (deguboard-local/config.yaml)
 Change for me only
-[title] Model for Plan tier light and for research
-Model for Plan tier light and for research
-Details
-models.light
-When empty: The parent's model
-Model for Plan tier light (docs, settings, and wording only) and for research within implementation. When empty, the parent's model
-When empty: The parent's model
-Model for tier standard
 [title] Reset to default 
 [aria-label] Reset to Default
 ↺
-[title] Default: 
-Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting models.claude-code.light)
+[aria-label] Model for tier light (Claude Code)
+[placeholder] The parent's model (follows common)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting models.codex.light)
+[aria-label] Model for tier light (Codex)
+[placeholder] The parent's model (follows common)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
+standard
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.standard)
+[aria-label] Model for tier standard
 [placeholder] e.g. sonnet
 [title] Override with a value for this clone only (deguboard-local/config.yaml)
 Change for me only
-[title] Model for Plan tier standard
-Model for Plan tier standard
-Details
-models.standard
-When empty: The parent's model
-Model for Plan tier standard (anything that is not light or heavy). When empty, the parent's model
-When empty: The parent's model
-Model for tier heavy
 [title] Reset to default 
 [aria-label] Reset to Default
 ↺
-[title] Default: 
-Modified
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting models.claude-code.standard)
+[aria-label] Model for tier standard (Claude Code)
+[placeholder] The parent's model (follows common)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Setting models.codex.standard)
+[aria-label] Model for tier standard (Codex)
+[placeholder] The parent's model (follows common)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
+heavy
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.heavy)
+[aria-label] Model for tier heavy
 [placeholder] e.g. opus
 [title] Override with a value for this clone only (deguboard-local/config.yaml)
 Change for me only
-[title] Model for Plan tier heavy
-Model for Plan tier heavy
-Details
-models.heavy
-When empty: The parent's model
-Model for Plan tier heavy (design decisions, data shapes, multiple packages, bugs of unknown cause). When empty, the parent's model
-When empty: The parent's model
-Model for tier light (Claude Code)
 [title] Reset to default 
 [aria-label] Reset to Default
 ↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.claude-code.light)
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
-[title] Model for Plan tier light when this agent calls dg next
-Model for Plan tier light when this agent calls dg next
-Details
-models.claude-code.light
-When empty: models.light is used
-Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
-When empty: models.light is used
-Model for tier standard (Claude Code)
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.claude-code.standard)
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
-[title] Model for Plan tier standard when this agent calls dg next
-Model for Plan tier standard when this agent calls dg next
-Details
-models.claude-code.standard
-When empty: models.standard is used
-Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
-When empty: models.standard is used
-Model for tier heavy (Claude Code)
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.claude-code.heavy)
+[aria-label] Model for tier heavy (Claude Code)
+[placeholder] The parent's model (follows common)
 [title] Override with a value for this clone only (deguboard-local/config.yaml)
 Change for me only
-[title] Model for Plan tier heavy when this agent calls dg next
-Model for Plan tier heavy when this agent calls dg next
-Details
-models.claude-code.heavy
-When empty: models.heavy is used
-Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
-When empty: models.heavy is used
-Model for tier light (Codex)
 [title] Reset to default 
 [aria-label] Reset to Default
 ↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.codex.light)
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
-[title] Model for Plan tier light when this agent calls dg next
-Model for Plan tier light when this agent calls dg next
-Details
-models.codex.light
-When empty: models.light is used
-Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
-When empty: models.light is used
-Model for tier standard (Codex)
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.codex.standard)
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
-[title] Model for Plan tier standard when this agent calls dg next
-Model for Plan tier standard when this agent calls dg next
-Details
-models.codex.standard
-When empty: models.standard is used
-Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
-When empty: models.standard is used
-Model for tier heavy (Codex)
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.codex.heavy)
+[aria-label] Model for tier heavy (Codex)
+[placeholder] The parent's model (follows common)
 [title] Override with a value for this clone only (deguboard-local/config.yaml)
 Change for me only
-[title] Model for Plan tier heavy when this agent calls dg next
-Model for Plan tier heavy when this agent calls dg next
-Details
-models.codex.heavy
-When empty: models.heavy is used
-Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
-When empty: models.heavy is used
 Metrics
 2 settings
 2 changed

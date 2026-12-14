@@ -25,6 +25,8 @@
 // リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes と、
 // 保存済みのデータのリモートは core が決めた data_remotes。remoteHintOf）。
 // guide.notes.* は同じ説明の項目なので、説明を 1 つだけ出し、差し込む先ごとの行の表にする。
+// models.<tier> と agent ごとの models.<agent>.<tier> は、行が段階・列が共通と agent の 1 つの表にする（分け方は config-models.ts、描くのは modelsTable）。
+// 欄ごとの保存・上書き・既定に戻す・検索と絞り込みはほかの行と同じで、agent の列の空の欄は従う共通の値を薄く出す。
 // 検索は表示名・キー・要約・詳しい説明に当て、畳んだ文（キー・詳しい説明）だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
 // 節（まとまり・振り返り・ラベル）は見出しを押して開け閉めし、見出しに項目の数・チームが既定から変えた数・自分で上書きしている数を出す。
 // ブランチ戦略の節は閉じている間、見出しに読み取ったモードも出す。開け閉めは見た目の状態（ui-state.ts の CONFIG_SECTIONS_KEY）に残し、
@@ -82,6 +84,7 @@ import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
 import { BranchingOverview, branchingModeName } from "./config-branching.js";
 import { BranchingSetForm } from "./config-branching-set.js";
 import { formatValue, ListInput } from "./config-list.js";
+import { cellKey, COMMON_COLUMN, modelGrid, type ModelGrid } from "./config-models.js";
 import {
   changeWrite,
   clearsToDefault,
@@ -186,6 +189,7 @@ const NAMES: Record<string, string> = {
   "review.mode": msg("見直しとマージの進め方"),
   "review.heavy_categories": msg("重いとみなす見直しの指摘の種類"),
   "lint.require_iteration": msg("Iteration に入れてから進める"),
+  // models.* の 9 項目は表（modelsTable）の欄に出し、名前は欄の入力欄の名前と、保存の確かめ・メッセージの見出しに使う
   "models.light": msg("段階 light のモデル"),
   "models.standard": msg("段階 standard のモデル"),
   "models.heavy": msg("段階 heavy のモデル"),
@@ -259,6 +263,32 @@ const NOTE_LABELS: Record<string, string> = {
 };
 
 const NOTE_PREFIX = "guide.notes.";
+
+/**
+ * models の表（config-models.ts）の agent の列の見出し。製品名なので訳さない。ないものは agent の名前をそのまま出す。
+ * core の、呼んだ agent を判定できる Adapter の一覧を写すので、そういう Adapter を足したらここにも足す（どの列にも名前があることをテストが確かめる）
+ */
+const AGENT_LABELS: Record<string, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+};
+
+/** models の表の上に出す要約（「詳しく」を兼ねる） */
+const MODELS_SUMMARY = msg(
+  "Plan の段階ごとに使うモデル。agent の列は、その agent が dg next を呼んだときに共通の値の代わりに使い、空なら共通の値に従う",
+);
+
+/** models の表の列の見出し */
+function modelColumnLabel(column: string): string {
+  return column === COMMON_COLUMN ? tr("共通") : (AGENT_LABELS[column] ?? column);
+}
+
+/** models の表の欄に出すもの（FieldRow の cell）。placeholder は agent の列の空の欄に出す、従う共通の値 */
+interface CellInfo {
+  placeholder?: string;
+  /** 欄の値が空で、共通の値に従っている（agent の列だけ） */
+  inherits: boolean;
+}
 
 /** guide.notes.* の項目か（説明を 1 つにまとめて表で出す） */
 function isNoteKey(key: string): boolean {
@@ -1023,6 +1053,8 @@ export function ConfigPage() {
         ) : null}
         {groups.map((g) => {
           const notes = g.fields.filter((f) => isNoteKey(f.key));
+          // models.* の段階ごとのモデルは、行が段階・列が共通と agent の 1 つの表にする（config-models.ts）
+          const { grid, rest } = modelGrid(g.fields.filter((f) => !isNoteKey(f.key)));
           const open = isOpen(g.id, g.changed + g.own);
           return (
             <ConfigFold
@@ -1054,7 +1086,8 @@ export function ConfigPage() {
                   />
                 </>
               ) : null}
-              {g.fields.filter((f) => !isNoteKey(f.key)).map((f) => rowOf(f, "block"))}
+              {rest.map((f) => rowOf(f, "block"))}
+              {grid ? modelsTable(grid) : null}
               {notes.length > 0 ? (
                 <NotesTable field={notes[0]!} detailOpen={notes.some((f) => detailHits.has(f.key))}>
                   {notes.map((f) => rowOf(f, "note"))}
@@ -1087,12 +1120,13 @@ export function ConfigPage() {
     );
   }
 
-  /** 項目の行。block は説明つきの 1 項目、note は guide.notes.* の表の 1 行（説明は表の上に 1 つだけ出す） */
-  function rowOf(f: ConfigField, layout: "block" | "note") {
+  /**
+   * 項目の欄の状態と、欄の下に出す確かめ（confirm）と行の下に開いた欄（openedNode）。行（rowOf）と、
+   * models の表の欄の下の行（modelsTable。欄の幅は狭いので、確かめと開いた欄は表の行の幅で出す）が使う
+   */
+  function partsOf(f: ConfigField) {
     // 欄に出す値と書き先は、効いている値の出どころで決まる（config-source.ts）
     const source = fieldSource(f, view!.team, view!.local);
-    const { value, modified } = source;
-    const own = source.layer === "local";
     // 確かめを待つ間は、待っている項目のほかは入力欄も「既定に戻す」も触れない
     // （触れると待ちが移り、元の項目の下書きが確かめの枠なしで残る）
     const locked = saving.has(f.key) || (pending !== null && pending.key !== f.key);
@@ -1109,6 +1143,158 @@ export function ConfigPage() {
           onCancel={cancel}
         />
       ) : null;
+    const openedNode = open ? (
+      <OpenedField layer={open.layer} onClose={() => setOpened(null)} closeDisabled={toggleLocked}>
+        <FieldInput
+          field={f}
+          id={`${inputId(f.key)}-${open.layer}`}
+          label={
+            open.layer === "local"
+              ? tr("{0} の自分の値", nameOf(f.key))
+              : tr("{0} のチームの値", nameOf(f.key))
+          }
+          value={source.team}
+          draft={open.draft}
+          disabled={locked}
+          onDraft={(v) => setOpened((o) => (o?.key === f.key ? { ...o, draft: v } : o))}
+          onChange={(v) => changeOpened(f, open.layer, v)}
+        />
+      </OpenedField>
+    ) : null;
+    return { source, locked, open, toggleLocked, confirm, openedNode };
+  }
+
+  /**
+   * models の表（config-models.ts の modelGrid。行が段階、列が共通と agent）。欄はほかの行と同じ rowOf で描き、保存・上書き・
+   * 既定に戻すも同じ処理を通る。説明は表の上に 1 つの「詳しく」にまとめ（キーと各項目の説明・空のときの動き）、検索がキーか
+   * 詳しい説明にだけ当たったら開く。agent の列の空の欄は、従う共通の値（効いている値）をプレースホルダに薄く出す。
+   * 欄の下の確かめ・行の下に開いた欄・保存のメッセージは、欄の幅では狭いので、段階の行の下に表の幅の行を足して出す
+   */
+  function modelsTable(grid: ModelGrid) {
+    const fields = [...grid.cells.values()];
+    const commonOf = (tier: string) => {
+      const common = fieldFor(`models.${tier}`);
+      return common ? { field: common, ...fieldSource(common, view!.team, view!.local) } : null;
+    };
+    return (
+      <div className="config-models">
+        <details
+          className="config-more config-field-more"
+          open={fields.some((f) => detailHits.has(f.key))}
+        >
+          <summary>
+            <span className="config-summary muted" title={tr(MODELS_SUMMARY)}>
+              {tr(MODELS_SUMMARY)}
+            </span>
+            <span className="config-more-label">{tr("詳しく")}</span>
+          </summary>
+          <dl className="config-detail config-models-detail">
+            {fields.map((f) => (
+              <div key={f.key}>
+                <dt>
+                  <code className="config-key">{f.key}</code>
+                </dt>
+                <dd>
+                  {detailOf(f) ?? summaryOf(f)}
+                  <FieldHints field={f} current={undefined} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+        <table className="config-models-table">
+          <thead>
+            <tr>
+              <td />
+              {grid.columns.map((c) => (
+                <th key={c} scope="col" data-column={c}>
+                  {modelColumnLabel(c)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {grid.tiers.map((tier) => {
+              const cells = grid.columns.map((c) => grid.cells.get(cellKey(tier, c)));
+              const below = cells.flatMap((f) => {
+                if (f === undefined) return [];
+                const { confirm, openedNode } = partsOf(f);
+                const message = messages[f.key];
+                return confirm || openedNode || message
+                  ? [{ f, confirm, openedNode, message }]
+                  : [];
+              });
+              const common = commonOf(tier);
+              const commonText = common
+                ? isEmptyValue(common.value)
+                  ? common.field.empty !== undefined
+                    ? configDescription(common.field.empty)
+                    : ""
+                  : valueText(common.field, common.value)
+                : "";
+              return [
+                <tr key={tier} data-tier={tier}>
+                  <th scope="row">{tier}</th>
+                  {grid.columns.map((c, i) => {
+                    const f = cells[i];
+                    if (f === undefined) return <td key={c} className="config-model-none" />;
+                    const parts = partsOf(f);
+                    const inherits =
+                      c !== COMMON_COLUMN && isEmptyValue(drafts[f.key] ?? parts.source.value);
+                    return rowOf(
+                      f,
+                      "cell",
+                      c === COMMON_COLUMN
+                        ? { inherits: false }
+                        : {
+                            inherits,
+                            placeholder: commonText
+                              ? tr("{0}（共通に従う）", commonText)
+                              : tr("共通に従う"),
+                          },
+                      parts,
+                    );
+                  })}
+                </tr>,
+                below.length > 0 ? (
+                  <tr key={`${tier}-below`} className="config-model-below">
+                    <td colSpan={grid.columns.length + 1}>
+                      {below.map(({ f, confirm, openedNode, message }) => (
+                        <div key={f.key} className="config-model-below-item" data-below={f.key}>
+                          <p className="config-model-below-name">{nameOf(f.key)}</p>
+                          {openedNode}
+                          {confirm}
+                          {message ? (
+                            <p className="config-error error" role="alert">
+                              {message.text}
+                            </p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                ) : null,
+              ];
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  /**
+   * 項目の行。block は説明つきの 1 項目、note は guide.notes.* の表の 1 行（説明は表の上に 1 つだけ出す）、
+   * cell は models の表の 1 つの欄（説明は表の上に、確かめと開いた欄は表の行の下に modelsTable が出す）
+   */
+  function rowOf(
+    f: ConfigField,
+    layout: "block" | "note" | "cell",
+    cell?: CellInfo,
+    parts = partsOf(f),
+  ) {
+    const { source, locked, open, toggleLocked, confirm, openedNode } = parts;
+    const { value, modified } = source;
+    const own = source.layer === "local";
     // データのリモートが空のときに使う git.remote と、保存済みのデータのリモートが指すものは、効いている値のもの。
     // core は、チームの値のもの（team）と個人を重ねた値のもの（config）を返すので、2 つのリモートの項目のどちらかを
     // 上書きしていれば重ねた値のものを、どちらも上書きしていなければチームの値のもの（チームの値の保存ですぐ新しくなる）を使う
@@ -1131,7 +1317,8 @@ export function ConfigPage() {
         remote={remote}
         marked={own ? "own" : modified ? "modified" : null}
         badges={
-          modified ? (
+          // 表の欄は幅が狭いので「変更あり」の札を置かず、ほかの行と同じ左の線と「既定に戻す」で示す
+          modified && layout !== "cell" ? (
             <span className="badge config-modified" title={tr("既定は {0}", defaultText(f))}>
               {tr("変更あり")}
             </span>
@@ -1181,33 +1368,14 @@ export function ConfigPage() {
             </button>
           ) : null
         }
-        opened={
-          open ? (
-            <OpenedField
-              layer={open.layer}
-              onClose={() => setOpened(null)}
-              closeDisabled={toggleLocked}
-            >
-              <FieldInput
-                field={f}
-                id={`${inputId(f.key)}-${open.layer}`}
-                label={
-                  open.layer === "local"
-                    ? tr("{0} の自分の値", nameOf(f.key))
-                    : tr("{0} のチームの値", nameOf(f.key))
-                }
-                value={source.team}
-                draft={open.draft}
-                disabled={locked}
-                onDraft={(v) => setOpened((o) => (o?.key === f.key ? { ...o, draft: v } : o))}
-                onChange={(v) => changeOpened(f, open.layer, v)}
-              />
-            </OpenedField>
-          ) : null
-        }
+        opened={openedNode}
+        inherits={cell?.inherits ?? false}
       >
         <FieldInput
           field={f}
+          // 表の欄は名前の label を置かないので、欄に項目の名前を付ける
+          label={layout === "cell" ? nameOf(f.key) : undefined}
+          placeholder={cell?.placeholder}
           value={value}
           draft={drafts[f.key]}
           disabled={locked || open !== null}
@@ -1292,11 +1460,17 @@ function FieldRow({
   lead,
   opened,
   remote,
+  inherits,
   children,
 }: {
   field: ConfigField;
-  /** block は名前と欄の 1 行・要約の 1 行（「詳しく」を兼ねる）の 1 項目、note は guide.notes.* の表の 1 行（説明は表の上の NotesTable が出す） */
-  layout: "block" | "note";
+  /**
+   * block は名前と欄の 1 行・要約の 1 行（「詳しく」を兼ねる）の 1 項目、note は guide.notes.* の表の 1 行（説明は表の上の NotesTable が出す）、
+   * cell は models の表の 1 つの欄（名前は表の見出しが示し、説明は表の上に、欄の下に出すもの（opened・confirm・message）は表の行の下に modelsTable が出す）
+   */
+  layout: "block" | "note" | "cell";
+  /** 表の欄の値が空で、共通の値に従っている（cell だけ。欄を薄く出す） */
+  inherits?: boolean;
   /** 検索が畳んだ文（キー・詳しい説明）にだけ当たったので「詳しく」を開いて出す */
   detailOpen: boolean;
   /** 欄に出している値（入力中の値があればそれ）。選択肢の説明と空のときの 1 行はこの値で決める */
@@ -1362,6 +1536,22 @@ function FieldRow({
     section: ASK_SECTIONS.configRow,
     item: field.key,
   };
+  if (layout === "cell")
+    return (
+      <td
+        className={`config-field config-model-cell${marked ? ` ${marked}` : ""}${inherits ? " config-model-inherit" : ""}`}
+        data-key={field.key}
+      >
+        {/* 頼める場所は欄の上の小さな見出し（既定に戻す・札・保存中）。欄ごとにその項目のキーを渡す */}
+        <AskSpotBox className="config-field-head config-model-head" {...askSpot}>
+          {nameAction}
+          {badges}
+          {busy ? <span className="muted">{tr("保存中…")}</span> : null}
+        </AskSpotBox>
+        {control}
+        {lead}
+      </td>
+    );
   if (layout === "note")
     return (
       <tr className={className} data-key={field.key}>
@@ -1971,6 +2161,7 @@ function FieldInput({
   field,
   id = inputId(field.key),
   label,
+  placeholder,
   value,
   draft,
   disabled,
@@ -1979,7 +2170,9 @@ function FieldInput({
 }: {
   field: ConfigField;
   id?: string;
-  label?: string;
+  label?: string | undefined;
+  /** 文字の欄のプレースホルダ。渡さなければ例（exampleText。models の表の agent の列は従う共通の値） */
+  placeholder?: string | undefined;
   value: unknown;
   draft: unknown;
   disabled: boolean;
@@ -2048,7 +2241,7 @@ function FieldInput({
           aria-label={label}
           type={field.type === "number" ? "number" : "text"}
           className="config-text"
-          placeholder={exampleText(field)}
+          placeholder={placeholder ?? exampleText(field)}
           value={String(draft ?? shownDefault(value, field.default) ?? "")}
           disabled={disabled}
           onChange={(e) => onDraft(e.target.value)}
