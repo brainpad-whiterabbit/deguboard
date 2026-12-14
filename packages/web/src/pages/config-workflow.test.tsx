@@ -3,7 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it } from "vitest";
 import {
   ASK_WORKFLOW_KEY,
+  DECISIONS,
   DEFAULT_WORKFLOW,
+  FACT_NAMES,
+  FLOW_BUNDLED_STAGES,
   resolveWorkflow,
   workflowSections,
   type WorkflowDefinition,
@@ -22,6 +25,7 @@ import {
   workflowMatches,
   workflowRowName,
   workflowSectionName,
+  workflowValueWord,
 } from "./config-workflow.js";
 
 afterEach(() => {
@@ -134,20 +138,47 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
         ),
         s.key,
       ).toEqual(s.rows.map((r) => `workflow.${r.key}`));
-    // 値の後ろに「変更あり」の札が付くかは既定との差で決まるので、ここでは値だけを見る（札は次のテスト）
+    // 値は表示言語の言葉と元の値（code）を並べる。値の後ろに「変更あり」の札が付くかは既定との差で決まるので、ここでは値だけを見る（札は次のテスト）
     expect(cells("exceptions.abandon")).toEqual([
       "やめる（abandoned へ動かす）",
       "exceptions.abandon",
-      expect.stringMatching(/^always_ask/),
+      expect.stringMatching(/^エージェントはいつも人に聞く always_ask/),
+    ]);
+    expect(
+      [...rowOf("exceptions.abandon").querySelectorAll(".config-workflow-item > *")].map((e) => [
+        e.tagName,
+        e.textContent,
+      ]),
+    ).toEqual([
+      ["SPAN", "エージェントはいつも人に聞く"],
+      ["CODE", "always_ask"],
     ]);
     expect(cells("governance.delete")).toEqual([
       "チケットの削除",
       "governance.delete",
-      expect.stringMatching(/^human_only/),
+      expect.stringMatching(/^人だけ human_only/),
     ]);
-    // リストは値を並べ、空のリストは「空」
-    expect(cells("boundaries.todo.in_progress.requires")[2]).toBe("deps_done");
+    // リストは値ごとに言葉と元の値を並べ、空のリストは「空」
+    expect(cells("boundaries.todo.in_progress.requires")[2]).toBe("依存先が終わった deps_done");
     expect(cells("boundaries.in_progress.review.requires")[2]).toBe("空");
+    // 表示名と WIP の上限は言葉を持たず、値のまま
+    expect(rowOf("states.todo.label").querySelector(".config-workflow-word")).toBeNull();
+    expect(rowOf("wip.in_progress").querySelector(".config-workflow-word")).toBeNull();
+    // governance は「操作｜だれが」の列の見出しを付けた 2 列の表。ほかの節に列の見出しはない
+    const who = sectionOf("governance").querySelector("table")!;
+    expect(who.classList.contains("config-workflow-who")).toBe(true);
+    expect(
+      within(who)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["操作", "だれが"]);
+    expect(
+      [...who.querySelectorAll("tbody tr")].map((r) => r.querySelectorAll("th, td").length),
+    ).toEqual(Array(6).fill(2));
+    expect(within(who).getByRole("row", { name: /チケットの削除/ })).toBe(
+      rowOf("governance.delete"),
+    );
+    expect(document.querySelectorAll("thead")).toHaveLength(1);
     // 入力欄は検索だけで、ボタンは頼む吹き出しだけ（保存・既定に戻すはない）
     expect([...panel().querySelectorAll("input, select, textarea")]).toEqual([
       screen.getByLabelText("設定を検索"),
@@ -173,19 +204,26 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       jaOf("Todo"),
     ]);
     expect(marks("states.todo.label")).toEqual([false, null]);
-    expect(cells("flow.assign")[2]).toBe("always_ask");
+    expect(cells("flow.assign")[2]).toBe("エージェントはいつも人に聞く always_ask");
     expect(marks("flow.assign")).toEqual([false, null]);
-    expect(cells("governance.create")[2]).toBe("always_ask");
+    expect(cells("governance.create")[2]).toBe("エージェントはいつも人に聞く always_ask");
     expect(cells("wip.in_progress")[2]).toBe("5");
     expect(marks("wip.in_progress")).toEqual([false, null]);
-    // 書いた値：書いたまま出し、「変更あり」の title に既定を出す（表示名の既定は訳）
+    // 書いた値：書いたまま出し、「変更あり」の title に既定を言葉と元の値で出す（表示名の既定は訳）
     expect(cells("states.review.label")[2]).toBe("Client Review変更あり");
     expect(marks("states.review.label")).toEqual([true, `既定は ${jaOf("Review")}`]);
-    expect(cells("boundaries.review.done.decide")[2]).toBe("human_only変更あり");
-    expect(marks("boundaries.review.done.decide")).toEqual([true, "既定は ask_unless_auto"]);
+    expect(cells("boundaries.review.done.decide")[2]).toBe("人だけ human_only変更あり");
+    expect(marks("boundaries.review.done.decide")).toEqual([
+      true,
+      "既定は エージェントは --auto のほかは人に聞く（ask_unless_auto）",
+    ]);
     expect(marks("boundaries.review.done.requires")).toEqual([false, null]);
-    expect(marks("flow.release")).toEqual([true, "既定は always_ask"]);
-    expect(cells("flow.skip")[2]).toBe("retro変更あり");
+    expect(marks("flow.release")).toEqual([
+      true,
+      "既定は エージェントはいつも人に聞く（always_ask）",
+    ]);
+    // skip の段階は段階の名前の言葉で出す
+    expect(cells("flow.skip")[2]).toBe("振り返り retro変更あり");
     expect(marks("flow.skip")).toEqual([true, "既定は 空"]);
     // wip は書いた列だけに上限が付く：既定で上限のある review は「上限なし」になる
     expect(cells("wip.review")[2]).toBe("上限なし変更あり");
@@ -207,7 +245,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(cells("flow.deploy-staging")).toEqual([
       "deploy-staging",
       "flow.deploy-staging",
-      "always_ask独自の段階",
+      "エージェントはいつも人に聞く always_ask独自の段階",
     ]);
     expect(row.classList.contains("modified")).toBe(true);
     expect(row.querySelector(".config-custom-stage")!.textContent).toBe("独自の段階");
@@ -234,22 +272,29 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       "flow.audit.enter",
     ]);
     // 省いた enter は既定のまま
-    expect(cells("flow.assign.enter")).toEqual(["割り当てに入る", "flow.assign.enter", "anyone"]);
+    expect(cells("flow.assign.enter")).toEqual([
+      "割り当てに入る",
+      "flow.assign.enter",
+      "だれでも anyone",
+    ]);
     expect(marks("flow.assign.enter")).toEqual([false, null]);
     // 書いた enter
     expect(cells("flow.audit.enter")).toEqual([
       "リポジトリの見直しに入る",
       "flow.audit.enter",
-      "always_ask変更あり",
+      "エージェントはいつも人に聞く always_ask変更あり",
     ]);
-    expect(marks("flow.audit.enter")).toEqual([true, "既定は ask_unless_auto"]);
+    expect(marks("flow.audit.enter")).toEqual([
+      true,
+      "既定は エージェントは --auto のほかは人に聞く（ask_unless_auto）",
+    ]);
     // enter を持たない計画には行がない
     expect(keys).not.toContain("flow.plan.enter");
     // 独自の段階の enter は既定を持つ行で、「独自の段階」の札と after・guide は段階の行にだけ付く
     expect(cells("flow.deploy-staging.enter")).toEqual([
       "deploy-staging に入る",
       "flow.deploy-staging.enter",
-      "anyone",
+      "だれでも anyone",
     ]);
     expect(rowOf("flow.deploy-staging.enter").querySelector(".config-custom-stage")).toBeNull();
   });
@@ -403,6 +448,17 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
         "Todo",
       ]);
       expect(cells("wip.review")[2]).toBe("No limitModified");
+      // 値の言葉と列の見出しも英語で、元の値はそのまま
+      expect(cells("governance.delete")[2]).toBe("People only human_only");
+      expect(cells("boundaries.todo.in_progress.requires")[2]).toBe(
+        "Dependencies are done deps_done",
+      );
+      expect(cells("flow.skip")[2]).toBe("Retro retroModified");
+      expect(
+        within(sectionOf("governance"))
+          .getAllByRole("columnheader")
+          .map((h) => h.textContent),
+      ).toEqual(["Operation", "Who"]);
       expect(cells("flow.audit.enter")[0]).toBe("Entering audit");
       expect(cells("flow.deploy-staging.enter")[0]).toBe("Entering deploy-staging");
       expect(rowOf("flow.deploy-staging").querySelector(".config-custom-stage")!.textContent).toBe(
@@ -433,6 +489,32 @@ describe("Workflow のタブの部品", () => {
     expect(workflowSectionName("unknown")).toBe("unknown");
     expect(workflowRowName("flow.deploy-staging")).toBe("deploy-staging");
     expect(workflowRowName("flow.deploy-staging.enter")).toBe("deploy-staging に入る");
+  });
+
+  it("core のどの権限の値・事実・同梱の段階にも言葉があり、どの表で引くかは行の key で決める（表示名と WIP の上限は言葉を持たない）", () => {
+    for (const d of DECISIONS) {
+      expect(workflowValueWord("governance.delete", d), d).toBeDefined();
+      expect(workflowValueWord("flow.audit.enter", d), d).toBeDefined();
+    }
+    for (const f of FACT_NAMES) {
+      const word = workflowValueWord("boundaries.review.done.requires", f);
+      expect(word, f).toBeDefined();
+      expect(workflowValueWord("boundaries.review.done.requires", `!${f}`)).toBe(`否定：${word}`);
+    }
+    for (const s of FLOW_BUNDLED_STAGES) expect(workflowValueWord("flow.skip", s), s).toBeDefined();
+    // 独自の段階と知らない値は言葉を持たない
+    expect(workflowValueWord("flow.skip", "deploy-staging")).toBeUndefined();
+    expect(workflowValueWord("boundaries.review.done.requires", "unknown")).toBeUndefined();
+    // 表示名に権限の値と同じ文字を書いても訳さない
+    expect(workflowValueWord("states.todo.label", "anyone")).toBeUndefined();
+    expect(workflowValueWord("wip.todo", "3")).toBeUndefined();
+  });
+
+  it("workflowMatches は値の言葉でも当たる", () => {
+    const sections = workflowSections(resolveWorkflow(WRITTEN_OVER_BASE));
+    expect(workflowMatches(sections, "人だけ").flatMap((s) => s.rows.map((r) => r.key))).toEqual(
+      workflowMatches(sections, "human_only").flatMap((s) => s.rows.map((r) => r.key)),
+    );
   });
 
   it("workflowMatches は検索語が空ならすべてを返し、行に当たった節は当たった行だけにする", () => {

@@ -1,7 +1,8 @@
 // 設定画面の「Workflow」のタブ（UI-14）。今効いている workflow.yaml を読むだけで出す。入力欄も保存の操作も置かない。
 // workflow.show の sections（core が省いた値を既定で埋め、行ごとに既定と違うかを決めたもの）を写すだけで、画面は Workflow を解釈しない。
 // 節は workflow.yaml の最上位の項目（states・boundaries・exceptions・wip・flow・governance）、行はその下の値で、
-// guide.notes.* の表と同じく名前とキーを左、値を右に置く。既定と違う行にはほかの項目と同じ左の線と「変更あり」（title に既定の値）を、
+// guide.notes.* の表と同じく名前とキーを左、値を右に置く。値は表示言語の言葉（権限の値・条件の事実・段階）と元の値を並べて出し、
+// governance は「操作｜だれが」の列の見出しを付けた 2 列の表にする。既定と違う行にはほかの項目と同じ左の線と「変更あり」（title に既定の値）を、
 // 独自の段階には「独自の段階」の札と after・guide を付ける。
 // 変更は画面でしない：行と節の見出しの頼む吹き出しから、workflow.<key> を core の ask に渡して /dgconfig に頼む
 // （エージェントが前と後の差を見せ、人の承認を得てから dg workflow set で書く。値の意味も頼んで聞く）
@@ -108,21 +109,85 @@ export function workflowRowName(key: string): string {
   return stage === undefined ? (key.split(".").at(-1) ?? key) : tr("{0} に入る", stage);
 }
 
-/** 値の短い書き方。リストは [a, b]、空のリストは「空」、上限のない列（null）は「上限なし」 */
-function valueText(value: WorkflowRow["value"] | undefined): string {
+/**
+ * 権限の値の言葉。鍵は core の DECISIONS（どの値にも言葉があることをテストが確かめる）。
+ * 値は人とエージェントにどう効くかを短く言う（判定の正本は core の workflow/conditions.ts）
+ */
+const DECISION_WORDS: Record<string, string> = {
+  human_only: msg("人だけ"),
+  always_ask: msg("エージェントはいつも人に聞く"),
+  ask_unless_auto: msg("エージェントは --auto のほかは人に聞く"),
+  anyone: msg("だれでも"),
+  agent_only: msg("エージェントだけ"),
+};
+
+/** 越える条件（requires）の事実の言葉。鍵は core の FACT_NAMES（どの事実にも言葉があることをテストが確かめる）。! の付いた否定は「否定：」を前に付ける */
+const FACT_WORDS: Record<string, string> = {
+  deps_done: msg("依存先が終わった"),
+  branch_exists: msg("ブランチがある"),
+  branch_pushed: msg("ブランチを push した"),
+  branch_merged: msg("ブランチがマージされた"),
+  pr_open: msg("PR が開いている"),
+  pr_draft: msg("PR が下書き"),
+  pr_merged: msg("PR がマージされた"),
+};
+
+/** 流れから外す段階（skip）に書ける同梱の段階の言葉。鍵は core の FLOW_BUNDLED_STAGES。独自の段階は名前のまま */
+const STAGE_WORDS: Record<string, string> = {
+  assign: msg("割り当て"),
+  check: msg("点検"),
+  plan: msg("計画"),
+  work: msg("実装"),
+  audit: msg("リポジトリの見直し"),
+  release: msg("リリース"),
+  retro: msg("振り返り"),
+};
+
+/** 表から言葉を引く（今の言語）。表にない値は undefined */
+function lookup(table: Record<string, string>, value: string): string | undefined {
+  const word = Object.hasOwn(table, value) ? table[value] : undefined;
+  return word === undefined ? undefined : tr(word);
+}
+
+/**
+ * 行の値 1 つの言葉（今の言語）。どの表で引くかは値でなく行の key で決める（表示名に anyone と書いても訳さない）。
+ * 表示名と WIP の上限は言葉を持たず、undefined
+ */
+export function workflowValueWord(rowKey: string, value: string): string | undefined {
+  if (rowKey.startsWith("states.") || rowKey.startsWith("wip.")) return undefined;
+  if (rowKey.endsWith(".requires")) {
+    const negated = value.startsWith("!");
+    const word = lookup(FACT_WORDS, negated ? value.slice(1) : value);
+    return word === undefined || !negated ? word : tr("否定：{0}", word);
+  }
+  if (rowKey === "flow.skip") return lookup(STAGE_WORDS, value);
+  return lookup(DECISION_WORDS, value);
+}
+
+/** 値 1 つの文：言葉があれば「言葉（元の値）」、なければ元の値 */
+function itemText(rowKey: string, value: string): string {
+  const word = workflowValueWord(rowKey, value);
+  return word === undefined ? value : tr("{0}（{1}）", word, value);
+}
+
+/** 値の短い書き方。リストは値ごとの文を「、」でつなぎ、空のリストは「空」、上限のない列（null）は「上限なし」 */
+function valueText(rowKey: string, value: WorkflowRow["value"] | undefined): string {
   if (value === null || value === undefined) return tr("上限なし");
-  if (Array.isArray(value)) return value.length === 0 ? tr("空") : `[${value.join(", ")}]`;
-  return String(value);
+  if (Array.isArray(value))
+    return value.length === 0 ? tr("空") : value.map((v) => itemText(rowKey, v)).join(tr("、"));
+  return itemText(rowKey, String(value));
 }
 
 /**
  * 行に出す値。既定のままの値は、訳のある既定（Status の表示名）なら表示言語の訳で出す（UI-11）。
  * 既定のままかは core の modified で決め、画面では比べない
  */
+function shownRaw(row: WorkflowRow): WorkflowRow["value"] {
+  return row.modified ? row.value : (shownDefaultText(row.value) as WorkflowRow["value"]);
+}
+
 function shownValue(row: WorkflowRow): string {
-  return valueText(
-    row.modified ? row.value : (shownDefaultText(row.value) as WorkflowRow["value"]),
-  );
+  return valueText(row.key, shownRaw(row));
 }
 
 /**
@@ -192,7 +257,18 @@ export function WorkflowPanel({
             {Object.hasOwn(SECTIONS, section.key) ? (
               <p className="config-summary muted">{tr(SECTIONS[section.key]!.summary)}</p>
             ) : null}
-            <table className="config-notes-table">
+            {/* 権限（governance）は、どの行も「操作」と「だれが」の組なので、列の見出しを付けた 2 列の表にする（左パネルでも 2 列のまま） */}
+            <table
+              className={`config-notes-table${section.key === "governance" ? " config-workflow-who" : ""}`}
+            >
+              {section.key === "governance" ? (
+                <thead>
+                  <tr>
+                    <th scope="col">{tr("操作")}</th>
+                    <th scope="col">{tr("だれが")}</th>
+                  </tr>
+                </thead>
+              ) : null}
               <tbody>
                 {section.rows.map((row) => (
                   <WorkflowRowView key={row.key} row={row} />
@@ -206,9 +282,24 @@ export function WorkflowPanel({
   );
 }
 
+/**
+ * 値 1 つ。言葉があれば言葉と元の値（code）を並べて出す。元の値は title でなく文として出すので、
+ * キーボードでも読み上げでも届く
+ */
+function ValueItem({ rowKey, value }: { rowKey: string; value: string }) {
+  const word = workflowValueWord(rowKey, value);
+  if (word === undefined) return <code>{value}</code>;
+  return (
+    <span className="config-workflow-item">
+      <span className="config-workflow-word">{word}</span> <code>{value}</code>
+    </span>
+  );
+}
+
 /** 値 1 つの行。左に名前とキー（頼む吹き出しつき）、右に値と札。読むだけで入力欄は置かない */
 function WorkflowRowView({ row }: { row: WorkflowRow }) {
   const { value } = row;
+  const raw = shownRaw(row);
   return (
     <tr
       className={`config-field config-note${row.modified ? " modified" : ""}`}
@@ -230,9 +321,9 @@ function WorkflowRowView({ row }: { row: WorkflowRow }) {
           {value === null || (Array.isArray(value) && value.length === 0) ? (
             <span className="muted">{shownValue(row)}</span>
           ) : Array.isArray(value) ? (
-            value.map((v) => <code key={v}>{v}</code>)
+            value.map((v) => <ValueItem key={v} rowKey={row.key} value={v} />)
           ) : (
-            <code>{shownValue(row)}</code>
+            <ValueItem rowKey={row.key} value={String(raw)} />
           )}
           {row.custom ? (
             <span className="badge config-custom-stage">{tr("独自の段階")}</span>
@@ -241,7 +332,7 @@ function WorkflowRowView({ row }: { row: WorkflowRow }) {
               className="badge config-modified"
               title={tr(
                 "既定は {0}",
-                valueText(shownDefaultText(row.default) as WorkflowRow["value"]),
+                valueText(row.key, shownDefaultText(row.default) as WorkflowRow["value"]),
               )}
             >
               {tr("変更あり")}
