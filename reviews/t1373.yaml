@@ -1,0 +1,18 @@
+ticket: t1373
+rounds:
+  - at: 2026-12-14T00:15:09Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/model/branching.ts
+        line: 221
+        reason: "withBase replaces only the preset's base, so a --base-branch equal to another branch of the preset makes a promotion whose from and to are the same: dg init --branching git-flow --base-branch main writes git.promotions [main=main], and --branching env --base-branch staging writes [staging=staging, ...]. parsePromotion rejects from==to, so store.writeConfig fails with VALIDATION_FAILED 'The config update does not match the schema' (an entry 'is not in the form <from>=<to>'). Before this PR the same commands succeeded (git-flow wrote develop=main with base main). The ticket says the combination is not refused, and the help does not mention this failure; no test covers it."
+        fix: Decide the behavior for a base that equals another branch of the preset (for example drop the promotion/env whose from equals its to, or reject early with a clear UsageError that names the conflict), implement it in presetValuesOf/withBase, state it in the --base-branch help, and add a test for git-flow + main and env + staging.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/model/branching.ts
+        line: 221
+        reason: withBase is exported but used only by presetValuesOf in the same file.
+        fix: Make withBase a module-local function, or test it directly if the export is meant.
