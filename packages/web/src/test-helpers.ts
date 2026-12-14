@@ -35,6 +35,18 @@ import type {
   WorkflowView,
 } from "./types.js";
 
+/**
+ * config.branching の結果の keys（core の BRANCHING_CONFIG_KEYS。web は core の実行時の定数を取り込まないので写し、
+ * 並びは core の commands/branching.test.ts が確かめる）
+ */
+export const BRANCHING_KEYS = [
+  "git.base_branch",
+  "git.label_bases",
+  "git.label_prefixes",
+  "git.promotions",
+  "merge.base_methods",
+];
+
 export interface Fixture {
   tickets: TicketRow[];
   epics: EpicRow[];
@@ -327,6 +339,7 @@ export function mockClient(data = fixture()): MockClient {
           { from: "<id>-<value>", to: "main", kind: "work", method: "squash", refused: false },
         ],
       },
+      keys: BRANCHING_KEYS,
     }),
     whoami: () => ({
       id: "eiki",

@@ -3,7 +3,7 @@
 // 読んだ事実（from に to にない変更があるか。git/promotion.ts）を受けて決める。組み合わせは promote-next.test.ts が網羅する。
 // 勧めるだけで起票しない：起票は人の承認で行う（次の統合をいつ出すかは、人が決めるリリースの判断）
 
-import { parsePromotion, type Promote } from "../model/promote.js";
+import { epicPromoteTargetOf, parsePromotion, type Promote } from "../model/promote.js";
 import type { Status } from "../model/common.js";
 import { shellQuote as q } from "../shell-quote.js";
 import { agentDg as dg, suggestedCreate as createCommand, type SuggestionStep } from "./helpers.js";
@@ -42,10 +42,8 @@ const keyOf = (p: Promote): string => `${p.from}=${p.to}`;
 
 /**
  * 統合の候補を、git を読まずに決める。候補は 2 つの出どころから：
- * - Epic：開いている Epic の base が dg の作ったブランチ（base_created の branch と同じ）で、Epic のチケット（abandoned と
- *   統合チケットを除く）が 1 枚以上あってすべて done。統合する先は、git.promotions にその base を from とする宣言があればその to、
- *   なければ既定の base（dg はそこから Epic の base を作った）。人が用意したブランチ（base_created がない）は、いつ統合するかを
- *   dg が知らないので、宣言（git.promotions）に任せる。統合チケットを数えないのは、Epic に入れた統合チケット自身が
+ * - Epic：開いている Epic の base に統合する先があり（model/promote.ts の epicPromoteTargetOf。dg の作ったブランチだけ）、
+ *   Epic のチケット（abandoned と統合チケットを除く）が 1 枚以上あってすべて done。統合チケットを数えないのは、Epic に入れた統合チケット自身が
  *   終わっていないことで、勧めが止まらないようにするため（止めるのは下の openPromotes）
  * - 宣言：git.promotions の各項目
  * 同じ from と to の終わっていない統合チケットがある候補は外す（もう起票してある）。同じ組は 1 つにまとめ、Epic の候補を先に置く
@@ -54,10 +52,11 @@ export function promoteCandidatesOf(f: PromoteBoardFacts): PromoteCandidate[] {
   const declared = f.promotions.flatMap((entry) => parsePromotion(entry) ?? []);
   const found: PromoteCandidate[] = [];
   const { epic } = f;
-  if (epic && epic.status === "open" && epic.base !== undefined && epic.base === epic.baseCreated) {
+  const to =
+    epic?.status === "open" ? epicPromoteTargetOf(epic, declared, f.defaultBase) : undefined;
+  if (epic && epic.base !== undefined && to !== undefined) {
     const work = epic.tickets.filter((t) => t.status !== "abandoned" && t.promote === undefined);
-    const to = declared.find((p) => p.from === epic.base)?.to ?? f.defaultBase;
-    if (work.length > 0 && work.every((t) => t.status === "done") && to !== epic.base)
+    if (work.length > 0 && work.every((t) => t.status === "done"))
       found.push({ from: epic.base, to, reason: "epic_done", epic: epic.id });
   }
   for (const promote of declared) found.push({ ...promote, reason: "promotion" });

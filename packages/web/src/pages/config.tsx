@@ -67,11 +67,12 @@ export const RETRO_ITEM_PREFIX = "retro.perspectives.";
 const BRANCHING_GROUP = "branching";
 
 /**
- * 画面のまとまり。keys に挙げた項目はそのまとまりへ、ほかはキーの最上位（commit.mode なら commit）で振り分ける。
- * 「ブランチ戦略」は、どこから切ってどこへどう入れるかを決める項目（core の config.branching が読む 5 つの値と、
- * マージの方法・後始末）を 1 つに集め、先頭に読み取ったモードと git のグラフを出す（config-branching.tsx）
+ * 画面のまとまり。ブランチ戦略のキーに挙がった項目はそのまとまりへ、ほかはキーの最上位（commit.mode なら commit）で振り分ける。
+ * 「ブランチ戦略」は、どこから切ってどこへどう入れるかを決める項目（core の config.branching が読む値と、
+ * マージの方法・後始末）を 1 つに集め、先頭に読み取ったモードと git のグラフを出す（config-branching.tsx）。
+ * config.branching が読む値のキーは、web が core の定数を取り込めないので、その結果の keys から受け取る（groupOf の引数）
  */
-const GROUPS: { id: string; label: string; tops: string[]; keys?: string[] }[] = [
+const GROUPS: { id: string; label: string; tops: string[] }[] = [
   { id: "commit", label: msg("コミットと push"), tops: ["commit", "push"] },
   {
     id: "agent",
@@ -85,7 +86,6 @@ const GROUPS: { id: string; label: string; tops: string[]; keys?: string[] }[] =
     id: BRANCHING_GROUP,
     label: msg("ブランチ戦略"),
     tops: ["merge"],
-    keys: ["git.base_branch", "git.label_bases", "git.label_prefixes", "git.promotions"],
   },
   { id: "ticket", label: msg("チケット"), tops: ["priority"] },
   { id: "guide", label: msg("ガイドの差し込み"), tops: ["guide"] },
@@ -261,9 +261,12 @@ export function formatValue(value: unknown): string {
   return String(value);
 }
 
-export function groupOf(key: string): string {
-  const named = GROUPS.find((g) => g.keys?.includes(key));
-  if (named) return named.id;
+/**
+ * 項目のまとまり。branchingKeys は config.branching の結果の keys で、読めるまでと読めなかったときは空
+ * （そのあいだ git.* の項目は Git の節に出し、読めたらブランチ戦略の節へ移す）
+ */
+export function groupOf(key: string, branchingKeys: readonly string[]): string {
+  if (branchingKeys.includes(key)) return BRANCHING_GROUP;
   const top = key.split(".")[0] ?? key;
   return GROUPS.find((g) => g.tops.includes(top))?.id ?? OTHER_GROUP.id;
 }
@@ -677,11 +680,15 @@ export function ConfigPage() {
       if (match === "detail") detailHits.add(f.key);
       return match !== null;
     });
+    const branchingKeys = branching?.keys ?? [];
     const groups = [...GROUPS, OTHER_GROUP]
-      .map((g) => ({ ...g, fields: fields.filter((f) => groupOf(f.key) === g.id) }))
+      .map((g) => ({
+        ...g,
+        fields: fields.filter((f) => groupOf(f.key, branchingKeys) === g.id),
+      }))
       .filter((g) => g.fields.length > 0);
     return { groups, detailHits };
-  }, [view, tab, query]);
+  }, [view, tab, query, branching]);
 
   /** 振り返りの節に出す観点（チームのタブだけ）。既定のままの観点は表示言語の訳にしてから検索する。検索に当たらなければ空 */
   const retro = useMemo(

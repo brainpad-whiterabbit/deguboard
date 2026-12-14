@@ -8,7 +8,7 @@ import { msg, tr } from "../l10n.js";
 import { trNode } from "../l10n-node.js";
 import type { BranchingGraph, BranchingLane, BranchingMerge, BranchingView } from "../types.js";
 
-/** モードの中の値の表示名。鍵は core の BranchingMode の値の名前で、ない名前はそのまま出す */
+/** モードの中の値の表示名。鍵は core の BranchingMode（model/branching.ts）の値の名前で、ない名前はそのまま出す */
 const MODE_VALUE_LABELS: Record<string, string> = {
   base: msg("基準のブランチ"),
   branches: msg("長く続くブランチ"),

@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decideBranchDeletion,
+  epicPromoteTargetOf,
   parsePromotion,
   promoteBranchKeptWarning,
   promoteProblem,
@@ -157,5 +158,27 @@ describe("統合の流れの宣言の形（parsePromotion・promotionsProblem。
     expect(promotionsProblem(["develop=main", " develop = main "])).toBe(
       "develop=main is listed more than once",
     );
+  });
+});
+
+describe("Epic の base を統合する先（epicPromoteTargetOf。dg next の勧めと config.branching のグラフが読む）", () => {
+  const declared = [{ from: "feature/x", to: "develop" }];
+
+  it("dg が作った base は、宣言があればその to、なければ既定の base へ統合する", () => {
+    expect(
+      epicPromoteTargetOf({ base: "feature/x", baseCreated: "feature/x" }, declared, "main"),
+    ).toBe("develop");
+    expect(
+      epicPromoteTargetOf({ base: "feature/y", baseCreated: "feature/y" }, declared, "main"),
+    ).toBe("main");
+  });
+
+  it("base がない・人が用意した base・記録と違う base・統合する先が base 自身のときは決めない", () => {
+    expect(epicPromoteTargetOf({}, declared, "main")).toBeUndefined();
+    expect(epicPromoteTargetOf({ base: "feature/x" }, declared, "main")).toBeUndefined();
+    expect(
+      epicPromoteTargetOf({ base: "feature/x", baseCreated: "feature/old" }, declared, "main"),
+    ).toBeUndefined();
+    expect(epicPromoteTargetOf({ base: "main", baseCreated: "main" }, [], "main")).toBeUndefined();
   });
 });

@@ -6,6 +6,7 @@ import { configSchema } from "./config.js";
 import {
   baseMethodsProblem,
   branchMatchesPattern,
+  decideLocalMergeMethod,
   decideMergeMethod,
   parseBaseMethod,
 } from "./merge-method.js";
@@ -140,5 +141,27 @@ describe("base からマージの方法を決める（decideMergeMethod）", () 
         fallback: "squash",
       }),
     ).toEqual({ method: "rebase", from: "base_methods", pattern: "main" });
+  });
+});
+
+describe("review.mode が local のときの方法（decideLocalMergeMethod。dg merge の拒否と config.branching のグラフが読む）", () => {
+  it("決まりに当たらなければ squash で、merge.method は見ない", () => {
+    expect(decideLocalMergeMethod({ base: "main", baseMethods: [] })).toEqual({
+      method: "squash",
+      from: "default",
+      refused: false,
+    });
+  });
+
+  it("決まりが squash を言えば通し、squash 以外を言えば拒む", () => {
+    expect(decideLocalMergeMethod({ base: "main", baseMethods: ["main=squash"] })).toEqual({
+      method: "squash",
+      from: "base_methods",
+      pattern: "main",
+      refused: false,
+    });
+    expect(decideLocalMergeMethod({ base: "feature/x", baseMethods: ["feature/*=merge"] })).toEqual(
+      { method: "merge", from: "base_methods", pattern: "feature/*", refused: true },
+    );
   });
 });

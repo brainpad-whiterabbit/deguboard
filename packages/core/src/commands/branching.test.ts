@@ -48,6 +48,14 @@ describe("config.branching", () => {
           { from: "<id>-<value>", to: "main", kind: "work", method: "squash", refused: false },
         ],
       },
+      // 設定画面がブランチ戦略の節に集める項目（web は core の定数を取り込めないので、結果から受け取る）
+      keys: [
+        "git.base_branch",
+        "git.label_bases",
+        "git.label_prefixes",
+        "git.promotions",
+        "merge.base_methods",
+      ],
     });
   });
 

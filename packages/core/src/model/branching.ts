@@ -11,7 +11,21 @@ import { parseLabelBase } from "./ticket-base.js";
 
 /** モードの名前。long-lived は「main ＋ 長く続くブランチ」（プリセットの feature と trunk-release をまとめたもの） */
 export const BRANCHING_MODES = ["github-flow", "long-lived", "git-flow", "env"] as const;
-export type BranchingModeName = (typeof BRANCHING_MODES)[number];
+
+/**
+ * モードを作る config の 5 つの値のキー（BranchingValues の項目）。ヘルプの案内と、設定画面のブランチ戦略の節に集める項目の正本。
+ * web は実行時のコードを取り込めないので、config.branching の結果の keys で受け取る（model/branching-graph.ts の branchingViewOf）
+ */
+export const BRANCHING_CONFIG_KEYS = [
+  "git.base_branch",
+  "git.label_bases",
+  "git.label_prefixes",
+  "git.promotions",
+  "merge.base_methods",
+] as const;
+
+/** キーの一覧を、ヘルプの英文の並び（a, b, and c）にしたもの */
+export const BRANCHING_CONFIG_KEYS_TEXT = `${BRANCHING_CONFIG_KEYS.slice(0, -1).join(", ")}, and ${BRANCHING_CONFIG_KEYS.at(-1)}`;
 
 /** 1 つ以上の項目の一覧 */
 export type NonEmptyList<T> = [T, ...T[]];

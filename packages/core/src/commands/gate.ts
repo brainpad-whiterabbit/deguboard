@@ -269,17 +269,6 @@ export async function judgeGateWithCheck(
   return check.fullCheck ? { view, fullCheck: check.fullCheck } : { view };
 }
 
-/** 品質ゲートの判定だけを返す（judgeGateWithCheck の view） */
-export async function judgeGate(
-  ctx: CommandContext,
-  ticket: Ticket,
-  stage: GateStage,
-  warnings: string[] = [],
-  waived: ReadonlySet<GateConditionId> = new Set(),
-): Promise<GateView> {
-  return (await judgeGateWithCheck(ctx, ticket, stage, warnings, waived)).view;
-}
-
 // 要件 EX-3（品質ゲートの判定）・TK-9（段ごとに判定する条件）
 export const gate = defineCommand({
   name: "gate",
@@ -343,7 +332,8 @@ export const gate = defineCommand({
       return ok(view);
     }
     const warnings: string[] = [];
-    const view = await judgeGate(ctx, ticket, input.for ?? "merge", warnings);
+    // dg gate は読むだけなので、全体の検査の記録（fullCheck）は返さない（書くのは advance.ts の passGate）
+    const { view } = await judgeGateWithCheck(ctx, ticket, input.for ?? "merge", warnings);
     return ok(view, undefined, warnings);
   },
 });

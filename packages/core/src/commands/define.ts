@@ -78,7 +78,8 @@ export interface CommandDef<I extends z.ZodType, O> {
   storelessRemote?(input: z.output<I>, env: Readonly<Record<string, string | undefined>>): boolean;
   /**
    * dg の外の変更の検査（SY-7）を runCommand で行わない。自分で扱うコマンドだけが付ける（取り込む dg adopt と、
-   * Stop で確かめてエージェントに返し、ほかのイベントで作業を止めない dg hook、書くときだけ止めて読むだけのときは警告にする dg pr ready）
+   * Stop で確かめてエージェントに返し、ほかのイベントで作業を止めない dg hook、書くときだけ止めて読むだけのときは警告にする dg pr ready、
+   * 全体の検査の秒数を書くが、計測の値のためにマージを止めないので警告にする dg pr merge）
    */
   ownsOutsideCheck?: boolean;
   /**
