@@ -15,7 +15,7 @@ after:
   t1407:
     - t1406
     - t1399
-pending_approval: true
+pending_approval: false
 details:
   t1397:
     scope: config.branching.set の判定を読まない関数に移し、表のテストで網羅する。振る舞いは変えない
@@ -49,3 +49,5 @@ details:
   t1407:
     scope: CLI のオプションの単体テスト、vscode の検査の待ちと比較、古いテスト名
     tier: standard
+approved_by: maji/agent
+approved_at: 2026-12-14T21:17:01Z
