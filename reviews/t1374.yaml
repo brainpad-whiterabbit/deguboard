@@ -1,0 +1,18 @@
+ticket: t1374
+rounds:
+  - at: 2026-12-14T00:23:05Z
+    findings:
+      - severity: light
+        category: outside the scope / mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/ready.ts
+        line: 120
+        reason: "The ticket names only dg pr ready and dg merge, and ready.ts is not in ## References, but the PR also changes dg ready (review.mode: local) and adds a test for it. It is the same defect in the local counterpart of dg pr ready, so the change is reasonable, but it is outside the stated scope."
+        fix: Keep it, and add dg ready and ready.ts to the ticket's title/References (or note in the PR body that dg ready had the same defect).
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/pr.test.ts
+        line: 1410
+        reason: The comment '出力の warnings は返す書き込みの警告しか拾わないので…' is written twice, once above the helper pendingBeforeRecord and again above the first test, with nearly the same text.
+        fix: Remove the comment above the helper's JSDoc (or the one above the test) so the reason is stated once.
