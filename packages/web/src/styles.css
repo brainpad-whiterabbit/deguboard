@@ -3694,32 +3694,16 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-model-cell {
   position: relative;
 }
-.config-model-cell .config-own-start {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.config-model-cell:hover .config-own-start,
-.config-model-cell:focus-within .config-own-start,
-.config-model-cell .config-own-start[aria-expanded="true"] {
-  position: static;
-  width: auto;
-  height: auto;
-  overflow: visible;
-  clip-path: none;
-  white-space: normal;
-}
-@media (hover: none) {
-  .config-model-cell .config-own-start {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
+@media (hover: hover) {
+  .config-model-cell:not(:hover):not(:focus-within) .config-own-start:not([aria-expanded="true"]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 .config-models-table td.config-field {
