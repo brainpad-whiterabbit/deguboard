@@ -2,3 +2,10 @@ id: s53
 name: s53
 goal: 設定画面からブランチ戦略のモードを選んで config に書けるようにする（t1380）。s52 の振り返りの Try として、起票の補足の参考の節の規則を直す（t1383）。監査で見つかった開発用の依存を上げる（t1379）。
 status: planned
+checkpoints:
+  - name: check
+    at: 2026-12-14T04:50:31Z
+    by: Eiki Kitajima/agent
+    approved_by: Eiki Kitajima
+    basis:
+      facts: d5da8ab83f2ca962
