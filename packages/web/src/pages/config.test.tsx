@@ -8,7 +8,7 @@ import { ClientError } from "../client/http.js";
 import { createHost, HostProvider } from "../host.js";
 import { toggleRoute } from "../router.js";
 import { StoreProvider } from "../store.js";
-import { mockClient } from "../test-helpers.js";
+import { BRANCHING_KEYS, mockClient } from "../test-helpers.js";
 import { createUiState, memoryBackend } from "../ui-state.js";
 import type {
   ConfigField,
@@ -1393,7 +1393,7 @@ describe("設定画面の部品", () => {
   it("core の configFields の全キーに表示名があり、どれも「その他」に落ちない（スキーマに足した項目の漏れを防ぐ）", () => {
     for (const { key } of configFields()) {
       expect(nameOf(key), key).not.toBe(key);
-      expect(groupOf(key), key).not.toBe("other");
+      expect(groupOf(key, BRANCHING_KEYS), key).not.toBe("other");
     }
   });
 
@@ -1439,9 +1439,9 @@ describe("設定画面の部品", () => {
   });
 
   it("キーの最上位でまとまりを決め、ブランチ戦略の項目は git.* でもその節に集め、知らない項目は「その他」", () => {
-    expect(groupOf("push.mode")).toBe("commit");
-    expect(groupOf("review.mode")).toBe("agent");
-    expect(groupOf("priority.high")).toBe("ticket");
+    expect(groupOf("push.mode", BRANCHING_KEYS)).toBe("commit");
+    expect(groupOf("review.mode", BRANCHING_KEYS)).toBe("agent");
+    expect(groupOf("priority.high", BRANCHING_KEYS)).toBe("ticket");
     // ブランチ戦略の節：config.branching が読む値（git の 4 つと merge.base_methods）と、マージの方法・後始末
     for (const key of [
       "git.base_branch",
@@ -1453,17 +1453,20 @@ describe("設定画面の部品", () => {
       "merge.delete_branch",
       "merge.update_base",
     ])
-      expect(groupOf(key), key).toBe("branching");
+      expect(groupOf(key, BRANCHING_KEYS), key).toBe("branching");
     // ほかの git.* と worktree.* は Git の節に残す
-    expect(groupOf("git.remote")).toBe("git");
-    expect(groupOf("git.data_branch")).toBe("git");
-    expect(groupOf("worktree.root")).toBe("git");
+    expect(groupOf("git.remote", BRANCHING_KEYS)).toBe("git");
+    expect(groupOf("git.data_branch", BRANCHING_KEYS)).toBe("git");
+    expect(groupOf("worktree.root", BRANCHING_KEYS)).toBe("git");
+    // config.branching を読めるまでと読めなかったときは keys がないので、git.* は Git の節に出す
+    expect(groupOf("git.base_branch", [])).toBe("git");
+    expect(groupOf("merge.base_methods", [])).toBe("branching");
     // やめた項目（default_workflow・actor.human_only・auto.merge・flow.skip）はどのまとまりにも入らない
-    expect(groupOf("auto.merge")).toBe("other");
-    expect(groupOf("flow.skip")).toBe("other");
-    expect(groupOf("default_workflow")).toBe("other");
-    expect(groupOf("actor.human_only")).toBe("other");
-    expect(groupOf("new.item")).toBe("other");
+    expect(groupOf("auto.merge", BRANCHING_KEYS)).toBe("other");
+    expect(groupOf("flow.skip", BRANCHING_KEYS)).toBe("other");
+    expect(groupOf("default_workflow", BRANCHING_KEYS)).toBe("other");
+    expect(groupOf("actor.human_only", BRANCHING_KEYS)).toBe("other");
+    expect(groupOf("new.item", BRANCHING_KEYS)).toBe("other");
     expect(fieldMatch(FIELDS[0]!, "リモート")).toBe("shown");
     expect(fieldMatch(FIELDS[0]!, "GIT.REMOTE")).toBe("shown");
     expect(fieldMatch(FIELDS[0]!, "push")).toBeNull();

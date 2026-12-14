@@ -21,8 +21,6 @@ export type {
   BranchingMerge,
   BranchingView,
 } from "../model/branching-graph.js";
-// 設定画面がブランチ戦略の節に集める項目（web は型で同じ並びを書く）
-export { BRANCHING_CONFIG_KEYS } from "../model/branching.js";
 
 const groupFacts = (data: {
   id: string;
@@ -43,7 +41,8 @@ export const configBranching = defineCommand({
     `graph shows what dg does under the current rules, for the config values and the base branches of the open Epics and the Iterations that are not closed. Git is not read, so it does not tell which branches exist. ` +
     `graph.lanes: each lane has name, kind, base, default, labels, epics, and iterations. kind branch is a long-lived branch that the settings, an Epic, or an Iteration name (default: it is git.base_branch; labels: the labels that git.label_bases sends here; epics and iterations: the ones whose base it is). kind pattern is a pattern of merge.base_methods with a *, standing for the branches it matches. kind work stands for the work branches of the tickets based on the lane named by base: name is the form of their names (${WORK_BRANCH_FORM}, or <prefix>/${WORK_BRANCH_FORM} under a rule of git.label_prefixes) and labels are the labels whose rules lead a ticket to it (empty: the tickets no rule applies to). A work lane is told apart by its name and base together; a prefix rule whose label has no base rule is drawn on git.base_branch. A branch or pattern that only merge.base_methods names gets a work lane unless git.promotions promotes into it. ` +
     `graph.forks: { from, to, kind, created }, where the branch named by to is cut from the one named by from. kind work: dg ticket claim cuts a work branch (to is the name of the work lane and from is its base). kind base: the base of an Epic or an Iteration, which the first claim creates from git.base_branch when the code remote does not have it; created tells whether dg recorded that it created it (null for kind work). ` +
-    `graph.merges: { from, to, kind, method, refused }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the long-lived branch from into to, for each entry of git.promotions and for each Epic base that dg created (into the to that git.promotions gives it, or else git.base_branch), as dg next suggests. method is what the merging command chooses when --method is omitted (dg pr merge --help; with review.mode local, dg merge --help), and refused is true when review.mode is local and method is not squash, which dg merge refuses`,
+    `graph.merges: { from, to, kind, method, refused }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the long-lived branch from into to, for each entry of git.promotions and for each Epic base that dg created (into the to that git.promotions gives it, or else git.base_branch), as dg next suggests. method is what the merging command chooses when --method is omitted (dg pr merge --help; with review.mode local, dg merge --help), and refused is true when review.mode is local and method is not squash, which dg merge refuses. ` +
+    `keys lists the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}), in that order`,
   input: z.object({}),
   write: false,
   needs: "store",

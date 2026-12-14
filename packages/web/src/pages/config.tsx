@@ -32,7 +32,6 @@
 // 渡すだけで、候補（項目は /dgconfig の説明と変更、観点は /dgretro の振り返り）と依頼文は core の ask が決める。
 // 頼める場所は名前の行だけにする（行の全体にすると、入力欄の右クリックの切り取り・貼り付けまで止める）
 
-import type { BRANCHING_CONFIG_KEYS } from "@deguboard/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { failureOf } from "../client/http.js";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
@@ -68,23 +67,12 @@ export const RETRO_ITEM_PREFIX = "retro.perspectives.";
 const BRANCHING_GROUP = "branching";
 
 /**
- * 「ブランチ戦略」に集める、core の config.branching が読む 5 つの値。正本は core の BRANCHING_CONFIG_KEYS で、
- * web は実行時のコードを取り込めないので、その型で同じ並びを書く（core が足したり変えたりすると型の検査が落ちる）
+ * 画面のまとまり。ブランチ戦略のキーに挙がった項目はそのまとまりへ、ほかはキーの最上位（commit.mode なら commit）で振り分ける。
+ * 「ブランチ戦略」は、どこから切ってどこへどう入れるかを決める項目（core の config.branching が読む値と、
+ * マージの方法・後始末）を 1 つに集め、先頭に読み取ったモードと git のグラフを出す（config-branching.tsx）。
+ * config.branching が読む値のキーは、web が core の定数を取り込めないので、その結果の keys から受け取る（groupOf の引数）
  */
-const BRANCHING_KEYS: typeof BRANCHING_CONFIG_KEYS = [
-  "git.base_branch",
-  "git.label_bases",
-  "git.label_prefixes",
-  "git.promotions",
-  "merge.base_methods",
-];
-
-/**
- * 画面のまとまり。keys に挙げた項目はそのまとまりへ、ほかはキーの最上位（commit.mode なら commit）で振り分ける。
- * 「ブランチ戦略」は、どこから切ってどこへどう入れるかを決める項目（core の config.branching が読む 5 つの値と、
- * マージの方法・後始末）を 1 つに集め、先頭に読み取ったモードと git のグラフを出す（config-branching.tsx）
- */
-const GROUPS: { id: string; label: string; tops: string[]; keys?: readonly string[] }[] = [
+const GROUPS: { id: string; label: string; tops: string[] }[] = [
   { id: "commit", label: msg("コミットと push"), tops: ["commit", "push"] },
   {
     id: "agent",
@@ -98,7 +86,6 @@ const GROUPS: { id: string; label: string; tops: string[]; keys?: readonly strin
     id: BRANCHING_GROUP,
     label: msg("ブランチ戦略"),
     tops: ["merge"],
-    keys: BRANCHING_KEYS,
   },
   { id: "ticket", label: msg("チケット"), tops: ["priority"] },
   { id: "guide", label: msg("ガイドの差し込み"), tops: ["guide"] },
@@ -274,9 +261,12 @@ export function formatValue(value: unknown): string {
   return String(value);
 }
 
-export function groupOf(key: string): string {
-  const named = GROUPS.find((g) => g.keys?.includes(key));
-  if (named) return named.id;
+/**
+ * 項目のまとまり。branchingKeys は config.branching の結果の keys で、読めるまでと読めなかったときは空
+ * （そのあいだ git.* の項目は Git の節に出し、読めたらブランチ戦略の節へ移す）
+ */
+export function groupOf(key: string, branchingKeys: readonly string[]): string {
+  if (branchingKeys.includes(key)) return BRANCHING_GROUP;
   const top = key.split(".")[0] ?? key;
   return GROUPS.find((g) => g.tops.includes(top))?.id ?? OTHER_GROUP.id;
 }
@@ -690,11 +680,15 @@ export function ConfigPage() {
       if (match === "detail") detailHits.add(f.key);
       return match !== null;
     });
+    const branchingKeys = branching?.keys ?? [];
     const groups = [...GROUPS, OTHER_GROUP]
-      .map((g) => ({ ...g, fields: fields.filter((f) => groupOf(f.key) === g.id) }))
+      .map((g) => ({
+        ...g,
+        fields: fields.filter((f) => groupOf(f.key, branchingKeys) === g.id),
+      }))
       .filter((g) => g.fields.length > 0);
     return { groups, detailHits };
-  }, [view, tab, query]);
+  }, [view, tab, query, branching]);
 
   /** 振り返りの節に出す観点（チームのタブだけ）。既定のままの観点は表示言語の訳にしてから検索する。検索に当たらなければ空 */
   const retro = useMemo(

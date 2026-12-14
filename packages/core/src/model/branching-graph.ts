@@ -4,7 +4,12 @@
 // カスタムの値でも同じに描ける。組み合わせは branching-graph.test.ts が網羅する
 
 import { parseLabelPrefix, withBranchPrefix } from "./branch-prefix.js";
-import { type BranchingReading, type BranchingValues, readBranchingMode } from "./branching.js";
+import {
+  BRANCHING_CONFIG_KEYS,
+  type BranchingReading,
+  type BranchingValues,
+  readBranchingMode,
+} from "./branching.js";
 import {
   decideLocalMergeMethod,
   decideMergeMethod,
@@ -99,11 +104,17 @@ export interface BranchingView {
   /** 値から読み取ったモードと中の値。どのモードでも作れない値は { mode: "custom" } */
   mode: BranchingReading;
   graph: BranchingGraph;
+  /** モードを読み取る config のキー（BRANCHING_CONFIG_KEYS）。設定画面はこの並びでブランチ戦略の節に項目を集める */
+  keys: readonly string[];
 }
 
 /** 読み取ったモードとグラフ。どちらも同じ値から作る（モードはグラフを変えない） */
 export function branchingViewOf(facts: BranchingFacts): BranchingView {
-  return { mode: readBranchingMode(facts.values), graph: branchingGraphOf(facts) };
+  return {
+    mode: readBranchingMode(facts.values),
+    graph: branchingGraphOf(facts),
+    keys: BRANCHING_CONFIG_KEYS,
+  };
 }
 
 /**

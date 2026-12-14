@@ -14,7 +14,7 @@ export const BRANCHING_MODES = ["github-flow", "long-lived", "git-flow", "env"] 
 
 /**
  * モードを作る config の 5 つの値のキー（BranchingValues の項目）。ヘルプの案内と、設定画面のブランチ戦略の節に集める項目の正本。
- * web は実行時のコードを取り込めないので、型（typeof）で同じ並びを書かせる（packages/web/src/pages/config.tsx）
+ * web は実行時のコードを取り込めないので、config.branching の結果の keys で受け取る（model/branching-graph.ts の branchingViewOf）
  */
 export const BRANCHING_CONFIG_KEYS = [
   "git.base_branch",

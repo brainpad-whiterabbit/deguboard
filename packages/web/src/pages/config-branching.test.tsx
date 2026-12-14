@@ -7,7 +7,7 @@ import { App } from "../app.js";
 import { ClientError } from "../client/http.js";
 import { setLanguage } from "../l10n.js";
 import { StoreProvider, useStore, type Store } from "../store.js";
-import { mockClient } from "../test-helpers.js";
+import { BRANCHING_KEYS, mockClient } from "../test-helpers.js";
 import type { BranchingLane, BranchingView, ConfigField } from "../types.js";
 import { branchingLayout, modeValues } from "./config-branching.js";
 
@@ -121,6 +121,7 @@ const GIT_FLOW: BranchingView = {
       { from: "feature/login", to: "develop", kind: "promote", method: "merge", refused: false },
     ],
   },
+  keys: BRANCHING_KEYS,
 };
 
 /**
@@ -158,6 +159,7 @@ function branchingClient(view?: BranchingView | (() => BranchingView)) {
           { from: "<id>-<value>", to: base, kind: "work", method: "squash", refused: false },
         ],
       },
+      keys: BRANCHING_KEYS,
     } satisfies BranchingView;
   };
   return { client, config };
