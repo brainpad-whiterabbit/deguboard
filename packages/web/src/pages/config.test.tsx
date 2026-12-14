@@ -366,7 +366,7 @@ describe("設定画面", () => {
     );
   });
 
-  it("既定から変えた項目に印と「既定に戻す」を出し、押すと既定値を config.set で保存する", async () => {
+  it("既定から変えた項目に印と、名前の横の小さな「既定に戻す」を出し、押すと既定値を config.set で保存する", async () => {
     const { client } = configClient();
     mount(client);
     await screen.findByText("コミットの仕方");
@@ -374,8 +374,13 @@ describe("設定画面", () => {
     expect(commit.classList.contains("modified")).toBe(true);
     expect(within(commit).getByText("変更あり")).toBeTruthy();
     expect(within(fieldOf("push.mode")).queryByText("変更あり")).toBeNull();
-    expect(within(fieldOf("push.mode")).queryByText("既定に戻す")).toBeNull();
-    fireEvent.click(within(commit).getByText("既定に戻す"));
+    expect(within(fieldOf("push.mode")).queryByRole("button", { name: "既定に戻す" })).toBeNull();
+    // 名前と同じ見出しの中の小さなボタン（欄の後ろには置かない）。ツールチップに戻す先の既定の値を出す
+    const reset = within(commit).getByRole("button", { name: "既定に戻す" });
+    expect(reset.closest(".config-field-head")).toBe(commit.querySelector(".config-field-head"));
+    expect(reset.title).toBe("既定の batch に戻す");
+    expect(commit.querySelector(".config-control")!.contains(reset)).toBe(false);
+    fireEvent.click(reset);
     await waitFor(() => expect(setCalls(client)).toEqual([{ key: "commit.mode", value: "batch" }]));
     expect(await screen.findByText("保存した: commit.mode を batch にした")).toBeTruthy();
     await waitFor(() => expect(within(fieldOf("commit.mode")).queryByText("変更あり")).toBeNull());
@@ -1134,48 +1139,71 @@ describe("設定画面", () => {
     expect(setCalls(client)).toEqual([{ key: "metrics.read_transcripts", value: true }]);
   });
 
-  it("要約 1 行をいつも出し、詳しい説明の全文は畳んだ「詳しく」で開ける。要約と同じ文の項目は「詳しく」を出さない", async () => {
+  it("行は名前と欄の 1 段目と要約の 1 段目の 2 段で、要約が「詳しく」を兼ね、開くとキー・選んでいる値の説明・説明の全文を出す", async () => {
     const { client } = configClient();
     mount(client);
     await screen.findByText("コミットの仕方");
     const commit = fieldOf("commit.mode");
-    expect(commit.querySelector(".config-summary")?.textContent).toBe(
+    // 1 段目：名前と欄が同じ行（.config-field-line）に並ぶ
+    const line = commit.querySelector(":scope > .config-field-line")!;
+    expect(line.querySelector(".config-name")?.textContent).toBe("コミットの仕方");
+    expect(line.querySelector("select")).toBeTruthy();
+    // 2 段目：要約の 1 行が「詳しく」の開け閉めを兼ねる。キーと選んでいる値の説明は閉じた「詳しく」の中にだけある
+    const more = commit.querySelector<HTMLDetailsElement>(":scope > details.config-more")!;
+    expect(more.querySelector("summary .config-summary")?.textContent).toBe(
       "チケットの書き込みをいつコミットするか",
     );
-    const more = commit.querySelector<HTMLDetailsElement>("details.config-more")!;
-    expect(more.open).toBe(false);
     expect(within(more).getByText("詳しく")).toBeTruthy();
-    expect(more.querySelector(".config-detail")?.textContent).toBe(
+    expect(more.open).toBe(false);
+    expect(line.querySelector(".config-key")).toBeNull();
+    expect(more.querySelector(".config-detail .config-key")?.textContent).toBe("commit.mode");
+    expect(more.querySelector(".config-detail .config-option-hints")).toBeTruthy();
+    expect(more.querySelector(".config-detail-text")?.textContent).toBe(
       "each: 書き込みのたびにコミット / batch: まとめてコミット / manual: 手で決める",
     );
     fireEvent.click(within(more).getByText("詳しく"));
     expect(more.open).toBe(true);
-    // 要約を書いていない項目（要約が説明と同じ）は、説明を要約の行に出し、「詳しく」を出さない
+    // 要約を書いていない項目（要約が説明と同じ）は、説明を要約の行に出し、要約は幅で切れうるので「詳しく」に全文を出す
     const remote = fieldOf("git.remote");
-    expect(remote.querySelector(".config-summary")?.textContent).toBe(
-      "コードのリモート（作業ブランチと PR）。git.data_remote を設定しなければ、カンバンのデータもここと同期する",
-    );
-    expect(remote.querySelector("details")).toBeNull();
+    const text =
+      "コードのリモート（作業ブランチと PR）。git.data_remote を設定しなければ、カンバンのデータもここと同期する";
+    expect(remote.querySelector("summary .config-summary")?.textContent).toBe(text);
+    expect(remote.querySelector(".config-detail-text")?.textContent).toBe(text);
   });
 
-  it("例は入力欄のプレースホルダに、空のときの動きは欄の下の 1 行に出す", async () => {
+  it("例は入力欄のプレースホルダに出し、空のときの動きは「詳しく」の中と、値が空のときだけ欄の下に出す", async () => {
     const { client } = configClient();
     mount(client);
     await screen.findByText("コミットの仕方");
+    /** 欄の下（「詳しく」の外）の空のときの 1 行 */
+    const emptyNow = (key: string) =>
+      fieldOf(key).querySelector(":scope > .config-empty-now")?.textContent ?? null;
     const light = fieldOf("models.light");
     expect(within(light).getByRole<HTMLInputElement>("textbox").placeholder).toBe("例 haiku");
-    expect(light.querySelector(".config-empty")?.textContent).toBe("空のとき: 親のモデル");
-    // リストは足す欄のプレースホルダに、例のリストを出す
+    expect(light.querySelector("details .config-empty")?.textContent).toBe("空のとき: 親のモデル");
+    // models.light は値が空なので欄の下にも出し、入力中の値が空でなくなれば消える
+    expect(emptyNow("models.light")).toBe("空のとき: 親のモデル");
+    fireEvent.change(within(light).getByRole("textbox"), { target: { value: "haiku" } });
+    expect(emptyNow("models.light")).toBeNull();
+    // リストは足す欄のプレースホルダに、例のリストを出す。値があるので欄の下には出さない
     const test = fieldOf("actions.test");
     expect(within(test).getByRole<HTMLInputElement>("textbox").placeholder).toBe(
       "例 [mise, run, check]",
     );
-    expect(test.querySelector(".config-empty")?.textContent).toBe("空のとき: 検査を判定しない");
+    expect(test.querySelector("details .config-empty")?.textContent).toBe(
+      "空のとき: 検査を判定しない",
+    );
+    expect(emptyNow("actions.test")).toBeNull();
+    // リストは中身を外しきると欄の下にも出る
+    for (const item of ["mise", "run", "check"])
+      fireEvent.click(within(test).getByLabelText(`${item} を外す`));
+    expect(emptyNow("actions.test")).toBe("空のとき: 検査を判定しない");
     // 例のない項目は今までのプレースホルダのまま、空にできない項目は空のときの行を出さない
     expect(
       within(fieldOf("worktree.setup")).getByRole<HTMLInputElement>("textbox").placeholder,
     ).toBe("項目を足す");
     expect(fieldOf("commit.mode").querySelector(".config-empty")).toBeNull();
+    expect(emptyNow("commit.mode")).toBeNull();
   });
 
   it("選択肢のある項目は選んでいる値の説明だけを出し、値を変えると説明も替わる", async () => {
@@ -1263,6 +1291,10 @@ describe("設定画面", () => {
     fireEvent.change(search, { target: { value: "手で決める" } });
     expect(shown()).toEqual(["commit.mode"]);
     expect(open(fieldOf("commit.mode"))).toBe(true);
+    // キーにだけ当たる：キーは「詳しく」の中にあるので開く
+    fireEvent.change(search, { target: { value: "push.mode" } });
+    expect(shown()).toEqual(["push.mode"]);
+    expect(open(fieldOf("push.mode"))).toBe(true);
     // guide.notes.* は表の上の 1 つの「詳しく」を開く
     fireEvent.change(search, { target: { value: "リポジトリの外" } });
     expect(shown()).toEqual(["guide.notes.work", "guide.notes.plan"]);
@@ -1468,7 +1500,8 @@ describe("設定画面の部品", () => {
     expect(groupOf("actor.human_only", BRANCHING_KEYS)).toBe("other");
     expect(groupOf("new.item", BRANCHING_KEYS)).toBe("other");
     expect(fieldMatch(FIELDS[0]!, "リモート")).toBe("shown");
-    expect(fieldMatch(FIELDS[0]!, "GIT.REMOTE")).toBe("shown");
+    // キーは「詳しく」に畳んでいるので、キーにだけ当たった項目は「詳しく」を開いて出す
+    expect(fieldMatch(FIELDS[0]!, "GIT.REMOTE")).toBe("detail");
     expect(fieldMatch(FIELDS[0]!, "push")).toBeNull();
   });
 

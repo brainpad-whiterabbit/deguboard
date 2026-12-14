@@ -3350,13 +3350,98 @@ button.row-label.label-procedure[aria-pressed="true"] {
   border-color: var(--dg-border);
   color: var(--vscode-descriptionForeground);
 }
-.config-own {
-  margin-bottom: 0.35rem;
+.config-own,
+.config-own-note {
+  font-size: 0.85em;
 }
-/* 項目の文：要約 1 行は名前の下に、欄の下の 1 行（選んでいる値の説明・空のときの動き）は小さく、全文は「詳しく」に畳む */
+/* 項目の行の 1 段目：名前（と横の小さな操作・札）と欄を並べ、収まらなければ欄を次の行に折り返す */
+.config-field-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+.config-field-line > .config-field-head {
+  flex: 1 1 auto;
+}
+.config-field-line > .config-control {
+  flex: 0 1 auto;
+  margin-left: auto;
+  max-width: 100%;
+}
+/* 文字の欄とリストは幅が要るので、残りの幅を取る（狭ければ名前の下の行に回る） */
+.config-field-line > .config-control-string,
+.config-field-line > .config-control-list {
+  flex: 1 1 7rem;
+}
+.config-field-line > .config-control-string .config-text {
+  width: 100%;
+}
+.config-field-line > .config-control-list {
+  justify-content: flex-end;
+}
+/* 名前の横の「既定に戻す」。行の高さを増やさない小さなボタン */
+.config-reset {
+  padding: 0 0.35em;
+  border: none;
+  background: transparent;
+  color: var(--vscode-textLink-foreground);
+  font-size: 0.95em;
+  line-height: 1.3;
+}
+.config-reset:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+}
+/* 項目の文：要約 1 行（項目の行では「詳しく」の開け閉めを兼ねる）、欄の下の 1 行（空のときの動き）は小さく、ほかは「詳しく」に畳む */
 .config-summary {
   margin: 0.2rem 0 0.4rem;
   font-size: 0.92em;
+}
+/* .config-more（小さな字の「詳しく」）より強く当て、要約はほかの文と同じ大きさで出す */
+.config-more.config-field-more {
+  margin-top: 0.15rem;
+  font-size: 1em;
+}
+/* 要約は 1 行に収め、収まらない分は … にする（全文は「詳しく」の中とツールチップ） */
+.config-field-more > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  width: auto;
+  list-style: none;
+  color: inherit;
+}
+.config-field-more > summary::-webkit-details-marker {
+  display: none;
+}
+.config-field-more > summary .config-summary {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.config-more-label {
+  flex: none;
+  font-size: 0.85em;
+  color: var(--vscode-textLink-foreground);
+  white-space: nowrap;
+}
+.config-more-label::before {
+  content: "▸ ";
+}
+.config-field-more[open] .config-more-label::before {
+  content: "▾ ";
+}
+.config-field-more > .config-detail {
+  font-size: 0.85em;
+}
+.config-field-more > .config-detail .config-hint {
+  font-size: inherit;
+}
+.config-field-more .config-detail-text {
+  margin: 0.3rem 0 0;
 }
 .config-hint {
   margin: 0.3rem 0 0;
@@ -3420,11 +3505,11 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-notes-table tr.config-field.modified th {
   box-shadow: inset 3px 0 var(--vscode-focusBorder);
 }
-.config-note .config-field-head:empty {
-  display: none;
-}
 .config-note .config-text {
   width: 100%;
+}
+.config-note th .config-name {
+  margin-right: 0.3em;
 }
 /* Workflow のタブ（pages/config-workflow.tsx。読むだけ）。節の見出しは名前とキーを並べ、下の線は見出しの行に引く。行は guide.notes.* の表と同じ */
 .config-section-head {
@@ -3705,20 +3790,21 @@ button.row-label.label-procedure[aria-pressed="true"] {
   max-width: none;
 }
 [data-surface="sidebar"] .config-field {
-  padding: 0.45rem 0.3rem 0.45rem 0.45rem;
+  padding: 0.35rem 0.3rem 0.35rem 0.45rem;
 }
 [data-surface="sidebar"] .config-text,
 [data-surface="sidebar"] .config-control select {
-  width: 100%;
+  max-width: 100%;
 }
 [data-surface="sidebar"] .config-list-add {
-  width: 100%;
+  flex: 1 1 10rem;
 }
 [data-surface="sidebar"] .config-list-add input {
   flex: 1;
   min-width: 0;
 }
-/* 左パネルでは guide.notes.* の表の行を、名前の下に入力欄を置く縦の並びにする。変更した行の印は th の影でなく、名前と入力欄にかかる行の左の線にする */
+/* 左パネルでは表の行（guide.notes.* と Workflow のタブ）を、名前の下に値を置く縦の並びにする。
+   変更した行の印は th の影でなく、名前と入力欄にかかる行の左の線にする */
 [data-surface="sidebar"] .config-notes {
   padding: 0.45rem 0.3rem 0.45rem 0.45rem;
 }
@@ -3745,6 +3831,20 @@ button.row-label.label-procedure[aria-pressed="true"] {
 [data-surface="sidebar"] .config-notes-table th .config-key {
   display: inline;
   margin-left: 0.4em;
+}
+/* guide.notes.* の表の行は、ほかの項目の行と同じく名前と入力欄を並べ、収まらなければ入力欄を名前の下に回す */
+[data-surface="sidebar"] .config-notes-fields tr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.6rem;
+  padding: 0.25rem 0 0.25rem 0.3rem;
+}
+[data-surface="sidebar"] .config-notes-fields th {
+  flex: 0 1 auto;
+}
+[data-surface="sidebar"] .config-notes-fields td {
+  flex: 1 1 12rem;
 }
 /* Workflow のタブのキーは長いので、左パネルでも名前の下の行に置く（名前の横に並べると語の途中で折れる） */
 [data-surface="sidebar"] .config-workflow-group th .config-key {
@@ -4119,7 +4219,9 @@ button.ask-copy svg {
   padding-right: 28px;
 }
 .config-field:hover > [data-ask-spot] > .ask-bubble,
-.config-field:focus-within > [data-ask-spot] > .ask-bubble {
+.config-field:focus-within > [data-ask-spot] > .ask-bubble,
+.config-field:hover > .config-field-line > [data-ask-spot] > .ask-bubble,
+.config-field:focus-within > .config-field-line > [data-ask-spot] > .ask-bubble {
   opacity: 1;
 }
 /* タイトルは入力欄の対象でも塗らない（吹き出しの色だけで示す） */
