@@ -9,3 +9,5 @@ rounds:
         line: 25
         reason: The new sentence 'The settings screen shows these rows too, with each value in words beside its raw value' says every value gets words, but the screen (packages/web/src/pages/config-workflow.tsx workflowValueWord) gives no words to states display names and wip limits; it shows only the raw value there.
         fix: Narrow it, e.g. 'The settings screen shows these rows too, with the values of decisions, requires, and skip in words beside the raw value.'
+  - at: 2026-12-14T21:53:19Z
+    findings: []
