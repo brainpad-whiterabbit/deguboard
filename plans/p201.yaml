@@ -11,7 +11,7 @@ after:
     - t1372
     - t1374
     - t1377
-pending_approval: true
+pending_approval: false
 details:
   t1371:
     scope: pr.test.ts と merge.test.ts に、検査が通ったあとの GATE_FAILED と書けないときの記録のテストを足す。約束とコードは変えない
@@ -45,3 +45,5 @@ details:
     scope: 使われない export・古いコメント・重複した判定・手で並べたキーの一覧を整理する。振る舞いは変えない
     approach: 重複した判定は model の読まない関数に 1 つにまとめて両方の呼び出し元から使い、キーの一覧は core の定数を web から使う
     tier: standard
+approved_by: Eiki Kitajima/agent
+approved_at: 2026-12-14T00:02:12Z
