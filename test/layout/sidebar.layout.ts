@@ -12,6 +12,7 @@
 // カンバンをスクロールして見出しが抜けたら、上の端の 1 行の帯と、その下に貼り付く状態の節の見出しが出ることも確かめる。
 // バックログと履歴は、スクロールしても検索の行と、その下に貼り付く見出しが残ることを確かめる
 // 設定画面（#/config）は、確認の帯を開き、長い worktree.root と actions.test のリストを入れた状態で、部品が幅からはみ出さないことを別に確かめる。
+// 幅 420px で節をすべて開いた設定の一覧の高さが上限以下であることも確かめる（上限の根拠は CONFIG_HEIGHT_LIMIT）。
 // guide.notes.* の表の変更した行の印が 1 つだけであることも、左パネルとパネルの配置で確かめる
 // ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
 
@@ -1780,6 +1781,47 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
     },
   );
 });
+
+/**
+ * 幅 420px で設定のタブの節をすべて（ブランチ戦略の「個別に調整」も）開いた、設定の一覧（main.page の scrollHeight）の高さの上限（t1400）。
+ * e48 は、この幅の一覧の高さを 10,556px（32402e0 のチームのタブ）の半分 5,278px 以下にすると決めた。
+ * 2026-12-14（36c40845a）にこのファイルの準備のデータで測った値は 4,318px（日本語）・4,273px（英語）。
+ * 上限はそれに約 1 割（項目を数個足せる分）を足した 4,800px にし、半分の 5,278px より下に置く。
+ * 行の詰め方や節の畳み方が崩れて高さが大きく戻れば落ちる。項目を足して超えたら、e48 の半分を超えないかを測り直してから上げる
+ */
+const CONFIG_HEIGHT_LIMIT = 4_800;
+
+it.each(LANGUAGES)(
+  "幅 420px で、設定のタブの節をすべて開いても一覧の高さが上限以下（%s）",
+  async (language) => {
+    const context = await browser.newContext({ viewport: { width: 420, height: 900 } });
+    await useLanguage(context, language);
+    const page = await context.newPage();
+    try {
+      await page.goto(`${server.url}?surface=sidebar#/config`, { waitUntil: "networkidle" });
+      await openConfigSections(page);
+      const m = await page.evaluate(() => ({
+        tab: document.querySelector(".config-tab.active")?.id,
+        closed: document.querySelectorAll(".config-fold:not([open])").length,
+        subfolds: document.querySelectorAll(".config-subfold").length,
+        height: document.querySelector("main.page")!.scrollHeight,
+      }));
+      if (m.height > CONFIG_HEIGHT_LIMIT) {
+        await page.screenshot({
+          path: `.playwright-mcp/layout-config-height-${language}.png`,
+          fullPage: true,
+        });
+      }
+      // Workflow のタブではなく設定のタブを、「個別に調整」も含めてすべて開いた姿で測る
+      expect(m.tab, "開いたタブ").toBe("config-tab-settings");
+      expect(m.subfolds, "「個別に調整」").toBe(1);
+      expect(m.closed, "閉じた節").toBe(0);
+      expect(m.height, "設定の一覧の高さ").toBeLessThanOrEqual(CONFIG_HEIGHT_LIMIT);
+    } finally {
+      await context.close();
+    }
+  },
+);
 
 // 表の行は .config-field の左の線と th の影の両方が付きうる。どちらか 1 つだけが印になる（t842）
 it.each(["sidebar", "panel"])(
