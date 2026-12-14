@@ -318,7 +318,11 @@ const ownOf = (key: string) => fieldOf(key).querySelector<HTMLElement>(".config-
 /** 上書き中の行の「外す」 */
 const unsetOf = (key: string) =>
   within(fieldOf(key)).getByRole<HTMLButtonElement>("button", { name: /の自分の値を外す$/ });
-const selectOf = (key: string) => within(fieldOf(key)).getByRole<HTMLSelectElement>("combobox");
+/** 行の 1 段目の選択欄（行の下に開いた欄の選択欄は含めない） */
+const selectOf = (key: string) =>
+  within(
+    fieldOf(key).querySelector<HTMLElement>(".config-field-line")!,
+  ).getByRole<HTMLSelectElement>("combobox");
 
 describe("設定画面", () => {
   it("まとまりごとに全項目を名前・キー・要約・型に合う入力欄と一緒に出し、チーム全員に効く帯を出す", async () => {
@@ -1005,10 +1009,196 @@ describe("設定画面", () => {
     const test = fieldOf("actions.test");
     expect(test.classList.contains("modified")).toBe(true);
     expect(test.classList.contains("own")).toBe(false);
-    // 上書きしていない項目には出さない
+    // 上書きしていない項目には出さない（上書きできる項目の 2 段目は「自分だけ変える」だけ）
     expect(ownOf("push.mode")).toBeNull();
-    expect(fieldOf("push.mode").querySelector(".config-field-second")).toBeNull();
     expect(fieldOf("push.mode").classList.contains("own")).toBe(false);
+    // 個人で上書きできない項目（scope が team）は 2 段目が要約だけ
+    expect(fieldOf("metrics.read_transcripts").querySelector(".config-field-second")).toBeNull();
+  });
+
+  it("「自分だけ変える」は上書きできて上書きしていない行にだけ出し、上書き中の行には「チームの値を変える」を出す", async () => {
+    const { client } = configClient({ "commit.mode": "manual" });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const startKeys = [...document.querySelectorAll(".config-own-start")].map((e) =>
+      e.closest("[data-key]")!.getAttribute("data-key"),
+    );
+    // scope が local で上書きしていない項目だけ（上書き中の commit.mode と scope が team の項目には出さない）
+    expect(startKeys.sort()).toEqual(
+      FIELDS.filter((f) => f.scope === "local" && f.key !== "commit.mode")
+        .map((f) => f.key)
+        .sort(),
+    );
+    expect(
+      within(fieldOf("commit.mode")).queryByRole("button", { name: "自分だけ変える" }),
+    ).toBeNull();
+    expect(
+      within(fieldOf("actions.test")).queryByRole("button", { name: "自分だけ変える" }),
+    ).toBeNull();
+    // 2 段目の先頭に置き、その後ろに要約を出す
+    expect(
+      [...fieldOf("push.mode").querySelector(".config-field-second")!.children].map(
+        (e) => e.className,
+      ),
+    ).toEqual(["config-own-action config-own-start", "config-more config-field-more"]);
+    // 「チームの値を変える」は上書き中の行にだけ
+    expect(
+      within(ownOf("commit.mode")!).getByRole("button", { name: "チームの値を変える" }),
+    ).toBeTruthy();
+    expect(document.querySelectorAll(".config-team-edit")).toHaveLength(1);
+  });
+
+  it("「自分だけ変える」はチームの値を入れた欄を書き先の 1 行と一緒に開き、値を変えて確定するまで自分の設定に書かない", async () => {
+    const { client, config, local } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    fireEvent.click(within(fieldOf("push.mode")).getByRole("button", { name: "自分だけ変える" }));
+    const opened = within(fieldOf("push.mode")).getByRole("group", { name: "自分だけ変える" });
+    // 書き先（この clone だけ）の 1 行
+    expect(opened.querySelector(".config-opened-target")!.textContent).toBe(
+      "書き先：自分の設定（deguboard-local/config.yaml）。この clone だけに効く。値を変えると書く",
+    );
+    // 欄はチームの値から始まり、行の欄は開いている間触れない
+    const own = within(opened).getByRole<HTMLSelectElement>("combobox", {
+      name: "push の仕方 の自分の値",
+    });
+    expect(own.value).toBe("auto");
+    expect(selectOf("push.mode").disabled).toBe(true);
+    // 開いただけ・チームの値を選び直しただけでは書かない（同じ値の上書きを作らない）
+    await settle();
+    fireEvent.change(own, { target: { value: "auto" } });
+    await settle();
+    expect(setCalls(client)).toEqual([]);
+    expect(ownOf("push.mode")).toBeNull();
+    // 値を変えたら自分の設定に書き、行は上書き中になって欄を閉じる
+    fireEvent.change(own, { target: { value: "manual" } });
+    await waitFor(() =>
+      expect(setCalls(client)).toEqual([{ key: "push.mode", value: "manual", local: true }]),
+    );
+    expect(
+      await screen.findByText(
+        "自分の設定に保存した（この clone だけ）: push.mode を manual にした",
+      ),
+    ).toBeTruthy();
+    await waitFor(() => expect(ownOf("push.mode")).toBeTruthy());
+    expect(fieldOf("push.mode").querySelector(".config-opened")).toBeNull();
+    expect(selectOf("push.mode").value).toBe("manual");
+    expect(local["push.mode"]).toBe("manual");
+    expect(config.push.mode).toBe("auto");
+  });
+
+  it("「自分だけ変える」で開いた欄は「閉じる」で書かずに閉じ、テキストの欄は打った値を Enter で確定したときだけ書く", async () => {
+    const { client, local } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const start = () =>
+      within(fieldOf("models.light")).getByRole("button", { name: "自分だけ変える" });
+    fireEvent.click(start());
+    expect(start().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(within(fieldOf("models.light")).getByRole("button", { name: "閉じる" }));
+    expect(fieldOf("models.light").querySelector(".config-opened")).toBeNull();
+    expect(start().getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(start());
+    const text = within(
+      within(fieldOf("models.light")).getByRole("group", { name: "自分だけ変える" }),
+    ).getByRole<HTMLInputElement>("textbox");
+    // 打っている間は書かない
+    fireEvent.change(text, { target: { value: "haiku" } });
+    await settle();
+    expect(setCalls(client)).toEqual([]);
+    fireEvent.keyDown(text, { key: "Enter" });
+    fireEvent.blur(text);
+    await waitFor(() =>
+      expect(setCalls(client)).toEqual([{ key: "models.light", value: "haiku", local: true }]),
+    );
+    expect(local["models.light"]).toBe("haiku");
+  });
+
+  it("確かめる項目の「自分だけ変える」は書く前に確かめ、やめると欄を開いたままチームの値に戻す", async () => {
+    const { client } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    fireEvent.click(within(fieldOf("git.remote")).getByRole("button", { name: "自分だけ変える" }));
+    const opened = within(fieldOf("git.remote")).getByRole("group", { name: "自分だけ変える" });
+    const text = within(opened).getByRole<HTMLInputElement>("textbox");
+    expect(text.value).toBe("origin");
+    fireEvent.change(text, { target: { value: "fork" } });
+    fireEvent.blur(text);
+    const confirm = within(fieldOf("git.remote")).getByRole("alertdialog");
+    expect(confirm.querySelector("p")?.textContent).toMatch(
+      /^自分の設定に書き、この clone だけに効く。git\.remote を fork にする。/,
+    );
+    // 確かめの間は欄を閉じられない（確かめの枠だけが残らないように）
+    expect(
+      within(fieldOf("git.remote")).getByRole<HTMLButtonElement>("button", { name: "閉じる" })
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(within(confirm).getByText("やめる"));
+    await settle();
+    expect(setCalls(client)).toEqual([]);
+    expect(within(opened).getByRole<HTMLInputElement>("textbox").value).toBe("origin");
+    expect(ownOf("git.remote")).toBeNull();
+  });
+
+  it("上書きしている行の「チームの値を変える」はチームの値を入れた欄を開いてチームに書き、自分の値は効いたまま残る", async () => {
+    const { client, config, local } = configClient({ "push.mode": "manual" });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    fireEvent.click(
+      within(ownOf("push.mode")!).getByRole("button", { name: "チームの値を変える" }),
+    );
+    const opened = within(fieldOf("push.mode")).getByRole("group", { name: "チームの値を変える" });
+    expect(opened.querySelector(".config-opened-target")!.textContent).toBe(
+      "書き先：チームの設定（config.yaml）。全員に効く。自分の値は効いたまま残る",
+    );
+    const team = within(opened).getByRole<HTMLSelectElement>("combobox", {
+      name: "push の仕方 のチームの値",
+    });
+    expect(team.value).toBe("auto");
+    // 開いている間は行の欄と「外す」を触れない
+    expect(selectOf("push.mode").disabled).toBe(true);
+    expect(unsetOf("push.mode").disabled).toBe(true);
+    // チームの値のままなら書かない。自分の値と同じ値にするのはチームの値を変えることなので書く
+    fireEvent.change(team, { target: { value: "auto" } });
+    await settle();
+    expect(setCalls(client)).toEqual([]);
+    fireEvent.change(team, { target: { value: "manual" } });
+    await waitFor(() => expect(setCalls(client)).toEqual([{ key: "push.mode", value: "manual" }]));
+    expect(
+      await screen.findByText("チームに保存した（全員に届く）: push.mode を manual にした"),
+    ).toBeTruthy();
+    expect(config.push.mode).toBe("manual");
+    expect(local["push.mode"]).toBe("manual");
+    // 上書きは残り、欄は閉じる。2 段目はチームの値が自分の値と同じになったことを出す
+    await waitFor(() => expect(fieldOf("push.mode").querySelector(".config-opened")).toBeNull());
+    expect(ownOf("push.mode")!.textContent).toContain("チームの値と同じ");
+    expect(selectOf("push.mode").value).toBe("manual");
+    expect(unsetCalls(client)).toEqual([]);
+  });
+
+  it("「チームの値を変える」でチームの値を直すと、2 段目のチームの値が新しい値になり、自分の値は変わらない", async () => {
+    const { client, local } = configClient({ "notify.approvals": false });
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    expect(within(ownOf("notify.approvals")!).getByText("チーム：true")).toBeTruthy();
+    fireEvent.click(
+      within(ownOf("notify.approvals")!).getByRole("button", { name: "チームの値を変える" }),
+    );
+    const opened = within(fieldOf("notify.approvals")).getByRole("group", {
+      name: "チームの値を変える",
+    });
+    const check = within(opened).getByRole<HTMLInputElement>("checkbox");
+    expect(check.checked).toBe(true);
+    fireEvent.click(check);
+    await waitFor(() =>
+      expect(setCalls(client)).toEqual([{ key: "notify.approvals", value: false }]),
+    );
+    // チームも false になり、自分の値（false）と同じ
+    await waitFor(() =>
+      expect(ownOf("notify.approvals")!.textContent).toContain("チームの値と同じ"),
+    );
+    expect(local["notify.approvals"]).toBe(false);
   });
 
   it("上書きしている項目を直すと自分の設定に書き（config.set --local）、チームの値は変えない", async () => {
@@ -1226,7 +1416,10 @@ describe("設定画面", () => {
     expect(line.querySelector(".config-name")?.textContent).toBe("コミットの仕方");
     expect(line.querySelector("select")).toBeTruthy();
     // 2 段目：要約の 1 行が「詳しく」の開け閉めを兼ねる。キーと選んでいる値の説明は閉じた「詳しく」の中にだけある
-    const more = commit.querySelector<HTMLDetailsElement>(":scope > details.config-more")!;
+    // （commit.mode は上書きできる項目なので、2 段目は「自分だけ変える」の後ろに要約を並べる）
+    const more = commit.querySelector<HTMLDetailsElement>(
+      ":scope > .config-field-second > details.config-more",
+    )!;
     expect(more.querySelector("summary .config-summary")?.textContent).toBe(
       "チケットの書き込みをいつコミットするか",
     );

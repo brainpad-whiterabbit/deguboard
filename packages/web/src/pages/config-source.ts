@@ -2,6 +2,7 @@
 // 欄は効いている値（個人の上書きがあれば自分の値、なければチームの値）を出し、直すとその値の出どころに書く：
 // 上書きがなければチームの config.yaml（config.set）、上書き中なら deguboard-local/config.yaml（config.set --local）。
 // チームの欄に個人の値を黙って重ねると保存が効かなかったように見えるので、上書き中の行は画面が両方の値を並べて出す。
+// 効いている方でない書き先には、行で開く欄から書く（openedWrite：上書きを始める「自分だけ変える」と、上書き中の「チームの値を変える」）。
 // ここの関数は view を読むだけで、何も書かない（組み合わせは config-source.test.ts が網羅する）
 
 import type { ConfigField, ConfigScope } from "../types.js";
@@ -107,4 +108,23 @@ export function changeWrite(
   if (!isModified(value, source.value)) return { kind: "none" };
   if (source.layer === "local" && clearsToDefault(field, value)) return unsetWrite(source);
   return { kind: "set", layer: source.layer, value, confirm: confirmKey };
+}
+
+/**
+ * 行で開いた欄の値を value に直したときの書き込み。layer は開いた欄の書き先で、local は上書きしていない行の「自分だけ変える」、
+ * team は上書き中の行の「チームの値を変える」。どちらの欄もチームの値を入れて開くので、チームの値と比べる。
+ * local は、チームの値と同じなら書かない（開いただけ・選び直しただけで、チームと同じ値の上書きを作らない。作るとチームの値が
+ * 変わっても追わなくなる）。空にすると既定に戻る項目を空にするのも、core が上書きを作らない（config set --help）ので書かない。
+ * team はチームの config.yaml に書き、自分の上書きは残す（効く値は自分の値のまま）
+ */
+export function openedWrite(
+  field: Pick<ConfigField, "clears_to_default">,
+  source: FieldSource,
+  layer: ConfigScope,
+  value: unknown,
+  confirmKey: boolean,
+): FieldWrite {
+  if (!isModified(value, source.team)) return { kind: "none" };
+  if (layer === "local" && clearsToDefault(field, value)) return { kind: "none" };
+  return { kind: "set", layer, value, confirm: confirmKey };
 }

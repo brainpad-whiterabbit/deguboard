@@ -17,7 +17,8 @@
 // （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードは記録せず値から読むので、保存した値で描き直す）。
 // その下に、モードと中の値を選んで 5 つの値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
 // 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」と札）と欄を並べ（狭い幅では折り返す）、
-// 2 段目に要約（summary）を 1 行出す（上書き中の行は、その前に「自分」の印・チームの値・「外す」を出す）。
+// 2 段目に要約（summary）を 1 行出す（上書き中の行は、その前に「自分」の印・チームの値・「チームの値を変える」・「外す」を、
+// 上書きできて上書きしていない行は「自分だけ変える」を出す）。
 // 要約は「詳しく」の開け閉めを兼ね、開くとキー・選んでいる値の説明（option_descriptions）・
 // 空のときの動き（empty）・詳しい説明（description）の全文を出す。空のときの動きは、欄の値が空のときだけ欄の下にも出す。
 // 例（example）は入力欄のプレースホルダに出す。
@@ -30,11 +31,14 @@
 // 人が開け閉めしていない節は、変えた項目か上書きのある節と「コミットと push」の節を開く（sectionOpen）。そうして開いた節は、
 // その項目を既定に戻して保存しても（上書きを外しても）画面を開いている間は閉じない。検索している間は当たった節をすべて開く。
 // - 上書きしていない項目：欄はチームで共有する config.yaml の値（view.team。書いていなければ既定）を出し、config.set で書く。
-//   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す
+//   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す。個人で上書きできる項目（scope が local）には
+//   「自分だけ変える」を出し、押すとチームの値を入れた欄を行の下に開く。値を変えて確定するまで書かず（開いただけで
+//   チームと同じ値の上書きを作ると、チームの値が変わっても追わなくなる）、変えたら config.set --local で上書きを始める
 // - 上書きしている項目（view.local にキーがある）：欄は自分の値を出し、config.set --local で deguboard-local/config.yaml に書く。
 //   チームの値を欄に重ねて隠さず、2 段目に「自分」の印とチームの値を並べ、左の線は別の色にする。「外す」は config.unset --local で
 //   上書きを外す。自分の値がチームの値と同じ行は、その旨と、チームの値が変わっても追わないことを出す。
-//   上書きを画面から始める操作はまだなく、dg config set <key> <value> --local で始める
+//   「チームの値を変える」はチームの値を入れた欄を行の下に開き、変えたら config.set でチームに書く（自分の値は効いたまま残る）
+// 行の下に開く欄（OpenedField）は 1 度に 1 つで、書き先（この clone だけか、全員か）を 1 行で出す。開いている間は行の欄を触れない
 // VS Code の settings.json は使わない（requirements.md 5.10）。左パネルのビューのタイトル行の歯車で開け閉めする。
 // 選択欄とチェックは変えたらすぐ、テキストと数は Enter か欄を離れたとき、リストは足す・外すたびに保存する。
 // 同期先とブランチの判定・worktree の置き場所・実行するコマンドを変える項目（CONFIRM_KEYS）は、書き先がどちらでも保存の前に欄の下で確かめる
@@ -81,6 +85,7 @@ import {
   clearsToDefault,
   fieldSource,
   isModified,
+  openedWrite,
   unsetWrite,
   valueAt,
   type FieldSource,
@@ -443,6 +448,13 @@ function pendingOf(
     : { layer: write.layer, key, value: write.value, confirm: write.confirm };
 }
 
+/** 行の下に開いた欄。layer は書き先（local は「自分だけ変える」、team は「チームの値を変える」）、draft は入力中の値 */
+interface Opened {
+  key: string;
+  layer: ConfigScope;
+  draft?: unknown;
+}
+
 /**
  * 保存の後の通知。1 つの一覧では同じ欄の書き先が上書きの有無で変わるので、書き先（全員に届くチームか、
  * この clone だけの自分の設定か）を文の頭に出す（layer）。text は何をどうしたか
@@ -468,6 +480,8 @@ export function ConfigPage() {
   const [drafts, setDrafts] = useState<Values>({});
   /** 確かめを待っている保存 */
   const [pending, setPending] = useState<Pending | null>(null);
+  /** 行の下に開いた欄（「自分だけ変える」か「チームの値を変える」）。1 度に 1 つ。保存が通るか、やめるかタブの切り替えで閉じる */
+  const [opened, setOpened] = useState<Opened | null>(null);
   /** 保存中の項目。項目ごとに持ち、自分の保存が終わったときだけその項目を外す（重なった保存で先の終わりが後の印を消さない） */
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
   const [saved, setSaved] = useState<Saved | null>(null);
@@ -566,6 +580,7 @@ export function ConfigPage() {
     setTab(next);
     setDrafts({});
     setPending(null);
+    setOpened(null);
     setMessages({});
     setSaved(null);
     setSearchClosed({ query: "", ids: new Set() });
@@ -636,6 +651,8 @@ export function ConfigPage() {
         }));
         markSaving(key, false);
         setDrafts((d) => without(d, key));
+        // 開いた欄は開いたまま、チームの値に戻す
+        setOpened((o) => (o?.key === key ? { key, layer: o.layer } : o));
         return;
       }
       setMessages((d) => without(d, key));
@@ -674,6 +691,9 @@ export function ConfigPage() {
       } finally {
         markSaving(key, false);
         setDrafts((d) => without(d, key));
+        // 開いた欄から書いたら閉じる（自分だけ変えたなら行は上書き中になり、チームの値を変えたなら 2 段目に新しいチームの値が出る）。
+        // 自分の設定に書いたときは読み直しの後に閉じ、読み直す前の行（上書きなし）を一瞬出さない
+        setOpened((o) => (o?.key === key ? null : o));
       }
       void store.reload();
     },
@@ -736,8 +756,32 @@ export function ConfigPage() {
     [view, apply],
   );
 
+  /**
+   * 行の下に開いた欄の値を変えたとき。書き先は開いた欄の layer で、チームの値と比べる（config-source.ts の openedWrite）。
+   * 書かない（チームの値のまま・自分だけ変えるで空にして既定に戻す）なら、欄は開いたまま入力中の値をチームの値に戻す
+   */
+  const changeOpened = useCallback(
+    (field: ConfigField, layer: ConfigScope, value: unknown) => {
+      if (!view) return;
+      const source = fieldSource(field, view.team, view.local);
+      const write = openedWrite(field, source, layer, value, CONFIRM_KEYS.has(field.key));
+      if (write.kind === "none")
+        setOpened((o) => (o?.key === field.key ? { key: o.key, layer: o.layer } : o));
+      apply(field.key, write);
+    },
+    [view, apply],
+  );
+
+  /** 行の下に欄を開く（同じ欄が開いていれば閉じる）。ほかの行の開いた欄は閉じる */
+  const toggleOpened = useCallback((key: string, layer: ConfigScope) => {
+    setOpened((o) => (o?.key === key && o.layer === layer ? null : { key, layer }));
+  }, []);
+
   const cancel = useCallback(() => {
-    if (pending) setDrafts((d) => without(d, pending.key));
+    if (pending) {
+      setDrafts((d) => without(d, pending.key));
+      setOpened((o) => (o?.key === pending.key ? { key: o.key, layer: o.layer } : o));
+    }
     setPending(null);
   }, [pending]);
 
@@ -985,6 +1029,10 @@ export function ConfigPage() {
     // 確かめを待つ間は、待っている項目のほかは入力欄も「既定に戻す」も触れない
     // （触れると待ちが移り、元の項目の下書きが確かめの枠なしで残る）
     const locked = saving.has(f.key) || (pending !== null && pending.key !== f.key);
+    /** この行の下に開いた欄（開いている間は行の欄・「既定に戻す」・「外す」を触れない） */
+    const open = opened?.key === f.key ? opened : null;
+    /** 欄を開け閉めするボタンは、確かめを待つ間と保存中は押せない（待ちの欄を閉じると、確かめの枠だけが残る） */
+    const toggleLocked = saving.has(f.key) || pending !== null;
     const confirm =
       pending?.key === f.key ? (
         <ConfirmBox
@@ -1033,7 +1081,7 @@ export function ConfigPage() {
               type="button"
               className="config-reset"
               onClick={() => change(f, f.default)}
-              disabled={locked}
+              disabled={locked || open !== null}
               aria-label={tr("既定に戻す")}
               title={tr("既定の {0} に戻す", defaultText(f))}
             >
@@ -1041,14 +1089,53 @@ export function ConfigPage() {
             </button>
           ) : null
         }
-        own={
+        lead={
           own ? (
             <OwnInfo
               field={f}
               source={source}
-              disabled={locked || pending?.key === f.key}
+              disabled={locked || pending?.key === f.key || open !== null}
+              editing={open?.layer === "team"}
+              editDisabled={toggleLocked}
+              onEditTeam={() => toggleOpened(f.key, "team")}
               onUnset={() => unsetOwn(f)}
             />
+          ) : f.scope === "local" ? (
+            // 上書きできて上書きしていない行だけ。押しても書かず、チームの値を入れた欄を開く
+            <button
+              type="button"
+              className="config-own-action config-own-start"
+              aria-expanded={open?.layer === "local"}
+              disabled={toggleLocked}
+              onClick={() => toggleOpened(f.key, "local")}
+              title={tr("この clone だけの値で上書きする（{0}）", "deguboard-local/config.yaml")}
+            >
+              {tr("自分だけ変える")}
+            </button>
+          ) : null
+        }
+        opened={
+          open ? (
+            <OpenedField
+              layer={open.layer}
+              onClose={() => setOpened(null)}
+              closeDisabled={toggleLocked}
+            >
+              <FieldInput
+                field={f}
+                id={`${inputId(f.key)}-${open.layer}`}
+                label={
+                  open.layer === "local"
+                    ? tr("{0} の自分の値", nameOf(f.key))
+                    : tr("{0} のチームの値", nameOf(f.key))
+                }
+                value={source.team}
+                draft={open.draft}
+                disabled={locked}
+                onDraft={(v) => setOpened((o) => (o?.key === f.key ? { ...o, draft: v } : o))}
+                onChange={(v) => changeOpened(f, open.layer, v)}
+              />
+            </OpenedField>
           ) : null
         }
       >
@@ -1056,7 +1143,7 @@ export function ConfigPage() {
           field={f}
           value={value}
           draft={drafts[f.key]}
-          disabled={locked}
+          disabled={locked || open !== null}
           onDraft={(v) => setDrafts((d) => ({ ...d, [f.key]: v }))}
           onChange={(v) => change(f, v)}
         />
@@ -1135,7 +1222,8 @@ function FieldRow({
   message,
   confirm,
   nameAction,
-  own,
+  lead,
+  opened,
   remote,
   children,
 }: {
@@ -1154,8 +1242,13 @@ function FieldRow({
   confirm: ReactNode;
   /** 名前の横に置く小さな操作（「既定に戻す」） */
   nameAction: ReactNode;
-  /** 上書き中の行の 2 段目の先頭に出すもの（OwnInfo。上書きしていなければ null） */
-  own: ReactNode;
+  /**
+   * 2 段目の先頭に出すもの。上書き中の行は OwnInfo、上書きできて上書きしていない行は「自分だけ変える」、
+   * ほかは null（2 段目は要約だけ）
+   */
+  lead: ReactNode;
+  /** 行の下に開いた欄（OpenedField。開いていなければ null） */
+  opened: ReactNode;
   /** リモートの欄の下に出す、欄の値が指すリモート（remoteHintOf。リモートの欄でなければ null） */
   remote: RemoteHint | null;
   children: ReactNode;
@@ -1186,6 +1279,7 @@ function FieldRow({
           {tr("空のとき: {0}", configDescription(field.empty))}
         </p>
       ) : null}
+      {opened}
       {confirm}
       {message ? (
         <p className="config-error error" role="alert">
@@ -1209,7 +1303,7 @@ function FieldRow({
         </AskSpotBox>
         <td>
           {control}
-          {own}
+          {lead}
           {below}
         </td>
       </tr>
@@ -1222,10 +1316,11 @@ function FieldRow({
         </AskSpotBox>
         {control}
       </div>
-      {/* 2 段目：上書き中の行は「自分」の印・チームの値・「外す」を先に置き、その後ろに要約を出す */}
-      {own ? (
+      {/* 2 段目：上書き中の行は「自分」の印・チームの値・「チームの値を変える」・「外す」を、上書きできる行は「自分だけ変える」を
+          先に置き、その後ろに要約を出す */}
+      {lead ? (
         <div className="config-field-second">
-          {own}
+          {lead}
           <FieldMore field={field} keyText={field.key} current={current} open={detailOpen} />
         </div>
       ) : (
@@ -1237,19 +1332,26 @@ function FieldRow({
 }
 
 /**
- * 上書き中の行の 2 段目の先頭：「自分」の印、チームの値、「外す」。欄は自分の値を出すので、チームの値をここに並べて
+ * 上書き中の行の 2 段目の先頭：「自分」の印、チームの値、「チームの値を変える」、「外す」。欄は自分の値を出すので、チームの値をここに並べて
  * 両方が見えるようにする（片方を隠すと、保存が効かなかったように見える）。自分の値がチームの値と同じ行は、同じであることと、
- * チームの値が変わっても追わないこと（上書きは値を持ち続ける）を出す。「外す」は config.unset --local で上書きを外す
+ * チームの値が変わっても追わないこと（上書きは値を持ち続ける）を出す。「チームの値を変える」はチームの値を入れた欄を行の下に開き
+ * （editing は開いているか）、「外す」は config.unset --local で上書きを外す
  */
 function OwnInfo({
   field,
   source,
   disabled,
+  editing,
+  editDisabled,
+  onEditTeam,
   onUnset,
 }: {
   field: ConfigField;
   source: FieldSource;
   disabled: boolean;
+  editing: boolean;
+  editDisabled: boolean;
+  onEditTeam(): void;
   onUnset(): void;
 }) {
   return (
@@ -1271,6 +1373,16 @@ function OwnInfo({
       )}
       <button
         type="button"
+        className="config-own-action config-team-edit"
+        aria-expanded={editing}
+        disabled={editDisabled}
+        onClick={onEditTeam}
+        title={tr("チームの値を直す。自分の値は効いたまま残る")}
+      >
+        {tr("チームの値を変える")}
+      </button>
+      <button
+        type="button"
         className="config-unset"
         disabled={disabled}
         onClick={onUnset}
@@ -1280,6 +1392,49 @@ function OwnInfo({
         {tr("外す")}
       </button>
     </span>
+  );
+}
+
+/**
+ * 行の下に開いた欄（「自分だけ変える」か「チームの値を変える」）。欄（children）はチームの値を入れて開き、先頭の 1 行に書き先
+ * （layer。local はこの clone だけの自分の設定、team は全員に効くチームの設定）を出す。値を変えて確定する（選ぶ・Enter・
+ * 欄を離れる・リストを足す外す）まで書かない。「閉じる」は書かずに閉じる
+ */
+function OpenedField({
+  layer,
+  closeDisabled,
+  onClose,
+  children,
+}: {
+  layer: ConfigScope;
+  closeDisabled: boolean;
+  onClose(): void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={`config-opened config-opened-${layer}`}
+      role="group"
+      aria-label={layer === "local" ? tr("自分だけ変える") : tr("チームの値を変える")}
+    >
+      <p className="config-opened-target">
+        {layer === "local"
+          ? trNode(
+              "書き先：自分の設定（{0}）。この clone だけに効く。値を変えると書く",
+              <code>deguboard-local/config.yaml</code>,
+            )
+          : trNode(
+              "書き先：チームの設定（{0}）。全員に効く。自分の値は効いたまま残る",
+              <code>config.yaml</code>,
+            )}
+      </p>
+      <div className="config-opened-line">
+        <div className="config-control">{children}</div>
+        <button type="button" className="config-unset" disabled={closeDisabled} onClick={onClose}>
+          {tr("閉じる")}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -1741,8 +1896,14 @@ function inputId(key: string): string {
   return `config-${key.replace(/\./g, "-")}`;
 }
 
+/**
+ * 項目の型に合う入力欄。id と label は行の下に開いた欄（OpenedField）が渡す：行の欄と id が重ならないようにし、
+ * 行の名前の label（行の欄を指す）の代わりに欄の名前を付ける
+ */
 function FieldInput({
   field,
+  id = inputId(field.key),
+  label,
   value,
   draft,
   disabled,
@@ -1750,18 +1911,20 @@ function FieldInput({
   onChange,
 }: {
   field: ConfigField;
+  id?: string;
+  label?: string;
   value: unknown;
   draft: unknown;
   disabled: boolean;
   onDraft(value: unknown): void;
   onChange(value: unknown): void;
 }) {
-  const id = inputId(field.key);
   switch (field.type) {
     case "enum":
       return (
         <select
           id={id}
+          aria-label={label}
           value={String(draft ?? value ?? "")}
           disabled={disabled}
           onChange={(e) => {
@@ -1784,6 +1947,7 @@ function FieldInput({
           <input
             id={id}
             type="checkbox"
+            aria-label={label}
             checked={checked}
             disabled={disabled}
             onChange={(e) => {
@@ -1814,6 +1978,7 @@ function FieldInput({
       return (
         <input
           id={id}
+          aria-label={label}
           type={field.type === "number" ? "number" : "text"}
           className="config-text"
           placeholder={exampleText(field)}

@@ -294,6 +294,8 @@ manual
 [title] Overridden with your own value (deguboard-local/config.yaml)
 Mine
 Team: each
+[title] Change the team's value. Your own value stays in effect
+Change team value
 [title] Remove your value and use the team's each
 [aria-label] Remove your value for Commit mode
 Remove
@@ -316,6 +318,8 @@ Modified
 auto
 (default)
 manual
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] When commits are pushed
 When commits are pushed
 Details
@@ -408,6 +412,8 @@ Most tickets advanced at the same time
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting work.parallel)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Most tickets of a Plan advanced at the same time (1 to 10)
 Most tickets of a Plan advanced at the same time (1 to 10)
 Details
@@ -471,6 +477,8 @@ Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.light)
 [placeholder] e.g. haiku
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Model for Plan tier light and for research
 Model for Plan tier light and for research
 Details
@@ -487,6 +495,8 @@ Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.standard)
 [placeholder] e.g. sonnet
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Model for Plan tier standard
 Model for Plan tier standard
 Details
@@ -503,6 +513,8 @@ Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.heavy)
 [placeholder] e.g. opus
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Model for Plan tier heavy
 Model for Plan tier heavy
 Details
@@ -518,6 +530,8 @@ Model for tier light (Claude Code)
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.claude-code.light)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Model for Plan tier light when this agent calls dg next
 Model for Plan tier light when this agent calls dg next
 Details
@@ -533,6 +547,8 @@ Model for tier standard (Claude Code)
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.claude-code.standard)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Model for Plan tier standard when this agent calls dg next
 Model for Plan tier standard when this agent calls dg next
 Details
@@ -548,6 +564,8 @@ Model for tier heavy (Claude Code)
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.claude-code.heavy)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Model for Plan tier heavy when this agent calls dg next
 Model for Plan tier heavy when this agent calls dg next
 Details
@@ -563,6 +581,8 @@ Model for tier light (Codex)
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.codex.light)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Model for Plan tier light when this agent calls dg next
 Model for Plan tier light when this agent calls dg next
 Details
@@ -578,6 +598,8 @@ Model for tier standard (Codex)
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.codex.standard)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Model for Plan tier standard when this agent calls dg next
 Model for Plan tier standard when this agent calls dg next
 Details
@@ -593,6 +615,8 @@ Model for tier heavy (Codex)
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.codex.heavy)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Model for Plan tier heavy when this agent calls dg next
 Model for Plan tier heavy when this agent calls dg next
 Details
@@ -648,6 +672,8 @@ Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting notify.approvals)
 Off
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Notify in VS Code when Plans awaiting approval or tickets in review increase
 Notify in VS Code when Plans awaiting approval or tickets in review increase
 Details
@@ -664,6 +690,8 @@ Code remote
 [title] Overridden with your own value (deguboard-local/config.yaml)
 Mine
 Same as the team's value. It does not follow the team's value when that changes
+[title] Change the team's value. Your own value stays in effect
+Change team value
 [title] Remove your value and use the team's origin
 [aria-label] Remove your value for Code remote
 Remove
@@ -677,6 +705,8 @@ Data remote
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.data_remote)
 [placeholder] e.g. deguboard-data
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Git remote that the kanban data is fetched from and pushed to
 Git remote that the kanban data is fetched from and pushed to
 Details
@@ -689,6 +719,8 @@ Data branch
 [aria-label] Ask Agent (Setting git.data_branch)
 [placeholder] e.g. deguboard-webapp
 [value] deguboard
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Branch of the data remote that holds this repository's kanban
 Branch of the data remote that holds this repository's kanban
 Details
@@ -703,6 +735,8 @@ Worktree location
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting worktree.root)
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Where work worktrees go
 Where work worktrees go
 Details
@@ -886,6 +920,8 @@ Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting merge.update_base)
 Off
+[title] Override with a value for this clone only (deguboard-local/config.yaml)
+Change for me only
 [title] Fast-forward the local base branch after a PR is merged
 Fast-forward the local base branch after a PR is merged
 Details

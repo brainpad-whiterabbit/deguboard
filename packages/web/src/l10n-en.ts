@@ -804,6 +804,17 @@ export const EN: Readonly<Record<string, string>> = {
     "Same as the team's value. It does not follow the team's value when that changes",
   "{0} の自分の値を外す": "Remove your value for {0}",
   "自分の値を外し、チームの {0} を使う": "Remove your value and use the team's {0}",
+  自分だけ変える: "Change for me only",
+  "この clone だけの値で上書きする（{0}）": "Override with a value for this clone only ({0})",
+  チームの値を変える: "Change team value",
+  "チームの値を直す。自分の値は効いたまま残る":
+    "Change the team's value. Your own value stays in effect",
+  "{0} の自分の値": "Your value for {0}",
+  "{0} のチームの値": "Team value for {0}",
+  "書き先：自分の設定（{0}）。この clone だけに効く。値を変えると書く":
+    "Writes to: your own settings ({0}). Applies to this clone only. Written when you change the value",
+  "書き先：チームの設定（{0}）。全員に効く。自分の値は効いたまま残る":
+    "Writes to: the team's settings ({0}). Applies to everyone. Your own value stays in effect",
   "保存中…": "Saving…",
   選んでいる値の説明: "What the chosen values do",
   "空のとき: {0}": "When empty: {0}",
