@@ -281,365 +281,434 @@ on the deguboard branch. Once pushed, it applies to everyone using this reposito
 [placeholder] Search settings (name, key, description)
 Commit and Push
 Commit mode
-commit.mode
+[title] Reset to default batch
+[aria-label] Reset to Default
+↺
 [title] Default: batch
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting commit.mode)
-When ticket writes are committed
 each
 batch
 (default)
 manual
-[title] Reset to default batch
-Reset to Default
+[title] When ticket writes are committed
+When ticket writes are committed
+Details
+commit.mode
 [aria-label] What the chosen values do
 each
 Commit on every write
-Details
 each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations
 Push mode
-push.mode
+[title] Reset to default auto
+[aria-label] Reset to Default
+↺
 [title] Default: auto
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting push.mode)
-When commits are pushed
 auto
 (default)
 manual
-[title] Reset to default auto
-Reset to Default
+[title] When commits are pushed
+When commits are pushed
 Details
+push.mode
 auto: push on every commit / manual: dg sync pushes (immediate operations push even in manual)
 Agents
 Test command
-actions.test
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting actions.test)
-Command run by the quality gate's check
 Empty
 [aria-label] Items
 [placeholder] e.g. [mise, run, check]
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: The gate's check does not judge
+[title] Command run by the quality gate's check
+Command run by the quality gate's check
 Details
+actions.test
+When empty: The gate's check does not judge
 Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)
+When empty: The gate's check does not judge
 Lighter check command
-actions.light_test
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting actions.light_test)
-Lighter check run instead of actions.test when only light paths changed
 Empty
 [aria-label] Items
 [placeholder] e.g. [mise, run, check:light]
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: The lighter check is not used (actions.test runs)
+[title] Lighter check run instead of actions.test when only light paths changed
+Lighter check run instead of actions.test when only light paths changed
 Details
+actions.light_test
+When empty: The lighter check is not used (actions.test runs)
 Argument array of the lighter check the quality gate's check runs instead of actions.test when every file changed since the last commit whose actions.test passed (the diff against base when there is none) falls under actions.light_paths (e.g. [mise, run, check:light]). When this or actions.light_paths is empty, actions.test always runs. When actions.test is empty, the lighter check does not run either
+When empty: The lighter check is not used (actions.test runs)
 Paths the lighter check is enough for
-actions.light_paths
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting actions.light_paths)
-Globs of files the lighter check is enough for
 Empty
 [aria-label] Items
 [placeholder] e.g. docs/**
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: The lighter check is not used (actions.test runs)
+[title] Globs of files the lighter check is enough for
+Globs of files the lighter check is enough for
 Details
+actions.light_paths
+When empty: The lighter check is not used (actions.test runs)
 Globs of files the lighter check (actions.light_test) is enough for (relative to the repository top; * and ? do not cross /, ** crosses directories; e.g. docs/**). If even one file changed since the last commit whose actions.test passed (or against base, when there is none) falls outside, actions.test runs
+When empty: The lighter check is not used (actions.test runs)
 Pre-review check command
-actions.pre_review_test
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting actions.pre_review_test)
-Check run by dg gate --only check, before the review, instead of actions.test
 Empty
 [aria-label] Items
 [placeholder] e.g. [mise, run, check:pre-review]
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: dg gate --only check runs actions.test
+[title] Check run by dg gate --only check, before the review, instead of actions.test
+Check run by dg gate --only check, before the review, instead of actions.test
 Details
+actions.pre_review_test
+When empty: dg gate --only check runs actions.test
 Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either
+When empty: dg gate --only check runs actions.test
 Most tickets advanced at the same time
-work.parallel
+[title] Reset to default 3
+[aria-label] Reset to Default
+↺
 [title] Default: 3
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting work.parallel)
+[title] Most tickets of a Plan advanced at the same time (1 to 10)
 Most tickets of a Plan advanced at the same time (1 to 10)
-[title] Reset to default 3
-Reset to Default
 Details
+work.parallel
 Most tickets of a Plan advanced at the same time with a subagent each (dg guide parallel). An integer from 1 to 10
 How review and merge proceed
-review.mode
+[title] Reset to default pr
+[aria-label] Reset to Default
+↺
 [title] Default: pr
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting review.mode)
-Whether review and merge go through GitHub pull requests
 pr
 (default)
 local
-[title] Reset to default pr
-Reset to Default
+[title] Whether review and merge go through GitHub pull requests
+Whether review and merge go through GitHub pull requests
 Details
+review.mode
 pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused: in their place, dg ready moves a ticket to review and dg merge squashes its work branch into the base branch on this machine, after the same quality gate (dg merge --help). dg does not switch to local by itself when gh fails
 Review finding categories treated as heavy
-review.heavy_categories
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting review.heavy_categories)
-Review finding categories always treated as heavy
 Empty
 [aria-label] Items
 [placeholder] Add item
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: The reviewer's severity is kept
+[title] Review finding categories always treated as heavy
+Review finding categories always treated as heavy
 Details
+review.heavy_categories
+When empty: The reviewer's severity is kept
 Review finding categories (run review-result --findings-file) treated as heavy regardless of severity. Empty by default, so the reviewer's severity is kept
+When empty: The reviewer's severity is kept
 Require an Iteration before starting
-lint.require_iteration
+[title] Reset to default false
+[aria-label] Reset to Default
+↺
 [title] Default: false
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting lint.require_iteration)
-Have dg lint flag tickets worked on outside an Iteration
 Off
-[title] Reset to default false
-Reset to Default
+[title] Have dg lint flag tickets worked on outside an Iteration
+Have dg lint flag tickets worked on outside an Iteration
 Details
+lint.require_iteration
 Whether dg lint flags tickets that moved past todo or abandoned without being in an Iteration (except done tickets in closed Epics). dg guide work asks to add the ticket to an Iteration before claim
 Model for tier light
-models.light
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.light)
-Model for Plan tier light and for research
 [placeholder] e.g. haiku
-[title] Reset to default 
-Reset to Default
-When empty: The parent's model
+[title] Model for Plan tier light and for research
+Model for Plan tier light and for research
 Details
+models.light
+When empty: The parent's model
 Model for Plan tier light (docs, settings, and wording only) and for research within implementation. When empty, the parent's model
+When empty: The parent's model
 Model for tier standard
-models.standard
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.standard)
-Model for Plan tier standard
 [placeholder] e.g. sonnet
-[title] Reset to default 
-Reset to Default
-When empty: The parent's model
+[title] Model for Plan tier standard
+Model for Plan tier standard
 Details
+models.standard
+When empty: The parent's model
 Model for Plan tier standard (anything that is not light or heavy). When empty, the parent's model
+When empty: The parent's model
 Model for tier heavy
-models.heavy
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.heavy)
-Model for Plan tier heavy
 [placeholder] e.g. opus
-[title] Reset to default 
-Reset to Default
-When empty: The parent's model
+[title] Model for Plan tier heavy
+Model for Plan tier heavy
 Details
+models.heavy
+When empty: The parent's model
 Model for Plan tier heavy (design decisions, data shapes, multiple packages, bugs of unknown cause). When empty, the parent's model
+When empty: The parent's model
 Model for tier light (Claude Code)
-models.claude-code.light
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.claude-code.light)
+[title] Model for Plan tier light when this agent calls dg next
 Model for Plan tier light when this agent calls dg next
-[title] Reset to default 
-Reset to Default
-When empty: models.light is used
 Details
+models.claude-code.light
+When empty: models.light is used
 Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
+When empty: models.light is used
 Model for tier standard (Claude Code)
-models.claude-code.standard
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.claude-code.standard)
+[title] Model for Plan tier standard when this agent calls dg next
 Model for Plan tier standard when this agent calls dg next
-[title] Reset to default 
-Reset to Default
-When empty: models.standard is used
 Details
+models.claude-code.standard
+When empty: models.standard is used
 Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
+When empty: models.standard is used
 Model for tier heavy (Claude Code)
-models.claude-code.heavy
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.claude-code.heavy)
+[title] Model for Plan tier heavy when this agent calls dg next
 Model for Plan tier heavy when this agent calls dg next
-[title] Reset to default 
-Reset to Default
-When empty: models.heavy is used
 Details
+models.claude-code.heavy
+When empty: models.heavy is used
 Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
+When empty: models.heavy is used
 Model for tier light (Codex)
-models.codex.light
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.codex.light)
+[title] Model for Plan tier light when this agent calls dg next
 Model for Plan tier light when this agent calls dg next
-[title] Reset to default 
-Reset to Default
-When empty: models.light is used
 Details
+models.codex.light
+When empty: models.light is used
 Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
+When empty: models.light is used
 Model for tier standard (Codex)
-models.codex.standard
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.codex.standard)
+[title] Model for Plan tier standard when this agent calls dg next
 Model for Plan tier standard when this agent calls dg next
-[title] Reset to default 
-Reset to Default
-When empty: models.standard is used
 Details
+models.codex.standard
+When empty: models.standard is used
 Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
+When empty: models.standard is used
 Model for tier heavy (Codex)
-models.codex.heavy
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting models.codex.heavy)
+[title] Model for Plan tier heavy when this agent calls dg next
 Model for Plan tier heavy when this agent calls dg next
-[title] Reset to default 
-Reset to Default
-When empty: models.heavy is used
 Details
+models.codex.heavy
+When empty: models.heavy is used
 Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
+When empty: models.heavy is used
 Metrics
 Read usage from transcripts
-metrics.read_transcripts
+[title] Reset to default true
+[aria-label] Reset to Default
+↺
 [title] Default: true
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting metrics.read_transcripts)
-Read conversation transcripts to fill in usage
 Off
-[title] Reset to default true
-Reset to Default
+[title] Read conversation transcripts to fill in usage
+Read conversation transcripts to fill in usage
 Details
+metrics.read_transcripts
 Whether run finish and run refresh read conversation transcripts through the Adapter to fill in usage. Machines with DEGUBOARD_NO_TRANSCRIPTS never read them, even when true
 More commands counted as checks and tests
-metrics.check_commands
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting metrics.check_commands)
-More commands counted as checks and tests in a Run's check_seconds
 Empty
 [aria-label] Items
 [placeholder] e.g. mise run test
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: Only the defaults are counted
+[title] More commands counted as checks and tests in a Run's check_seconds
+More commands counted as checks and tests in a Run's check_seconds
 Details
+metrics.check_commands
+When empty: Only the defaults are counted
 Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: actions.test, actions.light_test, actions.pre_review_test, and dg gate --only check. One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of claude-code, from the conversation record (metrics.read_transcripts); the command strings are not recorded
+When empty: Only the defaults are counted
 Notifications
 Notify when approvals are waiting
-notify.approvals
+[title] Reset to default true
+[aria-label] Reset to Default
+↺
 [title] Default: true
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting notify.approvals)
-Notify in VS Code when Plans awaiting approval or tickets in review increase
 Off
-[title] Reset to default true
-Reset to Default
+[title] Notify in VS Code when Plans awaiting approval or tickets in review increase
+Notify in VS Code when Plans awaiting approval or tickets in review increase
 Details
+notify.approvals
 Whether the VS Code extension shows a notification when Plans awaiting approval or tickets in review increase (the count is always shown)
 Git
 Code remote
-git.remote
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.remote)
-Git remote of the code (work branches and pull requests)
 [value] origin
-When empty: Returns to the default (in personal settings, to the team's value)
+[title] Git remote of the code (work branches and pull requests)
+Git remote of the code (work branches and pull requests)
 Details
+git.remote
+When empty: Returns to the default (in personal settings, to the team's value)
 Git remote of the code (work branches and pull requests). The kanban data also syncs with it unless git.data_remote is set
 Data remote
-git.data_remote
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.data_remote)
-Git remote that the kanban data is fetched from and pushed to
 [placeholder] e.g. deguboard-data
-When empty: Uses git.remote
+[title] Git remote that the kanban data is fetched from and pushed to
+Git remote that the kanban data is fetched from and pushed to
 Details
+git.data_remote
+When empty: Uses git.remote
 Git remote that the kanban data (the deguboard branch) is fetched from and pushed to, when the data is kept in a repository other than the code's. A remote name, or the URL of the data repository. For a URL, each clone uses its remote that points to the same host and path (an https URL and an ssh or scp-style URL of one repository count as the same), and when it has none, dg adds one named deguboard-data; when a remote that dg added for an earlier URL has that name, it stays and the new one gets a numbered name (deguboard-data-2). A URL that carries credentials (user:token@) is rejected. Empty uses git.remote. none means no data remote: the data stays on this machine and dg never fetches or pushes it, even when the code has a remote, while work branches and pull requests keep using git.remote (dg init --no-data-remote starts a board this way; on a board whose data branch is already on the data remote, only a personal setting (--local) can be none). When the named remote is not in a clone, or the name dg would add a URL under is a remote that dg did not add, commands that push stop and tell how to add it. A change to the team's value is committed and pushed to the current data remote right away, so that clones still using it learn of the move (a change to none is committed and not pushed). For how to move the data to another repository, see dg guide overview
+When empty: Uses git.remote
 Data branch
-git.data_branch
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.data_branch)
-Branch of the data remote that holds this repository's kanban
 [placeholder] e.g. deguboard-webapp
 [value] deguboard
-When empty: Returns to the default (in personal settings, to the team's value)
+[title] Branch of the data remote that holds this repository's kanban
+Branch of the data remote that holds this repository's kanban
 Details
+git.data_branch
+When empty: Returns to the default (in personal settings, to the team's value)
 Branch of the data remote that holds this repository's kanban. Only this branch is fetched, integrated, and pushed, so several repositories can keep separate kanbans in one dedicated data repository, each under its own branch (deguboard-<name> is recommended). A name with / is rejected. Everyone who can read the data repository can read every kanban in it. A new clone passes it to dg init --data-branch (the config is inside the data). A change to the team's value is committed and pushed to the current branch right away, so that clones still using it learn of the move. For how to move the data, see dg guide overview
 Worktree location
-worktree.root
+[title] Reset to default ../<repo>.worktrees
+[aria-label] Reset to Default
+↺
 [title] Default: ../<repo>.worktrees
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting worktree.root)
+[title] Where work worktrees go
 Where work worktrees go
-[title] Reset to default ../<repo>.worktrees
-Reset to Default
-When empty: Returns to the default (in personal settings, to the team's value)
 Details
+worktree.root
+When empty: Returns to the default (in personal settings, to the team's value)
 Where work worktrees go. A path relative to the repository
+When empty: Returns to the default (in personal settings, to the team's value)
 Setup command for worktrees
-worktree.setup
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting worktree.setup)
-Setup command run first in a new work worktree
 Empty
 [aria-label] Items
 [placeholder] e.g. [mise, run, setup]
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: Runs nothing
+[title] Setup command run first in a new work worktree
+Setup command run first in a new work worktree
 Details
+worktree.setup
+When empty: Runs nothing
 Argument array of the setup command run first in a work worktree that claim created (e.g. [mise, run, setup]). Empty runs nothing. If it fails, claim still succeeds and the warnings give the failure and the command to run by hand
+When empty: Runs nothing
 Branching strategy
 Mode read from the values
 github-flow
@@ -670,349 +739,379 @@ Replaces the five values below together with the ones that the chosen mode and i
 dg config branching set
 )
 Base branch
-git.base_branch
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.base_branch)
-Default base branch of a ticket
 [value] main
-When empty: Returns to the default (in personal settings, to the team's value)
+[title] Default base branch of a ticket
+Default base branch of a ticket
 Details
+git.base_branch
+When empty: Returns to the default (in personal settings, to the team's value)
 Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base
 Base branch by label
-git.label_bases
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.label_bases)
-Base branch for tickets that carry a label, as <label>=<branch>
 Empty
 [aria-label] Items
 [placeholder] e.g. hotfix=release/1.x
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: No ticket gets its base from a label
+[title] Base branch for tickets that carry a label, as <label>=<branch>
+Base branch for tickets that carry a label, as <label>=<branch>
 Details
+git.label_bases
+When empty: No ticket gets its base from a label
 Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is a branch name without the remote name (such as release/1.x) (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change
+When empty: No ticket gets its base from a label
 Work branch prefix by label
-git.label_prefixes
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.label_prefixes)
-Work branch prefix for tickets that carry a label, as <label>=<prefix>
 Empty
 [aria-label] Items
 [placeholder] e.g. hotfix=hotfix
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: No work branch gets a prefix
+[title] Work branch prefix for tickets that carry a label, as <label>=<prefix>
+Work branch prefix for tickets that carry a label, as <label>=<prefix>
 Details
+git.label_prefixes
+When empty: No work branch gets a prefix
 Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is one word in lowercase letters, digits, and hyphens, up to 30 characters, with no / and not in the form of a ticket ID (such as hotfix) (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change
+When empty: No work branch gets a prefix
 Flows between long-lived branches
-git.promotions
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.promotions)
-Long-lived branches that are merged into another, as <from>=<to>
 Empty
 [aria-label] Items
 [placeholder] e.g. develop=main
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: dg next suggests a promote ticket only for an Epic's base branch that dg created
+[title] Long-lived branches that are merged into another, as <from>=<to>
+Long-lived branches that are merged into another, as <from>=<to>
 Details
+git.promotions
+When empty: dg next suggests a promote ticket only for an Epic's base branch that dg created
 Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are branch names without the remote name (such as develop and main), and they must differ (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed
+When empty: dg next suggests a promote ticket only for an Epic's base branch that dg created
 Merge method
-merge.method
+[title] Reset to default squash
+[aria-label] Reset to Default
+↺
 [title] Default: squash
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting merge.method)
-Merge method dg pr merge uses by default
 squash
 (default)
 merge
 rebase
-[title] Reset to default squash
-Reset to Default
+[title] Merge method dg pr merge uses by default
+Merge method dg pr merge uses by default
 Details
+merge.method
 Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)
 Merge method by base branch
-merge.base_methods
+[title] Reset to default Empty
+[aria-label] Reset to Default
+↺
 [title] Default: Empty
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting merge.base_methods)
-Merge method by the base branch's name, as <pattern>=<method>
 Empty
 [aria-label] Items
 [placeholder] e.g. [feature/*=squash, main=merge]
 Add
-[title] Reset to default Empty
-Reset to Default
-When empty: merge.method applies to every base
+[title] Merge method by the base branch's name, as <pattern>=<method>
+Merge method by the base branch's name, as <pattern>=<method>
 Details
+merge.base_methods
+When empty: merge.method applies to every base
 Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is a branch name without the remote name, where * stands for any run of characters, / included (such as feature/* or main) and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged
+When empty: merge.method applies to every base
 Delete the work branch after merging
-merge.delete_branch
+[title] Reset to default false
+[aria-label] Reset to Default
+↺
 [title] Default: false
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting merge.delete_branch)
-Delete the work branch when dg pr merge merges
 Off
-[title] Reset to default false
-Reset to Default
+[title] Delete the work branch when dg pr merge merges
+Delete the work branch when dg pr merge merges
 Details
+merge.delete_branch
 Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done
 Update the local base branch after merging
-merge.update_base
+[title] Reset to default true
+[aria-label] Reset to Default
+↺
 [title] Default: true
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting merge.update_base)
-Fast-forward the local base branch after a PR is merged
 Off
-[title] Reset to default true
-Reset to Default
+[title] Fast-forward the local base branch after a PR is merged
+Fast-forward the local base branch after a PR is merged
 Details
+merge.update_base
 Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge
 Tickets
 Criteria for priority high
-priority.high
+[title] Reset to default User-visible bugs, documents that mislead users, exploitable vulnerabilities, license omissions, failing checks, and anything blocking other tickets
+[aria-label] Reset to Default
+↺
 [title] Default: User-visible bugs, documents that mislead users, exploitable vulnerabilities, license omissions, failing checks, and anything blocking other tickets
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting priority.high)
+[title] Criteria for priority high
 Criteria for priority high
-[title] Reset to default User-visible bugs, documents that mislead users, exploitable vulnerabilities, license omissions, failing checks, and anything blocking other tickets
-Reset to Default
-When empty: Returns to the default (in personal settings, to the team's value)
 Details
+priority.high
+When empty: Returns to the default (in personal settings, to the team's value)
 Criteria for priority high. Used when creating and reviewing tickets, and by the priority marks and selection hints on screen
+When empty: Returns to the default (in personal settings, to the team's value)
 Criteria for priority medium
-priority.medium
+[title] Reset to default New features and improvements, missing or unstable tests, inconsistencies in internal docs, convention violations that do no harm yet, and dependencies that are far out of date
+[aria-label] Reset to Default
+↺
 [title] Default: New features and improvements, missing or unstable tests, inconsistencies in internal docs, convention violations that do no harm yet, and dependencies that are far out of date
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting priority.medium)
+[title] Criteria for priority medium (the default)
 Criteria for priority medium (the default)
-[title] Reset to default New features and improvements, missing or unstable tests, inconsistencies in internal docs, convention violations that do no harm yet, and dependencies that are far out of date
-Reset to Default
-When empty: Returns to the default (in personal settings, to the team's value)
 Details
+priority.medium
+When empty: Returns to the default (in personal settings, to the team's value)
 Criteria for priority medium (the default). Used when creating and reviewing tickets, and by the priority marks and selection hints on screen
+When empty: Returns to the default (in personal settings, to the team's value)
 Criteria for priority low
-priority.low
+[title] Reset to default Unused code and dependencies, duplicated settings, inconsistent wording, and investigation and study that are not urgent
+[aria-label] Reset to Default
+↺
 [title] Default: Unused code and dependencies, duplicated settings, inconsistent wording, and investigation and study that are not urgent
 Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting priority.low)
+[title] Criteria for priority low
 Criteria for priority low
-[title] Reset to default Unused code and dependencies, duplicated settings, inconsistent wording, and investigation and study that are not urgent
-Reset to Default
+Details
+priority.low
 When empty: Returns to the default (in personal settings, to the team's value)
-Details
 Criteria for priority low. Used when creating and reviewing tickets, and by the priority marks and selection hints on screen
+When empty: Returns to the default (in personal settings, to the team's value)
 Guide notes
+[title] Document inserted just after the guide title. A path relative to the repository root
 Document inserted just after the guide title. A path relative to the repository root
-When empty: Inserts nothing
 Details
+guide.notes.*
+When empty: Inserts nothing
 Path of a document inserted just after the guide title (just after the section heading when a section is shown). A path relative to the repository root; paths outside the repository are not read. Empty inserts nothing. A document with headings (#) is not inserted.
-[title] Document inserted into overview
+[title] Document inserted into overview (guide.notes.overview)
 Overview
-guide.notes.overview
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
+[title] Default: 
+Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.overview)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into import (guide.notes.import)
+Import
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into import
-Import
-guide.notes.import
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.import)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into assign (guide.notes.assign)
+Assign
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into assign
-Assign
-guide.notes.assign
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.assign)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into check (guide.notes.check)
+Check
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into check
-Check
-guide.notes.check
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.check)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into plan (guide.notes.plan)
+Planning
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into plan
-Planning
-guide.notes.plan
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.plan)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into work (guide.notes.work)
+Work
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into work
-Work
-guide.notes.work
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.work)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into run (guide.notes.run)
+Run
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into run
-Run
-guide.notes.run
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.run)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into parallel (guide.notes.parallel)
+Parallel
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into parallel
-Parallel
-guide.notes.parallel
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.parallel)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into review and quality gate (guide.notes.review)
+Review and quality gate
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into review and quality gate
-Review and quality gate
-guide.notes.review
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.review)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into audit (guide.notes.audit)
+Audit
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into audit
-Audit
-guide.notes.audit
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.audit)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into release (guide.notes.release)
+Release
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into release
-Release
-guide.notes.release
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.release)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into done (guide.notes.done)
+Done
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into done
-Done
-guide.notes.done
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.done)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into change (guide.notes.change)
+Change
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into change
-Change
-guide.notes.change
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.change)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into discuss (guide.notes.discuss)
+Discuss
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into discuss
-Discuss
-guide.notes.discuss
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.discuss)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into status (guide.notes.status)
+Status
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into status
-Status
-guide.notes.status
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.status)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into explain (guide.notes.explain)
+Explain
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into explain
-Explain
-guide.notes.explain
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.explain)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into retro (guide.notes.retro)
+Retro
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into retro
-Retro
-guide.notes.retro
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.retro)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into config (guide.notes.config)
+Settings
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into config
-Settings
-guide.notes.config
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.config)
+[placeholder] e.g. docs/notes.md
+[title] Document inserted into all (guide.notes.all)
+All
+[title] Reset to default 
+[aria-label] Reset to Default
+↺
 [title] Default: 
 Modified
-[placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
-[title] Document inserted into all
-All
-guide.notes.all
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting guide.notes.all)
-[title] Default: 
-Modified
 [placeholder] e.g. docs/notes.md
-[title] Reset to default 
-Reset to Default
 
 ## パネルのチケット詳細
 t2

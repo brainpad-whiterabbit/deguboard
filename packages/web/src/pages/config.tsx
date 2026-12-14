@@ -14,12 +14,14 @@
 // 「ブランチ戦略」のまとまりは、チームのタブでは先頭に、core の config.branching が値から読み取ったモードと git のグラフを読むだけで出す
 // （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードは記録せず値から読むので、保存した値で描き直す）。
 // その下に、モードと中の値を選んで 5 つの値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
-// 項目の文は短く出す：要約（summary）1 行をいつも出し、詳しい説明（description）の全文は「詳しく」に畳む。例（example）は入力欄のプレースホルダに、
-// 空のときの動き（empty）は欄の下の 1 行に、選択肢のある項目は選んでいる値の説明（option_descriptions）だけを出す。
+// 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」か「自分の値を使う」と札）と欄を並べ（狭い幅では折り返す）、
+// 2 段目に要約（summary）を 1 行出す。要約は「詳しく」の開け閉めを兼ね、開くとキー・選んでいる値の説明（option_descriptions）・
+// 空のときの動き（empty）・詳しい説明（description）の全文を出す。空のときの動きは、欄の値が空のときだけ欄の下にも出す。
+// 例（example）は入力欄のプレースホルダに出す。
 // リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes と、
 // 保存済みのデータのリモートは core が決めた data_remotes。remoteHintOf）。
 // guide.notes.* は同じ説明の項目なので、説明を 1 つだけ出し、差し込む先ごとの行の表にする。
-// 検索は表示名・キー・要約・詳しい説明に当て、詳しい説明だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
+// 検索は表示名・キー・要約・詳しい説明に当て、畳んだ文（キー・詳しい説明）だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
 // - チーム：fields の全項目を出し、チームで共有する config.yaml の値（view.team）を config.set で書く。欄に個人の上書きを重ねない
 //   （重ねた値を出すと保存が効かなかったように見える）。自分で上書きしている項目には「自分：値」の印を出し、押すと自分のタブのその項目に移る
 // - 自分：個人で上書きできる項目（scope が local）だけを出し、deguboard-local/config.yaml（view.local）を config.set --local で書く。
@@ -288,16 +290,16 @@ function detailOf(field: ConfigField): string | null {
 }
 
 /**
- * 検索語がどこに当たるか（大文字小文字は区別しない）。表示名・キー・要約（今の言語で出している文）に当たれば shown、
- * 詳しい説明にだけ当たれば detail（画面は「詳しく」を開いて出す）、どれにも当たらなければ null。検索語が空なら shown
+ * 検索語がどこに当たるか（大文字小文字は区別しない）。表示名・要約（今の言語で出している文）に当たれば shown、
+ * 「詳しく」に畳んだキーか詳しい説明にだけ当たれば detail（画面は「詳しく」を開いて出す）、どれにも当たらなければ null。検索語が空なら shown
  */
 export function fieldMatch(field: ConfigField, query: string): "shown" | "detail" | null {
   const q = query.trim().toLowerCase();
   if (!q) return "shown";
   const hit = (s: string) => s.toLowerCase().includes(q);
-  if ([nameOf(field.key), field.key, summaryOf(field)].some(hit)) return "shown";
+  if ([nameOf(field.key), summaryOf(field)].some(hit)) return "shown";
   const detail = detailOf(field);
-  return detail !== null && hit(detail) ? "detail" : null;
+  return hit(field.key) || (detail !== null && hit(detail)) ? "detail" : null;
 }
 
 /** 例の値の書き方（プレースホルダ）。リストの例は 1 つなら中身だけ、複数なら [a, b] */
@@ -922,18 +924,19 @@ export function ConfigPage() {
       view!.remotes,
       { value, hint: view!.data_remotes?.[shown] },
     );
-    if (tab === "team") {
-      const modified = isModified(team, f.default);
-      return (
-        <FieldRow
-          key={f.key}
-          field={f}
-          layout={layout}
-          detailOpen={detailHits.has(f.key)}
-          current={drafts[f.key] ?? value}
-          remote={remote}
-          marked={modified}
-          badges={
+    // チームと自分のタブで違うのは、印・札・名前の横の操作・欄の後ろの文と、欄を触れるかだけ。行の形は FieldRow が 1 つで決める
+    const modified = tab === "team" && isModified(team, f.default);
+    return (
+      <FieldRow
+        key={f.key}
+        field={f}
+        layout={layout}
+        detailOpen={detailHits.has(f.key)}
+        current={drafts[f.key] ?? value}
+        remote={remote}
+        marked={tab === "team" ? modified : own}
+        badges={
+          tab === "team" ? (
             <>
               {modified ? (
                 <span className="badge config-modified" title={tr("既定は {0}", defaultText(f))}>
@@ -951,70 +954,51 @@ export function ConfigPage() {
                 </button>
               ) : null}
             </>
-          }
-          busy={saving.has(f.key)}
-          message={messages[f.key]}
-          confirm={confirm}
-          actions={
-            modified ? (
-              <button
-                type="button"
-                className="config-reset"
-                onClick={() => change(f.key, f.default)}
-                disabled={locked}
-                title={tr("既定の {0} に戻す", defaultText(f))}
-              >
-                {tr("既定に戻す")}
-              </button>
-            ) : null
-          }
-        >
-          <FieldInput
-            field={f}
-            value={value}
-            draft={drafts[f.key]}
-            disabled={locked}
-            onDraft={(v) => setDrafts((d) => ({ ...d, [f.key]: v }))}
-            onChange={(v) => change(f.key, v)}
-          />
-        </FieldRow>
-      );
-    }
-    return (
-      <FieldRow
-        key={f.key}
-        field={f}
-        layout={layout}
-        detailOpen={detailHits.has(f.key)}
-        current={drafts[f.key] ?? value}
-        remote={remote}
-        marked={own}
-        badges={
-          own && isModified(value, team) ? (
+          ) : own && isModified(value, team) ? (
             <span className="badge config-team-value">{tr("チーム：{0}", valueText(f, team))}</span>
           ) : null
         }
         busy={saving.has(f.key)}
         message={messages[f.key]}
         confirm={confirm}
-        lead={
-          <label className="config-check config-own">
-            <input
-              type="checkbox"
-              checked={own}
-              disabled={locked}
-              onChange={(e) => toggleOwn(f.key, e.target.checked)}
-            />
-            {tr("自分の値を使う")}
-          </label>
+        nameAction={
+          tab === "team" ? (
+            modified ? (
+              // 名前の横の小さなボタン。押したときの動きは既定の値を選んだときと同じ（確かめる項目は確かめる）
+              <button
+                type="button"
+                className="config-reset"
+                onClick={() => change(f.key, f.default)}
+                disabled={locked}
+                aria-label={tr("既定に戻す")}
+                title={tr("既定の {0} に戻す", defaultText(f))}
+              >
+                ↺
+              </button>
+            ) : null
+          ) : (
+            <>
+              <label className="config-check config-own">
+                <input
+                  type="checkbox"
+                  checked={own}
+                  disabled={locked}
+                  onChange={(e) => toggleOwn(f.key, e.target.checked)}
+                />
+                {tr("自分の値を使う")}
+              </label>
+              {own ? null : (
+                <span className="config-own-note muted">{tr("チームの値を使っている")}</span>
+              )}
+            </>
+          )
         }
-        actions={own ? null : <span className="muted">{tr("チームの値を使っている")}</span>}
       >
         <FieldInput
           field={f}
           value={value}
           draft={drafts[f.key]}
-          disabled={locked || !own}
+          disabled={locked || (tab === "local" && !own)}
           onDraft={(v) => setDrafts((d) => ({ ...d, [f.key]: v }))}
           onChange={(v) => change(f.key, v)}
         />
@@ -1033,17 +1017,16 @@ function FieldRow({
   busy,
   message,
   confirm,
-  lead,
-  actions,
+  nameAction,
   remote,
   children,
 }: {
   field: ConfigField;
-  /** block は要約・欄の下の 1 行・「詳しく」つきの 1 項目、note は guide.notes.* の表の 1 行（説明は表の上の NotesTable が出す） */
+  /** block は名前と欄の 1 行・要約の 1 行（「詳しく」を兼ねる）の 1 項目、note は guide.notes.* の表の 1 行（説明は表の上の NotesTable が出す） */
   layout: "block" | "note";
-  /** 検索が詳しい説明にだけ当たったので「詳しく」を開いて出す */
+  /** 検索が畳んだ文（キー・詳しい説明）にだけ当たったので「詳しく」を開いて出す */
   detailOpen: boolean;
-  /** 欄に出している値（入力中の値があればそれ）。選択肢の説明はこの値のものを出す */
+  /** 欄に出している値（入力中の値があればそれ）。選択肢の説明と空のときの 1 行はこの値で決める */
   current: unknown;
   /** 左の線で示す（チームは既定から変えた項目、自分は上書きしている項目） */
   marked: boolean;
@@ -1051,31 +1034,38 @@ function FieldRow({
   busy: boolean;
   message: FieldMessage | undefined;
   confirm: ReactNode;
-  /** 入力欄の前に置くもの（自分のタブの「自分の値を使う」） */
-  lead?: ReactNode;
-  /** 入力欄の後に置くもの（「既定に戻す」など） */
-  actions: ReactNode;
+  /** 名前の横に置く小さな操作（チームのタブの「既定に戻す」、自分のタブの「自分の値を使う」と「チームの値を使っている」） */
+  nameAction: ReactNode;
   /** リモートの欄の下に出す、欄の値が指すリモート（remoteHintOf。リモートの欄でなければ null） */
   remote: RemoteHint | null;
   children: ReactNode;
 }) {
   const id = inputId(field.key);
   const className = `config-field${layout === "note" ? " config-note" : ""}${marked ? " modified" : ""}`;
-  const status = (
+  const name = (
     <>
+      <label
+        htmlFor={id}
+        className="config-name"
+        title={layout === "note" ? `${nameOf(field.key)} (${field.key})` : undefined}
+      >
+        {layout === "note" ? noteLabel(field.key) : nameOf(field.key)}
+      </label>
+      {nameAction}
       {badges}
       {busy ? <span className="muted">{tr("保存中…")}</span> : null}
     </>
   );
-  const body = (
+  const control = <div className={`config-control config-control-${field.type}`}>{children}</div>;
+  // 欄の下に出すもの：値が指すリモート・値が空のときの動き（空のときだけ）・確かめ・保存のメッセージ
+  const below = (
     <>
-      {lead}
-      <div className="config-control">
-        {children}
-        {actions}
-      </div>
       {remote ? <RemoteHintLine hint={remote} /> : null}
-      {layout === "block" ? <FieldHints field={field} current={current} /> : null}
+      {layout === "block" && field.empty !== undefined && isEmptyValue(current) ? (
+        <p className="config-hint config-empty-now muted">
+          {tr("空のとき: {0}", configDescription(field.empty))}
+        </p>
+      ) : null}
       {confirm}
       {message ? (
         <p className="config-error error" role="alert">
@@ -1095,36 +1085,74 @@ function FieldRow({
     return (
       <tr className={className} data-key={field.key}>
         <AskSpotBox as="th" scope="row" {...askSpot}>
-          <label htmlFor={id} className="config-name" title={nameOf(field.key)}>
-            {noteLabel(field.key)}
-          </label>
-          <code className="config-key">{field.key}</code>
+          {name}
         </AskSpotBox>
         <td>
-          <div className="config-field-head">{status}</div>
-          {body}
+          {control}
+          {below}
         </td>
       </tr>
     );
-  const detail = detailOf(field);
   return (
     <div className={className} data-key={field.key}>
-      <AskSpotBox className="config-field-head" {...askSpot}>
-        <label htmlFor={id} className="config-name">
-          {nameOf(field.key)}
-        </label>
-        <code className="config-key">{field.key}</code>
-        {status}
-      </AskSpotBox>
-      <p className="config-summary muted">{summaryOf(field)}</p>
-      {body}
-      {detail !== null ? <FieldDetail text={detail} open={detailOpen} /> : null}
+      <div className="config-field-line">
+        <AskSpotBox className="config-field-head" {...askSpot}>
+          {name}
+        </AskSpotBox>
+        {control}
+      </div>
+      <FieldMore field={field} keyText={field.key} current={current} open={detailOpen} />
+      {below}
     </div>
   );
 }
 
+/** 空の値か（空のときの動きを欄の下に出す）。リストは中身がないとき */
+function isEmptyValue(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
 /**
- * 欄の下の 1 行：選択肢のある項目は選んでいる値（リストは入っている値ごと）の説明だけを、空にできる項目は空のときの動きを出す。
+ * 項目の 2 段目：要約の 1 行が「詳しく」の開け閉めを兼ね、開くとキー・選んでいる値の説明・空のときの動き・説明の全文を出す。
+ * 要約は幅に収まらない分を … で切るので、全文は詳しい説明がなければ要約の文を出す。
+ * keyText は「詳しく」に出すキー（guide.notes.* の表は差し込む先ごとのキーをまとめた形）
+ */
+function FieldMore({
+  field,
+  keyText,
+  current,
+  open,
+}: {
+  field: ConfigField;
+  keyText: string;
+  current: unknown;
+  open: boolean;
+}) {
+  const summary = summaryOf(field);
+  return (
+    <details className="config-more config-field-more" open={open}>
+      <summary>
+        <span className="config-summary muted" title={summary}>
+          {summary}
+        </span>
+        <span className="config-more-label">{tr("詳しく")}</span>
+      </summary>
+      <div className="config-detail">
+        <code className="config-key">{keyText}</code>
+        <FieldHints field={field} current={current} />
+        <p className="config-detail-text">{detailOf(field) ?? summary}</p>
+      </div>
+    </details>
+  );
+}
+
+/**
+ * 「詳しく」の中の、選択肢のある項目は選んでいる値（リストは入っている値ごと）の説明と、空にできる項目は空のときの動き。
  * 選択肢の説明は欄に出している値から引くので、値を変えると説明も替わる
  */
 function FieldHints({ field, current }: { field: ConfigField; current: unknown }) {
@@ -1146,7 +1174,7 @@ function FieldHints({ field, current }: { field: ConfigField; current: unknown }
         </ul>
       ) : null}
       {field.empty !== undefined ? (
-        <p className="config-hint config-empty muted">
+        <p className="config-hint config-empty">
           {tr("空のとき: {0}", configDescription(field.empty))}
         </p>
       ) : null}
@@ -1176,8 +1204,8 @@ function FieldDetail({
 }
 
 /**
- * guide.notes.* の表。どの行も同じ説明（core の noteField）なので、要約・空のときの動き・「詳しく」を表の上に 1 つだけ出し、
- * 行は差し込む先の名前と入力欄だけにする。field は説明を引く代表の項目
+ * guide.notes.* の表。どの行も同じ説明（core の noteField）なので、要約（「詳しく」を兼ねる）を表の上に 1 つだけ出し、
+ * 行は差し込む先の名前と入力欄だけにする（キーは名前のツールチップと「詳しく」の guide.notes.*）。field は説明を引く代表の項目
  */
 function NotesTable({
   field,
@@ -1188,13 +1216,10 @@ function NotesTable({
   detailOpen: boolean;
   children: ReactNode;
 }) {
-  const detail = detailOf(field);
   return (
     <div className="config-notes">
-      <p className="config-summary muted">{summaryOf(field)}</p>
-      <FieldHints field={field} current={undefined} />
-      {detail !== null ? <FieldDetail text={detail} open={detailOpen} /> : null}
-      <table className="config-notes-table">
+      <FieldMore field={field} keyText={`${NOTE_PREFIX}*`} current={undefined} open={detailOpen} />
+      <table className="config-notes-table config-notes-fields">
         <tbody>{children}</tbody>
       </table>
     </div>
