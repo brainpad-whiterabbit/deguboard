@@ -15,6 +15,7 @@ import { recordBaseline } from "../git/outside.js";
 import { pathExists } from "../storage/exists.js";
 import {
   DEFAULT_WORKFLOW,
+  WORKFLOW_ROW_KINDS,
   defaultWorkflowFile,
   movePermissions,
   writtenForm,
@@ -191,7 +192,7 @@ describe("workflow show", () => {
     );
   });
 
-  it("sections は 6 つの項目を行にし、省いた値も既定で埋めて、行ごとに既定と違うかを返す（設定画面は写すだけ。UI-14）", async () => {
+  it("sections は 6 つの項目を行にし、省いた値も既定で埋めて、行ごとに値の種類と既定と違うかを返す（設定画面は写すだけ。UI-14）", async () => {
     const f = await eachFixture();
     const ctx = await openAgent(f);
     const rowsOf = async () => {
@@ -239,8 +240,26 @@ describe("workflow show", () => {
     ]);
     for (const r of before.sections.flatMap((s) => s.rows))
       expect(r.value, r.key).toEqual(r.default);
+    // どの行も値の種類を持つ：表示名は name、越える条件は fact、WIP の上限は limit、skip は stage、ほかは権限の値（decision）
+    const kindOf = (key: string) =>
+      key.startsWith("states.")
+        ? "name"
+        : key.startsWith("boundaries.") && key.endsWith(".requires")
+          ? "fact"
+          : key.startsWith("wip.")
+            ? "limit"
+            : key === "flow.skip"
+              ? "stage"
+              : "decision";
+    expect(before.sections.flatMap((s) => s.rows).map((r) => [r.key, r.kind])).toEqual(
+      before.sections.flatMap((s) => s.rows).map((r) => [r.key, kindOf(r.key)]),
+    );
+    // ヘルプは行の項目 kind と、その値をすべて説明する
+    expect(workflowShow.summary).toContain("kind (what the value is:");
+    for (const k of WORKFLOW_ROW_KINDS) expect(workflowShow.summary, k).toContain(`${k}, `);
     expect(before.row("boundaries.review.done.requires")).toEqual({
       key: "boundaries.review.done.requires",
+      kind: "fact",
       value: ["pr_merged"],
       default: ["pr_merged"],
       modified: false,
@@ -256,6 +275,7 @@ describe("workflow show", () => {
     ])
       expect(before.row(`flow.${s}.enter`)).toEqual({
         key: `flow.${s}.enter`,
+        kind: "decision",
         value,
         default: value,
         modified: false,
@@ -271,6 +291,8 @@ describe("workflow show", () => {
           release: "human_only",
           "deploy-staging": { decide: "always_ask", after: "audit", guide: "docs/deploy.md" },
           verify: { enter: "human_only", decide: "anyone", after: "work", guide: "docs/verify.md" },
+          // 独自の段階の名前は、境目の鍵と同じ requires でもよい
+          requires: { decide: "human_only", after: "plan", guide: "docs/requires.md" },
           skip: ["retro"],
         },
         governance: { create: "always_ask" },
@@ -287,6 +309,7 @@ describe("workflow show", () => {
     ]);
     expect(after.row("states.review.label")).toEqual({
       key: "states.review.label",
+      kind: "name",
       value: "Client Review",
       default: "Review",
       modified: true,
@@ -306,9 +329,9 @@ describe("workflow show", () => {
     expect(after.row("boundaries.todo.in_progress.decide")).toMatchObject({ modified: false });
     // wip は項目ごと替わる：書いた列と既定で上限のある列が行になり、上限を外した列は null
     expect(after.sections.find((s) => s.key === "wip")!.rows).toEqual([
-      { key: "wip.todo", value: 8, default: null, modified: true },
-      { key: "wip.in_progress", value: null, default: 5, modified: true },
-      { key: "wip.review", value: 3, default: 3, modified: false },
+      { key: "wip.todo", kind: "limit", value: 8, default: null, modified: true },
+      { key: "wip.in_progress", kind: "limit", value: null, default: 5, modified: true },
+      { key: "wip.review", kind: "limit", value: 3, default: 3, modified: false },
     ]);
     expect(after.row("flow.release")).toMatchObject({
       value: "human_only",
@@ -319,13 +342,26 @@ describe("workflow show", () => {
     // 独自の段階は既定を持たず、after と guide を添える
     expect(after.row("flow.deploy-staging")).toEqual({
       key: "flow.deploy-staging",
+      kind: "decision",
       value: "always_ask",
       modified: true,
       custom: { after: "audit", guide: "docs/deploy.md" },
     });
+    // requires という名前の独自の段階の行は、鍵が .requires で終わっても権限の値（境目の越える条件の fact ではない）
+    expect(after.row("flow.requires")).toEqual({
+      key: "flow.requires",
+      kind: "decision",
+      value: "human_only",
+      modified: true,
+      custom: { after: "plan", guide: "docs/requires.md" },
+    });
+    expect(after.row("flow.requires.enter")).toMatchObject({ kind: "decision", value: "anyone" });
+    expect(after.row("boundaries.review.done.requires")).toMatchObject({ kind: "fact" });
+    expect(after.row("flow.skip")).toMatchObject({ kind: "stage" });
     // enter だけを書いた段階は、enter の行だけが既定と違い、decide は既定のまま
     expect(after.row("flow.audit.enter")).toEqual({
       key: "flow.audit.enter",
+      kind: "decision",
       value: "always_ask",
       default: "ask_unless_auto",
       modified: true,
@@ -339,12 +375,14 @@ describe("workflow show", () => {
     // 独自の段階の enter は既定を持つ行で、省けば既定のまま
     expect(after.row("flow.deploy-staging.enter")).toEqual({
       key: "flow.deploy-staging.enter",
+      kind: "decision",
       value: "anyone",
       default: "anyone",
       modified: false,
     });
     expect(after.row("flow.verify.enter")).toEqual({
       key: "flow.verify.enter",
+      kind: "decision",
       value: "human_only",
       default: "anyone",
       modified: true,
@@ -361,6 +399,7 @@ describe("workflow show", () => {
       retro: after.row("flow.retro")!.value,
       "deploy-staging": { decide: "always_ask", after: "audit", guide: "docs/deploy.md" },
       verify: { enter: "human_only", decide: "anyone", after: "work", guide: "docs/verify.md" },
+      requires: { decide: "human_only", after: "plan", guide: "docs/requires.md" },
       skip: ["retro"],
     });
     expect(after.row("flow.skip")).toMatchObject({ value: ["retro"], default: [], modified: true });

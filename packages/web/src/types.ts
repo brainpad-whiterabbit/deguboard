@@ -210,7 +210,7 @@ export interface WorkflowView {
   /** workflow.yaml があるか。ないときはどの値も core の既定（設定画面の Workflow のタブが知らせる）。前の版の cache にはないので省けるようにする */
   exists?: boolean;
   /**
-   * workflow.yaml の 6 つの項目と、その下の値の行（今の値・既定・既定と違うか）。設定画面の Workflow のタブが写すだけで出す（UI-14）。
+   * workflow.yaml の 6 つの項目と、その下の値の行（値の種類・今の値・既定・既定と違うか）。設定画面の Workflow のタブが写すだけで出す（UI-14）。
    * 前の版の画面が残した cache の Workflow にはないので省けるようにし、ないときは読み直しを待つ
    */
   sections?: readonly WorkflowSection[];

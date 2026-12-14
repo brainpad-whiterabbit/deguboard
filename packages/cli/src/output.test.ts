@@ -37,31 +37,41 @@ describe("printHuman の dg workflow show", () => {
     expect(streams.text()).not.toContain("[object Object]");
     expect(lines[at + 1]?.trim().split(/\s{2,}/)).toEqual([
       "key",
+      "kind",
       "value",
       "default",
       "modified",
       "custom",
     ]);
     // 既定のままの行
-    expect(row("states.todo.label")).toEqual(["states.todo.label", "Todo", "Todo", "false"]);
+    expect(row("states.todo.label")).toEqual([
+      "states.todo.label",
+      "name",
+      "Todo",
+      "Todo",
+      "false",
+    ]);
     // 配列の値は並べ、空の配列は [] と出す
     expect(row("boundaries.todo.in_progress.requires")).toEqual([
       "boundaries.todo.in_progress.requires",
+      "fact",
       "deps_done",
       "deps_done",
       "false",
     ]);
     expect(row("boundaries.in_progress.review.requires")).toEqual([
       "boundaries.in_progress.review.requires",
+      "fact",
       "[]",
       "[]",
       "false",
     ]);
     // 上限を外した wip は none、既定と違うので modified
-    expect(row("wip.in_progress")).toEqual(["wip.in_progress", "none", "5", "true"]);
+    expect(row("wip.in_progress")).toEqual(["wip.in_progress", "limit", "none", "5", "true"]);
     // 独自の段階は既定がなく、after と guide を custom に出す
     expect(row("flow.design")).toEqual([
       "flow.design",
+      "decision",
       "always_ask",
       "true",
       "after: plan, guide: docs/design.md",
