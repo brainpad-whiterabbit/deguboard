@@ -603,12 +603,23 @@ describe("行の左端の帯をなぞって、通った行をまとめて選ぶ�
       };
     });
 
-  /** マウスで from を押したまま to まで動かし、ms のあいだ止めてから離す（端で止めると自動スクロールが送り続ける） */
-  async function sweepMouse(page: Page, from: Point, to: Point, ms = 0): Promise<void> {
+  /** スクロールや選んだ行が動いたことを待つ上限。固定の時間だけ待つと遅い機械で動ききる前に見てしまうので、状態を待ち、時間は上限だけにする */
+  const HOLD = { timeout: 10_000 };
+
+  /**
+   * マウスで from を押したまま to まで動かし、hold が済むまで止めてから離す
+   * （端で止めると自動スクロールが送り続ける。hold は送った先の状態を待つ）
+   */
+  async function sweepMouse(
+    page: Page,
+    from: Point,
+    to: Point,
+    hold?: () => Promise<unknown>,
+  ): Promise<void> {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 12 });
-    if (ms > 0) await page.waitForTimeout(ms);
+    if (hold) await hold();
     await page.mouse.up();
   }
 
@@ -767,12 +778,14 @@ describe("行の左端の帯をなぞって、通った行をまとめて選ぶ�
       });
     }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await page.waitForTimeout(300);
+    // スクロールが済むのを待ってから、選んでいないことを見る
+    await expect
+      .poll(async () => (await scrollerOf(boardRows(page).first())).scrollTop, {
+        ...HOLD,
+        message: "一覧がスクロールした",
+      })
+      .toBeGreaterThan(before.scrollTop);
     expect(await selectedIn(page), "タッチでは選ばない").toEqual([]);
-    expect(
-      (await scrollerOf(boardRows(page).first())).scrollTop,
-      "一覧がスクロールした",
-    ).toBeGreaterThan(before.scrollTop);
     await context.close();
   });
 
@@ -783,9 +796,12 @@ describe("行の左端の帯をなぞって、通った行をまとめて選ぶ�
     const last = rows.at(-1)!;
     expect(last.y, "最後の行は画面の外にある").toBeGreaterThan(480);
     const scroller = await scrollerOf(boardRows(page).first());
-    await sweepMouse(page, stripOf(rows[0]!), { x: 3, y: scroller.bottom - 4 }, 1500);
-    const selected = await selectedIn(page);
-    expect(selected, "画面の外の最後の行まで選ぶ").toContain(last.id);
+    await sweepMouse(page, stripOf(rows[0]!), { x: 3, y: scroller.bottom - 4 }, () =>
+      expect
+        .poll(() => selectedIn(page), { ...HOLD, message: "画面の外の最後の行まで選ぶ" })
+        .toContain(last.id),
+    );
+    expect(await selectedIn(page), "離した後も最後の行を選んでいる").toContain(last.id);
     expect((await scrollerOf(boardRows(page).first())).scrollTop).toBeGreaterThan(0);
     await page.close();
   });
@@ -798,14 +814,18 @@ describe("行の左端の帯をなぞって、通った行をまとめて選ぶ�
     await boardRows(page)
       .last()
       .evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await page.waitForTimeout(100);
+    const firstY = async () =>
+      (await visibleRows(boardRows(page))).find((row) => row.id === rows[0]!.id)!.y;
+    await expect.poll(firstY, { ...HOLD, message: "最初の行は画面の外にある" }).toBeLessThan(0);
     const after = await visibleRows(boardRows(page));
-    const first = after.find((row) => row.id === rows[0]!.id)!;
-    expect(first.y, "最初の行は画面の外にある").toBeLessThan(0);
     const from = after.filter((row) => row.y > 0 && row.y < 440).at(-1)!;
     const scroller = await scrollerOf(boardRows(page).first());
-    await sweepMouse(page, stripOf(from), { x: 3, y: scroller.top + 4 }, 1500);
-    expect(await selectedIn(page), "画面の外の最初の行まで選ぶ").toContain(rows[0]!.id);
+    await sweepMouse(page, stripOf(from), { x: 3, y: scroller.top + 4 }, () =>
+      expect
+        .poll(() => selectedIn(page), { ...HOLD, message: "画面の外の最初の行まで選ぶ" })
+        .toContain(rows[0]!.id),
+    );
+    expect(await selectedIn(page), "離した後も最初の行を選んでいる").toContain(rows[0]!.id);
     await page.close();
   });
 });
