@@ -32,7 +32,7 @@ import {
   BASE_PIN_NOTE,
   pinBaseBeforeChange,
   requirePrefixesFree,
-  TEAM_CONFIG_NOTE,
+  TEAM_GOVERNANCE_NOTE,
 } from "./setup.js";
 
 // 結果の型（設定画面が描くときに読む）
@@ -134,7 +134,7 @@ export const configBranchingSet = defineCommand({
     `The name of the mode is not recorded anywhere: only the values are written, and dg config branching reads the mode back from them. Values that the config does not accept, or that would not read back as the mode, are rejected (VALIDATION_FAILED), and so is a new prefix when a branch with the same name exists. ` +
     `Returns mode (the mode and values written), previous (the mode read from the values before; custom means rules written by hand are replaced), and changes: { key, before, after, changed } for each of the five keys. --dry-run writes nothing and returns the same, to show before and after first. Personal settings are not written. When nothing would change, nothing is written. ` +
     BASE_PIN_NOTE +
-    TEAM_CONFIG_NOTE,
+    TEAM_GOVERNANCE_NOTE,
   input: z.object({
     mode: z.enum(BRANCHING_MODES).describe("Mode to write"),
     base: z
