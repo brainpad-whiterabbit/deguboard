@@ -3402,8 +3402,9 @@ button.row-label.label-procedure[aria-pressed="true"] {
   margin-top: 0.15rem;
   font-size: 1em;
 }
-/* 要約は 1 行に収め、収まらない分は … にする（全文は「詳しく」の中とツールチップ） */
-.config-field-more > summary {
+/* 要約は 1 行に収め、収まらない分は … にする（全文は「詳しく」の中とツールチップ）。
+   幅は行に合わせる（.config-more summary の fit-content より強く当てる。当てないと長い要約が行の外まで伸びる） */
+.config-more.config-field-more > summary {
   display: flex;
   align-items: baseline;
   gap: 0.4em;
