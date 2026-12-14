@@ -1,0 +1,18 @@
+ticket: t1389
+rounds:
+  - at: 2026-12-14T13:12:49Z
+    findings:
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: packages/web/src/pages/config.tsx
+        line: 764
+        reason: 「自分だけ変える」で開いた欄で、空にすると既定に戻る項目（clears_to_default）を空にして確定すると、openedWrite が none を返し、欄は黙ってチームの値に戻る。書かないこと自体は正しい（core の config set --local "" は上書きを作らない）ので受け入れ条件 2 の違反ではないが、利用者には入力が消えた理由がわからない。条件はこの場合を述べていない
+        fix: write が none でかつ clearsToDefault のときは、欄の下に「空にすると既定に戻る項目は、自分の値を空にできない（既定の値を入れる）」の旨を出す。条件にこの場合の扱いを足すかは人が決める
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: docs/requirements.md
+        line: 271
+        reason: 参考の節は docs/requirements.md（UI-14）を挙げるが PR は触れていない。一方で参考にない packages/web/src/pages/config-source.ts・config-source.test.ts・docs/usage.md・docs/usage.ja.md・test/vscode/sidebar.vscode.ts・l10n のスナップショットに広がった。UI-14 の「欄は効く値で…効く方に書く」は行の欄について今も正しく、2 つの操作は画面の細部（正本は config.test.tsx）で、項は 250 字の上限ちょうどなので、直さない判断は妥当と見る
+        fix: 直さなくてよい。画面から上書きを始められることを約束として残したいなら、字数の中で「行から上書きを始め、上書き中もチームの値を直せる」程度に言い換える
