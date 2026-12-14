@@ -1,7 +1,7 @@
 id: s52
 name: s52
 goal: s51 の振り返りの Try を進め（t1362・t1363・t1364）、s51 の後始末をする（t1365・t1366）。ブランチ戦略を設定画面で読み取り、git のグラフで確かめられるようにする（e47：t1367〜t1370）。あわせて、全体の検査の秒数をチケットに記録して retro で比べ（t1357・t1358）、エージェントへの指示の例を直す（t1359）。
-status: active
+status: closed
 checkpoints:
   - name: check
     at: 2026-12-13T03:17:21Z
@@ -52,3 +52,6 @@ checkpoints:
     by: Eiki Kitajima/agent
     approved_by: Eiki Kitajima
 started_at: 2026-12-13T03:19:15Z
+closed_at: 2026-12-14T03:14:54Z
+completed: 22
+carried_over: 0
