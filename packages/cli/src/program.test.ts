@@ -305,6 +305,63 @@ describe("dg", () => {
     expect((await dg(f.cloneA, ["config", "--help"])).out).toMatch(/^\s+branching\b/m);
   });
 
+  it("config branching set <mode> は、中の値をオプションで受けて 5 つの値を書く。config branching はそのまま読める（t1380）", async () => {
+    const f = await fixture();
+    expect((await dg(f.cloneA, ["init"])).code).toBe(0);
+
+    // 一覧は 1 つずつ繰り返すか、カンマで区切る（--env）。--dry-run は書かない
+    const args = ["config", "branching", "set", "env", "--env", "staging", "--env", "production"];
+    const dry = await dg(f.cloneA, ["--json", ...args, "--dry-run"]);
+    expect(dry.json()).toMatchObject({
+      ok: true,
+      data: {
+        mode: { mode: "env", base: "main", envs: ["staging", "production"] },
+        previous: { mode: "github-flow", base: "main" },
+        dry_run: true,
+      },
+      write: null,
+    });
+    const read = async () => (await dg(f.cloneA, ["--json", "config", "branching"])).json().data;
+    expect((await read()).mode).toEqual({ mode: "github-flow", base: "main" });
+
+    const text = await dg(f.cloneA, args);
+    expect(text.code).toBe(0);
+    const lines = text.out.split("\n").map((l) => l.trim().split(/\s{2,}/));
+    expect(lines).toContainEqual(["key", "before", "after", "changed"]);
+    expect(lines).toContainEqual(["git.promotions", "main=staging,staging=production", "true"]);
+    expect((await read()).mode).toEqual({
+      mode: "env",
+      base: "main",
+      envs: ["staging", "production"],
+    });
+
+    // --hotfix-label のように、中の値の名前はオプションの形で渡す。ほかのモードの値は断る
+    const gitFlow = await dg(f.cloneA, [
+      "--json",
+      "config",
+      "branching",
+      "set",
+      "git-flow",
+      "--develop",
+      "dev",
+      "--hotfix-label",
+      "urgent",
+    ]);
+    expect(gitFlow.json().data.mode).toMatchObject({ develop: "dev", hotfixLabel: "urgent" });
+    const refused = await dg(f.cloneA, ["config", "branching", "set", "long-lived", "--env", "x"]);
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain("The mode long-lived does not take --env");
+
+    const usage = (await dg(f.cloneA, ["config", "branching", "set", "--help"])).out.replace(
+      /\s+/g,
+      " ",
+    );
+    expect(usage).toContain("Usage: dg config branching set [options] <mode>");
+    for (const flag of ["--base", "--branch", "--develop", "--main", "--hotfix-label", "--env"])
+      expect(usage).toContain(`${flag} <value>`);
+    expect((await dg(f.cloneA, ["config", "branching", "--help"])).out).toMatch(/^\s+set\b/m);
+  });
+
   it("Git リポジトリの外で呼ぶと、git init でリポジトリを作ってやり直す案内を出す（t1005）", async () => {
     const outside = await mkdtemp(path.join(os.tmpdir(), "deguboard-outside-"));
     cleanups.push(() => rm(outside, { recursive: true, force: true }));

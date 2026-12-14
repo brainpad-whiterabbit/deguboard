@@ -3546,6 +3546,48 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-branching-refused {
   color: var(--vscode-errorForeground);
 }
+/* ブランチ戦略の節の、モードを選んで書く欄（pages/config-branching-set.tsx）。中の値は名前と欄を 1 行ずつ並べ、狭い幅では折り返す */
+.config-branching-set {
+  padding: 0.5rem 0.6rem;
+  border-top: 1px solid var(--vscode-widget-border, transparent);
+}
+.config-branching-set-head {
+  margin: 0 0 0.3rem;
+}
+.config-branching-set-values {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+.config-branching-set-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+}
+.config-branching-set-value > label {
+  min-width: 9rem;
+}
+.config-branching-changes {
+  border-collapse: collapse;
+  margin: 0 0 0.4rem;
+}
+.config-branching-changes th,
+.config-branching-changes td {
+  padding: 0.15rem 0.6rem 0.15rem 0;
+  text-align: left;
+  font-weight: normal;
+  vertical-align: top;
+}
+.config-branching-changes code {
+  overflow-wrap: anywhere;
+}
+.config-branching-changes tr.changed td:last-child code {
+  font-weight: 600;
+}
+.config-branching-custom {
+  color: var(--vscode-editorWarning-foreground, var(--dg-warning));
+}
 /* 振り返りの節（読むだけ）。観点はほかの項目と同じ行（.config-field）、指標はその下に字下げした子の行（ID と数え方の最初の文）にし、全文は「詳しく」に畳む */
 .config-retro > .config-summary,
 .config-labels > .config-summary {

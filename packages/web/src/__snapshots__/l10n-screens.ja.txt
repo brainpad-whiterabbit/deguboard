@@ -660,6 +660,15 @@ squash
 →
 main
 squash
+モードを選んで書く
+モードを選ぶ…
+github-flow
+long-lived
+git-flow
+env
+選んだモードと中の値から、下の 5 つの値をまとめて書き換える（そのモードが使わない値は空にする）。モードの名前は記録しない（
+dg config branching set
+）
 基準のブランチ
 git.base_branch
 [title] エージェントに頼む（Shift+F10）

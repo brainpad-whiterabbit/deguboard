@@ -204,6 +204,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `merge.base_methods`：チケットの base（TK-15）の名前のパターンごとのマージの方法で、チームだけが持つ。`--method` を省いた `dg pr merge` は最初に当たった方法を、なければ `merge.method` を使い、統合チケット（TK-16）はいつもマージコミットで入れる。`dg merge`（EX-12）は squash 以外に当たれば拒む（値の形は `packages/core/src/model/merge-method.ts`）
 - 新しいボードの `dg init --branching` は、選んだよくあるブランチ戦略の上の決まり（base・接頭辞・統合の流れ・マージの方法）を config に書き、戦略の名前は記録しない。省けば base を main にするだけ（プリセットは `dg init --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `dg config branching` は、上の決まりの今の値から読み取ったブランチ戦略のモードと中の値（どのモードでも作れなければカスタム）と、git のグラフのデータ（レーン・分かれ目・合流とその方法。Epic・Iteration の base を含む）を、何も書かずに返す。モードは記録しない（結果の形は `dg config branching --help`）
+- `dg config branching set <mode>` は、モードと中の値から作った上の 5 つの値を、チームの config に 1 回で書く（使わない値は空にする）。モードの名前は記録せず、権限と base の記録は `config set` と同じ。`--dry-run` は書かずに前後を返す（細部は `dg config branching set --help`）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
 - `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
 - `actions.pre_review_test`：`dg gate --only check`（見直しの前と手直しの後）が `actions.test` の代わりに回す検査。通っても `dg pr ready`・`dg pr merge` の検査（EX-6）には数えず、省けば `actions.test` を回す（選び方は `dg gate --help`）
@@ -267,7 +268,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - UI-11 VS Code 拡張は `core` と CLI を同梱して `dg` なしで動き、起動ファイルで外に出す。コマンドで `~/.local/bin/dg` に張り、外せる。PATH の `dg` の有無と版は UI-12 で示す。文言は表示言語で出す（画面の操作への core のエラー・警告と既定のままの値も訳し、チケットの中身・人の値・指示は除く）。細部と未訳の例外は `vscode/src/{launcher,l10n}.ts`・`web/src/l10n*.ts`・テスト
 - UI-12 VS Code 拡張は左パネルを主画面にし、エディタのパネルには詳細だけを出す。ID から要約と詳細を開け、コマンドで ID か題から探せる。CLI やエージェントの書き込みを自動で映し、承認待ちの Plan と review のチケットを知らせる。導入はタイトル行のアイコンで開くチェックリストで進め（項目が欠けている間はアイコンに点を付ける）、必須を満たすと一覧に変え、推奨は帯で示す。末尾から確かめて外せる（CL-10）。細部は `packages/vscode/`
 - UI-13 実行計画：カンバンの上に、選んだ範囲のチケットを含む Plan の進捗と次（PL-6）・依存グラフを出し、Plan の番号から Plan 詳細を開く。表示だけで書き込まない（出す項目は `plan show` と `packages/web/src/pages/plans.tsx`）
-- UI-14 設定画面：チームの設定（5.10）と個人の上書き（外せる）を分けて直せる。影響の大きい項目は保存前に確かめ、リモートは URL も出す。振り返りの観点・ラベルの軸・Workflow（5.8）・ブランチ戦略の設定を集めた節のモードとグラフは読むだけ。行から頼める（UI-15。細部は `packages/web/src/pages/config.test.tsx`、理由は [ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）
+- UI-14 設定画面：チームの設定（5.10）と個人の上書き（外せる）を分けて直せる。影響の大きい項目は保存前に確かめ、リモートは URL も出す。ブランチ戦略はグラフを出し、モードを選び前後を見て書く。観点・ラベルの軸・Workflow（5.8）は読むだけ。行から頼める（UI-15。細部は `packages/web/src/pages/config.test.tsx`、理由は [ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）
 - UI-15 エージェントに頼む：行・見出しから `dg ask` の依頼文を作って頼め、データに書き込まない。対象なしなら設定の説明と変更（5.10）も頼める。設定画面の行から項目の説明・変更か観点の振り返り（MT-7）を頼める。VS Code では開いているターミナルにも送れる。選んだ行の ID は形を選びコピーできる。細部は `packages/web/src/components/ask-menu.tsx`・`packages/vscode/src/terminals.ts` のテスト
 - UI-16 VS Code 拡張は、制限モードと仮想ワークスペースでは動かない（理由は `packages/vscode/package.json` の `capabilities`）
 

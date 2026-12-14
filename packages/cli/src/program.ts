@@ -613,6 +613,9 @@ export function buildProgram(options: ProgramOptions = {}): Command {
     const parent = parts.length === 1 ? program : groupFor(parts.slice(0, -1));
     const cmd = parent.command(op).description(def.summary);
     cmd.exitOverride().configureOutput(program.configureOutput());
+    // コマンドが群も兼ねるとき（config branching と config branching set）、後から来る下の操作をこのコマンドの下に作る。
+    // 群として別に作ると同じ名前のコマンドが 2 つになる。registry は上のコマンドを先に並べる
+    if (!groups.has(parts.join(" "))) groups.set(parts.join(" "), cmd);
     const shapes = shapesOf(def);
     const bound = bindInputs(cmd, def, shapes);
     const fileField = shapes.find((s) => s.kind === "source");

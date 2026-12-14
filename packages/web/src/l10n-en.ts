@@ -652,6 +652,28 @@ export const EN: Readonly<Record<string, string>> = {
   "（review.mode が local の dg merge は squash でないので拒む）":
     "(dg merge with review.mode local refuses it, as it is not squash)",
   "ブランチ戦略を読み直せない: {0}": "Cannot read the branching strategy again: {0}",
+  // pages/config-branching-set.tsx
+  モードを選んで書く: "Choose a mode and write it",
+  "モードを選ぶ…": "Choose a mode…",
+  "選んだモードと中の値から、下の 5 つの値をまとめて書き換える（そのモードが使わない値は空にする）。モードの名前は記録しない（{0}）":
+    "Replaces the five values below together with the ones that the chosen mode and its values make (the values that the mode does not use are emptied). The name of the mode is not recorded ({0})",
+  空の欄がある: "A field is empty",
+  変更を確かめる: "Review the changes",
+  "確かめられない: {0}{1}": "Could not review: {0}{1}",
+  ブランチ戦略の保存の確認: "Confirm saving the branching strategy",
+  "モード {0} の値で、チームの {1} の 5 つの値を置き換える":
+    "Replace the five values in the team's {1} with the values of the mode {0}",
+  "今の値はカスタム（どのモードの値とも一致しない）。手で入れた決まりは消え、選んだモードの値に置き換わる":
+    "The current values are custom (they match no mode). The rules written by hand are removed and replaced by the values of the chosen mode",
+  キー: "Key",
+  変更前: "Before",
+  変更後: "After",
+  "（変わらない）": "(unchanged)",
+  "{0} は「自分」の設定で {1} に上書きしている。チームの値を書いても、自分にはその上書きが効き続ける":
+    "{0} is overridden to {1} in your own settings. Writing the team's value does not change that: the override stays in effect for you",
+  "チーム全員に効く。保存する？": "This applies to the whole team. Save?",
+  変わる値はない: "No value would change",
+  "ブランチ戦略の値を {0} の値にした": "Set the branching values to those of {0}",
   // pages/config.tsx
   "コミットと push": "Commit and Push",
   エージェント: "Agents",

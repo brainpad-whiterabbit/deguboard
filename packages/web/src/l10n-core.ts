@@ -3,7 +3,7 @@
 // CORE_LABELS は core の頼むの候補の名前と Plan の承認の状態の英語の文を鍵に、ja に日本語の訳を持つ。候補の名前は dg ask・ask-menu が CLI・MCP にも返す dg の出力なので、
 // ADR-001 の「言語」の節（dg が出す文は英語で持つ）に当たり、画面の定型の文として表示言語で出すのは web の役目にする（t834）。CORE_MESSAGES は core のエラー・警告と dg serve の HTTP のエラーの英語の文を鍵に、ja に日本語の訳を持つ（t651・t948）。
 // CORE_MESSAGES が訳す範囲は、画面が出す操作（カードの移動 ticket.move・属性の編集 ticket.update（Iteration を含む）・受け入れ条件の印 ticket.check・
-// 設定の保存 config.set・config.unset）と Plan と Run の表示に core が返すエラーと警告と、dg serve の HTTP のエラーに限る（UI-11・t1232）。
+// 設定の保存 config.set・config.unset・config.branching.set）と Plan と Run の表示に core が返すエラーと警告と、dg serve の HTTP のエラーに限る（UI-11・t1232）。
 // 画面が出さない core の文（CLI だけの操作の文・画面が渡さない入力（--auto・--approved-by・--override・branch・pr など）でだけ届く文・ヘルプ）と、
 // core の決まった文でない部分（git・gh の出力・スキーマの検査の詳細・OS のエラーの文・思わぬ例外の文）は訳さない。
 // 範囲の中でまだ訳さず英語のまま出す既知の例外：git・gh の実行ファイルが見つからないときの文（core の git/run.ts の `<file> not found`。
@@ -478,6 +478,20 @@ export const CORE_MESSAGES: CoreTextTable = {
   "A value is required. Options: {0}": { ja: "値を省けない。選択肢：{0}" },
   "The config update does not match the schema": { ja: "config の更新がスキーマに合わない" },
   "Items that cannot be set in personal settings": { ja: "個人の設定に書けない項目" },
+  // ブランチ戦略のモードを選んで書くときの拒否（config.branching.set。画面は選んだモードの値だけを渡すので、ほかのモードの値の拒否は届かない）
+  "The values of the mode {0} do not make valid settings": {
+    ja: "モード {0} の値は、正しい設定にならない",
+  },
+  "The values of the mode {0} would not read back as {1}": {
+    ja: "モード {0} の値は、書いた後に {1} と読み取れない",
+  },
+  "Check {0} (dg config branching set --dry-run shows the values a mode writes)": {
+    ja: "{0} を確かめる（dg config branching set --dry-run がモードの書く値を出す）",
+  },
+  "branching mode {0} needs at least one branch": {
+    ja: "モード {0} にはブランチが 1 つ以上要る",
+  },
+  "Give at least one with {0}": { ja: "{0} で 1 つ以上渡す" },
   // 本文の保存の拒否（ticket.update の expected_body）
   "The body of {0} changed after it was read. Nothing was written. Read it again, then apply the change again":
     {
@@ -598,6 +612,7 @@ export const CORE_MESSAGES: CoreTextTable = {
   "moving {0} into or out of an Iteration": { ja: "{0} を Iteration に出し入れすること" },
   "changing the assignee of {0} from {1}": { ja: "{0} の担当を {1} から替えること" },
   "changing the team's setting {0}": { ja: "チームの設定 {0} を変えること" },
+  "changing the team's settings {0}": { ja: "チームの設定 {0} を変えること" },
   "{0} has errors and cannot be read. See dg workflow validate": {
     ja: "{0} に誤りがあって読めない。dg workflow validate で確かめる",
   },

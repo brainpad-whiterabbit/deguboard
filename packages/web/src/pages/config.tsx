@@ -13,6 +13,7 @@
 // 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
 // 「ブランチ戦略」のまとまりは、チームのタブでは先頭に、core の config.branching が値から読み取ったモードと git のグラフを読むだけで出す
 // （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードは記録せず値から読むので、保存した値で描き直す）。
+// その下に、モードと中の値を選んで 5 つの値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
 // 項目の文は短く出す：要約（summary）1 行をいつも出し、詳しい説明（description）の全文は「詳しく」に畳む。例（example）は入力欄のプレースホルダに、
 // 空のときの動き（empty）は欄の下の 1 行に、選択肢のある項目は選んでいる値の説明（option_descriptions）だけを出す。
 // リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes と、
@@ -36,6 +37,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { failureOf } from "../client/http.js";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
 import type {
+  BranchingSetResult,
   BranchingView,
   ConfigField,
   ConfigScope,
@@ -58,7 +60,11 @@ import {
 import { trNode } from "../l10n-node.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import { BranchingOverview } from "./config-branching.js";
+import { BranchingSetForm } from "./config-branching-set.js";
+import { formatValue, ListInput } from "./config-list.js";
 import { WorkflowPanel } from "./config-workflow.js";
+
+export { formatValue };
 
 /** 振り返りの観点の行から頼むときに渡す項目の頭（core の ask の key：retro.perspectives.<id>。ASK_PERSPECTIVE_KEY の写しで、一致はテストが確かめる） */
 export const RETRO_ITEM_PREFIX = "retro.perspectives.";
@@ -253,12 +259,6 @@ function defaultText(field: ConfigField): string {
 /** 既定から変えたか。リストは中身で比べる */
 export function isModified(value: unknown, defaultValue: unknown): boolean {
   return JSON.stringify(value) !== JSON.stringify(defaultValue);
-}
-
-/** 保存した値の短い書き方。リストは [a, b]、空のリストは「空」 */
-export function formatValue(value: unknown): string {
-  if (Array.isArray(value)) return value.length === 0 ? tr("空") : `[${value.join(", ")}]`;
-  return String(value);
 }
 
 /**
@@ -615,6 +615,21 @@ export function ConfigPage() {
     [store, show, fieldFor, markSaving, loadBranching],
   );
 
+  /**
+   * ブランチ戦略のモードを選んで書いた後（config.branching.set）。5 つの値がまとめて変わったので、入力中の値を捨てて
+   * 設定とモード・グラフを読み直す（読み直せなければ、load が理由を上に出す）
+   */
+  const branchingWritten = useCallback(
+    (result: BranchingSetResult, warnings: string[]) => {
+      setDrafts({});
+      setMessages({});
+      setSaved(tr("ブランチ戦略の値を {0} の値にした", result.mode.mode));
+      if (warnings.length) store.notify({ kind: "info", text: warnings.join(" / ") });
+      void load().then(() => store.reload());
+    },
+    [store, load],
+  );
+
   /** 自分の値を外す。確かめる項目で効く値が変わるときは確かめ、確かめの文は外すときのものにする */
   const unsetOwn = useCallback(
     (key: string) => {
@@ -847,7 +862,16 @@ export function ConfigPage() {
               <h3 id={`config-group-${g.id}`}>{tr(g.label)}</h3>
               {/* 読み取ったモードとグラフはチームの値から作るので、チームのタブにだけ出す（モードとグラフを作る値はどれもチームだけが持つ） */}
               {g.id === BRANCHING_GROUP && tab === "team" ? (
-                <BranchingOverview view={branching} error={branchingError} />
+                <>
+                  <BranchingOverview view={branching} error={branchingError} />
+                  {/* モードを選んで書く欄。書き先はチームの config.yaml だけ。項目の保存や確かめの間は触れない */}
+                  <BranchingSetForm
+                    view={branching}
+                    local={view?.local ?? {}}
+                    disabled={pending !== null || saving.size > 0}
+                    onWritten={branchingWritten}
+                  />
+                </>
               ) : null}
               {g.fields.filter((f) => !isNoteKey(f.key)).map((f) => rowOf(f, "block"))}
               {notes.length > 0 ? (
@@ -1575,80 +1599,6 @@ function FieldInput({
         />
       );
   }
-}
-
-/**
- * リストの入力欄。項目を札で並べ、× で外し、下の欄に打って Enter か「足す」で末尾に足す。
- * 例のある項目は足す欄のプレースホルダに例を出し、選択肢のある項目（choices）は入っていない選択肢を候補（datalist）に出す
- */
-function ListInput({
-  id,
-  items,
-  placeholder,
-  choices,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  items: string[];
-  placeholder: string | undefined;
-  choices: string[] | undefined;
-  disabled: boolean;
-  onChange(items: string[]): void;
-}) {
-  const rest = choices?.filter((c) => !items.includes(c));
-  const listId = `${id}-choices`;
-  const [text, setText] = useState("");
-  const add = () => {
-    const v = text.trim();
-    if (!v) return;
-    setText("");
-    onChange([...items, v]);
-  };
-  return (
-    <div className="config-list">
-      {items.length === 0 ? <span className="muted">{tr("空")}</span> : null}
-      <ul aria-label={tr("項目")}>
-        {items.map((item, i) => (
-          <li key={`${i}-${item}`} className="config-list-item">
-            <code>{item}</code>
-            <button
-              type="button"
-              aria-label={tr("{0} を外す", item)}
-              disabled={disabled}
-              onClick={() => onChange(items.filter((_, j) => j !== i))}
-            >
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
-      <span className="config-list-add">
-        <input
-          id={id}
-          type="text"
-          placeholder={placeholder ?? tr("項目を足す")}
-          list={rest ? listId : undefined}
-          value={text}
-          disabled={disabled}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") add();
-          }}
-        />
-        <button type="button" onClick={add} disabled={disabled || !text.trim()}>
-          {tr("足す")}
-        </button>
-        {rest ? (
-          <datalist id={listId}>
-            {rest.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        ) : null}
-      </span>
-    </div>
-  );
 }
 
 /** 確かめる項目の保存の前に出す枠。保存するまで値は config.yaml（自分のタブでは deguboard-local/config.yaml）に書かない */

@@ -56,7 +56,7 @@ base は config の `git.base_branch` の 1 つだけで、どのチケットも
 
 ### よくある組み合わせは、dg init が値として書き出す
 
-- `dg init --branching` は、よくある戦略の組み合わせ（プリセット）の値を新しいボードの config に書くだけで、戦略の名前は記録しない。書いた後は普通の設定になる。設定がどの戦略（モード）に当たるかを知りたいときは、値から毎回読み取る（`dg config branching`）。プリセットの表と、モードと値の行き来は `packages/core/src/model/branching.ts` が正本
+- `dg init --branching` は、よくある戦略の組み合わせ（プリセット）の値を新しいボードの config に書くだけで、戦略の名前は記録しない。書いた後は普通の設定になる。設定がどの戦略（モード）に当たるかを知りたいときは、値から毎回読み取る（`dg config branching`）。後から戦略を替える `dg config branching set` と設定画面も、選んだモードの値を書くだけで、モードの名前は記録しない。プリセットの表と、モードと値の行き来は `packages/core/src/model/branching.ts` が正本
 
 ## 理由
 

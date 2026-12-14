@@ -170,9 +170,10 @@ function listItems(shape: FieldShape, raw: string): string[] {
   return shape.freeText ? [raw] : splitList(raw);
 }
 
-/** 単数形の名前（labels → label、tickets → ticket）。繰り返すオプションの名前に使う */
+/** 単数形の名前（labels → label、tickets → ticket、branches → branch）。繰り返すオプションの名前に使う */
 function singular(flag: string): string {
   if (/(ss|us)$/.test(flag) || !flag.endsWith("s") || flag.length < 2) return flag;
+  if (/(ch|sh|x)es$/.test(flag)) return flag.slice(0, -2);
   return flag.slice(0, -1);
 }
 

@@ -61,7 +61,12 @@ Moving the data to another remote or branch (`git.data_remote`, `git.data_branch
 - **Epics and Iterations**: from `graph.lanes`, the ones that have their own base
 - Point out every merge whose `refused` is true. What each field means is in `dg config branching --help`
 
-The mode is read from the values every time and is not a setting. To change the strategy, change the five items by "Changing", then run `config branching` again and give the mode and the graph after the change in the report.
+The mode is read from the values every time and is not a setting. To change one of the five items, follow "Changing". To change the strategy to a mode (`github-flow`, `long-lived`, `git-flow`, or `env`), write the five items together with `config branching set <mode>` instead of five `config set` calls:
+
+1. **Read what would change**: `dg --json --actor agent config branching set <mode> --dry-run`, with the mode's values as options (`dg config branching set --help` lists them; a value left out starts from `starts` of `config branching`). It writes nothing and returns `changes` (before and after of each of the five items) and `previous`
+2. **Approval**: show `changes` as a table (item, before, after), and ask with choices. Say that the keys the mode does not use are emptied, and, when `previous.mode` is `custom`, that the rules written by hand are replaced. Write nothing until approval is obtained
+3. **Write**: the same command without `--dry-run`, with `--approved-by human` (the team's file, judged by `governance.config` as in "Changing"). The name of the mode is not recorded
+4. **Report**: `changes` and `warnings` of the result, then run `config branching` again and give the mode and the graph after the change. Refusals are handled as in step 5 of "Changing"
 
 ## The perspectives of the retrospective
 

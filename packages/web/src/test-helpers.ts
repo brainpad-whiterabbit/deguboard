@@ -24,6 +24,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect } from "vitest";
 import { ClientError } from "./client/http.js";
 import type {
+  BranchingView,
   EpicRow,
   Iteration,
   IterationDetail,
@@ -46,6 +47,32 @@ export const BRANCHING_KEYS = [
   "git.promotions",
   "merge.base_methods",
 ];
+
+/**
+ * config.branching の結果の starts（モードごとの入れ始めの中の値）を、core と同じ決まりで手で組んだもの：読み取ったモードは
+ * その中の値、ほかは既定で base を今の base にする（core の model/branching.ts の branchingStartOf。画面は core の判定を
+ * しないので、テストのデータも core を呼ばずに組む）。カスタムの値のときは base を渡す
+ */
+export function branchingStarts(
+  mode: BranchingView["mode"],
+  base = "main",
+): BranchingView["starts"] {
+  const current =
+    mode.mode === "custom" ? base : mode.mode === "git-flow" ? mode.develop : mode.base;
+  const starts: BranchingView["starts"] = {
+    "github-flow": { mode: "github-flow", base: current },
+    "long-lived": { mode: "long-lived", base: current, branches: ["feature/*"] },
+    "git-flow": {
+      mode: "git-flow",
+      develop: current === "main" ? "develop" : current,
+      main: "main",
+      hotfixLabel: "hotfix",
+      hotfixPrefix: "hotfix",
+    },
+    env: { mode: "env", base: current, envs: ["staging", "production"] },
+  };
+  return mode.mode === "custom" ? starts : { ...starts, [mode.mode]: mode };
+}
 
 export interface Fixture {
   tickets: TicketRow[];
@@ -340,6 +367,7 @@ export function mockClient(data = fixture()): MockClient {
         ],
       },
       keys: BRANCHING_KEYS,
+      starts: branchingStarts({ mode: "github-flow", base: "main" }),
     }),
     whoami: () => ({
       id: "eiki",
