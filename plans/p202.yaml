@@ -1,0 +1,17 @@
+id: p202
+tickets: [t1380, t1383, t1379]
+after: {}
+pending_approval: true
+details:
+  t1380:
+    scope: core に 5 つの値をまとめて書くコマンドを足し、CLI の dg config branching set と設定画面のブランチ戦略の節から写す。要件 UI-14 とヘルプ・guide の手順も直す
+    approach: branchingValuesOf で値を作り、使わないキーを空にして team の config.yaml に 1 回で書く。base の記録の流れは config.set と同じ処理を通す
+    tier: heavy
+  t1383:
+    scope: docs/guide-notes/import.md の参考の節の規則と根拠の行、work.md の訳のファイルの列挙を直す
+    approach: 規則を 1〜2 文に保ち、根拠の行に s52 の数字を書き、Drop の条件は変えない
+    tier: light
+  t1379:
+    scope: ルートの oxfmt・oxlint・@types/node（24 系）、web の vite・jsdom、vscode の vite を同じメジャー版の最新に上げる
+    approach: 上げた後に format と lint の差分を同じ PR で直す。@types/vscode と playwright-core は development.md の決まりのとおり上げない
+    tier: standard
