@@ -3301,11 +3301,26 @@ button.row-label.label-procedure[aria-pressed="true"] {
   margin: 0.35rem 0;
 }
 .config-group {
+  margin-bottom: 0.4rem;
+}
+.config-group:has(> .config-fold[open]) {
   margin-bottom: 1rem;
 }
-.config-group h3 {
-  padding-bottom: 0.3em;
+/* 節の見出し：押すと開け閉めする（.fold の印）。名前の後ろに項目の数・変えた数・（閉じたブランチ戦略は）モードを並べ、狭い幅では折り返す */
+.config-fold > summary {
+  flex-wrap: wrap;
+  padding: 0.2em 0 0.3em;
   border-bottom: 1px solid var(--dg-border);
+}
+.config-fold[open] > summary {
+  margin-bottom: 0.5em;
+}
+.config-fold > summary h3 {
+  margin: 0;
+}
+.config-group-count,
+.config-group-mode {
+  font-size: 0.9em;
 }
 .config-field {
   padding: 0.5rem 0.6rem;
@@ -3690,8 +3705,8 @@ button.row-label.label-procedure[aria-pressed="true"] {
   color: var(--vscode-editorWarning-foreground, var(--dg-warning));
 }
 /* 振り返りの節（読むだけ）。観点はほかの項目と同じ行（.config-field）、指標はその下に字下げした子の行（ID と数え方の最初の文）にし、全文は「詳しく」に畳む */
-.config-retro > .config-summary,
-.config-labels > .config-summary {
+.config-retro > .config-fold > .config-summary,
+.config-labels > .config-fold > .config-summary {
   padding: 0 0.6rem;
 }
 .config-retro-none {

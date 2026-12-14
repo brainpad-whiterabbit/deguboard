@@ -280,6 +280,8 @@ config.yaml
 [aria-label] 設定を検索
 [placeholder] 設定を検索（名前・キー・説明）
 コミットと push
+2 項目
+変更 2
 コミットの仕方
 [title] 既定の batch に戻す
 [aria-label] 既定に戻す
@@ -317,6 +319,8 @@ manual
 push.mode
 push.mode
 エージェント
+17 項目
+変更 17
 テストのコマンド
 [title] 既定の 空 に戻す
 [aria-label] 既定に戻す
@@ -594,6 +598,8 @@ models.codex.heavy
 models.codex.heavy
 空のとき: models.heavy を使う
 計測
+2 項目
+変更 2
 会話記録から使用量を読む
 [title] 既定の true に戻す
 [aria-label] 既定に戻す
@@ -628,6 +634,8 @@ metrics.check_commands
 metrics.check_commands
 空のとき: 既定のコマンドだけを数える
 通知
+1 項目
+変更 1
 承認待ちが増えたら通知する
 [title] 既定の true に戻す
 [aria-label] 既定に戻す
@@ -643,6 +651,8 @@ metrics.check_commands
 notify.approvals
 notify.approvals
 Git
+5 項目
+変更 2
 コードのリモート
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.remote）
@@ -710,6 +720,8 @@ worktree.setup
 worktree.setup
 空のとき: 何も回さない
 ブランチ戦略
+8 項目
+変更 7
 読み取ったモード
 github-flow
 基準のブランチ
@@ -870,6 +882,8 @@ PR がマージされたら、ローカルの base を早送りする
 merge.update_base
 merge.update_base
 チケット
+3 項目
+変更 3
 優先度 high の判断基準
 [title] 既定の 利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検査が通らない・ほかのチケットを止めている に戻す
 [aria-label] 既定に戻す
@@ -916,6 +930,8 @@ priority.low
 priority.low
 空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 ガイドの差し込み
+19 項目
+変更 19
 [title] guide の題名の直後に差し込む文書。リポジトリの最上位からの相対パス
 guide の題名の直後に差し込む文書。リポジトリの最上位からの相対パス
 詳しく

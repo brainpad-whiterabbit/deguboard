@@ -22,6 +22,16 @@ export interface UninstallMarker {
   cwd: string | null;
 }
 
+/**
+ * 設定画面（pages/config.tsx）の節の開け閉めを残す鍵。値は ConfigSectionsOpen。人が見出しを押して開け閉めした節だけを持ち、
+ * 持たない節は既定（既定から変えた項目のある節と「コミットと push」の節を開く。sectionOpen）で出す。
+ * 設定画面を開き直しても、VS Code を再起動しても残る（チームと自分のタブで共有する）。検索している間の開け閉めは残さない
+ */
+export const CONFIG_SECTIONS_KEY = "config.sections";
+
+/** CONFIG_SECTIONS_KEY の値。節の ID（config.tsx の GROUPS の id と retro・labels）から、開いているか */
+export type ConfigSectionsOpen = Record<string, boolean>;
+
 export interface UiState {
   get<T>(key: string): T | undefined;
   set(key: string, value: unknown): void;

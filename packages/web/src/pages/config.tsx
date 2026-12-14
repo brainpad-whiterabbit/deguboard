@@ -22,6 +22,9 @@
 // 保存済みのデータのリモートは core が決めた data_remotes。remoteHintOf）。
 // guide.notes.* は同じ説明の項目なので、説明を 1 つだけ出し、差し込む先ごとの行の表にする。
 // 検索は表示名・キー・要約・詳しい説明に当て、畳んだ文（キー・詳しい説明）だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
+// 節（まとまり・振り返り・ラベル）は見出しを押して開け閉めし、見出しに項目の数と既定から変えた数（自分のタブでは上書きしている数）を出す。
+// ブランチ戦略の節は閉じている間、見出しに読み取ったモードも出す。開け閉めは見た目の状態（ui-state.ts の CONFIG_SECTIONS_KEY）に残し、
+// 人が開け閉めしていない節は、変えた項目のある節と「コミットと push」の節を開く（sectionOpen）。検索している間は当たった節をすべて開く。
 // - チーム：fields の全項目を出し、チームで共有する config.yaml の値（view.team）を config.set で書く。欄に個人の上書きを重ねない
 //   （重ねた値を出すと保存が効かなかったように見える）。自分で上書きしている項目には「自分：値」の印を出し、押すと自分のタブのその項目に移る
 // - 自分：個人で上書きできる項目（scope が local）だけを出し、deguboard-local/config.yaml（view.local）を config.set --local で書く。
@@ -61,7 +64,9 @@ import {
 } from "../l10n.js";
 import { trNode } from "../l10n-node.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
-import { BranchingOverview } from "./config-branching.js";
+import { useUiState } from "../host.js";
+import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
+import { BranchingOverview, branchingModeName } from "./config-branching.js";
 import { BranchingSetForm } from "./config-branching-set.js";
 import { formatValue, ListInput } from "./config-list.js";
 import { WorkflowPanel } from "./config-workflow.js";
@@ -100,6 +105,31 @@ const GROUPS: { id: string; label: string; tops: string[] }[] = [
 ];
 /** GROUPS に入っていない項目（スキーマに足したばかりのもの）の受け皿 */
 const OTHER_GROUP = { id: "other", label: msg("その他") };
+/** 振り返りとラベルの節の ID（開け閉めを残す鍵に使う） */
+const RETRO_GROUP = "retro";
+const LABELS_GROUP = "labels";
+
+const NO_IDS: ReadonlySet<string> = new Set();
+
+/** 変えた項目がなくても初めから開いておく節。よく変える項目（コミットと push の仕方）の節 */
+export const DEFAULT_OPEN_GROUP = "commit";
+
+/**
+ * 節を開いて出すか。検索している間（searching）は、当たった節（出している節）をすべて開き、その検索の間に人が閉じた節（closedInSearch）だけ閉じる。
+ * 検索していなければ、人が開け閉めした節はそのとおり（stored。設定画面を開き直しても残る）、していない節は、
+ * 既定から変えた項目（自分のタブでは上書きしている項目）がある節と DEFAULT_OPEN_GROUP を開く
+ */
+export function sectionOpen(
+  id: string,
+  changed: number,
+  stored: ConfigSectionsOpen,
+  searching: boolean,
+  closedInSearch: ReadonlySet<string>,
+): boolean {
+  if (searching) return !closedInSearch.has(id);
+  const chosen = Object.hasOwn(stored, id) ? stored[id] : undefined;
+  return typeof chosen === "boolean" ? chosen : changed > 0 || id === DEFAULT_OPEN_GROUP;
+}
 
 /** 項目の表示名。ないものはキーをそのまま出す */
 const NAMES: Record<string, string> = {
@@ -425,6 +455,29 @@ export function ConfigPage() {
   const [messages, setMessages] = useState<Record<string, FieldMessage>>({});
   /** チームのタブの「自分：値」から移ったとき、自分のタブで前に出す項目 */
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  /** 人が開け閉めした節（見た目の状態に残す。sectionOpen） */
+  const [storedOpen, setStoredOpen] = useUiState<ConfigSectionsOpen>(CONFIG_SECTIONS_KEY, {});
+  const stored: ConfigSectionsOpen =
+    typeof storedOpen === "object" && storedOpen !== null ? storedOpen : {};
+  /** 検索の間に人が閉じた節と、そのときの検索語（検索語が変わったら、当たった節をまた全部開く。残さない） */
+  const [searchClosed, setSearchClosed] = useState<{ query: string; ids: ReadonlySet<string> }>(
+    () => ({ query: "", ids: new Set() }),
+  );
+  const searching = query.trim() !== "";
+  const closedInSearch = searchClosed.query === query ? searchClosed.ids : NO_IDS;
+  const isOpen = (id: string, changed: number) =>
+    sectionOpen(id, changed, stored, searching, closedInSearch);
+  /** 人が節の見出しを押したとき。検索の間はその検索の間だけ、ほかは見た目の状態に残す */
+  const setOpen = (id: string, open: boolean) => {
+    if (searching) {
+      const ids = new Set(closedInSearch);
+      if (open) ids.delete(id);
+      else ids.add(id);
+      setSearchClosed({ query, ids });
+    } else setStoredOpen({ ...stored, [id]: open });
+  };
+  /** 節の見出しに出す変えた数（チームのタブは既定から変えた項目、自分のタブは上書きしている項目） */
+  const changedText = (n: number) => (tab === "local" ? tr("自分の値 {0}", n) : tr("変更 {0}", n));
 
   /**
    * config.show の読み始めの連番。読み直しは逆の順に返りうるので、最後に始めた読み直しの応答だけを画面に出す
@@ -499,15 +552,20 @@ export function ConfigPage() {
     setFocusKey(null);
   }, [tab, focusKey]);
 
-  /** タブを切り替える。入力中の値と確かめの待ちはタブごとの値に対するものなので捨てる */
-  const switchTab = useCallback((next: PageTab, key: string | null = null) => {
+  /**
+   * タブを切り替える。入力中の値と確かめの待ちはタブごとの値に対するものなので捨てる。
+   * 移った先で前に出す項目（key）があれば、その項目の節を開く（閉じた節の中の行は見えないため）
+   */
+  const switchTab = (next: PageTab, key: string | null = null) => {
     setTab(next);
     setDrafts({});
     setPending(null);
     setMessages({});
     setSaved(null);
     setFocusKey(key);
-  }, []);
+    setSearchClosed({ query: "", ids: new Set() });
+    if (key !== null) setStoredOpen({ ...stored, [groupOf(key, branching?.keys ?? [])]: true });
+  };
 
   /** 項目の定義（既定の表示と値の表示に使う）。読み終えるまでは undefined */
   const fieldFor = useCallback((key: string) => view?.fields.find((f) => f.key === key), [view]);
@@ -690,22 +748,37 @@ export function ConfigPage() {
     setPending(null);
   }, [pending]);
 
-  /** 出す項目のまとまりと、詳しい説明にだけ当たった項目（「詳しく」を開いて出す） */
+  /**
+   * 出す項目のまとまりと、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）。count と changed は節の見出しに出す数で、
+   * 検索で絞る前のタブの項目の数と、そのうちチームのタブでは既定から変えた項目、自分のタブでは上書きしている項目の数
+   */
   const { groups, detailHits } = useMemo(() => {
     const detailHits = new Set<string>();
-    const fields = (view?.fields ?? []).filter((f) => {
-      if (tab === WORKFLOW_TAB) return false;
-      if (tab !== "team" && f.scope !== "local") return false;
-      const match = fieldMatch(f, query);
-      if (match === "detail") detailHits.add(f.key);
-      return match !== null;
-    });
+    const tabFields = (view?.fields ?? []).filter(
+      (f) => tab !== WORKFLOW_TAB && (tab === "team" || f.scope === "local"),
+    );
+    const matched = new Set(
+      tabFields
+        .filter((f) => {
+          const match = fieldMatch(f, query);
+          if (match === "detail") detailHits.add(f.key);
+          return match !== null;
+        })
+        .map((f) => f.key),
+    );
+    const changedOf = (f: ConfigField) =>
+      tab === "team" ? isModified(valueAt(view?.team, f.key), f.default) : f.key in view!.local;
     const branchingKeys = branching?.keys ?? [];
     const groups = [...GROUPS, OTHER_GROUP]
-      .map((g) => ({
-        ...g,
-        fields: fields.filter((f) => groupOf(f.key, branchingKeys) === g.id),
-      }))
+      .map((g) => {
+        const all = tabFields.filter((f) => groupOf(f.key, branchingKeys) === g.id);
+        return {
+          ...g,
+          count: all.length,
+          changed: all.filter(changedOf).length,
+          fields: all.filter((f) => matched.has(f.key)),
+        };
+      })
       .filter((g) => g.fields.length > 0);
     return { groups, detailHits };
   }, [view, tab, query, branching]);
@@ -862,9 +935,23 @@ export function ConfigPage() {
         ) : null}
         {groups.map((g) => {
           const notes = g.fields.filter((f) => isNoteKey(f.key));
+          const open = isOpen(g.id, g.changed);
           return (
-            <section key={g.id} className="config-group" aria-labelledby={`config-group-${g.id}`}>
-              <h3 id={`config-group-${g.id}`}>{tr(g.label)}</h3>
+            <ConfigFold
+              key={g.id}
+              id={g.id}
+              label={tr(g.label)}
+              count={tr("{0} 項目", g.count)}
+              changed={g.changed > 0 ? changedText(g.changed) : null}
+              // 閉じている間は、節の先頭のモードが見えないので見出しに出す（モードを出すのはチームのタブだけ）
+              mode={
+                g.id === BRANCHING_GROUP && tab === "team" && !open && branching
+                  ? branchingModeName(branching.mode)
+                  : null
+              }
+              open={open}
+              onOpen={(next) => setOpen(g.id, next)}
+            >
               {/* 読み取ったモードとグラフはチームの値から作るので、チームのタブにだけ出す（モードとグラフを作る値はどれもチームだけが持つ） */}
               {g.id === BRANCHING_GROUP && tab === "team" ? (
                 <>
@@ -884,14 +971,27 @@ export function ConfigPage() {
                   {notes.map((f) => rowOf(f, "note"))}
                 </NotesTable>
               ) : null}
-            </section>
+            </ConfigFold>
           );
         })}
         {hasRetro && (retro.length > 0 || !query.trim()) ? (
-          <RetroSection perspectives={retro} changes={retroChanged} />
+          <RetroSection
+            perspectives={retro}
+            count={Object.keys(view?.team.retro?.perspectives ?? {}).length}
+            changes={retroChanged}
+            open={isOpen(RETRO_GROUP, Object.keys(retroChanged).length)}
+            onOpen={(next) => setOpen(RETRO_GROUP, next)}
+          />
         ) : null}
         {hasLabels && labelAxesState && (labelAxes.length > 0 || !query.trim()) ? (
-          <LabelsSection state={labelAxesState} axes={labelAxes} />
+          <LabelsSection
+            state={labelAxesState}
+            axes={labelAxes}
+            count={teamAxes?.length ?? 0}
+            // 軸は既定を持たない（書いていないのが既定）ので、変えた数は出さず、変えた節として開くこともしない
+            open={isOpen(LABELS_GROUP, 0)}
+            onOpen={(next) => setOpen(LABELS_GROUP, next)}
+          />
         ) : null}
       </>
     );
@@ -1005,6 +1105,62 @@ export function ConfigPage() {
       </FieldRow>
     );
   }
+}
+
+/**
+ * 設定画面の 1 つの節。見出しを押すと開け閉めし、見出しに節の名前・項目の数（count）・変えた数（changed。ないときは null）と、
+ * ブランチ戦略の節が閉じている間は読み取ったモード（mode）を出す。開いているか（open）は親が決め（sectionOpen）、
+ * 人が見出しを押したときだけ onOpen を呼ぶ（親が open を変えて描き直したときにも toggle は起きるが、そのときは
+ * 要素の開け閉めが open と同じなので呼ばない。呼ぶと既定で開いた節まで人が開けたものとして残る）
+ */
+function ConfigFold({
+  id,
+  label,
+  count,
+  changed,
+  mode,
+  open,
+  onOpen,
+  className,
+  children,
+}: {
+  id: string;
+  label: string;
+  count: string;
+  changed: string | null;
+  mode?: string | null;
+  open: boolean;
+  onOpen(open: boolean): void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={`config-group${className ? ` ${className}` : ""}`}
+      data-group={id}
+      aria-labelledby={`config-group-${id}`}
+    >
+      <details
+        className="config-fold fold"
+        open={open}
+        onToggle={(e) => {
+          if (e.currentTarget.open !== open) onOpen(e.currentTarget.open);
+        }}
+      >
+        <summary>
+          <h3 id={`config-group-${id}`}>{label}</h3>
+          <span className="config-group-count muted">{count}</span>
+          {changed !== null ? <span className="badge config-group-changed">{changed}</span> : null}
+          {mode ? (
+            <span className="config-group-mode muted">
+              {trNode("モード {0}", <span className="badge">{mode}</span>)}
+            </span>
+          ) : null}
+        </summary>
+        {children}
+      </details>
+    </section>
+  );
 }
 
 function FieldRow({
@@ -1345,14 +1501,29 @@ export function retroMatches(
  */
 function RetroSection({
   perspectives,
+  count,
   changes,
+  open,
+  onOpen,
 }: {
   perspectives: RetroMatch[];
+  /** 見出しに出す観点の数（検索で絞る前） */
+  count: number;
   changes: Record<string, RetroPerspective | "added">;
+  open: boolean;
+  onOpen(open: boolean): void;
 }) {
+  const changed = Object.keys(changes).length;
   return (
-    <section className="config-group config-retro" aria-labelledby="config-group-retro">
-      <h3 id="config-group-retro">{tr("振り返り")}</h3>
+    <ConfigFold
+      id={RETRO_GROUP}
+      className="config-retro"
+      label={tr("振り返り")}
+      count={tr("観点 {0}", count)}
+      changed={changed > 0 ? tr("変更 {0}", changed) : null}
+      open={open}
+      onOpen={onOpen}
+    >
       <p className="config-summary muted">
         {trNode(
           "振り返りの観点と、人が承認した指標の定義。ここでは読むだけで、定義は振り返りで承認したものを {0} が書く",
@@ -1446,7 +1617,7 @@ function RetroSection({
           </div>
         );
       })}
-    </section>
+    </ConfigFold>
   );
 }
 
@@ -1480,13 +1651,27 @@ export function labelAxisMatches(axes: readonly LabelAxis[], query: string): Lab
 function LabelsSection({
   state,
   axes,
+  count,
+  open,
+  onOpen,
 }: {
   state: ConfigShowView["label_axes_state"];
   axes: LabelAxis[];
+  /** 見出しに出す軸の数（検索で絞る前） */
+  count: number;
+  open: boolean;
+  onOpen(open: boolean): void;
 }) {
   return (
-    <section className="config-group config-labels" aria-labelledby="config-group-labels">
-      <h3 id="config-group-labels">{tr("ラベル")}</h3>
+    <ConfigFold
+      id={LABELS_GROUP}
+      className="config-labels"
+      label={tr("ラベル")}
+      count={tr("軸 {0}", count)}
+      changed={null}
+      open={open}
+      onOpen={onOpen}
+    >
       <p className="config-summary muted">
         {trNode(
           "チケットのラベルを付ける軸（触る部分・変更の種類など）。ここでは読むだけで、軸は {0} が書く",
@@ -1506,7 +1691,7 @@ function LabelsSection({
           <p className="config-summary muted">{axis.description}</p>
         </div>
       ))}
-    </section>
+    </ConfigFold>
   );
 }
 
