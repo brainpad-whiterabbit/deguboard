@@ -3587,6 +3587,17 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-notes {
   padding: 0.5rem 0.6rem;
 }
+/* 「差し込み先を足す」。説明の下に名前と選択欄を並べ、収まらなければ選択欄を下に回す */
+.config-notes-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+  margin-top: 0.4rem;
+}
+.config-notes-add select {
+  max-width: 100%;
+}
 .config-notes-table {
   width: 100%;
   margin-top: 0.4rem;

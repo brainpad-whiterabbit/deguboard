@@ -24,7 +24,8 @@
 // 例（example）は入力欄のプレースホルダに出す。
 // リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes と、
 // 保存済みのデータのリモートは core が決めた data_remotes。remoteHintOf）。
-// guide.notes.* は同じ説明の項目なので、説明を 1 つだけ出し、差し込む先ごとの行の表にする。
+// guide.notes.* は同じ説明の項目なので、説明を節の頭に 1 つだけ出し、値のある差し込み先だけを行の表にする。値のない差し込み先は
+// 説明の下の「差し込み先を足す」で選ぶと行が開き、空にして保存すると候補に戻る。検索語があるときは当たった差し込み先をすべて行に出す。
 // models.<tier> と agent ごとの models.<agent>.<tier> は、行が段階・列が共通と agent の 1 つの表にする（分け方は config-models.ts、描くのは modelsTable）。
 // 欄ごとの保存・上書き・既定に戻す・検索と絞り込みはほかの行と同じで、agent の列の空の欄は従う共通の値を薄く出す。
 // 検索は表示名・キー・要約・詳しい説明に当て、畳んだ文（キー・詳しい説明）だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
@@ -334,6 +335,13 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return next;
 }
 
+/** id を外した写し */
+function withoutId(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(ids);
+  next.delete(id);
+  return next;
+}
+
 /**
  * 項目の値の表示。既定のままの値は、訳のある既定なら表示言語の訳で出す（shownDefault。UI-11）。field がなければ値のまま
  * （保存した・外した・チームの値・確かめの文が使う）
@@ -527,6 +535,19 @@ export function ConfigPage() {
   const [pending, setPending] = useState<Pending | null>(null);
   /** 行の下に開いた欄（「自分だけ変える」か「チームの値を変える」）。1 度に 1 つ。保存が通るか、やめるかタブの切り替えで閉じる */
   const [opened, setOpened] = useState<Opened | null>(null);
+  /**
+   * 「差し込み先を足す」で足した、値のない guide.notes.* の行（notesShown）。その行を保存するか、タブを切り替えると外す
+   * （値を入れて保存した行は値があるので出たまま、空にして保存した行は「足す」の候補に戻る）
+   */
+  const [addedNotes, setAddedNotes] = useState<ReadonlySet<string>>(NO_IDS);
+  /** 足した行の欄に、描いた後で移すフォーカスの先（足した項目のキー） */
+  const [noteFocus, setNoteFocus] = useState<string | null>(null);
+  useEffect(() => {
+    if (noteFocus === null) return;
+    document.getElementById(inputId(noteFocus))?.focus();
+    // oxlint-disable-next-line react/set-state-in-effect
+    setNoteFocus(null);
+  }, [noteFocus]);
   /** 保存中の項目。項目ごとに持ち、自分の保存が終わったときだけその項目を外す（重なった保存で先の終わりが後の印を消さない） */
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
   const [saved, setSaved] = useState<Saved | null>(null);
@@ -631,6 +652,7 @@ export function ConfigPage() {
     setDrafts({});
     setPending(null);
     setOpened(null);
+    setAddedNotes(NO_IDS);
     setMessages({});
     setSaved(null);
     setSearchClosed({ query: "", filter: "all", ids: new Set() });
@@ -744,6 +766,8 @@ export function ConfigPage() {
         // 開いた欄から書いたら閉じる（自分だけ変えたなら行は上書き中になり、チームの値を変えたなら 2 段目に新しいチームの値が出る）。
         // 自分の設定に書いたときは読み直しの後に閉じ、読み直す前の行（上書きなし）を一瞬出さない
         setOpened((o) => (o?.key === key ? null : o));
+        // 足した差し込み先の行は、保存したら足した印を外す（値があれば出たまま、空なら「足す」の候補に戻る）
+        setAddedNotes((s) => (s.has(key) ? withoutId(s, key) : s));
       }
       void store.reload();
     },
@@ -1088,11 +1112,7 @@ export function ConfigPage() {
               ) : null}
               {rest.map((f) => rowOf(f, "block"))}
               {grid ? modelsTable(grid) : null}
-              {notes.length > 0 ? (
-                <NotesTable field={notes[0]!} detailOpen={notes.some((f) => detailHits.has(f.key))}>
-                  {notes.map((f) => rowOf(f, "note"))}
-                </NotesTable>
-              ) : null}
+              {notes.length > 0 ? notesTable(notes) : null}
             </ConfigFold>
           );
         })}
@@ -1117,6 +1137,54 @@ export function ConfigPage() {
           />
         ) : null}
       </>
+    );
+  }
+
+  /**
+   * guide.notes.* の表（notes は検索と絞り込みに当たった項目）。行に出すのは notesShown の項目だけで、ほかは表の上の
+   * 「差し込み先を足す」の候補にする（どの差し込み先も同じ説明なので、値のない 19 の行で同じ例の文を繰り返さない）。
+   * 検索語があるときは当たった項目をすべて行に出す（値のない差し込み先を名前で探して、そのまま書けるように）
+   */
+  function notesTable(notes: ConfigField[]) {
+    const rows = query.trim() !== "" ? notes : notes.filter(notesShown);
+    const candidates = notes.filter((f) => !rows.includes(f));
+    return (
+      <NotesTable
+        field={notes[0]!}
+        detailOpen={notes.some((f) => detailHits.has(f.key))}
+        add={
+          candidates.length > 0 ? (
+            <NoteAdd
+              candidates={candidates}
+              disabled={pending !== null}
+              onAdd={(key) => {
+                setAddedNotes((s) => new Set(s).add(key));
+                setNoteFocus(key);
+              }}
+            />
+          ) : null
+        }
+      >
+        {rows.map((f) => rowOf(f, "note"))}
+      </NotesTable>
+    );
+  }
+
+  /**
+   * guide.notes.* の行に出すか。効いている値があるか、上書きしているか（自分の空の値で隠れたチームの値を見失わない）、
+   * 「足す」で足したか、入力中・確かめ待ち・開いた欄・保存中・項目の下のメッセージがある（出したものを行ごと隠さない）
+   */
+  function notesShown(f: ConfigField): boolean {
+    const source = fieldSource(f, view!.team, view!.local);
+    return (
+      !isEmptyValue(source.value) ||
+      source.layer === "local" ||
+      addedNotes.has(f.key) ||
+      Object.hasOwn(drafts, f.key) ||
+      pending?.key === f.key ||
+      opened?.key === f.key ||
+      saving.has(f.key) ||
+      messages[f.key] !== undefined
     );
   }
 
@@ -1793,23 +1861,64 @@ function FieldDetail({
 
 /**
  * guide.notes.* の表。どの行も同じ説明（core の noteField）なので、要約（「詳しく」を兼ねる）を表の上に 1 つだけ出し、
- * 行は差し込む先の名前と入力欄だけにする（キーは名前のツールチップと「詳しく」の guide.notes.*）。field は説明を引く代表の項目
+ * 行は差し込む先の名前と入力欄だけにする（キーは名前のツールチップと「詳しく」の guide.notes.*）。field は説明を引く代表の項目。
+ * add は説明の下に置く「差し込み先を足す」（候補がなければ null）。行がなければ表を置かない
  */
 function NotesTable({
   field,
   detailOpen,
+  add,
   children,
 }: {
   field: ConfigField;
   detailOpen: boolean;
-  children: ReactNode;
+  add: ReactNode;
+  children: ReactNode[];
 }) {
   return (
     <div className="config-notes">
       <FieldMore field={field} keyText={`${NOTE_PREFIX}*`} current={undefined} open={detailOpen} />
-      <table className="config-notes-table config-notes-fields">
-        <tbody>{children}</tbody>
-      </table>
+      {add}
+      {children.length > 0 ? (
+        <table className="config-notes-table config-notes-fields">
+          <tbody>{children}</tbody>
+        </table>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * 「差し込み先を足す」。値のない差し込み先（candidates）を選ぶと onAdd を呼び、親がその行を出して欄にフォーカスを移す。
+ * 書くのは行の欄で値を確定したときで、選んだだけでは書かない（選び直せるよう、選択欄は選ぶたびに空に戻す）
+ */
+function NoteAdd({
+  candidates,
+  disabled,
+  onAdd,
+}: {
+  candidates: ConfigField[];
+  disabled: boolean;
+  onAdd(key: string): void;
+}) {
+  return (
+    <div className="config-notes-add">
+      <label htmlFor="config-notes-add">{tr("差し込み先を足す")}</label>
+      <select
+        id="config-notes-add"
+        value=""
+        disabled={disabled}
+        onChange={(e) => {
+          if (e.target.value !== "") onAdd(e.target.value);
+        }}
+      >
+        <option value="">{tr("選ぶ（{0} 件）", candidates.length)}</option>
+        {candidates.map((f) => (
+          <option key={f.key} value={f.key}>
+            {noteLabel(f.key)}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

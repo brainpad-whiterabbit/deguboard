@@ -954,196 +954,27 @@ guide の題名の直後に差し込む文書。リポジトリの最上位か�
 guide.notes.*
 空のとき: 差し込まない
 guide.notes.overview
-[title] 差し込む文書（概要） (guide.notes.overview)
+差し込み先を足す
+選ぶ（19 件）
 概要
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.overview）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（起票） (guide.notes.import)
 チケットの起票
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.import）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（割り当て） (guide.notes.assign)
 割り当て
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.assign）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（点検） (guide.notes.check)
 点検
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.check）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（計画） (guide.notes.plan)
 計画
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.plan）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（作業） (guide.notes.work)
 作業
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.work）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（Run） (guide.notes.run)
 Run
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.run）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（並べて進める） (guide.notes.parallel)
 並べて進める
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.parallel）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（見直しと品質ゲート） (guide.notes.review)
 見直しと品質ゲート
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.review）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（リポジトリの見直し） (guide.notes.audit)
 リポジトリの見直し
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.audit）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（リリース） (guide.notes.release)
 リリース
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.release）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（完了） (guide.notes.done)
 完了
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.done）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（書き換え） (guide.notes.change)
 書き換え
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.change）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（検討） (guide.notes.discuss)
 検討
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.discuss）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（様子） (guide.notes.status)
 様子
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.status）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（説明） (guide.notes.explain)
 説明
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.explain）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（振り返り） (guide.notes.retro)
 振り返り
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.retro）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（設定） (guide.notes.config)
 設定
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.config）
-[placeholder] 例 docs/notes.md
-[title] 差し込む文書（一気通し） (guide.notes.all)
 一気通し
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 guide.notes.all）
-[placeholder] 例 docs/notes.md
 
 ## パネルのチケット詳細
 t2

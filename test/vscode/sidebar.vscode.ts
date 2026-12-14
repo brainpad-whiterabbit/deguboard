@@ -749,6 +749,33 @@ describe("VS Code の実機の左パネル", () => {
         await access(shot.sidebar);
       }
     }
+    // ガイドの差し込みの節（t1393）：値のある差し込み先だけを行に出し、ほかは説明の下の「差し込み先を足す」で選ぶ。
+    // 一時リポジトリはどの差し込み先も空なので行はなく、選ぶとその行の欄が開いてフォーカスが移る（選んだだけでは書かない）。
+    // 足した行は書かないので、Workflow のタブに移ると消える
+    const notes = sidebar.locator('section[data-group="guide"]');
+    await notes.locator("details.config-fold").evaluate((d: HTMLDetailsElement) => {
+      d.open = true;
+    });
+    const notesAdd = notes.locator("#config-notes-add");
+    await notesAdd.waitFor();
+    expect(await notes.locator("tr.config-field").count()).toBe(0);
+    await notes.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-guide-notes", theme);
+      await access(shot.sidebar);
+    }
+    await notesAdd.selectOption("guide.notes.work");
+    const workNote = notes.locator("#config-guide-notes-work");
+    await workNote.waitFor();
+    expect(await workNote.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await notes.locator("tr.config-field").count()).toBe(1);
+    await notes.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-guide-notes-add", theme);
+      await access(shot.sidebar);
+    }
     // Workflow のタブ（読むだけ）：頭（検索・範囲の説明・状態の節）と、既定と違う行と独自の段階のある流れの段階の節を撮る。入力欄は検索だけ
     await sidebar.locator("#config-tab-workflow").click();
     const flow = sidebar.locator('section[data-section="flow"]');

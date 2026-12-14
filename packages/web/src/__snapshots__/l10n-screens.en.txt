@@ -954,196 +954,27 @@ Details
 guide.notes.*
 When empty: Inserts nothing
 Path of a document inserted just after the guide title (just after the section heading when a section is shown). A path relative to the repository root; paths outside the repository are not read. Empty inserts nothing. A document with headings (#) is not inserted.
-[title] Document inserted into overview (guide.notes.overview)
+Add a target guide
+Choose (19)
 Overview
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.overview)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into import (guide.notes.import)
 Import
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.import)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into assign (guide.notes.assign)
 Assign
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.assign)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into check (guide.notes.check)
 Check
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.check)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into plan (guide.notes.plan)
 Planning
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.plan)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into work (guide.notes.work)
 Work
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.work)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into run (guide.notes.run)
 Run
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.run)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into parallel (guide.notes.parallel)
 Parallel
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.parallel)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into review and quality gate (guide.notes.review)
 Review and quality gate
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.review)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into audit (guide.notes.audit)
 Audit
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.audit)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into release (guide.notes.release)
 Release
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.release)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into done (guide.notes.done)
 Done
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.done)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into change (guide.notes.change)
 Change
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.change)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into discuss (guide.notes.discuss)
 Discuss
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.discuss)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into status (guide.notes.status)
 Status
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.status)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into explain (guide.notes.explain)
 Explain
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.explain)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into retro (guide.notes.retro)
 Retro
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.retro)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into config (guide.notes.config)
 Settings
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.config)
-[placeholder] e.g. docs/notes.md
-[title] Document inserted into all (guide.notes.all)
 All
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Default: 
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting guide.notes.all)
-[placeholder] e.g. docs/notes.md
 
 ## パネルのチケット詳細
 t2
