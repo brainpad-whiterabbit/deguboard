@@ -294,6 +294,8 @@ manual
 [title] 自分だけの値で上書きしている（deguboard-local/config.yaml）
 自分
 チーム：each
+[title] チームの値を直す。自分の値は効いたまま残る
+チームの値を変える
 [title] 自分の値を外し、チームの each を使う
 [aria-label] コミットの仕方 の自分の値を外す
 外す
@@ -316,6 +318,8 @@ push の仕方
 auto
 （既定）
 manual
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] コミットをいつ push するか
 コミットをいつ push するか
 詳しく
@@ -408,6 +412,8 @@ actions.pre_review_test
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 work.parallel）
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] Plan のチケットを同時に進める数の上限（1〜10）
 Plan のチケットを同時に進める数の上限（1〜10）
 詳しく
@@ -471,6 +477,8 @@ lint.require_iteration
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.light）
 [placeholder] 例 haiku
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] Plan の段階 light と調べものに使うモデル
 Plan の段階 light と調べものに使うモデル
 詳しく
@@ -487,6 +495,8 @@ models.light
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.standard）
 [placeholder] 例 sonnet
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] Plan の段階 standard に使うモデル
 Plan の段階 standard に使うモデル
 詳しく
@@ -503,6 +513,8 @@ models.standard
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.heavy）
 [placeholder] 例 opus
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] Plan の段階 heavy に使うモデル
 Plan の段階 heavy に使うモデル
 詳しく
@@ -518,6 +530,8 @@ models.heavy
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.claude-code.light）
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
 詳しく
@@ -533,6 +547,8 @@ models.claude-code.light
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.claude-code.standard）
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
 詳しく
@@ -548,6 +564,8 @@ models.claude-code.standard
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.claude-code.heavy）
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
 詳しく
@@ -563,6 +581,8 @@ models.claude-code.heavy
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.codex.light）
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
 詳しく
@@ -578,6 +598,8 @@ models.codex.light
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.codex.standard）
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
 詳しく
@@ -593,6 +615,8 @@ models.codex.standard
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.codex.heavy）
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
 詳しく
@@ -648,6 +672,8 @@ metrics.check_commands
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 notify.approvals）
 無効
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] 承認待ちの Plan や review のチケットが増えたら VS Code で通知する
 承認待ちの Plan や review のチケットが増えたら VS Code で通知する
 詳しく
@@ -664,6 +690,8 @@ Git
 [title] 自分だけの値で上書きしている（deguboard-local/config.yaml）
 自分
 チームの値と同じ。チームの値が変わっても追わない
+[title] チームの値を直す。自分の値は効いたまま残る
+チームの値を変える
 [title] 自分の値を外し、チームの origin を使う
 [aria-label] コードのリモート の自分の値を外す
 外す
@@ -677,6 +705,8 @@ git.remote
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.data_remote）
 [placeholder] 例 deguboard-data
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] カンバンのデータを fetch・push するリモート
 カンバンのデータを fetch・push するリモート
 詳しく
@@ -689,6 +719,8 @@ git.data_remote
 [aria-label] エージェントに頼む（設定の項目 git.data_branch）
 [placeholder] 例 deguboard-webapp
 [value] deguboard
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] データのリモートで、このリポジトリのカンバンを置くブランチ
 データのリモートで、このリポジトリのカンバンを置くブランチ
 詳しく
@@ -703,6 +735,8 @@ worktree の置き場所
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 worktree.root）
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] 作業 worktree の置き場所
 作業 worktree の置き場所
 詳しく
@@ -886,6 +920,8 @@ merge.delete_branch
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 merge.update_base）
 無効
+[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
+自分だけ変える
 [title] PR がマージされたら、ローカルの base を早送りする
 PR がマージされたら、ローカルの base を早送りする
 詳しく

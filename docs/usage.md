@@ -274,13 +274,13 @@ Those seconds add up every run of every check during a Run, so they cannot tell 
 
 When there are Plans awaiting approval or tickets in review, the count appears in the sidebar title (for example, "DEGUBOARD: Awaiting Approval/Review 3"), and a notification appears when the count goes up. Press "Open" in the notification to open the details.
 
-You can turn approval notifications off in the settings screen (the gear icon) under "Notifications". The count stays visible. The field there shows the value in effect, and a change to it is saved to the team setting. To turn them off only for yourself while keeping the team setting, start an override with `--local`.
+You can turn approval notifications off in the settings screen (the gear icon) under "Notifications". The count stays visible. The field there shows the value in effect, and a change to it is saved to the team setting. To turn them off only for yourself while keeping the team setting, press "Change for me only" on that row and change the value in the field it opens (nothing is written until you change the value), or start an override with `--local`.
 
 ```sh
 dg config set notify.approvals false --local
 ```
 
-The settings screen then marks that setting "Mine" and shows the team's value beside it. A change to the field is saved to your own value, and "Remove" drops the override so that the team's value applies again.
+The settings screen then marks that setting "Mine" and shows the team's value beside it. A change to the field is saved to your own value, "Change team value" changes the team's value while your own value stays in effect, and "Remove" drops the override so that the team's value applies again.
 
 ## Take in remote updates
 

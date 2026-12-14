@@ -3394,6 +3394,33 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-unset:hover:not(:disabled) {
   background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
 }
+/* 「自分だけ変える」。上書きしていない行の 2 段目の先頭に置く（.config-own と同じ大きさ） */
+.config-own-start {
+  margin-top: 0.15rem;
+  font-size: 0.85em;
+}
+/* 行の下に開いた欄（「自分だけ変える」「チームの値を変える」）。先頭に書き先の 1 行、その下に欄と「閉じる」。
+   左の線は書き先の色（自分は上書きの色、チームは既定から変えた項目の色） */
+.config-opened {
+  margin-top: 0.4rem;
+  padding: 0.35rem 0.6rem;
+  border-left: 3px solid var(--vscode-focusBorder);
+  background: color-mix(in srgb, var(--vscode-focusBorder) 6%, transparent);
+}
+.config-opened-local {
+  border-left-color: var(--dg-config-own);
+  background: color-mix(in srgb, var(--dg-config-own) 6%, transparent);
+}
+.config-opened-target {
+  margin: 0 0 0.3rem;
+  font-size: 0.9em;
+}
+.config-opened-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
 /* 項目の行の 1 段目：名前（と横の小さな操作・札）と欄を並べ、収まらなければ欄を次の行に折り返す */
 .config-field-line {
   display: flex;

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { changeWrite, fieldSource, unsetWrite, type FieldSource } from "./config-source.js";
+import {
+  changeWrite,
+  fieldSource,
+  openedWrite,
+  unsetWrite,
+  type FieldSource,
+} from "./config-source.js";
 
 /** チームの値（config.show の team。入れ子で、書いていない値は core が既定で補ってある） */
 const TEAM = {
@@ -194,5 +200,119 @@ describe("unsetWrite（「外す」の書き込み）", () => {
 
   it("上書きしていなければ何もしない", () => {
     expect(unsetWrite(fieldSource(PUSH, TEAM, {}))).toEqual({ kind: "none" });
+  });
+});
+
+describe("openedWrite（行で開いた欄の書き込み）", () => {
+  const team = (f: typeof COMMIT) => fieldSource(f, TEAM, {});
+  const own = (f: typeof COMMIT, value: unknown) => fieldSource(f, TEAM, { [f.key]: value });
+
+  it.each<
+    [
+      string,
+      typeof COMMIT,
+      FieldSource,
+      "team" | "local",
+      unknown,
+      boolean,
+      ReturnType<typeof openedWrite>,
+    ]
+  >([
+    // 「自分だけ変える」：チームの値を入れて開く。チームの値と同じなら書かない（同じ値の上書きを作らない）
+    [
+      "自分だけ変える：チームの値のまま",
+      COMMIT,
+      team(COMMIT),
+      "local",
+      "each",
+      false,
+      { kind: "none" },
+    ],
+    [
+      "自分だけ変える：同じ中身のリスト",
+      TEST,
+      team(TEST),
+      "local",
+      ["mise", "run", "check"],
+      false,
+      { kind: "none" },
+    ],
+    [
+      "自分だけ変える：値を変える",
+      COMMIT,
+      team(COMMIT),
+      "local",
+      "manual",
+      false,
+      { kind: "set", layer: "local", value: "manual", confirm: false },
+    ],
+    [
+      "自分だけ変える：値を変える（確かめる項目）",
+      COMMIT,
+      team(COMMIT),
+      "local",
+      "manual",
+      true,
+      { kind: "set", layer: "local", value: "manual", confirm: true },
+    ],
+    [
+      "自分だけ変える：空にする（既定に戻らない項目）",
+      PUSH,
+      team(PUSH),
+      "local",
+      "",
+      false,
+      { kind: "set", layer: "local", value: "", confirm: false },
+    ],
+    // 空にすると既定に戻る項目を空にしても、core は上書きを作らないので書かない
+    [
+      "自分だけ変える：空にする（既定に戻る項目）",
+      SAMPLE,
+      team(SAMPLE),
+      "local",
+      "",
+      true,
+      { kind: "none" },
+    ],
+    // 「チームの値を変える」：上書き中の行で、チームの値と比べてチームに書く。自分の値とは比べない
+    [
+      "チームの値を変える：チームの値のまま",
+      COMMIT,
+      own(COMMIT, "manual"),
+      "team",
+      "each",
+      false,
+      { kind: "none" },
+    ],
+    [
+      "チームの値を変える：自分の値と同じ値にする",
+      COMMIT,
+      own(COMMIT, "manual"),
+      "team",
+      "manual",
+      false,
+      { kind: "set", layer: "team", value: "manual", confirm: false },
+    ],
+    [
+      "チームの値を変える（確かめる項目）",
+      COMMIT,
+      own(COMMIT, "manual"),
+      "team",
+      "batch",
+      true,
+      { kind: "set", layer: "team", value: "batch", confirm: true },
+    ],
+    // チームで空にするのはそのまま set（値を消して既定に戻すのは core。確かめの文は既定に戻ることを出す）
+    [
+      "チームの値を変える：空にする（既定に戻る項目）",
+      SAMPLE,
+      own(SAMPLE, "mine"),
+      "team",
+      "",
+      false,
+      { kind: "set", layer: "team", value: "", confirm: false },
+    ],
+  ])("%s", (_name, f, source, layer, value, confirmKey, expected) => {
+    expect(openedWrite(f, source, layer, value, confirmKey)).toEqual(expected);
   });
 });
