@@ -270,7 +270,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     const after = document.querySelector<HTMLElement>(".config-branching-set")!;
     expect(modeSelect(after).value).toBe("");
     expect(screen.getByRole("status").textContent).toBe(
-      "保存した: ブランチ戦略の値を env の値にした",
+      "チームに保存した（全員に届く）: ブランチ戦略の値を env の値にした",
     );
     // モードの名前を config に書く呼び出しはない（書くのは config.branching.set だけ）
     expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
@@ -298,7 +298,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     await waitFor(() => expect(confirmBox()).toBeTruthy());
     fireEvent.click(within(confirmBox()!).getByText("保存する"));
     await waitFor(() => expect(sets()).toHaveLength(2));
-    await screen.findByText("保存した: ブランチ戦略の値を env の値にした");
+    await screen.findByText("チームに保存した（全員に届く）: ブランチ戦略の値を env の値にした");
     // 書いたキーの入力中の値は捨てて読み直した値を出し、関係のない項目の入力中の値はそのまま残す
     await waitFor(() => expect(field("git.base_branch").value).toBe("dev"));
     expect(field("worktree.root").value).toBe("../typed");
@@ -338,7 +338,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     await waitFor(() => expect(confirmBox()).toBeTruthy());
     fireEvent.click(within(confirmBox()!).getByText("保存する"));
     await waitFor(() => expect(sets()).toHaveLength(2));
-    await screen.findByText("保存した: ブランチ戦略の値を env の値にした");
+    await screen.findByText("チームに保存した（全員に届く）: ブランチ戦略の値を env の値にした");
     // 書いたキーのメッセージは古いので消し、関係のない項目のメッセージは残す
     expect(within(row("git.base_branch")).queryByRole("alert")).toBeNull();
     expect(within(row("worktree.root")).getByRole("alert").textContent).toBe(

@@ -443,6 +443,15 @@ function pendingOf(
     : { layer: write.layer, key, value: write.value, confirm: write.confirm };
 }
 
+/**
+ * 保存の後の通知。1 つの一覧では同じ欄の書き先が上書きの有無で変わるので、書き先（全員に届くチームか、
+ * この clone だけの自分の設定か）を文の頭に出す（layer）。text は何をどうしたか
+ */
+interface Saved {
+  layer: ConfigScope;
+  text: string;
+}
+
 interface FieldMessage {
   /** error は保存できない。reload は保存は通ったが読み直せない（後で読み直せたら消す） */
   kind: "error" | "reload";
@@ -461,7 +470,7 @@ export function ConfigPage() {
   const [pending, setPending] = useState<Pending | null>(null);
   /** 保存中の項目。項目ごとに持ち、自分の保存が終わったときだけその項目を外す（重なった保存で先の終わりが後の印を消さない） */
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
   const [messages, setMessages] = useState<Record<string, FieldMessage>>({});
   /** 人が開け閉めした節（見た目の状態に残す。sectionOpen） */
   const [storedOpen, setStoredOpen] = useUiState<ConfigSectionsOpen>(CONFIG_SECTIONS_KEY, {});
@@ -601,9 +610,10 @@ export function ConfigPage() {
           showSeq.current++;
           setView((v) => (v ? { ...v, team: res.data } : v));
           if (latest())
-            setSaved(
-              tr("{0} を {1} にした", key, valueText(fieldFor(key), valueAt(res.data, key))),
-            );
+            setSaved({
+              layer: "team",
+              text: tr("{0} を {1} にした", key, valueText(fieldFor(key), valueAt(res.data, key))),
+            });
         } else {
           // --local の config.set・unset は個人を重ねた値しか返さない。上書きが残ったか（空文字で既定に戻す項目は
           // set でも上書きを消す）は core が決めるので、画面で推し量らずに config.show で個人の上書きを読み直す
@@ -681,7 +691,8 @@ export function ConfigPage() {
         result.changes.reduce((rest, c) => without(rest, c.key), record);
       setDrafts(drop);
       setMessages(drop);
-      setSaved(tr("ブランチ戦略の値を {0} の値にした", result.mode.mode));
+      // config.branching.set はチームの config.yaml にだけ書く（--local はない）
+      setSaved({ layer: "team", text: tr("ブランチ戦略の値を {0} の値にした", result.mode.mode) });
       if (warnings.length) store.notify({ kind: "info", text: warnings.join(" / ") });
       void load().then(() => store.reload());
     },
@@ -889,7 +900,11 @@ export function ConfigPage() {
     return (
       <>
         <p className="config-saved muted" role="status" aria-live="polite">
-          {saved ? tr("保存した: {0}", saved) : null}
+          {saved
+            ? saved.layer === "team"
+              ? tr("チームに保存した（全員に届く）: {0}", saved.text)
+              : tr("自分の設定に保存した（この clone だけ）: {0}", saved.text)
+            : null}
         </p>
         {loadError ? <p className="error">{trNode("設定を読めない: {0}", loadError)}</p> : null}
         {!view && !loadError ? <p className="muted">{tr("読み込み中…")}</p> : null}
@@ -1706,11 +1721,14 @@ function localSaved(
   config: ConfigShowView["config"],
   kept: boolean,
   field: ConfigField | undefined,
-): string {
+): Saved {
   const value = valueText(field, valueAt(config, key));
-  return kept
-    ? tr("{0} を自分だけ {1} にした", key, value)
-    : tr("{0} の自分の値を外した（チームの {1} を使う）", key, value);
+  return {
+    layer: "local",
+    text: kept
+      ? tr("{0} を {1} にした", key, value)
+      : tr("{0} の自分の値を外した（チームの {1} を使う）", key, value),
+  };
 }
 
 /** 項目の下に出す失敗の理由と、括弧で包んだ詳細（なければ空） */
@@ -1821,7 +1839,8 @@ function FieldInput({
 
 /**
  * 保存の前に出す枠。保存するまで値は config.yaml（書き先が自分なら deguboard-local/config.yaml）に書かない。
- * 確かめる項目（CONFIRM_KEYS）は変わることを添える。上書きを外すときは、どの項目でも戻るチームの値を出す
+ * 確かめる項目（CONFIRM_KEYS）は変わることを添える。上書きを外すときは、どの項目でも戻るチームの値を出す。
+ * 同じ欄の書き先が上書きの有無で変わるので、文の頭に書き先（全員に効くか、この clone だけか）を出す
  */
 function ConfirmBox({
   field,
@@ -1849,26 +1868,36 @@ function ConfirmBox({
           ? clearsToDefault(field, pending.value)
             ? // 空にすると core が値を消して既定に戻す（config.set の clears_to_default）。空の値でなく戻る既定の値を出す
               trNode(
-                "{0} を空にし、既定の {1} に戻す。{2}。チーム全員に効く。保存する？",
+                "チームの設定に書き、全員に効く。{0} を空にし、既定の {1} に戻す。{2}。保存する？",
                 key,
                 <code>{defaultText(field)}</code>,
                 effect,
               )
-            : trNode("{0} を {1} にする。{2}。チーム全員に効く。保存する？", key, value, effect)
+            : trNode(
+                "チームの設定に書き、全員に効く。{0} を {1} にする。{2}。保存する？",
+                key,
+                value,
+                effect,
+              )
           : pending.unset
             ? confirmEffect !== undefined
               ? trNode(
-                  "{0} の自分の値を外し、チームの {1} に戻す。{2}。自分だけに効く。保存する？",
+                  "自分の設定に書き、この clone だけに効く。{0} の自分の値を外し、チームの {1} に戻す。{2}。保存する？",
                   key,
                   value,
                   effect,
                 )
               : trNode(
-                  "{0} の自分の値を外し、チームの {1} に戻す。自分だけに効く。外す？",
+                  "自分の設定に書き、この clone だけに効く。{0} の自分の値を外し、チームの {1} に戻す。外す？",
                   key,
                   value,
                 )
-            : trNode("{0} を {1} にする。{2}。自分だけに効く。保存する？", key, value, effect)}
+            : trNode(
+                "自分の設定に書き、この clone だけに効く。{0} を {1} にする。{2}。保存する？",
+                key,
+                value,
+                effect,
+              )}
       </p>
       <div className="config-confirm-actions">
         <button type="button" className="primary" onClick={onSave}>
