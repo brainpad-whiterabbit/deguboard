@@ -5,9 +5,11 @@ import {
   BRANCHING_PRESETS,
   BRANCHING_VALUES,
   type BranchingMode,
+  type BranchingPreset,
   type BranchingValues,
   branchingValuesOf,
   DEFAULT_BRANCHING,
+  presetValuesOf,
   readBranchingMode,
 } from "./branching.js";
 import { configSchema } from "./config.js";
@@ -54,6 +56,44 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
 
   it.each(BRANCHING_PRESETS)("プリセット %s の値は、プリセットのモードと中の値に戻る", (preset) => {
     expect(readBranchingMode(BRANCHING_VALUES[preset])).toEqual(BRANCHING_PRESET_MODES[preset]);
+  });
+
+  // dg init --branching <プリセット> --base-branch trunk が書く値。base だけを替え、統合の流れも trunk から始まる
+  const PRESETS_ON_TRUNK: Record<BranchingPreset, BranchingMode> = {
+    "github-flow": { mode: "github-flow", base: "trunk" },
+    feature: { mode: "long-lived", base: "trunk", branches: ["feature/*"] },
+    "git-flow": {
+      mode: "git-flow",
+      develop: "trunk",
+      main: "main",
+      hotfixLabel: "hotfix",
+      hotfixPrefix: "hotfix",
+    },
+    env: { mode: "env", base: "trunk", envs: ["staging", "production"] },
+    "trunk-release": { mode: "long-lived", base: "trunk", branches: ["release/*"] },
+  };
+
+  it.each(BRANCHING_PRESETS)(
+    "base を渡したプリセット %s の値は、base を替えた同じプリセットのモードと読む",
+    (preset) => {
+      const values = presetValuesOf(preset, "trunk");
+      expect(values.git.base_branch).toBe("trunk");
+      expect(readBranchingMode(values)).toEqual(PRESETS_ON_TRUNK[preset]);
+      expect(configSchema.safeParse(values).success).toBe(true);
+    },
+  );
+
+  it("base を渡さないプリセットの値は、プリセットの値のまま", () => {
+    for (const preset of BRANCHING_PRESETS)
+      expect(presetValuesOf(preset)).toEqual(BRANCHING_VALUES[preset]);
+  });
+
+  it("env と git-flow の統合の流れは、渡した base から始まる", () => {
+    expect(presetValuesOf("env", "trunk").git.promotions).toEqual([
+      "trunk=staging",
+      "staging=production",
+    ]);
+    expect(presetValuesOf("git-flow", "trunk").git.promotions).toEqual(["trunk=main"]);
   });
 
   it("feature と trunk-release は同じモード（長く続くブランチの名前だけが違う）", () => {

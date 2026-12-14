@@ -101,8 +101,8 @@ import { blockedPrefixes, prefixesOf } from "../model/branch-prefix.js";
 import {
   BRANCHING_PRESETS,
   BRANCHING_SUMMARIES,
-  BRANCHING_VALUES,
   DEFAULT_BRANCHING,
+  presetValuesOf,
 } from "../model/branching.js";
 import { basesInUse } from "../model/ticket-base.js";
 import { dropRunning, peekRunningRuns, readRunningRuns } from "../run/record.js";
@@ -199,13 +199,13 @@ export const init = defineCommand({
       .string()
       .optional()
       .describe(
-        "Base of work branches (config's git.base_branch). Defaults to main, or to the base of the --branching preset, when omitted",
+        "Base of work branches (config's git.base_branch) on a new board. It replaces the base of the --branching preset (develop for git-flow, main for the others), and the preset's other values are made from it: the promote flow starts from it (git-flow: <base>=main; env: <base>=staging, then staging=production). Defaults to the base of the preset when omitted",
       ),
     branching: z
       .enum(BRANCHING_PRESETS)
       .optional()
       .describe(
-        `Branching strategy whose settings a new board writes to config (git.base_branch, git.label_bases, git.label_prefixes, git.promotions, and merge.base_methods). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config set. The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base. Has no effect when the board already has a config (a warning says so)`,
+        `Branching strategy whose settings a new board writes to config (git.base_branch, git.label_bases, git.label_prefixes, git.promotions, and merge.base_methods). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config set. The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base (develop for git-flow, main for the others) before the values are made, so the promote flow starts from it. Has no effect when the board already has a config (a warning says so)`,
       ),
     new_board: z
       .boolean()
@@ -255,8 +255,9 @@ export const init = defineCommand({
         });
         if (newConfig) {
           const presetName = input.branching ?? DEFAULT_BRANCHING;
-          const preset = BRANCHING_VALUES[presetName];
-          const { base_branch: presetBase, ...presetRules } = preset.git;
+          // --base-branch はプリセットのモードの base を替えてから値を作る（統合の流れも新しい base から始まる）
+          const preset = presetValuesOf(presetName, input.base_branch);
+          const { base_branch: baseBranch, ...presetRules } = preset.git;
           // 接頭辞と同じ名前のブランチがあると、その決まりに当たるチケットの作業ブランチを作れない（config set と同じ検査。ST-3）
           const blocked = blockedPrefixes(
             [],
@@ -277,7 +278,7 @@ export const init = defineCommand({
               ...(input.data_branch && input.data_branch !== DEFAULT_DATA_BRANCH
                 ? { data_branch: input.data_branch }
                 : {}),
-              base_branch: input.base_branch ?? presetBase,
+              base_branch: baseBranch,
               ...presetRules,
             },
             ...(preset.merge ? { merge: preset.merge } : {}),

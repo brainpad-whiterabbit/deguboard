@@ -7,6 +7,7 @@ import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
 import { UsageError } from "../errors.js";
 import { pathExists } from "../storage/exists.js";
 import { checkOutside } from "../git/outside.js";
+import { readBranchingMode } from "../model/branching.js";
 import { configFields, defaultConfig, flattenConfig } from "../model/config.js";
 import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
@@ -111,13 +112,18 @@ describe("init", () => {
     expect(await again.store.readTeamConfigRaw()).toEqual(written);
   });
 
-  it("--base-branch はプリセットの base より先に使う", async () => {
+  it("--base-branch はプリセットの base を替え、統合の流れも新しい base から始まる", async () => {
     const f = await fixture();
     const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
     await runCommand(init, ctx, { branching: "env", base_branch: "trunk" });
     expect(ctx.store.teamConfig.git).toMatchObject({
       base_branch: "trunk",
-      promotions: ["main=staging", "staging=production"],
+      promotions: ["trunk=staging", "staging=production"],
+    });
+    expect(readBranchingMode(ctx.store.teamConfig)).toEqual({
+      mode: "env",
+      base: "trunk",
+      envs: ["staging", "production"],
     });
   });
 
