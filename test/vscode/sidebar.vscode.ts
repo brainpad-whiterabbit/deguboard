@@ -622,8 +622,8 @@ describe("VS Code の実機の左パネル", () => {
     }
     await dataRemoteInput.press("Escape");
     await dataRemote.locator(".config-remote-url:has(code)").waitFor();
-    // 保存済みのチームのデータのリモートが URL で、それを指すリモートがこのクローンにないときの行（by_url。<code> を持たない）を撮る。
-    // 効く値の URL は開くたびに dg がリモートを足して結ぶので、自分の値を origin にしてからチームの値を URL にする（チームの値は結ばれずに残る）。
+    // 個人で上書きしている行を撮る：欄は自分の値（origin）で、2 段目に「自分」の印・チームの値（URL）・「外す」が出て、
+    // 左の線の色がチームで変えた行と違う。欄の下のリモートは効いている値（自分の値）が指すもの（t1388）。
     // チームの値はすぐ今の置き場所へ push するので、先に自分の値で置き場所を origin に保つ。途中で落ちても後のテストに残さないよう finally で戻す
     // 設定画面は開いたときに読むので、外で書き換えたらカンバンに移ってから開き直す
     const reopenConfig = async (): Promise<void> => {
@@ -644,13 +644,17 @@ describe("VS Code の実機の左パネル", () => {
         value: "git@github.com:acme/kanban.git",
       });
       await reopenConfig();
-      const byUrl = dataRemote.locator(".config-remote-url:not(:has(code))");
-      await byUrl.waitFor();
-      expect(await byUrl.textContent()).toContain("no remote that points to the same repository");
+      const own = dataRemote.locator(".config-own");
+      await own.waitFor();
+      expect(await dataRemote.getAttribute("class")).toContain("own");
+      expect(await dataRemoteInput.inputValue()).toBe("origin");
+      expect(await own.textContent()).toContain("git@github.com:acme/kanban.git");
+      expect(await own.locator("button.config-unset").count()).toBe(1);
+      expect(await dataRemote.locator(".config-remote-url:has(code)").count()).toBe(1);
       await dataRemote.evaluate((el) => el.scrollIntoView({ block: "center" }));
       for (const theme of ["dark", "light"] as const) {
         await host.setTheme(theme);
-        const shot = await host.screenshot("config-remote-by-url", theme);
+        const shot = await host.screenshot("config-own", theme);
         await access(shot.sidebar);
       }
     } finally {

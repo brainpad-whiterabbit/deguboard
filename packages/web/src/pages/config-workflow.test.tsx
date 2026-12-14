@@ -97,15 +97,11 @@ const cells = (key: string) => [
 const jaOf = (text: string) => DEFAULT_VALUES[text]?.ja ?? text;
 
 describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで出す。UI-14）", () => {
-  it("3 つ目のタブ「Workflow」に、6 つの項目を節、その下の値を行（名前とキーが左、値が右）で出し、入力欄と保存の操作を置かない", async () => {
+  it("2 つ目のタブ「Workflow」に、6 つの項目を節、その下の値を行（名前とキーが左、値が右）で出し、入力欄と保存の操作を置かない", async () => {
     const c = client(workflowView(WRITTEN_OVER_BASE));
     await mount(c);
     await waitFor(() => expect(sectionOf("states")).toBeTruthy());
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
-      "チーム",
-      "自分",
-      "Workflow",
-    ]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["設定", "Workflow"]);
     expect(screen.getByRole("tab", { name: "Workflow" }).getAttribute("aria-selected")).toBe(
       "true",
     );
@@ -158,8 +154,8 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     ]);
     expect(panel().querySelectorAll("button:not(.ask-bubble)")).toHaveLength(0);
     expect(panel().querySelector(".config-saved")).toBeNull();
-    // チームと自分のタブの中身は出さない
-    expect(screen.queryByText("チーム全員に効く設定")).toBeNull();
+    // 設定のタブの中身は出さない
+    expect(screen.queryByText("チームの設定と自分の上書き")).toBeNull();
   });
 
   it("省いた値も既定で出し、既定と違う行にだけ左の線と「変更あり」（title に既定の値）を付ける。既定と違うかは core の modified を写す", async () => {
