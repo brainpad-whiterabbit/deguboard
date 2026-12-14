@@ -24,7 +24,8 @@
 // 検索は表示名・キー・要約・詳しい説明に当て、畳んだ文（キー・詳しい説明）だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
 // 節（まとまり・振り返り・ラベル）は見出しを押して開け閉めし、見出しに項目の数と既定から変えた数（自分のタブでは上書きしている数）を出す。
 // ブランチ戦略の節は閉じている間、見出しに読み取ったモードも出す。開け閉めは見た目の状態（ui-state.ts の CONFIG_SECTIONS_KEY）に残し、
-// 人が開け閉めしていない節は、変えた項目のある節と「コミットと push」の節を開く（sectionOpen）。検索している間は当たった節をすべて開く。
+// 人が開け閉めしていない節は、変えた項目のある節と「コミットと push」の節を開く（sectionOpen）。変えた項目があって開いた節は、
+// その項目を既定に戻して保存しても画面を開いている間は閉じない。検索している間は当たった節をすべて開く。
 // - チーム：fields の全項目を出し、チームで共有する config.yaml の値（view.team）を config.set で書く。欄に個人の上書きを重ねない
 //   （重ねた値を出すと保存が効かなかったように見える）。自分で上書きしている項目には「自分：値」の印を出し、押すと自分のタブのその項目に移る
 // - 自分：個人で上書きできる項目（scope が local）だけを出し、deguboard-local/config.yaml（view.local）を config.set --local で書く。
@@ -117,7 +118,9 @@ export const DEFAULT_OPEN_GROUP = "commit";
 /**
  * 節を開いて出すか。検索している間（searching）は、当たった節（出している節）をすべて開き、その検索の間に人が閉じた節（closedInSearch）だけ閉じる。
  * 検索していなければ、人が開け閉めした節はそのとおり（stored。設定画面を開き直しても残る）、していない節は、
- * 既定から変えた項目（自分のタブでは上書きしている項目）がある節と DEFAULT_OPEN_GROUP を開く
+ * 既定から変えた項目（自分のタブでは上書きしている項目）がある節と DEFAULT_OPEN_GROUP を開く。
+ * 変えた項目があって開いた節（autoOpened。画面を開いている間、タブごとに覚える）は、変えた数が 0 になっても開いたままにする
+ * （その節の項目を既定に戻して保存した・上書きを外したとたんに節が閉じ、保存した行とその知らせが隠れないため）
  */
 export function sectionOpen(
   id: string,
@@ -125,10 +128,12 @@ export function sectionOpen(
   stored: ConfigSectionsOpen,
   searching: boolean,
   closedInSearch: ReadonlySet<string>,
+  autoOpened: ReadonlySet<string> = NO_IDS,
 ): boolean {
   if (searching) return !closedInSearch.has(id);
   const chosen = Object.hasOwn(stored, id) ? stored[id] : undefined;
-  return typeof chosen === "boolean" ? chosen : changed > 0 || id === DEFAULT_OPEN_GROUP;
+  if (typeof chosen === "boolean") return chosen;
+  return changed > 0 || autoOpened.has(id) || id === DEFAULT_OPEN_GROUP;
 }
 
 /** 項目の表示名。ないものはキーをそのまま出す */
@@ -465,8 +470,17 @@ export function ConfigPage() {
   );
   const searching = query.trim() !== "";
   const closedInSearch = searchClosed.query === query ? searchClosed.ids : NO_IDS;
+  /**
+   * 変えた項目があって既定で開いた節（タブごと。sectionOpen の autoOpened）。見た目の状態には残さず、画面を開いている間だけ覚える
+   * （下の効果で、変えた数が 1 以上になった節を足していく。足すだけで減らさない）
+   */
+  const [autoOpened, setAutoOpened] = useState<Record<Tab, ReadonlySet<string>>>(() => ({
+    team: new Set(),
+    local: new Set(),
+  }));
+  const tabAutoOpened = tab === WORKFLOW_TAB ? NO_IDS : autoOpened[tab];
   const isOpen = (id: string, changed: number) =>
-    sectionOpen(id, changed, stored, searching, closedInSearch);
+    sectionOpen(id, changed, stored, searching, closedInSearch, tabAutoOpened);
   /** 人が節の見出しを押したとき。検索の間はその検索の間だけ、ほかは見た目の状態に残す */
   const setOpen = (id: string, open: boolean) => {
     if (searching) {
@@ -804,6 +818,18 @@ export function ConfigPage() {
     [view],
   );
   const hasRetro = tab === "team" && view?.team.retro?.perspectives !== undefined;
+
+  // 変えた項目のある節を、そのタブの autoOpened に足す。描いた後に足すので、保存で変えた数が 0 になる前に足してある
+  useEffect(() => {
+    if (tab === WORKFLOW_TAB) return;
+    const ids = groups.filter((g) => g.changed > 0).map((g) => g.id);
+    if (hasRetro && Object.keys(retroChanged).length > 0) ids.push(RETRO_GROUP);
+    const known = autoOpened[tab];
+    const added = ids.filter((id) => !known.has(id));
+    if (added.length === 0) return;
+    // oxlint-disable-next-line react/set-state-in-effect
+    setAutoOpened((a) => ({ ...a, [tab]: new Set([...a[tab], ...added]) }));
+  }, [tab, groups, hasRetro, retroChanged, autoOpened]);
 
   /**
    * チームの軸（書いていなければ undefined）と、その状態（core が判定する）。ラベルの節はチームのタブだけに出し、

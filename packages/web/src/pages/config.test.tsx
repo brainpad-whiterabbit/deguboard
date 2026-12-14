@@ -1481,6 +1481,32 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     expect(headOf("commit").textContent).toBe("コミットと push2 項目");
   });
 
+  it("変えた項目があって開いた節は、その項目を既定に戻して保存しても閉じない（自分のタブで上書きを外しても）", async () => {
+    const { client } = configClient({ "notify.approvals": false });
+    const state = mountWithState(client);
+    await screen.findByText("コミットの仕方");
+    // エージェントの節は、変えた項目が actions.test だけなので開いている
+    expect(foldOf("agent").open).toBe(true);
+    expect(headOf("agent").textContent).toMatch(/変更 1$/);
+    const test = fieldOf("actions.test");
+    fireEvent.click(within(test).getByRole("button", { name: "既定に戻す" }));
+    fireEvent.click(within(test).getByRole("button", { name: "保存する" }));
+    await waitFor(() => expect(headOf("agent").textContent).not.toMatch(/変更/));
+    // 節は開いたままで、保存した行と保存の知らせが見える
+    expect(foldOf("agent").open).toBe(true);
+    expect(foldOf("agent").contains(fieldOf("actions.test"))).toBe(true);
+    expect(await screen.findByText(/^保存した: actions\.test を/)).toBeTruthy();
+    // 自分のタブ：通知の節は notify.approvals の上書きだけで開いている。外しても閉じない
+    fireEvent.click(tabOf("自分"));
+    await settle();
+    expect(foldOf("notify").open).toBe(true);
+    fireEvent.click(within(fieldOf("notify.approvals")).getByLabelText("自分の値を使う"));
+    await waitFor(() => expect(headOf("notify").textContent).toBe("通知1 項目"));
+    expect(foldOf("notify").open).toBe(true);
+    // 人が開け閉めしたものではないので、見た目の状態には残さない
+    expect(state.get(CONFIG_SECTIONS_KEY) ?? {}).toEqual({});
+  });
+
   it("見出しを押すと開け閉めし、設定画面を開き直しても残る", async () => {
     const { client } = configClient();
     const state = mountWithState(client);
@@ -1570,6 +1596,11 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     );
     expect(sectionOpen("metrics", 0, { metrics: false }, true, none)).toBe(true);
     expect(sectionOpen("metrics", 0, {}, true, new Set(["metrics"]))).toBe(false);
+    // 変えた項目があって開いた節は、変えた数が 0 になっても開いたまま。人が閉じたらそれに従う
+    expect(sectionOpen("metrics", 0, {}, false, none, new Set(["metrics"]))).toBe(true);
+    expect(sectionOpen("metrics", 0, { metrics: false }, false, none, new Set(["metrics"]))).toBe(
+      false,
+    );
   });
 });
 
