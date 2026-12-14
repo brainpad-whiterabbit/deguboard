@@ -2,7 +2,8 @@
 // model/branching-graph.ts の branchingViewOf で、ここは config の値と、終わっていない Epic・Iteration の base を集めて渡すだけ。
 // 設定画面はこの結果を描くだけにし、CLI とエージェントも同じ答えを読む。
 // config.branching.set は、モードと中の値から 5 つの値を作ってチームの config.yaml に 1 回で書く（モードの名前は記録しない。ADR-039）。
-// 値と前後を決めるのは model/branching.ts の関数で、ここは今のチームの値を渡し、config.set と同じ権限・base の記録・接頭辞の検査を通して書く
+// 値と前後を決めるか断るかは git・ファイルを読まない branching-set-judge.ts の decideBranchingSet で、ここは今のチームの値を渡し、
+// config.set と同じ権限・base の記録・接頭辞の検査を通して書く
 
 import { z } from "zod";
 import {
@@ -15,23 +16,15 @@ import { OperationError } from "../errors.js";
 import { withWrite } from "../git/write.js";
 import {
   BRANCHING_CONFIG_KEYS_TEXT,
-  BRANCHING_MODE_VALUES,
   BRANCHING_MODES,
-  branchingChangesOf,
-  branchingModeWith,
-  branchingStartOf,
-  branchingValuesOf,
-  readBranchingMode,
-  unusedModeValues,
   type BranchingChange,
   type BranchingMode,
-  type BranchingModeName,
-  type BranchingModeValues,
   type BranchingReading,
   type BranchingValues,
 } from "../model/branching.js";
 import type { BaseCreated } from "../model/common.js";
-import { configSchema, nestedConfigValue } from "../model/config.js";
+import { nestedConfigValue } from "../model/config.js";
+import { decideBranchingSet, flagsOf, type BranchingSetInput } from "./branching-set-judge.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
 import { hasRecord, permissionFields, recordNote, requireOperation } from "./permission.js";
@@ -113,94 +106,19 @@ export interface BranchingSetResult {
   dry_run: boolean;
 }
 
-/** モードの中の値を渡すオプション（入力の名前と、BranchingMode の値の名前） */
-const MODE_VALUE_INPUTS = {
-  base: "base",
-  branches: "branches",
-  develop: "develop",
-  main: "main",
-  hotfix_label: "hotfixLabel",
-  hotfix_prefix: "hotfixPrefix",
-  envs: "envs",
-} as const satisfies Record<string, keyof BranchingModeValues>;
-
-type ModeValueInput = keyof typeof MODE_VALUE_INPUTS;
-
-/** 中の値の名前（BranchingMode）から、CLI のオプションの形（--hotfix-label） */
-function flagOf(value: keyof BranchingModeValues): string {
-  const key = (Object.keys(MODE_VALUE_INPUTS) as ModeValueInput[]).find(
-    (k) => MODE_VALUE_INPUTS[k] === value,
-  )!;
-  // 一覧は 1 つずつ繰り返して渡す（--branch・--env）
-  const name = key === "branches" ? "branch" : key === "envs" ? "env" : key;
-  return `--${name.replaceAll("_", "-")}`;
-}
-
-const flagsOf = (name: BranchingModeName) => BRANCHING_MODE_VALUES[name].map(flagOf).join(", ");
-
 /**
- * 選んだモードと中の値から、書く 5 つの値と、その前後を決める（書かない）。今のチームの値を元にする（個人の上書きを重ねない）。
- * 形の誤りはここで断る：モードが使わない値、config の検査を通らない値（入れ元と入れ先が同じ統合の流れなど）、
- * 読み取ると選んだモードにならない値（書いた後に画面と dg config branching が別のモードと読む）
+ * 今のチームの値（個人の上書きを重ねない）で、書く 5 つの値と前後を決める（書かない）。決めるのは git・ファイルを読まない
+ * branching-set-judge.ts の decideBranchingSet で、断る決定はここで VALIDATION_FAILED にする
  */
 function planBranchingSet(
   ctx: CommandContext,
-  input: { mode: BranchingModeName } & Partial<
-    Record<ModeValueInput, string | string[] | undefined>
-  >,
+  input: BranchingSetInput,
 ): { result: Omit<BranchingSetResult, "dry_run">; values: BranchingValues } {
-  const given: BranchingModeValues = Object.fromEntries(
-    (Object.keys(MODE_VALUE_INPUTS) as ModeValueInput[])
-      .filter((key) => input[key] !== undefined)
-      .map((key) => [MODE_VALUE_INPUTS[key], input[key]]),
-  );
-  const unused = unusedModeValues(input.mode, given);
-  if (unused.length > 0)
-    throw new OperationError(
-      "VALIDATION_FAILED",
-      `The mode ${input.mode} does not take ${unused.map(flagOf).join(", ")}`,
-      `Its values are ${flagsOf(input.mode)}`,
-    );
-  const team = ctx.store.teamConfig;
-  const previous = readBranchingMode(team);
-  const mode = branchingModeWith(
-    branchingStartOf(input.mode, previous, team.git.base_branch),
-    given,
-  );
-  let values: BranchingValues;
-  try {
-    values = branchingValuesOf(mode);
-  } catch (error) {
-    throw new OperationError(
-      "VALIDATION_FAILED",
-      error instanceof Error ? error.message : String(error),
-      `Give at least one with ${flagOf(input.mode === "env" ? "envs" : "branches")}`,
-    );
-  }
-  const probe = configSchema.safeParse({
-    ...team,
-    git: {
-      ...team.git,
-      base_branch: values.git.base_branch,
-      label_bases: values.git.label_bases ?? [],
-      label_prefixes: values.git.label_prefixes ?? [],
-      promotions: values.git.promotions ?? [],
-    },
-    merge: { ...team.merge, base_methods: values.merge?.base_methods ?? [] },
-  });
-  if (!probe.success)
-    throw new OperationError(
-      "VALIDATION_FAILED",
-      `The values of the mode ${input.mode} do not make valid settings`,
-      z.prettifyError(probe.error),
-    );
-  if (readBranchingMode(values).mode !== input.mode)
-    throw new OperationError(
-      "VALIDATION_FAILED",
-      `The values of the mode ${input.mode} would not read back as ${input.mode}`,
-      `Check ${flagsOf(input.mode)} (dg config branching set --dry-run shows the values a mode writes)`,
-    );
-  return { result: { mode, previous, changes: branchingChangesOf(team, values) }, values };
+  const decision = decideBranchingSet(ctx.store.teamConfig, input);
+  if (decision.kind === "reject")
+    throw new OperationError("VALIDATION_FAILED", decision.message, decision.how);
+  const { mode, previous, changes, values } = decision;
+  return { result: { mode, previous, changes }, values };
 }
 
 const changedKeys = (changes: readonly BranchingChange[]) =>
