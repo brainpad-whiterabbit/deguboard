@@ -1293,20 +1293,23 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
 
   /**
    * actions.test に、回るたびに回数のファイルに 1 行足して exit-code のファイルの値で終わる台本を置き、開き直した文脈。
-   * extra はほかに書く config（review.mode など）
+   * extra はほかに書く config（review.mode など）。during は、終わる前に台本が回すシェルの行（検査の間に起きることを写す）
    */
   async function withCheck(
     first: CommandContext,
     root: string,
     extra: Record<string, string> = {},
+    during = "",
   ) {
     const script = path.join(root, "full-check.sh");
     const count = path.join(root, "full-check-count");
     const code = path.join(root, "full-check-exit-code");
     await writeFile(code, "0");
-    await writeFile(script, `#!/bin/sh\necho run >> '${count}'\nexit $(cat '${code}')\n`, {
-      mode: 0o755,
-    });
+    await writeFile(
+      script,
+      `#!/bin/sh\necho run >> '${count}'\n${during}\nexit $(cat '${code}')\n`,
+      { mode: 0o755 },
+    );
     await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
     for (const [key, value] of Object.entries(extra))
       await runCommand(configSet, asHuman(first), { key, value });
@@ -1472,6 +1475,77 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(ticket.status).toBe("review");
     expect(ticket.full_check).toEqual({ seconds: 5, commit: p.tip, at: expect.any(String) });
     expect(clock.handed).toContain(ticket.full_check!.at);
+  });
+
+  // 検査はほかの条件をすべて満たすか越えるときだけ回るので、検査が通った後に落ちるのは、検査の後に読み直す base が進んだとき。
+  // 受け入れ条件は印を付けずに人の承認で越え、越えられない base で落ちることも確かめる
+  it("dg pr merge は、全体の検査が通った後に、検査の間に進んだ base で GATE_FAILED になっても、回して通った回を記録する。gh は呼ばない", async () => {
+    const p = await prepared();
+    // 検査の間に main を進めるコミットを、別の clone に用意しておく（台本が検査の中で push する）
+    await git(p.f.cloneB, ["fetch", "-q", "origin"]);
+    await git(p.f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
+    await git(p.f.cloneB, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
+    const moved = (await git(p.f.cloneB, ["rev-parse", "HEAD"])).stdout.trim();
+    const { ctx, runs, stored } = await withCheck(
+      p.ctx,
+      p.f.root,
+      {},
+      `git -C '${p.f.cloneB}' push -q origin HEAD:main`,
+    );
+    await passedReview(ctx);
+    await p.undraft();
+    const clock = steppingClock(await afterTip(ctx, 300), 13);
+    ctx.now = clock.now;
+    const failed = await rejection(
+      runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" }),
+    );
+    expect(failed!.code).toBe("GATE_FAILED");
+    expect(failed!.detail).toContain("base: ");
+    expect(failed!.detail).toContain("acceptance: ");
+    expect(failed!.detail).not.toContain("check: ");
+    expect(await runs()).toBe(1);
+    expect((await git(p.f.cloneA, ["ls-remote", "origin", "refs/heads/main"])).stdout).toContain(
+      moved,
+    );
+    expect(await p.calls()).toEqual([]);
+    const recorded = (await stored()).full_check!;
+    expect(recorded).toEqual({ seconds: 13, commit: p.tip, at: expect.any(String) });
+    expect(clock.handed).toContain(recorded.at);
+  });
+
+  // dg pr merge は gh の後に書くので、チケットを読み直すのは gh の後だけ（ready・dg ready・dg merge は書いた後もチケットを読む）
+  it("検査の間にチケットが消えて記録を書けなくても、dg pr merge は止まらずにマージし、警告で知らせる", async () => {
+    const p = await prepared();
+    const started = path.join(p.f.root, "check-started");
+    const deleted = path.join(p.f.root, "ticket-deleted");
+    // 台本は、始まった印を置き、テストがチケットを消し終えるまで待つ（待ちきれなければ落ちる）
+    const { ctx, runs } = await withCheck(
+      p.ctx,
+      p.f.root,
+      {},
+      [
+        `touch '${started}'`,
+        "i=0",
+        `while [ ! -f '${deleted}' ]; do i=$((i+1)); [ $i -gt 300 ] && exit 9; sleep 0.05; done`,
+      ].join("\n"),
+    );
+    await passedReview(ctx);
+    await p.undraft();
+    await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
+    const running = runCommand(prMerge, ctx, { ticket: "t1" });
+    for (let i = 0; i < 300 && !existsSync(started); i++)
+      await new Promise((r) => setTimeout(r, 50));
+    expect(existsSync(started)).toBe(true);
+    // ほかの dg が検査の間にチケットを消す（同じ clone の別の呼び出し）
+    const other = await openContext({ cwd: p.f.cloneA, actor: { kind: "human", user: "eiki" } });
+    await runCommand(ticketDelete, other, { ticket: "t1" });
+    await writeFile(deleted, "1");
+    const result = await running;
+    expect(await runs()).toBe(1);
+    expect(result.warnings.join("\n")).toContain(
+      "full_check could not be recorded on t1 (t1 no longer exists)",
+    );
+    expect(await p.calls()).toEqual([`pr merge 7 --squash --match-head-commit ${p.tip}`]);
   });
 });
 
