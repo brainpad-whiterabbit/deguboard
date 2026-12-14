@@ -1,0 +1,80 @@
+id: p203
+tickets: [t1384, t1385, t1386, t1387, t1388, t1391, t1389, t1390, t1392, t1393, t1395, t1394, t1396]
+after:
+  t1386:
+    - t1385
+    - t1384
+  t1387:
+    - t1386
+  t1388:
+    - t1387
+  t1391:
+    - t1388
+  t1389:
+    - t1391
+  t1390:
+    - t1389
+  t1392:
+    - t1390
+  t1393:
+    - t1392
+  t1395:
+    - t1393
+  t1394:
+    - t1395
+  t1396:
+    - t1394
+pending_approval: true
+details:
+  t1384:
+    scope: config.set の接頭辞の拒否と base の記録の警告の文に、画面の日本語の訳を足す
+    approach: core の警告の文を l10n-core.ts の表に足し、スナップショットを更新する
+    tier: light
+  t1385:
+    scope: ブランチ戦略を書いた後も、ほかの項目の保存のメッセージを残す
+    approach: 保存の通知を消している箇所を config.tsx で探し、ブランチ戦略の保存の後も残すテストを先に書く
+    tier: standard
+  t1386:
+    scope: 項目の行を名前と欄の 1 行と要約の 1 行にし、キー・値の説明・空のときの動きを詳しくへ移す。節の開閉とタブは変えない
+    approach: 行を描く部品を 1 つにまとめて 2 段の形にし、幅 420px の高さを dg serve で測って確かめる
+    tier: standard
+  t1387:
+    scope: 節の見出しで開け閉めし、件数・変えた数・ブランチ戦略のモードを見出しに出す。絞り込みは含まない
+    approach: 開閉の状態は ui-state.ts に置き、節の部品に件数を渡す
+    tier: standard
+  t1388:
+    scope: チームと自分のタブを 1 つの一覧にし、欄は効いている値で効いている方に書き、上書き中の行に両方の値と外すを出す。自分だけ変える・チームの値を変える・絞り込み・通知の文は含まない
+    approach: core のコマンドは変えず、web で効いている値の出どころから書き先を決める関数を置き、組み合わせをその関数のテストで網羅する
+    tier: heavy
+  t1391:
+    scope: CONFIRM_KEYS の確かめの文と保存の後の通知に書き先を出す
+    approach: t1388 の書き先を決める関数を使い、確かめと通知の文を出し分ける
+    tier: standard
+  t1389:
+    scope: 上書きの始め方（自分だけ変える）と上書き中のチームの値の直し方を行に置く
+    approach: 自分だけ変えるは値が変わって確定するまで config.set --local を呼ばない
+    tier: standard
+  t1390:
+    scope: 検索欄の横に 4 つの絞り込みと件数を置き、貼り付く範囲の帯を一覧の先頭の 1 行にする
+    approach: 絞り込みの判定は t1388 の出どころの関数を使い、節の開閉（t1387）と重ねる
+    tier: standard
+  t1392:
+    scope: models.* の 9 項目を段階×agent の 1 つの表にする
+    approach: 表は models の項目を段階と agent に分ける関数で組み、欄ごとの保存は今の行と同じ処理を使う
+    tier: standard
+  t1393:
+    scope: guide.notes.* は値のある行だけを出し、ほかは差し込み先を足すの候補にする
+    approach: 値のない差し込み先を選ぶ欄を節の頭に置き、行の保存は今と同じにする
+    tier: standard
+  t1395:
+    scope: ブランチ戦略の注記を縮め、図の直下に書く欄を出し、base_branch 以外を個別に調整に畳む
+    approach: config-branching.tsx と config-branching-set.tsx の注記を縮め、畳む節は t1387 の開閉の部品を使う
+    tier: standard
+  t1394:
+    scope: 振り返りの指標を ID のチップにし、定義は押したときだけ出す。定義の文は訳さない
+    approach: 指標の行をチップに置き換え、検索で当たった指標を開く今の処理を残す
+    tier: standard
+  t1396:
+    scope: Workflow のタブの値を言葉で出し、governance.* を操作とだれがの表にする。書く欄は足さない
+    approach: config-workflow.tsx で値ごとの言葉を l10n-en.ts の表から引き、既定値は書き写さない
+    tier: standard
