@@ -127,6 +127,18 @@ describe("init", () => {
     });
   });
 
+  it("--base-branch がプリセットのほかのブランチと同じなら、ボードを作らずに使い方の誤りで拒む", async () => {
+    const f = await fixture();
+    const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
+    await expect(
+      runCommand(init, ctx, { branching: "env", base_branch: "staging" }),
+    ).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+      message: expect.stringContaining("--base-branch staging"),
+    });
+    expect(await pathExists(path.join(ctx.repo.dataDir, "config.yaml"))).toBe(false);
+  });
+
   it("プリセットの接頭辞と同じ名前のブランチがあれば、ボードを作らずに拒む", async () => {
     const f = await fixture();
     await git(f.cloneA, ["branch", "hotfix"]);

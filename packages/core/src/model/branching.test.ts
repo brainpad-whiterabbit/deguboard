@@ -9,6 +9,7 @@ import {
   type BranchingValues,
   branchingValuesOf,
   DEFAULT_BRANCHING,
+  presetBaseClash,
   presetValuesOf,
   readBranchingMode,
 } from "./branching.js";
@@ -94,6 +95,16 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
       "staging=production",
     ]);
     expect(presetValuesOf("git-flow", "trunk").git.promotions).toEqual(["trunk=main"]);
+  });
+
+  it("プリセットのほかのブランチと同じ base は、ぶつかる名前を返す（git-flow + main、env + staging）", () => {
+    expect(presetBaseClash("git-flow", "main")).toBe("main");
+    expect(presetBaseClash("env", "staging")).toBe("staging");
+    expect(presetBaseClash("env", "production")).toBe("production");
+    for (const preset of BRANCHING_PRESETS) expect(presetBaseClash(preset, "trunk")).toBeNull();
+    // ぶつからない base は、プリセットのほかのブランチと違うので統合の流れの入れ元と入れ先が分かれる
+    expect(presetBaseClash("env", "main")).toBeNull();
+    expect(presetBaseClash("github-flow", "main")).toBeNull();
   });
 
   it("feature と trunk-release は同じモード（長く続くブランチの名前だけが違う）", () => {

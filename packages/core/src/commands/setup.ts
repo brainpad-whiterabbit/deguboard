@@ -3,7 +3,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { firstLine, OperationError } from "../errors.js";
+import { firstLine, OperationError, UsageError } from "../errors.js";
 import {
   branchCommitTimes,
   collectBranchFacts,
@@ -102,6 +102,7 @@ import {
   BRANCHING_PRESETS,
   BRANCHING_SUMMARIES,
   DEFAULT_BRANCHING,
+  presetBaseClash,
   presetValuesOf,
 } from "../model/branching.js";
 import { basesInUse } from "../model/ticket-base.js";
@@ -199,13 +200,13 @@ export const init = defineCommand({
       .string()
       .optional()
       .describe(
-        "Base of work branches (config's git.base_branch) on a new board. It replaces the base of the --branching preset (develop for git-flow, main for the others), and the preset's other values are made from it: the promote flow starts from it (git-flow: <base>=main; env: <base>=staging, then staging=production). Defaults to the base of the preset when omitted",
+        "Base of work branches (config's git.base_branch) on a new board. It replaces the base of the --branching preset (develop for git-flow, main for the others), and the preset's other values are made from it: the promote flow starts from it (git-flow: <base>=main; env: <base>=staging, then staging=production). A base that is another branch of the preset (main for git-flow; staging or production for env) is refused before anything is written, since the promote flow would merge it into itself. Defaults to the base of the preset when omitted",
       ),
     branching: z
       .enum(BRANCHING_PRESETS)
       .optional()
       .describe(
-        `Branching strategy whose settings a new board writes to config (git.base_branch, git.label_bases, git.label_prefixes, git.promotions, and merge.base_methods). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config set. The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base (develop for git-flow, main for the others) before the values are made, so the promote flow starts from it. Has no effect when the board already has a config (a warning says so)`,
+        `Branching strategy whose settings a new board writes to config (git.base_branch, git.label_bases, git.label_prefixes, git.promotions, and merge.base_methods). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config set. The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base (develop for git-flow, main for the others) before the values are made, so the promote flow starts from it (a base that is another branch of the preset is refused). Has no effect when the board already has a config (a warning says so)`,
       ),
     new_board: z
       .boolean()
@@ -220,6 +221,15 @@ export const init = defineCommand({
     const noDataRemote = input.no_data_remote === true;
     const problem = initDataRemoteProblem({ dataRemote: input.data_remote, noDataRemote });
     if (problem) throw new OperationError("VALIDATION_FAILED", problem);
+    // --base-branch がプリセットのほかのブランチと同じだと、入れ元と入れ先が同じ統合の流れになる。何も書く前に断る
+    const presetName = input.branching ?? DEFAULT_BRANCHING;
+    const clash =
+      input.base_branch === undefined ? null : presetBaseClash(presetName, input.base_branch);
+    if (clash !== null)
+      throw new UsageError(
+        `--base-branch ${clash} is also a branch that the ${presetName} preset promotes to, so the promote flow would merge ${clash} into itself`,
+        `Pass a base other than ${clash}, or write the values with dg config set after init`,
+      );
     // 文脈は入口が init の値で開く（openContext の initialize）。--no-data-remote を文脈に渡さない入口から呼ばれると、
     // 下の書き込みがデータのリモートへ push してしまうので、書く前に止める
     if (noDataRemote && ctx.repo.dataRemote !== null)
@@ -254,7 +264,6 @@ export const init = defineCommand({
           configuredNone: dataRemoteNameOf(store.config) === null,
         });
         if (newConfig) {
-          const presetName = input.branching ?? DEFAULT_BRANCHING;
           // --base-branch はプリセットのモードの base を替えてから値を作る（統合の流れも新しい base から始まる）
           const preset = presetValuesOf(presetName, input.base_branch);
           const { base_branch: baseBranch, ...presetRules } = preset.git;

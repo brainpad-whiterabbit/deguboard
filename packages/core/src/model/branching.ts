@@ -222,6 +222,17 @@ export function withBase(mode: BranchingMode, base: string): BranchingMode {
   return mode.mode === "git-flow" ? { ...mode, develop: base } : { ...mode, base };
 }
 
+/**
+ * base に渡すとプリセットのほかのブランチ（git-flow の main、env の環境のブランチ）と同じになる名前。なければ null。
+ * 同じ名前を base にすると、統合の流れの入れ元と入れ先が同じになり（main=main）、config の検証を通らない。
+ * 統合の流れを黙って落とすと頼んだプリセットと違う戦略を書くので、dg init は書く前に断る
+ */
+export function presetBaseClash(preset: BranchingPreset, base: string): string | null {
+  const mode = BRANCHING_PRESET_MODES[preset];
+  const others = mode.mode === "git-flow" ? [mode.main] : mode.mode === "env" ? mode.envs : [];
+  return others.includes(base) ? base : null;
+}
+
 /** dg init --branching が書く値。base を渡したときは、プリセットのモードの base を替えてから作る */
 export function presetValuesOf(preset: BranchingPreset, base?: string): BranchingValues {
   return base === undefined
