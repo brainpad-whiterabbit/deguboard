@@ -205,6 +205,9 @@ const FIELDS: ConfigField[] = (
   ] satisfies (Omit<ConfigField, "summary"> & { summary?: string })[]
 ).map((f) => ({ summary: f.description, ...f }));
 
+/** 一覧に行で出る項目。値のない guide.notes.*（configClient の guide.notes.plan）は行に出さず「差し込み先を足す」の候補にする */
+const ROW_FIELDS = FIELDS.filter((f) => f.key !== "guide.notes.plan");
+
 function configClient(initialLocal: Record<string, unknown> = {}) {
   const client = mockClient();
   const config = {
@@ -259,12 +262,15 @@ function configClient(initialLocal: Record<string, unknown> = {}) {
       else local[key] = value;
       return merged();
     }
-    const [top, leaf] = key.split(".") as [keyof typeof config, string | undefined];
     // core と同じく、空にすると既定に戻る項目に空文字を渡すと値を消し、返す値では既定で補われる
     const field = FIELDS.find((f) => f.key === key);
     if (field?.clears_to_default === true && value === "") value = field.default;
-    if (leaf) (config[top] as Record<string, unknown>)[leaf] = value;
-    else (config as Record<string, unknown>)[top] = value;
+    // guide.notes.<topic> のような 3 段のキーもたどって書く
+    const path = key.split(".");
+    const leaf = path.pop()!;
+    let at = config as Record<string, unknown>;
+    for (const p of path) at = at[p] as Record<string, unknown>;
+    at[leaf] = value;
     return config;
   };
   client.handlers["config.unset"] = (input) => {
@@ -307,6 +313,16 @@ function mountWithHost(client: ReturnType<typeof mockClient>) {
   );
 }
 
+/** guide.notes.* の表の行の名前 */
+const noteRows = (section: HTMLElement) =>
+  within(section)
+    .queryAllByRole("row")
+    .map((r) => within(r).getByRole("rowheader").querySelector("label")?.textContent);
+/** 「差し込み先を足す」の候補の名前（先頭の「選ぶ」を除く。出していなければ空） */
+const noteCandidates = (section: HTMLElement) => {
+  const select = within(section).queryByLabelText<HTMLSelectElement>("差し込み先を足す");
+  return select ? [...select.options].filter((o) => o.value !== "").map((o) => o.textContent) : [];
+};
 const fieldOf = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
 const setCalls = (client: ReturnType<typeof mockClient>) =>
   client.calls.filter((c) => c.name === "config.set").map((c) => c.input);
@@ -342,7 +358,7 @@ describe("設定画面", () => {
     ]);
     // 「既定の Workflow」の項目はない
     expect(screen.queryByText("既定の Workflow")).toBeNull();
-    expect(document.querySelectorAll(".config-field")).toHaveLength(FIELDS.length);
+    expect(document.querySelectorAll(".config-field")).toHaveLength(ROW_FIELDS.length);
     const commit = fieldOf("commit.mode");
     expect(within(commit).getByText("commit.mode")).toBeTruthy();
     expect(within(commit).getByText("チケットの書き込みをいつコミットするか")).toBeTruthy();
@@ -361,7 +377,7 @@ describe("設定画面", () => {
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["設定", "Workflow"]);
     expect(tabOf("設定").getAttribute("aria-selected")).toBe("true");
     // 個人で上書きできない項目（scope が team）も、上書きしている項目も、同じ一覧に 1 行ずつ出る
-    expect(document.querySelectorAll(".config-field")).toHaveLength(FIELDS.length);
+    expect(document.querySelectorAll(".config-field")).toHaveLength(ROW_FIELDS.length);
     const note = screen.getByRole("note").textContent;
     expect(note).toContain("config.yaml");
     expect(note).toContain("deguboard-local/config.yaml");
@@ -1516,16 +1532,71 @@ describe("設定画面", () => {
     expect(within(section).getAllByText("ガイドの見出しの直後に差し込む文書")).toHaveLength(1);
     expect(within(section).getAllByText("空のとき: 何も差し込まない")).toHaveLength(1);
     expect(section.querySelectorAll("details.config-more")).toHaveLength(1);
-    const rows = within(section).getAllByRole("row");
-    expect(
-      rows.map((r) => within(r).getByRole("rowheader").querySelector("label")?.textContent),
-    ).toEqual(["作業", "計画"]);
-    // 行の名前は入力欄の名前になり、欄はチームの値と例のプレースホルダを出す
+    // 行に出すのは値のある差し込み先だけ。値のない「計画」は「差し込み先を足す」の候補にする
+    expect(noteRows(section)).toEqual(["作業"]);
+    expect(noteCandidates(section)).toEqual(["計画"]);
+    // 行の名前は入力欄の名前になり、欄はチームの値を出す
     const work = within(section).getByRole<HTMLInputElement>("textbox", { name: "作業" });
     expect(work.value).toBe("docs/work-notes.md");
-    expect(
-      within(section).getByRole<HTMLInputElement>("textbox", { name: "計画" }).placeholder,
-    ).toBe("例 docs/notes.md");
+  });
+
+  it("「差し込み先を足す」で値のない差し込み先を選ぶと、その行の欄を開いてフォーカスを移し、選んだだけでは書かない", async () => {
+    const { client } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const section = screen.getByRole("region", { name: "ガイドの差し込み" });
+    fireEvent.change(within(section).getByLabelText("差し込み先を足す"), {
+      target: { value: "guide.notes.plan" },
+    });
+    await settle();
+    expect(noteRows(section)).toEqual(["作業", "計画"]);
+    const plan = within(section).getByRole<HTMLInputElement>("textbox", { name: "計画" });
+    expect(plan.placeholder).toBe("例 docs/notes.md");
+    expect(document.activeElement).toBe(plan);
+    // 候補がなくなったら「差し込み先を足す」は出さない。説明は節の頭に 1 つのまま
+    expect(within(section).queryByLabelText("差し込み先を足す")).toBeNull();
+    expect(within(section).getAllByText("ガイドの見出しの直後に差し込む文書")).toHaveLength(1);
+    expect(setCalls(client)).toEqual([]);
+  });
+
+  it("足した行は値を入れて保存すると行に残り、行の値を空にして保存すると「足す」の候補に戻る", async () => {
+    const { client } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const section = screen.getByRole("region", { name: "ガイドの差し込み" });
+    fireEvent.change(within(section).getByLabelText("差し込み先を足す"), {
+      target: { value: "guide.notes.plan" },
+    });
+    await settle();
+    const plan = within(section).getByRole<HTMLInputElement>("textbox", { name: "計画" });
+    fireEvent.change(plan, { target: { value: "docs/plan-notes.md" } });
+    fireEvent.blur(plan);
+    await settle();
+    expect(setCalls(client)).toEqual([{ key: "guide.notes.plan", value: "docs/plan-notes.md" }]);
+    expect(noteRows(section)).toEqual(["作業", "計画"]);
+    // 前から値のある行も、空にして保存すると候補に回る
+    const work = within(section).getByRole<HTMLInputElement>("textbox", { name: "作業" });
+    fireEvent.change(work, { target: { value: "" } });
+    fireEvent.blur(work);
+    await settle();
+    expect(noteRows(section)).toEqual(["計画"]);
+    expect(noteCandidates(section)).toEqual(["作業"]);
+    const again = within(section).getByRole<HTMLInputElement>("textbox", { name: "計画" });
+    fireEvent.change(again, { target: { value: "" } });
+    fireEvent.blur(again);
+    await settle();
+    expect(noteRows(section)).toEqual([]);
+    expect(noteCandidates(section)).toEqual(["作業", "計画"]);
+  });
+
+  it("検索が値のない差し込み先に当たったときは、その行を出す", async () => {
+    const { client } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    fireEvent.change(screen.getByLabelText("設定を検索"), { target: { value: "（計画）" } });
+    const section = screen.getByRole("region", { name: "ガイドの差し込み" });
+    expect(noteRows(section)).toEqual(["計画"]);
+    expect(within(section).queryByLabelText("差し込み先を足す")).toBeNull();
   });
 
   it("guide.notes.* の表は、core のどのガイドの topic の行にも短い名前（NOTE_LABELS）を出す（topic を足したときの漏れを防ぐ）", async () => {
@@ -1542,9 +1613,8 @@ describe("設定画面", () => {
     mount(client);
     await screen.findByText("コミットの仕方");
     const section = screen.getByRole("region", { name: "ガイドの差し込み" });
-    const labels = within(section)
-      .getAllByRole("row")
-      .map((r) => within(r).getByRole("rowheader").querySelector("label")?.textContent);
+    // 値のない topic は「差し込み先を足す」の候補に、値のある topic は行に出る
+    const labels = [...noteRows(section), ...noteCandidates(section)];
     expect(labels).toHaveLength(GUIDE_TOPICS.length);
     // 名前がない topic は topic のまま出る
     expect(labels.filter((l) => (GUIDE_TOPICS as readonly unknown[]).includes(l))).toEqual([]);
@@ -1601,7 +1671,7 @@ describe("設定画面", () => {
     mountWithHost(client);
     await screen.findByText("コミットの仕方");
     // 説明つきの行は名前の行に、guide.notes.* の表の行は見出しのセルに、どの項目も 1 つずつ
-    for (const f of FIELDS)
+    for (const f of ROW_FIELDS)
       expect(
         within(fieldOf(f.key)).getAllByRole("button", {
           name: `エージェントに頼む（設定の項目 ${f.key}）`,
@@ -1617,7 +1687,7 @@ describe("設定画面", () => {
         client.calls
           .filter((c) => c.name === "ask-menu")
           .flatMap((c) => (c.input as { sets: string[] }).sets),
-      ).toEqual(expect.arrayContaining(FIELDS.map((f) => `=${f.key}`))),
+      ).toEqual(expect.arrayContaining(ROW_FIELDS.map((f) => `=${f.key}`))),
     );
     fireEvent.click(
       within(fieldOf("commit.mode")).getByRole("button", { name: /エージェントに頼む/ }),
@@ -1957,7 +2027,7 @@ describe("設定画面の絞り込みと範囲の説明の行（t1390）", () =>
     expect(shownKeys().sort()).toEqual(["actions.test", "guide.notes.work"]);
     fireEvent.click(filterOf("すべて"));
     await settle();
-    expect(shownKeys()).toHaveLength(FIELDS.length);
+    expect(shownKeys()).toHaveLength(ROW_FIELDS.length);
     expect(foldOf("git")!.open).toBe(false);
   });
 
