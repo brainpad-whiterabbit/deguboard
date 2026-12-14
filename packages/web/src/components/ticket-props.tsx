@@ -4,14 +4,20 @@
 
 import { Fragment, type ReactNode } from "react";
 import type { Store } from "../store.js";
-import { PRIORITIES, type Priority, type Status, type TicketDetail } from "../types.js";
+import {
+  type BaseSource,
+  PRIORITIES,
+  type Priority,
+  type Status,
+  type TicketDetail,
+} from "../types.js";
 import { hrefOf } from "../router.js";
 import { CopyableCode } from "./copyable-code.js";
 import { DateTime } from "./date-time.js";
 import type { Choice } from "./inline-edit.js";
 import { prHref, PriorityMark, StatusDot, Tags, TicketLink } from "./parts.js";
 import { WorktreeRow } from "./worktree-row.js";
-import { tr } from "../l10n.js";
+import { msg, tr } from "../l10n.js";
 
 /**
  * 編集のボタンで直している間の値（タイトルと本文。属性は右の列でその場で直す）。
@@ -183,9 +189,7 @@ export function ticketAttrs(store: Store, ticket: TicketDetail) {
     baseView: ticket.base ? (
       <>
         <code>{ticket.base}</code>
-        {ticket.base_from ? (
-          <span className="muted"> {tr("（{0} から）", ticket.base_from)}</span>
-        ) : null}
+        {ticket.base_from ? <span className="muted"> {baseFromText(ticket.base_from)}</span> : null}
       </>
     ) : null,
     promoteView: ticket.promote ? (
@@ -200,6 +204,22 @@ export function ticketAttrs(store: Store, ticket: TicketDetail) {
     createdView: <DateTime iso={ticket.created_at} />,
     updatedView: <DateTime iso={ticket.updated_at} />,
   };
+}
+
+/** base の出どころ（base_from）ごとの表示。鍵は core の BaseSource で、出どころが増えたら型の検査が漏れを知らせる */
+const BASE_FROM_LABELS: Record<BaseSource, string> = {
+  promote: msg("（統合の入れ先）"),
+  ticket: msg("（チケットの指定）"),
+  label: msg("（ラベルの決まり）"),
+  epic: msg("（Epic の base）"),
+  iteration: msg("（Iteration の base）"),
+  default: msg("（既定の base）"),
+};
+
+/** base の出どころを利用者向けの言葉にする。知らない値（新しい版が書いた記録）は値のまま出す */
+export function baseFromText(from: string): string {
+  const label = (BASE_FROM_LABELS as Record<string, string>)[from];
+  return label === undefined ? tr("（{0} から）", from) : tr(label);
 }
 
 /** PR の番号。リモートの Web の URL が分かればそのページへのリンクにする */

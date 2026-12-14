@@ -549,7 +549,7 @@ describe("画面", () => {
     const work = within(aside).getByRole("region", { name: "作業" });
     expect([...work.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["base", "統合"]);
     expect(ddOf("base").querySelector("code")!.textContent).toBe("release/1.x");
-    expect(ddOf("base").textContent).toContain("label から");
+    expect(ddOf("base").textContent).toContain("（ラベルの決まり）");
     expect([...ddOf("統合").querySelectorAll("code")].map((c) => c.textContent)).toEqual([
       "develop",
       "main",

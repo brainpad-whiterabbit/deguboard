@@ -161,17 +161,22 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
     ).toEqual(BRANCHING_PRESET_MODES.env);
   });
 
-  it("中の値のない long-lived と env は github-flow と同じ値になり、github-flow と読む", () => {
-    for (const mode of [
-      { mode: "long-lived", base: "main", branches: [] },
-      { mode: "env", base: "main", envs: [] },
-    ] satisfies BranchingMode[]) {
-      expect(branchingValuesOf(mode)).toEqual({ git: { base_branch: "main" } });
-      expect(readBranchingMode(branchingValuesOf(mode))).toEqual({
-        mode: "github-flow",
-        base: "main",
-      });
-    }
+  it("一覧が空の long-lived と env は、型と branchingValuesOf が受け付けない", () => {
+    // @ts-expect-error 長く続くブランチの一覧は 1 つ以上
+    const longLived: BranchingMode = { mode: "long-lived", base: "main", branches: [] };
+    // @ts-expect-error 環境のブランチの一覧は 1 つ以上
+    const env: BranchingMode = { mode: "env", base: "main", envs: [] };
+    for (const mode of [longLived, env])
+      expect(() => branchingValuesOf(mode), mode.mode).toThrow(/at least one branch/);
+  });
+
+  it("空の一覧の値は github-flow と読み、一覧が空の long-lived や env とは読まない", () => {
+    expect(
+      readBranchingMode({
+        git: { base_branch: "main", label_bases: [], label_prefixes: [], promotions: [] },
+        merge: { base_methods: [] },
+      }),
+    ).toEqual({ mode: "github-flow", base: "main" });
   });
 
   it.each<[string, BranchingValues]>([
