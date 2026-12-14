@@ -773,7 +773,6 @@ export const EN: Readonly<Record<string, string>> = {
   "（{0}）": " ({0})",
   "{0} の自分の値を外した（チームの {1} を使う）":
     "Removed your value for {0} (using the team's {1})",
-  "{0} を自分だけ {1} にした": "Set {0} to {1} for yourself only",
   "保存できない: {0}{1}": "Could not save: {0}{1}",
   "保存したが、読み直せない: {0}{1}": "Saved, but could not reload: {0}{1}",
   設定の種類: "Kind of settings",
@@ -787,7 +786,9 @@ export const EN: Readonly<Record<string, string>> = {
   "Workflow を検索（名前・キー・値）": "Search the Workflow (name, key, value)",
   "設定を検索（名前・キー・説明）": "Search settings (name, key, description)",
   設定を検索: "Search settings",
-  "保存した: {0}": "Saved: {0}",
+  "チームに保存した（全員に届く）: {0}": "Saved to the team's settings (reaches everyone): {0}",
+  "自分の設定に保存した（この clone だけ）: {0}":
+    "Saved to your own settings (this clone only): {0}",
   "設定を読めない: {0}": "Could not read settings: {0}",
   該当する設定がない: "No matching settings",
   "{0} 項目": "{0} settings",
@@ -825,16 +826,16 @@ export const EN: Readonly<Record<string, string>> = {
   足す: "Add",
   "チーム：{0}": "Team: {0}",
   "{0} の保存の確認": "Confirm saving {0}",
-  "{0} を {1} にする。{2}。チーム全員に効く。保存する？":
-    "Set {0} to {1}. This {2}. It applies to the whole team. Save?",
-  "{0} を空にし、既定の {1} に戻す。{2}。チーム全員に効く。保存する？":
-    "Clear {0} and go back to the default {1}. This {2}. It applies to the whole team. Save?",
-  "{0} の自分の値を外し、チームの {1} に戻す。{2}。自分だけに効く。保存する？":
-    "Remove your value for {0} and go back to the team's {1}. This {2}. It applies only to you. Save?",
-  "{0} の自分の値を外し、チームの {1} に戻す。自分だけに効く。外す？":
-    "Remove your value for {0} and go back to the team's {1}. It applies only to you. Remove?",
-  "{0} を {1} にする。{2}。自分だけに効く。保存する？":
-    "Set {0} to {1}. This {2}. It applies only to you. Save?",
+  "チームの設定に書き、全員に効く。{0} を {1} にする。{2}。保存する？":
+    "Writes to the team's settings and applies to everyone. Set {0} to {1}. This {2}. Save?",
+  "チームの設定に書き、全員に効く。{0} を空にし、既定の {1} に戻す。{2}。保存する？":
+    "Writes to the team's settings and applies to everyone. Clear {0} and go back to the default {1}. This {2}. Save?",
+  "自分の設定に書き、この clone だけに効く。{0} の自分の値を外し、チームの {1} に戻す。{2}。保存する？":
+    "Writes to your own settings and applies to this clone only. Remove your value for {0} and go back to the team's {1}. This {2}. Save?",
+  "自分の設定に書き、この clone だけに効く。{0} の自分の値を外し、チームの {1} に戻す。外す？":
+    "Writes to your own settings and applies to this clone only. Remove your value for {0} and go back to the team's {1}. Remove?",
+  "自分の設定に書き、この clone だけに効く。{0} を {1} にする。{2}。保存する？":
+    "Writes to your own settings and applies to this clone only. Set {0} to {1}. This {2}. Save?",
   保存する: "Save",
   やめる: "Cancel",
   "振り返りの観点と、人が承認した指標の定義。ここでは読むだけで、定義は振り返りで承認したものを {0} が書く":

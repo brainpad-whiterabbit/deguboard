@@ -376,7 +376,9 @@ describe("設定画面", () => {
     await waitFor(() =>
       expect(setCalls(client)).toEqual([{ key: "commit.mode", value: "manual" }]),
     );
-    expect(await screen.findByText("保存した: commit.mode を manual にした")).toBeTruthy();
+    expect(
+      await screen.findByText("チームに保存した（全員に届く）: commit.mode を manual にした"),
+    ).toBeTruthy();
     await waitFor(() => expect(selectOf("commit.mode").value).toBe("manual"));
     expect(config.commit.mode).toBe("manual");
     expect(local["commit.mode"]).toBeUndefined();
@@ -403,7 +405,9 @@ describe("設定画面", () => {
     expect(commit.querySelector(".config-control")!.contains(reset)).toBe(false);
     fireEvent.click(reset);
     await waitFor(() => expect(setCalls(client)).toEqual([{ key: "commit.mode", value: "batch" }]));
-    expect(await screen.findByText("保存した: commit.mode を batch にした")).toBeTruthy();
+    expect(
+      await screen.findByText("チームに保存した（全員に届く）: commit.mode を batch にした"),
+    ).toBeTruthy();
     await waitFor(() => expect(within(fieldOf("commit.mode")).queryByText("変更あり")).toBeNull());
   });
 
@@ -461,12 +465,16 @@ describe("設定画面", () => {
     await screen.findByText("コミットの仕方");
     fireEvent.click(within(fieldOf("metrics.read_transcripts")).getByRole("checkbox"));
     expect(
-      await screen.findByText("保存した: metrics.read_transcripts を true にした"),
+      await screen.findByText(
+        "チームに保存した（全員に届く）: metrics.read_transcripts を true にした",
+      ),
     ).toBeTruthy();
     fireEvent.change(within(fieldOf("commit.mode")).getByRole("combobox"), {
       target: { value: "manual" },
     });
-    expect(await screen.findByText("保存した: commit.mode を manual にした")).toBeTruthy();
+    expect(
+      await screen.findByText("チームに保存した（全員に届く）: commit.mode を manual にした"),
+    ).toBeTruthy();
     expect(setCalls(client)).toEqual([
       { key: "metrics.read_transcripts", value: true },
       { key: "commit.mode", value: "manual" },
@@ -493,7 +501,9 @@ describe("設定画面", () => {
     const setup = within(fieldOf("worktree.setup")).getByRole("alertdialog");
     expect(setup.textContent).toContain("claim のたびに確認なしで回すコマンドが変わる");
     fireEvent.click(within(setup).getByText("保存する"));
-    expect(await screen.findByText("保存した: worktree.setup を [pnpm] にした")).toBeTruthy();
+    expect(
+      await screen.findByText("チームに保存した（全員に届く）: worktree.setup を [pnpm] にした"),
+    ).toBeTruthy();
     expect(setCalls(client)).toEqual([{ key: "worktree.setup", value: ["pnpm"] }]);
   });
 
@@ -521,7 +531,11 @@ describe("設定画面", () => {
       throw new ClientError({ code: "IO_ERROR", message: "読めない" });
     };
     fireEvent.change(selectOf("push.mode"), { target: { value: "manual" } });
-    expect(await screen.findByText("保存した: push.mode を自分だけ manual にした")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "自分の設定に保存した（この clone だけ）: push.mode を manual にした",
+      ),
+    ).toBeTruthy();
     const alert = await within(fieldOf("push.mode")).findByRole("alert");
     expect(alert.textContent).toBe("保存したが、読み直せない: 読めない");
     expect(alert.textContent).not.toContain("保存できない");
@@ -538,7 +552,9 @@ describe("設定画面", () => {
       }),
     );
     expect(
-      await screen.findByText("保存した: push.mode の自分の値を外した（チームの auto を使う）"),
+      await screen.findByText(
+        "自分の設定に保存した（この clone だけ）: push.mode の自分の値を外した（チームの auto を使う）",
+      ),
     ).toBeTruthy();
     expect(local["push.mode"]).toBeUndefined();
     expect(ownOf("push.mode")).toBeNull();
@@ -547,7 +563,11 @@ describe("設定画面", () => {
     // 後で読み直せたら「読み直せない」を消す
     client.handlers["config.show"] = show;
     fireEvent.change(selectOf("commit.mode"), { target: { value: "batch" } });
-    expect(await screen.findByText("保存した: commit.mode を自分だけ batch にした")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "自分の設定に保存した（この clone だけ）: commit.mode を batch にした",
+      ),
+    ).toBeTruthy();
     await waitFor(() => expect(within(fieldOf("push.mode")).queryByRole("alert")).toBeNull());
   });
 
@@ -586,15 +606,23 @@ describe("設定画面", () => {
     await waitFor(() => expect(held).toHaveLength(2));
     // 後に始めた保存（commit.mode）の読み直しが先に返り、先に始めた保存（push.mode）の古い応答が後で返る
     held[1]!();
-    expect(await screen.findByText("保存した: commit.mode を自分だけ batch にした")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "自分の設定に保存した（この clone だけ）: commit.mode を batch にした",
+      ),
+    ).toBeTruthy();
     held[0]!();
     client.handlers["config.show"] = show;
     await settle();
     // 古い応答（commit.mode が manual のまま）で置き換えない
     expect(selectOf("push.mode").value).toBe("auto");
     expect(selectOf("commit.mode").value).toBe("batch");
-    expect(screen.getByText("保存した: commit.mode を自分だけ batch にした")).toBeTruthy();
-    expect(screen.queryByText("保存した: push.mode を自分だけ auto にした")).toBeNull();
+    expect(
+      screen.getByText("自分の設定に保存した（この clone だけ）: commit.mode を batch にした"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("自分の設定に保存した（この clone だけ）: push.mode を auto にした"),
+    ).toBeNull();
   });
 
   it("チームの値を保存した後に、保存の前に始まった読み込みの古い応答が返っても、画面は保存した値のまま", async () => {
@@ -624,7 +652,9 @@ describe("設定画面", () => {
     held[1]!();
     await settle();
     expect(box().checked).toBe(false);
-    expect(screen.getByText("保存した: metrics.read_transcripts を false にした")).toBeTruthy();
+    expect(
+      screen.getByText("チームに保存した（全員に届く）: metrics.read_transcripts を false にした"),
+    ).toBeTruthy();
     held[2]!();
     await waitFor(() => expect(held).toHaveLength(4));
     held[3]!();
@@ -673,7 +703,9 @@ describe("設定画面", () => {
     await waitFor(() => expect(held).toHaveLength(1));
     fireEvent.click(within(fieldOf("metrics.read_transcripts")).getByRole("checkbox"));
     expect(
-      await screen.findByText("保存した: metrics.read_transcripts を true にした"),
+      await screen.findByText(
+        "チームに保存した（全員に届く）: metrics.read_transcripts を true にした",
+      ),
     ).toBeTruthy();
 
     // 後の保存が終わっても、止めたままの commit.mode の「保存中」の印と錠は残る
@@ -710,7 +742,9 @@ describe("設定画面", () => {
     fireEvent.keyDown(remote, { key: "Enter" });
     fireEvent.blur(remote);
     fireEvent.click(within(fieldOf("git.remote")).getByText("保存する"));
-    expect(await screen.findByText("保存した: git.remote を upstream にした")).toBeTruthy();
+    expect(
+      await screen.findByText("チームに保存した（全員に届く）: git.remote を upstream にした"),
+    ).toBeTruthy();
     expect(setCalls(client)).toEqual([{ key: "git.remote", value: "upstream" }]);
 
     const root = within(fieldOf("worktree.root")).getByRole<HTMLInputElement>("textbox");
@@ -726,7 +760,9 @@ describe("設定画面", () => {
     expect(setCalls(client)).toEqual([{ key: "git.remote", value: "upstream" }]);
     fireEvent.click(within(rootConfirm).getByText("保存する"));
     expect(
-      await screen.findByText("保存した: worktree.root を /tmp/worktrees にした"),
+      await screen.findByText(
+        "チームに保存した（全員に届く）: worktree.root を /tmp/worktrees にした",
+      ),
     ).toBeTruthy();
     expect(setCalls(client)).toEqual([
       { key: "git.remote", value: "upstream" },
@@ -746,7 +782,7 @@ describe("設定画面", () => {
     expect(
       within(fieldOf("git.remote")).getByRole("alertdialog").querySelector("p")?.textContent,
     ).toBe(
-      "git.remote を upstream にする。作業ブランチと PR の先が変わる（git.data_remote が空ならデータの同期先も）。チーム全員に効く。保存する？",
+      "チームの設定に書き、全員に効く。git.remote を upstream にする。作業ブランチと PR の先が変わる（git.data_remote が空ならデータの同期先も）。保存する？",
     );
     fireEvent.click(within(fieldOf("git.remote")).getByText("やめる"));
 
@@ -755,10 +791,12 @@ describe("設定画面", () => {
     fireEvent.blur(remote);
     const confirm = within(fieldOf("git.remote")).getByRole("alertdialog");
     expect(confirm.querySelector("p")?.textContent).toBe(
-      "git.remote を空にし、既定の origin に戻す。作業ブランチと PR の先が変わる（git.data_remote が空ならデータの同期先も）。チーム全員に効く。保存する？",
+      "チームの設定に書き、全員に効く。git.remote を空にし、既定の origin に戻す。作業ブランチと PR の先が変わる（git.data_remote が空ならデータの同期先も）。保存する？",
     );
     fireEvent.click(within(confirm).getByText("保存する"));
-    expect(await screen.findByText("保存した: git.remote を origin にした")).toBeTruthy();
+    expect(
+      await screen.findByText("チームに保存した（全員に届く）: git.remote を origin にした"),
+    ).toBeTruthy();
     expect(setCalls(client)).toEqual([{ key: "git.remote", value: "" }]);
   });
 
@@ -774,7 +812,7 @@ describe("設定画面", () => {
       expect(
         within(fieldOf("worktree.root")).getByRole("alertdialog").querySelector("p")?.textContent,
       ).toBe(
-        "Clear worktree.root and go back to the default ../<repo>.worktrees. This changes where work happens. It applies to the whole team. Save?",
+        "Writes to the team's settings and applies to everyone. Clear worktree.root and go back to the default ../<repo>.worktrees. This changes where work happens. Save?",
       );
       fireEvent.click(within(fieldOf("worktree.root")).getByText("Cancel"));
       fireEvent.change(remote, { target: { value: "../wt" } });
@@ -782,7 +820,7 @@ describe("設定画面", () => {
       expect(
         within(fieldOf("worktree.root")).getByRole("alertdialog").querySelector("p")?.textContent,
       ).toBe(
-        "Set worktree.root to ../wt. This changes where work happens. It applies to the whole team. Save?",
+        "Writes to the team's settings and applies to everyone. Set worktree.root to ../wt. This changes where work happens. Save?",
       );
     } finally {
       setLanguage("ja");
@@ -985,7 +1023,9 @@ describe("設定画面", () => {
     await waitFor(() =>
       expect(setCalls(client)).toEqual([{ key: "push.mode", value: "auto", local: true }]),
     );
-    expect(await screen.findByText("保存した: push.mode を自分だけ auto にした")).toBeTruthy();
+    expect(
+      await screen.findByText("自分の設定に保存した（この clone だけ）: push.mode を auto にした"),
+    ).toBeTruthy();
     expect(local["push.mode"]).toBe("auto");
     expect(config.push.mode).toBe("auto");
     // 自分の値がチームの値と同じになった：その旨と、チームの値が変わっても追わないことを出す（上書きは残る）
@@ -1008,7 +1048,9 @@ describe("設定画面", () => {
     fireEvent.click(unsetOf("push.mode"));
     await waitFor(() => expect(unsetCalls(client)).toEqual([{ key: "push.mode", local: true }]));
     expect(
-      await screen.findByText("保存した: push.mode の自分の値を外した（チームの auto を使う）"),
+      await screen.findByText(
+        "自分の設定に保存した（この clone だけ）: push.mode の自分の値を外した（チームの auto を使う）",
+      ),
     ).toBeTruthy();
     await waitFor(() => expect(ownOf("push.mode")).toBeNull());
 
@@ -1016,7 +1058,7 @@ describe("設定画面", () => {
     fireEvent.click(unsetOf("notify.approvals"));
     const confirm = within(fieldOf("notify.approvals")).getByRole("alertdialog");
     expect(confirm.textContent).toContain(
-      "notify.approvals の自分の値を外し、チームの true に戻す。自分だけに効く。外す？",
+      "自分の設定に書き、この clone だけに効く。notify.approvals の自分の値を外し、チームの true に戻す。外す？",
     );
     await settle();
     expect(unsetCalls(client)).toHaveLength(1);
@@ -1034,7 +1076,7 @@ describe("設定画面", () => {
     );
     expect(
       await screen.findByText(
-        "保存した: notify.approvals の自分の値を外した（チームの true を使う）",
+        "自分の設定に保存した（この clone だけ）: notify.approvals の自分の値を外した（チームの true を使う）",
       ),
     ).toBeTruthy();
     // 欄はチームの値に戻り、直すとチームに書く行になる
@@ -1049,19 +1091,22 @@ describe("設定画面", () => {
     const { client } = configClient({ "git.remote": "upstream" });
     mount(client);
     await screen.findByText("コミットの仕方");
-    // 自分の値を変える：確かめるまで書かず、文は自分だけに効くと伝える
+    // 自分の値を変える：確かめるまで書かず、文の頭で自分の設定に書いてこの clone だけに効くと伝える
     const remote = within(fieldOf("git.remote")).getByRole<HTMLInputElement>("textbox");
     expect(remote.value).toBe("upstream");
     fireEvent.change(remote, { target: { value: "fork" } });
     fireEvent.blur(remote);
     const confirm = within(fieldOf("git.remote")).getByRole("alertdialog");
-    expect(confirm.textContent).toContain("作業ブランチと PR の先が変わる");
-    expect(confirm.textContent).toContain("自分だけに効く");
-    expect(confirm.textContent).not.toContain("チーム全員");
+    expect(confirm.querySelector("p")?.textContent).toBe(
+      "自分の設定に書き、この clone だけに効く。git.remote を fork にする。作業ブランチと PR の先が変わる（git.data_remote が空ならデータの同期先も）。保存する？",
+    );
+    expect(confirm.textContent).not.toContain("全員");
     await settle();
     expect(setCalls(client)).toEqual([]);
     fireEvent.click(within(confirm).getByText("保存する"));
-    expect(await screen.findByText("保存した: git.remote を自分だけ fork にした")).toBeTruthy();
+    expect(
+      await screen.findByText("自分の設定に保存した（この clone だけ）: git.remote を fork にした"),
+    ).toBeTruthy();
     expect(setCalls(client)).toEqual([{ key: "git.remote", value: "fork", local: true }]);
 
     // 外す：チームの origin に戻るとリモートが変わるので確かめ、やめると上書きを残す
@@ -1098,7 +1143,7 @@ describe("設定画面", () => {
     fireEvent.click(within(sampleConfirm).getByRole("button", { name: "外す" }));
     expect(
       await screen.findByText(
-        "保存した: models.sample の自分の値を外した（チームの inherit を使う）",
+        "自分の設定に保存した（この clone だけ）: models.sample の自分の値を外した（チームの inherit を使う）",
       ),
     ).toBeTruthy();
     expect(unsetCalls(client)).toEqual([{ key: "models.sample", local: true }]);
@@ -1125,7 +1170,11 @@ describe("設定画面", () => {
     fireEvent.change(light, { target: { value: "" } });
     fireEvent.blur(light);
     // 空の値は空のまま出す（文の中の空白は 2 つ並ぶ）
-    expect(await screen.findByText(/^保存した: models\.light を自分だけ\s+にした$/)).toBeTruthy();
+    expect(
+      await screen.findByText(
+        /^自分の設定に保存した（この clone だけ）: models\.light を\s+にした$/,
+      ),
+    ).toBeTruthy();
     expect(setCalls(client)).toEqual([{ key: "models.light", value: "", local: true }]);
     expect(unsetCalls(client)).toEqual([]);
     // 自分の値（空）は残る（チームの値も空なので、同じ値の上書きとして出す）
@@ -1159,9 +1208,9 @@ describe("設定画面", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     // 「保存した」も前のタブのものなので消す
     fireEvent.click(within(fieldOf("metrics.read_transcripts")).getByRole("checkbox"));
-    expect(await screen.findByText(/^保存した: /)).toBeTruthy();
+    expect(await screen.findByText(/^チームに保存した（全員に届く）: /)).toBeTruthy();
     fireEvent.click(tabOf("Workflow"));
-    expect(screen.queryByText(/^保存した: /)).toBeNull();
+    expect(screen.queryByText(/^チームに保存した（全員に届く）: /)).toBeNull();
     fireEvent.click(tabOf("設定"));
     expect(within(fieldOf("worktree.setup")).queryByText("pnpm")).toBeNull();
     expect(setCalls(client)).toEqual([{ key: "metrics.read_transcripts", value: true }]);
@@ -1544,7 +1593,9 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     // 節は開いたままで、保存した行と保存の知らせが見える
     expect(foldOf("agent").open).toBe(true);
     expect(foldOf("agent").contains(fieldOf("actions.test"))).toBe(true);
-    expect(await screen.findByText(/^保存した: actions\.test を/)).toBeTruthy();
+    expect(
+      await screen.findByText(/^チームに保存した（全員に届く）: actions\.test を/),
+    ).toBeTruthy();
     // 通知の節は notify.approvals の上書きだけで開いている。外しても閉じない
     expect(foldOf("notify").open).toBe(true);
     fireEvent.click(unsetOf("notify.approvals"));
