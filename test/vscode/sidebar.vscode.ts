@@ -558,6 +558,19 @@ describe("VS Code の実機の左パネル", () => {
     const branching = sidebar.locator(".config-branching");
     await branching.locator(".config-branching-graph").waitFor();
     expect(await branching.locator(".config-branching-mode-name").count()).toBe(1);
+    // モードを選んで書く欄は図の直下に出し、git.base_branch のほかの項目は「個別に調整」に畳む（t1395）。上で開いた
+    // 「個別に調整」を閉じて、畳んだ見出しを撮る
+    expect(
+      await branching
+        .locator(".config-branching-figure")
+        .evaluate((el) => el.nextElementSibling?.classList.contains("config-branching-set")),
+    ).toBe(true);
+    const more = sidebar.locator('[data-group="branching-more"]');
+    await more.evaluate((el) => {
+      (el as HTMLDetailsElement).open = false;
+    });
+    expect(await more.locator('[data-key="merge.method"]').count()).toBe(1);
+    expect(await more.locator('[data-key="git.base_branch"]').count()).toBe(0);
     // 範囲の説明は上に貼り付かない（一覧の先頭の 1 行。t1390）ので、見出しを上端に出すだけでよい
     await sidebar.locator("#config-group-branching").evaluate((el) => {
       el.scrollIntoView({ block: "start" });

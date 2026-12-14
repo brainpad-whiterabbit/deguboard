@@ -3369,6 +3369,19 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-group-mode {
   font-size: 0.9em;
 }
+/* 節の中で畳んだ項目（ブランチ戦略の「個別に調整」）。見出しは節の見出しより小さく、項目の字下げにそろえる */
+.config-subfold {
+  margin: 0.4rem 0 0;
+}
+.config-subfold > summary {
+  padding-left: 0.6rem;
+  border-bottom-color: color-mix(in srgb, var(--dg-border) 60%, transparent);
+}
+.config-subfold > summary h4 {
+  margin: 0;
+  font-size: 1em;
+  font-weight: 600;
+}
 .config-field {
   padding: 0.5rem 0.6rem;
   border-left: 3px solid transparent;
@@ -3767,6 +3780,15 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-branching-value code {
   overflow-wrap: anywhere;
 }
+/* モードの行の下と、モードを選ぶ欄の下の注記。1 行に収め、収まらない分は …（全文はツールチップ） */
+.config-branching-line-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.config-branching-figure {
+  margin: 0;
+}
 .config-branching-scroll {
   overflow-x: auto;
   padding: 0.3rem 0;
@@ -3841,9 +3863,11 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-branching-refused {
   color: var(--vscode-errorForeground);
 }
-/* ブランチ戦略の節の、モードを選んで書く欄（pages/config-branching-set.tsx）。中の値は名前と欄を 1 行ずつ並べ、狭い幅では折り返す */
+/* ブランチ戦略の節の、モードを選んで書く欄（pages/config-branching-set.tsx）。図の直下（.config-branching の中）に置くので、
+   横の余白は図と同じにする。中の値は名前と欄を 1 行ずつ並べ、狭い幅では折り返す */
 .config-branching-set {
-  padding: 0.5rem 0.6rem;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
   border-top: 1px solid var(--vscode-widget-border, transparent);
 }
 .config-branching-set-head {

@@ -238,8 +238,73 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     expect(modeText()).toContain("基準のブランチ: main");
     expect(drawnLanes()).toEqual(["branch:main", "work:<id>-<value>"]);
     expect(mergeItems()).toEqual(["<id>-<value> → main squash"]);
-    // モードとグラフは読むだけ：先頭には入力欄もボタンも置かない
-    expect(overview.querySelectorAll("input, select, textarea, button")).toHaveLength(0);
+    // モードとグラフは読むだけ：先頭の入力欄は、図の直下のモードを選んで書く欄（config-branching-set.tsx）のものだけ
+    const controls = [...overview.querySelectorAll("input, select, textarea, button")];
+    expect(controls.filter((c) => !c.closest(".config-branching-set"))).toEqual([]);
+    expect(overview.querySelector(".config-branching-figure")!.nextElementSibling).toBe(
+      overview.querySelector(".config-branching-set"),
+    );
+  });
+
+  it("git.base_branch のほかの項目は「個別に調整」に畳み、見出しに項目の数とチームで変えた数を出す", async () => {
+    const { client, config } = branchingClient();
+    // チームが既定（false）から変えた項目
+    config.merge.delete_branch = true;
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const s = await waitFor(() => {
+      const found = section();
+      expect(found?.querySelector(".config-branching-graph")).toBeTruthy();
+      return found!;
+    });
+    const more = s.querySelector<HTMLDetailsElement>('[data-group="branching-more"]')!;
+    // 基準のブランチは畳まず、モードを選んで書く欄の下に出す
+    expect(more.contains(fieldOf("git.base_branch"))).toBe(false);
+    expect(s.querySelector(".config-branching")!.compareDocumentPosition(more)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(more.contains(fieldOf("merge.delete_branch"))).toBe(true);
+    // チームが既定から変えた項目があっても既定では閉じ、見出しにその数を出す
+    expect(more.open).toBe(false);
+    const head = more.querySelector("summary")!;
+    const fields = more.querySelectorAll("[data-key]").length;
+    expect(head.querySelector(".config-group-count")!.textContent).toBe(`${fields} 項目`);
+    const changed = [...more.querySelectorAll("[data-key]")].filter((e) =>
+      e.classList.contains("modified"),
+    ).length;
+    expect(changed).toBeGreaterThan(0);
+    expect(head.querySelector(".config-group-changed")!.textContent).toBe(`変更 ${changed}`);
+  });
+
+  it("検索か絞り込みが「個別に調整」の項目に当たったら開いて出し、当たらなければ出さない", async () => {
+    const { client, config } = branchingClient();
+    // 「チームで変えた」の絞り込みに当たる項目
+    config.merge.delete_branch = true;
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() => expect(section()?.querySelector(".config-branching-graph")).toBeTruthy());
+    const more = () => document.querySelector<HTMLDetailsElement>('[data-group="branching-more"]');
+    const search = (value: string) =>
+      fireEvent.change(screen.getByRole("searchbox", { name: "設定を検索" }), {
+        target: { value },
+      });
+    search("merge.delete_branch");
+    await settle();
+    expect(more()!.open).toBe(true);
+    expect(more()!.contains(fieldOf("merge.delete_branch"))).toBe(true);
+    search("git.base_branch");
+    await settle();
+    expect(more()).toBeNull();
+    search("");
+    await settle();
+    expect(more()!.open).toBe(false);
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "設定を絞り込む" })).getByRole("button", {
+        name: /^チームで変えた/,
+      }),
+    );
+    await settle();
+    expect(more()!.open).toBe(true);
   });
 
   it("どのモードの値とも一致しなければ、中の値の代わりにカスタムと出す", async () => {

@@ -15,7 +15,8 @@
 // 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
 // 「ブランチ戦略」のまとまりは、先頭に、core の config.branching が値から読み取ったモードと git のグラフを読むだけで出す
 // （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードは記録せず値から読むので、保存した値で描き直す）。
-// その下に、モードと中の値を選んで 5 つの値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
+// グラフの直下に、モードと中の値を選んで 5 つの値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
+// 節の項目は git.base_branch だけをその下に出し、ほかは「個別に調整」に畳む（branchingMore）。
 // 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」と札）と欄を並べ（狭い幅では折り返す）、
 // 2 段目に要約（summary）を 1 行出す（上書き中の行は、その前に「自分」の印・チームの値・「チームの値を変える」・「外す」を、
 // 上書きできて上書きしていない行は「自分だけ変える」を出す）。
@@ -109,6 +110,18 @@ export const RETRO_ITEM_PREFIX = "retro.perspectives.";
 
 /** 「ブランチ戦略」のまとまりの ID */
 const BRANCHING_GROUP = "branching";
+/**
+ * ブランチ戦略の節の「個別に調整」の ID（開け閉めを残す鍵。節と同じく sectionOpen で決めるが、変えた項目があっても既定では閉じ、
+ * 見出しに変えた数を出す）。節の値はふつう図の下のモードを選んで書く欄でまとめて書くので、個別の項目は畳み、
+ * よく 1 つだけ変える基準のブランチ（BRANCHING_LEAD_KEY）だけを書く欄の下に出す
+ */
+export const BRANCHING_MORE_GROUP = "branching-more";
+const BRANCHING_LEAD_KEY = "git.base_branch";
+
+/** ブランチ戦略の節で「個別に調整」に畳む項目か */
+function isBranchingMore(f: ConfigField): boolean {
+  return f.key !== BRANCHING_LEAD_KEY;
+}
 
 /**
  * 画面のまとまり。ブランチ戦略のキーに挙がった項目はそのまとまりへ、ほかはキーの最上位（commit.mode なら commit）で振り分ける。
@@ -883,11 +896,19 @@ export function ConfigPage() {
       .map((g) => {
         const all = fields.filter((f) => groupOf(f.key, branchingKeys) === g.id);
         const sources = all.map((f) => fieldSource(f, view!.team, view!.local));
+        const countsOf = (keep: (f: ConfigField) => boolean) => {
+          const s = sources.filter((_, i) => keep(all[i]!));
+          return {
+            count: s.length,
+            changed: s.filter((x) => x.modified).length,
+            own: s.filter((x) => x.layer === "local").length,
+          };
+        };
         return {
           ...g,
-          count: all.length,
-          changed: sources.filter((s) => s.modified).length,
-          own: sources.filter((s) => s.layer === "local").length,
+          ...countsOf(() => true),
+          // ブランチ戦略の節の「個別に調整」に畳む項目の数（検索と絞り込みの前）
+          more: g.id === BRANCHING_GROUP ? countsOf(isBranchingMore) : null,
           fields: all.filter((f) => shown.has(f.key)),
         };
       })
@@ -1100,17 +1121,21 @@ export function ConfigPage() {
               {/* 読み取ったモードとグラフはチームの値から作る（モードとグラフを作る値はどれもチームだけが持つ） */}
               {g.id === BRANCHING_GROUP ? (
                 <>
-                  <BranchingOverview view={branching} error={branchingError} />
-                  {/* モードを選んで書く欄。書き先はチームの config.yaml だけ。項目の保存や確かめの間は触れない */}
-                  <BranchingSetForm
-                    view={branching}
-                    local={view?.local ?? {}}
-                    disabled={pending !== null || saving.size > 0}
-                    onWritten={branchingWritten}
-                  />
+                  {/* モードを選んで書く欄は図の直下に出す。書き先はチームの config.yaml だけ。項目の保存や確かめの間は触れない */}
+                  <BranchingOverview view={branching} error={branchingError}>
+                    <BranchingSetForm
+                      view={branching}
+                      local={view?.local ?? {}}
+                      disabled={pending !== null || saving.size > 0}
+                      onWritten={branchingWritten}
+                    />
+                  </BranchingOverview>
+                  {rest.filter((f) => !isBranchingMore(f)).map((f) => rowOf(f, "block"))}
+                  {g.more ? branchingMore(g.more, rest.filter(isBranchingMore)) : null}
                 </>
-              ) : null}
-              {rest.map((f) => rowOf(f, "block"))}
+              ) : (
+                rest.map((f) => rowOf(f, "block"))
+              )}
               {grid ? modelsTable(grid) : null}
               {notes.length > 0 ? notesTable(notes) : null}
             </ConfigFold>
@@ -1137,6 +1162,45 @@ export function ConfigPage() {
           />
         ) : null}
       </>
+    );
+  }
+
+  /**
+   * ブランチ戦略の節の「個別に調整」（git.base_branch のほかの項目。fields は検索と絞り込みに当たった項目）。見出しには畳んだ項目の数と、
+   * チームが既定から変えた数・自分で上書きしている数（counts。検索と絞り込みの前）を出す。開け閉めは節と同じ sectionOpen で決め、
+   * 変えた数は渡さない（変えた項目があっても既定では閉じ、見出しの数で知らせる）。検索か絞り込みの間は当たった項目があれば開いて出し、
+   * なければ出さない。項目の確かめを待つ間・開いた欄・保存中は、その項目の行を隠さないよう開いておく
+   */
+  function branchingMore(
+    counts: { count: number; changed: number; own: number },
+    fields: ConfigField[],
+  ) {
+    if (searching && fields.length === 0) return null;
+    const busy = fields.some(
+      (f) => pending?.key === f.key || opened?.key === f.key || saving.has(f.key),
+    );
+    const open = busy || isOpen(BRANCHING_MORE_GROUP, 0);
+    return (
+      <details
+        className="config-fold config-subfold fold"
+        data-group={BRANCHING_MORE_GROUP}
+        open={open}
+        onToggle={(e) => {
+          if (e.currentTarget.open !== open) setOpen(BRANCHING_MORE_GROUP, e.currentTarget.open);
+        }}
+      >
+        <summary>
+          <h4>{tr("個別に調整")}</h4>
+          <span className="config-group-count muted">{tr("{0} 項目", counts.count)}</span>
+          {counts.changed > 0 ? (
+            <span className="badge config-group-changed">{tr("変更 {0}", counts.changed)}</span>
+          ) : null}
+          {counts.own > 0 ? (
+            <span className="badge config-group-own">{tr("自分の値 {0}", counts.own)}</span>
+          ) : null}
+        </summary>
+        {fields.map((f) => rowOf(f, "block"))}
+      </details>
     );
   }
 
