@@ -1,0 +1,25 @@
+ticket: t1392
+rounds:
+  - at: 2026-12-14T14:21:16Z
+    findings:
+      - severity: light
+        category: アクセシビリティ
+        cause: implementation
+        file: packages/web/src/styles.css
+        line: 3665
+        reason: 上書きしていない欄の「自分だけ変える」を display:none で隠すため、欄の入力欄にフォーカスするまでアクセシビリティの木から消える。Tab では入力欄の次に現れて押せるが、スクリーンリーダーの読み上げ（仮想カーソル）で表を読むと欄に上書きの操作があることが分からない
+        fix: display:none の代わりに、見えなくしてもフォーカスと読み上げに残る隠し方（opacity:0 と幅を取らない指定、または visually-hidden の型）にし、:hover・:focus-within・:focus-visible で見せる
+      - severity: light
+        category: 検索の当たりの見え方
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 1183
+        reason: 表の欄は項目の名前と要約を画面に出さない（名前は入力欄の aria-label だけ、要約は表の上の「詳しく」の中で、detail がある項目は要約自体を出さない）。fieldMatch が名前か要約に当たったときは "shown" なので「詳しく」が開かず、欄だけが出て当たった文が見えない。ファイル先頭のコメントの『畳んだ文にだけ当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）』の考え方が表の欄では崩れている
+        fix: 表の欄では、検索の文が空でなく欄が当たったとき（fieldMatch が null でないとき）に表の「詳しく」を開くか、欄の title に項目の名前を出す。要約にだけ当たる場合のテストを足す
+      - severity: light
+        category: 参考の節との食い違い
+        cause: ticket
+        file: packages/web/src/pages/config-models.ts
+        line: 1
+        reason: 差分は参考の節にない packages/web/src/pages/config-models.ts・config-models.test.ts（新しいファイル）と l10n-screens.{ja,en}.txt のスナップショットに広がっている。分け方を表示から切り出した妥当な広がりで、規模も小さい
+        fix: 直す必要はない。次から、表示から純粋な関数を切り出す見込みがあれば参考の節に新しいファイルの置き場所も書く
