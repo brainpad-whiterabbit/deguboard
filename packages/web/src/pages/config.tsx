@@ -1991,8 +1991,9 @@ function NotesTable({
 }
 
 /**
- * 「差し込み先を足す」。値のない差し込み先（candidates）を選ぶと onAdd を呼び、親がその行を出して欄にフォーカスを移す。
- * 書くのは行の欄で値を確定したときで、選んだだけでは書かない（選び直せるよう、選択欄は選ぶたびに空に戻す）
+ * 「差し込み先を足す」。値のない差し込み先（candidates）を選び、「足す」か選択欄での Enter で確定すると onAdd を呼び、親が
+ * その行を出して欄にフォーカスを移す。選んだだけ（change）では足さない（VS Code の Webview では閉じた select で矢印キーを押すと
+ * change が起き、候補が足されてフォーカスが欄へ飛ぶため。t1402）。書くのは行の欄で値を確定したときで、足しただけでは書かない
  */
 function NoteAdd({
   candidates,
@@ -2003,15 +2004,26 @@ function NoteAdd({
   disabled: boolean;
   onAdd(key: string): void;
 }) {
+  const [choice, setChoice] = useState("");
+  // 選んだ候補が足されて候補から消えたら、選択を空に戻す（次に選び直せるように）
+  const chosen = candidates.some((f) => f.key === choice) ? choice : "";
+  const add = () => {
+    if (chosen === "") return;
+    setChoice("");
+    onAdd(chosen);
+  };
   return (
     <div className="config-notes-add">
       <label htmlFor="config-notes-add">{tr("差し込み先を足す")}</label>
       <select
         id="config-notes-add"
-        value=""
+        value={chosen}
         disabled={disabled}
-        onChange={(e) => {
-          if (e.target.value !== "") onAdd(e.target.value);
+        onChange={(e) => setChoice(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || chosen === "") return;
+          e.preventDefault();
+          add();
         }}
       >
         <option value="">{tr("選ぶ（{0} 件）", candidates.length)}</option>
@@ -2021,6 +2033,9 @@ function NoteAdd({
           </option>
         ))}
       </select>
+      <button type="button" disabled={disabled || chosen === ""} onClick={add}>
+        {tr("足す")}
+      </button>
     </div>
   );
 }

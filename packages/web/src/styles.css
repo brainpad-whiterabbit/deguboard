@@ -3689,18 +3689,37 @@ button.row-label.label-procedure[aria-pressed="true"] {
   white-space: nowrap;
 }
 /* 上書きしていない欄の「自分だけ変える」は、欄にマウスを載せたときとフォーカスがあるときだけ出す（9 つの欄に並ぶと表が縦に伸びるため）。
-   開いている間と、タッチの画面では常に出す */
+   開いている間と、タッチの画面では常に出す。見えない間も display: none にせず、場所を取らない形で隠す（読み上げで表を読み進めて
+   この操作に届き、Tab の順にも残る。フォーカスが来たら :focus-within で出る。t1402） */
+.config-model-cell {
+  position: relative;
+}
 .config-model-cell .config-own-start {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .config-model-cell:hover .config-own-start,
 .config-model-cell:focus-within .config-own-start,
 .config-model-cell .config-own-start[aria-expanded="true"] {
-  display: inline-block;
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
 }
 @media (hover: none) {
   .config-model-cell .config-own-start {
-    display: inline-block;
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
   }
 }
 .config-models-table td.config-field {
@@ -3802,11 +3821,10 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-branching-value code {
   overflow-wrap: anywhere;
 }
-/* モードの行の下と、モードを選ぶ欄の下の注記。1 行に収め、収まらない分は …（全文はツールチップ） */
+/* モードの行の下と、モードを選ぶ欄の下の注記。狭い幅では折り返して全文を出す（切り詰めて全文を title に置くと、
+   キーボードと読み上げの利用者は切れた部分を読めない。t1402） */
 .config-branching-line-note {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .config-branching-figure {
   margin: 0;

@@ -322,6 +322,11 @@ const noteCandidates = (section: HTMLElement) => {
   const select = within(section).queryByLabelText<HTMLSelectElement>("差し込み先を足す");
   return select ? [...select.options].filter((o) => o.value !== "").map((o) => o.textContent) : [];
 };
+/** 「差し込み先を足す」で key を選び、「足す」で確定する（選んだだけでは足さない。t1402） */
+const addNote = (section: HTMLElement, key: string) => {
+  fireEvent.change(within(section).getByLabelText("差し込み先を足す"), { target: { value: key } });
+  fireEvent.click(within(section).getByRole("button", { name: "足す" }));
+};
 const fieldOf = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
 const setCalls = (client: ReturnType<typeof mockClient>) =>
   client.calls.filter((c) => c.name === "config.set").map((c) => c.input);
@@ -1564,14 +1569,55 @@ describe("設定画面", () => {
     expect(work.value).toBe("docs/work-notes.md");
   });
 
-  it("「差し込み先を足す」で値のない差し込み先を選ぶと、その行の欄を開いてフォーカスを移し、選んだだけでは書かない", async () => {
+  it("「差し込み先を足す」で選んだだけ（閉じた選択欄での矢印キー）では足さず、「足す」を押すと足す（t1402）", async () => {
     const { client } = configClient();
     mount(client);
     await screen.findByText("コミットの仕方");
     const section = screen.getByRole("region", { name: "ガイドの差し込み" });
-    fireEvent.change(within(section).getByLabelText("差し込み先を足す"), {
-      target: { value: "guide.notes.plan" },
-    });
+    const select = within(section).getByLabelText<HTMLSelectElement>("差し込み先を足す");
+    const addButton = within(section).getByRole<HTMLButtonElement>("button", { name: "足す" });
+    // 選ぶ前は確定できない
+    expect(addButton.disabled).toBe(true);
+    // 閉じた select で矢印キーを押すと、ブラウザは選択を移して change を起こす。それだけでは足さず、フォーカスも動かさない
+    select.focus();
+    fireEvent.keyDown(select, { key: "ArrowDown" });
+    fireEvent.change(select, { target: { value: "guide.notes.plan" } });
+    await settle();
+    expect(noteRows(section)).toEqual(["作業"]);
+    expect(select.value).toBe("guide.notes.plan");
+    expect(document.activeElement).toBe(select);
+    expect(addButton.disabled).toBe(false);
+    fireEvent.click(addButton);
+    await settle();
+    expect(noteRows(section)).toEqual(["作業", "計画"]);
+    expect(setCalls(client)).toEqual([]);
+  });
+
+  it("「差し込み先を足す」で選んだ後に選択欄で Enter を押すと足す。選ぶ前の Enter では足さない（t1402）", async () => {
+    const { client } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const section = screen.getByRole("region", { name: "ガイドの差し込み" });
+    const select = within(section).getByLabelText<HTMLSelectElement>("差し込み先を足す");
+    fireEvent.keyDown(select, { key: "Enter" });
+    await settle();
+    expect(noteRows(section)).toEqual(["作業"]);
+    fireEvent.change(select, { target: { value: "guide.notes.plan" } });
+    fireEvent.keyDown(select, { key: "Enter" });
+    await settle();
+    expect(noteRows(section)).toEqual(["作業", "計画"]);
+    expect(document.activeElement).toBe(
+      within(section).getByRole<HTMLInputElement>("textbox", { name: "計画" }),
+    );
+    expect(setCalls(client)).toEqual([]);
+  });
+
+  it("「差し込み先を足す」で値のない差し込み先を選んで足すと、その行の欄を開いてフォーカスを移し、足しただけでは書かない", async () => {
+    const { client } = configClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const section = screen.getByRole("region", { name: "ガイドの差し込み" });
+    addNote(section, "guide.notes.plan");
     await settle();
     expect(noteRows(section)).toEqual(["作業", "計画"]);
     const plan = within(section).getByRole<HTMLInputElement>("textbox", { name: "計画" });
@@ -1588,9 +1634,7 @@ describe("設定画面", () => {
     mount(client);
     await screen.findByText("コミットの仕方");
     const section = screen.getByRole("region", { name: "ガイドの差し込み" });
-    fireEvent.change(within(section).getByLabelText("差し込み先を足す"), {
-      target: { value: "guide.notes.plan" },
-    });
+    addNote(section, "guide.notes.plan");
     await settle();
     const plan = within(section).getByRole<HTMLInputElement>("textbox", { name: "計画" });
     fireEvent.change(plan, { target: { value: "docs/plan-notes.md" } });
