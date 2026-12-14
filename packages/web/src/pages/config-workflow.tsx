@@ -1,5 +1,6 @@
 // 設定画面の「Workflow」のタブ（UI-14）。今効いている workflow.yaml を読むだけで出す。入力欄も保存の操作も置かない。
-// workflow.show の sections（core が省いた値を既定で埋め、行ごとに既定と違うかを決めたもの）を写すだけで、画面は Workflow を解釈しない。
+// workflow.show の sections（core が省いた値を既定で埋め、行ごとに値の種類と既定と違うかを決めたもの）を写すだけで、画面は Workflow を解釈しない
+// （値の言葉をどの表で引くかも、キーの形でなく行の値の種類 kind で決める）。
 // 節は workflow.yaml の最上位の項目（states・boundaries・exceptions・wip・flow・governance）、行はその下の値で、
 // guide.notes.* の表と同じく名前とキーを左、値を右に置く。値は表示言語の言葉（権限の値・条件の事実・段階）と元の値を並べて出し、
 // governance は「操作｜だれが」の列の見出しを付けた 2 列の表にする。既定と違う行にはほかの項目と同じ左の線と「変更あり」（title に既定の値）を、
@@ -150,32 +151,41 @@ function lookup(table: Record<string, string>, value: string): string | undefine
 }
 
 /**
- * 行の値 1 つの言葉（今の言語）。どの表で引くかは値でなく行の key で決める（表示名に anyone と書いても訳さない）。
- * 表示名と WIP の上限は言葉を持たず、undefined
+ * 行の値 1 つの言葉（今の言語）。どの表で引くかは、値でも行の key の形でもなく、core が行に付けた値の種類（kind）で決める
+ * （表示名に anyone と書いても訳さず、requires という名前の独自の段階の行も権限の値として引く）。
+ * 表示名（name）と WIP の上限（limit）は言葉を持たず、undefined。知らない種類と、種類のない行（前の版の画面が残した cache）も undefined で、元の値だけを出す
  */
-export function workflowValueWord(rowKey: string, value: string): string | undefined {
-  if (rowKey.startsWith("states.") || rowKey.startsWith("wip.")) return undefined;
-  if (rowKey.endsWith(".requires")) {
-    const negated = value.startsWith("!");
-    const word = lookup(FACT_WORDS, negated ? value.slice(1) : value);
-    return word === undefined || !negated ? word : tr("否定：{0}", word);
+export function workflowValueWord(
+  kind: WorkflowRow["kind"] | undefined,
+  value: string,
+): string | undefined {
+  switch (kind) {
+    case "fact": {
+      const negated = value.startsWith("!");
+      const word = lookup(FACT_WORDS, negated ? value.slice(1) : value);
+      return word === undefined || !negated ? word : tr("否定：{0}", word);
+    }
+    case "stage":
+      return lookup(STAGE_WORDS, value);
+    case "decision":
+      return lookup(DECISION_WORDS, value);
+    default:
+      return undefined;
   }
-  if (rowKey === "flow.skip") return lookup(STAGE_WORDS, value);
-  return lookup(DECISION_WORDS, value);
 }
 
 /** 値 1 つの文：言葉があれば「言葉（元の値）」、なければ元の値 */
-function itemText(rowKey: string, value: string): string {
-  const word = workflowValueWord(rowKey, value);
+function itemText(kind: WorkflowRow["kind"], value: string): string {
+  const word = workflowValueWord(kind, value);
   return word === undefined ? value : tr("{0}（{1}）", word, value);
 }
 
 /** 値の短い書き方。リストは値ごとの文を「、」でつなぎ、空のリストは「空」、上限のない列（null）は「上限なし」 */
-function valueText(rowKey: string, value: WorkflowRow["value"] | undefined): string {
+function valueText(kind: WorkflowRow["kind"], value: WorkflowRow["value"] | undefined): string {
   if (value === null || value === undefined) return tr("上限なし");
   if (Array.isArray(value))
-    return value.length === 0 ? tr("空") : value.map((v) => itemText(rowKey, v)).join(tr("、"));
-  return itemText(rowKey, String(value));
+    return value.length === 0 ? tr("空") : value.map((v) => itemText(kind, v)).join(tr("、"));
+  return itemText(kind, String(value));
 }
 
 /**
@@ -187,7 +197,7 @@ function shownRaw(row: WorkflowRow): WorkflowRow["value"] {
 }
 
 function shownValue(row: WorkflowRow): string {
-  return valueText(row.key, shownRaw(row));
+  return valueText(row.kind, shownRaw(row));
 }
 
 /**
@@ -286,8 +296,8 @@ export function WorkflowPanel({
  * 値 1 つ。言葉があれば言葉と元の値（code）を並べて出す。元の値は title でなく文として出すので、
  * キーボードでも読み上げでも届く
  */
-function ValueItem({ rowKey, value }: { rowKey: string; value: string }) {
-  const word = workflowValueWord(rowKey, value);
+function ValueItem({ kind, value }: { kind: WorkflowRow["kind"]; value: string }) {
+  const word = workflowValueWord(kind, value);
   if (word === undefined) return <code>{value}</code>;
   return (
     <span className="config-workflow-item">
@@ -321,9 +331,9 @@ function WorkflowRowView({ row }: { row: WorkflowRow }) {
           {value === null || (Array.isArray(value) && value.length === 0) ? (
             <span className="muted">{shownValue(row)}</span>
           ) : Array.isArray(value) ? (
-            value.map((v) => <ValueItem key={v} rowKey={row.key} value={v} />)
+            value.map((v) => <ValueItem key={v} kind={row.kind} value={v} />)
           ) : (
-            <ValueItem rowKey={row.key} value={String(raw)} />
+            <ValueItem kind={row.kind} value={String(raw)} />
           )}
           {row.custom ? (
             <span className="badge config-custom-stage">{tr("独自の段階")}</span>
@@ -332,7 +342,7 @@ function WorkflowRowView({ row }: { row: WorkflowRow }) {
               className="badge config-modified"
               title={tr(
                 "既定は {0}",
-                valueText(row.key, shownDefaultText(row.default) as WorkflowRow["value"]),
+                valueText(row.kind, shownDefaultText(row.default) as WorkflowRow["value"]),
               )}
             >
               {tr("変更あり")}
