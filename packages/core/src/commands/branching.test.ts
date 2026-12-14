@@ -129,7 +129,8 @@ describe("config.branching", () => {
   });
 });
 
-// config.branching.set がチームの config.yaml に書く経路の代表。値と前後の組み合わせは model/branching.test.ts が網羅する
+// config.branching.set がチームの config.yaml に書く経路の代表。書く値と前後・断る決定の組み合わせは、git もファイルも読まない
+// branching-set-judge.test.ts（決定の連なり）と model/branching.test.ts（値の行き来）が網羅する
 describe("config.branching.set", () => {
   const GIT_FLOW = {
     mode: "git-flow",
@@ -206,57 +207,32 @@ describe("config.branching.set", () => {
     );
   });
 
-  it("省いた中の値は、今の値が同じモードならその値を保ち、違うモードなら既定で base を今の base にする", async () => {
-    const { ctx } = await board();
-    await runCommand(configSet, ctx, { key: "git.base_branch", value: "trunk" });
-    const env = await runCommand(configBranchingSet, ctx, { mode: "env", envs: ["qa", "prod"] });
-    expect(env.data.mode).toEqual({ mode: "env", base: "trunk", envs: ["qa", "prod"] });
-    expect(env.data.previous).toEqual({ mode: "github-flow", base: "trunk" });
-    expect(ctx.store.teamConfig.git.promotions).toEqual(["trunk=qa", "qa=prod"]);
-    expect(ctx.store.teamConfig.merge.base_methods).toEqual(["qa=merge", "prod=merge"]);
+  it("書いた後のチームの値から決め直し、同じ値をもう一度書いても何も書かない", async () => {
+    const { ctx, head } = await board();
+    await runCommand(configBranchingSet, ctx, { mode: "env", envs: ["qa", "prod"] });
+    expect(ctx.store.teamConfig.git.promotions).toEqual(["main=qa", "qa=prod"]);
 
-    // 同じモードで base だけを渡すと、環境の並びは今の値のまま
-    const moved = await runCommand(configBranchingSet, ctx, { mode: "env", base: "main" });
-    expect(moved.data.mode).toEqual({ mode: "env", base: "main", envs: ["qa", "prod"] });
-    expect(moved.data.changes.filter((c) => !c.changed).map((c) => c.key)).toEqual([
-      "git.label_bases",
-      "git.label_prefixes",
-      "merge.base_methods",
-    ]);
-
-    // 同じ値をもう一度書いても何も書かない
-    const head = (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout;
+    const before = await head();
     const same = await runCommand(configBranchingSet, ctx, { mode: "env" });
+    expect(same.data.previous).toEqual({ mode: "env", base: "main", envs: ["qa", "prod"] });
     expect(same.data.changes.every((c) => !c.changed)).toBe(true);
     expect(same.write).toBeUndefined();
-    expect((await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout).toBe(head);
+    expect(await head()).toBe(before);
   });
 
-  it("モードが使わない値・config の検査を通らない値・接頭辞と同じ名前のブランチは、何も書かずに断る", async () => {
+  // 断る決定の組み合わせ（使わない値・空の一覧・config の検査・読み戻し）は branching-set-judge.test.ts が網羅する
+  it("断る決定と接頭辞と同じ名前のブランチは、--dry-run でも書くときも、何も書かずに VALIDATION_FAILED で断る", async () => {
     const { f, ctx, head } = await board();
     const before = await head();
-    await expect(
-      runCommand(configBranchingSet, ctx, { mode: "github-flow", envs: ["staging"], main: "m" }),
-    ).rejects.toMatchObject({
-      code: "VALIDATION_FAILED",
-      message: "The mode github-flow does not take --main, --env",
-      detail: "Its values are --base",
-    });
-    // develop と main が同じだと、統合の流れの入れ元と入れ先が同じになる
     for (const dry_run of [true, false])
       await expect(
-        runCommand(configBranchingSet, ctx, { mode: "git-flow", develop: "main", dry_run }),
+        runCommand(configBranchingSet, ctx, { mode: "env", envs: ["x", "main"], dry_run }),
       ).rejects.toMatchObject({
         code: "VALIDATION_FAILED",
-        message: "The values of the mode git-flow do not make valid settings",
+        message: "The values of the mode env would not read back as env",
+        detail:
+          "Check --base, --env (dg config branching set --dry-run shows the values a mode writes)",
       });
-    // 一覧が空の long-lived は github-flow と同じ値になる
-    await expect(
-      runCommand(configBranchingSet, ctx, { mode: "long-lived", branches: [] }),
-    ).rejects.toMatchObject({
-      code: "VALIDATION_FAILED",
-      detail: "Give at least one with --branch",
-    });
     // 接頭辞と同じ名前のブランチがあると、その決まりのチケットの作業ブランチを作れない（config.set と同じ検査）
     await git(f.cloneA, ["branch", "hotfix"]);
     for (const dry_run of [true, false])
