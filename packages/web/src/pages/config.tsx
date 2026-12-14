@@ -616,12 +616,13 @@ export function ConfigPage() {
   );
 
   /**
-   * ブランチ戦略のモードを選んで書いた後（config.branching.set）。5 つの値がまとめて変わったので、入力中の値を捨てて
-   * 設定とモード・グラフを読み直す（読み直せなければ、load が理由を上に出す）
+   * ブランチ戦略のモードを選んで書いた後（config.branching.set）。書いた 5 つの値の入力中の値だけを捨てて
+   * （ほかの項目の入力中の値は、保存の前に黙って消さない）、設定とモード・グラフを読み直す
+   * （読み直せなければ、load が理由を上に出す）
    */
   const branchingWritten = useCallback(
     (result: BranchingSetResult, warnings: string[]) => {
-      setDrafts({});
+      setDrafts((d) => result.changes.reduce((rest, c) => without(rest, c.key), d));
       setMessages({});
       setSaved(tr("ブランチ戦略の値を {0} の値にした", result.mode.mode));
       if (warnings.length) store.notify({ kind: "info", text: warnings.join(" / ") });

@@ -42,6 +42,16 @@ const FIELDS: ConfigField[] = [
     scope: "local",
     clears_to_default: false,
   },
+  // 5 つの値と関係のない文字の項目（モードを書いても入力中の値が残ることを確かめる）
+  {
+    key: "worktree.root",
+    type: "string",
+    summary: "worktree を置く場所",
+    description: "worktree を置く場所",
+    default: "",
+    scope: "local",
+    clears_to_default: false,
+  },
 ];
 
 const GIT_FLOW: BranchingMode = {
@@ -263,6 +273,35 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
       "保存した: ブランチ戦略の値を env の値にした",
     );
     // モードの名前を config に書く呼び出しはない（書くのは config.branching.set だけ）
+    expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
+  });
+
+  it("モードを書いても、書いた 5 つの値のほかの項目の入力中の値は残す", async () => {
+    const { client, sets } = setClient({
+      reading: GIT_FLOW,
+      base: "dev",
+      plan: () => ({
+        mode: { mode: "env", base: "main", envs: ["staging", "production"] },
+        previous: GIT_FLOW,
+        changes: TO_ENV,
+      }),
+    });
+    const form = await mount(client);
+    const field = (key: string) =>
+      document.querySelector<HTMLInputElement>(`[data-key="${key}"] input.config-text`)!;
+    // 保存の前（欄を離れる前）の入力：書く 5 つの値の 1 つと、関係のない項目
+    fireEvent.change(field("git.base_branch"), { target: { value: "typed" } });
+    fireEvent.change(field("worktree.root"), { target: { value: "../typed" } });
+
+    choose(form, "env");
+    fireEvent.click(within(form).getByText("変更を確かめる"));
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    fireEvent.click(within(confirmBox()!).getByText("保存する"));
+    await waitFor(() => expect(sets()).toHaveLength(2));
+    await screen.findByText("保存した: ブランチ戦略の値を env の値にした");
+    // 書いたキーの入力中の値は捨てて読み直した値を出し、関係のない項目の入力中の値はそのまま残す
+    await waitFor(() => expect(field("git.base_branch").value).toBe("dev"));
+    expect(field("worktree.root").value).toBe("../typed");
     expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
   });
 

@@ -233,6 +233,8 @@ function ConfirmChanges({
   onCancel(): void;
 }) {
   const changed = preview.changes.some((c) => c.changed);
+  // 5 つのキーは今はどれもチーム専用（core の configScopeOf が team を返す）で、個人の設定には書けず、config.show の local にも
+  // 入らない。だから下の上書きの知らせは今のボードでは出ない。個人の上書きを許すキーが 5 つの中にできたときのために残す
   const overridden = preview.changes.map((c) => c.key).filter((key) => key in local);
   return (
     <div
