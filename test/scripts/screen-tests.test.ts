@@ -10,7 +10,7 @@ import { planScreenRun, SCREEN_PATHS } from "../../scripts/lib/screen-tests.mjs"
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const both = ["test:layout", "test:vscode"];
 
-/** 準備が呼ぶ core のコマンドの定義と、その判定のファイル（表に載せたもの） */
+/** 準備が呼ぶ・検査が画面から動かす core のコマンドの定義と、その判定のファイル（表に載せたもの） */
 const coreFiles = [
   "packages/core/src/workflow/resolve.ts",
   "packages/core/src/commands/ticket.ts",
@@ -30,6 +30,8 @@ const coreFiles = [
   "packages/core/src/commands/ticket-base.ts",
   "packages/core/src/commands/base-create-judge.ts",
   "packages/core/src/commands/run-open-judge.ts",
+  "packages/core/src/commands/branching.ts",
+  "packages/core/src/commands/branching-set-judge.ts",
   "packages/core/src/run/record.ts",
   "packages/core/src/git/write.ts",
   "packages/core/test/helpers/git-fixture.ts",

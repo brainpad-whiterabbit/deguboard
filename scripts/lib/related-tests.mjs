@@ -65,8 +65,8 @@ function stem(file) {
  * 一覧（どちらもルートからの / 区切りのパス）。変えたテストファイルと、変えたソースのファイルと名前で対になるテスト
  * （同じディレクトリの <名前>.test.ts(x)、同じディレクトリの <名前>-*.test.ts(x) のうち同じ名前のソースを持たないもの、
  * test/ の下の <名前>.test.ts）と、DATA_FILE_TESTS で変えたファイル（ソースのファイルを含む）を読むテストを返す。
- * 名前で対になるテストも DATA_FILE_TESTS で読むテストもないソースのファイルは unpaired に、ソースでもテストでもなく DATA_FILE_TESTS でテストを選べないファイル（文書・設定など）は
- * untested に返す。
+ * 名前で対になるテストがないソースのファイルは、DATA_FILE_TESTS でテストを選んでも unpaired に返し、ソースでもテストでもなく
+ * DATA_FILE_TESTS でテストを選べないファイル（文書・設定など）は untested に返す。
  * <名前>-*.test.ts(x) を選ぶのは、flow-permission.test.ts のように 1 つのソースのテストを分けたファイルがあるため。
  * hook-settings.test.ts のように hook-settings.ts を持つものは、そのソースの対なので hook.ts では選ばない
  */
@@ -92,18 +92,18 @@ export function selectRelatedTests(changed, tests, sources) {
     const slash = file.lastIndexOf("/");
     const dir = slash === -1 ? "" : file.slice(0, slash + 1);
     const name = file.slice(slash + 1).replace(/\.[^.]+$/, "");
-    const paired = [
-      ...tests.filter(
-        (test) =>
-          test === `${dir}${name}.test.ts` ||
-          test === `${dir}${name}.test.tsx` ||
-          (test.startsWith("test/") && test.endsWith(`/${name}.test.ts`)) ||
-          isSplitTest(test, `${dir}${name}-`, sourceStems),
-      ),
-      ...dataFileReaders(file, testSet),
-    ];
+    const paired = tests.filter(
+      (test) =>
+        test === `${dir}${name}.test.ts` ||
+        test === `${dir}${name}.test.tsx` ||
+        (test.startsWith("test/") && test.endsWith(`/${name}.test.ts`)) ||
+        isSplitTest(test, `${dir}${name}-`, sourceStems),
+    );
+    // DATA_FILE_TESTS のテストは文言や表の突き合わせで、ソースの振る舞いを確かめるとは限らない。それだけで選ばれたソースも
+    // 名前で対になるテストがないと知らせる（t1399。config-list.tsx が l10n-screens.test.tsx だけで選ばれ、振る舞いの
+    // テストが見直しの前の検査で回らないことに気づけなかったため）
     if (paired.length === 0) unpaired.push(file);
-    for (const test of paired) selected.add(test);
+    for (const test of [...paired, ...dataFileReaders(file, testSet)]) selected.add(test);
   }
   return { tests: [...selected].sort(), unpaired, untested };
 }
