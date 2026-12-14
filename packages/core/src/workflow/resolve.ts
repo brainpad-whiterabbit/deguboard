@@ -225,6 +225,13 @@ export const DEFAULT_WORKFLOW: ResolvedWorkflow = resolveWorkflow({});
 export type WorkflowRowValue = string | number | readonly string[] | null;
 
 /**
+ * 行の値の種類。name は Status の表示名（自由な文字列）、fact は越える条件の事実のリスト（! の付いた否定も）、
+ * decision は権限の値、limit は WIP の上限（数か null）、stage は流れから外す段階のリスト
+ */
+export const WORKFLOW_ROW_KINDS = ["name", "fact", "decision", "limit", "stage"] as const;
+export type WorkflowRowKind = (typeof WORKFLOW_ROW_KINDS)[number];
+
+/**
  * workflow.yaml の値 1 つ（dg workflow show の sections の行。設定画面は写すだけで、既定と違うかを自分で比べない）。
  * key は項目からの鍵を . でつないだもの（states.todo.label、exceptions.abandon、flow.assign）。配列の boundaries は
  * 境目の from と to を鍵にする（boundaries.todo.in_progress.requires）。flow の段階の行（flow.assign）は decide の値で、
@@ -232,6 +239,8 @@ export type WorkflowRowValue = string | number | readonly string[] | null;
  */
 export interface WorkflowRow {
   key: string;
+  /** 値の種類。値の読み方は key の形でなくこれで決める（独自の段階には requires のような名前も付けられ、その行 flow.requires は権限の値） */
+  kind: WorkflowRowKind;
   /** 省いた値を Core の既定で補った、今効いている値 */
   value: WorkflowRowValue;
   /** Core の既定の値。独自の段階の行（decide）には既定がないので持たない */
@@ -251,8 +260,19 @@ export interface WorkflowSection {
   rows: WorkflowRow[];
 }
 
-function workflowRow(key: string, value: WorkflowRowValue, def: WorkflowRowValue): WorkflowRow {
-  return { key, value, default: def, modified: JSON.stringify(value) !== JSON.stringify(def) };
+function workflowRow(
+  key: string,
+  kind: WorkflowRowKind,
+  value: WorkflowRowValue,
+  def: WorkflowRowValue,
+): WorkflowRow {
+  return {
+    key,
+    kind,
+    value,
+    default: def,
+    modified: JSON.stringify(value) !== JSON.stringify(def),
+  };
 }
 
 /**
@@ -262,41 +282,44 @@ function workflowRow(key: string, value: WorkflowRowValue, def: WorkflowRowValue
 export function workflowSections(wf: ResolvedWorkflow): WorkflowSection[] {
   const d = DEFAULT_WORKFLOW;
   const rows: Record<string, WorkflowRow[]> = {
-    states: STATUSES.map((s) => workflowRow(`states.${s}.label`, wf.labels[s], d.labels[s])),
+    states: STATUSES.map((s) =>
+      workflowRow(`states.${s}.label`, "name", wf.labels[s], d.labels[s]),
+    ),
     boundaries: wf.boundaries.flatMap((b, i) => {
       const key = `boundaries.${b.from}.${b.to}`;
       return [
-        workflowRow(`${key}.requires`, [...b.requires], [...d.boundaries[i]!.requires]),
-        workflowRow(`${key}.decide`, b.decide, d.boundaries[i]!.decide),
+        workflowRow(`${key}.requires`, "fact", [...b.requires], [...d.boundaries[i]!.requires]),
+        workflowRow(`${key}.decide`, "decision", b.decide, d.boundaries[i]!.decide),
       ];
     }),
     exceptions: EXCEPTION_MOVES.map((m) =>
-      workflowRow(`exceptions.${m}`, wf.exceptions[m], d.exceptions[m]),
+      workflowRow(`exceptions.${m}`, "decision", wf.exceptions[m], d.exceptions[m]),
     ),
     wip: STATUSES.filter((s) => wf.wip[s] !== undefined || d.wip[s] !== undefined).map((s) =>
-      workflowRow(`wip.${s}`, wf.wip[s] ?? null, d.wip[s] ?? null),
+      workflowRow(`wip.${s}`, "limit", wf.wip[s] ?? null, d.wip[s] ?? null),
     ),
     flow: [
       ...FLOW_DECIDED_STAGES.flatMap((s) => [
-        workflowRow(`flow.${s}`, wf.flow.stages[s], d.flow.stages[s]),
+        workflowRow(`flow.${s}`, "decision", wf.flow.stages[s], d.flow.stages[s]),
         ...(isEnterStage(s)
-          ? [workflowRow(`flow.${s}.enter`, wf.flow.enter[s], d.flow.enter[s])]
+          ? [workflowRow(`flow.${s}.enter`, "decision", wf.flow.enter[s], d.flow.enter[s])]
           : []),
       ]),
       ...wf.flow.custom.flatMap((c) => [
         {
           key: `flow.${c.id}`,
+          kind: "decision" as const,
           value: c.decide,
           modified: true,
           custom: { after: c.after, guide: c.guide },
         },
         // 独自の段階も enter には既定がある（省ける）
-        workflowRow(`flow.${c.id}.enter`, c.enter, DEFAULT_ENTER),
+        workflowRow(`flow.${c.id}.enter`, "decision", c.enter, DEFAULT_ENTER),
       ]),
-      workflowRow(`flow.${FLOW_SKIP_KEY}`, [...wf.flow.skip], [...d.flow.skip]),
+      workflowRow(`flow.${FLOW_SKIP_KEY}`, "stage", [...wf.flow.skip], [...d.flow.skip]),
     ],
     governance: GOVERNANCE_OPERATIONS.map((o) =>
-      workflowRow(`governance.${o}`, wf.governance[o], d.governance[o]),
+      workflowRow(`governance.${o}`, "decision", wf.governance[o], d.governance[o]),
     ),
   };
   return Object.entries(rows).map(([key, list]) => ({

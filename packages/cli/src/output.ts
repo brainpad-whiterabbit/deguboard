@@ -94,13 +94,14 @@ function isWorkflowView(data: unknown): data is Row & { sections: WorkflowSectio
 }
 
 /**
- * dg workflow show の sections を、鍵ごとの行（key・value・default・modified・custom）にする。
+ * dg workflow show の sections を、鍵ごとの行（key・kind・value・default・modified・custom）にする。
  * 鍵は項目の名前で始まるので項目の列は置かない。値は空の配列と上限のない wip（null）を空のセルと分けて出す
  */
 function sectionRows(sections: WorkflowSection[]): Row[] {
   return sections.flatMap((s) =>
     s.rows.map((r) => ({
       key: r.key,
+      kind: r.kind,
       value: rowValue(r.value),
       default: "default" in r ? rowValue(r.default) : "",
       modified: r.modified,

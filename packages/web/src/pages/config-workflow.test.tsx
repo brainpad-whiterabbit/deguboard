@@ -7,6 +7,7 @@ import {
   DEFAULT_WORKFLOW,
   FACT_NAMES,
   FLOW_BUNDLED_STAGES,
+  WORKFLOW_ROW_KINDS,
   resolveWorkflow,
   workflowSections,
   type WorkflowDefinition,
@@ -258,6 +259,44 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(rowOf("flow.audit").querySelector(".config-workflow-custom")).toBeNull();
   });
 
+  it("requires という名前の独自の段階の行は、キーが .requires で終わっても、事実でなく権限の値の言葉で出す（表は行の値の種類で引く）", async () => {
+    const def: WorkflowDefinition = {
+      ...WRITTEN_OVER_BASE,
+      flow: {
+        ...WRITTEN_OVER_BASE.flow,
+        requires: { decide: "human_only", after: "plan", guide: "docs/flow/requires.md" },
+      },
+    };
+    const c = client(workflowView(def));
+    await mount(c);
+    await waitFor(() => expect(sectionOf("flow")).toBeTruthy());
+    const row = c.data.workflow
+      .sections!.flatMap((s) => s.rows)
+      .find((r) => r.key === "flow.requires")!;
+    expect(row).toMatchObject({ kind: "decision", value: "human_only" });
+    expect(cells("flow.requires")).toEqual([
+      "requires",
+      "flow.requires",
+      "人だけ human_only独自の段階",
+    ]);
+    expect(
+      [...rowOf("flow.requires").querySelectorAll(".config-workflow-item > *")].map((e) => [
+        e.tagName,
+        e.textContent,
+      ]),
+    ).toEqual([
+      ["SPAN", "人だけ"],
+      ["CODE", "human_only"],
+    ]);
+    expect(cells("flow.requires.enter")[2]).toBe("だれでも anyone");
+    // 境目の越える条件の行は、同じ .requires で終わるキーでも事実の言葉のまま
+    expect(cells("boundaries.todo.in_progress.requires")[2]).toBe("依存先が終わった deps_done");
+    // 値の言葉での検索にも当たる
+    expect(
+      workflowMatches(c.data.workflow.sections!, "人だけ").flatMap((s) => s.rows.map((r) => r.key)),
+    ).toContain("flow.requires");
+  });
+
   it("段階に入る値（enter）を、段階の行の次の行に出す。書いた値には「変更あり」と既定を付け、独自の段階の enter は札なしで出す", async () => {
     const c = client(workflowView(WRITTEN_OVER_BASE));
     await mount(c);
@@ -491,23 +530,32 @@ describe("Workflow のタブの部品", () => {
     expect(workflowRowName("flow.deploy-staging.enter")).toBe("deploy-staging に入る");
   });
 
-  it("core のどの権限の値・事実・同梱の段階にも言葉があり、どの表で引くかは行の key で決める（表示名と WIP の上限は言葉を持たない）", () => {
-    for (const d of DECISIONS) {
-      expect(workflowValueWord("governance.delete", d), d).toBeDefined();
-      expect(workflowValueWord("flow.audit.enter", d), d).toBeDefined();
-    }
+  it("core のどの権限の値・事実・同梱の段階にも言葉があり、どの表で引くかは行の値の種類（kind）で決める（表示名と WIP の上限は言葉を持たない）", () => {
+    for (const d of DECISIONS) expect(workflowValueWord("decision", d), d).toBeDefined();
     for (const f of FACT_NAMES) {
-      const word = workflowValueWord("boundaries.review.done.requires", f);
+      const word = workflowValueWord("fact", f);
       expect(word, f).toBeDefined();
-      expect(workflowValueWord("boundaries.review.done.requires", `!${f}`)).toBe(`否定：${word}`);
+      expect(workflowValueWord("fact", `!${f}`)).toBe(`否定：${word}`);
     }
-    for (const s of FLOW_BUNDLED_STAGES) expect(workflowValueWord("flow.skip", s), s).toBeDefined();
+    for (const s of FLOW_BUNDLED_STAGES) expect(workflowValueWord("stage", s), s).toBeDefined();
     // 独自の段階と知らない値は言葉を持たない
-    expect(workflowValueWord("flow.skip", "deploy-staging")).toBeUndefined();
-    expect(workflowValueWord("boundaries.review.done.requires", "unknown")).toBeUndefined();
-    // 表示名に権限の値と同じ文字を書いても訳さない
-    expect(workflowValueWord("states.todo.label", "anyone")).toBeUndefined();
-    expect(workflowValueWord("wip.todo", "3")).toBeUndefined();
+    expect(workflowValueWord("stage", "deploy-staging")).toBeUndefined();
+    expect(workflowValueWord("fact", "unknown")).toBeUndefined();
+    // ほかの種類の表では引かない：表示名に権限の値と同じ文字を書いても訳さない
+    for (const kind of WORKFLOW_ROW_KINDS.filter((k) => k !== "decision"))
+      expect(workflowValueWord(kind, "anyone"), kind).toBeUndefined();
+    expect(workflowValueWord("limit", "3")).toBeUndefined();
+    // 種類のない行（前の版の画面が残した cache）は言葉を持たず、元の値だけを出す
+    expect(workflowValueWord(undefined, "anyone")).toBeUndefined();
+  });
+
+  it("core が返すどの行の値も、その行の値の種類の表で言葉を引ける（種類を足したときの漏れを防ぐ）", () => {
+    const rows = workflowSections(resolveWorkflow(WRITTEN_OVER_BASE)).flatMap((s) => s.rows);
+    expect(new Set(rows.map((r) => r.kind))).toEqual(new Set(WORKFLOW_ROW_KINDS));
+    const worded = { name: false, limit: false, fact: true, decision: true, stage: true };
+    for (const r of rows)
+      for (const v of Array.isArray(r.value) ? r.value : r.value === null ? [] : [String(r.value)])
+        expect(workflowValueWord(r.kind, v) !== undefined, `${r.key} ${v}`).toBe(worded[r.kind]);
   });
 
   it("workflowMatches は値の言葉でも当たる", () => {
