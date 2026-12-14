@@ -3585,6 +3585,21 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-branching-changes tr.changed td:last-child code {
   font-weight: 600;
 }
+/* 左パネルの狭い幅では、キーを 1 行に出し、その下に変更前と変更後を並べる（3 列だとキーが 1 字ずつ折り返す） */
+[data-surface="sidebar"] .config-branching-changes {
+  display: block;
+}
+[data-surface="sidebar"] .config-branching-changes thead,
+[data-surface="sidebar"] .config-branching-changes tbody {
+  display: block;
+}
+[data-surface="sidebar"] .config-branching-changes tr {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+[data-surface="sidebar"] .config-branching-changes th:first-child {
+  grid-column: 1 / -1;
+}
 .config-branching-custom {
   color: var(--vscode-editorWarning-foreground, var(--dg-warning));
 }
