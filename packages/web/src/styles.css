@@ -3301,10 +3301,15 @@ button.row-label.label-procedure[aria-pressed="true"] {
   margin: 0.35rem 0;
 }
 .config-group {
-  margin-bottom: 0.4rem;
-}
-.config-group:has(> .config-fold[open]) {
   margin-bottom: 1rem;
+}
+.config-group h3 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--dg-border);
+}
+/* 開け閉めする節（チームと自分のタブ）。閉じた節は見出しだけを詰めて並べる */
+.config-group:has(> .config-fold:not([open])) {
+  margin-bottom: 0.4rem;
 }
 /* 節の見出し：押すと開け閉めする（.fold の印）。名前の後ろに項目の数・変えた数・（閉じたブランチ戦略は）モードを並べ、狭い幅では折り返す */
 .config-fold > summary {
@@ -3317,6 +3322,8 @@ button.row-label.label-procedure[aria-pressed="true"] {
 }
 .config-fold > summary h3 {
   margin: 0;
+  padding: 0;
+  border-bottom: 0;
 }
 .config-group-count,
 .config-group-mode {
