@@ -281,365 +281,434 @@ config.yaml
 [placeholder] 設定を検索（名前・キー・説明）
 コミットと push
 コミットの仕方
-commit.mode
+[title] 既定の batch に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は batch
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 commit.mode）
-チケットの書き込みをいつコミットするか
 each
 batch
 （既定）
 manual
-[title] 既定の batch に戻す
-既定に戻す
+[title] チケットの書き込みをいつコミットするか
+チケットの書き込みをいつコミットするか
+詳しく
+commit.mode
 [aria-label] 選んでいる値の説明
 each
 書き込みのたびにコミットする
-詳しく
 commit.mode
 push の仕方
-push.mode
+[title] 既定の auto に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は auto
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 push.mode）
-コミットをいつ push するか
 auto
 （既定）
 manual
-[title] 既定の auto に戻す
-既定に戻す
+[title] コミットをいつ push するか
+コミットをいつ push するか
 詳しく
+push.mode
 push.mode
 エージェント
 テストのコマンド
-actions.test
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 actions.test）
-品質ゲートの検査が回すコマンド
 空
 [aria-label] 項目
 [placeholder] 例 [mise, run, check]
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: 品質ゲートの検査を判定しない
+[title] 品質ゲートの検査が回すコマンド
+品質ゲートの検査が回すコマンド
 詳しく
 actions.test
+空のとき: 品質ゲートの検査を判定しない
+actions.test
+空のとき: 品質ゲートの検査を判定しない
 軽い検査のコマンド
-actions.light_test
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 actions.light_test）
-変更が軽いパスだけのとき、actions.test の代わりに回す検査
 空
 [aria-label] 項目
 [placeholder] 例 [mise, run, check:light]
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: 軽い検査を使わない（actions.test を回す）
+[title] 変更が軽いパスだけのとき、actions.test の代わりに回す検査
+変更が軽いパスだけのとき、actions.test の代わりに回す検査
 詳しく
 actions.light_test
+空のとき: 軽い検査を使わない（actions.test を回す）
+actions.light_test
+空のとき: 軽い検査を使わない（actions.test を回す）
 軽い検査で済ませるパス
-actions.light_paths
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 actions.light_paths）
-軽い検査で済ませてよいファイルの glob
 空
 [aria-label] 項目
 [placeholder] 例 docs/**
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: 軽い検査を使わない（actions.test を回す）
+[title] 軽い検査で済ませてよいファイルの glob
+軽い検査で済ませてよいファイルの glob
 詳しく
 actions.light_paths
+空のとき: 軽い検査を使わない（actions.test を回す）
+actions.light_paths
+空のとき: 軽い検査を使わない（actions.test を回す）
 見直しの前の検査のコマンド
-actions.pre_review_test
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 actions.pre_review_test）
-dg gate --only check が見直しの前に、actions.test の代わりに回す検査
 空
 [aria-label] 項目
 [placeholder] 例 [mise, run, check:pre-review]
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: dg gate --only check は actions.test を回す
+[title] dg gate --only check が見直しの前に、actions.test の代わりに回す検査
+dg gate --only check が見直しの前に、actions.test の代わりに回す検査
 詳しく
 actions.pre_review_test
+空のとき: dg gate --only check は actions.test を回す
+actions.pre_review_test
+空のとき: dg gate --only check は actions.test を回す
 同時に進めるチケットの上限
-work.parallel
+[title] 既定の 3 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 3
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 work.parallel）
+[title] Plan のチケットを同時に進める数の上限（1〜10）
 Plan のチケットを同時に進める数の上限（1〜10）
-[title] 既定の 3 に戻す
-既定に戻す
 詳しく
 work.parallel
+work.parallel
 見直しとマージの進め方
-review.mode
+[title] 既定の pr に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は pr
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 review.mode）
-見直しとマージを GitHub の PR で進めるか
 pr
 （既定）
 local
-[title] 既定の pr に戻す
-既定に戻す
+[title] 見直しとマージを GitHub の PR で進めるか
+見直しとマージを GitHub の PR で進めるか
 詳しく
 review.mode
+review.mode
 重いとみなす見直しの指摘の種類
-review.heavy_categories
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 review.heavy_categories）
-いつも重いとみなす見直しの指摘の category
 空
 [aria-label] 項目
 [placeholder] 項目を足す
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: 見直し役の severity のまま
+[title] いつも重いとみなす見直しの指摘の category
+いつも重いとみなす見直しの指摘の category
 詳しく
 review.heavy_categories
+空のとき: 見直し役の severity のまま
+review.heavy_categories
+空のとき: 見直し役の severity のまま
 Iteration に入れてから進める
-lint.require_iteration
+[title] 既定の false に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は false
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 lint.require_iteration）
-Iteration に入らずに進んだチケットを dg lint が指摘する
 無効
-[title] 既定の false に戻す
-既定に戻す
+[title] Iteration に入らずに進んだチケットを dg lint が指摘する
+Iteration に入らずに進んだチケットを dg lint が指摘する
 詳しく
 lint.require_iteration
+lint.require_iteration
 段階 light のモデル
-models.light
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.light）
-Plan の段階 light と調べものに使うモデル
 [placeholder] 例 haiku
-[title] 既定の  に戻す
-既定に戻す
-空のとき: 親のモデル
+[title] Plan の段階 light と調べものに使うモデル
+Plan の段階 light と調べものに使うモデル
 詳しく
 models.light
+空のとき: 親のモデル
+models.light
+空のとき: 親のモデル
 段階 standard のモデル
-models.standard
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.standard）
-Plan の段階 standard に使うモデル
 [placeholder] 例 sonnet
-[title] 既定の  に戻す
-既定に戻す
-空のとき: 親のモデル
+[title] Plan の段階 standard に使うモデル
+Plan の段階 standard に使うモデル
 詳しく
 models.standard
+空のとき: 親のモデル
+models.standard
+空のとき: 親のモデル
 段階 heavy のモデル
-models.heavy
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.heavy）
-Plan の段階 heavy に使うモデル
 [placeholder] 例 opus
-[title] 既定の  に戻す
-既定に戻す
-空のとき: 親のモデル
+[title] Plan の段階 heavy に使うモデル
+Plan の段階 heavy に使うモデル
 詳しく
 models.heavy
+空のとき: 親のモデル
+models.heavy
+空のとき: 親のモデル
 段階 light のモデル（Claude Code）
-models.claude-code.light
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.claude-code.light）
+[title] この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
-[title] 既定の  に戻す
-既定に戻す
-空のとき: models.light を使う
 詳しく
 models.claude-code.light
+空のとき: models.light を使う
+models.claude-code.light
+空のとき: models.light を使う
 段階 standard のモデル（Claude Code）
-models.claude-code.standard
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.claude-code.standard）
+[title] この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
-[title] 既定の  に戻す
-既定に戻す
-空のとき: models.standard を使う
 詳しく
 models.claude-code.standard
+空のとき: models.standard を使う
+models.claude-code.standard
+空のとき: models.standard を使う
 段階 heavy のモデル（Claude Code）
-models.claude-code.heavy
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.claude-code.heavy）
+[title] この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
-[title] 既定の  に戻す
-既定に戻す
-空のとき: models.heavy を使う
 詳しく
 models.claude-code.heavy
+空のとき: models.heavy を使う
+models.claude-code.heavy
+空のとき: models.heavy を使う
 段階 light のモデル（Codex）
-models.codex.light
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.codex.light）
+[title] この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
-[title] 既定の  に戻す
-既定に戻す
-空のとき: models.light を使う
 詳しく
 models.codex.light
+空のとき: models.light を使う
+models.codex.light
+空のとき: models.light を使う
 段階 standard のモデル（Codex）
-models.codex.standard
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.codex.standard）
+[title] この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
-[title] 既定の  に戻す
-既定に戻す
-空のとき: models.standard を使う
 詳しく
 models.codex.standard
+空のとき: models.standard を使う
+models.codex.standard
+空のとき: models.standard を使う
 段階 heavy のモデル（Codex）
-models.codex.heavy
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 models.codex.heavy）
+[title] この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
 この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
-[title] 既定の  に戻す
-既定に戻す
-空のとき: models.heavy を使う
 詳しく
 models.codex.heavy
+空のとき: models.heavy を使う
+models.codex.heavy
+空のとき: models.heavy を使う
 計測
 会話記録から使用量を読む
-metrics.read_transcripts
+[title] 既定の true に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は true
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 metrics.read_transcripts）
-会話記録を読んで使用量を補う
 無効
-[title] 既定の true に戻す
-既定に戻す
+[title] 会話記録を読んで使用量を補う
+会話記録を読んで使用量を補う
 詳しく
 metrics.read_transcripts
+metrics.read_transcripts
 検査とテストに数えるコマンドに足すもの
-metrics.check_commands
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 metrics.check_commands）
-Run の check_seconds で、検査とテストに数えるコマンドに足すもの
 空
 [aria-label] 項目
 [placeholder] 例 mise run test
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: 既定のコマンドだけを数える
+[title] Run の check_seconds で、検査とテストに数えるコマンドに足すもの
+Run の check_seconds で、検査とテストに数えるコマンドに足すもの
 詳しく
 metrics.check_commands
+空のとき: 既定のコマンドだけを数える
+metrics.check_commands
+空のとき: 既定のコマンドだけを数える
 通知
 承認待ちが増えたら通知する
-notify.approvals
+[title] 既定の true に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は true
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 notify.approvals）
-承認待ちの Plan や review のチケットが増えたら VS Code で通知する
 無効
-[title] 既定の true に戻す
-既定に戻す
+[title] 承認待ちの Plan や review のチケットが増えたら VS Code で通知する
+承認待ちの Plan や review のチケットが増えたら VS Code で通知する
 詳しく
+notify.approvals
 notify.approvals
 Git
 コードのリモート
-git.remote
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.remote）
-コードのリモート（作業ブランチと PR）
 [value] origin
-空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+[title] コードのリモート（作業ブランチと PR）
+コードのリモート（作業ブランチと PR）
 詳しく
 git.remote
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+git.remote
 データのリモート
-git.data_remote
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.data_remote）
-カンバンのデータを fetch・push するリモート
 [placeholder] 例 deguboard-data
-空のとき: git.remote を使う
+[title] カンバンのデータを fetch・push するリモート
+カンバンのデータを fetch・push するリモート
 詳しく
 git.data_remote
+空のとき: git.remote を使う
+git.data_remote
+空のとき: git.remote を使う
 データのブランチ
-git.data_branch
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.data_branch）
-データのリモートで、このリポジトリのカンバンを置くブランチ
 [placeholder] 例 deguboard-webapp
 [value] deguboard
-空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+[title] データのリモートで、このリポジトリのカンバンを置くブランチ
+データのリモートで、このリポジトリのカンバンを置くブランチ
 詳しく
 git.data_branch
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+git.data_branch
 worktree の置き場所
-worktree.root
+[title] 既定の ../<repo>.worktrees に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は ../<repo>.worktrees
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 worktree.root）
+[title] 作業 worktree の置き場所
 作業 worktree の置き場所
-[title] 既定の ../<repo>.worktrees に戻す
-既定に戻す
-空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 詳しく
 worktree.root
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+worktree.root
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 worktree の準備のコマンド
-worktree.setup
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 worktree.setup）
-新しい作業 worktree で最初に回す準備のコマンド
 空
 [aria-label] 項目
 [placeholder] 例 [mise, run, setup]
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: 何も回さない
+[title] 新しい作業 worktree で最初に回す準備のコマンド
+新しい作業 worktree で最初に回す準備のコマンド
 詳しく
 worktree.setup
+空のとき: 何も回さない
+worktree.setup
+空のとき: 何も回さない
 ブランチ戦略
 読み取ったモード
 github-flow
@@ -670,349 +739,379 @@ env
 dg config branching set
 ）
 基準のブランチ
-git.base_branch
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.base_branch）
-チケットの base の既定
 [value] main
-空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+[title] チケットの base の既定
+チケットの base の既定
 詳しく
 git.base_branch
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+git.base_branch
 ラベルごとの base のブランチ
-git.label_bases
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.label_bases）
-ラベルを持つチケットの base のブランチ（<label>=<branch> の形）
 空
 [aria-label] 項目
 [placeholder] 例 hotfix=release/1.x
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: ラベルから base を決めるチケットはない
+[title] ラベルを持つチケットの base のブランチ（<label>=<branch> の形）
+ラベルを持つチケットの base のブランチ（<label>=<branch> の形）
 詳しく
 git.label_bases
+空のとき: ラベルから base を決めるチケットはない
+git.label_bases
+空のとき: ラベルから base を決めるチケットはない
 ラベルごとの作業ブランチの接頭辞
-git.label_prefixes
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.label_prefixes）
-ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）
 空
 [aria-label] 項目
 [placeholder] 例 hotfix=hotfix
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: 作業ブランチに接頭辞を付けない
+[title] ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）
+ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）
 詳しく
 git.label_prefixes
+空のとき: 作業ブランチに接頭辞を付けない
+git.label_prefixes
+空のとき: 作業ブランチに接頭辞を付けない
 ブランチどうしの統合の流れ
-git.promotions
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.promotions）
-ほかのブランチへ統合する長く続くブランチ（<from>=<to> の形）
 空
 [aria-label] 項目
 [placeholder] 例 develop=main
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ
+[title] ほかのブランチへ統合する長く続くブランチ（<from>=<to> の形）
+ほかのブランチへ統合する長く続くブランチ（<from>=<to> の形）
 詳しく
 git.promotions
+空のとき: dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ
+git.promotions
+空のとき: dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ
 マージの方法
-merge.method
+[title] 既定の squash に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は squash
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 merge.method）
-dg pr merge の既定のマージの方法
 squash
 （既定）
 merge
 rebase
-[title] 既定の squash に戻す
-既定に戻す
+[title] dg pr merge の既定のマージの方法
+dg pr merge の既定のマージの方法
 詳しく
 merge.method
+merge.method
 向き先ごとのマージの方法
-merge.base_methods
+[title] 既定の 空 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 空
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 merge.base_methods）
-base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
 空
 [aria-label] 項目
 [placeholder] 例 [feature/*=squash, main=merge]
 足す
-[title] 既定の 空 に戻す
-既定に戻す
-空のとき: どの base にも merge.method を使う
+[title] base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
+base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
 詳しく
 merge.base_methods
+空のとき: どの base にも merge.method を使う
+merge.base_methods
+空のとき: どの base にも merge.method を使う
 マージしたら作業ブランチを消す
-merge.delete_branch
+[title] 既定の false に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は false
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 merge.delete_branch）
-dg pr merge でマージしたら作業ブランチも消す
 無効
-[title] 既定の false に戻す
-既定に戻す
+[title] dg pr merge でマージしたら作業ブランチも消す
+dg pr merge でマージしたら作業ブランチも消す
 詳しく
 merge.delete_branch
+merge.delete_branch
 マージしたらローカルの base を最新にする
-merge.update_base
+[title] 既定の true に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は true
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 merge.update_base）
-PR がマージされたら、ローカルの base を早送りする
 無効
-[title] 既定の true に戻す
-既定に戻す
+[title] PR がマージされたら、ローカルの base を早送りする
+PR がマージされたら、ローカルの base を早送りする
 詳しく
+merge.update_base
 merge.update_base
 チケット
 優先度 high の判断基準
-priority.high
+[title] 既定の 利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検査が通らない・ほかのチケットを止めている に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検査が通らない・ほかのチケットを止めている
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 priority.high）
+[title] 優先度 high の判断基準
 優先度 high の判断基準
-[title] 既定の 利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検査が通らない・ほかのチケットを止めている に戻す
-既定に戻す
-空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 詳しく
 priority.high
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+priority.high
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 優先度 medium の判断基準
-priority.medium
+[title] 既定の 機能の追加と改善・テストの抜けと不安定なテスト・内部の文書の食い違い・今は害のない規約違反・大きく古い依存 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 機能の追加と改善・テストの抜けと不安定なテスト・内部の文書の食い違い・今は害のない規約違反・大きく古い依存
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 priority.medium）
+[title] 優先度 medium（既定）の判断基準
 優先度 medium（既定）の判断基準
-[title] 既定の 機能の追加と改善・テストの抜けと不安定なテスト・内部の文書の食い違い・今は害のない規約違反・大きく古い依存 に戻す
-既定に戻す
-空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 詳しく
 priority.medium
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+priority.medium
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 優先度 low の判断基準
-priority.low
+[title] 既定の 使われていないコードと依存・設定の重複・言い回しの揺れ・急がない調査と検討 に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 使われていないコードと依存・設定の重複・言い回しの揺れ・急がない調査と検討
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 priority.low）
+[title] 優先度 low の判断基準
 優先度 low の判断基準
-[title] 既定の 使われていないコードと依存・設定の重複・言い回しの揺れ・急がない調査と検討 に戻す
-既定に戻す
-空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 詳しく
 priority.low
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
+priority.low
+空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 ガイドの差し込み
+[title] guide の題名の直後に差し込む文書。リポジトリの最上位からの相対パス
 guide の題名の直後に差し込む文書。リポジトリの最上位からの相対パス
-空のとき: 差し込まない
 詳しく
+guide.notes.*
+空のとき: 差し込まない
 guide.notes.overview
-[title] 差し込む文書（概要）
+[title] 差し込む文書（概要） (guide.notes.overview)
 概要
-guide.notes.overview
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
+[title] 既定は 
+変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.overview）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（起票） (guide.notes.import)
+チケットの起票
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（起票）
-チケットの起票
-guide.notes.import
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.import）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（割り当て） (guide.notes.assign)
+割り当て
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（割り当て）
-割り当て
-guide.notes.assign
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.assign）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（点検） (guide.notes.check)
+点検
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（点検）
-点検
-guide.notes.check
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.check）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（計画） (guide.notes.plan)
+計画
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（計画）
-計画
-guide.notes.plan
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.plan）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（作業） (guide.notes.work)
+作業
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（作業）
-作業
-guide.notes.work
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.work）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（Run） (guide.notes.run)
+Run
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（Run）
-Run
-guide.notes.run
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.run）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（並べて進める） (guide.notes.parallel)
+並べて進める
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（並べて進める）
-並べて進める
-guide.notes.parallel
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.parallel）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（見直しと品質ゲート） (guide.notes.review)
+見直しと品質ゲート
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（見直しと品質ゲート）
-見直しと品質ゲート
-guide.notes.review
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.review）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（リポジトリの見直し） (guide.notes.audit)
+リポジトリの見直し
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（リポジトリの見直し）
-リポジトリの見直し
-guide.notes.audit
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.audit）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（リリース） (guide.notes.release)
+リリース
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（リリース）
-リリース
-guide.notes.release
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.release）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（完了） (guide.notes.done)
+完了
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（完了）
-完了
-guide.notes.done
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.done）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（書き換え） (guide.notes.change)
+書き換え
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（書き換え）
-書き換え
-guide.notes.change
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.change）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（検討） (guide.notes.discuss)
+検討
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（検討）
-検討
-guide.notes.discuss
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.discuss）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（様子） (guide.notes.status)
+様子
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（様子）
-様子
-guide.notes.status
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.status）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（説明） (guide.notes.explain)
+説明
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（説明）
-説明
-guide.notes.explain
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.explain）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（振り返り） (guide.notes.retro)
+振り返り
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（振り返り）
-振り返り
-guide.notes.retro
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.retro）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（設定） (guide.notes.config)
+設定
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（設定）
-設定
-guide.notes.config
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.config）
+[placeholder] 例 docs/notes.md
+[title] 差し込む文書（一気通し） (guide.notes.all)
+一気通し
+[title] 既定の  に戻す
+[aria-label] 既定に戻す
+↺
 [title] 既定は 
 変更あり
-[placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
-[title] 差し込む文書（一気通し）
-一気通し
-guide.notes.all
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 guide.notes.all）
-[title] 既定は 
-変更あり
 [placeholder] 例 docs/notes.md
-[title] 既定の  に戻す
-既定に戻す
 
 ## パネルのチケット詳細
 t2
