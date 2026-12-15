@@ -23,6 +23,16 @@ export function isModified(value: unknown, defaultValue: unknown): boolean {
   return JSON.stringify(value) !== JSON.stringify(defaultValue);
 }
 
+/** 空の値か（空のときの動きを欄の下に出す・値のない差し込み先を行に出さない）。リストは中身がないとき */
+export function isEmptyValue(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
 /**
  * 空にすると既定に戻る（core の config.set が値を消す）項目と値か。
  * どの項目がそうかは core の項目の定義（config.show の fields の clears_to_default）が決め、画面では型や既定値から判断しない
