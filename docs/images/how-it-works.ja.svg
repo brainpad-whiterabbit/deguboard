@@ -57,7 +57,7 @@
   <text x="717" y="45" text-anchor="middle">AI エージェント（Claude Code など）</text>
   <rect class="box" x="150" y="100" width="315" height="50" rx="6"/>
   <text x="307" y="121" text-anchor="middle">画面（React）</text>
-  <text x="307" y="139" text-anchor="middle" class="sub">VS Code の Webview に出す</text>
+  <text x="307" y="139" text-anchor="middle" class="sub">VS Code の Webview かブラウザ（dg serve）に出す</text>
   <rect class="box" x="150" y="190" width="150" height="52" rx="6"/>
   <text x="225" y="212" text-anchor="middle">VS Code 拡張</text>
   <text x="225" y="230" text-anchor="middle" class="sub">拡張ホスト</text>

@@ -946,22 +946,39 @@ describe.each(SCHEMES)("左パネルのカンバンの上の端に貼り付け�
       expect(stuck.pageScroll, "画面が横に溢れない").toBeLessThanOrEqual(stuck.pageClient);
 
       // 一番上の近くで貼り付いても、目標を縮めた分だけ一覧が上へ戻されて貼り付きが行き来しない（スクロールの錨を切っている）
-      const near = await page.evaluate(async () => {
+      // 固定の時間は待たず、貼り付きの印が望む形になり、その形の見出しの高さを ResizeObserver が書くまで待つ
+      const settled = (pinned: boolean) => {
+        const pin = document.querySelector<HTMLElement>(".board-pin")!;
         const main = document.querySelector<HTMLElement>(".page")!;
-        main.scrollTop = 0;
-        await new Promise((r) => setTimeout(r, 100));
+        const measured = parseFloat(main.style.getPropertyValue("--dg-board-head-h"));
+        return (
+          pin.classList.contains("is-pinned") === pinned &&
+          Math.abs(measured - pin.getBoundingClientRect().height) <= 1
+        );
+      };
+      await page.evaluate(() => {
+        document.querySelector<HTMLElement>(".page")!.scrollTop = 0;
+      });
+      await page.waitForFunction(settled, false);
+      const target = await page.evaluate(() => {
+        const main = document.querySelector<HTMLElement>(".page")!;
         // 見出しの上に頼み方の案内（.ask-hint）があるので、見出しの直前の目印の位置から少しだけ先へ送る
         const mark =
           document.querySelector(".board-pin-mark")!.getBoundingClientRect().top -
           main.getBoundingClientRect().top;
-        const target = Math.round(mark) + 12;
-        main.scrollTop = target;
-        await new Promise((r) => setTimeout(r, 300));
+        const to = Math.round(mark) + 12;
+        main.scrollTop = to;
+        return to;
+      });
+      await page.waitForFunction(settled, true);
+      const near = await page.evaluate(async (to) => {
+        // 縮めた高さで組み直した後に錨が一覧を戻すなら、ここまでに動いている。念のため 2 フレーム待ってから測る
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
         return {
-          moved: main.scrollTop - target,
+          moved: document.querySelector<HTMLElement>(".page")!.scrollTop - to,
           pinned: !!document.querySelector(".board-pin.is-pinned"),
         };
-      });
+      }, target);
       expect(near, "貼り付いたまま位置も動かない").toEqual({ moved: 0, pinned: true });
 
       // 最初の節（Todo）の見出しが見出しの下に貼り付くまで送り、さらに次の節の見出しが来たら押し出されて入れ替わる
