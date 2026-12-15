@@ -1,0 +1,35 @@
+{
+  "id": "r20261215-084906-9ea5",
+  "ticket": "t1426",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-15T08:49:06Z",
+  "finished_at": "2026-12-15T08:49:42Z",
+  "result": "success",
+  "error": null,
+  "retries": 1,
+  "retry_reasons": [
+    "usage の設定の説明の案内が、説明を表示する dg config show --fields を指していなかった"
+  ],
+  "usage": {
+    "input": 16,
+    "output": 3378,
+    "cache_read": 282107,
+    "cache_write": 30482
+  },
+  "tools": {
+    "read": 1,
+    "search": 0,
+    "write": 2,
+    "bash": 5,
+    "other": 1,
+    "read_before_write": 1,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "6ebc1a35-0971-4e1d-bff3-b98ec757b473",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 11
+}
