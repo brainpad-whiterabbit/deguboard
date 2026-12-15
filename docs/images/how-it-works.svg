@@ -57,7 +57,7 @@
   <text x="717" y="45" text-anchor="middle">AI agent (Claude Code and others)</text>
   <rect class="box" x="150" y="100" width="315" height="50" rx="6"/>
   <text x="307" y="121" text-anchor="middle">Screens (React)</text>
-  <text x="307" y="139" text-anchor="middle" class="sub">in a VS Code Webview</text>
+  <text x="307" y="139" text-anchor="middle" class="sub">in a VS Code Webview or a browser (dg serve)</text>
   <rect class="box" x="150" y="190" width="150" height="52" rx="6"/>
   <text x="225" y="212" text-anchor="middle">VS Code extension</text>
   <text x="225" y="230" text-anchor="middle" class="sub">extension host</text>

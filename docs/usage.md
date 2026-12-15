@@ -162,7 +162,7 @@ To move an existing board to another repository, a person does the following in 
    dg sync
    ```
 
-3. In every other clone, run `dg sync`. dg adds the remote that points to the new repository (`deguboard-data`, or a numbered one), and `dg uninstall` lists it. How dg names the remote and when it stops are in the description of `git.data_remote` in `dg config show`. To use another remote in one clone, run `dg config set git.data_remote <name or URL> --local`.
+3. In every other clone, run `dg sync`. dg adds the remote that points to the new repository (`deguboard-data`, or a numbered one), and `dg uninstall` lists it. How dg names the remote and when it stops are in the description of `git.data_remote` in `dg config show --fields`. To use another remote in one clone, run `dg config set git.data_remote <name or URL> --local`.
 4. After every clone has moved, delete the branch from the old remote. A clone that has not moved would push its data to the old remote again, so do this last.
 
    ```sh
@@ -260,7 +260,7 @@ dg config set metrics.read_transcripts false
 
 The setting is shared with your team. To stop on your own machine only, set `DEGUBOARD_NO_TRANSCRIPTS=1`.
 
-The checks and tests counted are `actions.test`, `actions.light_test`, `actions.pre_review_test`, and `dg gate --only check`. To count more commands, list them in `metrics.check_commands`, separated by commas (for example `dg config set metrics.check_commands "mise run test"`). How a command is matched is in the description of `metrics.check_commands` (`dg config show`). `dg metrics show` adds the values up.
+The checks and tests counted are `actions.test`, `actions.light_test`, `actions.pre_review_test`, and `dg gate --only check`. To count more commands, list them in `metrics.check_commands`, separated by commas (for example `dg config set metrics.check_commands "mise run test"`). How a command is matched is in the description of `metrics.check_commands` (`dg config show --fields`). `dg metrics show` adds the values up.
 
 Those seconds add up every run of every check during a Run, so they cannot tell a check that got slower from checks that were run more often. For that, a ticket also carries `full_check`, the seconds, commit, and time of the last passing run of `actions.test` that the quality gate ran. It is recorded without reading a transcript and is shared with your team. `dg ticket show --help` says what it does and does not count.
 
@@ -304,15 +304,15 @@ The **View** button beside the filter on the Backlog and Board tabs opens a menu
 - **Show labels** and **Show procedure labels** turn the labels under a row's title on and off, and the labels of the procedures (`audit-`, `retro-`, and `release-`). The two tabs share these settings.
 - **Sort by** orders the rows inside each Iteration section on the Backlog and inside each Status section on the Board: priority (the default, high first), number, and update date, and on the Backlog also Status. Choose the criterion you already picked again to reverse the direction; the arrow shows it. Each tab keeps its own sort order.
 
-The button is coloured while the view differs from the default, and a chip in the top band shows a changed sort order, which **×** clears.
+The button is coloured while the view differs from the default. A changed sort order shows a chip, which **×** clears: on the Board, under the heading that stays at the top while you scroll the left panel; on the Backlog, in the filter row, and in the band under the search row once you scroll.
 
 ## Copy ticket IDs
 
-Select rows by the left edge of each row (Ctrl/⌘+click adds one row, Shift+click selects a range). A bar at the bottom shows how many rows are selected, and **Copy IDs** copies their IDs separated by spaces, in the order you see them, so they can be pasted into a request such as `/dgplan t12 t13`. The **▾** beside it copies the IDs with their titles, one ticket per line, or as a Markdown list. Ctrl/⌘+C copies the IDs the same way.
+Click a row's left edge to select or clear that row, and drag along the edge to select the rows you pass over. Ctrl/⌘+click adds or removes one row and Shift+click selects a range, anywhere on a row except its buttons, its PR link, and its labels. A bar at the bottom shows how many rows are selected. Its copy icon copies their IDs separated by spaces, in the order you see them, so they can be pasted into a request such as `/dgplan t12 t13`. The **▾** beside it chooses another form: IDs, IDs and titles (one ticket per line), or a Markdown list. Ctrl/⌘+C copies the IDs the same way.
 
 ## Read the Run dots
 
-On the Board, a row in In Progress, Review, or Done shows its ticket's Runs as dots at the bottom right, the oldest first. Each dot is one Run; up to three are shown, and **+n** counts the older ones. The last dot is larger, and its caption gives the step and the time. The shape and colour give the result:
+On the Board, a row in In Progress, Review, or Done shows its ticket's Runs as dots at the bottom right, the oldest first. Each dot is one Run; up to three are shown, and **+n** counts the older ones. The last dot is larger, and its caption says where the Run is: while it runs, the step and how long it has run; while it waits for a reply, "Awaiting reply" and how long it has waited; once it has ended, the step if it succeeded, or its result (for example "Failure", "Interrupted", or "Heavy findings") and how long ago it ended. The shape and colour give the result:
 
 | Dot                                    | Result                                                 |
 | -------------------------------------- | ------------------------------------------------------ |
@@ -323,7 +323,7 @@ On the Board, a row in In Progress, Review, or Done shows its ticket's Runs as d
 | Half filled, in the warning colour     | Interrupted                                            |
 | Hollow, grey                           | Unfinished                                             |
 
-A Done row shows the number of its Runs to the right of the last dot instead of **+n**. Hover over a dot, or move to it with Tab, to see its step, result, start time, time taken, the number of fixes, and the review findings.
+A Done row with no Run in progress shows the total number of its Runs (for example "3 runs") to the right of the last dot, in place of that caption and without **+n**. Hover over a dot, or move to it with Tab, to see its step, result, start time, time taken, the number of fixes, and the review findings.
 
 ## History tab
 
@@ -337,12 +337,12 @@ Select a number to open the ticket's details. The finish dates come from the boa
 
 ## Settings screen
 
-Open it with the gear icon in the title bar of the sidebar. It shows the value in effect for each setting. A change is saved to the team's `config.yaml` (it reaches everyone), or, for a setting a person can override, to your own value for this clone. The meaning of each setting is in `dg config show` and `dg config set --help`.
+Open it with the gear icon in the title bar of the sidebar. It shows the value in effect for each setting. A change is saved to the team's `config.yaml` (it reaches everyone), or, for a setting a person can override, to your own value for this clone. The meaning of each setting is in `dg config show --fields`.
 
 - **Sections**: press a section's heading to open or close it. The heading shows how many settings the section has, how many the team has changed from the default, and how many you override. A section you have not opened yourself opens when it has a changed or overridden setting, and "Commit and Push" is open by default. Your choice stays when you reopen the screen.
 - **Search and filter**: the search box matches a setting's name, key, summary, and detail. The filter beside it shows all settings, those changed by the team, those changed by you, or those you can change. While searching, the sections with matches open, and a match that is only in a folded key or detail opens that setting's "Details".
 - **Your own value**: a setting you can override has "Change for me only" on its row. It opens a field that starts from the team's value, and nothing is written until you change the value; then it is saved for this clone only. A row you override is marked "Mine" and shows the team's value beside it. "Change team value" changes the team's value and keeps yours in effect, and "Remove" drops your override so that the team's value applies again.
-- **Confirmation**: a setting that changes where work branches go, where the data is synced, or which commands run without confirmation asks you to confirm under its field before it is saved.
+- **Confirmation**: a setting that changes where work branches go (the code's remote, and the base branch that a merge is judged against), where worktrees go, where the data is synced (the data remote and branch), or which commands run without confirmation (the test commands and `worktree.setup`) asks you to confirm under its field before it is saved. Removing your own override asks too when the value in effect changes, and shows the team's value that comes back.
 - **Branching strategy**: the section draws a graph of where work branches are cut from and how they and the long-lived branches are merged. The mode is read from the values each time and is not recorded, so the preset names are not kept: `feature` and `trunk-release` both read as `long-lived`. Under "Choose a mode and write it", you choose a mode and write its five values together, and see each one before and after. `git.base_branch` sits there, and `merge.method`, `merge.delete_branch`, and `merge.update_base` are under "Adjust individually". `dg config branching` gives the same mode (or custom, when no mode makes these values).
 - **Notifications**: approval notifications are turned off here (see [Approval notifications](#approval-notifications)).
 - **Read only**: the Workflow tab, the axes of the labels, and the retrospective perspectives are shown here but changed with the commands in [Workflow](#workflow), [Label axes and vocabulary](#label-axes-and-vocabulary), and [Retrospective perspectives and metrics](#retrospective-perspectives-and-metrics).
