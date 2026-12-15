@@ -37,3 +37,5 @@ rounds:
         line: 551
         reason: 読み込みの effect の依存に、本体で使わない store.client が入っている。client が変わったら（setHost の effect の後で）読み直すための意図だが、コメントがなく、次に読む人が不要な依存として消しうる
         fix: 「client が変わったら、setHost で差し替えた後に読み直す（setHost の effect を先に書く）」旨のコメントを 1 行足す
+  - at: 2026-12-15T05:16:04Z
+    findings: []
