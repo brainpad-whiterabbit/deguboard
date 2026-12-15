@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { CommandClient } from "@deguboard/core";
 import { describe, expect, it } from "vitest";
 import { ClientError } from "../client/http.js";
@@ -176,9 +179,13 @@ function backend(initialLocal: Record<string, unknown> = {}) {
   };
 }
 
-/** 始めた読み書き（await の後に続く処理）を流しきる */
+/**
+ * 始めた読み書き（await の後に続く処理）を流しきる。store も backend もタイマーを使わず、続きはすべてマイクロタスクで、
+ * マイクロタスクは次のマクロタスクの前に（続きが続きを呼んでも）空になるまで流れるので、マクロタスクを 1 つ待てば足りる
+ * （回数で待たない。止めた応答（hold）の続きは、呼ぶまで流れない）
+ */
 async function settle() {
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
 }
 
 /** 読み込みを終えた store */
@@ -238,6 +245,41 @@ describe("設定の本体の読み込み", () => {
     b.store.draft("commit.mode", "manual");
     expect(count).toBe(before);
   });
+
+  it("中身が変わらない操作では状態を置き換えず、購読者にも知らせない", async () => {
+    const b = await loaded();
+    let count = 0;
+    b.store.subscribe(() => count++);
+    const before = b.store.getState();
+    // 開いた欄も書かなかった理由の知らせもないときに閉じる・確かめの待ちがないときにやめる
+    b.store.closeOpened();
+    b.store.cancel();
+    expect(count).toBe(0);
+    expect(b.store.getState()).toBe(before);
+    b.store.toggleOpened("push.mode", "local");
+    expect(count).toBe(1);
+  });
+
+  it("config-state.ts は React を import するファイルを（たどった先でも）読み込まない", () => {
+    const seen = new Set<string>();
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = readFileSync(file, "utf8");
+      // import type は実行時に読まないので数えない
+      for (const [, spec] of text.matchAll(/^import (?!type )[^;]*?from "([^"]+)"/gms)) {
+        expect(spec, file).not.toMatch(/^react(-dom)?(\/|$)/);
+        if (spec!.startsWith(".")) {
+          const target = resolve(dirname(file), spec!.replace(/\.js$/, ".ts"));
+          // .tsx（React の部品）を読み込んでいれば、.ts が見つからない
+          expect(existsSync(target), `${file} → ${spec}`).toBe(true);
+          visit(target);
+        }
+      }
+    };
+    visit(fileURLToPath(new URL("./config-state.ts", import.meta.url)));
+    expect(seen.size).toBeGreaterThan(1);
+  });
 });
 
 describe("保存と保存の前の確かめ", () => {
@@ -279,6 +321,29 @@ describe("保存と保存の前の確かめ", () => {
       locked: false,
       toggleLocked: false,
     });
+  });
+
+  it("確かめを待つ間も、ほかの欄の下書きは残り、保存してもやめても待っていた項目の下書きだけを捨てる", async () => {
+    const b = await loaded();
+    b.store.draft("push.mode", "manual");
+    b.store.draft("models.light", "haiku");
+    b.store.draft("git.remote", "upstream");
+    b.store.change(field("git.remote"), "upstream", true);
+    expect(b.store.getState().pending?.key).toBe("git.remote");
+    expect(b.store.getState().drafts).toEqual({
+      "push.mode": "manual",
+      "models.light": "haiku",
+      "git.remote": "upstream",
+    });
+    await b.store.save(b.store.getState().pending!);
+    expect(b.store.getState().drafts).toEqual({ "push.mode": "manual", "models.light": "haiku" });
+
+    b.store.draft("git.remote", "fork");
+    b.store.change(field("git.remote"), "fork", true);
+    b.store.cancel();
+    expect(b.store.getState().drafts).toEqual({ "push.mode": "manual", "models.light": "haiku" });
+    await settle();
+    expect(b.writes("config.set")).toEqual([{ key: "git.remote", value: "upstream" }]);
   });
 
   it("確かめを待つ間に保存されている値へ戻すと、待ちを解いて書かない", async () => {

@@ -477,6 +477,41 @@ describe("設定画面", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
+  it("保存中はその項目の名前の横に「保存中…」を出し、入力欄とボタンを使えなくし、保存が終わると戻す", async () => {
+    const { client } = configClient();
+    const set = client.handlers["config.set"]!;
+    let release = () => {};
+    client.handlers["config.set"] = (input) => {
+      const data = set(input);
+      return new Promise((resolve) => (release = () => resolve(data)));
+    };
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    const row = () => fieldOf("commit.mode");
+    const buttons = () => [
+      within(row()).getByRole<HTMLButtonElement>("button", { name: "既定に戻す" }),
+      within(row()).getByRole<HTMLButtonElement>("button", { name: "自分だけ変える" }),
+    ];
+    expect(within(row()).queryByText("保存中…")).toBeNull();
+    fireEvent.change(selectOf("commit.mode"), { target: { value: "manual" } });
+    await settle();
+    expect(setCalls(client)).toEqual([{ key: "commit.mode", value: "manual" }]);
+    const busy = within(row()).getByText("保存中…");
+    // 名前と同じ見出しに出す
+    expect(busy.closest(".config-field-head")).toBe(row().querySelector(".config-field-head"));
+    expect(selectOf("commit.mode").disabled).toBe(true);
+    expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
+    // 保存していないほかの項目は使える
+    expect(selectOf("push.mode").disabled).toBe(false);
+
+    release();
+    await settle();
+    expect(within(row()).queryByText("保存中…")).toBeNull();
+    expect(selectOf("commit.mode").disabled).toBe(false);
+    expect(selectOf("commit.mode").value).toBe("manual");
+    expect(buttons().map((b) => b.disabled)).toEqual([false, false]);
+  });
+
   it("git.remote・git.base_branch・worktree.root は保存の前に確かめ、やめると戻す。worktree.root は「保存する」を押すまで config.set を呼ばず、確かめの間はほかの項目を触れない", async () => {
     const { client } = configClient();
     mount(client);
@@ -2023,7 +2058,7 @@ describe("設定画面の部品", () => {
     ]);
   });
 
-  it("入れ子の値を引き、既定との差を中身で比べる（値の短い書き方は config-list.test.tsx）", () => {
+  it("入れ子の値を引き、既定との差を中身で比べる（値の短い書き方は config-source.test.ts）", () => {
     expect(valueAt({ commit: { mode: "each" } }, "commit.mode")).toBe("each");
     expect(valueAt({ top: "x" }, "top")).toBe("x");
     expect(valueAt({}, "commit.mode")).toBeUndefined();

@@ -16,7 +16,8 @@ import type {
   BranchingView,
 } from "../types.js";
 import { modeValueLabel } from "./config-branching.js";
-import { formatValue, ListInput } from "./config-list.js";
+import { ListInput } from "./config-list.js";
+import { formatValue } from "./config-source.js";
 
 /** モードを選ぶ欄の下の注記 */
 const SET_NOTE = msg(

@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLanguage } from "../l10n.js";
 import {
   changeWrite,
   FIELD_FILTERS,
   fieldSource,
   filterHit,
+  formatValue,
+  isEmptyValue,
   openedWrite,
   unsetWrite,
   type FieldFilter,
@@ -30,6 +33,41 @@ const NOTIFY = field("notify.approvals", true);
 const LIGHT = field("models.light", "");
 const SAMPLE = field("models.sample", "inherit", true);
 const TEST = field("actions.test", []);
+
+afterEach(() => setLanguage("ja"));
+
+describe("isEmptyValue（空の値か）", () => {
+  it.each([
+    [undefined, true],
+    [null, true],
+    ["", true],
+    [[], true],
+    // 空でないリスト・空白だけの文字列・false・0 は値がある（空のときの動きを出さない・差し込み先の行を出す）
+    [["a"], false],
+    [[""], false],
+    [" ", false],
+    ["x", false],
+    [false, false],
+    [0, false],
+    [{}, false],
+  ])("%j は空か: %s", (value, empty) => {
+    expect(isEmptyValue(value)).toBe(empty);
+  });
+});
+
+describe("値の短い書き方（formatValue）", () => {
+  it("リストは [a, b]、空のリストは「空」、ほかは文字列にする", () => {
+    expect(formatValue([])).toBe("空");
+    expect(formatValue(["a", "b"])).toBe("[a, b]");
+    expect(formatValue(false)).toBe("false");
+    expect(formatValue(3)).toBe("3");
+  });
+
+  it("英語の表示では空のリストを訳で書く", () => {
+    setLanguage("en");
+    expect(formatValue([])).toBe("Empty");
+  });
+});
 
 describe("fieldSource（欄に出す値とその出どころ）", () => {
   it("上書きがなければチームの値を出し、書き先はチーム。既定と違うときだけ modified", () => {

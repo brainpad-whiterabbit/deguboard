@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
-// 設定画面のリストの値の部品（config-list.tsx）を確かめる。項目の行に置いたときの保存と確かめは config.test.tsx、
+// 設定画面のリストの入力欄（config-list.tsx）を確かめる（値の短い書き方は config-source.test.ts）。項目の行に置いたときの保存と確かめは config.test.tsx、
 // ブランチ戦略の欄での使い方は config-branching-set.test.tsx が見る。ここに置くのは、config-list.tsx を変えたときに
 // mise run test:related が名前の対で選ぶため（t1399）
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { setLanguage } from "../l10n.js";
-import { formatValue, ListInput } from "./config-list.js";
+import { ListInput } from "./config-list.js";
 
 afterEach(() => {
   cleanup();
-  setLanguage("ja");
 });
 
 /** ListInput を描き、onChange に渡されたリストを集める */
@@ -37,20 +35,6 @@ function mount(props: {
 function addInput(): HTMLInputElement {
   return document.getElementById("list") as HTMLInputElement;
 }
-
-describe("値の短い書き方（formatValue）", () => {
-  it("リストは [a, b]、空のリストは「空」、ほかは文字列にする", () => {
-    expect(formatValue([])).toBe("空");
-    expect(formatValue(["a", "b"])).toBe("[a, b]");
-    expect(formatValue(false)).toBe("false");
-    expect(formatValue(3)).toBe("3");
-  });
-
-  it("英語の表示では空のリストを訳で書く", () => {
-    setLanguage("en");
-    expect(formatValue([])).toBe("Empty");
-  });
-});
 
 describe("リストの入力欄（ListInput）", () => {
   it("項目を札で並べ、× で押した項目だけを外したリストを渡す", () => {
