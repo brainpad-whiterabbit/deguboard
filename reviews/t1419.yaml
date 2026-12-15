@@ -23,3 +23,18 @@ rounds:
         line: 2277
         reason: "The whole head stays pinned with no height limit. In a short or narrow panel with many Iteration/Epic chips and the filter fields open, it can cover most or all of the viewport and leave no room for rows. The removed drop had max-height: 60vh. The ticket does not cover this case."
         fix: Consider a max-height with its own scroll on .board-pin, or collapsing the filter fields while pinned when the panel is short. Otherwise record this as accepted.
+    handed:
+      - severity: light
+        category: behavior side effect
+        cause: ticket
+        file: packages/web/src/styles.css
+        line: 2273
+        reason: "overflow-anchor: none now covers the whole board .page. It stops the pin from flapping near the top, but scroll anchoring is also gone when the list updates live (rows added or removed in sections above the viewport), so the list you are reading can jump. The ticket does not mention this case."
+        fix: "Accept it and say so in the comment, or limit the anchoring opt-out to the pin itself (for example overflow-anchor: none on .board-pin and the marker) so live updates stay anchored."
+      - severity: light
+        category: edge case
+        cause: ticket
+        file: packages/web/src/styles.css
+        line: 2277
+        reason: "The whole head stays pinned with no height limit. In a short or narrow panel with many Iteration/Epic chips and the filter fields open, it can cover most or all of the viewport and leave no room for rows. The removed drop had max-height: 60vh. The ticket does not cover this case."
+        fix: Consider a max-height with its own scroll on .board-pin, or collapsing the filter fields while pinned when the panel is short. Otherwise record this as accepted.
