@@ -283,6 +283,12 @@ describe("claim の Iteration の準備", () => {
     const back = await runCommand(ticketMove, ctx, { ticket: "t1", status: "in_progress" });
     expect(back.data.iteration).toBeUndefined();
     expect(back.warnings.join("\n")).not.toContain("Added");
+    // abandoned から作業中への戻しも入れない
+    await runCommand(ticketMove, ctx, { ticket: "t2", status: "abandoned", override: "テスト" });
+    const revived = await runCommand(ticketMove, ctx, { ticket: "t2", status: "in_progress" });
+    expect(revived.data.status).toBe("in_progress");
+    expect(revived.data.iteration).toBeUndefined();
+    expect(revived.warnings.join("\n")).not.toContain("Added");
 
     const g = await initializedFixture();
     const plain = await reopenInitialized(g, { now: () => NOW });
@@ -344,6 +350,50 @@ describe("claim の Iteration の準備", () => {
     const moved = await runCommand(ticketMove, b, { ticket: "t1", status: "in_progress" });
     expect(moved.warnings).toContain("Started s2 (active)");
     expect(moved.write).toMatchObject({ committed: true, pushed: true });
+  });
+
+  it("ticket move の手元の索引に入れ先がなく、取り込んだ後に別の clone が作った入れ先が現れても、排他の書き込みで入れて即座に push し、同時の start に負けたら入れ先を決め直して active を 1 つに保つ", async () => {
+    const f = await initializedFixture();
+    // commit.mode each：排他でない書き込みも取り込むので、手元の見込み（入れ先なし）と取り込んだ後の判定（s1 に入れる）が食い違う
+    const a = await requiringIteration(f);
+    await runCommand(configSet, a, { key: "commit.mode", value: "each" });
+    await runCommand(ticketCreate, a, { title: "A" });
+    const hooks = {
+      beforePush: async () => {
+        hooks.beforePush = async () => {};
+        // b が s1 への追加と開始を push する直前に、a が s2 を作って開始し、push する
+        await runCommand(iterationCreate, a, { name: "S2" });
+        await runCommand(iterationStart, a, { iteration: "s2" });
+      },
+    };
+    const b = await openContext({
+      cwd: f.cloneB,
+      initialize: {},
+      actor: { kind: "human", user: "b" },
+      now: () => NOW,
+      hooks,
+    });
+    // b の手元の索引には Iteration がない。この後に a が s1 を作る
+    expect(b.store.iterations.size).toBe(0);
+    const created = await runCommand(iterationCreate, a, { name: "S1" });
+    expect(created.write).toMatchObject({ pushed: true });
+    // 取り込んだ後は s1 に入れて開始する見込みだが、push が a の s2 の開始に負けるので、判定からやり直して active の s2 に入れる
+    const moved = await runCommand(ticketMove, b, { ticket: "t1", status: "in_progress" });
+    expect(moved.data).toMatchObject({ status: "in_progress", iteration: "s2" });
+    expect(moved.warnings).toContain("Added t1 to s2");
+    expect(moved.warnings.join("\n")).not.toContain("Started");
+    expect(moved.write).toMatchObject({ committed: true, pushed: true });
+    // a の clone で取り込んでも、チケットは s2 に入り、active は s2 だけ
+    await runCommand(sync, a, {});
+    const fresh = await reopenInitialized(f, { now: () => NOW });
+    expect(await iterationOf(fresh, "t1")).toBe("s2");
+    expect((await runCommand(iterationShow, fresh, { iteration: "s1" })).data.status).toBe(
+      "planned",
+    );
+    expect((await runCommand(iterationShow, fresh, { iteration: "s2" })).data.status).toBe(
+      "active",
+    );
+    expect((await git(b.repo.dataDir, ["status", "--porcelain"])).stdout).toBe("");
   });
 
   it("done・abandoned から作業中へ戻すとき、チケットの Iteration が active でなければ拒否し、active なら戻せる。閉じた Iteration から todo へ戻すと Iteration から外す", async () => {

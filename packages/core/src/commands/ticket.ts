@@ -61,7 +61,6 @@ import {
   chooseIterationForWork,
   baseGroupOf,
   createBaseForClaim,
-  decideIterationToJoin,
   planBaseForClaim,
   prepareWorktreeForClaim,
   startIterationForClaim,
@@ -1248,18 +1247,12 @@ export const ticketMove = defineCommand({
     // 見込みが外れて、取り込んだ後に開始が要るとわかったとき（ほかの active が別のマシンで閉じられていたなど）は、排他でない
     // 書き込みのまま開始しない：push が拒否されても判定し直さず、push.mode manual では送りもしないので、active が 2 つに
     // なりうる。何も書く前に ExclusiveWriteNeeded で抜け、排他の書き込みでやり直す。
-    // todo からの着手で Iteration のないチケットを Iteration に入れる移動も、claim と同じく排他の書き込みにする（CL-3）
+    // todo からの着手で Iteration のないチケットを Iteration に入れる移動も、claim と同じく排他の書き込みにする（CL-3）。
+    // 手元の索引では入れ先がなく、取り込んだ後に現れたときも同じく抜けてやり直す
     const ahead = ctx.store.resolve("ticket", input.ticket)?.data;
     const aheadRoute = ahead ? workRouteOfMove(ahead.status, input.status) : undefined;
     const aheadIteration =
-      ahead && aheadRoute === "move"
-        ? decideIterationToJoin({
-            ticket: ahead.id,
-            iteration: ahead.iteration,
-            requireIteration: ctx.config.lint.require_iteration,
-            iterations: ctx.store.iterations.values(),
-          }).iteration
-        : ahead?.iteration;
+      ahead && aheadRoute === "move" ? chooseIterationForWork(ctx, ahead) : ahead?.iteration;
     const startsIteration =
       ahead !== undefined &&
       aheadRoute !== undefined &&
@@ -1301,7 +1294,7 @@ export const ticketMove = defineCommand({
       // 排他でない書き込みで追加か開始が要るなら、何も書かずに ExclusiveWriteNeeded で抜ける
       const route = workRouteOfMove(from, input.status);
       const iteration =
-        route === "move" ? chooseIterationForWork(ctx, doc, warnings) : doc.data.iteration;
+        route === "move" ? chooseIterationForWork(ctx, doc.data, warnings) : doc.data.iteration;
       const joins = iteration !== doc.data.iteration;
       if (joins && !exclusive) throw new ExclusiveWriteNeeded();
       if (route)
@@ -1749,7 +1742,7 @@ export const ticketClaim = defineCommand({
         // base は優先順で決めて記録する（TK-15）。決めるのは claim のこのときだけで、後で config・Epic・Iteration を
         // 変えても記録は動かない。Iteration は、この claim が入れた後のもので見る。作業ブランチを切る元と、ブランチ名が
         // 使えるかの確かめがこの base を読むので、どちらよりも先に決める
-        const iteration = chooseIterationForWork(ctx, doc, iterationWarnings);
+        const iteration = chooseIterationForWork(ctx, doc.data, iterationWarnings);
         const base = decideBaseFor(
           ctx.store,
           ctx.store.config,
