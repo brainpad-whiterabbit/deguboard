@@ -476,7 +476,7 @@ Off
 Have dg lint flag tickets worked on outside an Iteration
 Details
 lint.require_iteration
-Whether dg lint flags tickets that moved past todo or abandoned without being in an Iteration (except done tickets in closed Epics). dg guide work asks to add the ticket to an Iteration before claim
+Whether dg lint flags tickets that moved past todo or abandoned without being in an Iteration (except done tickets in closed Epics). When it is true, dg ticket claim, and dg ticket move from todo to in_progress or review, add a ticket with no Iteration to one (see dg ticket claim --help)
 [title] Model for each Plan tier. An agent's column is used instead of the common value when that agent calls dg next, and follows the common value when empty
 Model for each Plan tier. An agent's column is used instead of the common value when that agent calls dg next, and follows the common value when empty
 Details
