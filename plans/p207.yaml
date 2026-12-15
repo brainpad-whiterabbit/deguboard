@@ -1,9 +1,11 @@
 id: p207
 tickets: [t1419]
 after: {}
-pending_approval: true
+pending_approval: false
 details:
   t1419:
     scope: 左パネルのカンバンの見出し（BoardHead）を上の端に貼り付け、貼り付いている間は目標を 1 行に縮め、BoardBand・BoardBandDrop を削除する。バックログと履歴は変えない
     approach: 見出しを sticky にし、進みの帯の行の目印（useScrolledPast）で貼り付きを判定して目標を縮め、状態の節の見出しを下げる量は ResizeObserver で測った見出しの高さを CSS 変数に入れる
     tier: standard
+approved_by: Eiki Kitajima
+approved_at: 2026-12-15T04:38:27Z
