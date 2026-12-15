@@ -1,0 +1,48 @@
+id: p206
+tickets: [t1409, t1410, t1408, t1411, t1403, t1412, t1415, t1416, t1417, t1418]
+after:
+  t1411:
+    - t1410
+    - t1408
+pending_approval: true
+details:
+  t1408:
+    scope: record-gifs.mjs の assign と work の台本を今の画面と承認の流れに直し、5 種の GIF（英日）を録り直して README の前後の文を合わせる
+    approach: 台本を直して mise run gifs で録り、映った画面を確かめてから README の文を GIF の流れに合わせる
+    tier: standard
+  t1409:
+    scope: how-it-works の構成図（英日の SVG）の Core の箱と入口を今の構成に直し、Cases not drawn を絞って端のケースを dg hook --help と ADR-025 に任せる
+    approach: packages/core/src のディレクトリと dg serve --help を確かめて SVG と本文を直し、英日の節をそろえる
+    tier: light
+  t1410:
+    scope: usage（英日）の仕組みの細部を各 --help への案内に置き換え、設定画面の説明を新しい Settings screen の節に集める
+    approach: 受け入れ条件の節ごとに細部を --help の案内へ置き換え、散った設定画面の説明を 1 節に移してほかの節から指す
+    tier: light
+  t1411:
+    scope: README（英日）の Why deguboard・--branching・Tips・タブの並びを整理し、表示メニュー・ID のコピー・Run の丸・History タブを usage（英日）に足す
+    approach: t1410 で整えた usage の構成に節を足し、README は usage と how-it-works への案内に寄せて短くする
+    tier: light
+  t1403:
+    scope: config.tsx の節の件数・絞り込みの件数と当たり・差し込みの行の出し方を、読まない関数に分けて表のテストを付ける（設定の本体と保存の状態は t1412）
+    approach: 数え方を config-source.ts か新しいモジュールの純粋な関数に移し、ConfigPage はそれを呼ぶだけにして、画面の振る舞いは変えない
+    tier: standard
+  t1412:
+    scope: 設定の本体と保存の状態の扱いを ConfigPage から config-state.ts に分け、config.test.tsx の描くテストを振る舞いの代表に絞る
+    approach: t1403 の後に、状態の扱いを描かないテストの付いたモジュールへ移し、test:layout で画面が変わらないことを確かめる
+    tier: standard
+  t1415:
+    scope: Iteration のない todo を ticket move で in_progress・review に進めるとき、claim と同じ規則で Iteration に入れ、help・guide・requirements・ADR-031 を合わせる
+    approach: claim-setup.ts の入れ先を選ぶ関数を ticket move からも使い、判定を単体テストで、move の経路の代表を結合テストで確かめる
+    tier: standard
+  t1416:
+    scope: docs/guide-notes/assign.md を新しく書き、開始の後に起票したチケットの入れ先の決まりと根拠の行を置いて、guide.notes.assign で指す
+    approach: s53 の値を根拠に 1〜2 文の決まりを書き、dg config set guide.notes.assign で指して dg guide assign の出力を確かめる
+    tier: light
+  t1417:
+    scope: s53 の 500 行を超えたチケットの差分の内訳を調べ、docs/guide-notes/import.md の 4 つめの決まりを書き換える
+    approach: s53 の大きいチケットの差分をコード・テスト・スナップショット・訳に分けて数え、その結果で決まりと根拠の行を書き換える
+    tier: standard
+  t1418:
+    scope: docs/guide-notes/work.md からテストの時刻の比較の決まりと根拠の行を消す
+    approach: 決まりを消して dg guide work の出力に出ないことを確かめる
+    tier: light
