@@ -1,0 +1,2 @@
+A ticket filed after an Iteration has started goes into that active Iteration only when the Iteration's goal needs it; otherwise leave it unassigned and decide at the next planning. Do not put a whole Epic into an Iteration that has already started.
+Basis: in s53, 13 of the 16 tickets first put in were added after the Iteration started (added-after-start-rate 0.81, grade C; s52 was 0.077), and the whole of e48 was put into the active s53, taking it from 16 to 28 tickets. Drop this rule when added-after-start-rate stays at grade A for 3 Iterations in a row.

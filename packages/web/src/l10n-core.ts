@@ -204,9 +204,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "見直しの指摘（run review-result --findings-file）のうち、severity によらず重いとみなす category。既定は空で、見直し役の severity のまま",
     },
   // lint.require_iteration
-  "Whether dg lint flags tickets that moved past todo or abandoned without being in an Iteration (except done tickets in closed Epics). dg guide work asks to add the ticket to an Iteration before claim":
+  "Whether dg lint flags tickets that moved past todo or abandoned without being in an Iteration (except done tickets in closed Epics). When it is true, dg ticket claim, and dg ticket move from todo to in_progress or review, add a ticket with no Iteration to one (see dg ticket claim --help)":
     {
-      ja: "dg lint が、Iteration に入らずに todo・abandoned 以外に進んだチケットを指摘するか（閉じた Epic の done は除く）。dg guide work は claim の前に Iteration に入れるよう案内する",
+      ja: "dg lint が、Iteration に入らずに todo・abandoned 以外に進んだチケットを指摘するか（閉じた Epic の done は除く）。true なら、dg ticket claim と、todo から in_progress・review への dg ticket move が、Iteration のないチケットを Iteration に入れる（dg ticket claim --help を見る）",
     },
   // models.light
   "Model for Plan tier light (docs, settings, and wording only) and for research within implementation. When empty, the parent's model":
