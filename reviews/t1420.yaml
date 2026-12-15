@@ -1,4 +1,11 @@
 ticket: t1420
 rounds:
-  - at: 2026-12-15T04:55:47Z
-    findings: []
+  - at: 2026-12-15T06:07:28Z
+    findings:
+      - severity: light
+        category: documents
+        cause: documents
+        file: docs/usage.md
+        line: 307
+        reason: "Since t1419 (merged from main) the Board no longer has a separate top band: its whole heading is pinned and the sort chip sits under that heading, while on the Backlog the band of chips appears only while filtering. 'a chip in the top band shows a changed sort order' no longer describes the Board exactly. Same in docs/usage.ja.md:307 (「上の帯に札が出て」)."
+        fix: Say the chip appears under the filter row or heading (on the Board, in the pinned heading), e.g. 'a chip beside the filter shows a changed sort order, which x clears', and change usage.ja.md the same way.
