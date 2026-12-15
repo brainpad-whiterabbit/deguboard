@@ -252,9 +252,8 @@ describe("dg", () => {
   it("config branching は、読み取ったモードとグラフのデータを --json とテキストで出し、--help がある（t1369）", async () => {
     const f = await fixture();
     expect((await dg(f.cloneA, ["init", "--base-branch", "develop"])).code).toBe(0);
-    // github-flow で作れない手で入れた決まり（develop に集めて main へ統合し、hotfix のチケットは main から切る）
+    // github-flow で作れない手で入れた決まり（develop に集めて main へ統合し、hotfix のチケットは hotfix/ の名前で切る）
     for (const [key, value] of [
-      ["git.label_bases", "hotfix=main"],
       ["git.label_prefixes", "hotfix=hotfix"],
       ["git.promotions", "develop=main"],
     ] as const)
@@ -268,7 +267,7 @@ describe("dg", () => {
         graph: {
           merges: [
             { from: "<id>-<value>", to: "develop", kind: "work", method: "squash" },
-            { from: "hotfix/<id>-<value>", to: "main", kind: "work", method: "squash" },
+            { from: "hotfix/<id>-<value>", to: "develop", kind: "work", method: "squash" },
             { from: "develop", to: "main", kind: "promote", method: "merge" },
           ],
         },
@@ -292,7 +291,7 @@ describe("dg", () => {
       "epics",
       "iterations",
     ]);
-    expect(lines).toContainEqual(["hotfix/<id>-<value>", "work", "main", "false", "hotfix"]);
+    expect(lines).toContainEqual(["hotfix/<id>-<value>", "work", "develop", "false", "hotfix"]);
     expect(lines).toContainEqual(["from", "to", "kind", "method", "refused"]);
     expect(lines).toContainEqual(["develop", "main", "promote", "merge", "false"]);
     expect(text.out).not.toContain("[object Object]");
@@ -326,7 +325,7 @@ describe("dg", () => {
     expect(read.json().data.mode).toEqual({ mode: "github-flow", base: "trunk" });
   });
 
-  it("config branching set <mode> は、中の値をオプションで受けて 5 つの値を書く。config branching はそのまま読める（t1380）", async () => {
+  it("config branching set <mode> は、中の値をオプションで受けてブランチ戦略の値を書く。config branching はそのまま読める（t1380）", async () => {
     const f = await fixture();
     expect((await dg(f.cloneA, ["init"])).code).toBe(0);
 

@@ -128,7 +128,6 @@ describe("統合チケットの claim（TK-16）", () => {
     const f = await initializedLocalFixture();
     const first = await reopenInitialized(f);
     await runCommand(configSet, first, { key: "git.label_prefixes", value: "hotfix=hotfix" });
-    await runCommand(configSet, first, { key: "git.label_bases", value: "hotfix=release/1.x" });
     // 設定は文脈を開いたときに読むので、書いた後に開き直す
     const ctx = await reopenInitialized(f);
     // 前の統合で main に入ったままの develop：先端が main の真の祖先
@@ -148,7 +147,7 @@ describe("統合チケットの claim（TK-16）", () => {
       title: "Promote develop",
       promote_from: "develop",
       promote_to: "main",
-      // ラベルの決まりや title からの名前は、統合チケットの branch と base に効かない
+      // ラベルの接頭辞の決まりや title からの名前は、統合チケットの branch と base に効かない
       labels: ["hotfix"],
     });
     const claimed = await runCommand(ticketClaim, ctx, { ticket: "t1" });

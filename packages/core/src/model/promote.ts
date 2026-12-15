@@ -31,7 +31,7 @@ export function promoteProblem(promote: Promote): string | undefined {
 
 /**
  * 統合の流れの宣言の 1 項目（config の git.promotions の `<from>=<to>`）を読む。形に合わなければ undefined。
- * 最初の `=` で分ける（ラベルの決まり git.label_bases と同じ分け方）。宣言は起票を勧める根拠にだけ使い（commands/promote-next.ts）、
+ * 最初の `=` で分ける（ブランチ名は `=` を含められるので、from の側を `=` なしに限る）。宣言は起票を勧める根拠にだけ使い（commands/promote-next.ts）、
  * チケットの扱いは変えない（扱いを決めるのはチケットの `promote` 欄だけ）
  */
 export function parsePromotion(entry: string): Promote | undefined {

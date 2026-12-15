@@ -1,7 +1,7 @@
 // 今の設定が作るブランチ戦略を読むだけで返す config.branching（要件 5.10）。結果を決めるのは git もファイルも読まない
 // model/branching-graph.ts の branchingViewOf で、ここは config の値と、終わっていない Epic・Iteration の base を集めて渡すだけ。
 // 設定画面はこの結果を描くだけにし、CLI とエージェントも同じ答えを読む。
-// config.branching.set は、モードと中の値から 5 つの値を作ってチームの config.yaml に 1 回で書く（モードの名前は記録しない。ADR-039）。
+// config.branching.set は、モードと中の値からブランチ戦略の値を作ってチームの config.yaml に 1 回で書く（モードの名前は記録しない。ADR-039）。
 // 値と前後を決めるか断るかは git・ファイルを読まない branching-set-judge.ts の decideBranchingSet で、ここは今のチームの値を渡し、
 // config.set と同じ権限・base の記録・接頭辞の検査を通して書く
 
@@ -68,9 +68,9 @@ export const configBranching = defineCommand({
   group: "setup",
   summary:
     `Show the branching strategy that the current settings make, without writing anything: the mode read from config's ${BRANCHING_CONFIG_KEYS_TEXT}, and the data of its git graph. ` +
-    `mode.mode is one of ${BRANCHING_MODES.join(", ")}, with the mode's values beside it: github-flow has base (work branches are cut from it and squashed into it, and the other four values are empty). It is custom, with no values, when no mode makes exactly these five values (such as rules written by hand with dg config set). The mode is not recorded anywhere: it is read from the values every time, and dg does not change what it does by it. ` +
+    `mode.mode is one of ${BRANCHING_MODES.join(", ")}, with the mode's values beside it: github-flow has base (work branches are cut from it and squashed into it, and the other values are empty). It is custom, with no values, when no mode makes exactly these values (such as rules written by hand with dg config set). The mode is not recorded anywhere: it is read from the values every time, and dg does not change what it does by it. ` +
     `graph shows what dg does under the current rules, for the config values and the base branches of the open Epics and the Iterations that are not closed. Git is not read, so it does not tell which branches exist. ` +
-    `graph.lanes: each lane has name, kind, base, default, labels, epics, and iterations. kind branch is a long-lived branch that the settings, an Epic, or an Iteration name (default: it is git.base_branch; labels: the labels that git.label_bases sends here; epics and iterations: the ones whose base it is). kind pattern is a pattern of merge.base_methods with a *, standing for the branches it matches. kind work stands for the work branches of the tickets based on the lane named by base: name is the form of their names (${WORK_BRANCH_FORM}, or <prefix>/${WORK_BRANCH_FORM} under a rule of git.label_prefixes) and labels are the labels whose rules lead a ticket to it (empty: the tickets no rule applies to). A work lane is told apart by its name and base together; a prefix rule whose label has no base rule is drawn on git.base_branch. A branch or pattern that only merge.base_methods names gets a work lane unless git.promotions promotes into it. ` +
+    `graph.lanes: each lane has name, kind, base, default, labels, epics, and iterations. kind branch is a long-lived branch that the settings, an Epic, or an Iteration name (default: it is git.base_branch; labels: always empty, since labels do not choose a base; epics and iterations: the ones whose base it is). kind pattern is a pattern of merge.base_methods with a *, standing for the branches it matches. kind work stands for the work branches of the tickets based on the lane named by base: name is the form of their names (${WORK_BRANCH_FORM}, or <prefix>/${WORK_BRANCH_FORM} under a rule of git.label_prefixes) and labels are the labels whose rules lead a ticket to it (empty: the tickets no rule applies to). A work lane is told apart by its name and base together; a prefix rule is drawn on git.base_branch. A branch or pattern that only merge.base_methods names gets a work lane unless git.promotions promotes into it. ` +
     `graph.forks: { from, to, kind, created }, where the branch named by to is cut from the one named by from. kind work: dg ticket claim cuts a work branch (to is the name of the work lane and from is its base). kind base: the base of an Epic or an Iteration, which the first claim creates from git.base_branch when the code remote does not have it; created tells whether dg recorded that it created it (null for kind work). ` +
     `graph.merges: { from, to, kind, method, refused }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the long-lived branch from into to, for each entry of git.promotions and for each Epic base that dg created (into the to that git.promotions gives it, or else git.base_branch), as dg next suggests. method is what the merging command chooses when --method is omitted (dg pr merge --help; with review.mode local, dg merge --help), and refused is true when review.mode is local and method is not squash, which dg merge refuses. ` +
     `keys lists the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}), in that order. ` +
@@ -81,7 +81,7 @@ export const configBranching = defineCommand({
   needs: "store",
   async run(ctx) {
     // 同じ文脈で config.set した後も今の値を出すよう、ctx.config（開いたときの写し）でなく store から読む。
-    // 5 つの値はどれもチームだけが持つので、個人の設定を重ねた値でも同じ
+    // ブランチ戦略の値はどれもチームだけが持つので、個人の設定を重ねた値でも同じ
     const config = ctx.store.config;
     return ok<BranchingView>(
       branchingViewOf({
@@ -105,14 +105,14 @@ export interface BranchingSetResult {
   mode: BranchingMode;
   /** 書く前の値から読み取ったモード。custom なら、手で入れた決まりを選んだモードの値で置き換える */
   previous: BranchingReading;
-  /** 5 つの値それぞれの書く前と後（BRANCHING_CONFIG_KEYS の順）。モードが使わないキーは after が空 */
+  /** ブランチ戦略の値それぞれの書く前と後（BRANCHING_CONFIG_KEYS の順）。モードが使わないキーは after が空 */
   changes: BranchingChange[];
   /** 何も書かずに changes だけを返したか */
   dry_run: boolean;
 }
 
 /**
- * 今のチームの値（個人の上書きを重ねない）で、書く 5 つの値と前後を決める（書かない）。決めるのは git・ファイルを読まない
+ * 今のチームの値（個人の上書きを重ねない）で、書くブランチ戦略の値と前後を決める（書かない）。決めるのは git・ファイルを読まない
  * branching-set-judge.ts の decideBranchingSet で、断る決定はここで VALIDATION_FAILED にする
  */
 function planBranchingSet(
@@ -134,10 +134,10 @@ export const configBranchingSet = defineCommand({
   positionals: ["mode"],
   group: "setup",
   summary:
-    `Write the branching strategy of a mode to the team's config.yaml: the five values ${BRANCHING_CONFIG_KEYS_TEXT} are replaced together, in one commit, by the ones that the mode and its values make, and the keys that the mode does not use are emptied (rules written by hand are removed). ` +
+    `Write the branching strategy of a mode to the team's config.yaml: the values ${BRANCHING_CONFIG_KEYS_TEXT} are replaced together, in one commit, by the ones that the mode and its values make, and the keys that the mode does not use are emptied (rules written by hand are removed). ` +
     `The modes and their values: ${BRANCHING_MODES.map((name) => `${name} takes ${flagsOf(name)}`).join("; ")} (what each mode and value means is in dg config branching --help). A value that is omitted keeps the current one when the current settings already read as this mode, and otherwise takes the mode's default with the current git.base_branch as its base (dg config branching gives these as starts). ` +
     `The name of the mode is not recorded anywhere: only the values are written, and dg config branching reads the mode back from them. Values that the config does not accept, or that would not read back as the mode, are rejected (VALIDATION_FAILED), and so is a new prefix when a branch with the same name exists. ` +
-    `Returns mode (the mode and values written), previous (the mode read from the values before; custom means rules written by hand are replaced), and changes: { key, before, after, changed } for each of the five keys. --dry-run writes nothing and returns the same, to show before and after first. Personal settings are not written. When nothing would change, nothing is written. ` +
+    `Returns mode (the mode and values written), previous (the mode read from the values before; custom means rules written by hand are replaced), and changes: { key, before, after, changed } for each of these keys. --dry-run writes nothing and returns the same, to show before and after first. Personal settings are not written. When nothing would change, nothing is written. ` +
     BASE_PIN_NOTE +
     TEAM_GOVERNANCE_NOTE,
   input: z.object({
@@ -184,12 +184,11 @@ export const configBranchingSet = defineCommand({
         // base の記録と接頭辞の検査は config.set と同じ処理を通す（前の値と比べるので、書く前に呼ぶ）
         notes = await pinBaseBeforeChange(ctx, "git.base_branch", values.git.base_branch);
         await requirePrefixesFree(ctx, "git.label_prefixes", prefixes);
-        // ファイルに書いてあるとおりの値を元にし、5 つのキーだけを置き換える。空の一覧はキーを消す（既定と同じ）
+        // ファイルに書いてあるとおりの値を元にし、ブランチ戦略のキーだけを置き換える。空の一覧はキーを消す（既定と同じ）
         const raw = await ctx.store.readTeamConfigRaw();
         const list = (entries: readonly string[] | undefined) =>
           entries === undefined || entries.length === 0 ? undefined : [...entries];
         let git = nestedConfigValue(raw["git"], ["base_branch"], values.git.base_branch);
-        git = nestedConfigValue(git, ["label_bases"], list(values.git.label_bases));
         git = nestedConfigValue(git, ["label_prefixes"], list(values.git.label_prefixes));
         git = nestedConfigValue(git, ["promotions"], list(values.git.promotions));
         const merge = nestedConfigValue(

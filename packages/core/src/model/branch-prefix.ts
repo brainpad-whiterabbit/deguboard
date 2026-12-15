@@ -59,7 +59,7 @@ export function prefixesOf(entries: readonly string[]): string[] {
 
 /**
  * チケットの作業ブランチの接頭辞を決める。決まりの並びの順に見て、チケットが持つラベルに最初に当たったものを使う
- * （base の決まり git.label_bases と同じ見方。model/ticket-base.ts）。当たらなければ undefined（接頭辞なし）。
+ * （チケットのラベルの並びは見ない。決まりの並びをチームが決める）。当たらなければ undefined（接頭辞なし）。
  * 形に合わない決まりは読み飛ばす（スキーマが弾くので、ここに来るのは手で書いたファイルだけ）
  */
 export function decideBranchPrefix(

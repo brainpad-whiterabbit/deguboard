@@ -44,7 +44,6 @@ import type {
  */
 export const BRANCHING_KEYS = [
   "git.base_branch",
-  "git.label_bases",
   "git.label_prefixes",
   "git.promotions",
   "merge.base_methods",

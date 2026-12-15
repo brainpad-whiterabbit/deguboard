@@ -82,7 +82,7 @@ export function isSafeBranchName(name: string): boolean {
 }
 
 /**
- * config の `<key>=<value>` の 1 項目を分ける（git.label_bases・git.label_prefixes・git.promotions・merge.base_methods）。
+ * config の `<key>=<value>` の 1 項目を分ける（git.label_prefixes・git.promotions・merge.base_methods）。
  * splitAt は最初と最後のどちらの `=` で分けるか（`=` を含められるのが値の側なら first、キーの側なら last）。
  * 両側は前後の空白を除く。`=` がないか先頭にあれば undefined。値の形はそれぞれの読み手が確かめる
  */

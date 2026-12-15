@@ -1,4 +1,4 @@
-// dg config branching set が、選んだモードと中の値から書く 5 つの値と前後を決めるか、断るかの決定（要件 5.10、判断は ADR-039）。
+// dg config branching set が、選んだモードと中の値から書くブランチ戦略の値と前後を決めるか、断るかの決定（要件 5.10、判断は ADR-039）。
 // 今のチームの値と入力を受け取って決めるだけで、git・ファイルを読まない。値と前後を作るのは model/branching.ts の関数で、
 // ここはその連なり（入れ始めと渡した値の重ね、値の組み立て、config の検査、読み戻し）と拒否の文を持つ。
 // 書く権限・base の記録・接頭辞と同じ名前のブランチの検査は事実を読むので branching.ts に残す。
@@ -44,9 +44,9 @@ export interface BranchingSetPlan {
   mode: BranchingMode;
   /** 書く前の値から読み取ったモード */
   previous: BranchingReading;
-  /** 5 つの値それぞれの書く前と後 */
+  /** ブランチ戦略の値それぞれの書く前と後 */
   changes: BranchingChange[];
-  /** 書く 5 つの値 */
+  /** 書くブランチ戦略の値 */
   values: BranchingValues;
 }
 
@@ -69,7 +69,7 @@ export interface BranchingSetRejection {
 export type BranchingSetDecision = BranchingSetPlan | BranchingSetRejection;
 
 /**
- * 選んだモードと中の値から、書く 5 つの値と、その前後を決める。team は今のチームの値（個人の上書きを重ねない）。
+ * 選んだモードと中の値から、書くブランチ戦略の値と、その前後を決める。team は今のチームの値（個人の上書きを重ねない）。
  * 省いた中の値は、team から読み取ったモードが同じならその値、違えばモードの既定で base を今の git.base_branch にする
  */
 export function decideBranchingSet(team: Config, input: BranchingSetInput): BranchingSetDecision {
@@ -89,7 +89,6 @@ export function decideBranchingSet(team: Config, input: BranchingSetInput): Bran
     git: {
       ...team.git,
       base_branch: values.git.base_branch,
-      label_bases: values.git.label_bases ?? [],
       label_prefixes: values.git.label_prefixes ?? [],
       promotions: values.git.promotions ?? [],
     },

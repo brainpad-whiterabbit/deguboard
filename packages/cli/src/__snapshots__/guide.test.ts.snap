@@ -441,7 +441,7 @@ Moving the data to another remote or branch (\`git.data_remote\`, \`git.data_bra
 
 ## The branching strategy
 
-\`git.base_branch\`, \`git.label_bases\`, \`git.label_prefixes\`, \`git.promotions\`, and \`merge.base_methods\` together make the branching strategy. When asked about the branching strategy, or to explain or change any of these five items, do not work out from the values which strategy they make or where a ticket's branch goes: run \`dg --json --actor agent config branching\` (it does not write) and explain from its result.
+\`git.base_branch\`, \`git.label_prefixes\`, \`git.promotions\`, and \`merge.base_methods\` together make the branching strategy. When asked about the branching strategy, or to explain or change any of these items, do not work out from the values which strategy they make or where a ticket's branch goes: run \`dg --json --actor agent config branching\` (it does not write) and explain from its result.
 
 - **Mode**: \`mode.mode\` and the mode's values beside it. \`custom\` means that no mode makes exactly these values; it is not an error
 - **Work**: from \`graph.forks\` and \`graph.merges\` whose \`kind\` is \`work\`, which branch the work branches are cut from and merged into, under which name, and by which method

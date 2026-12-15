@@ -1,5 +1,4 @@
-// ブランチ戦略のモードと、config の 5 つの値（git.base_branch・git.label_bases・git.label_prefixes・git.promotions・
-// merge.base_methods）の行き来（判断は ADR-039）。戦略は dg に組み込まない：モードは config の値の組み合わせの呼び名で、
+// ブランチ戦略のモードと、config のブランチ戦略の値（BRANCHING_CONFIG_KEYS）の行き来（判断は ADR-039）。戦略は dg に組み込まない：モードは config の値の組み合わせの呼び名で、
 // 記録せず、値から毎回読み取る。正はモードと中の値から値を作る branchingValuesOf で、読み取り（readBranchingMode）は
 // 各モードで作り直した値が元の値と同じかを見る。dg init --branching のプリセットは、中の値を決め打ちにしたモード。
 // git もファイルも読まない。行き来と、各プリセットが config の検査を通ることは branching.test.ts が確かめる
@@ -7,18 +6,16 @@
 import { parseLabelPrefix } from "./branch-prefix.js";
 import { parseBaseMethod } from "./merge-method.js";
 import { parsePromotion } from "./promote.js";
-import { parseLabelBase } from "./ticket-base.js";
 
 /** モードの名前 */
 export const BRANCHING_MODES = ["github-flow"] as const;
 
 /**
- * モードを作る config の 5 つの値のキー（BranchingValues の項目）。ヘルプの案内と、設定画面のブランチ戦略の節に集める項目の正本。
+ * モードを作る config の値のキー（BranchingValues の項目）。ヘルプの案内と、設定画面のブランチ戦略の節に集める項目の正本。
  * web は実行時のコードを取り込めないので、config.branching の結果の keys で受け取る（model/branching-graph.ts の branchingViewOf）
  */
 export const BRANCHING_CONFIG_KEYS = [
   "git.base_branch",
-  "git.label_bases",
   "git.label_prefixes",
   "git.promotions",
   "merge.base_methods",
@@ -42,7 +39,6 @@ export type BranchingReading = BranchingMode | { mode: "custom" };
 export interface BranchingValues {
   git: {
     base_branch: string;
-    label_bases?: readonly string[];
     label_prefixes?: readonly string[];
     promotions?: readonly string[];
   };
@@ -51,13 +47,13 @@ export interface BranchingValues {
   };
 }
 
-/** モードと中の値から、config の 5 つの値を作る。github-flow は base だけを書き、ほかの決まりを空にする */
+/** モードと中の値から、config のブランチ戦略の値（BRANCHING_CONFIG_KEYS）を作る。github-flow は base だけを書き、ほかの決まりを空にする */
 export function branchingValuesOf(mode: BranchingMode): BranchingValues {
   return { git: { base_branch: mode.base } };
 }
 
 /**
- * config の 5 つの値から、モードと中の値を読み取る。値から各モードの中の値の候補を取り出し、その候補で作り直した値が
+ * config のブランチ戦略の値から、モードと中の値を読み取る。値から各モードの中の値の候補を取り出し、その候補で作り直した値が
  * 元の値と同じになるモードを返す。どのモードでも作れなければカスタム（手で入れた決まりがあるときなど）。
  * 「同じ」は、config が読む形（前後の空白を除き、ラベルを小文字にそろえた項目）で、一覧の並びを問わずに比べる
  */
@@ -73,16 +69,12 @@ function candidatesOf(values: BranchingValues): BranchingMode[] {
   return [{ mode: "github-flow", base: values.git.base_branch }];
 }
 
-/** 5 つの値を比べられる形（文字列）にする。項目は config が読む形にそろえて並べ替え、空の一覧は書いていないのと同じにする */
+/** ブランチ戦略の値を比べられる形（文字列）にする。項目は config が読む形にそろえて並べ替え、空の一覧は書いていないのと同じにする */
 function comparable(values: BranchingValues): string {
   const list = (entries: readonly string[] | undefined, canonical: (entry: string) => string) =>
     (entries ?? []).map(canonical).sort();
   return JSON.stringify([
     values.git.base_branch,
-    list(values.git.label_bases, (entry) => {
-      const rule = parseLabelBase(entry);
-      return rule ? `${rule.label}=${rule.base}` : entry;
-    }),
     list(values.git.label_prefixes, (entry) => {
       const rule = parseLabelPrefix(entry);
       return rule ? `${rule.label}=${rule.prefix}` : entry;
@@ -180,7 +172,7 @@ export function branchingModeWith(start: BranchingMode, given: BranchingModeValu
 
 export type BranchingConfigKey = (typeof BRANCHING_CONFIG_KEYS)[number];
 
-/** 5 つの値のうちの 1 つの、書く前と後。一覧は、書いていないとき空（[]） */
+/** ブランチ戦略の値のうちの 1 つの、書く前と後。一覧は、書いていないとき空（[]） */
 export interface BranchingChange {
   key: BranchingConfigKey;
   before: string | readonly string[];
@@ -188,13 +180,12 @@ export interface BranchingChange {
   changed: boolean;
 }
 
-/** 5 つの値を、キー（BRANCHING_CONFIG_KEYS の順）ごとの値にする。書いていない一覧は空 */
+/** ブランチ戦略の値を、キー（BRANCHING_CONFIG_KEYS の順）ごとの値にする。書いていない一覧は空 */
 function valuesByKey(
   values: BranchingValues,
 ): Record<BranchingConfigKey, string | readonly string[]> {
   return {
     "git.base_branch": values.git.base_branch,
-    "git.label_bases": values.git.label_bases ?? [],
     "git.label_prefixes": values.git.label_prefixes ?? [],
     "git.promotions": values.git.promotions ?? [],
     "merge.base_methods": values.merge?.base_methods ?? [],
@@ -202,7 +193,7 @@ function valuesByKey(
 }
 
 /**
- * モードを選んで書くときの、5 つの値それぞれの書く前（今のチームの値）と後（モードが作る値）。モードが使わないキーは後が空になる。
+ * モードを選んで書くときの、ブランチ戦略の値それぞれの書く前（今のチームの値）と後（モードが作る値）。モードが使わないキーは後が空になる。
  * 変わるかは値をそのまま比べる（並びも見る）：書き込みは後の値で置き換えるので、並びだけの違いも書き換えになる
  */
 export function branchingChangesOf(

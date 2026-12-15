@@ -276,9 +276,9 @@ Workflow
 [placeholder] Search settings (name, key, description)
 [aria-label] Filter settings
 All
-39
+38
 Changed by the team
-34
+33
 Changed by me
 2
 I can change
@@ -752,8 +752,8 @@ When empty: Runs nothing
 Argument array of the setup command run first in a work worktree that claim created (e.g. [mise, run, setup]). Empty runs nothing. If it fails, claim still succeeds and the warnings give the failure and the command to run by hand
 When empty: Runs nothing
 Branching strategy
-8 settings
-7 changed
+7 settings
+6 changed
 Mode read from the values
 github-flow
 Base branch
@@ -774,7 +774,7 @@ squash
 Choose a mode and write it
 Choose a mode…
 github-flow
-Writes the five branching values together from the chosen mode (the values it does not use are emptied)
+Writes the branching values together from the chosen mode (the values it does not use are emptied)
 Base branch
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.base_branch)
@@ -784,29 +784,10 @@ Default base branch of a ticket
 Details
 git.base_branch
 When empty: Returns to the default (in personal settings, to the team's value)
-Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base
+Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base
 Adjust individually
-7 settings
-7 changed
-Base branch by label
-[title] Reset to default Empty
-[aria-label] Reset to Default
-↺
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting git.label_bases)
-Empty
-[aria-label] Items
-[placeholder] e.g. hotfix=release/1.x
-Add
-[title] Base branch for tickets that carry a label, as <label>=<branch>
-Base branch for tickets that carry a label, as <label>=<branch>
-Details
-git.label_bases
-When empty: No ticket gets its base from a label
-Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is a branch name without the remote name (such as release/1.x) (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change
-When empty: No ticket gets its base from a label
+6 settings
+6 changed
 Work branch prefix by label
 [title] Reset to default Empty
 [aria-label] Reset to Default

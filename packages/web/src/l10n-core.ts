@@ -95,14 +95,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "データのリモートで、このリポジトリのカンバンを置くブランチ。このブランチだけを fetch・取り込み・push するので、1 つの専用のデータのリポジトリに、リポジトリごとのブランチで別々のカンバンを置ける（deguboard-<名前> を勧める）。/ を含む名前は拒む。データのリポジトリを読める人は、そこのどのカンバンも読める。新しいクローンは dg init --data-branch で渡す（config はデータの中にある）。チームの値の変更は、すぐコミットして今のブランチへ push する（そのブランチを使うクローンに移ったことを知らせるため）。移す手順は dg guide overview",
     },
   // git.base_branch
-  "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base":
+  "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base":
     {
-      ja: "チケットの base の既定。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base（チケットの指定、git.label_bases、Epic の base、Iteration の base の順に先に見る）で、base の記録がないチケットに使う base でもある。チケットの作業ブランチはチケットの base から切り、「マージ済み」もその base で判定する。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
-    },
-  // git.label_bases
-  "Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is a branch name without the remote name (such as release/1.x) (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change":
-    {
-      ja: "ラベルでチケットの base のブランチを決める決まり。1 項目に 1 つ、<label>=<branch> の形で書く（<branch> はリモートの名前を付けないブランチ名。例 hotfix=release/1.x）。dg ticket claim がチケットの base を記録するとき、チケットが持つラベルに最初に当たった項目を使う。チケットの指定（dg ticket update --base）の次、Epic の base・Iteration の base・git.base_branch の前に見る。同じラベルは 1 回だけ書ける。チケットに記録済みの base は、決まりを変えても変わらない",
+      ja: "チケットの base の既定。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base（チケットの指定、Epic の base、Iteration の base の順に先に見る）で、base の記録がないチケットに使う base でもある。チケットの作業ブランチはチケットの base から切り、「マージ済み」もその base で判定する。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
     },
   // git.label_prefixes
   "Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is one word in lowercase letters, digits, and hyphens, up to 30 characters, with no / and not in the form of a ticket ID (such as hotfix) (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change":
@@ -275,10 +270,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Default base branch of a ticket": {
     ja: "チケットの base の既定",
   },
-  // git.label_bases
-  "Base branch for tickets that carry a label, as <label>=<branch>": {
-    ja: "ラベルを持つチケットの base のブランチ（<label>=<branch> の形）",
-  },
   // git.label_prefixes
   "Work branch prefix for tickets that carry a label, as <label>=<prefix>": {
     ja: "ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）",
@@ -389,8 +380,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   },
   // git.data_remote
   "Uses git.remote": { ja: "git.remote を使う" },
-  // git.label_bases
-  "No ticket gets its base from a label": { ja: "ラベルから base を決めるチケットはない" },
   // git.label_prefixes
   "No work branch gets a prefix": { ja: "作業ブランチに接頭辞を付けない" },
   // git.promotions

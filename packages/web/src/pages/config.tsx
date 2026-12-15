@@ -15,7 +15,7 @@
 // 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
 // 「ブランチ戦略」のまとまりは、先頭に、core の config.branching が値から読み取ったモードと git のグラフを読むだけで出す
 // （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードは記録せず値から読むので、保存した値で描き直す）。
-// グラフの直下に、モードと中の値を選んで 5 つの値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
+// グラフの直下に、モードと中の値を選んでブランチ戦略の値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
 // 節の項目は git.base_branch だけをその下に出し、ほかは「個別に調整」に畳む（branchingMore）。
 // 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」と札）と欄を並べ（狭い幅では折り返す）、
 // 2 段目に要約（summary）を 1 行出す（上書き中の行は、その前に「自分」の印・チームの値・「チームの値を変える」・「外す」を、
@@ -236,7 +236,6 @@ const NAMES: Record<string, string> = {
   "git.data_remote": msg("データのリモート"),
   "git.data_branch": msg("データのブランチ"),
   "git.base_branch": msg("基準のブランチ"),
-  "git.label_bases": msg("ラベルごとの base のブランチ"),
   "git.label_prefixes": msg("ラベルごとの作業ブランチの接頭辞"),
   "git.promotions": msg("ブランチどうしの統合の流れ"),
   "worktree.root": msg("worktree の置き場所"),

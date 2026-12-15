@@ -663,14 +663,14 @@ export const EN: Readonly<Record<string, string>> = {
   // pages/config-branching-set.tsx
   モードを選んで書く: "Choose a mode and write it",
   "モードを選ぶ…": "Choose a mode…",
-  "選んだモードの値で、ブランチ戦略の 5 つの値をまとめて書く（使わない値は空にする）":
-    "Writes the five branching values together from the chosen mode (the values it does not use are emptied)",
+  "選んだモードの値で、ブランチ戦略の値をまとめて書く（使わない値は空にする）":
+    "Writes the branching values together from the chosen mode (the values it does not use are emptied)",
   空の欄がある: "A field is empty",
   変更を確かめる: "Review the changes",
   "確かめられない: {0}{1}": "Could not review: {0}{1}",
   ブランチ戦略の保存の確認: "Confirm saving the branching strategy",
-  "モード {0} の値で、チームの {1} の 5 つの値を置き換える":
-    "Replace the five values in the team's {1} with the values of the mode {0}",
+  "モード {0} の値で、チームの {1} のブランチ戦略の値を置き換える":
+    "Replace the branching values in the team's {1} with the values of the mode {0}",
   "今の値はカスタム（どのモードの値とも一致しない）。手で入れた決まりは消え、選んだモードの値に置き換わる":
     "The current values are custom (they match no mode). The rules written by hand are removed and replaced by the values of the chosen mode",
   キー: "Key",
@@ -718,7 +718,6 @@ export const EN: Readonly<Record<string, string>> = {
   データのリモート: "Data remote",
   データのブランチ: "Data branch",
   基準のブランチ: "Base branch",
-  "ラベルごとの base のブランチ": "Base branch by label",
   ラベルごとの作業ブランチの接頭辞: "Work branch prefix by label",
   ブランチどうしの統合の流れ: "Flows between long-lived branches",
   "worktree の置き場所": "Worktree location",

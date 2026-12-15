@@ -22,7 +22,6 @@ import {
 } from "./merge-method.js";
 import { epicPromoteTargetOf, parsePromotion } from "./promote.js";
 import type { ReviewMode } from "./review-mode.js";
-import { parseLabelBase } from "./ticket-base.js";
 
 /** 作業ブランチの名前の形（接頭辞のないもの。claim が記録する形と同じ書き方で、ヘルプもこの形で案内している） */
 export const WORK_BRANCH_FORM = "<id>-<value>";
@@ -38,7 +37,7 @@ export interface BranchingGroupFacts {
 
 /** グラフとモードを決める事実 */
 export interface BranchingFacts {
-  /** config の 5 つの値（git.base_branch・git.label_bases・git.label_prefixes・git.promotions・merge.base_methods） */
+  /** config のブランチ戦略の値（model/branching.ts の BRANCHING_CONFIG_KEYS） */
   values: BranchingValues;
   /** config の merge.method（決まりに当たらない base の、dg pr merge の方法） */
   mergeMethod: MergeMethod;
@@ -63,8 +62,8 @@ export interface BranchingLane {
   /** 既定の base（git.base_branch）か */
   default: boolean;
   /**
-   * branch では、ここを base にする決まり（git.label_bases）のラベル。work では、チケットをこのレーンへ導く決まり
-   * （git.label_bases・git.label_prefixes）のラベル（空なら、決まりに当たらないチケットの作業ブランチ）
+   * work では、チケットをこのレーンの名前の形へ導く決まり（git.label_prefixes）のラベル（空なら、決まりに当たらないチケットの
+   * 作業ブランチ）。branch と pattern では空（ラベルは base を決めない）
    */
   labels: string[];
   /** ここを base にする開いている Epic の ID */
@@ -138,15 +137,14 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
 /**
  * グラフのデータを決める。形に合わない決まりは読み飛ばす（スキーマが弾くので、ここに来るのは手で書いたファイルだけ）。
  *
- * 長く続くレーンは、値と Epic・Iteration が名指しするブランチを、既定の base・ラベルの決まりの base・統合の流れの from と to・
+ * 長く続くレーンは、値と Epic・Iteration が名指しするブランチを、既定の base・統合の流れの from と to・
  * マージの方法の決まりのパターン・Epic の base・Iteration の base の順に、初めて出たところへ置く。`*` のあるパターンは pattern、
  * ないものは branch。
  *
- * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base、ラベルの決まりの base（同じラベルに接頭辞の決まりが
- * あればその名前の形）、Epic・Iteration の base、マージの方法の決まりが名指しするレーン。最後のものは、統合の流れの to でも
- * あるときは置かない（環境のブランチのように、統合だけが向かうブランチに決まりを書く使い方があり、そこに作業は向かわない）。
- * base の決まりのないラベルの接頭辞の決まりは、既定の base の上に置く（そのチケットの base は、ほかのチケットと同じに
- * Epic・Iteration・既定から決まるので、代表として既定に描く）。
+ * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base、Epic・Iteration の base、マージの方法の決まりが
+ * 名指しするレーン。最後のものは、統合の流れの to でもあるときは置かない（環境のブランチのように、統合だけが向かうブランチに
+ * 決まりを書く使い方があり、そこに作業は向かわない）。ラベルの接頭辞の決まりは、既定の base の上に置く（そのチケットの base は、
+ * ほかのチケットと同じに Epic・Iteration・既定から決まるので、代表として既定に描く）。
  *
  * 統合の合流は、git.promotions の宣言と、dg が作ったと記録した Epic の base（宣言があればその to、なければ既定の base へ。
  * dg next が統合を勧めるときと同じ model/promote.ts の epicPromoteTargetOf で決める）。人が用意した Epic の base と Iteration の base は、宣言がなければ
@@ -159,7 +157,6 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
 export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const { values } = facts;
   const defaultBase = values.git.base_branch;
-  const labelBases = (values.git.label_bases ?? []).flatMap((e) => parseLabelBase(e) ?? []);
   const labelPrefixes = (values.git.label_prefixes ?? []).flatMap((e) => parseLabelPrefix(e) ?? []);
   const promotions = (values.git.promotions ?? []).flatMap((e) => parsePromotion(e) ?? []);
   const baseMethods = values.merge?.base_methods ?? [];
@@ -187,7 +184,6 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
     return found;
   };
   lane(defaultBase);
-  for (const rule of labelBases) add(lane(rule.base).labels, rule.label);
   for (const promotion of promotions) {
     lane(promotion.from);
     lane(promotion.to);
@@ -242,12 +238,8 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
     }
     if (label !== undefined) add(found.labels, label);
   };
-  const prefixOf = (label: string) => labelPrefixes.find((p) => p.label === label)?.prefix;
   workLane(defaultBase, undefined);
-  for (const rule of labelBases) workLane(rule.base, prefixOf(rule.label), rule.label);
-  for (const rule of labelPrefixes)
-    if (!labelBases.some((b) => b.label === rule.label))
-      workLane(defaultBase, rule.prefix, rule.label);
+  for (const rule of labelPrefixes) workLane(defaultBase, rule.prefix, rule.label);
   for (const group of [...epics, ...iterations]) workLane(group.base, undefined);
   for (const pattern of patterns)
     if (!promotions.some((p) => p.to === pattern)) workLane(pattern, undefined);

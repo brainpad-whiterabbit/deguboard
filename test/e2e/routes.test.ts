@@ -121,7 +121,7 @@ const STEPS: Step[] = [
   { name: "config.show", input: {}, argv: ["config", "show"] },
   // 読み取ったブランチ戦略のモードとグラフのデータ（入れ子の結果も 3 経路で同じ形になること）
   { name: "config.branching", input: {}, argv: ["config", "branching"] },
-  // モードと中の値から 5 つの値を書く（名前が 3 つに分かれるコマンドが 3 経路で同じ入力になること）
+  // モードと中の値からブランチ戦略の値を書く（名前が 3 つに分かれるコマンドが 3 経路で同じ入力になること）
   {
     name: "config.branching.set",
     input: { mode: "github-flow", base: "main", dry_run: true },

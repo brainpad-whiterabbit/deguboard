@@ -111,9 +111,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
   T["チケットの指定 base<br/>（作成・更新のとき）"] -->|ある| R["その値を使う"]
-  T -->|ない| L["チケットが持つラベルに最初に当たる<br/>git.label_bases"]
-  L -->|当たる| R
-  L -->|当たらない| E["Epic の base"]
+  T -->|ない| E["Epic の base"]
   E -->|ある| R
   E -->|ない| I["Iteration の base"]
   I -->|ある| R
@@ -123,7 +121,7 @@ flowchart LR
   C --> U["作業ブランチを切る・品質ゲート・マージ・照合・片付けは、この base を読む"]
 ```
 
-記録した base は、後で config・Epic・Iteration を変えても動きません。動かすのは `dg ticket update --base` と、下の積み上げた作業の付け替えだけです。
+チケットのラベルは base を決めません。記録した base は、後で config・Epic・Iteration を変えても動きません。動かすのは `dg ticket update --base` と、下の積み上げた作業の付け替えだけです。
 
 チケットの画面は、記録した base を「作業」の組に出します。base が自分の指定でないときは、その出どころ（`base_from`）を横に添えます。`dg ticket show` は `base` と `base_from` を返します。Epic と Iteration の画面は、それぞれが指定した base を出します。チケットに指定がないとき、その base がチケットの base の元になります。
 

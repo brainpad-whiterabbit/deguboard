@@ -73,11 +73,10 @@ const FEATURE: BranchingValues = {
   git: { base_branch: "main" },
   merge: { base_methods: ["feature/*=squash"] },
 };
-/** develop に集めて main へ統合し、hotfix のラベルのチケットは main から hotfix/ で切る */
+/** develop に集めて main へ統合し、hotfix のラベルのチケットは hotfix/ の名前で切る */
 const GIT_FLOW: BranchingValues = {
   git: {
     base_branch: "develop",
-    label_bases: ["hotfix=main"],
     label_prefixes: ["hotfix=hotfix"],
     promotions: ["develop=main"],
   },
@@ -115,18 +114,18 @@ describe("プリセットと決まりの値のグラフ", () => {
     });
   });
 
-  it("develop に集める決まり：develop の作業、main から接頭辞付きで切る hotfix、develop から main への統合", () => {
+  it("develop に集める決まり：develop の作業、develop から接頭辞付きで切る hotfix、develop から main への統合", () => {
     expect(graph(GIT_FLOW)).toEqual({
       lanes: [
         long("develop", { default: true }),
-        long("main", { labels: ["hotfix"] }),
+        long("main"),
         work("develop"),
-        work("main", { name: "hotfix/<id>-<value>", labels: ["hotfix"] }),
+        work("develop", { name: "hotfix/<id>-<value>", labels: ["hotfix"] }),
       ],
-      forks: [workFork("develop"), workFork("main", "hotfix/<id>-<value>")],
+      forks: [workFork("develop"), workFork("develop", "hotfix/<id>-<value>")],
       merges: [
         workMerge("develop"),
-        workMerge("main", "squash", "hotfix/<id>-<value>"),
+        workMerge("develop", "squash", "hotfix/<id>-<value>"),
         promote("develop", "main"),
       ],
     });
@@ -164,15 +163,14 @@ describe("プリセットと決まりの値のグラフ", () => {
 describe("読み取ったモード", () => {
   it("どのモードでも作れない値はカスタムで、グラフは値から同じに作る", () => {
     const values: BranchingValues = {
-      git: { base_branch: "main", label_bases: ["docs=pages"] },
+      git: { base_branch: "main", promotions: ["main=pages"] },
     };
     const view = branchingViewOf(facts(values));
     expect(view.mode).toEqual({ mode: "custom" });
     expect(view.graph.lanes).toEqual([
       long("main", { default: true }),
-      long("pages", { labels: ["docs"] }),
+      long("pages"),
       work("main"),
-      work("pages", { labels: ["docs"] }),
     ]);
   });
 
@@ -189,41 +187,8 @@ describe("読み取ったモード", () => {
   });
 });
 
-describe("ラベルの決まり", () => {
-  it("同じ base へ導くラベルは、名前の形が同じなら 1 本の作業ブランチのレーンにまとめる", () => {
-    const g = graph({
-      git: { base_branch: "main", label_bases: ["hotfix=release/1.x", "security=release/1.x"] },
-    });
-    expect(g.lanes).toEqual([
-      long("main", { default: true }),
-      long("release/1.x", { labels: ["hotfix", "security"] }),
-      work("main"),
-      work("release/1.x", { labels: ["hotfix", "security"] }),
-    ]);
-    expect(g.forks).toEqual([workFork("main"), workFork("release/1.x")]);
-  });
-
-  it("同じ base でも接頭辞が違えば別のレーンで、name と base の組で見分ける", () => {
-    const g = graph({
-      git: {
-        base_branch: "main",
-        label_bases: ["hotfix=release/1.x", "security=release/1.x"],
-        label_prefixes: ["hotfix=hotfix"],
-      },
-    });
-    expect(g.lanes.filter((l) => l.kind === "work")).toEqual([
-      work("main"),
-      work("release/1.x", { name: "hotfix/<id>-<value>", labels: ["hotfix"] }),
-      work("release/1.x", { labels: ["security"] }),
-    ]);
-    expect(g.merges).toEqual([
-      workMerge("main"),
-      workMerge("release/1.x", "squash", "hotfix/<id>-<value>"),
-      workMerge("release/1.x"),
-    ]);
-  });
-
-  it("base の決まりのないラベルの接頭辞は、既定の base の上に描く", () => {
+describe("ラベルの接頭辞の決まり", () => {
+  it("接頭辞の決まりは既定の base の上に、名前の形ごとの作業ブランチのレーンとして描く（ラベルは base を決めない）", () => {
     const g = graph({ git: { base_branch: "main", label_prefixes: ["feature=feat"] } });
     expect(g.lanes).toEqual([
       long("main", { default: true }),
@@ -233,21 +198,11 @@ describe("ラベルの決まり", () => {
     expect(g.forks).toEqual([workFork("main"), workFork("main", "feat/<id>-<value>")]);
   });
 
-  it("既定の base へ導くラベルの決まり（接頭辞なし）は、既定の作業ブランチのレーンにラベルを足すだけ", () => {
-    const g = graph({ git: { base_branch: "main", label_bases: ["docs=main"] } });
-    expect(g.lanes).toEqual([
-      long("main", { default: true, labels: ["docs"] }),
-      work("main", { labels: ["docs"] }),
-    ]);
-  });
-
-  it("ラベルは config が読む形（小文字）で比べ、base と接頭辞の決まりを結ぶ", () => {
-    const g = graph({
-      git: { base_branch: "main", label_bases: ["Hotfix=rel"], label_prefixes: ["HOTFIX=hf"] },
-    });
+  it("ラベルは config が読む形（小文字）で出す", () => {
+    const g = graph({ git: { base_branch: "main", label_prefixes: ["HOTFIX=hf"] } });
     expect(g.lanes.filter((l) => l.kind === "work")).toEqual([
       work("main"),
-      work("rel", { name: "hf/<id>-<value>", labels: ["hotfix"] }),
+      work("main", { name: "hf/<id>-<value>", labels: ["hotfix"] }),
     ]);
   });
 });
@@ -440,8 +395,7 @@ describe("形に合わない決まり", () => {
     const g = graph({
       git: {
         base_branch: "main",
-        label_bases: ["no-equal", "hotfix=rel"],
-        label_prefixes: ["hotfix=Has/Slash"],
+        label_prefixes: ["no-equal", "hotfix=Has/Slash"],
         promotions: ["main=main", "main=staging"],
       },
       merge: { base_methods: ["rel=fast", "rel=rebase"] },
@@ -449,10 +403,10 @@ describe("形に合わない決まり", () => {
     expect(g).toEqual({
       lanes: [
         long("main", { default: true }),
-        long("rel", { labels: ["hotfix"] }),
         long("staging"),
+        long("rel"),
         work("main"),
-        work("rel", { labels: ["hotfix"] }),
+        work("rel"),
       ],
       forks: [workFork("main"), workFork("rel")],
       merges: [workMerge("main"), workMerge("rel", "rebase"), promote("main", "staging")],
