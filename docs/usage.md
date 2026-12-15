@@ -32,7 +32,7 @@ In Claude Code, pass an Iteration or tickets such as `/dgall s3 --auto`, and the
 
 - With `--auto`, the agent goes ahead without asking only where the board's Workflow (`workflow.yaml`) has the value `ask_unless_auto`; other decisions still stop and ask you, even with `--auto`. By default, the decisions inside the work you asked for (such as starting a ticket or merging a PR that passed the quality gate) go ahead with `--auto`, and the decisions about what to build and what ships (such as filing and assigning tickets, and the release) still ask you. Some operations are only for a person (`human_only`): the agent cannot run them even with your approval, so it gives you the command and waits. `dg workflow show` gives the value of each item, and how to change them is in [Workflow](#workflow).
 - With the Workflow that `dg init` writes, `/dgall` asks you before it enters the audit and the release at all, and with `--auto` it enters them without asking (the entry checkpoint in [What it decides](#what-it-decides)). The row `flow.<stage>.enter` of `dg workflow show` gives the value in effect for each stage.
-- For a PR that passed the quality gate, the agent asks you whether to merge it, and merges it only when you approve (your approval is recorded on the PR). It is merged without asking only with `--auto`, while the value of the review → done boundary is `ask_unless_auto`. For a PR that does not meet the gate, the agent shows the unmet conditions and asks whether to merge it anyway; your approval overrides the unmet conditions, but it cannot override a PR that is closed or still a draft, a conflict with the base, the requirement to merge the commit that was judged, or a work branch that does not contain the current tip of the base (the agent merges the base in and pushes again; a promote ticket also meets this when the base has no change of its own, see `dg gate --help`).
+- For a PR that passed the quality gate, the agent asks you whether to merge it, and merges it only when you approve (your approval is recorded on the PR). It is merged without asking only with `--auto`, while the value of the review → done boundary is `ask_unless_auto`. For a PR that does not meet the gate, the agent shows the unmet conditions and asks whether to merge it anyway. Your approval overrides the unmet conditions, but not the ones that no approval overrides, which `dg gate --help` lists.
 - After `dg pr merge` merges a PR, and when `dg sync` moves a merged ticket to done, dg fast-forwards your local base branch to the tip it fetched from the remote, so you do not need `git pull`. When that is not a fast-forward (for example, the local base has unpushed commits), it changes nothing and warns you with the command to do it by hand. To stop it, run `dg config set merge.update_base false` (add `--local` to stop it only for yourself).
 - You can follow the progress on the Board. Click the Plan's row in the band to open the dependency graph.
 - For agents other than Claude Code, ask them to "read `dg guide all` and carry on to the end with `--auto`."
@@ -67,15 +67,9 @@ dg has no built-in branching strategy. Each ticket records its base branch when 
 | `env`                   | `git.base_branch: main`, `git.promotions: [main=staging, staging=production]`, `merge.base_methods: [staging=merge, production=merge]` | Tickets merge into `main`. `dg next` suggests promote tickets that merge `main` into `staging`, and `staging` into `production`.                                                                                                                                                |
 | `trunk-release`         | `git.base_branch: main`, `merge.base_methods: [release/*=squash]`                                                                      | Tickets merge into `main`. A fix that a release branch also needs declares `--backport-to release/<version>`, and once it is done, `dg next` suggests a backport ticket for each branch.                                                                                        |
 
-- `--base-branch <branch>` replaces the preset's base (`develop` for `git-flow`, `main` for the others), and the promote flow starts from it: `dg init --branching env --base-branch trunk` writes `git.promotions: [trunk=staging, staging=production]`. A base that is another branch of the preset (`main` for `git-flow`; `staging` or `production` for `env`) is refused, since the promote flow would merge it into itself.
-- dg records only the values, not the name of the preset. To change the strategy later, run `dg config branching set <mode>` (see the next item); to change one item, run `dg config set`. You can also ask `/dgconfig`.
-- To move a board to another strategy later, choose a mode (github-flow, long-lived, git-flow, or env) and its values under "Choose a mode and write it" in the "Branching strategy" section of the settings screen: it shows each of the five settings before and after, and saves them together to the team's config once you confirm. The settings that the mode does not use are emptied, so rules you wrote by hand are replaced. `dg config branching set <mode>` does the same from the command line (`--dry-run` shows before and after without writing). The name of the mode is not recorded here either.
-- The mode is read from the values and is not recorded, so the preset names are not kept: `feature` and `trunk-release` both read as `long-lived` (they differ only in the pattern, `feature/*` or `release/*`). To see the strategy that the current values make, open the "Branching strategy" section of the settings screen, which draws a graph of where work branches are cut from and how they and the long-lived branches are merged. `dg config branching` shows the same mode (github-flow, long-lived, git-flow, or env, with its values; or custom, when no mode makes exactly these values) and returns the data of that graph; it draws nothing. The section also gathers the settings above with `merge.method`, `merge.delete_branch`, and `merge.update_base`: `git.base_branch` sits under "Choose a mode and write it", and the others are folded under "Adjust individually", whose heading shows how many of them the team has changed.
-- `merge.base_methods` chooses the method by the ticket's base, not by whether it is a promote ticket. So no preset writes a method for `main`: every ticket based on `main` (ordinary `feature` tickets and `git-flow` hotfix tickets included) is squashed, and `dg merge` (`review.mode: local`) can merge it. A promote pull request still keeps its history: without `--method`, `dg pr merge` merges a promote ticket with a merge commit, whatever `merge.base_methods` and `merge.method` say.
-- `dg merge` only squashes, so it refuses (`REJECTED`) a ticket whose base has a `merge` or `rebase` entry in `merge.base_methods`. The `env` preset writes such entries for `staging` and `production`, so with `review.mode: local` its promote tickets cannot be merged with `dg merge`. The `env` preset assumes `review.mode: pr`, where the entries change nothing (`dg pr merge` merges a promote ticket with a merge commit anyway). To use it without pull requests, remove those entries (`dg config set`): the promote tickets are then squashed, so `staging` and `production` do not keep the history of each promotion. Each squash leaves on the target branch a commit that the source branch lacks, so from the second promotion on, every promote ticket must first bring the target branch into its work branch (the gate's base condition, see `dg gate --help`), and a later promotion can conflict again in the places an earlier one changed.
-- dg does not create `develop`, `staging`, or `production`. Create them on the code remote before the first claim. Only an Epic's or an Iteration's base is created by the first claim that uses it.
-- A board that already has a config keeps it: `--branching` then writes nothing and warns. The setup checklist in VS Code runs `dg init` without `--branching`, so run the command yourself to start a board with another preset. Until `dg` is on your PATH (see [Use the CLI](#use-the-cli)), run it from the repository folder through the launcher that the extension installs, `~/.local/share/deguboard/dg`.
-- `dg next` suggests promote tickets and backport tickets, and files them when you approve the suggestion. You can also file one yourself with `dg ticket create --promote-from <from> --promote-to <to>` or `dg ticket create --backport-of <id> --base <branch>`. The settings and their details are in `dg config show` and `dg init --help`.
+- Until `dg` is on your PATH, run the preset through the launcher that the extension installs, from the repository folder: `~/.local/share/deguboard/dg init --branching <preset>`.
+- To move a board to another strategy later, run `dg config branching set <mode>` (`--dry-run` shows before and after without writing), or choose a mode in the [Settings screen](#settings-screen). The settings that the mode does not use are emptied, so rules you wrote by hand are replaced.
+- To use `env` without pull requests (`review.mode: local`), remove the `merge` entries that its preset writes for `staging` and `production` from `merge.base_methods` (`dg config set`). `dg merge` refuses a ticket whose base has such an entry, and the entries change nothing with pull requests. Without them, the promote tickets are squashed, so `staging` and `production` do not keep the history of each promotion. Each squash leaves on the target branch a commit that the source branch lacks, so from the second promotion on, every promote ticket must first bring the target branch into its work branch (the gate's base condition, see `dg gate --help`).
 
 ## Workflow
 
@@ -93,7 +87,7 @@ The board's Workflow (`workflow.yaml`) decides who may do what on the board: whi
 
 Under `flow`, a bundled stage takes one value, which says who decides at the stage's checkpoint (`release: human_only`), or the two keys `enter` and `decide` (`release: { enter: always_ask, decide: human_only }`). The single value is short for `decide`. `enter` says who decides entering the stage. `assign`, `check`, `audit`, `release`, `retro`, and a stage of your own take it; `plan` and `work` do not, and `dg workflow validate` reports an `enter` written there.
 
-dg v1.10.0 and earlier do not know `enter`: they reject a `workflow.yaml` that has one, and cannot use the Workflow. So `dg init` and the `definition` of `dg workflow show` write an `enter` only where it differs from the default, and a board whose `enter` values are the defaults stays readable by those versions. Before you write an `enter`, update every `dg` that reads the board.
+dg v1.10.0 and earlier cannot read an `enter`, so before you write one, update every `dg` that reads the board. `dg workflow show --help` says when dg writes an `enter`.
 
 A stage whose `enter` is not `anyone` has an entry checkpoint. `dg flow next` returns it before the stage's steps, and an agent passes it with `dg checkpoint <stage> --enter` only as the value allows: after you approve, or without asking in a flow you started with `--auto` when the value is `ask_unless_auto`. If you decline, the flow stops there. It does not skip the stage, and a flow started again comes back to the same checkpoint. Once passed, the entry is recorded on the Iteration and is not asked about again until the Iteration is reopened. `dg workflow show` gives the value in effect for each stage.
 
@@ -117,11 +111,11 @@ The defaults follow the weight of each operation. An agent makes the moves that 
 
 ### Fixed in Core
 
-Some operations are fixed in Core, and `workflow.yaml` cannot loosen them: changing the Workflow itself (`dg workflow set`) always needs a person's approval, uninstalling the hooks, removing deguboard from the clone (`dg uninstall`), and lowering a ticket's gate level can only be done by a person, and merging a PR, or a work branch with `dg merge` on a board that uses no PR (`review.mode: local`), that does not meet the quality gate always needs a person's approval. A ticket in progress or in review must be in the active Iteration. `claim` and `ticket move` start the ticket's planned Iteration when no other Iteration is active. They are refused (`REJECTED`) when another Iteration is active or the ticket's Iteration is closed, and `iteration add` and `ticket update --iteration` are refused when they would put such a ticket into an Iteration that is not active. `--override` does not pass this. The ways out are in `dg ticket claim --help` and `dg ticket move --help`.
+Some operations are fixed in Core, and `workflow.yaml` cannot loosen them: changing the Workflow itself (`dg workflow set`) always needs a person's approval, uninstalling the hooks, removing deguboard from the clone (`dg uninstall`), and lowering a ticket's gate level can only be done by a person, and merging a PR, or a work branch with `dg merge` on a board that uses no PR (`review.mode: local`), that does not meet the quality gate always needs a person's approval. A ticket in progress or in review must be in the active Iteration, and `--override` does not pass this. The operations that would break it are refused (`REJECTED`). The ways out are in `dg ticket claim --help` and `dg ticket move --help`.
 
 ### See and change it
 
-- **See**: `dg workflow show` gives every value with its default and whether it was changed, and its `moves` tell what each Status move means for a person and for an agent. The Workflow tab of the settings screen shows the same rows (read only), and you can ask the agent about a row from there.
+- **See**: `dg workflow show` gives every value with its default and whether it was changed, and its `moves` tell what each Status move means for a person and for an agent. The Workflow tab of the [settings screen](#settings-screen) shows the same rows (read only), and you can ask the agent about a row from there.
 - **Change**: ask `/dgconfig`, for example "What does flow.release do?" or "Let only me close an Iteration". The agent shows each value that changes, before → after, and writes the file with `dg workflow set` only after you approve. Without the Skill, write the `definition` from `dg --json workflow show` to a file, change the values, and run `dg workflow set --file <file>`. Do not edit `workflow.yaml` in the data branch directly.
 - **Validate**: `dg workflow validate` finds the errors in the file. A Workflow with errors is not used.
 
@@ -168,7 +162,7 @@ To move an existing board to another repository, a person does the following in 
    dg sync
    ```
 
-3. In every other clone, run `dg sync`. The first command that takes in the config change stops without pushing and asks you to run it again; from then on that clone uses the new repository, through its remote that points there or one that dg adds (`deguboard-data`; when dg added a remote of that name for the earlier URL, it stays and the new one is `deguboard-data-2`). A clone with the board open in VS Code may already have taken the change in automatically; there the next command uses the new remote without stopping. If `deguboard-data` is a remote for another URL that dg did not add, dg stops and shows how to add the remote under another name. A remote named `deguboard-data` (or a numbered one) counts as added by dg once dg has used it for a data-remote URL (`git.data_remote`, or `dg init --data-remote`) while it pointed to that repository, even if you added it yourself or an earlier version of dg added it without a mark: after a later change of the URL, dg keeps it and adds the next numbered one instead of stopping. So dg stops only when dg never used that remote for a data-remote URL (`git.data_remote`, or `dg init --data-remote`) while it pointed to the data repository. If you write a remote name in `git.data_remote` instead of a URL, every clone adds the remote under that name (`git remote add kanban <URL>`), and a clone that does not have it stops and shows the command. To use another remote in one clone, run `dg config set git.data_remote <name or URL> --local`.
+3. In every other clone, run `dg sync`. dg adds the remote that points to the new repository (`deguboard-data`, or a numbered one), and `dg uninstall` lists it. How dg names the remote and when it stops are in the description of `git.data_remote` in `dg config show`. To use another remote in one clone, run `dg config set git.data_remote <name or URL> --local`.
 4. After every clone has moved, delete the branch from the old remote. A clone that has not moved would push its data to the old remote again, so do this last.
 
    ```sh
@@ -238,7 +232,7 @@ Labels are free text until the team decides their axes. An axis is a point of vi
 - **Axes**: kept in `labels.axes` of the team's `config.yaml`, with no personal override. `dg label axis set <name> --description "<text>"` adds an axis or changes its description, and `dg label axis remove <name>` removes one that has no labels left. `dg label axis list --candidates` shows the candidates that dg holds. `/dgcheck` proposes axes once to a board that has not decided them; `dg label axis remove --all` records the decision not to use them. `dg config set` and the settings screen cannot write them.
 - **Vocabulary**: kept in `labels.yaml` on the data branch, so labels added at the same time on two machines merge without a conflict. `dg label add <name> --axis <axis> --description "<text>"` adds a label, `dg label update <name> --description "<text>"` changes its description, and `dg label remove <name>` removes a label that no ticket carries.
 - **Merge and rename**: `dg label merge <from>... <to>` merges labels into the last name and rewrites every ticket that carries them, done and abandoned tickets too, in one write. When the last name is new, `--axis` and `--description` create it, so a rename is a merge into a new name. The merged names stay in `labels.yaml` as records of the merge (`dg label list --merged`).
-- **Names**: a name is lowered and belongs to one axis only, and letters other than ASCII, such as Japanese, can be used. The labels that `create`, `import`, or `update` writes on a ticket, and the names that `dg ticket list --label` or a screen filters by, are lowered too, on a board with no axes as well (`UI` becomes `ui`); a label written in uppercase before stays until it is rewritten, and a filter, `dg label merge`, `dg label remove`, and the counts of `dg label list` still treat it as the same name. The names that procedures attach (`audit`, and names that start with `audit-`, `retro-`, or `release-`) are not vocabulary; the names that are rejected are in `dg label add --help`.
+- **Names**: a name is lowered and belongs to one axis only, and letters other than ASCII, such as Japanese, can be used. The rules for lowering, the names that are rejected, and the names that procedures attach (which are not vocabulary) are in `dg label add --help`.
 - **Merged names**: when `create`, `import`, or `update` writes a merged name, or `dg ticket list --label` or a screen filters by one, dg reads it as the label it was merged into and returns a warning.
 - **Screens**: the label field of the ticket details offers the vocabulary by axis, with descriptions, and the label filter groups its options the same way. While there is a vocabulary, rows show a label in it in the color of its axis and mark a name not in it; the labels that procedures attach are always faint.
 - **Drift**: while axes are on, `dg lint` points out the drift between the labels of tickets and the vocabulary, such as a name not in the vocabulary, unused vocabulary, and a name merged into another (the full list is in `dg lint --help`).
@@ -268,19 +262,17 @@ The setting is shared with your team. To stop on your own machine only, set `DEG
 
 The checks and tests counted are `actions.test`, `actions.light_test`, `actions.pre_review_test`, and `dg gate --only check`. To count more commands, list them in `metrics.check_commands`, separated by commas (for example `dg config set metrics.check_commands "mise run test"`). How a command is matched is in the description of `metrics.check_commands` (`dg config show`). `dg metrics show` adds the values up.
 
-Those seconds add up every run of every check during a Run, so they cannot tell a check that got slower from checks that were run more often. For that, a ticket also carries `full_check`: the seconds, the commit, and the time of the last run of `actions.test` that the quality gate (`dg pr ready`, `dg pr merge`, `dg ready`, or `dg merge`) actually ran and that passed. It is recorded without reading a transcript and is shared with your team, and `dg ticket show` and `dg ticket list` return it. A run that failed, a result reused for the same commit, and the other checks leave it unchanged. The value still depends on the machine and on what else was running at the same time (see `dg ticket show --help`).
+Those seconds add up every run of every check during a Run, so they cannot tell a check that got slower from checks that were run more often. For that, a ticket also carries `full_check`, the seconds, commit, and time of the last passing run of `actions.test` that the quality gate ran. It is recorded without reading a transcript and is shared with your team. `dg ticket show --help` says what it does and does not count.
 
 ## Approval notifications
 
 When there are Plans awaiting approval or tickets in review, the count appears in the sidebar title (for example, "DEGUBOARD: Awaiting Approval/Review 3"), and a notification appears when the count goes up. Press "Open" in the notification to open the details.
 
-You can turn approval notifications off in the settings screen (the gear icon) under "Notifications". The count stays visible. The field there shows the value in effect, and a change to it is saved to the team setting. To turn them off only for yourself while keeping the team setting, press "Change for me only" on that row and change the value in the field it opens (nothing is written until you change the value), or start an override with `--local`.
+You can turn approval notifications off under "Notifications" in the [settings screen](#settings-screen). The count stays visible. To turn them off only for yourself while the team setting stays on, use "Change for me only" on that row, which is the same as running this command (`--local` keeps it to this clone):
 
 ```sh
 dg config set notify.approvals false --local
 ```
-
-The settings screen then marks that setting "Mine" and shows the team's value beside it. A change to the field is saved to your own value, "Change team value" changes the team's value while your own value stays in effect, and "Remove" drops the override so that the team's value applies again. To list only the settings you override, choose "Changed by me" among the filters beside the search box.
 
 ## Take in remote updates
 
@@ -304,6 +296,57 @@ deguboard does not run natively on Windows. On Windows, use it inside WSL (Windo
 ## Go to Ticket
 
 From the Command Palette, run "deguboard: Go to Ticket", or press `Ctrl+K Ctrl+Alt+G` (`⌘K ⌘⌥G` on macOS). Filter tickets, Iterations, Epics, and Plans by ID or title, and open the details.
+
+## Change the view and the sort order
+
+The **View** button beside the filter on the Backlog and Board tabs opens a menu that changes how rows look and how they are sorted:
+
+- **Show labels** and **Show procedure labels** turn the labels under a row's title on and off, and the labels of the procedures (`audit-`, `retro-`, and `release-`). The two tabs share these settings.
+- **Sort by** orders the rows inside each Iteration section on the Backlog and inside each Status section on the Board: priority (the default, high first), number, and update date, and on the Backlog also Status. Choose the criterion you already picked again to reverse the direction; the arrow shows it. Each tab keeps its own sort order.
+
+The button is coloured while the view differs from the default, and a chip in the top band shows a changed sort order, which **×** clears.
+
+## Copy ticket IDs
+
+Select rows by the left edge of each row (Ctrl/⌘+click adds one row, Shift+click selects a range). A bar at the bottom shows how many rows are selected, and **Copy IDs** copies their IDs separated by spaces, in the order you see them, so they can be pasted into a request such as `/dgplan t12 t13`. The **▾** beside it copies the IDs with their titles, one ticket per line, or as a Markdown list. Ctrl/⌘+C copies the IDs the same way.
+
+## Read the Run dots
+
+On the Board, a row in In Progress, Review, or Done shows its ticket's Runs as dots at the bottom right, the oldest first. Each dot is one Run; up to three are shown, and **+n** counts the older ones. The last dot is larger, and its caption gives the step and the time. The shape and colour give the result:
+
+| Dot                                    | Result                                                 |
+| -------------------------------------- | ------------------------------------------------------ |
+| Filled, in the colour of Done          | Success                                                |
+| Filled, blinking                       | Running                                                |
+| Filled, blinking in the warning colour | Waiting for a reply                                    |
+| Hollow, in the error colour            | Failed, or passed with heavy review findings (`heavy`) |
+| Half filled, in the warning colour     | Interrupted                                            |
+| Hollow, grey                           | Unfinished                                             |
+
+A Done row shows the number of its Runs to the right of the last dot instead of **+n**. Hover over a dot, or move to it with Tab, to see its step, result, start time, time taken, the number of fixes, and the review findings.
+
+## History tab
+
+The History tab shows finished work in three views, chosen with **View by**: **Iteration**, **Epic**, and **Tickets**. The search box works in all three.
+
+- **Iteration**: the closed Iterations, newest first, each with its number, its goal, and its counts (done, and abandoned or carried over when there are some), then its period and the finished tickets by Epic. Open a row to see its tickets, grouped by result.
+- **Epic**: the closed Epics, newest first, with the Iterations their tickets were in. Open one to see its finished tickets.
+- **Tickets**: the done and abandoned tickets, newest first, with the date they finished and their PR. A heading marks where the Iteration changes. Filter by result with **All**, **Done**, or **Abandoned**.
+
+Select a number to open the ticket's details. The finish dates come from the board's history. When the history is shallow or incomplete, tickets without one are sorted by their update date, and their dates are marked with `~`.
+
+## Settings screen
+
+Open it with the gear icon in the title bar of the sidebar. It shows the value in effect for each setting. A change is saved to the team's `config.yaml` (it reaches everyone), or, for a setting a person can override, to your own value for this clone. The meaning of each setting is in `dg config show` and `dg config set --help`.
+
+- **Sections**: press a section's heading to open or close it. The heading shows how many settings the section has, how many the team has changed from the default, and how many you override. A section you have not opened yourself opens when it has a changed or overridden setting, and "Commit and Push" is open by default. Your choice stays when you reopen the screen.
+- **Search and filter**: the search box matches a setting's name, key, summary, and detail. The filter beside it shows all settings, those changed by the team, those changed by you, or those you can change. While searching, the sections with matches open, and a match that is only in a folded key or detail opens that setting's "Details".
+- **Your own value**: a setting you can override has "Change for me only" on its row. It opens a field that starts from the team's value, and nothing is written until you change the value; then it is saved for this clone only. A row you override is marked "Mine" and shows the team's value beside it. "Change team value" changes the team's value and keeps yours in effect, and "Remove" drops your override so that the team's value applies again.
+- **Confirmation**: a setting that changes where work branches go, where the data is synced, or which commands run without confirmation asks you to confirm under its field before it is saved.
+- **Branching strategy**: the section draws a graph of where work branches are cut from and how they and the long-lived branches are merged. The mode is read from the values each time and is not recorded, so the preset names are not kept: `feature` and `trunk-release` both read as `long-lived`. Under "Choose a mode and write it", you choose a mode and write its five values together, and see each one before and after. `git.base_branch` sits there, and `merge.method`, `merge.delete_branch`, and `merge.update_base` are under "Adjust individually". `dg config branching` gives the same mode (or custom, when no mode makes these values).
+- **Notifications**: approval notifications are turned off here (see [Approval notifications](#approval-notifications)).
+- **Read only**: the Workflow tab, the axes of the labels, and the retrospective perspectives are shown here but changed with the commands in [Workflow](#workflow), [Label axes and vocabulary](#label-axes-and-vocabulary), and [Retrospective perspectives and metrics](#retrospective-perspectives-and-metrics).
+- **Ask an agent**: the callout on a row or a heading asks an agent to explain a setting or change it (`dg ask`).
 
 ## Use the CLI
 
@@ -433,7 +476,7 @@ Once it is removed, the view goes back to the getting-started checklist, and a n
 
    If the data is in another repository, use its remote and data branch instead, such as `git push deguboard-data --delete deguboard`.
 
-5. If dg added a remote for the data, remove it in each clone. dg adds `deguboard-data` when `git.data_remote` is a URL or `dg init --data-remote` gets a URL and no remote of the clone points to that repository, and a numbered one (`deguboard-data-2` and later) after the team's URL changes. A remote with one of those names that you added yourself also counts as added by dg once dg has used it for a data-remote URL (`git.data_remote`, or `dg init --data-remote`) while it pointed to the data repository. `dg uninstall` lists the ones that stay in the clone, including such a remote. Remove each with `git remote remove <name>`:
+5. If dg added a remote for the data (`deguboard-data`, or a numbered one), remove it in each clone. `dg uninstall` lists the remotes that stay in the clone. Remove each with `git remote remove <name>`:
 
    ```sh
    git remote remove deguboard-data

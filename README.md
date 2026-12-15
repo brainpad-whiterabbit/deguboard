@@ -5,6 +5,7 @@ English | [日本語](https://github.com/brainpad-whiterabbit/deguboard/blob/mai
 deguboard builds into your Git repository a development flow for handing development to AI agents, and its kanban board in VS Code is your window onto that flow, so you and AI agents can grow your software together while keeping its quality high. Inspired by [Agentic-Agile](https://github.com/microsoft/agentic-agile-template/blob/main/MANIFESTO.md), it supports our own take on Agentic-Agile. You bring the idea; agents turn it into small tickets with acceptance criteria, implement them in parallel, and keep revising each one until it passes the quality gate. Every agent run is measured, and in the retrospective you decide how to improve the agents and the software.
 
 - **Rules enforced by the tool**: Agents follow dg's judgment, not promises in a prompt. The board's Workflow decides the Git facts that each Status move needs (such as a work branch or a PR) and where a person must approve, the quality gate decides whether a PR can be marked ready and merged, and dg refuses operations that break them. In Claude Code, the hooks also stop merges and direct data edits that bypass dg.
+- **Next step from facts, parallel by default**: dg decides the next step from each ticket's facts (its branch, PR, and Runs), so stopped work resumes with the same request, and agents work the unblocked tickets in parallel by default.
 - **You stay in charge**: You decide what to build and what ships, and the agents drive the work forward within those bounds while you oversee them. By default, an agent asks you before those decisions, even with `--auto`, and the [board's Workflow](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#workflow) sets which ones they are.
 - **Made for teams**: The board lives on a dedicated branch of your Git repository, so everyone who clones it sees the same board. There is no server or service to run.
 - **Measure and improve**: Every agent run records how long it took and how much rework it needed, and, from the conversation transcripts, how many tokens it used. In the retrospective, your team reviews the trends of the metrics it chose, and any bottleneck it finds becomes a ticket for the next round of work.
@@ -25,7 +26,7 @@ deguboard builds into your Git repository a development flow for handing develop
 2. **Follow the checklist**: Open your repository, click the deguboard icon in the Activity Bar, and follow the setup checklist in the sidebar. The first item that is not met shows why. When a command can fix it, the item also shows a button and the command to run. When it cannot (for example, git is missing or a remote cannot be reached), fix it by hand and press Check again. At the board item, take in the team's board or create a new one. If your team keeps the board in another repository, choose that, enter the repository (a URL or a remote name) and its branch, and check it before you take the board in.
 3. **Finish the recommended items**: Once the board is set up, the usual views appear, and a band above them lists the recommended items that are still missing. Install the Skills (such as `/dgplan`) and the hooks for Claude Code, install the `dg` command, and commit the `.claude/.gitignore` they add. Agents need the `dg` command as much as you do: the Skills and agents run `dg` in a shell to read and update the board. If you hide the band, the checklist icon (**Setup**) in the sidebar's title bar opens the checklist again at any time, and **Show the banner again** there brings the band back.
 
-A new board cuts work branches from `main` and merges them into it (GitHub flow). To start with another common branching strategy (feature branches, git-flow, environment branches, or trunk with release branches), create the board with `dg init --branching <preset>` instead of the checklist's button. Until `dg` is on your PATH (step 3), run it from the repository folder through the launcher that the extension installs: `~/.local/share/deguboard/dg init --branching <preset>`. The presets and the settings they write are in [Choose a branching strategy](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#choose-a-branching-strategy).
+A new board cuts work branches from `main` and merges them into it (GitHub flow); for other branching strategies, see [Choose a branching strategy](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#choose-a-branching-strategy) in the usage guide.
 
 Teammates install the extension, clone the repository, and follow the same checklist to see the same board.
 
@@ -35,7 +36,7 @@ To stop using deguboard on this machine, in one clone, or as a team, follow [Uni
 
 You run the board by asking agents. Unlike most kanban tools, there is no drag and drop, and there are no buttons for creating tickets or for changing Iterations, Epics, and Plans, so that every change goes through dg's rule checks, the Skill's checks, and your approval. In the ticket details you can still edit the text and attributes, including the status. We may let you do more directly in the future.
 
-Click the deguboard icon in the Activity Bar. The tabs at the top switch between **Backlog**, **Board**, and **History**. You ask for work with **Ask Agent**, the speech bubble on a row or a heading: choose what to ask for, then paste the copied request into your agent or send it to an open terminal. The request comes in a Skill form and a plain-text form, and you can switch between them with the button on the bottom row.
+Click the deguboard icon in the Activity Bar. The tabs at the top switch between **Board**, **Backlog**, and **History**. You ask for work with **Ask Agent**, the speech bubble on a row or a heading: choose what to ask for, then paste the copied request into your agent or send it to an open terminal. The request comes in a Skill form and a plain-text form, and you can switch between them with the button on the bottom row.
 
 In Claude Code, you can also just say what you want in plain words, such as "Plan the tickets of s3", and the Skill that fits is chosen for you. This needs Claude Code, which loads the Skills that deguboard installs; other agents take the plain-text form. The list of Skills, with example requests and commands, is in the [usage guide](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#skills).
 
@@ -60,9 +61,9 @@ The Board shows the tickets of an Iteration in columns by status, and the band a
 
    <img src="https://raw.githubusercontent.com/brainpad-whiterabbit/deguboard/main/packages/vscode/images/plan.gif" alt="Planning and approving the order" width="612">
 
-3. **Work**: Choose **Ask Agent** → **Run Plan** on the Plan in the band. Agents implement the tickets that are not blocked at the same time, each on its own branch and worktree, and open PRs. A PR becomes ready after it passes the quality gate, and the agent merges it after your approval. It merges without asking only with `--auto`, and only while the [board's Workflow](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#workflow) lets `--auto` pass that merge (`dg workflow show` gives the value). If the gate is not met, your approval can override only some of the conditions, which Core decides; `dg gate --help` lists them. See the [merge approval details](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#hand-off-everything). As the work goes on, the colors in the graph and the columns of the Board change.
+3. **Work**: Choose **Ask Agent** → **Run Plan** on the Plan in the band. Agents implement the tickets that are not blocked at the same time, each on its own branch and worktree, and open PRs. A PR becomes ready after it passes the quality gate, and the agent merges it after your approval. It merges without asking only with `--auto`, and only while the [board's Workflow](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#workflow) lets `--auto` pass that merge (`dg workflow show` gives the value). If the gate is not met, your approval can override only some of the conditions, which dg decides; `dg gate --help` lists them. See the [merge approval details](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#hand-off-everything). As the work goes on, the colors in the graph and the columns of the Board change.
 
-   <img src="https://raw.githubusercontent.com/brainpad-whiterabbit/deguboard/main/packages/vscode/images/work.gif" alt="Agents working on a plan in parallel" width="612">
+   <img src="https://raw.githubusercontent.com/brainpad-whiterabbit/deguboard/main/packages/vscode/images/work.gif" alt="Agents working on a plan in parallel and merging after approval" width="612">
 
 ### History: retrospect and improve
 
@@ -72,38 +73,20 @@ Choose **Ask Agent** → **Retrospect** on a finished Iteration. The agent shows
 
 Tokens are counted from conversation transcripts, which deguboard reads by default; only the numbers are recorded. [Count tokens](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#count-tokens) in the usage guide explains how to turn it off.
 
-## Why deguboard
-
-With an MCP server, agents can read and write tickets in Jira or GitHub Projects too, but how the work proceeds and whether the rules are kept is left to the agent's instructions. deguboard puts the development flow itself in dg:
-
-- **Next step from facts** — dg returns the one next step from the ticket, its branch, PR, and Runs, so stopped work resumes with the same request.
-- **Parallel by default** — a claim creates a branch and worktree per ticket; agents work the unblocked tickets in parallel.
-- **Rules enforced, not requested** — dg refuses operations that lack a recorded human approval, and hooks stop merges and data edits that bypass dg.
-- **Measured** — each piece of agent work is recorded as a Run, and retrospectives compute the metrics your team chose.
-- **No server** — the board lives on a branch of your repository; install the extension and go. MIT licensed.
-
-Trade-offs: the board is for people who clone the repository (no web view for non-engineers), integrates with Git and GitHub only, and its hooks work in full only in Claude Code. See [the full comparison](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/how-it-works.md#compared-with-a-ticket-tool-and-mcp).
-
 ## How it works
 
-Tickets and Runs live in a branch of your repository, every screen and agent goes through the same `dg` commands, and hooks record each Run without the agent's help. [How it works](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/how-it-works.md) shows the overall structure, what each Run records, and how each ticket's base branch is chosen, with diagrams, and compares deguboard with a ticket tool and MCP.
+Tickets and Runs live in a branch of your repository, every screen and agent goes through the same `dg` commands, and hooks record each Run without the agent's help. [How it works](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/how-it-works.md) shows the overall structure, what each Run records, and how each ticket's base branch is chosen, with diagrams. It also [compares deguboard with a ticket tool and MCP](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/how-it-works.md#compared-with-a-ticket-tool-and-mcp), with the trade-offs.
 
 ## Tips
 
-The details are in the [usage guide](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md).
-
 - [Hand off everything](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#hand-off-everything): say "Carry s3 through to release automatically", and the agent runs the tickets of the Iteration from the check to release in one go. The board's Workflow decides which steps still wait for you.
 - [Quality gate levels](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#quality-gate-levels): `high` (the default), `low`, or `free` per ticket.
-- [Resolve a sync conflict](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#resolve-a-sync-conflict) when two people change the same field.
-- [Keep the data in another repository](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#keep-the-data-in-another-repository), away from the code.
-- [Keep the data on this machine only](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#keep-the-data-on-this-machine-only), for example to keep tickets out of a public repository.
-- [Keep several kanbans in one repository](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#keep-several-kanbans-in-one-repository), one branch per code repository.
-- [Label axes and vocabulary](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#label-axes-and-vocabulary): decide the axes of labels and a vocabulary with descriptions, merge and rename labels, and let `dg lint` point out the drift.
-- [Approval notifications](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#approval-notifications) for Plans awaiting approval and tickets in review.
-- [Go to Ticket](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#go-to-ticket): jump to details by ID or title.
-- [Use the CLI](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#use-the-cli) and [use it from Claude Desktop (MCP)](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#use-it-from-claude-desktop-mcp).
+- **Where the data lives**: [keep it in another repository](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#keep-the-data-in-another-repository), [keep it on this machine only](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#keep-the-data-on-this-machine-only) (for example, to keep tickets out of a public repository), or [keep several kanbans in one repository](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#keep-several-kanbans-in-one-repository).
 - [Write the agent instructions](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#write-the-agent-instructions): a few lines in `CLAUDE.md` or `AGENTS.md` keep requests that match no Skill on the board, and give the release steps.
-- Other agents that can use a shell (Codex, Copilot CLI, and others) need no setup: ask them to "read `dg guide` and proceed with `dg`". The differences are in [Use other agents](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#use-other-agents).
+- [Use the CLI](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#use-the-cli) and [use it from Claude Desktop (MCP)](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#use-it-from-claude-desktop-mcp).
+- [Use other agents](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#use-other-agents): Codex, Copilot CLI, and others that can use a shell need no setup; ask them to "read `dg guide` and proceed with `dg`".
+
+Everything else, such as resolving sync conflicts, label axes, approval notifications, and Go to Ticket, is in the [usage guide](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md).
 
 ## Security and privacy
 

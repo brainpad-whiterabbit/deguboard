@@ -32,7 +32,7 @@ Claude Code で `/dgall s3 --auto` のように Iteration かチケットを渡�
 
 - `--auto` を付けると、カンバンの Workflow（`workflow.yaml`）の値が `ask_unless_auto` の場面だけを聞かずに進め、ほかの場面は `--auto` でも止まって聞く。既定では、頼んだ作業の中の判断（チケットの着手・品質ゲートを通った PR のマージなど）は `--auto` で聞かずに進め、何を作り何をリリースするかの判断（起票・割り当て・リリースなど）は聞く。人だけが行う操作（`human_only`）もあり、エージェントは承認があっても行えないので、コマンドを示して人を待つ。項目ごとの値は `dg workflow show` が出す（変え方は [Workflow](#workflow)）
 - `dg init` が置く Workflow では、`/dgall` は見直し（audit）とリリース（release）に入る前に、入るかを聞き、`--auto` なら聞かずに入る（[何を決めるか](#何を決めるか) の入る関所）。段階ごとの今の値は `dg workflow show` の `flow.<段階>.enter` の行が出す
-- 品質ゲートを通った PR は、エージェントがマージしてよいかを聞き、承認したときだけマージする（承認は PR に残る）。聞かずにマージするのは、`--auto` で、review → done の境目の値が `ask_unless_auto` のときだけ。品質ゲートを満たさない PR は、満たさない条件を示してそれでもマージするかを聞く。承認すれば満たさない条件を越えてマージするが、PR が開いていて下書きでないこと、base と衝突しないこと、判定したコミットをマージすること、作業ブランチが base の今の先端を含むこと（含まないときは、エージェントが base を取り込んで push し直す。統合チケットは、base に自分の変更がなければ含まなくても満たす。`dg gate --help`）は越えられない
+- 品質ゲートを通った PR は、エージェントがマージしてよいかを聞き、承認したときだけマージする（承認は PR に残る）。聞かずにマージするのは、`--auto` で、review → done の境目の値が `ask_unless_auto` のときだけ。品質ゲートを満たさない PR は、満たさない条件を示してそれでもマージするかを聞く。承認すれば満たさない条件を越えてマージするが、承認でも越えられない条件は越えられず、その一覧は `dg gate --help` にある
 - `dg pr merge` が PR をマージした後と、`dg sync` がマージ済みのチケットを done にしたときに、dg はローカルの base をリモートから取り込んだ先端へ早送りするので、`git pull` は要らない。早送りにならないとき（ローカルの base に未 push のコミットがあるときなど）は何も変えず、手で進めるコマンドを添えて警告する。止めるには `dg config set merge.update_base false` を打つ（自分だけ止めるなら `--local` を付ける）
 - 進み具合はカンバンで見られ、計画の帯の Plan の行を押すと依存のグラフが開く
 - Claude Code 以外のエージェントには「`dg guide all` を読んで、`--auto` で最後まで進めて」と頼む
@@ -67,15 +67,9 @@ dg はブランチ戦略を組み込まない。チケットは claim のとき�
 | `env`                 | `git.base_branch: main`、`git.promotions: [main=staging, staging=production]`、`merge.base_methods: [staging=merge, production=merge]` | チケットは `main` へマージする。`dg next` が `main` を `staging` へ、`staging` を `production` へ入れる統合チケットを勧める                                                                                                                                               |
 | `trunk-release`       | `git.base_branch: main`、`merge.base_methods: [release/*=squash]`                                                                      | チケットは `main` へマージする。release ブランチにも要る修正は `--backport-to release/<版>` を宣言し、done になると `dg next` が入れ先ごとの backport チケットを勧める                                                                                                    |
 
-- `--base-branch <ブランチ>` はプリセットの base（`git-flow` では `develop`、ほかは `main`）を替え、統合の流れもそこから始まる：`dg init --branching env --base-branch trunk` は `git.promotions: [trunk=staging, staging=production]` を書く。プリセットのほかのブランチ（`git-flow` の `main`、`env` の `staging`・`production`）を base に渡すと、統合の流れが自分へ入れることになるので断る
-- dg は値だけを記録し、プリセットの名前は記録しない。戦略を後で替えるときは `dg config branching set <モード>` を使い（次の項目を見る）、1 項目だけを変えるときは `dg config set` を使う。`/dgconfig` に頼んでもよい
-- 後からボードを別の戦略に替えるときは、設定画面の「ブランチ戦略」の節の「モードを選んで書く」で、モード（github-flow・long-lived・git-flow・env）と中の値を選ぶ。5 つの設定それぞれの変更前と変更後を出し、確かめるとチームの config にまとめて保存する。そのモードが使わない設定は空にするので、手で入れた決まりは置き換わる。`dg config branching set <mode>` はコマンドで同じことをする（`--dry-run` は書かずに前後を出す）。ここでもモードの名前は記録しない
-- モードは値から読み取り、記録しないので、プリセットの名前は残らない。`feature` と `trunk-release` はどちらも `long-lived` と読まれる（違うのはパターンの `feature/*` と `release/*` だけ）。今の値が作る戦略は、設定画面の「ブランチ戦略」の節で見る。節は、作業ブランチをどこから切り、作業ブランチと長く続くブランチをどうマージするかのグラフを描く。`dg config branching` も同じモード（github-flow・long-lived・git-flow・env のどれかと中の値。どのモードでもこの値を作れなければカスタム）を出し、グラフのデータを返すだけで、描かない。節には上の設定と `merge.method`・`merge.delete_branch`・`merge.update_base` も集める。`git.base_branch` は「モードを選んで書く」の下に出し、ほかは「個別に調整」に畳む（見出しにチームが変えた数を出す）
-- `merge.base_methods` はチケットの base で方法を選び、統合チケットかどうかを見ない。そのため、どのプリセットも `main` の方法を書かない：`main` を base にするチケット（`feature` の普通のチケットと `git-flow` の hotfix のチケットも）は squash でマージし、`dg merge`（`review.mode: local`）でもマージできる。それでも統合の PR は履歴を残す：`--method` を省いた `dg pr merge` は、`merge.base_methods` と `merge.method` に関わらず、統合チケットをマージコミットでマージする
-- `dg merge` は squash しか作らないので、base が `merge.base_methods` の `merge` か `rebase` の項目に当たるチケットを拒む（`REJECTED`）。`env` プリセットは `staging` と `production` にその項目を書くので、`review.mode: local` では、その統合チケットを `dg merge` でマージできない。`env` プリセットは `review.mode: pr` で使う前提で、その形ではこの項目は何も変えない（`dg pr merge` は統合チケットをいつもマージコミットでマージする）。PR なしで使うときは、その項目を消す（`dg config set`）：統合チケットは squash でマージし、`staging` と `production` に統合ごとの履歴は残らない。squash のたびに入れ先のブランチに元のブランチにないコミットが残るので、2 回目からの統合は毎回、統合チケットが先に入れ先のブランチを作業ブランチへ取り込む必要がある（品質ゲートの base の条件。`dg gate --help` を見る）。後の統合が前の統合で変えた所でまた競合することもある
-- dg は `develop`・`staging`・`production` を作らない。最初の claim の前にコードのリモートに作る。最初の claim が作るのは、Epic と Iteration の base だけ
-- config がすでにあるボードは config をそのまま残し、`--branching` は何も書かずに警告する。VS Code の導入のチェックリストは `--branching` なしで `dg init` を実行するので、ほかのプリセットで始めるときはコマンドを自分で実行する。`dg` が PATH にまだないうちは（[CLI で使う](#cli-で使う)を見る）、リポジトリのフォルダーで拡張が入れる起動ファイル `~/.local/share/deguboard/dg` を使う
-- `dg next` は統合チケットと backport チケットを勧め、承認したときに起票する。自分で起票するときは `dg ticket create --promote-from <from> --promote-to <to>` か `dg ticket create --backport-of <id> --base <branch>` を使う。設定とその細部は `dg config show` と `dg init --help` にある
+- `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから、プリセットを使います：`~/.local/share/deguboard/dg init --branching <プリセット>`。
+- 後から戦略を替えるときは、`dg config branching set <モード>` を実行する（`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。そのモードが使わない設定は空にするので、手で入れた決まりは置き換わる
+- PR なし（`review.mode: local`）で `env` を使うときは、`env` プリセットが `staging` と `production` に書いた `merge.base_methods` の項目（`merge` の項目）を `dg config set` で消す。項目があると `dg merge` はその統合チケットを拒む。PR の形では項目は何も変えない。消すと統合チケットは squash でマージされ、`staging` と `production` に統合ごとの履歴は残らない。squash のたびに入れ先のブランチに元のブランチにないコミットが残るので、2 回目からの統合は毎回、統合チケットが先に入れ先のブランチを作業ブランチへ取り込む必要がある（品質ゲートの base の条件。`dg gate --help` を見る）
 
 ## Workflow
 
@@ -93,7 +87,7 @@ dg はブランチ戦略を組み込まない。チケットは claim のとき�
 
 `flow` の同梱の段階には、段階の終わりの関所を誰が決めるかの値を 1 つ書く（`release: human_only`）か、`enter` と `decide` の 2 つの鍵を書く（`release: { enter: always_ask, decide: human_only }`）。値 1 つの書き方は `decide` の省略形。`enter` は、その段階に入るのを誰が決めるかを表す。`enter` を書けるのは `assign`・`check`・`audit`・`release`・`retro` と独自の段階で、`plan` と `work` には書けず、書くと `dg workflow validate` が指摘する。
 
-v1.10.0 までの dg は `enter` を知らず、`enter` のある `workflow.yaml` を誤りとして拒み、Workflow を使えない。このため `dg init` と `dg workflow show` の `definition` は、既定と違う `enter` だけを書き、`enter` が既定のままのボードはその版でも読める。`enter` を書く前に、そのボードを読むすべての `dg` を更新する。
+v1.10.0 までの dg は `enter` を読めない。そのため `enter` を書く前に、そのボードを読むすべての `dg` を更新する。dg がいつ `enter` を書くかは `dg workflow show --help` にある。
 
 `enter` が `anyone` でない段階には、入る関所がある。`dg flow next` は段階の手順より先に入る関所を返し、エージェントは値が許すときだけ `dg checkpoint <段階> --enter` で通る（人が承認した後か、値が `ask_unless_auto` で人が `--auto` で始めた流れのとき）。人が断ると流れはそこで止まる。段階は飛ばさず、始め直した流れは同じ関所に戻る。通った記録は Iteration に残り、Iteration を再開するまで聞き直さない。段階ごとの今の値は `dg workflow show` が出す。
 
@@ -117,11 +111,11 @@ v1.10.0 までの dg は `enter` を知らず、`enter` のある `workflow.yaml
 
 ### Core の固定
 
-次の操作は Core が固定し、`workflow.yaml` では緩められない：Workflow 自体の変更（`dg workflow set`）にはいつも人の承認が要る。フックを外す・このクローンから deguboard を外す（`dg uninstall`）・チケットの段を下げる操作は人だけが行える。品質ゲートを満たさないマージ（PR のマージと、PR を使わない形（`review.mode: local`）での `dg merge` による作業ブランチのマージ）にはいつも人の承認が要る。作業中（`in_progress`・`review`）のチケットは active な Iteration に入っていなければならない。`claim` と `ticket move` は、チケットの Iteration が planned でほかに active がなければ、その Iteration を開始して通る。ほかの Iteration が active のとき、またはチケットの Iteration が閉じているときは拒まれ（`REJECTED`）、作業中のチケットを active でない Iteration に入れる `iteration add`・`ticket update --iteration` も拒まれる。`--override` でも越えられない。出口は `dg ticket claim --help` と `dg ticket move --help` にある。
+次の操作は Core が固定し、`workflow.yaml` では緩められない：Workflow 自体の変更（`dg workflow set`）にはいつも人の承認が要る。フックを外す・このクローンから deguboard を外す（`dg uninstall`）・チケットの段を下げる操作は人だけが行える。品質ゲートを満たさないマージ（PR のマージと、PR を使わない形（`review.mode: local`）での `dg merge` による作業ブランチのマージ）にはいつも人の承認が要る。作業中（`in_progress`・`review`）のチケットは active な Iteration に入っていなければならず、`--override` でも越えられない。これを崩す操作は拒まれ（`REJECTED`）、出口は `dg ticket claim --help` と `dg ticket move --help` にある。
 
 ### 見る・変える
 
-- **見る**：`dg workflow show` が値ごとに既定と変えたかどうかを出し、その `moves` が Status の動きごとに人とエージェントにとっての意味を出す。設定画面の Workflow タブも同じ行を出し（読むだけ）、行からエージェントに頼める
+- **見る**：`dg workflow show` が値ごとに既定と変えたかどうかを出し、その `moves` が Status の動きごとに人とエージェントにとっての意味を出す。[設定画面](#設定画面)の Workflow タブも同じ行を出し（読むだけ）、行からエージェントに頼める
 - **変える**：`/dgconfig` に「flow.release は何をする？」「Iteration を閉じるのは自分だけにしたい」のように頼む。エージェントは変わる値ごとに前 → 後を示し、承認したときだけ `dg workflow set` で書く。Skill を使わないときは、`dg --json workflow show` の `definition` をファイルに書き、値を変えて `dg workflow set --file <ファイル>` を打つ。データのブランチの `workflow.yaml` を直接編集しない
 - **検査する**：`dg workflow validate` がファイルの誤りを指摘する。誤りのある Workflow は使わない
 
@@ -168,7 +162,7 @@ VS Code では、導入のチェックリストのボードの項目で同じこ
    dg sync
    ```
 
-3. ほかのクローンは `dg sync` を実行する。config の変更を取り込んだ最初のコマンドは、push せずに止まってもう一度の実行を求め、それ以降そのクローンは、新しいリポジトリを指す手元のリモートか、dg が足すリモートを使う（`deguboard-data`。その名前が前の URL で dg が足したリモートなら、それを残して `deguboard-data-2` で足す）。VS Code でカンバンを開いているクローンは、変更を先に自動で取り込んでいることがあり、そのときは次のコマンドが止まらずに新しいリモートを使う。`deguboard-data` が別の URL のリモートで、dg が足したものでなければ、dg は止まり、別の名前で足す方法を示す。`deguboard-data`（か番号を付けた名前）のリモートは、`git.data_remote` か `dg init --data-remote` でデータの URL を渡して、そのリモートがデータのリポジトリを指している間に dg が一度使えば、自分で足したものでも、前の版の dg が印を付けずに足したものでも、dg が足したものとして扱う。その後で URL を変えると、dg は止まらずにそれを残して次の番号の名前で足す。dg が止まるのは、`git.data_remote` か `dg init --data-remote` でデータの URL を渡して、そのリモートがデータのリポジトリを指している間に dg が一度も使っていないときだけ。`git.data_remote` に URL でなくリモートの名前を書くなら、各クローンでその名前のリモートを足す（`git remote add kanban <URL>`）。足していないクローンは止まり、そのコマンドを示す。そのクローンだけ別のリモートを使うなら、`dg config set git.data_remote <名前か URL> --local` を実行する
+3. ほかのクローンは `dg sync` を実行する。dg は新しいリポジトリを指すリモート（`deguboard-data`、または番号を付けた名前）を足し、`dg uninstall` の一覧にも出る。リモートの名前の決め方と、dg が止まる場合は `dg config show` の `git.data_remote` の説明にある。そのクローンだけ別のリモートを使うなら、`dg config set git.data_remote <名前か URL> --local` を実行する
 4. すべてのクローンが移ってから、元のリモートのブランチを消す。移っていないクローンは元のリモートへデータを push し直すので、最後に行う
 
    ```sh
@@ -238,12 +232,12 @@ dg init --data-remote git@github.com:acme/kanban.git --data-branch deguboard-api
 - **軸**：チームの `config.yaml` の `labels.axes` に置き、個人の上書きはない。`dg label axis set <名前> --description "<説明>"` で軸を足すか説明を変え、`dg label axis remove <名前>` で語彙の残っていない軸を消す。`dg label axis list --candidates` が dg の持つ候補を出す。`/dgcheck` は、軸を決めていないカンバンに一度だけ軸を勧める。使わないと決めたことは `dg label axis remove --all` で残す。`dg config set` と設定画面では書けない
 - **語彙**：データのブランチの `labels.yaml` に置くので、2 台で同時に足したラベルは競合せずにマージされる。`dg label add <名前> --axis <軸> --description "<説明>"` でラベルを足し、`dg label update <名前> --description "<説明>"` で説明を変え、`dg label remove <名前>` でどのチケットにも付いていないラベルを消す
 - **統合と改名**：`dg label merge <元>... <行き先>` で、ラベルを最後の名前にまとめ、元の名前を持つチケットを done・abandoned も含めてすべて、1 回の書き込みで書き換える。最後の名前が新しければ `--axis` と `--description` で作るので、改名は新しい名前への統合として行う。元の名前は統合の記録として `labels.yaml` に残る（`dg label list --merged`）
-- **名前**：名前は小文字にそろえ、1 つの軸だけに属し、日本語など ASCII のほかの文字も使える。`create`・`import`・`update` がチケットに書くラベルと、`dg ticket list --label` と画面が絞る名前も、軸のないボードを含めて小文字にそろえる（`UI` は `ui` になる）。前に大文字で書いたラベルは書き直されるまで残り、絞り込み・`dg label merge`・`dg label remove`・`dg label list` の件数は、それも同じ名前として扱う。手順が付ける名前（`audit` と、`audit-`・`retro-`・`release-` で始まる名前）は語彙にしない。拒む名前は `dg label add --help` にある
+- **名前**：名前は 1 つの軸だけに属し、日本語など ASCII のほかの文字も使える。小文字にそろえる規則、拒む名前、手順が付ける名前（語彙ではない）は `dg label add --help` にある
 - **統合済みの名前**：`create`・`import`・`update` が統合済みの名前を書くときと、`dg ticket list --label` と画面がそれで絞るときは、統合先の名前に読み替えて警告を返す
 - **画面**：チケットの詳細のラベルの欄は、語彙を軸ごとに説明を添えて選ばせ、ラベルの絞り込みも候補を同じように軸ごとに分ける。語彙がある間は、行は語彙のラベルを軸の色で出し、語彙にない名前に印を付ける。手順が付けるラベルはいつも淡く出す
 - **ずれ**：軸を使う間は、`dg lint` がチケットのラベルと語彙のずれを指摘する。語彙にない名前・使われない語彙・統合済みの名前などで、項目の一覧は `dg lint --help` にある
 - **誰が変えられるか**：軸の変更は Workflow の `governance.config`、語彙の変更は `governance.labels` で判定する（[Workflow](#workflow)）
-- **見る**：`dg label list` が語彙を軸ごとに、ラベルごとのチケットの数を添えて出す。`--undefined` で、チケットに付いているが語彙にない名前も出す。設定画面は軸を出す（読むだけ）
+- **見る**：`dg label list` が語彙を軸ごとに、ラベルごとのチケットの数を添えて出す。`--undefined` で、チケットに付いているが語彙にない名前も出す。[設定画面](#設定画面)は軸を出す（読むだけ）
 
 引数と拒むものは `dg label --help` と各コマンドのヘルプにある。
 
@@ -268,19 +262,17 @@ dg config set metrics.read_transcripts false
 
 検査とテストに数えるのは `actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` です。ほかのコマンドも数えるには、`metrics.check_commands` にカンマで区切って並べます（例：`dg config set metrics.check_commands "mise run test"`）。コマンドの見分け方は `metrics.check_commands` の説明（`dg config show`）にあります。値は `dg metrics show` が集計します。
 
-この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `full_check` も持ちます。品質ゲート（`dg pr ready`・`dg pr merge`・`dg ready`・`dg merge`）が `actions.test` を実際に回して通った、最後の 1 回の秒数・コミット・時刻です。会話記録を読まずに記録してチームで共有し、`dg ticket show` と `dg ticket list` が返します。落ちた回、同じコミットの覚えた結果を使った回、ほかの検査は記録を変えません。値は、回したマシンと、同時に回っていたほかの処理にも左右されます（`dg ticket show --help`）。
+この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `full_check` も持ちます。品質ゲートが `actions.test` を実際に回して通った、最後の 1 回の秒数・コミット・時刻です。会話記録を読まずに記録してチームで共有します。何を数えて何を数えないかは `dg ticket show --help` にあります。
 
 ## 承認待ちの通知
 
 承認待ちの Plan と review のチケットがあると、サイドバーのタイトルに件数が出て（「DEGUBOARD: 承認待ち 3」）、増えたときは通知が出る。通知の「開く」で詳細が開く。
 
-承認待ちの通知は設定画面（歯車）の「通知」で切れる（件数の表示は残る）。欄は今効いている値を出し、直すとチームの設定に書く。チームの設定のまま自分だけ切るときは、その行の「自分だけ変える」で開いた欄の値を変える（値を変えるまで書かない）か、`--local` で上書きを始める。
+承認待ちの通知は[設定画面](#設定画面)（歯車）の「通知」で切れる（件数の表示は残る）。チームの設定のまま自分だけ切るときは、その行の「自分だけ変える」を使う。コマンドなら次のとおりで、`--local` はこのクローンだけに効く。
 
 ```sh
 dg config set notify.approvals false --local
 ```
-
-上書きした項目は、設定画面で「自分」の印が付き、横にチームの値が出る。欄を直すと自分の値に書き、「チームの値を変える」は自分の値を効かせたままチームの値を直し、「外す」で上書きを外すとチームの値に戻る。上書きしている項目だけを見るには、検索欄の横の絞り込みで「自分で変えている」を選ぶ。
 
 ## リモートの更新を取り込む
 
@@ -304,6 +296,57 @@ deguboard は Windows では直接動かず、WSL（Windows Subsystem for Linux�
 ## チケットへ移動する
 
 コマンドパレットの「deguboard: チケットへ移動」（Go to Ticket）か `Ctrl+K Ctrl+Alt+G`（macOS は `⌘K ⌘⌥G`）で、チケット・Iteration・Epic・Plan を ID かタイトルで絞り込んで詳細を開く。
+
+## 表示と並び順を変える
+
+バックログとカンバンのタブでは、絞り込みの隣の **表示** のボタンから、行の見た目と並び順を変えるメニューを開けます。
+
+- **ラベルを出す**と**手順のラベルを出す**で、行のタイトルの下のラベルと、手順のラベル（`audit-`・`retro-`・`release-`）を出すかを切り替えます。二つのタブで同じ設定を使います。
+- **並び順**は、バックログでは Iteration の区画の中、カンバンでは Status の節の中の行を並べます。基準は優先度（既定。high が先）・番号・更新日で、バックログはそれに Status も選べます。選んでいる基準をもう一度選ぶと向きが入れ替わり、矢印で分かります。並び順はタブごとに残ります。
+
+見た目が既定と違うあいだは **表示** のボタンに色が付き、並び順が既定と違うときは上の帯に札が出て、**×** で戻せます。
+
+## 選んだチケットの ID をコピーする
+
+行の左端を押して行を選びます（Ctrl/⌘+クリックで 1 行ずつ足し外しし、Shift+クリックで範囲を選びます）。画面の下の帯に選んだ件数が出て、**ID をコピー** を押すと、見えている順に ID を空白で区切ってコピーします。`/dgplan t12 t13` のように、そのまま依頼の引数に貼れます。隣の **▾** からは、タイトルを付けた ID（1 行に 1 件）か Markdown のリストでコピーできます。Ctrl/⌘+C も同じようにコピーします。
+
+## Run の丸と回数を読む
+
+カンバンの行のうち In Progress・Review・Done の行は、右下の段にそのチケットの Run を丸で並べます。古い順に並び、1 つの丸が 1 回の Run です。丸は 3 個まで出し、それより古いものは **+n** で数えます。最後の丸は大きく、横の文字に工程と時刻が出ます。丸の形と色が結果を表します。
+
+| 丸                       | 結果                                                 |
+| ------------------------ | ---------------------------------------------------- |
+| 塗り、完了の色           | 成功                                                 |
+| 塗り、明滅する           | 実行中                                               |
+| 塗り、明滅する、警告の色 | 返事待ち                                             |
+| 中抜き、エラーの色       | 失敗、または成功したが重い指摘が残った（`重い指摘`） |
+| 半分塗り、警告の色       | 中断                                                 |
+| 中抜き、灰色             | 未完了                                               |
+
+Done の行は、最後の丸の右に **+n** の代わりに Run の回数を出します。丸に重ねるか Tab で移ると、工程・結果・開始の時刻・かかった時間・直した回数・指摘の数を見られます。
+
+## 履歴のタブ
+
+履歴のタブは、終わったものを **見方** で 3 通りに見ます。**Iteration**・**Epic**・**チケット** です。検索欄は 3 つとも共通です。
+
+- **Iteration**：閉じた Iteration を新しい順に、番号・目標と件数（完了のほか、中止・持ち越しは 1 件以上のときだけ）を出し、実績の期間と、終わったチケットの Epic ごとの内訳を続けます。行を開くと、中のチケットを結果ごとに見られます。
+- **Epic**：閉じた Epic を新しい順に、チケットが入っていた Iteration と一緒に出します。開くと、終わったチケットを見られます。
+- **チケット**：完了と中止のチケットを新しい順に、終えた日と PR を付けて出します。Iteration が変わるところに見出しが入ります。結果は **すべて**・**完了**・**中止** で絞り込めます。
+
+番号を押すとチケットの詳細を開きます。終えた日は、カンバンのブランチの履歴から求めます。履歴が浅くて欠けているものは、更新日で並べ、日付に `~` を付けて示します。
+
+## 設定画面
+
+歯車のアイコン（サイドバーのタイトル行）で開く。項目ごとに今効いている値を出す。直した値は、チームの `config.yaml` に保存して全員に届くか、個人で上書きできる項目なら、このクローンだけの自分の値に保存する。項目の意味は `dg config show` と `dg config set --help` にある。
+
+- **節**：節の見出しを押すと開け閉めする。見出しには、項目の数、チームが既定から変えた数、自分が上書きしている数を出す。自分で開け閉めしていない節は、変えた項目か上書きのある項目があると開き、「コミットと push」の節は既定で開く。開け閉めは、画面を開き直しても残る。
+- **検索と絞り込み**：検索欄は、項目の名前・キー・要約・詳しい説明に当てる。横の絞り込みは、すべて・チームで変えた・自分で変えている・自分で変えられる、から選ぶ。検索中は当たった項目のある節を開き、畳んだキーや詳しい説明にだけ当たったときは、その項目の「詳しく」を開いて出す。
+- **自分の値**：上書きできる項目の行には「自分だけ変える」がある。押すとチームの値を入れた欄が行の下に開き、値を変えて確定するまで書かない。確定すると、このクローンだけの自分の値になる。上書きしている行には「自分」の印が付き、横にチームの値を出す。「チームの値を変える」はチームの値を直し、自分の値は効いたまま残る。「外す」は上書きを外し、チームの値に戻す。
+- **確かめる項目**：作業ブランチの行き先、データの同期先、確認なしに実行するコマンドを変える項目は、保存の前に欄の下で確かめる。
+- **ブランチ戦略**：作業ブランチをどこから切り、作業ブランチと長く続くブランチをどうマージするかのグラフを描く。モードは値から毎回読み取り、記録しないので、プリセットの名前は残らない（`feature` と `trunk-release` はどちらも `long-lived` と読まれる）。「モードを選んで書く」で、モードと中の 5 つの値を選び、変更前と変更後を見てからまとめて書く。`git.base_branch` はそこに出し、`merge.method`・`merge.delete_branch`・`merge.update_base` は「個別に調整」に畳む。同じモード（どのモードでもこの値を作れなければカスタム）は `dg config branching` が出す。
+- **通知**：承認待ちの通知は「通知」の節で切る（[承認待ちの通知](#承認待ちの通知)）。
+- **読むだけ**：Workflow タブ・ラベルの軸・振り返りの観点は、ここでは読むだけで、変えるのは [Workflow](#workflow)・[ラベルの軸と語彙](#ラベルの軸と語彙)・[振り返りの観点と指標](#振り返りの観点と指標)のコマンドで行う。
+- **エージェントに頼む**：行か節の見出しの吹き出しから、項目の説明や変更をエージェントに頼める（`dg ask`）。
 
 ## CLI で使う
 
@@ -433,7 +476,7 @@ VS Code では、Setup のチェックリスト（サイドバーのタイトル
 
    データを別のリポジトリに置いていたなら、そのリモートとデータのブランチを使う（たとえば `git push deguboard-data --delete deguboard`）。
 
-5. dg がデータ用のリモートを足していたなら、クローンごとに外す。dg は、`git.data_remote` が URL のときと `dg init --data-remote` に URL を渡したときに、そのリポジトリを指すリモートがクローンになければ `deguboard-data` を足し、チームの URL を変えた後は番号を付けた名前（`deguboard-data-2` 以降）で足す。それらの名前で自分で足したリモートも、`git.data_remote` か `dg init --data-remote` でデータの URL を渡して、データのリポジトリを指している間に dg が一度使えば、dg が足したものとして扱う。クローンに残るものは、そのリモートも含めて `dg uninstall` が挙げる。それぞれ `git remote remove <名前>` で外す
+5. dg がデータ用のリモート（`deguboard-data`、または番号を付けた名前）を足していたなら、クローンごとに外す。クローンに残るものは `dg uninstall` が挙げる。それぞれ `git remote remove <名前>` で外す
 
    ```sh
    git remote remove deguboard-data
