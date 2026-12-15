@@ -1,0 +1,18 @@
+ticket: t1409
+rounds:
+  - at: 2026-12-15T04:17:26Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: docs/how-it-works.md
+        line: 99
+        reason: "Dropping the condition 'Where the hooks reach the session' makes the bullet say, without condition, that only marked subagents have Runs and that an agent's ticket claim opens no Run. The next bullet also dropped 'work the parent does itself gets its Run from the claim'. Where the hooks do not reach, the parent's claim (and a repeated claim, and run start) does open a Run (ADR-025 lines 7 and 21). The page now contradicts itself: line 213 of the same file says other agents' Runs are recorded from ticket operations (a claim opens the implement Run). The same error is in docs/how-it-works.ja.md line 99-100."
+        fix: Put back the condition on the first bullet ('Where the hooks reach the session, only marked subagents have Runs ...') and, in the second bullet, say that work the parent does itself gets its Run from the claim where the hooks do not reach. Fix both docs/how-it-works.md and docs/how-it-works.ja.md.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/images/how-it-works.svg
+        line: 60
+        reason: The Screens box now says 'in a VS Code Webview' only, but the diagram still draws an HTTP arrow from Screens to dg serve (the screens are served to a browser by dg serve for development). The sub-label and the arrow disagree. Same in docs/images/how-it-works.ja.svg line 60.
+        fix: Either make the Screens-to-dg serve arrow dashed like the dg serve box (development only), or word the sub-label as 'in a VS Code Webview (a browser via dg serve for development)'.
