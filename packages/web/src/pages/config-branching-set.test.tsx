@@ -1,19 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { defaultConfig } from "@deguboard/core";
+import { defaultConfig, type BranchingChange } from "@deguboard/core";
 import { App } from "../app.js";
 import { ClientError } from "../client/http.js";
 import { setLanguage } from "../l10n.js";
 import { StoreProvider } from "../store.js";
 import { BRANCHING_KEYS, branchingStarts, mockClient } from "../test-helpers.js";
-import type {
-  BranchingChange,
-  BranchingMode,
-  BranchingSetResult,
-  BranchingView,
-  ConfigField,
-} from "../types.js";
+import type { BranchingMode, BranchingSetResult, BranchingView, ConfigField } from "../types.js";
 
 afterEach(() => {
   cleanup();
@@ -91,7 +85,6 @@ const TO_ENV: BranchingChange[] = [
 function setClient(options: {
   reading: BranchingView["mode"];
   base?: string;
-  local?: Record<string, unknown>;
   plan?: (input: Record<string, unknown>) => Omit<BranchingSetResult, "dry_run">;
 }) {
   const client = mockClient();
@@ -102,7 +95,7 @@ function setClient(options: {
       ? {
           config,
           team: config,
-          local: options.local ?? {},
+          local: {},
           defaults: defaultConfig(),
           fields: FIELDS,
         }
@@ -112,7 +105,7 @@ function setClient(options: {
       mode: reading,
       graph: { lanes: [], forks: [], merges: [] },
       keys: BRANCHING_KEYS,
-      starts: branchingStarts(reading, config.git.base_branch),
+      ...branchingStarts(reading, config.git.base_branch),
     }) satisfies BranchingView;
   client.handlers["config.branching.set"] = (raw) => {
     const input = raw as Record<string, unknown>;
@@ -255,7 +248,6 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     ]);
     // 読み取れたモードからの書き換えでは、カスタムの注意は出さない
     expect(confirmBox()!.querySelector(".config-branching-custom")).toBeNull();
-    expect(confirmBox()!.querySelector("[data-own]")).toBeNull();
 
     const shows = () => client.calls.filter((c) => c.name === "config.show").length;
     const before = shows();
@@ -382,10 +374,9 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(changeRows()).toContainEqual(["merge.base_methods", "[lts=rebase]", "空"]);
   });
 
-  it("「自分」の設定に同じキーの上書きがあるときは、チームの値を書いても上書きが効き続けることを出す", async () => {
+  it("確かめの枠で、変わらない値には変わらないことを添える", async () => {
     const { client } = setClient({
       reading: { mode: "github-flow", base: "main" },
-      local: { "git.base_branch": "mine", "commit.mode": "manual" },
       plan: () => ({
         mode: { mode: "github-flow", base: "trunk" },
         previous: { mode: "github-flow", base: "main" },
@@ -403,13 +394,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     fireEvent.change(within(form).getByLabelText("基準のブランチ"), { target: { value: "trunk" } });
     fireEvent.click(within(form).getByText("変更を確かめる"));
     await waitFor(() => expect(confirmBox()).toBeTruthy());
-    // 5 つの値のキーの上書きだけを出す（commit.mode は書かないので出さない）
-    const own = [...confirmBox()!.querySelectorAll("[data-own]")];
-    expect(own.map((e) => e.getAttribute("data-own"))).toEqual(["git.base_branch"]);
-    expect(own[0]!.textContent).toBe(
-      "git.base_branch は「自分」の設定で mine に上書きしている。チームの値を書いても、自分にはその上書きが効き続ける",
-    );
-    // 変わらない値は、変わらないことを添える
+    expect(changeRows()).toContainEqual(["git.base_branch", "main", "trunk"]);
     expect(changeRows()).toContainEqual(["git.label_bases", "空", "空 （変わらない）"]);
   });
 

@@ -113,3 +113,9 @@ export function failureOf(error: unknown): CommandFailure {
   if (error instanceof ClientError) return error;
   return { code: "INTERNAL", message: error instanceof Error ? error.message : String(error) };
 }
+
+/** 失敗の理由と、括弧で包んだ詳細（なければ空）。画面が「…できない: {理由}{詳細}」の形で出す */
+export function failureText(error: unknown): [string, string] {
+  const f = failureOf(error);
+  return [f.message, f.detail ? tr("（{0}）", f.detail) : ""];
+}

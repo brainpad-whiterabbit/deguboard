@@ -122,7 +122,7 @@ const GIT_FLOW: BranchingView = {
     ],
   },
   keys: BRANCHING_KEYS,
-  starts: branchingStarts({
+  ...branchingStarts({
     mode: "git-flow",
     develop: "develop",
     main: "main",
@@ -167,7 +167,7 @@ function branchingClient(view?: BranchingView | (() => BranchingView)) {
         ],
       },
       keys: BRANCHING_KEYS,
-      starts: branchingStarts({ mode: "github-flow", base }),
+      ...branchingStarts({ mode: "github-flow", base }),
     } satisfies BranchingView;
   };
   return { client, config };

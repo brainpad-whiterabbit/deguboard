@@ -8,7 +8,7 @@ import type { ConfigField } from "../types.js";
  * 表の行にする段階。core の MODEL_TIERS（model/config.ts）を写す（web は core の定数を取り込めない）。
  * 段階を足したらここにも足す（core の項目がどれも表に入ることを config-models.test.ts が確かめる）
  */
-export const MODEL_TIERS = ["light", "standard", "heavy"] as const;
+const MODEL_TIERS = ["light", "standard", "heavy"] as const;
 
 /** 共通の列（models.<tier>）の ID。agent の名前と重ならないよう、鍵に使えない文字を含める */
 export const COMMON_COLUMN = "*";

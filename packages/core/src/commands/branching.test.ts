@@ -73,7 +73,20 @@ describe("config.branching", () => {
         },
         env: { mode: "env", base: "main", envs: ["staging", "production"] },
       },
+      // 中の値の名前から config.branching.set の入力の名前（設定画面は名前を変換せずにこれで引く）
+      inputs: {
+        base: "base",
+        branches: "branches",
+        develop: "develop",
+        main: "main",
+        hotfixLabel: "hotfix_label",
+        hotfixPrefix: "hotfix_prefix",
+        envs: "envs",
+      },
     });
+    // 返す入力の名前は、どれも config.branching.set が受け付ける
+    const accepted = Object.keys(configBranchingSet.input.shape);
+    for (const name of Object.values(result.data.inputs)) expect(accepted).toContain(name);
   });
 
   it("同じ文脈で書いた今の config の値と、開いている Epic・閉じていない Iteration の base を読み、何も書かない", async () => {

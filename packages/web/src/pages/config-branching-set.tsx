@@ -5,7 +5,7 @@
 // モードの名前は記録しない（書くのは値だけ）。書き先はチームの config.yaml だけ
 
 import { useState } from "react";
-import { failureOf } from "../client/http.js";
+import { failureText } from "../client/http.js";
 import { msg, tr } from "../l10n.js";
 import { trNode } from "../l10n-node.js";
 import { useStore } from "../store.js";
@@ -35,35 +35,22 @@ function draftOf(mode: BranchingMode): ModeDraft {
   );
 }
 
-/** 中の値の名前を、config.branching.set の入力の名前にする（hotfixLabel は hotfix_label） */
-function inputKey(key: string): string {
-  return key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-}
-
 /** 欄が空（文字が空か、一覧が 0 件）。空の値は core が受け付けないので、確かめる前に埋めてもらう */
 function isBlank(value: string | string[]): boolean {
   return Array.isArray(value) ? value.length === 0 : value.trim() === "";
 }
 
-/** 失敗の理由と、括弧で包んだ詳細（なければ空） */
-function failureText(error: unknown): [string, string] {
-  const f = failureOf(error);
-  return [f.message, f.detail ? tr("（{0}）", f.detail) : ""];
-}
-
 /**
- * モードを選んで書く欄。view は config.branching の結果（starts がモードごとの入れ始めの中の値）、local は個人の上書き
- * （config.show の local。5 つの値に上書きがあれば、チームの値を書いても効き続けることを確かめの枠に出す）。
- * 書けたら onWritten を呼ぶ（設定画面が値とモードを読み直す）
+ * モードを選んで書く欄。view は config.branching の結果（starts がモードごとの入れ始めの中の値、inputs が中の値の名前から
+ * config.branching.set の入力の名前）。書けたら onWritten を呼ぶ（設定画面が値とモードを読み直す）。
+ * 5 つの値はどれもチーム専用（core の configScopeOf）で個人の上書きがないので、確かめの枠は個人の設定を見ない
  */
 export function BranchingSetForm({
   view,
-  local,
   disabled,
   onWritten,
 }: {
   view: BranchingView | null;
-  local: Readonly<Record<string, unknown>>;
   disabled: boolean;
   onWritten(result: BranchingSetResult, warnings: string[]): void;
 }) {
@@ -75,9 +62,10 @@ export function BranchingSetForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // starts を返さない応答（前の版の core）では、選んで書く欄を出さない
+  // starts か inputs を返さない応答（前の版の core）では、選んで書く欄を出さない
   const starts = view?.starts;
-  if (!starts) return null;
+  const inputs = view?.inputs;
+  if (!starts || !inputs) return null;
 
   /** モードを選ぶ。欄はそのモードの入れ始めの中の値にし、確かめの待ちは捨てる */
   const choose = (next: BranchingModeName | "") => {
@@ -94,7 +82,9 @@ export function BranchingSetForm({
   };
   const input = () => ({
     mode: name,
-    ...Object.fromEntries(Object.entries(values).map(([key, value]) => [inputKey(key), value])),
+    ...Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [inputs[key as keyof typeof inputs], value]),
+    ),
   });
 
   /** 書く前後を core に聞く（何も書かない） */
@@ -209,7 +199,6 @@ export function BranchingSetForm({
       {preview !== null ? (
         <ConfirmChanges
           preview={preview}
-          local={local}
           busy={locked}
           onSave={() => void save()}
           onCancel={() => setPreview(null)}
@@ -222,21 +211,16 @@ export function BranchingSetForm({
 /** 保存の前に出す枠：5 つの値の変更前と変更後。保存するまで config.yaml に書かない */
 function ConfirmChanges({
   preview,
-  local,
   busy,
   onSave,
   onCancel,
 }: {
   preview: BranchingSetResult;
-  local: Readonly<Record<string, unknown>>;
   busy: boolean;
   onSave(): void;
   onCancel(): void;
 }) {
   const changed = preview.changes.some((c) => c.changed);
-  // 5 つのキーは今はどれもチーム専用（core の configScopeOf が team を返す）で、個人の設定には書けず、config.show の local にも
-  // 入らない。だから下の上書きの知らせは今のボードでは出ない。個人の上書きを許すキーが 5 つの中にできたときのために残す
-  const overridden = preview.changes.map((c) => c.key).filter((key) => key in local);
   return (
     <div
       className="config-confirm config-branching-confirm"
@@ -282,15 +266,6 @@ function ConfirmChanges({
           ))}
         </tbody>
       </table>
-      {overridden.map((key) => (
-        <p key={key} className="config-branching-own" data-own={key}>
-          {trNode(
-            "{0} は「自分」の設定で {1} に上書きしている。チームの値を書いても、自分にはその上書きが効き続ける",
-            <code>{key}</code>,
-            <code>{formatValue(local[key])}</code>,
-          )}
-        </p>
-      ))}
       <p>{changed ? tr("チーム全員に効く。保存する？") : tr("変わる値はない")}</p>
       <div className="config-confirm-actions">
         {changed ? (
