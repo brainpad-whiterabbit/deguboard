@@ -1,0 +1,11 @@
+ticket: t1430
+rounds:
+  - at: 2026-12-15T11:01:05Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/web/src/pages/config-branching.tsx
+        line: 79
+        reason: "The diff spreads beyond the References section: the settings screen (packages/web/src/pages/config.tsx, config-branching.tsx, l10n-core.ts, l10n-en.ts and screen snapshots), packages/core/src/commands/next.ts, packages/core/src/commands/branching.ts, packages/core/src/commands/branching-set-judge.ts, packages/core/src/model/branching.ts, packages/core/src/git/facts.ts, docs/requirements.md, packages/core/src/guide/guide-config.md and test/vscode/sidebar.vscode.ts are not listed. All of them are needed to remove the key, so the spread is justified."
+        fix: Nothing to change in the PR. When filing similar removal tickets, list the screen, the branching mode/graph files, next.ts, and requirements.md in References.
