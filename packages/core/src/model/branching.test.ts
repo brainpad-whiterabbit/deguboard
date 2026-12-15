@@ -53,11 +53,10 @@ describe("モードを選んで書くときの入れ始めの中の値と、書�
       );
   });
 
-  it("5 つの値の前後を決まった順に返し、モードが使わないキーは後が空になる", () => {
+  it("ブランチ戦略の値の前後を決まった順に返し、モードが使わないキーは後が空になる", () => {
     const before: BranchingValues = {
       git: {
         base_branch: "develop",
-        label_bases: ["hotfix=main", "core=lts"],
         label_prefixes: ["hotfix=hotfix"],
         promotions: ["develop=main"],
       },
@@ -66,7 +65,6 @@ describe("モードを選んで書くときの入れ始めの中の値と、書�
     const changes = branchingChangesOf(before, BRANCHING_VALUES["github-flow"]);
     expect(changes).toEqual([
       { key: "git.base_branch", before: "develop", after: "main", changed: true },
-      { key: "git.label_bases", before: ["hotfix=main", "core=lts"], after: [], changed: true },
       { key: "git.label_prefixes", before: ["hotfix=hotfix"], after: [], changed: true },
       { key: "git.promotions", before: ["develop=main"], after: [], changed: true },
       { key: "merge.base_methods", before: [], after: [], changed: false },
@@ -131,7 +129,7 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
       expect(presetValuesOf(preset)).toEqual(BRANCHING_VALUES[preset]);
   });
 
-  it("作る値は 5 つの値だけで、モードの名前を書かず、空の一覧も書かない", () => {
+  it("作る値はブランチ戦略の値だけで、モードの名前を書かず、空の一覧も書かない", () => {
     for (const mode of MODES) {
       const values = branchingValuesOf(mode);
       expect(values).toEqual({ git: { base_branch: mode.base } });
@@ -141,7 +139,7 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
   it("空の一覧の値は github-flow と読む", () => {
     expect(
       readBranchingMode({
-        git: { base_branch: "main", label_bases: [], label_prefixes: [], promotions: [] },
+        git: { base_branch: "main", label_prefixes: [], promotions: [] },
         merge: { base_methods: [] },
       }),
     ).toEqual({ mode: "github-flow", base: "main" });
@@ -158,7 +156,6 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
       {
         git: {
           base_branch: "develop",
-          label_bases: ["hotfix=main"],
           label_prefixes: ["hotfix=hotfix"],
           promotions: ["develop=main"],
         },
@@ -170,10 +167,6 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
         git: { base_branch: "main", promotions: ["main=staging", "staging=production"] },
         merge: { base_methods: ["staging=merge", "production=merge"] },
       },
-    ],
-    [
-      "ラベルの決まりだけがある",
-      { git: { base_branch: "main", label_bases: ["hotfix=release/1.x"] } },
     ],
     [
       "接頭辞の決まりだけがある",

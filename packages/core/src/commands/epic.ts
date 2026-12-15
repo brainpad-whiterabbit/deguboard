@@ -119,9 +119,7 @@ export const epicUpdate = defineCommand({
       .min(1)
       .nullable()
       .optional()
-      .describe(
-        groupBaseHelp("Epic", "neither the ticket's own base nor config's git.label_bases"),
-      ),
+      .describe(groupBaseHelp("Epic", "the ticket's own base")),
   }),
   retiredInputs: RETIRED_EPIC_INPUTS,
   write: true,

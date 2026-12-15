@@ -5,99 +5,50 @@ import { describe, expect, it } from "vitest";
 import {
   BASE_SOURCES,
   basesInUse,
+  DECIDED_BASE_SOURCES,
   decideTicketBase,
   designatedBase,
-  labelBasesProblem,
   needsBasePin,
-  parseLabelBase,
   releasedBasePatch,
   ticketBaseOf,
-  type BaseSource,
+  type DecidedBaseSource,
 } from "./ticket-base.js";
 
 describe("base を優先順で決める（decideTicketBase）", () => {
-  // 出どころごとの値。ある・ないの 2^5 通りをすべて作り、いちばん強い出どころの値になることを確かめる
+  // 出どころごとの値。ある・ないの 2^4 通りをすべて作り、いちばん強い出どころの値になることを確かめる
   const values = {
     promote: "from-promote",
     ticket: "from-ticket",
-    label: "from-label",
     epic: "from-epic",
     iteration: "from-iteration",
   } as const;
-  const optional = ["promote", "ticket", "label", "epic", "iteration"] as const;
+  const optional = ["promote", "ticket", "epic", "iteration"] as const;
 
-  it("統合チケットの統合する先＞チケットの指定＞ラベルの決まり＞Epic＞Iteration＞既定の順で、ある・ないのすべての組み合わせを決める", () => {
+  it("統合チケットの統合する先＞チケットの指定＞Epic＞Iteration＞既定の順で、ある・ないのすべての組み合わせを決める", () => {
     for (let bits = 0; bits < 1 << optional.length; bits += 1) {
       const present = optional.filter((_, i) => (bits & (1 << i)) !== 0);
-      const has = (source: BaseSource) => (present as readonly BaseSource[]).includes(source);
+      const has = (source: DecidedBaseSource) =>
+        (present as readonly DecidedBaseSource[]).includes(source);
       const decided = decideTicketBase({
         promote: has("promote") ? values.promote : undefined,
         ticket: has("ticket") ? values.ticket : undefined,
-        labels: ["core", "hotfix"],
-        labelBases: has("label") ? [`hotfix=${values.label}`] : [],
         epic: has("epic") ? values.epic : undefined,
         iteration: has("iteration") ? values.iteration : undefined,
         fallback: "main",
       });
-      // BASE_SOURCES の並びが優先順。ある出どころのうち最初のものが勝ち、どれもなければ既定
-      const winner: BaseSource = BASE_SOURCES.find((s) => s !== "default" && has(s)) ?? "default";
+      // DECIDED_BASE_SOURCES の並びが優先順。ある出どころのうち最初のものが勝ち、どれもなければ既定
+      const winner: DecidedBaseSource =
+        DECIDED_BASE_SOURCES.find((s) => s !== "default" && has(s)) ?? "default";
       expect(decided, `ある出どころ: ${present.join(", ") || "なし"}`).toEqual({
         base: winner === "default" ? "main" : values[winner],
         from: winner,
-        ...(winner === "label" ? { label: "hotfix" } : {}),
       });
     }
   });
 
-  it("優先順は BASE_SOURCES の並びと同じ", () => {
+  it("claim が決める優先順は DECIDED_BASE_SOURCES の並びで、label は記録済みのチケットを読むためだけに BASE_SOURCES に残る", () => {
+    expect(DECIDED_BASE_SOURCES).toEqual(["promote", "ticket", "epic", "iteration", "default"]);
     expect(BASE_SOURCES).toEqual(["promote", "ticket", "label", "epic", "iteration", "default"]);
-  });
-
-  const withLabels = (labels: string[], labelBases: string[]) =>
-    decideTicketBase({ labels, labelBases, epic: "epic-base", fallback: "main" });
-
-  it("ラベルの決まりは、チケットが持つラベルに当たるものだけを使う", () => {
-    expect(withLabels(["core"], ["hotfix=release"])).toEqual({ base: "epic-base", from: "epic" });
-    expect(withLabels([], ["hotfix=release"])).toEqual({ base: "epic-base", from: "epic" });
-    expect(withLabels(["hotfix"], [])).toEqual({ base: "epic-base", from: "epic" });
-  });
-
-  it("いくつも当たるときは、決まりの並びで最初のものを使う（チケットのラベルの並びは見ない）", () => {
-    const rules = ["hotfix=release/1.x", "core=develop"];
-    const expected = { base: "release/1.x", from: "label", label: "hotfix" };
-    expect(withLabels(["core", "hotfix"], rules)).toEqual(expected);
-    expect(withLabels(["hotfix", "core"], rules)).toEqual(expected);
-    expect(withLabels(["core"], rules)).toEqual({ base: "develop", from: "label", label: "core" });
-  });
-
-  it("ラベルは大文字と小文字を区別せずに当て、形に合わない決まりは読み飛ばす", () => {
-    expect(withLabels(["HotFix"], ["Hotfix=release"])).toMatchObject({ base: "release" });
-    expect(withLabels(["hotfix"], ["hotfix", "hotfix=bad name", "hotfix=release"])).toMatchObject({
-      base: "release",
-      from: "label",
-    });
-  });
-});
-
-describe("ラベルの決まりの形（parseLabelBase・labelBasesProblem）", () => {
-  it("<label>=<branch> を最初の = で分け、ラベルを小文字にそろえる", () => {
-    expect(parseLabelBase("hotfix=release/1.x")).toEqual({ label: "hotfix", base: "release/1.x" });
-    expect(parseLabelBase(" Hotfix = release ")).toEqual({ label: "hotfix", base: "release" });
-    expect(parseLabelBase("a=b=c")).toEqual({ label: "a", base: "b=c" });
-  });
-
-  it("= がない・ラベルが空・ブランチ名に使えない値は読まない", () => {
-    for (const entry of ["hotfix", "=release", "hotfix=", "hotfix=bad name", "hotfix=-x", "h=a..b"])
-      expect(parseLabelBase(entry), entry).toBeUndefined();
-  });
-
-  it("一覧は、形に合わない項目と同じラベルの 2 つ目を、その項目を名指しして弾く", () => {
-    expect(labelBasesProblem([])).toBeUndefined();
-    expect(labelBasesProblem(["hotfix=release", "core=develop"])).toBeUndefined();
-    expect(labelBasesProblem(["hotfix=release", "oops"])).toContain('"oops" is not in the form');
-    expect(labelBasesProblem(["hotfix=release", "HOTFIX=develop"])).toBe(
-      "The label hotfix is listed more than once",
-    );
   });
 });
 

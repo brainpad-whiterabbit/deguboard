@@ -111,9 +111,7 @@ Each ticket has a base branch: the branch its work branch is cut from, and the b
 ```mermaid
 flowchart LR
   T["Ticket's own base<br/>(set at create or update)"] -->|set| R["Use it"]
-  T -->|not set| L["First label in git.label_bases<br/>that the ticket carries"]
-  L -->|match| R
-  L -->|no match| E["Epic's base"]
+  T -->|not set| E["Epic's base"]
   E -->|set| R
   E -->|not set| I["Iteration's base"]
   I -->|set| R
@@ -123,7 +121,7 @@ flowchart LR
   C --> U["Cutting the work branch, the quality gate,<br/>the merge, sync, and cleanup read this base"]
 ```
 
-The recorded base does not follow later changes to the config, the Epic, or the Iteration. Only `dg ticket update --base` and the retargeting of stacked work below change it.
+The ticket's labels do not choose its base. The recorded base does not follow later changes to the config, the Epic, or the Iteration. Only `dg ticket update --base` and the retargeting of stacked work below change it.
 
 The ticket's screen shows its recorded base in the "Work" group, with the source (`base_from`) beside it when it is not the ticket's own. `dg ticket show` gives `base` and `base_from`. The Epic and Iteration screens show the base they name, which is where their tickets' base comes from when they have none of their own.
 

@@ -208,12 +208,7 @@ export const iterationUpdate = defineCommand({
       .min(1)
       .nullable()
       .optional()
-      .describe(
-        groupBaseHelp(
-          "Iteration",
-          "none of the ticket's own base, config's git.label_bases, and its Epic's base",
-        ),
-      ),
+      .describe(groupBaseHelp("Iteration", "neither the ticket's own base nor its Epic's base")),
   }),
   write: true,
   needs: "store",

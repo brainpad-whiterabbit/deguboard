@@ -8,7 +8,7 @@ import type { BaseSource } from "../model/ticket-base.js";
 
 /**
  * claim が base を作る対象か（git を読む前に決める）。対象は、作業ブランチを持つ claim の、出どころが Epic・Iteration の base だけ。
- * チケットの指定・ラベルの決まり・既定の base は、チームが先に用意するブランチなので作らない。作業ブランチを持たない claim
+ * チケットの指定・既定の base（と、前の版がラベルの決まりから記録した label）は、チームが先に用意するブランチなので作らない。作業ブランチを持たない claim
  * （--without-branch）は、切る元もマージの向き先も要らない
  */
 export function createsBaseFor(scope: { from: BaseSource; withBranch: boolean }): boolean {

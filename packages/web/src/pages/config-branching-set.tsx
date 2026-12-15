@@ -1,7 +1,7 @@
 // 設定画面の「ブランチ戦略」の節の、モードを選んで書く欄（UI-14）。core の返したモード（github-flow だけ）から選び、そのモードの中の値を入れて、
-// config の 5 つの値をまとめて書く。値を作るのも、入れ始めの中の値・書く前後・使わないキーを空にすることを決めるのも
+// config のブランチ戦略の値をまとめて書く。値を作るのも、入れ始めの中の値・書く前後・使わないキーを空にすることを決めるのも
 // core（config.branching の starts と、config.branching.set）で、画面は選んだモードと欄の値を渡し、返った前後を出すだけにする。
-// 保存の前に config.branching.set を dry_run で呼んで 5 つの値の変更前と変更後を見せ、「保存する」で同じ入力を書く。
+// 保存の前に config.branching.set を dry_run で呼んで値の変更前と変更後を見せ、「保存する」で同じ入力を書く。
 // モードの名前は記録しない（書くのは値だけ）。書き先はチームの config.yaml だけ
 
 import { useState } from "react";
@@ -19,9 +19,7 @@ import { modeValueLabel } from "./config-branching.js";
 import { formatValue } from "./config-source.js";
 
 /** モードを選ぶ欄の下の注記 */
-const SET_NOTE = msg(
-  "選んだモードの値で、ブランチ戦略の 5 つの値をまとめて書く（使わない値は空にする）",
-);
+const SET_NOTE = msg("選んだモードの値で、ブランチ戦略の値をまとめて書く（使わない値は空にする）");
 
 /** 欄の値。鍵は core の BranchingMode の中の値の名前（github-flow の base）で、値は文字 */
 type ModeDraft = Record<string, string>;
@@ -43,7 +41,7 @@ function isBlank(value: string): boolean {
 /**
  * モードを選んで書く欄。view は config.branching の結果（starts がモードごとの入れ始めの中の値、inputs が中の値の名前から
  * config.branching.set の入力の名前）。書けたら onWritten を呼ぶ（設定画面が値とモードを読み直す）。
- * 5 つの値はどれもチーム専用（core の configScopeOf）で個人の上書きがないので、確かめの枠は個人の設定を見ない
+ * ブランチ戦略の値はどれもチーム専用（core の configScopeOf）で個人の上書きがないので、確かめの枠は個人の設定を見ない
  */
 export function BranchingSetForm({
   view,
@@ -197,7 +195,7 @@ export function BranchingSetForm({
   );
 }
 
-/** 保存の前に出す枠：5 つの値の変更前と変更後。保存するまで config.yaml に書かない */
+/** 保存の前に出す枠：ブランチ戦略の値の変更前と変更後。保存するまで config.yaml に書かない */
 function ConfirmChanges({
   preview,
   busy,
@@ -218,7 +216,7 @@ function ConfirmChanges({
     >
       <p>
         {trNode(
-          "モード {0} の値で、チームの {1} の 5 つの値を置き換える",
+          "モード {0} の値で、チームの {1} のブランチ戦略の値を置き換える",
           <code>{preview.mode.mode}</code>,
           <code>config.yaml</code>,
         )}

@@ -36,7 +36,7 @@ const FIELDS: ConfigField[] = [
     scope: "local",
     clears_to_default: false,
   },
-  // 5 つの値と関係のない文字の項目（モードを書いても入力中の値が残ることを確かめる）
+  // ブランチ戦略の値と関係のない文字の項目（モードを書いても入力中の値が残ることを確かめる）
   {
     key: "worktree.root",
     type: "string",
@@ -50,7 +50,7 @@ const FIELDS: ConfigField[] = [
 
 const GITHUB_DEV: BranchingMode = { mode: "github-flow", base: "dev" };
 
-/** core が返す 5 つの値の前後（画面は core の判定をしないので、データは手で組む） */
+/** core が返すブランチ戦略の値の前後（画面は core の判定をしないので、データは手で組む） */
 const change = (
   key: BranchingChange["key"],
   before: string | string[],
@@ -65,7 +65,6 @@ const change = (
 /** github-flow（base が dev）の値から base を main に書き換える前後 */
 const TO_MAIN: BranchingChange[] = [
   change("git.base_branch", "dev", "main"),
-  change("git.label_bases", [], []),
   change("git.label_prefixes", [], []),
   change("git.promotions", [], []),
   change("merge.base_methods", [], []),
@@ -149,7 +148,7 @@ const changeRows = () =>
     [...row.querySelectorAll("th, td")].map((cell) => cell.textContent),
   );
 
-describe("設定画面のブランチ戦略の節で、モードと中の値を選んで 5 つの値を書く（t1380）", () => {
+describe("設定画面のブランチ戦略の節で、モードと中の値を選んでブランチ戦略の値を書く（t1380）", () => {
   it("core の返したモードから選べ、選ぶとそのモードの中の値の欄を出す。入れ始めは、読み取ったモードならその値", async () => {
     const { client, sets } = setClient({ reading: GITHUB_DEV, base: "dev" });
     const form = await mount(client);
@@ -171,7 +170,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(shownValues(form)).toEqual({ "base（基準のブランチ）": "trunk" });
   });
 
-  it("保存の前に 5 つの値の変更前と変更後を見せ、「保存する」で同じ入力を書いて、設定とモードを読み直す", async () => {
+  it("保存の前にブランチ戦略の値の変更前と変更後を見せ、「保存する」で同じ入力を書いて、設定とモードを読み直す", async () => {
     const { client, sets } = setClient({
       reading: GITHUB_DEV,
       base: "dev",
@@ -190,11 +189,10 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     const input = { mode: "github-flow", base: "main" };
     expect(sets()).toEqual([{ ...input, dry_run: true }]);
     expect(confirmBox()!.textContent).toContain(
-      "モード github-flow の値で、チームの config.yaml の 5 つの値を置き換える",
+      "モード github-flow の値で、チームの config.yaml のブランチ戦略の値を置き換える",
     );
     expect(changeRows()).toEqual([
       ["git.base_branch", "dev", "main"],
-      ["git.label_bases", "空", "空 （変わらない）"],
       ["git.label_prefixes", "空", "空 （変わらない）"],
       ["git.promotions", "空", "空 （変わらない）"],
       ["merge.base_methods", "空", "空 （変わらない）"],
@@ -223,7 +221,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
   });
 
-  it("モードを書いても、書いた 5 つの値のほかの項目の入力中の値は残す", async () => {
+  it("モードを書いても、書いたブランチ戦略の値のほかの項目の入力中の値は残す", async () => {
     const { client, sets } = setClient({
       reading: GITHUB_DEV,
       base: "dev",
@@ -232,7 +230,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     const form = await mount(client);
     const field = (key: string) =>
       document.querySelector<HTMLInputElement>(`[data-key="${key}"] input.config-text`)!;
-    // 保存の前（欄を離れる前）の入力：書く 5 つの値の 1 つと、関係のない項目
+    // 保存の前（欄を離れる前）の入力：書くブランチ戦略の値の 1 つと、関係のない項目
     fireEvent.change(field("git.base_branch"), { target: { value: "typed" } });
     fireEvent.change(field("worktree.root"), { target: { value: "../typed" } });
 
@@ -250,7 +248,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
   });
 
-  it("モードを書いて消す項目の下のメッセージは書いた 5 つの値のキーだけで、ほかの項目の保存のメッセージは残す（t1385）", async () => {
+  it("モードを書いて消す項目の下のメッセージは書いたブランチ戦略の値のキーだけで、ほかの項目の保存のメッセージは残す（t1385）", async () => {
     const { client, sets } = setClient({
       reading: GITHUB_DEV,
       base: "dev",
@@ -263,7 +261,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     const form = await mount(client);
     const row = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
     const input = (key: string) => row(key).querySelector<HTMLInputElement>("input.config-text")!;
-    // 書く 5 つの値の 1 つと、関係のない項目の保存が拒まれて、それぞれの下にメッセージが出ている
+    // 書くブランチ戦略の値の 1 つと、関係のない項目の保存が拒まれて、それぞれの下にメッセージが出ている
     // （どちらも保存の前に確かめる項目なので、欄の下の「保存する」で保存する）
     for (const key of ["git.base_branch", "worktree.root"]) {
       fireEvent.change(input(key), { target: { value: "bad" } });
@@ -297,8 +295,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
         previous: { mode: "custom" },
         changes: [
           change("git.base_branch", "main", "main"),
-          change("git.label_bases", ["core=lts"], []),
-          change("git.label_prefixes", [], []),
+          change("git.label_prefixes", ["core=lts"], []),
           change("git.promotions", [], []),
           change("merge.base_methods", ["lts=rebase"], []),
         ],
@@ -312,7 +309,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(confirmBox()!.querySelector(".config-branching-custom")!.textContent).toBe(
       "今の値はカスタム（どのモードの値とも一致しない）。手で入れた決まりは消え、選んだモードの値に置き換わる",
     );
-    expect(changeRows()).toContainEqual(["git.label_bases", "[core=lts]", "空"]);
+    expect(changeRows()).toContainEqual(["git.label_prefixes", "[core=lts]", "空"]);
     expect(changeRows()).toContainEqual(["merge.base_methods", "[lts=rebase]", "空"]);
   });
 
@@ -324,7 +321,6 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
         previous: { mode: "github-flow", base: "main" },
         changes: [
           change("git.base_branch", "main", "trunk"),
-          change("git.label_bases", [], []),
           change("git.label_prefixes", [], []),
           change("git.promotions", [], []),
           change("merge.base_methods", [], []),
@@ -337,7 +333,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     fireEvent.click(within(form).getByText("変更を確かめる"));
     await waitFor(() => expect(confirmBox()).toBeTruthy());
     expect(changeRows()).toContainEqual(["git.base_branch", "main", "trunk"]);
-    expect(changeRows()).toContainEqual(["git.label_bases", "空", "空 （変わらない）"]);
+    expect(changeRows()).toContainEqual(["git.label_prefixes", "空", "空 （変わらない）"]);
   });
 
   it("確かめの枠で「やめる」か、欄を書き換えると、書かずに確かめをやり直す。変わる値がなければ保存のボタンを出さない", async () => {

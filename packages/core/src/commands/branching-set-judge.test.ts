@@ -51,7 +51,6 @@ describe("書く値と前後の決定（decideBranchingSet）", () => {
       expect(decided.previous).toEqual({ mode: "github-flow", base: "main" });
       expect(decided.changes.map((c) => c.key)).toEqual([
         "git.base_branch",
-        "git.label_bases",
         "git.label_prefixes",
         "git.promotions",
         "merge.base_methods",
@@ -72,15 +71,14 @@ describe("書く値と前後の決定（decideBranchingSet）", () => {
 
   it("手で入れた決まり（カスタム）からは、選んだモードの値で置き換え、使わないキーは後を空にする", () => {
     const custom = team(
-      { label_bases: ["core=lts"], promotions: ["develop=main"] },
+      { label_prefixes: ["core=core"], promotions: ["develop=main"] },
       { base_methods: ["lts=rebase"] },
     );
     const decided = plan(custom, { mode: "github-flow" });
     expect(decided.previous).toEqual({ mode: "custom" });
     expect(decided.changes).toEqual([
       { key: "git.base_branch", before: "main", after: "main", changed: false },
-      { key: "git.label_bases", before: ["core=lts"], after: [], changed: true },
-      { key: "git.label_prefixes", before: [], after: [], changed: false },
+      { key: "git.label_prefixes", before: ["core=core"], after: [], changed: true },
       { key: "git.promotions", before: ["develop=main"], after: [], changed: true },
       { key: "merge.base_methods", before: ["lts=rebase"], after: [], changed: true },
     ]);

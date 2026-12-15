@@ -276,9 +276,9 @@ Workflow
 [placeholder] 設定を検索（名前・キー・説明）
 [aria-label] 設定を絞り込む
 すべて
-39
+38
 チームで変えた
-34
+33
 自分で変えている
 2
 自分で変えられる
@@ -752,8 +752,8 @@ worktree.setup
 worktree.setup
 空のとき: 何も回さない
 ブランチ戦略
-8 項目
-変更 7
+7 項目
+変更 6
 読み取ったモード
 github-flow
 基準のブランチ
@@ -774,7 +774,7 @@ squash
 モードを選んで書く
 モードを選ぶ…
 github-flow
-選んだモードの値で、ブランチ戦略の 5 つの値をまとめて書く（使わない値は空にする）
+選んだモードの値で、ブランチ戦略の値をまとめて書く（使わない値は空にする）
 基準のブランチ
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.base_branch）
@@ -786,27 +786,8 @@ git.base_branch
 空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 git.base_branch
 個別に調整
-7 項目
-変更 7
-ラベルごとの base のブランチ
-[title] 既定の 空 に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 空
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 git.label_bases）
-空
-[aria-label] 項目
-[placeholder] 例 hotfix=release/1.x
-足す
-[title] ラベルを持つチケットの base のブランチ（<label>=<branch> の形）
-ラベルを持つチケットの base のブランチ（<label>=<branch> の形）
-詳しく
-git.label_bases
-空のとき: ラベルから base を決めるチケットはない
-git.label_bases
-空のとき: ラベルから base を決めるチケットはない
+6 項目
+変更 6
 ラベルごとの作業ブランチの接頭辞
 [title] 既定の 空 に戻す
 [aria-label] 既定に戻す

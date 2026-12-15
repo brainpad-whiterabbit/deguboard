@@ -1,49 +1,30 @@
 // チケットの base（作業ブランチの元で、マージの向き先になるブランチ）を決める（TK-15。判断は ADR-039）。
-// git もファイルも読まない：事実（チケットの指定・ラベル・ラベルの決まり・Epic と Iteration の base・既定）を受けて結果を返すだけで、
+// git もファイルも読まない：事実（チケットの指定・Epic と Iteration の base・既定）を受けて結果を返すだけで、
 // claim・update・config set はここを呼ぶ。優先順の組み合わせは ticket-base.test.ts が網羅する
 
-import { isSafeBranchName, keyValueListProblem, splitKeyValue } from "./common.js";
-
 /**
- * base を決めた出どころ（チケットの `base_from`）。優先順はこの並びで、前のものほど強い：
- * promote（統合チケットの `promote.to`。model/promote.ts）＞ ticket（チケットの指定 `ticket update --base`）＞
- * label（config の git.label_bases）＞ epic（Epic の base）＞ iteration（Iteration の base）＞ default（config の git.base_branch）
+ * base を決めた出どころ（チケットの `base_from`）。claim が決める優先順は DECIDED_BASE_SOURCES。
+ * label（前の版の config の git.label_bases から決めたもの）は、記録済みのチケットを読むためだけに残す。今の claim は記録しない
  */
 export const BASE_SOURCES = ["promote", "ticket", "label", "epic", "iteration", "default"] as const;
 export type BaseSource = (typeof BASE_SOURCES)[number];
 
-/** ラベルの決まりの 1 つ（config の git.label_bases の 1 項目 `<label>=<branch>` を読んだもの） */
-export interface LabelBase {
-  label: string;
-  base: string;
-}
-
-/** `--base` と git.label_bases のブランチ名に使えない値のときの案内（ヘルプとエラーで同じ文を使う） */
-export const BASE_VALUE_FORM = "a branch name without the remote name (such as release/1.x)";
-
 /**
- * ラベルの決まりの 1 項目（`<label>=<branch>`）を読む。形に合わなければ undefined。
- * 最初の `=` で分ける（ブランチ名は `=` を含められるので、ラベルの側を `=` なしに限る）。ラベルは小文字にそろえる（チケットのラベルと同じ。TK-13）
+ * claim が base を決める出どころ。優先順はこの並びで、前のものほど強い：
+ * promote（統合チケットの `promote.to`。model/promote.ts）＞ ticket（チケットの指定 `ticket update --base`）＞
+ * epic（Epic の base）＞ iteration（Iteration の base）＞ default（config の git.base_branch）
  */
-export function parseLabelBase(entry: string): LabelBase | undefined {
-  const pair = splitKeyValue(entry, "first");
-  if (!pair) return undefined;
-  const label = pair.key.toLowerCase();
-  const base = pair.value;
-  if (label === "" || !isSafeBranchName(base)) return undefined;
-  return { label, base };
-}
+export const DECIDED_BASE_SOURCES = [
+  "promote",
+  "ticket",
+  "epic",
+  "iteration",
+  "default",
+] as const satisfies readonly BaseSource[];
+export type DecidedBaseSource = (typeof DECIDED_BASE_SOURCES)[number];
 
-/** ラベルの決まりの一覧（git.label_bases）の誤り。なければ undefined。形に合わない項目と、同じラベルの 2 つ目を弾く */
-export function labelBasesProblem(entries: readonly string[]): string | undefined {
-  return keyValueListProblem(entries, {
-    parse: parseLabelBase,
-    keyOf: (rule) => rule.label,
-    notInForm: (entry) =>
-      `"${entry}" is not in the form <label>=<branch>, where <branch> is ${BASE_VALUE_FORM}`,
-    listedTwice: (label) => `The label ${label} is listed more than once`,
-  });
-}
+/** `--base` のブランチ名に使えない値のときの案内（ヘルプとエラーで同じ文を使う） */
+export const BASE_VALUE_FORM = "a branch name without the remote name (such as release/1.x)";
 
 /** base を決める事実。どれも呼び手が読んで渡す */
 export interface TicketBaseFacts {
@@ -51,10 +32,6 @@ export interface TicketBaseFacts {
   promote?: string | undefined;
   /** チケットの指定（designatedBase。なければ undefined） */
   ticket?: string | undefined;
-  /** チケットのラベル */
-  labels: readonly string[];
-  /** config の git.label_bases（`<label>=<branch>` の一覧。チームの値） */
-  labelBases: readonly string[];
   /** チケットの Epic の base（Epic がないか、Epic に base がなければ undefined） */
   epic?: string | undefined;
   /** チケットの Iteration の base（同上） */
@@ -63,27 +40,16 @@ export interface TicketBaseFacts {
   fallback: string;
 }
 
-/** 決めた base と出どころ。label は当たったラベル（出どころが label のときだけ） */
+/** 決めた base と出どころ */
 export interface TicketBase {
   base: string;
-  from: BaseSource;
-  label?: string;
+  from: DecidedBaseSource;
 }
 
-/**
- * チケットの base を優先順（BASE_SOURCES）で決める。ラベルの決まりは git.label_bases の並びの順に見て、
- * チケットが持つラベルに最初に当たったものを使う（チケットのラベルの並びは見ない。決まりの並びをチームが決める）。
- * 形に合わない決まりは読み飛ばす（スキーマが弾くので、ここに来るのは手で書いたファイルだけ）
- */
+/** チケットの base を優先順（DECIDED_BASE_SOURCES）で決める。チケットのラベルは見ない */
 export function decideTicketBase(facts: TicketBaseFacts): TicketBase {
   if (facts.promote !== undefined) return { base: facts.promote, from: "promote" };
   if (facts.ticket !== undefined) return { base: facts.ticket, from: "ticket" };
-  const labels = new Set(facts.labels.map((l) => l.toLowerCase()));
-  for (const entry of facts.labelBases) {
-    const rule = parseLabelBase(entry);
-    if (rule && labels.has(rule.label))
-      return { base: rule.base, from: "label", label: rule.label };
-  }
   if (facts.epic !== undefined) return { base: facts.epic, from: "epic" };
   if (facts.iteration !== undefined) return { base: facts.iteration, from: "iteration" };
   return { base: facts.fallback, from: "default" };
