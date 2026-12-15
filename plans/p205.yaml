@@ -4,7 +4,7 @@ after:
   t1411:
     - t1410
     - t1408
-pending_approval: true
+pending_approval: false
 details:
   t1408:
     scope: record-gifs.mjs の assign と work の台本を今の画面と承認の流れに直し、5 種の GIF（英日）を録り直して README の前後の文を合わせる
@@ -22,3 +22,5 @@ details:
     scope: README（英日）の Why deguboard・--branching・Tips・タブの並びを整理し、表示メニュー・ID のコピー・Run の丸・History タブを usage（英日）に足す
     approach: t1410 で整えた usage の構成に節を足し、README は usage と how-it-works への案内に寄せて短くする
     tier: light
+approved_by: Eiki Kitajima
+approved_at: 2026-12-15T03:41:03Z
