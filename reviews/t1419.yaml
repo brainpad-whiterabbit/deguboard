@@ -3,13 +3,6 @@ rounds:
   - at: 2026-12-15T05:04:32Z
     findings:
       - severity: light
-        category: wording of acceptance criteria
-        cause: implementation
-        file: packages/web/src/components/sticky-band.test.tsx
-        line: 181
-        reason: Criterion 5 (ask spot, Shift+F10, and right-click keep working while pinned) is still unchecked in the ticket, but the PR body says every criterion is met and that 5 was confirmed only in jsdom (sticky-band.test.tsx covers it). The ticket and the PR disagree.
-        fix: Either check criterion 5 in the ticket, or keep it unchecked and say in the PR body that it is left for a human to confirm in VS Code.
-      - severity: light
         category: behavior side effect
         cause: ticket
         file: packages/web/src/styles.css
@@ -38,3 +31,19 @@ rounds:
         line: 2277
         reason: "The whole head stays pinned with no height limit. In a short or narrow panel with many Iteration/Epic chips and the filter fields open, it can cover most or all of the viewport and leave no room for rows. The removed drop had max-height: 60vh. The ticket does not cover this case."
         fix: Consider a max-height with its own scroll on .board-pin, or collapsing the filter fields while pinned when the panel is short. Otherwise record this as accepted.
+  - at: 2026-12-15T05:27:17Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/web/src/styles.css
+        line: 2298
+        reason: "The fix makes the pinned head (.board-pin.is-pinned) its own scroll container (max-height: 60vh; overflow-y: auto), but every descendant of .board-pin still has scroll-margin-top: calc(-1 * var(--dg-sticky-scroll-pad)) (styles.css:2331). That negative margin now also applies to the pin's own scroll, so when keyboard focus moves (Tab / Shift+Tab) to a chip, funnel, or Epic x that sits in the part of the capped head scrolled out above, the pin does not scroll it into view and the focused control stays hidden. Confirmed once in Chromium with a minimal page (pin max-height 144px, scroll-margin-top -170px, pin scrollTop 179): focusing a button above the visible part left pin scrollTop at 179 and the button at top -98 (pin top 0). This breaks criteria 4 and 5 (operate the pinned head in place, ask spot via Shift+F10) for keyboard users in short panels, the case the cap was added for."
+        fix: "Keep the negative scroll-margin from acting on the pin's own scroll: for example, on focusin inside a capped .board-pin, scroll the pin itself so the target is visible (set pin.scrollTop from the target's offset) instead of relying on the browser; or set scroll-margin-top back to 0 on descendants while the head is capped and stop .page from moving some other way. Add a layout test in the 300x240 case that scrolls the pin to its bottom, focuses an Iteration chip with Shift+Tab or focus(), and checks it is inside the pin's visible box."
+      - severity: light
+        category: edge case
+        cause: implementation
+        file: packages/web/src/styles.css
+        line: 2298
+        reason: While the View menu is open the cap is removed, so in a short panel the pinned head grows back to its full height (it can cover most of the viewport), its inner scroll position is discarded, and the measured height change moves the section headers and rows. When the menu closes the head shrinks again. The head and list jump each time the menu opens and closes.
+        fix: "Accept it and say so in the comment, or render .view-menu-list outside the clipped box (for example in body like the ask list and context menu, or with position: fixed) so the cap can stay on."
