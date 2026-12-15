@@ -2,7 +2,8 @@
 // 行の見た目（ラベルを出すか・手順のラベルも出すか）と並び順（components/row-sort.ts）を切り替える。値は人ごとの見た目なので host.state に残す（useUiState）。
 // ラベルの出し方は 2 つのタブで同じ値、並び順はタブごとの値。
 // 既定と違う間はボタンを色付きにする（styles.css の .view-toggle.active）。メニューの項目は ViewMenuCheck を足して増やす。
-// メニューは上の端の帯には入れない（並びが既定と違うことは帯の札 RowSortChip で知らせ、× で戻せる）
+// メニューはバックログの上の端に重ねる札の行には入れない（並びが既定と違うことは札 RowSortChip で知らせ、× で戻せる）。
+// カンバンは見出しをまるごと上の端に貼り付けるので、メニューも貼り付いた見出しから開ける
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useUiState } from "../host.js";
@@ -148,7 +149,7 @@ export function RowViewMenu({
   );
 }
 
-/** 並びが既定と違う間に出す札（「並び 更新日 ↓」）。× で既定に戻す。バックログの絞り込みの行・カンバンの見出しの下と、上の端の帯で使う */
+/** 並びが既定と違う間に出す札（「並び 更新日 ↓」）。× で既定に戻す。バックログの絞り込みの行と上の端に重ねる札の行、カンバンの見出しの下で使う */
 export function RowSortChip({ sort, onReset }: { sort: RowSort; onReset: () => void }) {
   const text = tr("並び {0} {1}", tr(ROW_SORT_LABELS[sort.key]), rowSortArrow(sort.dir));
   return (
