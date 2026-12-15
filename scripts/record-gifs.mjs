@@ -65,6 +65,7 @@ const TEXT = {
     nav: { board: "Board", backlog: "Backlog" },
     menu: { assign: "Assign", plan: "Plan", work: "Run Plan", retro: "Retrospect" },
     choice: { revise: "Revise" },
+    sortNumber: "Number",
     import: {
       goal: "Add export",
       tickets: [
@@ -145,7 +146,11 @@ const TEXT = {
     work: {
       start: "● Plan p1 is approved. t1, t2 and t3 can start",
       parallel: "● Working on t1, t2 and t3 in parallel (worktrees)…",
-      merged: (id, pr) => `✓ ${id} merged (PR #${pr}, gate passed)`,
+      ready: (id, pr) => `● PR #${pr} for ${id} is ready (gate passed)`,
+      ask: (id, pr) => `? Merge PR #${pr} (${id})?`,
+      merge: "Merge",
+      wait: "Leave it waiting",
+      merged: (id, pr) => `✓ ${id} merged (PR #${pr}, approved by you)`,
       unblocked: (id, ids) => `● ${id} is unblocked. Working on ${list(ids, "en")}…`,
       finished: "✓ Plan p1 finished: 7/7 done",
     },
@@ -221,6 +226,7 @@ const TEXT = {
     nav: { board: "カンバン", backlog: "バックログ" },
     menu: { assign: "割り当てる", plan: "計画を立てる", work: "Plan を進める", retro: "振り返る" },
     choice: { revise: "直す" },
+    sortNumber: "番号",
     import: {
       goal: "書き出しを足す",
       tickets: ["CSV に書き出す", "ダークテーマの色を見直す", "ラベルに色を付けられるようにする"],
@@ -292,7 +298,11 @@ const TEXT = {
     work: {
       start: "● Plan p1 は承認済みです。t1・t2・t3 を始められます",
       parallel: "● t1・t2・t3 を並列に進めています（worktree）…",
-      merged: (id, pr) => `✓ ${id} をマージしました（PR #${pr}、ゲート通過）`,
+      ready: (id, pr) => `● ${id} の PR #${pr} が ready になりました（ゲート通過）`,
+      ask: (id, pr) => `? PR #${pr}（${id}）をマージしますか？`,
+      merge: "マージする",
+      wait: "待たせておく",
+      merged: (id, pr) => `✓ ${id} をマージしました（PR #${pr}、承認済み）`,
       unblocked: (id, ids) => `● ${id} の待ちが済みました。${list(ids, "ja")} を進めています…`,
       finished: "✓ Plan p1 が終わりました：7/7 done",
     },
@@ -391,9 +401,15 @@ async function initRepo(dir) {
 }
 
 /** チケットを作り、Status を順に進める。作った ID を返す */
-async function createTicket(work, t, title, { iteration, priority = "medium", moves = [] } = {}) {
+async function createTicket(
+  work,
+  t,
+  title,
+  { iteration, priority = "medium", labels = [], moves = [] } = {},
+) {
   const args = ["ticket", "create", title, "--priority", priority, "--acceptance", t.accept];
   if (iteration) args.push("--iteration", iteration);
+  for (const label of labels) args.push("--label", label);
   const { stdout } = await dg(work, args);
   const { id } = JSON.parse(stdout).data;
   for (const status of moves) await dg(work, ["ticket", "move", id, status]);
@@ -418,17 +434,17 @@ async function importRepo(dir, t) {
   const [csv, dark, labels] = t.import.tickets;
   await dg(work, ["iteration", "create", "Iteration 1", "--goal", t.import.goal]);
   await dg(work, ["iteration", "start", "s1"]);
-  await createTicket(work, t, csv, { iteration: "s1" });
-  await createTicket(work, t, dark, { priority: "low" });
-  await createTicket(work, t, labels);
+  await createTicket(work, t, csv, { iteration: "s1", labels: ["export"] });
+  await createTicket(work, t, dark, { priority: "low", labels: ["ui"] });
+  await createTicket(work, t, labels, { labels: ["ui"] });
   return work;
 }
 
-/** import.gif で起票し、assign.gif で割り当てるログインの 3 件（題は言語ごとの t.login） */
+/** import.gif で起票し、assign.gif で割り当てるログインの 3 件（題は言語ごとの t.login。ラベルは行のタイトルの下に出る） */
 const LOGIN_DRAFTS = [
-  { key: "api", priority: "high" },
-  { key: "message" },
-  { key: "perf", depends_on: ["api"] },
+  { key: "api", priority: "high", labels: ["auth", "api"] },
+  { key: "message", labels: ["auth", "ui"] },
+  { key: "perf", depends_on: ["api"], labels: ["auth", "test"] },
 ];
 const loginDrafts = (t) => LOGIN_DRAFTS.map((d, i) => ({ ...d, title: t.login[i] }));
 
@@ -441,8 +457,8 @@ async function assignRepo(dir, t) {
   const [, dark, labels] = t.import.tickets;
   await dg(work, ["iteration", "create", "Iteration 1", "--goal", t.assign.goal]);
   await dg(work, ["iteration", "start", "s1"]);
-  await createTicket(work, t, dark, { priority: "low" });
-  await createTicket(work, t, labels);
+  await createTicket(work, t, dark, { priority: "low", labels: ["ui"] });
+  await createTicket(work, t, labels, { labels: ["ui"] });
   await importDrafts(work, dir, t, loginDrafts(t));
   return work;
 }
@@ -453,13 +469,13 @@ async function assignRepo(dir, t) {
  * 複数を待つチケットも見せるため）。3 段の依存グラフは 3×76+2×48 = 324px 幅なので、この 2 本だけ左パネルを PLAN_SIDE に広げる
  */
 const EXPORT_DRAFTS = [
-  { key: "columns", priority: "high" },
-  { key: "button" },
-  { key: "endpoint" },
-  { key: "csv", depends_on: ["columns"] },
-  { key: "wire", depends_on: ["button", "endpoint"] },
-  { key: "stream", depends_on: ["endpoint", "csv"] },
-  { key: "notice", depends_on: ["wire"], priority: "low" },
+  { key: "columns", priority: "high", labels: ["export"] },
+  { key: "button", labels: ["ui"] },
+  { key: "endpoint", labels: ["api"] },
+  { key: "csv", depends_on: ["columns"], labels: ["export"] },
+  { key: "wire", depends_on: ["button", "endpoint"], labels: ["ui", "api"] },
+  { key: "stream", depends_on: ["endpoint", "csv"], labels: ["api"] },
+  { key: "notice", depends_on: ["wire"], priority: "low", labels: ["ui"] },
 ];
 const EXPORT_IDS = EXPORT_DRAFTS.map((_, i) => `t${i + 1}`);
 
@@ -512,8 +528,12 @@ async function retroRepo(dir, t) {
   const [goal, period, search] = t.retro.current;
   await dg(work, ["iteration", "create", "Iteration 3", "--goal", goal]);
   await dg(work, ["iteration", "start", "s3"]);
-  await createTicket(work, t, period, { iteration: "s3", moves: ["in_progress"] });
-  await createTicket(work, t, search, { iteration: "s3" });
+  await createTicket(work, t, period, {
+    iteration: "s3",
+    labels: ["history"],
+    moves: ["in_progress"],
+  });
+  await createTicket(work, t, search, { iteration: "s3", labels: ["history"] });
   return work;
 }
 
@@ -844,21 +864,24 @@ async function dgSteps(rec, work, steps) {
 }
 
 /**
- * opener（吹き出しか選択の帯の「頼む」）から頼むこと item（表示言語の名前）を選び、依頼文をコピーしてターミナルに貼って送る。
+ * opener（吹き出しか選択の帯の ▾）から頼むこと item（表示言語の名前）を選び、依頼文をコピーしてターミナルに貼って送る。
+ * item が null なら、opener は一覧を通らずに入力欄を開くボタン（選択の帯のおすすめの名前のボタン）。
  * README の「Ask Agent から選び、コピーした依頼文をエージェントに貼る」の流れ
  */
 async function askAndPaste(rec, app, opener, item) {
   await rec.moveTo(opener, 350);
   await rec.click();
-  await app.locator(".ask-menu").waitFor();
-  await rec.hold(600);
-  const choice = app.locator(".ask-menu [role=menuitem]", { hasText: item }).first();
-  if (!(await choice.count())) {
-    const items = await app.locator(".ask-menu [role=menuitem]").allInnerTexts();
-    throw new Error(`頼むことの一覧に ${item} がない（${items.join("・")}）`);
+  if (item !== null) {
+    await app.locator(".ask-menu").waitFor();
+    await rec.hold(600);
+    const choice = app.locator(".ask-menu [role=menuitem]", { hasText: item }).first();
+    if (!(await choice.count())) {
+      const items = await app.locator(".ask-menu [role=menuitem]").allInnerTexts();
+      throw new Error(`頼むことの一覧に ${item} がない（${items.join("・")}）`);
+    }
+    await rec.moveTo(choice, 350);
+    await rec.click();
   }
-  await rec.moveTo(choice, 350);
-  await rec.click();
   const composer = app.locator(".ask-composer");
   await composer.waitFor();
   await rec.hold(500);
@@ -924,19 +947,46 @@ async function importFlow(rec, app, { work, tmp, t }) {
   await rec.hold(3600);
 }
 
-/** バックログでログインの 3 件を行の左端の帯で選び、選択の帯の「頼む」から Assign を頼み、Epic を作って Iteration に入れる案を承認する */
+/**
+ * バックログを「表示」のメニューで番号の順に並べ替え（起票したばかりのログインの 3 件が下にまとまる）、3 件を行の左端の帯で選び、
+ * 選択の帯の主ボタン（おすすめの頼むことの名前）から Assign を頼み、Epic を作って Iteration に入れる案を承認する。
+ * おすすめが Assign でなければ、横の ▾ の一覧から選ぶ
+ */
 async function assignFlow(rec, app, { work, t }) {
   await setupAgent(rec, { file: "claude", code: "", term: "auto" });
-  await rec.hold(600);
+  await rec.hold(500);
+  const toggle = app.locator(".view-toggle").first();
+  await rec.moveTo(toggle, 400);
+  await rec.click();
+  await app.locator(".view-menu-list").waitFor();
+  await rec.hold(700);
+  await rec.moveTo(
+    app.locator(".view-menu-list [role=menuitemradio]", { hasText: t.sortNumber }),
+    350,
+  );
+  await rec.click();
+  await rec.hold(500);
+  await rec.moveTo(toggle, 300);
+  await rec.click();
+  await rec.hold(300);
   // 行の左端の帯（12px）を押すと 1 行ずつ選びに足す（selection.tsx）
   for (const title of t.login) {
     const row = app.locator("a.ticket-row", { hasText: title }).first();
-    await rec.moveTo(row, 400, 0.02);
+    await rec.moveTo(row, 350, 0.02);
     await rec.click();
-    await rec.hold(200);
+    await rec.hold(150);
   }
-  await rec.hold(500);
-  await askAndPaste(rec, app, app.locator(".selection-bar .selection-ask"), t.menu.assign);
+  await rec.hold(400);
+  const bar = app.locator(".selection-bar");
+  // おすすめは core が引いてから主ボタンに出る（届く前は「頼む」）。名前が変わるのを待つ
+  await bar
+    .locator(".selection-ask-name", { hasText: t.menu.assign })
+    .waitFor({ timeout: 5000 })
+    .catch(() => {});
+  const recommended = await bar.locator(".selection-ask-name").innerText();
+  if (recommended.trim() === t.menu.assign)
+    await askAndPaste(rec, app, bar.locator(".selection-ask"), null);
+  else await askAndPaste(rec, app, bar.locator(".selection-ask-more"), t.menu.assign);
   await termSay(rec, "dot", t.assign.reading, 900);
   await termSay(rec, "dot", t.assign.proposal, 200);
   await termSay(rec, "dim", t.assign.epicLine, 250);
@@ -990,9 +1040,18 @@ async function planFlow(rec, app, { work, t }) {
   await termSay(rec, "ok", t.plan.approved, 2600);
 }
 
+/** Run を 1 つ開いて閉じる（人が記録した体。カンバンの行の Run の丸になる）。result は success・failure */
+async function recordRun(work, id, step, result = "success") {
+  const { stdout } = await dg(work, ["run", "start", id, step, "--agent", "claude-code"]);
+  const run = JSON.parse(stdout).data.id;
+  await dg(work, ["run", "finish", run, "--result", result]);
+}
+
 /**
  * カンバンの上の帯の Plan から Run Plan（/dgwork p1）を頼み、依存グラフを開いたまま、待ちのないチケットが並列に In Progress になって
- * すべて Done になるまでを早送りで見せる（グラフのノードの色と、下のカンバンの列が一緒に変わる）
+ * すべて Done になるまでを見せる（グラフのノードの色と、下のカンバンの列が一緒に変わる。Done の行には Run の丸と回数が出る）。
+ * 最初の PR（t1）は ready になったところでマージしてよいかを人に聞き、承認を受けてからマージする（既定の流れでは review → done の
+ * マージは人の承認が要る。dg guide work の「Merging after approval」）。残りの PR は承認を受けた形で早送りで流す
  */
 async function workFlow(rec, app, { work, t }) {
   await setupAgent(rec, { file: "claude", code: "", term: "auto" });
@@ -1004,26 +1063,59 @@ async function workFlow(rec, app, { work, t }) {
   await askAndPaste(rec, app, app.locator(".plan-row .ask-bubble").first(), t.menu.work);
   await rec.moveTo(rec.page.locator(".term-lines"), 400, 0.5, 0.6);
   await termSay(rec, "dot", t.work.start, 500);
-  await rec.page.evaluate(() => (document.querySelector(".ff").hidden = false));
-  // 着手は In Progress に、マージは Review・Done と PR の番号をまとめて流す（読み直しを 1 回にする）
+  const fastForward = (on) =>
+    rec.page.evaluate((on) => (document.querySelector(".ff").hidden = !on), on);
+  // Run は実装と見直しの 2 つ（t3 は見直しでやり直した体で、失敗した見直し・手直し・見直しの 4 つ）を、PR が ready になるときにまとめて記録する
+  const runs = (id) =>
+    id === "t3"
+      ? [
+          ["implement", "success"],
+          ["review", "failure"],
+          ["fix", "success"],
+          ["review", "success"],
+        ]
+      : [
+          ["implement", "success"],
+          ["review", "success"],
+        ];
   const start = (...ids) =>
     dgSteps(
       rec,
       work,
       ids.map((id) => ["ticket", "move", id, "in_progress"]),
     );
-  const merge = async (id, pr) => {
+  // ready は Run の記録と Review・PR の番号を、マージは Done をまとめて流す（読み直しを 1 回にする）
+  const ready = async (id, pr) => {
+    for (const [step, result] of runs(id)) await recordRun(work, id, step, result);
     await dgSteps(rec, work, [
       ["ticket", "move", id, "review"],
-      ["ticket", "move", id, "done"],
       ["ticket", "update", id, "--pr", String(pr)],
     ]);
+  };
+  const merge = async (id, pr) => {
+    await ready(id, pr);
+    await dgSteps(rec, work, [["ticket", "move", id, "done"]]);
     await termSay(rec, "ok", t.work.merged(id, pr), 400);
   };
   // 3 人のエージェントで進める。待ちが済んだチケットから着手する（t4 は t1、t5 は t2 と t3、t6 は t3 と t4、t7 は t5 のあと）
   await start("t1", "t2", "t3");
-  await termSay(rec, "dot", t.work.parallel, 1000);
-  await merge("t1", 1);
+  await termSay(rec, "dot", t.work.parallel, 900);
+  // 最初の PR はマージの前に人に聞く。承認を選ぶまで早送りを止める
+  await ready("t1", 1);
+  await termBlock(
+    rec,
+    [
+      ["dot", t.work.ready("t1", 1)],
+      ["ask", t.work.ask("t1", 1)],
+      ["sel", `  ❯ 1. ${t.work.merge}`],
+      ["dim", `    2. ${t.work.wait}`],
+    ],
+    1300,
+  );
+  await termChoose(rec, "1");
+  await dgSteps(rec, work, [["ticket", "move", "t1", "done"]]);
+  await termSay(rec, "ok", t.work.merged("t1", 1), 500);
+  await fastForward(true);
   await start("t4");
   await termSay(rec, "dot", t.work.unblocked("t4", ["t2", "t3", "t4"]), 900);
   await merge("t2", 2);
@@ -1038,8 +1130,12 @@ async function workFlow(rec, app, { work, t }) {
   await termSay(rec, "dot", t.work.unblocked("t7", ["t6", "t7"]), 700);
   await merge("t6", 6);
   await merge("t7", 7);
-  await rec.page.evaluate(() => (document.querySelector(".ff").hidden = true));
-  await termSay(rec, "ok", t.work.finished, 2400);
+  await fastForward(false);
+  await termSay(rec, "ok", t.work.finished, 600);
+  // グラフを畳み、Done に並んだ行の Run の丸と回数を見せる
+  await rec.moveTo(app.locator(".plan-line .plan-state").first(), 400);
+  await rec.click();
+  await rec.hold(1700);
 }
 
 /**
