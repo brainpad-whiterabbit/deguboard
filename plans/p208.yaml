@@ -1,0 +1,7 @@
+id: p208
+tickets: [t1423, t1424, t1425, t1426]
+after: {}
+pending_approval: true
+details:
+  t1426:
+    tier: light
