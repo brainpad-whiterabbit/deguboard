@@ -67,6 +67,7 @@ dg has no built-in branching strategy. Each ticket records its base branch when 
 | `env`                   | `git.base_branch: main`, `git.promotions: [main=staging, staging=production]`, `merge.base_methods: [staging=merge, production=merge]` | Tickets merge into `main`. `dg next` suggests promote tickets that merge `main` into `staging`, and `staging` into `production`.                                                                                                                                                |
 | `trunk-release`         | `git.base_branch: main`, `merge.base_methods: [release/*=squash]`                                                                      | Tickets merge into `main`. A fix that a release branch also needs declares `--backport-to release/<version>`, and once it is done, `dg next` suggests a backport ticket for each branch.                                                                                        |
 
+- Until `dg` is on your PATH, run the preset through the launcher that the extension installs, from the repository folder: `~/.local/share/deguboard/dg init --branching <preset>`.
 - To move a board to another strategy later, run `dg config branching set <mode>` (`--dry-run` shows before and after without writing), or choose a mode in the [Settings screen](#settings-screen). The settings that the mode does not use are emptied, so rules you wrote by hand are replaced.
 - To use `env` without pull requests (`review.mode: local`), remove the `merge` entries that its preset writes for `staging` and `production` from `merge.base_methods` (`dg config set`). `dg merge` refuses a ticket whose base has such an entry, and the entries change nothing with pull requests. Without them, the promote tickets are squashed, so `staging` and `production` do not keep the history of each promotion. Each squash leaves on the target branch a commit that the source branch lacks, so from the second promotion on, every promote ticket must first bring the target branch into its work branch (the gate's base condition, see `dg gate --help`).
 
@@ -295,6 +296,44 @@ deguboard does not run natively on Windows. On Windows, use it inside WSL (Windo
 ## Go to Ticket
 
 From the Command Palette, run "deguboard: Go to Ticket", or press `Ctrl+K Ctrl+Alt+G` (`⌘K ⌘⌥G` on macOS). Filter tickets, Iterations, Epics, and Plans by ID or title, and open the details.
+
+## Change the view and the sort order
+
+The **View** button beside the filter on the Backlog and Board tabs opens a menu that changes how rows look and how they are sorted:
+
+- **Show labels** and **Show procedure labels** turn the labels under a row's title on and off, and the labels of the procedures (`audit-`, `retro-`, and `release-`). The two tabs share these settings.
+- **Sort by** orders the rows inside each Iteration section on the Backlog and inside each Status section on the Board: priority (the default, high first), number, and update date, and on the Backlog also Status. Choose the criterion you already picked again to reverse the direction; the arrow shows it. Each tab keeps its own sort order.
+
+The button is coloured while the view differs from the default, and a chip in the top band shows a changed sort order, which **×** clears.
+
+## Copy ticket IDs
+
+Select rows by the left edge of each row (Ctrl/⌘+click adds one row, Shift+click selects a range). A bar at the bottom shows how many rows are selected, and **Copy IDs** copies their IDs separated by spaces, in the order you see them, so they can be pasted into a request such as `/dgplan t12 t13`. The **▾** beside it copies the IDs with their titles, one ticket per line, or as a Markdown list. Ctrl/⌘+C copies the IDs the same way.
+
+## Read the Run dots
+
+On the Board, a row in In Progress, Review, or Done shows its ticket's Runs as dots at the bottom right, the oldest first. Each dot is one Run; up to three are shown, and **+n** counts the older ones. The last dot is larger, and its caption gives the step and the time. The shape and colour give the result:
+
+| Dot                                    | Result                                                 |
+| -------------------------------------- | ------------------------------------------------------ |
+| Filled, in the colour of Done          | Success                                                |
+| Filled, blinking                       | Running                                                |
+| Filled, blinking in the warning colour | Waiting for a reply                                    |
+| Hollow, in the error colour            | Failed, or passed with heavy review findings (`heavy`) |
+| Half filled, in the warning colour     | Interrupted                                            |
+| Hollow, grey                           | Unfinished                                             |
+
+A Done row shows the number of its Runs to the right of the last dot instead of **+n**. Hover over a dot, or move to it with Tab, to see its step, result, start time, time taken, the number of fixes, and the review findings.
+
+## History tab
+
+The History tab shows finished work in three views, chosen with **View by**: **Iteration**, **Epic**, and **Tickets**. The search box works in all three.
+
+- **Iteration**: the closed Iterations, newest first, each with its number, its goal, and its counts (done, and abandoned or carried over when there are some), then its period and the finished tickets by Epic. Open a row to see its tickets, grouped by result.
+- **Epic**: the closed Epics, newest first, with the Iterations their tickets were in. Open one to see its finished tickets.
+- **Tickets**: the done and abandoned tickets, newest first, with the date they finished and their PR. A heading marks where the Iteration changes. Filter by result with **All**, **Done**, or **Abandoned**.
+
+Select a number to open the ticket's details. The finish dates come from the board's history. When the history is shallow or incomplete, tickets without one are sorted by their update date, and their dates are marked with `~`.
 
 ## Settings screen
 
