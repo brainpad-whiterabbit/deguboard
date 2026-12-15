@@ -53,4 +53,8 @@ checkpoints:
     approved_by: maji/agent
     basis:
       facts: 92a6d9fbb58c6e79
+  - name: release.enter
+    at: 2026-12-15T00:35:31Z
+    by: Eiki Kitajima/agent
+    approved_by: Eiki Kitajima/agent
 started_at: 2026-12-14T05:40:19Z
