@@ -84,21 +84,23 @@ export function decideIterationToJoin(facts: IterationToJoinFacts): {
 
 /**
  * 着手（claim と todo からの ticket move）がチケットを入れる Iteration を、索引の今の Iteration と config で決めて返す
- * （決定は decideIterationToJoin）。何も書かない：claim は、この Iteration でチケットの base を決め、ブランチ名が使えるかを
+ * （決定は decideIterationToJoin）。decideIterationToJoin への事実はここでだけ組み立て、claim と ticket move（書き込みの前の
+ * 見込みも）が同じ入力で決める。何も書かない：claim は、この Iteration でチケットの base を決め、ブランチ名が使えるかを
  * 確かめた後に、startIterationForClaim で開始する。ticket move は startIterationForWork で開始する。warning は warnings に書く
+ * （見込みのように warnings を渡さなければ捨てる）
  */
 export function chooseIterationForWork(
   ctx: CommandContext,
-  ticket: Doc<Ticket>,
-  warnings: string[],
+  ticket: Pick<Ticket, "id" | "iteration">,
+  warnings?: string[],
 ): Ticket["iteration"] {
   const decided = decideIterationToJoin({
     ticket: ticket.id,
-    iteration: ticket.data.iteration,
+    iteration: ticket.iteration,
     requireIteration: ctx.config.lint.require_iteration,
     iterations: ctx.store.iterations.values(),
   });
-  if (decided.warning) warnings.push(decided.warning);
+  if (decided.warning) warnings?.push(decided.warning);
   return decided.iteration;
 }
 
