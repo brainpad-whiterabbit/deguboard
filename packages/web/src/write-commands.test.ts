@@ -39,7 +39,8 @@ const ALLOWED_WRITES: Readonly<Record<string, readonly string[]>> = {
   "pages/ticket.tsx": ["ticket.check", "ticket.update"],
   "components/ticket-props.tsx": ["ticket.move"],
   "components/ticket-props-panel.tsx": ["ticket.update"],
-  "pages/config.tsx": ["config.set", "config.unset"],
+  // 設定画面の値を書くのは、ConfigPage から分けた設定の本体と保存の状態（ConfigStateStore）
+  "pages/config-state.ts": ["config.set", "config.unset"],
   // 設定画面のブランチ戦略の節の、モードを選んで書く欄
   "pages/config-branching-set.tsx": ["config.branching.set"],
 };
