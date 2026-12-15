@@ -490,7 +490,7 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "前の git.base_branch（{0}）を、作業中・レビュー中で base がなかったチケットの base として記録した：{1}。別の base に移すには dg ticket update <ticket> --base を使う",
     },
-  // ブランチ戦略のモードを選んで書くときの拒否（config.branching.set。画面は選んだモードの値だけを渡すので、ほかのモードの値の拒否は届かない）
+  // ブランチ戦略のモードを選んで書くときの拒否（config.branching.set）
   "The values of the mode {0} do not make valid settings": {
     ja: "モード {0} の値は、正しい設定にならない",
   },
@@ -500,10 +500,6 @@ export const CORE_MESSAGES: CoreTextTable = {
   "Check {0} (dg config branching set --dry-run shows the values a mode writes)": {
     ja: "{0} を確かめる（dg config branching set --dry-run がモードの書く値を出す）",
   },
-  "branching mode {0} needs at least one branch": {
-    ja: "モード {0} にはブランチが 1 つ以上要る",
-  },
-  "Give at least one with {0}": { ja: "{0} で 1 つ以上渡す" },
   // 本文の保存の拒否（ticket.update の expected_body）
   "The body of {0} changed after it was read. Nothing was written. Read it again, then apply the change again":
     {

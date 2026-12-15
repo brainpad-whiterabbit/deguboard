@@ -77,17 +77,11 @@ const lane = (
 });
 
 /**
- * git-flow の形に、Epic e3 の base（dg が作った feature/login）と、パターンのレーン（release/*）と、
- * dg merge が拒む合流を足したグラフ。画面は core の判定をしないので、データは手で組む
+ * develop に集めて main へ統合する手で入れた決まり（どのモードでも作れないのでカスタム）に、Epic e3 の base（dg が作った
+ * feature/login）と、パターンのレーン（release/*）と、dg merge が拒む合流を足したグラフ。画面は core の判定をしないので、データは手で組む
  */
 const GIT_FLOW: BranchingView = {
-  mode: {
-    mode: "git-flow",
-    develop: "develop",
-    main: "main",
-    hotfixLabel: "hotfix",
-    hotfixPrefix: "hotfix",
-  },
+  mode: { mode: "custom" },
   graph: {
     lanes: [
       lane("develop", "branch", { default: true }),
@@ -122,13 +116,7 @@ const GIT_FLOW: BranchingView = {
     ],
   },
   keys: BRANCHING_KEYS,
-  ...branchingStarts({
-    mode: "git-flow",
-    develop: "develop",
-    main: "main",
-    hotfixLabel: "hotfix",
-    hotfixPrefix: "hotfix",
-  }),
+  ...branchingStarts({ mode: "custom" }, "develop"),
 };
 
 /**
@@ -320,9 +308,7 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     const { client } = branchingClient(GIT_FLOW);
     mount(client);
     await screen.findByText("コミットの仕方");
-    await waitFor(() => expect(modeText()).toContain("git-flow"));
-    expect(modeText()).toContain("集めるブランチ: develop");
-    expect(modeText()).toContain("hotfix の接頭辞: hotfix");
+    await waitFor(() => expect(modeText()).toContain("カスタム"));
     expect(drawnLanes()).toEqual([
       "branch:develop",
       "work:<id>-<value>",
@@ -385,7 +371,7 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
       reloaded = probed.store!.reload();
     });
     await act(() => reloaded);
-    await waitFor(() => expect(modeText()).toContain("git-flow"));
+    await waitFor(() => expect(modeText()).toContain("カスタム"));
     expect(drawnLanes()).toEqual([
       "branch:develop",
       "work:<id>-<value>",
@@ -440,13 +426,13 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
   it("英語の表示では、節の名前とモードの中の値の名前を英語で出す", async () => {
     setLanguage("en");
     try {
-      const { client } = branchingClient(GIT_FLOW);
+      const { client } = branchingClient();
       mount(client);
       await screen.findByText("Commit mode");
       const s = screen.getByRole("region", { name: "Branching strategy" });
       await waitFor(() =>
         expect(s.querySelector(".config-branching-mode")!.textContent).toContain(
-          "Branch that collects the work: develop",
+          "Base branch: main",
         ),
       );
       expect(within(s).getByText("Mode read from the values")).toBeTruthy();
@@ -489,17 +475,8 @@ describe("ブランチ戦略の節の部品", () => {
     expect(layout.width).toBeGreaterThan(Math.max(...layout.promotes.map((p) => p.x)));
   });
 
-  it("modeValues はモードの値を表示名と値の組にし、環境の並びは統合の順に矢印でつなぐ", () => {
-    expect(modeValues({ mode: "env", base: "main", envs: ["staging", "production"] })).toEqual([
-      ["基準のブランチ", "main"],
-      ["環境の並び", "staging → production"],
-    ]);
-    expect(
-      modeValues({ mode: "long-lived", base: "main", branches: ["feature/*", "release/*"] }),
-    ).toEqual([
-      ["基準のブランチ", "main"],
-      ["長く続くブランチ", "feature/*, release/*"],
-    ]);
+  it("modeValues はモードの値を表示名と値の組にし、カスタムは値を持たない", () => {
+    expect(modeValues({ mode: "github-flow", base: "main" })).toEqual([["基準のブランチ", "main"]]);
     expect(modeValues({ mode: "custom" })).toEqual([]);
   });
 });

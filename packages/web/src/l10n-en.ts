@@ -643,12 +643,6 @@ export const EN: Readonly<Record<string, string>> = {
   "Workflow の項目 {0}": "Workflow item {0}",
   独自の段階: "Your own stage",
   // pages/config-branching.tsx
-  長く続くブランチ: "Long-lived branches",
-  集めるブランチ: "Branch that collects the work",
-  統合先: "Promoted into",
-  "hotfix のラベル": "Hotfix label",
-  "hotfix の接頭辞": "Hotfix prefix",
-  環境の並び: "Environments in order",
   作業ブランチ: "Work branch",
   "既定の base": "Default base",
   "ラベル {0} のチケット": "Tickets labelled {0}",

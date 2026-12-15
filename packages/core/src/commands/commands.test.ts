@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
 import { UsageError } from "../errors.js";
-import { pathExists } from "../storage/exists.js";
 import { checkOutside } from "../git/outside.js";
 import { readBranchingMode } from "../model/branching.js";
 import { configFields, defaultConfig, flattenConfig } from "../model/config.js";
@@ -95,59 +94,21 @@ describe("init", () => {
   it("--branching のプリセットの決まりを書き、既にある config は書き換えずに警告する", async () => {
     const f = await fixture();
     const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
-    await runCommand(init, ctx, { branching: "git-flow" });
-    const written = {
-      git: {
-        remote: "origin",
-        base_branch: "develop",
-        label_bases: ["hotfix=main"],
-        label_prefixes: ["hotfix=hotfix"],
-        promotions: ["develop=main"],
-      },
-    };
+    await runCommand(init, ctx, { branching: "github-flow" });
+    const written = { git: { remote: "origin", base_branch: "main" } };
     expect(await ctx.store.readTeamConfigRaw()).toEqual(written);
     const again = await openContext({ cwd: f.cloneA, initialize: {} });
-    const r = await runCommand(init, again, { branching: "env" });
-    expect(r.warnings.join("\n")).toContain("--branching env wrote nothing");
+    const r = await runCommand(init, again, { branching: "github-flow", base_branch: "trunk" });
+    expect(r.warnings.join("\n")).toContain("--branching github-flow wrote nothing");
     expect(await again.store.readTeamConfigRaw()).toEqual(written);
   });
 
-  it("--base-branch はプリセットの base を替え、統合の流れも新しい base から始まる", async () => {
+  it("--base-branch はプリセットの base を替える", async () => {
     const f = await fixture();
     const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
-    await runCommand(init, ctx, { branching: "env", base_branch: "trunk" });
-    expect(ctx.store.teamConfig.git).toMatchObject({
-      base_branch: "trunk",
-      promotions: ["trunk=staging", "staging=production"],
-    });
-    expect(readBranchingMode(ctx.store.teamConfig)).toEqual({
-      mode: "env",
-      base: "trunk",
-      envs: ["staging", "production"],
-    });
-  });
-
-  it("--base-branch がプリセットのほかのブランチと同じなら、ボードを作らずに使い方の誤りで拒む", async () => {
-    const f = await fixture();
-    const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
-    await expect(
-      runCommand(init, ctx, { branching: "env", base_branch: "staging" }),
-    ).rejects.toMatchObject({
-      code: "INVALID_INPUT",
-      message: expect.stringContaining("--base-branch staging"),
-    });
-    expect(await pathExists(path.join(ctx.repo.dataDir, "config.yaml"))).toBe(false);
-  });
-
-  it("プリセットの接頭辞と同じ名前のブランチがあれば、ボードを作らずに拒む", async () => {
-    const f = await fixture();
-    await git(f.cloneA, ["branch", "hotfix"]);
-    const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
-    await expect(runCommand(init, ctx, { branching: "git-flow" })).rejects.toMatchObject({
-      code: "VALIDATION_FAILED",
-      message: expect.stringContaining("prefix hotfix"),
-    });
-    expect(await pathExists(path.join(ctx.repo.dataDir, "config.yaml"))).toBe(false);
+    await runCommand(init, ctx, { branching: "github-flow", base_branch: "trunk" });
+    expect(ctx.store.teamConfig.git.base_branch).toBe("trunk");
+    expect(readBranchingMode(ctx.store.teamConfig)).toEqual({ mode: "github-flow", base: "trunk" });
   });
 
   it("初期化していないリポジトリでは NOT_INITIALIZED になる", async () => {

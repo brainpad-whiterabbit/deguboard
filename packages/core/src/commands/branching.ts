@@ -68,14 +68,14 @@ export const configBranching = defineCommand({
   group: "setup",
   summary:
     `Show the branching strategy that the current settings make, without writing anything: the mode read from config's ${BRANCHING_CONFIG_KEYS_TEXT}, and the data of its git graph. ` +
-    `mode.mode is one of ${BRANCHING_MODES.join(", ")}, with the mode's values beside it: github-flow has base; long-lived (the base plus long-lived branches) has base and branches (the patterns of the long-lived branches, such as feature/* or release/*); git-flow has develop, main, hotfixLabel, and hotfixPrefix; env has base and envs (the environment branches, in the order they are promoted through). It is custom, with no values, when no mode makes exactly these five values. The mode is not recorded anywhere: it is read from the values every time, and dg does not change what it does by it. ` +
+    `mode.mode is one of ${BRANCHING_MODES.join(", ")}, with the mode's values beside it: github-flow has base (work branches are cut from it and squashed into it, and the other four values are empty). It is custom, with no values, when no mode makes exactly these five values (such as rules written by hand with dg config set). The mode is not recorded anywhere: it is read from the values every time, and dg does not change what it does by it. ` +
     `graph shows what dg does under the current rules, for the config values and the base branches of the open Epics and the Iterations that are not closed. Git is not read, so it does not tell which branches exist. ` +
     `graph.lanes: each lane has name, kind, base, default, labels, epics, and iterations. kind branch is a long-lived branch that the settings, an Epic, or an Iteration name (default: it is git.base_branch; labels: the labels that git.label_bases sends here; epics and iterations: the ones whose base it is). kind pattern is a pattern of merge.base_methods with a *, standing for the branches it matches. kind work stands for the work branches of the tickets based on the lane named by base: name is the form of their names (${WORK_BRANCH_FORM}, or <prefix>/${WORK_BRANCH_FORM} under a rule of git.label_prefixes) and labels are the labels whose rules lead a ticket to it (empty: the tickets no rule applies to). A work lane is told apart by its name and base together; a prefix rule whose label has no base rule is drawn on git.base_branch. A branch or pattern that only merge.base_methods names gets a work lane unless git.promotions promotes into it. ` +
     `graph.forks: { from, to, kind, created }, where the branch named by to is cut from the one named by from. kind work: dg ticket claim cuts a work branch (to is the name of the work lane and from is its base). kind base: the base of an Epic or an Iteration, which the first claim creates from git.base_branch when the code remote does not have it; created tells whether dg recorded that it created it (null for kind work). ` +
     `graph.merges: { from, to, kind, method, refused }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the long-lived branch from into to, for each entry of git.promotions and for each Epic base that dg created (into the to that git.promotions gives it, or else git.base_branch), as dg next suggests. method is what the merging command chooses when --method is omitted (dg pr merge --help; with review.mode local, dg merge --help), and refused is true when review.mode is local and method is not squash, which dg merge refuses. ` +
     `keys lists the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}), in that order. ` +
-    `starts gives, for each mode, the values that dg config branching set <mode> starts from when a value is omitted: the current values for the mode that was read, and for the others the mode's defaults with the current git.base_branch as the base (the defaults are kept as they are when that base is also another branch of them, such as main for git-flow). ` +
-    `inputs maps the name of each mode value (as in mode and starts, such as hotfixLabel) to the name of the input of config.branching.set that takes it (such as hotfix_label)`,
+    `starts gives, for each mode, the values that dg config branching set <mode> starts from when a value is omitted: the current values for the mode that was read, and for the others the mode's defaults with the current git.base_branch as the base. ` +
+    `inputs maps the name of each mode value (as in mode and starts, such as base) to the name of the input of config.branching.set that takes it`,
   input: z.object({}),
   write: false,
   needs: "store",
@@ -135,7 +135,7 @@ export const configBranchingSet = defineCommand({
   group: "setup",
   summary:
     `Write the branching strategy of a mode to the team's config.yaml: the five values ${BRANCHING_CONFIG_KEYS_TEXT} are replaced together, in one commit, by the ones that the mode and its values make, and the keys that the mode does not use are emptied (rules written by hand are removed). ` +
-    `The modes and their values: ${BRANCHING_MODES.map((name) => `${name} takes ${flagsOf(name)}`).join("; ")} (what each mode and value means is in dg config branching --help). A value that is omitted keeps the current one when the current settings already read as this mode, and otherwise takes the mode's default with the current git.base_branch as its base (dg config branching gives these as starts); a value of another mode is rejected. ` +
+    `The modes and their values: ${BRANCHING_MODES.map((name) => `${name} takes ${flagsOf(name)}`).join("; ")} (what each mode and value means is in dg config branching --help). A value that is omitted keeps the current one when the current settings already read as this mode, and otherwise takes the mode's default with the current git.base_branch as its base (dg config branching gives these as starts). ` +
     `The name of the mode is not recorded anywhere: only the values are written, and dg config branching reads the mode back from them. Values that the config does not accept, or that would not read back as the mode, are rejected (VALIDATION_FAILED), and so is a new prefix when a branch with the same name exists. ` +
     `Returns mode (the mode and values written), previous (the mode read from the values before; custom means rules written by hand are replaced), and changes: { key, before, after, changed } for each of the five keys. --dry-run writes nothing and returns the same, to show before and after first. Personal settings are not written. When nothing would change, nothing is written. ` +
     BASE_PIN_NOTE +
@@ -146,31 +146,7 @@ export const configBranchingSet = defineCommand({
       .string()
       .min(1)
       .optional()
-      .describe("Branch that work branches are cut from (github-flow, long-lived, env)"),
-    branches: z
-      .array(z.string().min(1))
-      .optional()
-      .describe("Patterns of the long-lived branches, such as feature/* (long-lived)"),
-    develop: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("Branch that gathers the work and that work branches are cut from (git-flow)"),
-    main: z.string().min(1).optional().describe("Branch that develop is promoted into (git-flow)"),
-    hotfix_label: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("Label whose tickets are cut from main (git-flow)"),
-    hotfix_prefix: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("Prefix of the work branches of the tickets with that label (git-flow)"),
-    envs: z
-      .array(z.string().min(1))
-      .optional()
-      .describe("Environment branches, in the order they are promoted through (env)"),
+      .describe("Branch that work branches are cut from and squashed into (github-flow)"),
     dry_run: z
       .boolean()
       .optional()

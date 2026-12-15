@@ -581,11 +581,11 @@ describe("VS Code の実機の左パネル", () => {
       const shot = await host.screenshot("config-branching", theme);
       await access(shot.sidebar);
     }
-    // モードを選んで書く欄：git-flow を選んで中の値の欄を出し、core（config.branching.set の dry_run）が返した
+    // モードを選んで書く欄：github-flow を選んで中の値の欄を出し、core（config.branching.set の dry_run）が返した
     // 5 つの値の変更前と変更後を確かめの枠に出したところを撮る。保存はしない（後の検査が今の設定を読む）
     const setForm = sidebar.locator(".config-branching-set");
-    await setForm.locator("#config-branching-set-mode").selectOption("git-flow");
-    expect(await setForm.locator("[data-mode-value]").count()).toBe(4);
+    await setForm.locator("#config-branching-set-mode").selectOption("github-flow");
+    expect(await setForm.locator("[data-mode-value]").count()).toBe(1);
     await setForm.locator(".config-confirm-actions button.primary").click();
     const confirm = setForm.locator(".config-branching-confirm");
     await confirm.waitFor();

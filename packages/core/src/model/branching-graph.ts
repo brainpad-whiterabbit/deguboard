@@ -117,7 +117,7 @@ export interface BranchingView {
    */
   starts: Record<BranchingModeName, BranchingMode>;
   /**
-   * 中の値の名前（starts の各モードの、mode のほかの項目）から、dg config branching set の入力の名前（hotfixLabel は hotfix_label）。
+   * 中の値の名前（starts の各モードの、mode のほかの項目）から、dg config branching set の入力の名前。
    * 設定画面は starts の値をこの名前で config.branching.set に渡す
    */
   inputs: typeof MODE_VALUE_INPUTS;

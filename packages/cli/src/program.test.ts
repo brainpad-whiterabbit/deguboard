@@ -251,19 +251,20 @@ describe("dg", () => {
 
   it("config branching は、読み取ったモードとグラフのデータを --json とテキストで出し、--help がある（t1369）", async () => {
     const f = await fixture();
-    expect((await dg(f.cloneA, ["init", "--branching", "git-flow"])).code).toBe(0);
+    expect((await dg(f.cloneA, ["init", "--base-branch", "develop"])).code).toBe(0);
+    // github-flow で作れない手で入れた決まり（develop に集めて main へ統合し、hotfix のチケットは main から切る）
+    for (const [key, value] of [
+      ["git.label_bases", "hotfix=main"],
+      ["git.label_prefixes", "hotfix=hotfix"],
+      ["git.promotions", "develop=main"],
+    ] as const)
+      expect((await dg(f.cloneA, ["config", "set", key, value])).code).toBe(0);
 
     const json = await dg(f.cloneA, ["--json", "config", "branching"]);
     expect(json.json()).toMatchObject({
       ok: true,
       data: {
-        mode: {
-          mode: "git-flow",
-          develop: "develop",
-          main: "main",
-          hotfixLabel: "hotfix",
-          hotfixPrefix: "hotfix",
-        },
+        mode: { mode: "custom" },
         graph: {
           merges: [
             { from: "<id>-<value>", to: "develop", kind: "work", method: "squash" },
@@ -279,8 +280,7 @@ describe("dg", () => {
     const text = await dg(f.cloneA, ["config", "branching"]);
     expect(text.code).toBe(0);
     const lines = text.out.split("\n").map((l) => l.trim().split(/\s{2,}/));
-    expect(lines).toContainEqual(["mode.mode: git-flow"]);
-    expect(lines).toContainEqual(["mode.develop: develop"]);
+    expect(lines).toContainEqual(["mode.mode: custom"]);
     for (const table of ["graph.lanes:", "graph.forks:", "graph.merges:"])
       expect(lines).toContainEqual([table]);
     expect(lines).toContainEqual([
@@ -302,30 +302,45 @@ describe("dg", () => {
     const usage = help.out.replace(/\s+/g, " ");
     expect(usage).toContain("Usage: dg config branching");
     expect(usage).toMatch(/without writing anything.*graph\.lanes.*graph\.forks.*graph\.merges/);
+    // 外したモードを書かない
+    for (const name of ["long-lived (", "git-flow", "envs", "hotfixLabel", "branches (the"])
+      expect(usage).not.toContain(name);
     expect((await dg(f.cloneA, ["config", "--help"])).out).toMatch(/^\s+branching\b/m);
+  });
+
+  it("init --branching は github-flow だけを受け、ほかの名前は何も書かずに誤りで返す。--help も外したプリセットを書かない", async () => {
+    const f = await fixture();
+    for (const preset of ["feature", "git-flow", "env", "trunk-release"]) {
+      const refused = await dg(f.cloneA, ["init", "--branching", preset]);
+      expect(refused.code, preset).not.toBe(0);
+      expect(refused.err, preset).toContain("github-flow");
+    }
+    const usage = (await dg(f.cloneA, ["init", "--help"])).out.replace(/\s+/g, " ");
+    expect(usage).toContain("github-flow: work branches are cut from main");
+    for (const name of ["feature:", "git-flow", "env:", "trunk-release", "staging"])
+      expect(usage).not.toContain(name);
+    // 断った init は config を書いていないので、後の init の --base-branch が効く
+    const args = ["init", "--branching", "github-flow", "--base-branch", "trunk"];
+    expect((await dg(f.cloneA, args)).code).toBe(0);
+    const read = await dg(f.cloneA, ["--json", "config", "branching"]);
+    expect(read.json().data.mode).toEqual({ mode: "github-flow", base: "trunk" });
   });
 
   it("config branching set <mode> は、中の値をオプションで受けて 5 つの値を書く。config branching はそのまま読める（t1380）", async () => {
     const f = await fixture();
     expect((await dg(f.cloneA, ["init"])).code).toBe(0);
 
-    // 一覧は 1 つずつ繰り返すか、カンマで区切る（--env）。--dry-run は書かない
-    const args = ["config", "branching", "set", "env", "--env", "staging", "--env", "production"];
+    // --dry-run は書かない
+    const args = ["config", "branching", "set", "github-flow", "--base", "trunk"];
     const dry = await dg(f.cloneA, ["--json", ...args, "--dry-run"]);
     expect(dry.json()).toMatchObject({
       ok: true,
       data: {
-        mode: { mode: "env", base: "main", envs: ["staging", "production"] },
+        mode: { mode: "github-flow", base: "trunk" },
         previous: { mode: "github-flow", base: "main" },
         dry_run: true,
       },
       write: null,
-    });
-    const comma = ["config", "branching", "set", "env", "--env", "staging,production"];
-    expect((await dg(f.cloneA, ["--json", ...comma, "--dry-run"])).json().data.mode).toEqual({
-      mode: "env",
-      base: "main",
-      envs: ["staging", "production"],
     });
     const read = async () => (await dg(f.cloneA, ["--json", "config", "branching"])).json().data;
     expect((await read()).mode).toEqual({ mode: "github-flow", base: "main" });
@@ -334,37 +349,30 @@ describe("dg", () => {
     expect(text.code).toBe(0);
     const lines = text.out.split("\n").map((l) => l.trim().split(/\s{2,}/));
     expect(lines).toContainEqual(["key", "before", "after", "changed"]);
-    expect(lines).toContainEqual(["git.promotions", "main=staging,staging=production", "true"]);
-    expect((await read()).mode).toEqual({
-      mode: "env",
-      base: "main",
-      envs: ["staging", "production"],
-    });
+    expect(lines).toContainEqual(["git.base_branch", "main", "trunk", "true"]);
+    expect((await read()).mode).toEqual({ mode: "github-flow", base: "trunk" });
 
-    // --hotfix-label のように、中の値の名前はオプションの形で渡す。ほかのモードの値は断る
-    const gitFlow = await dg(f.cloneA, [
-      "--json",
-      "config",
-      "branching",
-      "set",
-      "git-flow",
-      "--develop",
-      "dev",
-      "--hotfix-label",
-      "urgent",
-    ]);
-    expect(gitFlow.json().data.mode).toMatchObject({ develop: "dev", hotfixLabel: "urgent" });
-    const refused = await dg(f.cloneA, ["config", "branching", "set", "long-lived", "--env", "x"]);
-    expect(refused.code).not.toBe(0);
-    expect(refused.err).toContain("The mode long-lived does not take --env");
+    // 外したモードの名前と、その中の値のオプションは誤りで返す
+    for (const refusedArgs of [
+      ["long-lived"],
+      ["git-flow"],
+      ["env"],
+      ["github-flow", "--env", "x"],
+      ["github-flow", "--develop", "dev"],
+    ]) {
+      const refused = await dg(f.cloneA, ["config", "branching", "set", ...refusedArgs]);
+      expect(refused.code, refusedArgs.join(" ")).not.toBe(0);
+    }
+    expect((await read()).mode).toEqual({ mode: "github-flow", base: "trunk" });
 
     const usage = (await dg(f.cloneA, ["config", "branching", "set", "--help"])).out.replace(
       /\s+/g,
       " ",
     );
     expect(usage).toContain("Usage: dg config branching set [options] <mode>");
-    for (const flag of ["--base", "--branch", "--develop", "--main", "--hotfix-label", "--env"])
-      expect(usage).toContain(`${flag} <value>`);
+    expect(usage).toContain("--base <value>");
+    for (const name of ["--branch", "--develop", "--main", "--hotfix-label", "--env", "git-flow"])
+      expect(usage).not.toContain(name);
     expect((await dg(f.cloneA, ["config", "branching", "--help"])).out).toMatch(/^\s+set\b/m);
   });
 
