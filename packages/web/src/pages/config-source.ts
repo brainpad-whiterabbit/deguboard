@@ -4,9 +4,17 @@
 // チームの欄に個人の値を黙って重ねると保存が効かなかったように見えるので、上書き中の行は画面が両方の値を並べて出す。
 // 効いている方でない書き先には、行で開く欄から書く（openedWrite：上書きを始める「自分だけ変える」と、上書き中の「チームの値を変える」）。
 // 検索欄の横の絞り込み（filterHit）も、行の印と同じ出どころで当てる。
+// 値の短い書き方（formatValue）も、React に依存しない値の扱いとしてここに置く（React を読まない config-state.ts が使うため）。
 // ここの関数は view を読むだけで、何も書かない（組み合わせは config-source.test.ts が網羅する）
 
+import { tr } from "../l10n.js";
 import type { ConfigField, ConfigScope } from "../types.js";
+
+/** 保存した値の短い書き方。リストは [a, b]、空のリストは「空」 */
+export function formatValue(value: unknown): string {
+  if (Array.isArray(value)) return value.length === 0 ? tr("空") : `[${value.join(", ")}]`;
+  return String(value);
+}
 
 /** config（入れ子）から項目のキー（commit.mode）の値を引く */
 export function valueAt(config: unknown, key: string): unknown {

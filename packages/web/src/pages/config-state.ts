@@ -1,4 +1,5 @@
-// 設定画面（config.tsx）の設定の本体と保存の状態。React に依存せず、描かずに確かめられるように画面から分ける。
+// 設定画面（config.tsx）の設定の本体と保存の状態。
+// React に依存せず（React を import するファイルも読み込まない）、描かずに確かめられるように画面から分ける。
 // 設定の本体は読んだ config（config.show）とブランチ戦略のモードとグラフ（config.branching）、保存の状態は
 // 入力中の値・保存の前の確かめの待ち・行の下に開いた欄・保存中の印・「保存した」の知らせ・項目の下のメッセージ。
 // 何を、どこへ、確かめてから書くかを決めるのは config-source.ts で、ここはその決定を受けて読み書きと状態の移り変わりを受け持つ。
@@ -16,10 +17,10 @@ import type {
   ConfigScope,
   ConfigShowView,
 } from "../types.js";
-import { formatValue } from "./config-list.js";
 import {
   changeWrite,
   fieldSource,
+  formatValue,
   openedWrite,
   unsetWrite,
   valueAt,
@@ -89,7 +90,8 @@ export interface ConfigState {
   messages: Record<string, FieldMessage>;
 }
 
-const NO_IDS: ReadonlySet<string> = new Set();
+/** 空の ID の集まり（足した行・保存中の初めの値。画面の節の開け閉めも使う） */
+export const NO_IDS: ReadonlySet<string> = new Set();
 
 export const INITIAL_CONFIG_STATE: ConfigState = {
   view: null,
@@ -115,7 +117,7 @@ export interface ConfigStateHost {
 }
 
 /** key を外した写し */
-export function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   const next = { ...record };
   delete next[key];
   return next;
@@ -146,7 +148,7 @@ export function valueText(field: ConfigField | undefined, value: unknown): strin
 }
 
 /** 書き込み（config-source.ts の FieldWrite）を、保存か確かめの待ちに渡す形にする */
-export function pendingOf(
+function pendingOf(
   key: string,
   write: Exclude<FieldWrite, { kind: "none" }>,
 ): Pending & { confirm: boolean } {
@@ -156,7 +158,7 @@ export function pendingOf(
 }
 
 /** 自分の設定に保存した後の「保存した」の文。kept は上書きが残ったか */
-export function localSaved(
+function localSaved(
   key: string,
   config: ConfigShowView["config"],
   kept: boolean,
@@ -233,8 +235,12 @@ export class ConfigStateStore {
     return () => this.listeners.delete(listener);
   };
 
+  /** 状態を変える。どの値も今と同じ（Object.is）なら、状態を置き換えず購読者にも知らせない（画面を描き直させない） */
   private update(next: (s: ConfigState) => Partial<ConfigState>): void {
-    this.current = { ...this.current, ...next(this.current) };
+    const patch = next(this.current);
+    const keys = Object.keys(patch) as (keyof ConfigState)[];
+    if (keys.every((k) => Object.is(patch[k], this.current[k]))) return;
+    this.current = { ...this.current, ...patch };
     for (const l of this.listeners) l();
   }
 

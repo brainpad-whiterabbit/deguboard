@@ -39,7 +39,8 @@
 // 検索に当たった数（行に出るものだけ。「差し込み先を足す」の候補は数えない）と一緒に並べ、検索と重ねて当てる。
 // 節の見出しの数・節に出す項目・絞り込みの数と当たり・差し込み先の行の出し方は config-counts.ts が決める。
 // 読んだ設定とモード・グラフ、保存の状態（入力中の値・確かめの待ち・開いた欄・保存中・「保存した」・項目の下のメッセージ）と
-// その読み書きは config-state.ts の ConfigStateStore が持ち、ConfigPage は読んで描き、操作を渡すだけにする。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
+// その読み書きは config-state.ts の ConfigStateStore が持ち、ConfigPage は読んで描き、操作を渡すだけにする。
+// 書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
 // - 上書きしていない項目：欄はチームで共有する config.yaml の値（view.team。書いていなければ既定）を出し、config.set で書く。
 //   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す。個人で上書きできる項目（scope が local）には
 //   「自分だけ変える」を出し、押すとチームの値を入れた欄を行の下に開く。値を変えて確定するまで書かず（開いただけで
@@ -87,7 +88,7 @@ import { useUiState } from "../host.js";
 import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
 import { BranchingOverview, branchingModeName } from "./config-branching.js";
 import { BranchingSetForm } from "./config-branching-set.js";
-import { formatValue, ListInput } from "./config-list.js";
+import { ListInput } from "./config-list.js";
 import { cellKey, COMMON_COLUMN, modelGrid, type ModelGrid } from "./config-models.js";
 import {
   configSections,
@@ -97,12 +98,14 @@ import {
   noteInRows,
   noteRows,
   noteShown,
+  type FieldMatch,
   type SectionCounts,
 } from "./config-counts.js";
 import {
   clearsToDefault,
   FIELD_FILTERS,
   fieldSource,
+  formatValue,
   isEmptyValue,
   valueAt,
   type FieldFilter,
@@ -112,6 +115,7 @@ import {
   ConfigStateStore,
   fieldHeld,
   fieldLocks,
+  NO_IDS,
   valueText,
   type FieldMessage,
   type Pending,
@@ -165,8 +169,6 @@ const OTHER_GROUP = { id: "other", label: msg("その他") };
 /** 振り返りとラベルの節の ID（開け閉めを残す鍵に使う） */
 const RETRO_GROUP = "retro";
 const LABELS_GROUP = "labels";
-
-const NO_IDS: ReadonlySet<string> = new Set();
 
 /** 変えた項目がなくても初めから開いておく節。よく変える項目（コミットと push の仕方）の節 */
 export const DEFAULT_OPEN_GROUP = "commit";
@@ -387,7 +389,7 @@ function detailOf(field: ConfigField): string | null {
  * 検索語がどこに当たるか（大文字小文字は区別しない）。表示名・要約（今の言語で出している文）に当たれば shown、
  * 「詳しく」に畳んだキーか詳しい説明にだけ当たれば detail（画面は「詳しく」を開いて出す）、どれにも当たらなければ null。検索語が空なら shown
  */
-export function fieldMatch(field: ConfigField, query: string): "shown" | "detail" | null {
+export function fieldMatch(field: ConfigField, query: string): FieldMatch {
   const q = query.trim().toLowerCase();
   if (!q) return "shown";
   const hit = (s: string) => s.toLowerCase().includes(q);
@@ -545,7 +547,9 @@ export function ConfigPage() {
     } else setStoredOpen({ ...stored, [id]: open });
   };
   // 開いたときと、読み直し（同期・ファイルの変化・ほかの書き込み）が終わるたびに読み直す。
-  // useCommandData は使わない：一覧が変わったとき（store.tickets）でなく、読み直しが終わったとき（store.loading）を合図にし、読み直しの間も読まないため
+  // useCommandData は使わない：一覧が変わったとき（store.tickets）でなく、読み直しが終わったとき（store.loading）を合図にし、読み直しの間も読まないため。
+  // store.client も依存に入れる：load は host の client で読むので、client が替わったら新しい client で読み直す
+  // （host を差し替える上の効果を先に宣言してあり、同じ描画の後では先に走るので、load は新しい client を使う）
   useEffect(() => {
     if (!store.loading) void config.load();
   }, [store.loading, store.client, config]);
@@ -557,8 +561,6 @@ export function ConfigPage() {
     setSearchClosed({ query: "", filter: "all", ids: new Set() });
   };
 
-  /** 項目の定義（既定の表示と値の表示に使う）。読み終えるまでは undefined */
-  const fieldFor = (key: string) => view?.fields.find((f) => f.key === key);
   /** 欄の値を変えたとき（書き先と確かめるかは config-source.ts が決める） */
   const change = (field: ConfigField, value: unknown) =>
     config.change(field, value, CONFIRM_KEYS.has(field.key));
@@ -958,7 +960,7 @@ export function ConfigPage() {
   function modelsTable(grid: ModelGrid) {
     const fields = [...grid.cells.values()];
     const commonOf = (tier: string) => {
-      const common = fieldFor(`models.${tier}`);
+      const common = config.fieldFor(`models.${tier}`);
       return common ? { field: common, ...fieldSource(common, view!.team, view!.local) } : null;
     };
     return (

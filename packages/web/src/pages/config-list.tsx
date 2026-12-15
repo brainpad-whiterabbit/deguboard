@@ -1,14 +1,8 @@
-// 設定画面のリストの値の部品：値の短い書き方（formatValue）と、リストの入力欄（ListInput）。
-// 項目の行（config.tsx）と、ブランチ戦略のモードを選んで書く欄（config-branching-set.tsx）が使う
+// 設定画面のリストの入力欄（ListInput）。項目の行（config.tsx）と、ブランチ戦略のモードを選んで書く欄
+// （config-branching-set.tsx）が使う。値の短い書き方（formatValue）は React に依存しない config-source.ts に置く
 
 import { useState } from "react";
 import { tr } from "../l10n.js";
-
-/** 保存した値の短い書き方。リストは [a, b]、空のリストは「空」 */
-export function formatValue(value: unknown): string {
-  if (Array.isArray(value)) return value.length === 0 ? tr("空") : `[${value.join(", ")}]`;
-  return String(value);
-}
 
 /**
  * リストの入力欄。項目を札で並べ、× で外し、下の欄に打って Enter か「足す」で末尾に足す。
