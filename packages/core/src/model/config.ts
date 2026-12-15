@@ -13,7 +13,6 @@ import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
-import { labelPrefixesProblem, PREFIX_VALUE_FORM } from "./branch-prefix.js";
 import { PROMOTE_VALUE_FORM, promotionsProblem } from "./promote.js";
 import { BASE_PATTERN_FORM, baseMethodsProblem, PR_MERGE_METHODS } from "./merge-method.js";
 
@@ -352,23 +351,6 @@ export const configSchema = z.looseObject({
         description:
           "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base",
       }),
-      // ラベルの決まり（作業ブランチの名前の接頭辞。model/branch-prefix.ts）。チーム専用：人ごとに違うと、
-      // 同じチケットのブランチの名前の形が claim した人で変わる
-      label_prefixes: described(
-        z
-          .array(z.string().min(1))
-          .superRefine((entries, ctx) => {
-            const problem = labelPrefixesProblem(entries);
-            if (problem) ctx.addIssue({ code: "custom", message: problem });
-          })
-          .default([]),
-        {
-          summary: "Work branch prefix for tickets that carry a label, as <label>=<prefix>",
-          description: `Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is ${PREFIX_VALUE_FORM} (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change`,
-          example: ["hotfix=hotfix"],
-          empty: "No work branch gets a prefix",
-        },
-      ),
       // 長く続くブランチどうしの統合の流れの宣言（model/promote.ts の parsePromotion）。dg next が統合チケットの起票を勧める
       // 根拠にだけ使う（commands/promote-next.ts）。チーム専用：人ごとに違うと、勧める統合が dg next を呼んだ人で変わる
       promotions: described(

@@ -3,7 +3,6 @@
 // ブランチの今の姿ではなく、今の決まりで dg がどこから切ってどこへどう入れるかを表す。モードからではなく値から作るので、
 // カスタムの値でも同じに描ける。組み合わせは branching-graph.test.ts が網羅する
 
-import { parseLabelPrefix, withBranchPrefix } from "./branch-prefix.js";
 import {
   BRANCHING_CONFIG_KEYS,
   type BranchingMode,
@@ -23,7 +22,7 @@ import {
 import { epicPromoteTargetOf, parsePromotion } from "./promote.js";
 import type { ReviewMode } from "./review-mode.js";
 
-/** 作業ブランチの名前の形（接頭辞のないもの。claim が記録する形と同じ書き方で、ヘルプもこの形で案内している） */
+/** 作業ブランチの名前の形（claim が記録する形と同じ書き方で、ヘルプもこの形で案内している） */
 export const WORK_BRANCH_FORM = "<id>-<value>";
 
 /** base を持つまとまり（終わっていない Epic・Iteration）の事実。呼び手が索引から読んで渡す */
@@ -51,8 +50,8 @@ export interface BranchingFacts {
 
 /**
  * レーン。branch は名前のある長く続くブランチ、pattern は merge.base_methods のパターン（feature/* など。当たるブランチの代表）、
- * work はチケットの作業ブランチ（base ごと・名前の形ごとに 1 本で代表する）。
- * branch と pattern は name で一意。work は name（名前の形）と base の組で一意で、forks に base からの 1 件、merges に base への 1 件を持つ
+ * work はチケットの作業ブランチ（base ごとに 1 本で代表する）。
+ * branch と pattern は name で一意。work は base で一意で、forks に base からの 1 件、merges に base への 1 件を持つ
  */
 export interface BranchingLane {
   name: string;
@@ -61,11 +60,6 @@ export interface BranchingLane {
   base: string | null;
   /** 既定の base（git.base_branch）か */
   default: boolean;
-  /**
-   * work では、チケットをこのレーンの名前の形へ導く決まり（git.label_prefixes）のラベル（空なら、決まりに当たらないチケットの
-   * 作業ブランチ）。branch と pattern では空（ラベルは base を決めない）
-   */
-  labels: string[];
   /** ここを base にする開いている Epic の ID */
   epics: string[];
   /** ここを base にする閉じていない Iteration の ID */
@@ -143,8 +137,7 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
  *
  * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base、Epic・Iteration の base、マージの方法の決まりが
  * 名指しするレーン。最後のものは、統合の流れの to でもあるときは置かない（環境のブランチのように、統合だけが向かうブランチに
- * 決まりを書く使い方があり、そこに作業は向かわない）。ラベルの接頭辞の決まりは、既定の base の上に置く（そのチケットの base は、
- * ほかのチケットと同じに Epic・Iteration・既定から決まるので、代表として既定に描く）。
+ * 決まりを書く使い方があり、そこに作業は向かわない）。
  *
  * 統合の合流は、git.promotions の宣言と、dg が作ったと記録した Epic の base（宣言があればその to、なければ既定の base へ。
  * dg next が統合を勧めるときと同じ model/promote.ts の epicPromoteTargetOf で決める）。人が用意した Epic の base と Iteration の base は、宣言がなければ
@@ -157,7 +150,6 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
 export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const { values } = facts;
   const defaultBase = values.git.base_branch;
-  const labelPrefixes = (values.git.label_prefixes ?? []).flatMap((e) => parseLabelPrefix(e) ?? []);
   const promotions = (values.git.promotions ?? []).flatMap((e) => parsePromotion(e) ?? []);
   const baseMethods = values.merge?.base_methods ?? [];
   const patterns = baseMethods.flatMap((e) => parseBaseMethod(e)?.pattern ?? []);
@@ -174,7 +166,6 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
         kind: name.includes("*") ? "pattern" : "branch",
         base: null,
         default: name === defaultBase,
-        labels: [],
         epics: [],
         iterations: [],
       };
@@ -223,26 +214,19 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
     });
   }
 
-  // 作業ブランチのレーン。同じ base と名前の形は 1 本にまとめ、導くラベルを集める
-  const work = new Map<string, BranchingLane>();
-  const workLane = (base: string, prefix: string | undefined, label?: string): void => {
-    const name = withBranchPrefix(prefix, WORK_BRANCH_FORM);
-    const key = JSON.stringify([base, name]);
-    let found = work.get(key);
-    if (!found) {
-      found = { name, kind: "work", base, default: false, labels: [], epics: [], iterations: [] };
-      work.set(key, found);
-      lanes.push(found);
-      forks.push({ from: base, to: name, kind: "work", created: null });
-      merges.push({ from: name, to: base, kind: "work", ...mergeInto(base, false) });
-    }
-    if (label !== undefined) add(found.labels, label);
+  // 作業ブランチのレーン。同じ base は 1 本にまとめる
+  const workBases = new Set<string>();
+  const workLane = (base: string): void => {
+    if (workBases.has(base)) return;
+    workBases.add(base);
+    const name = WORK_BRANCH_FORM;
+    lanes.push({ name, kind: "work", base, default: false, epics: [], iterations: [] });
+    forks.push({ from: base, to: name, kind: "work", created: null });
+    merges.push({ from: name, to: base, kind: "work", ...mergeInto(base, false) });
   };
-  workLane(defaultBase, undefined);
-  for (const rule of labelPrefixes) workLane(defaultBase, rule.prefix, rule.label);
-  for (const group of [...epics, ...iterations]) workLane(group.base, undefined);
-  for (const pattern of patterns)
-    if (!promotions.some((p) => p.to === pattern)) workLane(pattern, undefined);
+  workLane(defaultBase);
+  for (const group of [...epics, ...iterations]) workLane(group.base);
+  for (const pattern of patterns) if (!promotions.some((p) => p.to === pattern)) workLane(pattern);
 
   // 統合の合流。宣言を先に置き、dg が作った Epic の base は、宣言のないものだけを既定の base へ向ける
   for (const promotion of promotions)

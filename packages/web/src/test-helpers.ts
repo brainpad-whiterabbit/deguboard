@@ -42,12 +42,7 @@ import type {
  * config.branching の結果の keys（core の BRANCHING_CONFIG_KEYS。web は core の実行時の定数を取り込まないので写し、
  * 並びは core の commands/branching.test.ts が確かめる）
  */
-export const BRANCHING_KEYS = [
-  "git.base_branch",
-  "git.label_prefixes",
-  "git.promotions",
-  "merge.base_methods",
-];
+export const BRANCHING_KEYS = ["git.base_branch", "git.promotions", "merge.base_methods"];
 
 /**
  * config.branching の結果の starts（モードごとの入れ始めの中の値）と inputs（中の値の名前から入力の名前）を、core の関数で

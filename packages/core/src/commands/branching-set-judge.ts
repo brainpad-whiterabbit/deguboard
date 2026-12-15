@@ -1,7 +1,7 @@
 // dg config branching set が、選んだモードと中の値から書くブランチ戦略の値と前後を決めるか、断るかの決定（要件 5.10、判断は ADR-039）。
 // 今のチームの値と入力を受け取って決めるだけで、git・ファイルを読まない。値と前後を作るのは model/branching.ts の関数で、
 // ここはその連なり（入れ始めと渡した値の重ね、値の組み立て、config の検査、読み戻し）と拒否の文を持つ。
-// 書く権限・base の記録・接頭辞と同じ名前のブランチの検査は事実を読むので branching.ts に残す。
+// 書く権限と base の記録は事実を読むので branching.ts に残す。
 // 組み合わせは branching-set-judge.test.ts が git なしで確かめ、git を通すテスト（branching.test.ts）は経路の代表だけを見る
 
 import { z } from "zod";
@@ -89,7 +89,6 @@ export function decideBranchingSet(team: Config, input: BranchingSetInput): Bran
     git: {
       ...team.git,
       base_branch: values.git.base_branch,
-      label_prefixes: values.git.label_prefixes ?? [],
       promotions: values.git.promotions ?? [],
     },
     merge: { ...team.merge, base_methods: values.merge?.base_methods ?? [] },

@@ -70,7 +70,6 @@ const lane = (
   kind,
   base: null,
   default: false,
-  labels: [],
   epics: [],
   iterations: [],
   ...extra,
@@ -85,24 +84,21 @@ const GIT_FLOW: BranchingView = {
   graph: {
     lanes: [
       lane("develop", "branch", { default: true }),
-      lane("main", "branch", { labels: ["hotfix"] }),
+      lane("main", "branch"),
       lane("release/*", "pattern"),
       lane("feature/login", "branch", { epics: ["e3"] }),
       lane("<id>-<value>", "work", { base: "develop" }),
-      lane("hotfix/<id>-<value>", "work", { base: "main", labels: ["hotfix"] }),
       lane("<id>-<value>", "work", { base: "feature/login" }),
       lane("<id>-<value>", "work", { base: "release/*" }),
     ],
     forks: [
       { from: "develop", to: "feature/login", kind: "base", created: true },
       { from: "develop", to: "<id>-<value>", kind: "work", created: null },
-      { from: "main", to: "hotfix/<id>-<value>", kind: "work", created: null },
       { from: "feature/login", to: "<id>-<value>", kind: "work", created: null },
       { from: "release/*", to: "<id>-<value>", kind: "work", created: null },
     ],
     merges: [
       { from: "<id>-<value>", to: "develop", kind: "work", method: "squash", refused: false },
-      { from: "hotfix/<id>-<value>", to: "main", kind: "work", method: "squash", refused: false },
       {
         from: "<id>-<value>",
         to: "feature/login",
@@ -313,22 +309,20 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
       "branch:develop",
       "work:<id>-<value>",
       "branch:main",
-      "work:hotfix/<id>-<value>",
       "pattern:release/*",
       "work:<id>-<value>",
       "branch:feature/login",
       "work:<id>-<value>",
     ]);
-    // レーンの下の 1 行：既定の base・導くラベル・base にする Epic
+    // レーンの下の 1 行：既定の base・作業ブランチ・base にする Epic
     const notes = [...section()!.querySelectorAll(".config-branching-note")].map(
       (e) => e.textContent,
     );
     expect(notes).toContain("既定の base");
-    expect(notes).toContain("作業ブランチ · ラベル hotfix のチケット");
+    expect(notes).toContain("作業ブランチ");
     expect(notes).toContain("e3 の base");
     expect(mergeItems()).toEqual([
       "<id>-<value> → develop squash",
-      "hotfix/<id>-<value> → main squash",
       "<id>-<value> → feature/login squash",
       "<id>-<value> → release/* rebase （review.mode が local の dg merge は squash でないので拒む）",
       "develop → main 統合 merge",
@@ -376,7 +370,6 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
       "branch:develop",
       "work:<id>-<value>",
       "branch:main",
-      "work:hotfix/<id>-<value>",
       "pattern:release/*",
       "work:<id>-<value>",
       "branch:feature/login",
@@ -449,15 +442,14 @@ describe("ブランチ戦略の節の部品", () => {
       "develop",
       "<id>-<value>",
       "main",
-      "hotfix/<id>-<value>",
       "release/*",
       "<id>-<value>",
       "feature/login",
       "<id>-<value>",
     ]);
-    // 作業ブランチは base ごとに別の行（name と base の組で一意）
-    expect(new Set(layout.rows.map((r) => r.key)).size).toBe(8);
-    expect(layout.works).toHaveLength(4);
+    // 作業ブランチは base ごとに別の行（名前が同じでも base で一意）
+    expect(new Set(layout.rows.map((r) => r.key)).size).toBe(7);
+    expect(layout.works).toHaveLength(3);
     expect(layout.works.every((w) => w.forked && w.merge !== undefined)).toBe(true);
     expect(layout.baseForks).toHaveLength(1);
     expect(layout.promotes.map((p) => `${p.merge.from}>${p.merge.to}`)).toEqual([

@@ -197,7 +197,6 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `git.data_remote` を `none` にすると、データのリモートをなしにして、データを手元だけに置く（SY-6）。データのブランチがデータのリモートにあるボードでは、チームの値を `none` にする変更を拒み、個人の設定だけ通して警告する。空か、リモートの名前か URL に戻して同期すると、それまでの履歴を push する。画面は `none` の間、カンバンの上の印で知らせる（使い方は [usage.ja.md](usage.ja.md#データを手元だけに置く)）
 - `git.data_branch`：データのリモートでのデータのブランチ名（省けば `deguboard`。5.1）。このブランチだけを取り込み・push する。取り込んだ config でこの値が変わったときは `git.data_remote` と同じく扱い、別のカンバンのブランチを指したときは取り込まずに止まる（エラーと戻し方は `dg guide overview`）
 - `git.base_branch`：チケットの base の既定（TK-15）。変える `config set`・`config unset` は、base の記録がない in_progress・review のチケットに、前の値を同じ書き込みで記録する（細部は `dg config set --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
-- `git.label_prefixes`：ラベルから作業ブランチの名前の接頭辞を決める決まり（`<label>=<prefix>` の一覧。ST-3）。チームだけが持つ。接頭辞と同じ名前のブランチがあるとき、その決まりを書く `config set` を拒む（値の形は `packages/core/src/model/branch-prefix.ts`）
 - `git.promotions`：長く続くブランチどうしの統合の流れ（`<from>=<to>` の一覧）で、チームだけが持つ。`dg next` が統合チケットの起票を勧める根拠にだけ使い、dg はここから起票もマージもしない（EX-13。値の形は `packages/core/src/model/promote.ts`）
 - `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg pr ready`・`dg pr merge`（EX-6）は `REJECTED` で拒む。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - `merge.base_methods`：チケットの base（TK-15）の名前のパターンごとのマージの方法で、チームだけが持つ。`--method` を省いた `dg pr merge` は最初に当たった方法を、なければ `merge.method` を使い、統合チケット（TK-16）はいつもマージコミットで入れる。`dg merge`（EX-12）は squash 以外に当たれば拒む（値の形は `packages/core/src/model/merge-method.ts`）
@@ -230,7 +229,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - ST-1 `status` はチケットに保存する。変えるのは `ticket move`・`claim`・`unclaim`、UI の操作、照合だけ
 - ST-2 Status を変える操作は Workflow で判定する。前へ進む操作は越える境目すべての `requires` と `decide`、ほかの動きは `exceptions` に従う。エージェントは値により人の承認（`--approved-by`）が要るか拒否され、人は `agent_only` と満たさない `requires` を `--override` の理由で越える。同じ Status への move は拒否する（細部は `dg ticket move --help`）
-- ST-3 `claim` は todo のチケットの `assignee` を自分にし、`branch` を記録して in_progress に進める。ブランチ名の先頭は `<id>` か `<接頭辞>/<id>`。Iteration への追加と worktree の失敗は警告にし、active にできなければ拒む（IT-4）。todo 以外と使えないブランチ名も拒み、別のユーザの担当は上書きして警告する（統合チケットは TK-16、細部は `ticket claim --help`）
+- ST-3 `claim` は todo のチケットの `assignee` を自分にし、`branch` を記録して in_progress に進める。ブランチ名の先頭は `<id>`。Iteration への追加と worktree の失敗は警告にし、active にできなければ拒む（IT-4）。todo 以外と使えないブランチ名も拒み、別のユーザの担当は上書きして警告する（統合チケットは TK-16、細部は `ticket claim --help`）
 - ST-4 照合は `dg sync` と画面の同期で、`branch` のあるチケットを固定のきっかけで進める。越える境目の `requires` と `decide` はエージェント側で判定する（PR がないか読めないチケットに `pr_*` は当てず、終端には触れない）。先端が起点（TK-10）のままのブランチはマージ済みにしない。done にしたら `merge.*`（5.10）に従い、worktree とブランチを消し（作業が残れば警告する）、ローカルの base を早送りする
 - ST-5 後退を指す事実（消えたブランチ・マージされずに閉じた PR）は書き換えず警告する。取れなかった事実は不明とし、前進の判定では偽と読む。結果（`reconciled`）には根拠の条件（`when`）を含める。細部は `packages/core/src/git/facts.ts`・`workflow/reconcile.ts`、理由は [ADR-028](adr/ADR-028-agents-and-state.md)
 - ST-6 PR の事実は、PR を使う形（5.10 の `review.mode`）で `gh` が使えるときだけ取る（なくても照合は Git の事実で成り立つ）。ブランチ名で見つけた PR の番号を `pr` に記録し（記録済みは書き換えない）、実装の Run を閉じる（RN-6）。`branch_at` より前に作られた、開いていない（マージ済みか閉じた）PR は前の作業のものとして使わず警告する（細部は `packages/core/src/git/facts-judge.ts`）

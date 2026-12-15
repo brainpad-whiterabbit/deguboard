@@ -65,7 +65,6 @@ const change = (
 /** github-flow（base が dev）の値から base を main に書き換える前後 */
 const TO_MAIN: BranchingChange[] = [
   change("git.base_branch", "dev", "main"),
-  change("git.label_prefixes", [], []),
   change("git.promotions", [], []),
   change("merge.base_methods", [], []),
 ];
@@ -193,7 +192,6 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     );
     expect(changeRows()).toEqual([
       ["git.base_branch", "dev", "main"],
-      ["git.label_prefixes", "空", "空 （変わらない）"],
       ["git.promotions", "空", "空 （変わらない）"],
       ["merge.base_methods", "空", "空 （変わらない）"],
     ]);
@@ -295,8 +293,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
         previous: { mode: "custom" },
         changes: [
           change("git.base_branch", "main", "main"),
-          change("git.label_prefixes", ["core=lts"], []),
-          change("git.promotions", [], []),
+          change("git.promotions", ["lts=main"], []),
           change("merge.base_methods", ["lts=rebase"], []),
         ],
       }),
@@ -309,7 +306,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(confirmBox()!.querySelector(".config-branching-custom")!.textContent).toBe(
       "今の値はカスタム（どのモードの値とも一致しない）。手で入れた決まりは消え、選んだモードの値に置き換わる",
     );
-    expect(changeRows()).toContainEqual(["git.label_prefixes", "[core=lts]", "空"]);
+    expect(changeRows()).toContainEqual(["git.promotions", "[lts=main]", "空"]);
     expect(changeRows()).toContainEqual(["merge.base_methods", "[lts=rebase]", "空"]);
   });
 
@@ -321,7 +318,6 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
         previous: { mode: "github-flow", base: "main" },
         changes: [
           change("git.base_branch", "main", "trunk"),
-          change("git.label_prefixes", [], []),
           change("git.promotions", [], []),
           change("merge.base_methods", [], []),
         ],
@@ -333,7 +329,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     fireEvent.click(within(form).getByText("変更を確かめる"));
     await waitFor(() => expect(confirmBox()).toBeTruthy());
     expect(changeRows()).toContainEqual(["git.base_branch", "main", "trunk"]);
-    expect(changeRows()).toContainEqual(["git.label_prefixes", "空", "空 （変わらない）"]);
+    expect(changeRows()).toContainEqual(["git.promotions", "空", "空 （変わらない）"]);
   });
 
   it("確かめの枠で「やめる」か、欄を書き換えると、書かずに確かめをやり直す。変わる値がなければ保存のボタンを出さない", async () => {

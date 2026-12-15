@@ -1,5 +1,5 @@
 // dg config branching set の決定（decideBranchingSet）の組み合わせを、git もファイルも読まずに確かめる。
-// 書く経路（1 回のコミット・権限・base の記録・接頭辞と同じ名前のブランチ）の代表は branching.test.ts が見る
+// 書く経路（1 回のコミット・権限・base の記録）の代表は branching.test.ts が見る
 
 import { describe, expect, it } from "vitest";
 import { BRANCHING_MODES, readBranchingMode } from "../model/branching.js";
@@ -51,7 +51,6 @@ describe("書く値と前後の決定（decideBranchingSet）", () => {
       expect(decided.previous).toEqual({ mode: "github-flow", base: "main" });
       expect(decided.changes.map((c) => c.key)).toEqual([
         "git.base_branch",
-        "git.label_prefixes",
         "git.promotions",
         "merge.base_methods",
       ]);
@@ -70,15 +69,11 @@ describe("書く値と前後の決定（decideBranchingSet）", () => {
   });
 
   it("手で入れた決まり（カスタム）からは、選んだモードの値で置き換え、使わないキーは後を空にする", () => {
-    const custom = team(
-      { label_prefixes: ["core=core"], promotions: ["develop=main"] },
-      { base_methods: ["lts=rebase"] },
-    );
+    const custom = team({ promotions: ["develop=main"] }, { base_methods: ["lts=rebase"] });
     const decided = plan(custom, { mode: "github-flow" });
     expect(decided.previous).toEqual({ mode: "custom" });
     expect(decided.changes).toEqual([
       { key: "git.base_branch", before: "main", after: "main", changed: false },
-      { key: "git.label_prefixes", before: ["core=core"], after: [], changed: true },
       { key: "git.promotions", before: ["develop=main"], after: [], changed: true },
       { key: "merge.base_methods", before: ["lts=rebase"], after: [], changed: true },
     ]);

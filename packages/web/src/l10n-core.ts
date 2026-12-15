@@ -99,11 +99,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
     {
       ja: "チケットの base の既定。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base（チケットの指定、Epic の base、Iteration の base の順に先に見る）で、base の記録がないチケットに使う base でもある。チケットの作業ブランチはチケットの base から切り、「マージ済み」もその base で判定する。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
     },
-  // git.label_prefixes
-  "Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is one word in lowercase letters, digits, and hyphens, up to 30 characters, with no / and not in the form of a ticket ID (such as hotfix) (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change":
-    {
-      ja: "ラベルでチケットの作業ブランチの名前に接頭辞を付ける決まり。1 項目に 1 つ、<label>=<prefix> の形で書く（<prefix> は英小文字・数字・ハイフンの 1 語で 30 文字まで。/ を含めず、チケットの ID の形にしない。例 hotfix=hotfix）。dg ticket claim と dg ticket update --branch は、そのラベルを持つチケットのブランチを <id>-<value> ではなく <prefix>/<id>-<value>（hotfix/t12-fix-login）で記録し、チケットが持つラベルに最初に当たった項目を使う。同じラベルは 1 回だけ書ける。接頭辞と同じ名前のブランチがリポジトリかコードのリモートにあるときは、決まりを書く操作を拒む（git は hotfix と hotfix/t12-fix-login を同時に持てない）。チケットに記録済みのブランチは、決まりを変えても変わらない",
-    },
   // git.promotions
   "Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are branch names without the remote name (such as develop and main), and they must differ (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed":
     {
@@ -270,10 +265,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Default base branch of a ticket": {
     ja: "チケットの base の既定",
   },
-  // git.label_prefixes
-  "Work branch prefix for tickets that carry a label, as <label>=<prefix>": {
-    ja: "ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）",
-  },
   // git.promotions
   "Long-lived branches that are merged into another, as <from>=<to>": {
     ja: "ほかのブランチへ統合する長く続くブランチ（<from>=<to> の形）",
@@ -380,8 +371,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   },
   // git.data_remote
   "Uses git.remote": { ja: "git.remote を使う" },
-  // git.label_prefixes
-  "No work branch gets a prefix": { ja: "作業ブランチに接頭辞を付けない" },
   // git.promotions
   "dg next suggests a promote ticket only for an Epic's base branch that dg created": {
     ja: "dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ",
@@ -467,13 +456,6 @@ export const CORE_MESSAGES: CoreTextTable = {
   "A value is required. Options: {0}": { ja: "値を省けない。選択肢：{0}" },
   "The config update does not match the schema": { ja: "config の更新がスキーマに合わない" },
   "Items that cannot be set in personal settings": { ja: "個人の設定に書けない項目" },
-  // 接頭辞の拒否（config.set・config.branching.set）。理由の文は core が別に組むので、文の {1} として訳す（core の文を部品に分けない）
-  "git.label_prefixes cannot use the prefix {0}: {1}": {
-    ja: "git.label_prefixes は接頭辞 {0} に使えない：{1}",
-  },
-  "a branch with the same name exists, and git cannot hold both {0} and {1}/<id>-<value>": {
-    ja: "同じ名前のブランチがあり、git は {0} と {1}/<id>-<value> を両方持てない",
-  },
   // base の記録の警告（config.set・config.branching.set の git.base_branch を変えたとき）
   "Recorded the previous git.base_branch ({0}) as the base of the tickets in progress or in review that had none: {1}. To move one to another base, use dg ticket update <ticket> --base":
     {

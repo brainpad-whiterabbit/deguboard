@@ -3,7 +3,6 @@
 // 各モードで作り直した値が元の値と同じかを見る。dg init --branching のプリセットは、中の値を決め打ちにしたモード。
 // git もファイルも読まない。行き来と、各プリセットが config の検査を通ることは branching.test.ts が確かめる
 
-import { parseLabelPrefix } from "./branch-prefix.js";
 import { parseBaseMethod } from "./merge-method.js";
 import { parsePromotion } from "./promote.js";
 
@@ -16,7 +15,6 @@ export const BRANCHING_MODES = ["github-flow"] as const;
  */
 export const BRANCHING_CONFIG_KEYS = [
   "git.base_branch",
-  "git.label_prefixes",
   "git.promotions",
   "merge.base_methods",
 ] as const;
@@ -39,7 +37,6 @@ export type BranchingReading = BranchingMode | { mode: "custom" };
 export interface BranchingValues {
   git: {
     base_branch: string;
-    label_prefixes?: readonly string[];
     promotions?: readonly string[];
   };
   merge?: {
@@ -55,7 +52,7 @@ export function branchingValuesOf(mode: BranchingMode): BranchingValues {
 /**
  * config のブランチ戦略の値から、モードと中の値を読み取る。値から各モードの中の値の候補を取り出し、その候補で作り直した値が
  * 元の値と同じになるモードを返す。どのモードでも作れなければカスタム（手で入れた決まりがあるときなど）。
- * 「同じ」は、config が読む形（前後の空白を除き、ラベルを小文字にそろえた項目）で、一覧の並びを問わずに比べる
+ * 「同じ」は、config が読む形（前後の空白を除いた項目）で、一覧の並びを問わずに比べる
  */
 export function readBranchingMode(values: BranchingValues): BranchingReading {
   const wanted = comparable(values);
@@ -75,10 +72,6 @@ function comparable(values: BranchingValues): string {
     (entries ?? []).map(canonical).sort();
   return JSON.stringify([
     values.git.base_branch,
-    list(values.git.label_prefixes, (entry) => {
-      const rule = parseLabelPrefix(entry);
-      return rule ? `${rule.label}=${rule.prefix}` : entry;
-    }),
     list(values.git.promotions, (entry) => {
       const promotion = parsePromotion(entry);
       return promotion ? `${promotion.from}=${promotion.to}` : entry;
@@ -186,7 +179,6 @@ function valuesByKey(
 ): Record<BranchingConfigKey, string | readonly string[]> {
   return {
     "git.base_branch": values.git.base_branch,
-    "git.label_prefixes": values.git.label_prefixes ?? [],
     "git.promotions": values.git.promotions ?? [],
     "merge.base_methods": values.merge?.base_methods ?? [],
   };

@@ -76,12 +76,11 @@ function textWidth(text: string, size: number): number {
   return w;
 }
 
-/** レーンの名前の下に出す 1 行：既定の base か・導くラベル・base にする Epic と Iteration */
+/** レーンの名前の下に出す 1 行：既定の base か・base にする Epic と Iteration */
 function noteOf(lane: BranchingLane): string {
   const parts: string[] = [];
   if (lane.kind === "work") parts.push(tr("作業ブランチ"));
   if (lane.default) parts.push(tr("既定の base"));
-  if (lane.labels.length > 0) parts.push(tr("ラベル {0} のチケット", lane.labels.join(", ")));
   const groups = [...lane.epics, ...lane.iterations];
   if (groups.length > 0) parts.push(tr("{0} の base", groups.join(", ")));
   return parts.join(" · ");

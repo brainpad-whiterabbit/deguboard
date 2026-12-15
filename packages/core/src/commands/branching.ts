@@ -3,7 +3,7 @@
 // 設定画面はこの結果を描くだけにし、CLI とエージェントも同じ答えを読む。
 // config.branching.set は、モードと中の値からブランチ戦略の値を作ってチームの config.yaml に 1 回で書く（モードの名前は記録しない。ADR-039）。
 // 値と前後を決めるか断るかは git・ファイルを読まない branching-set-judge.ts の decideBranchingSet で、ここは今のチームの値を渡し、
-// config.set と同じ権限・base の記録・接頭辞の検査を通して書く
+// config.set と同じ権限と base の記録を通して書く
 
 import { z } from "zod";
 import {
@@ -28,12 +28,7 @@ import { decideBranchingSet, flagsOf, type BranchingSetInput } from "./branching
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
 import { hasRecord, permissionFields, recordNote, requireOperation } from "./permission.js";
-import {
-  BASE_PIN_NOTE,
-  pinBaseBeforeChange,
-  requirePrefixesFree,
-  TEAM_GOVERNANCE_NOTE,
-} from "./setup.js";
+import { BASE_PIN_NOTE, pinBaseBeforeChange, TEAM_GOVERNANCE_NOTE } from "./setup.js";
 
 // 結果の型（設定画面が描くときに読む）
 export type {
@@ -70,7 +65,7 @@ export const configBranching = defineCommand({
     `Show the branching strategy that the current settings make, without writing anything: the mode read from config's ${BRANCHING_CONFIG_KEYS_TEXT}, and the data of its git graph. ` +
     `mode.mode is one of ${BRANCHING_MODES.join(", ")}, with the mode's values beside it: github-flow has base (work branches are cut from it and squashed into it, and the other values are empty). It is custom, with no values, when no mode makes exactly these values (such as rules written by hand with dg config set). The mode is not recorded anywhere: it is read from the values every time, and dg does not change what it does by it. ` +
     `graph shows what dg does under the current rules, for the config values and the base branches of the open Epics and the Iterations that are not closed. Git is not read, so it does not tell which branches exist. ` +
-    `graph.lanes: each lane has name, kind, base, default, labels, epics, and iterations. kind branch is a long-lived branch that the settings, an Epic, or an Iteration name (default: it is git.base_branch; labels: always empty, since labels do not choose a base; epics and iterations: the ones whose base it is). kind pattern is a pattern of merge.base_methods with a *, standing for the branches it matches. kind work stands for the work branches of the tickets based on the lane named by base: name is the form of their names (${WORK_BRANCH_FORM}, or <prefix>/${WORK_BRANCH_FORM} under a rule of git.label_prefixes) and labels are the labels whose rules lead a ticket to it (empty: the tickets no rule applies to). A work lane is told apart by its name and base together; a prefix rule is drawn on git.base_branch. A branch or pattern that only merge.base_methods names gets a work lane unless git.promotions promotes into it. ` +
+    `graph.lanes: each lane has name, kind, base, default, epics, and iterations. kind branch is a long-lived branch that the settings, an Epic, or an Iteration name (default: it is git.base_branch; epics and iterations: the ones whose base it is). kind pattern is a pattern of merge.base_methods with a *, standing for the branches it matches. kind work stands for the work branches of the tickets based on the lane named by base: name is the form of their names (${WORK_BRANCH_FORM}). A work lane is told apart by its base. A branch or pattern that only merge.base_methods names gets a work lane unless git.promotions promotes into it. ` +
     `graph.forks: { from, to, kind, created }, where the branch named by to is cut from the one named by from. kind work: dg ticket claim cuts a work branch (to is the name of the work lane and from is its base). kind base: the base of an Epic or an Iteration, which the first claim creates from git.base_branch when the code remote does not have it; created tells whether dg recorded that it created it (null for kind work). ` +
     `graph.merges: { from, to, kind, method, refused }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the long-lived branch from into to, for each entry of git.promotions and for each Epic base that dg created (into the to that git.promotions gives it, or else git.base_branch), as dg next suggests. method is what the merging command chooses when --method is omitted (dg pr merge --help; with review.mode local, dg merge --help), and refused is true when review.mode is local and method is not squash, which dg merge refuses. ` +
     `keys lists the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}), in that order. ` +
@@ -157,9 +152,7 @@ export const configBranchingSet = defineCommand({
   needs: "store",
   async run(ctx, input) {
     if (input.dry_run) {
-      const { result, values } = planBranchingSet(ctx, input);
-      // 書くときと同じに、新しい接頭辞と同じ名前のブランチがあれば先に知らせる
-      await requirePrefixesFree(ctx, "git.label_prefixes", [...(values.git.label_prefixes ?? [])]);
+      const { result } = planBranchingSet(ctx, input);
       return ok<BranchingSetResult>({ ...result, dry_run: true });
     }
     // 変更からやり直すと mutate がもう一度走るので、知らせと変わるキーは最後に通った回のものを使う
@@ -180,16 +173,13 @@ export const configBranchingSet = defineCommand({
           input,
           `changing the team's settings ${changedKeys(result.changes).join(", ")}`,
         );
-        const prefixes = [...(values.git.label_prefixes ?? [])];
-        // base の記録と接頭辞の検査は config.set と同じ処理を通す（前の値と比べるので、書く前に呼ぶ）
+        // base の記録は config.set と同じ処理を通す（前の値と比べるので、書く前に呼ぶ）
         notes = await pinBaseBeforeChange(ctx, "git.base_branch", values.git.base_branch);
-        await requirePrefixesFree(ctx, "git.label_prefixes", prefixes);
         // ファイルに書いてあるとおりの値を元にし、ブランチ戦略のキーだけを置き換える。空の一覧はキーを消す（既定と同じ）
         const raw = await ctx.store.readTeamConfigRaw();
         const list = (entries: readonly string[] | undefined) =>
           entries === undefined || entries.length === 0 ? undefined : [...entries];
         let git = nestedConfigValue(raw["git"], ["base_branch"], values.git.base_branch);
-        git = nestedConfigValue(git, ["label_prefixes"], list(values.git.label_prefixes));
         git = nestedConfigValue(git, ["promotions"], list(values.git.promotions));
         const merge = nestedConfigValue(
           raw["merge"],

@@ -2089,7 +2089,6 @@ describe("設定画面の部品", () => {
     // ブランチ戦略の節：config.branching が読む値（git の値と merge.base_methods）と、マージの方法・後始末
     for (const key of [
       "git.base_branch",
-      "git.label_prefixes",
       "git.promotions",
       "merge.method",
       "merge.base_methods",

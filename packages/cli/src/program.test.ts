@@ -252,12 +252,8 @@ describe("dg", () => {
   it("config branching は、読み取ったモードとグラフのデータを --json とテキストで出し、--help がある（t1369）", async () => {
     const f = await fixture();
     expect((await dg(f.cloneA, ["init", "--base-branch", "develop"])).code).toBe(0);
-    // github-flow で作れない手で入れた決まり（develop に集めて main へ統合し、hotfix のチケットは hotfix/ の名前で切る）
-    for (const [key, value] of [
-      ["git.label_prefixes", "hotfix=hotfix"],
-      ["git.promotions", "develop=main"],
-    ] as const)
-      expect((await dg(f.cloneA, ["config", "set", key, value])).code).toBe(0);
+    // github-flow で作れない手で入れた決まり（develop に集めて main へ統合する）
+    expect((await dg(f.cloneA, ["config", "set", "git.promotions", "develop=main"])).code).toBe(0);
 
     const json = await dg(f.cloneA, ["--json", "config", "branching"]);
     expect(json.json()).toMatchObject({
@@ -267,7 +263,6 @@ describe("dg", () => {
         graph: {
           merges: [
             { from: "<id>-<value>", to: "develop", kind: "work", method: "squash" },
-            { from: "hotfix/<id>-<value>", to: "develop", kind: "work", method: "squash" },
             { from: "develop", to: "main", kind: "promote", method: "merge" },
           ],
         },
@@ -282,16 +277,8 @@ describe("dg", () => {
     expect(lines).toContainEqual(["mode.mode: custom"]);
     for (const table of ["graph.lanes:", "graph.forks:", "graph.merges:"])
       expect(lines).toContainEqual([table]);
-    expect(lines).toContainEqual([
-      "name",
-      "kind",
-      "base",
-      "default",
-      "labels",
-      "epics",
-      "iterations",
-    ]);
-    expect(lines).toContainEqual(["hotfix/<id>-<value>", "work", "develop", "false", "hotfix"]);
+    expect(lines).toContainEqual(["name", "kind", "base", "default", "epics", "iterations"]);
+    expect(lines).toContainEqual(["<id>-<value>", "work", "develop", "false"]);
     expect(lines).toContainEqual(["from", "to", "kind", "method", "refused"]);
     expect(lines).toContainEqual(["develop", "main", "promote", "merge", "false"]);
     expect(text.out).not.toContain("[object Object]");

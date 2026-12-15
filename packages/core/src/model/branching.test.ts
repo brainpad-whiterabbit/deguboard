@@ -57,7 +57,6 @@ describe("モードを選んで書くときの入れ始めの中の値と、書�
     const before: BranchingValues = {
       git: {
         base_branch: "develop",
-        label_prefixes: ["hotfix=hotfix"],
         promotions: ["develop=main"],
       },
       merge: { base_methods: [] },
@@ -65,7 +64,6 @@ describe("モードを選んで書くときの入れ始めの中の値と、書�
     const changes = branchingChangesOf(before, BRANCHING_VALUES["github-flow"]);
     expect(changes).toEqual([
       { key: "git.base_branch", before: "develop", after: "main", changed: true },
-      { key: "git.label_prefixes", before: ["hotfix=hotfix"], after: [], changed: true },
       { key: "git.promotions", before: ["develop=main"], after: [], changed: true },
       { key: "merge.base_methods", before: [], after: [], changed: false },
     ]);
@@ -139,7 +137,7 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
   it("空の一覧の値は github-flow と読む", () => {
     expect(
       readBranchingMode({
-        git: { base_branch: "main", label_prefixes: [], promotions: [] },
+        git: { base_branch: "main", promotions: [] },
         merge: { base_methods: [] },
       }),
     ).toEqual({ mode: "github-flow", base: "main" });
@@ -153,13 +151,7 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
     ],
     [
       "develop に集めて main へ統合する決まり（前の git-flow の値）",
-      {
-        git: {
-          base_branch: "develop",
-          label_prefixes: ["hotfix=hotfix"],
-          promotions: ["develop=main"],
-        },
-      },
+      { git: { base_branch: "develop", promotions: ["develop=main"] } },
     ],
     [
       "環境のブランチへ統合する決まり（前の env の値）",
@@ -167,10 +159,6 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
         git: { base_branch: "main", promotions: ["main=staging", "staging=production"] },
         merge: { base_methods: ["staging=merge", "production=merge"] },
       },
-    ],
-    [
-      "接頭辞の決まりだけがある",
-      { git: { base_branch: "main", label_prefixes: ["hotfix=hotfix"] } },
     ],
     [
       "形に合わない項目がある",
