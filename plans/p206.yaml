@@ -4,7 +4,7 @@ after:
   t1411:
     - t1410
     - t1408
-pending_approval: true
+pending_approval: false
 details:
   t1408:
     scope: record-gifs.mjs の assign と work の台本を今の画面と承認の流れに直し、5 種の GIF（英日）を録り直して README の前後の文を合わせる
@@ -46,3 +46,5 @@ details:
     scope: docs/guide-notes/work.md からテストの時刻の比較の決まりと根拠の行を消す
     approach: 決まりを消して dg guide work の出力に出ないことを確かめる
     tier: light
+approved_by: Eiki Kitajima/agent
+approved_at: 2026-12-15T04:13:12Z
