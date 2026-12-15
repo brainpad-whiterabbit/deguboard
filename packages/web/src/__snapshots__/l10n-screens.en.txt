@@ -774,9 +774,6 @@ squash
 Choose a mode and write it
 Choose a mode…
 github-flow
-long-lived
-git-flow
-env
 Writes the five branching values together from the chosen mode (the values it does not use are emptied)
 Base branch
 [title] Ask Agent (Shift+F10)

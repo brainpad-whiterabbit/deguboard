@@ -67,7 +67,33 @@ const promote = (from: string, to: string, method = "merge", refused = false) =>
   refused,
 });
 
-describe("プリセットの値のグラフ", () => {
+// モードでは作れないが、config の決まりで書ける値（グラフは値から作るので、どの決まりも描く）
+/** 長く続くブランチ feature/* へ squash で入れる */
+const FEATURE: BranchingValues = {
+  git: { base_branch: "main" },
+  merge: { base_methods: ["feature/*=squash"] },
+};
+/** develop に集めて main へ統合し、hotfix のラベルのチケットは main から hotfix/ で切る */
+const GIT_FLOW: BranchingValues = {
+  git: {
+    base_branch: "develop",
+    label_bases: ["hotfix=main"],
+    label_prefixes: ["hotfix=hotfix"],
+    promotions: ["develop=main"],
+  },
+};
+/** main → staging → production と統合する */
+const ENV: BranchingValues = {
+  git: { base_branch: "main", promotions: ["main=staging", "staging=production"] },
+  merge: { base_methods: ["staging=merge", "production=merge"] },
+};
+/** release/* へ squash で入れる */
+const TRUNK_RELEASE: BranchingValues = {
+  git: { base_branch: "main" },
+  merge: { base_methods: ["release/*=squash"] },
+};
+
+describe("プリセットと決まりの値のグラフ", () => {
   it("github-flow：既定の base と、そこから切ってそこへ squash する作業ブランチ", () => {
     expect(graph(BRANCHING_VALUES["github-flow"])).toEqual({
       lanes: [long("main", { default: true }), work("main")],
@@ -76,8 +102,8 @@ describe("プリセットの値のグラフ", () => {
     });
   });
 
-  it("feature：パターンのレーンと、そこへ squash する作業ブランチ（統合の合流は Epic の base ができるまでない）", () => {
-    expect(graph(BRANCHING_VALUES.feature)).toEqual({
+  it("長く続くブランチのパターン：パターンのレーンと、そこへ squash する作業ブランチ（統合の合流は Epic の base ができるまでない）", () => {
+    expect(graph(FEATURE)).toEqual({
       lanes: [
         long("main", { default: true }),
         long("feature/*", { kind: "pattern" }),
@@ -89,8 +115,8 @@ describe("プリセットの値のグラフ", () => {
     });
   });
 
-  it("git-flow：develop の作業、main から接頭辞付きで切る hotfix、develop から main への統合", () => {
-    expect(graph(BRANCHING_VALUES["git-flow"])).toEqual({
+  it("develop に集める決まり：develop の作業、main から接頭辞付きで切る hotfix、develop から main への統合", () => {
+    expect(graph(GIT_FLOW)).toEqual({
       lanes: [
         long("develop", { default: true }),
         long("main", { labels: ["hotfix"] }),
@@ -106,16 +132,16 @@ describe("プリセットの値のグラフ", () => {
     });
   });
 
-  it("env：環境のブランチへは統合だけが向かい、作業ブランチのレーンを置かない", () => {
-    expect(graph(BRANCHING_VALUES.env)).toEqual({
+  it("環境のブランチへの統合：環境のブランチへは統合だけが向かい、作業ブランチのレーンを置かない", () => {
+    expect(graph(ENV)).toEqual({
       lanes: [long("main", { default: true }), long("staging"), long("production"), work("main")],
       forks: [workFork("main")],
       merges: [workMerge("main"), promote("main", "staging"), promote("staging", "production")],
     });
   });
 
-  it("trunk-release は feature と同じ形で、パターンだけが違う", () => {
-    const g = graph(BRANCHING_VALUES["trunk-release"]);
+  it("release/* のパターンも feature/* と同じ形で、パターンだけが違う", () => {
+    const g = graph(TRUNK_RELEASE);
     expect(g.lanes.map((l) => `${l.kind}:${l.base ?? ""}:${l.name}`)).toEqual([
       "branch::main",
       "pattern::release/*",
@@ -152,14 +178,14 @@ describe("読み取ったモード", () => {
 
   it("Epic・Iteration の base と merge.method・review.mode は、モードの読み取りを変えない", () => {
     const view = branchingViewOf(
-      facts(BRANCHING_VALUES["git-flow"], {
+      facts(BRANCHING_VALUES["github-flow"], {
         mergeMethod: "rebase",
         reviewMode: "local",
         epics: [{ id: "e1", base: "feature/x" }],
         iterations: [{ id: "s1", base: "release/1.x" }],
       }),
     );
-    expect(view.mode).toEqual(BRANCHING_PRESET_MODES["git-flow"]);
+    expect(view.mode).toEqual(BRANCHING_PRESET_MODES["github-flow"]);
   });
 });
 
@@ -246,7 +272,7 @@ describe("Epic・Iteration の base", () => {
   });
 
   it("dg が作った Epic の base は、既定の base へ統合する（方法はマージコミット）", () => {
-    const g = graph(BRANCHING_VALUES.feature, {
+    const g = graph(FEATURE, {
       epics: [{ id: "e3", base: "feature/x", baseCreated: "feature/x" }],
     });
     expect(g.forks[0]).toEqual({ from: "main", to: "feature/x", kind: "base", created: true });
@@ -321,7 +347,7 @@ describe("Epic・Iteration の base", () => {
   });
 
   it("パターンに当たる Epic の base も、パターンのレーンとは別のレーンに置く", () => {
-    const g = graph(BRANCHING_VALUES.feature, { epics: [{ id: "e3", base: "feature/x" }] });
+    const g = graph(FEATURE, { epics: [{ id: "e3", base: "feature/x" }] });
     expect(g.lanes.map((l) => `${l.kind}:${l.base ?? ""}:${l.name}`)).toEqual([
       "branch::main",
       "pattern::feature/*",
@@ -373,15 +399,9 @@ describe("合流の方法", () => {
 
   it("review.mode が local の統合：to に決まりがなければ squash、env のように merge と書いてあれば refused", () => {
     expect(
-      graph(BRANCHING_VALUES["git-flow"], { reviewMode: "local" }).merges.filter(
-        (m) => m.kind === "promote",
-      ),
+      graph(GIT_FLOW, { reviewMode: "local" }).merges.filter((m) => m.kind === "promote"),
     ).toEqual([promote("develop", "main", "squash")]);
-    expect(
-      graph(BRANCHING_VALUES.env, { reviewMode: "local" }).merges.filter(
-        (m) => m.kind === "promote",
-      ),
-    ).toEqual([
+    expect(graph(ENV, { reviewMode: "local" }).merges.filter((m) => m.kind === "promote")).toEqual([
       promote("main", "staging", "merge", true),
       promote("staging", "production", "merge", true),
     ]);

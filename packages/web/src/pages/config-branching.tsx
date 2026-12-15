@@ -21,12 +21,6 @@ import type {
  */
 const MODE_VALUE_LABELS: Record<keyof Required<BranchingModeValues>, string> = {
   base: msg("基準のブランチ"),
-  branches: msg("長く続くブランチ"),
-  develop: msg("集めるブランチ"),
-  main: msg("統合先"),
-  hotfixLabel: msg("hotfix のラベル"),
-  hotfixPrefix: msg("hotfix の接頭辞"),
-  envs: msg("環境の並び"),
 };
 
 /** モードの中の値の表示名（モードを選んで書く欄の見出しにも使う） */
@@ -35,12 +29,12 @@ export function modeValueLabel(key: string): string {
   return label === undefined ? key : tr(label);
 }
 
-/** モードの中の値を、表示名と値の組にする。環境の並びは統合の順なので矢印でつなぐ */
+/** モードの中の値を、表示名と値の組にする。一覧の値はカンマでつなぐ */
 export function modeValues(mode: BranchingView["mode"]): [string, string][] {
   return Object.entries(mode)
     .filter(([key]) => key !== "mode")
     .map(([key, value]) => {
-      const text = Array.isArray(value) ? value.join(key === "envs" ? " → " : ", ") : String(value);
+      const text = Array.isArray(value) ? value.join(", ") : String(value);
       return [modeValueLabel(key), text];
     });
 }

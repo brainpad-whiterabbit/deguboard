@@ -3,7 +3,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { firstLine, OperationError, UsageError } from "../errors.js";
+import { firstLine, OperationError } from "../errors.js";
 import {
   branchCommitTimes,
   collectBranchFacts,
@@ -103,7 +103,6 @@ import {
   BRANCHING_PRESETS,
   BRANCHING_SUMMARIES,
   DEFAULT_BRANCHING,
-  presetBaseClash,
   presetValuesOf,
 } from "../model/branching.js";
 import { basesInUse } from "../model/ticket-base.js";
@@ -201,13 +200,13 @@ export const init = defineCommand({
       .string()
       .optional()
       .describe(
-        "Base of work branches (config's git.base_branch) on a new board. It replaces the base of the --branching preset (develop for git-flow, main for the others), and the preset's other values are made from it: the promote flow starts from it (git-flow: <base>=main; env: <base>=staging, then staging=production). A base that is another branch of the preset (main for git-flow; staging or production for env) is refused before anything is written, since the promote flow would merge it into itself. Defaults to the base of the preset when omitted",
+        "Base of work branches (config's git.base_branch) on a new board. It replaces the base of the --branching preset before the preset's values are made. Defaults to the base of the preset (main) when omitted",
       ),
     branching: z
       .enum(BRANCHING_PRESETS)
       .optional()
       .describe(
-        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config branching set (the five values together) or dg config set (one item). The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base (develop for git-flow, main for the others) before the values are made, so the promote flow starts from it (a base that is another branch of the preset is refused). Has no effect when the board already has a config (a warning says so)`,
+        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config branching set (the five values together) or dg config set (one item). --base-branch, when given, replaces the preset's base before the values are made. Has no effect when the board already has a config (a warning says so)`,
       ),
     new_board: z
       .boolean()
@@ -222,15 +221,7 @@ export const init = defineCommand({
     const noDataRemote = input.no_data_remote === true;
     const problem = initDataRemoteProblem({ dataRemote: input.data_remote, noDataRemote });
     if (problem) throw new OperationError("VALIDATION_FAILED", problem);
-    // --base-branch がプリセットのほかのブランチと同じだと、入れ元と入れ先が同じ統合の流れになる。何も書く前に断る
     const presetName = input.branching ?? DEFAULT_BRANCHING;
-    const clash =
-      input.base_branch === undefined ? null : presetBaseClash(presetName, input.base_branch);
-    if (clash !== null)
-      throw new UsageError(
-        `--base-branch ${clash} is also a branch that the ${presetName} preset promotes to, so the promote flow would merge ${clash} into itself`,
-        `Pass a base other than ${clash}, or write the values with dg config set after init`,
-      );
     // 文脈は入口が init の値で開く（openContext の initialize）。--no-data-remote を文脈に渡さない入口から呼ばれると、
     // 下の書き込みがデータのリモートへ push してしまうので、書く前に止める
     if (noDataRemote && ctx.repo.dataRemote !== null)
@@ -265,16 +256,9 @@ export const init = defineCommand({
           configuredNone: dataRemoteNameOf(store.config) === null,
         });
         if (newConfig) {
-          // --base-branch はプリセットのモードの base を替えてから値を作る（統合の流れも新しい base から始まる）
+          // --base-branch はプリセットのモードの base を替えてから値を作る
           const preset = presetValuesOf(presetName, input.base_branch);
           const { base_branch: baseBranch, ...presetRules } = preset.git;
-          // 接頭辞と同じ名前のブランチがあると、その決まりに当たるチケットの作業ブランチを作れない（config set と同じ検査。ST-3）
-          const blocked = blockedPrefixes(
-            [],
-            presetRules.label_prefixes ?? [],
-            await existingBranches(ctx.repo, prefixesOf(presetRules.label_prefixes ?? [])),
-          );
-          if (blocked.length > 0) throw prefixBranchExistsError(blocked, presetName);
           await store.writeConfig({
             git: {
               remote: input.remote ?? DEFAULT_REMOTE,
@@ -1853,26 +1837,14 @@ export async function requirePrefixesFree(
   if (blocked.length > 0) throw prefixBranchExistsError(blocked);
 }
 
-/**
- * 書く接頭辞（blocked。blockedPrefixes が返したもの）と同じ名前のブランチがあって拒むときのエラー。preset を渡すと dg init が
- * プリセットを書くとき、省くと config set（requirePrefixesFree）の文にする
- */
-function prefixBranchExistsError(blocked: readonly string[], preset?: string): OperationError {
+/** 書く接頭辞（blocked。blockedPrefixes が返したもの）と同じ名前のブランチがあって拒むときのエラー */
+function prefixBranchExistsError(blocked: readonly string[]): OperationError {
   const names = blocked.join(", ");
-  const clash = `a branch with the same name exists, and git cannot hold both ${blocked[0]} and ${blocked[0]}/<id>-<value>`;
-  const rename = (verb: "Rename" | "rename") =>
-    `${verb} or delete the branch ${names} (in the repository and on the code remote)`;
-  return preset === undefined
-    ? new OperationError(
-        "VALIDATION_FAILED",
-        `git.label_prefixes cannot use the prefix ${names}: ${clash}`,
-        `Choose another prefix, or ${rename("rename")}, then set the rule again`,
-      )
-    : new OperationError(
-        "VALIDATION_FAILED",
-        `The ${preset} preset writes the work branch prefix ${names} (git.label_prefixes), but ${clash}`,
-        `${rename("Rename")} and run dg init again, or run dg init with another preset`,
-      );
+  return new OperationError(
+    "VALIDATION_FAILED",
+    `git.label_prefixes cannot use the prefix ${names}: a branch with the same name exists, and git cannot hold both ${blocked[0]} and ${blocked[0]}/<id>-<value>`,
+    `Choose another prefix, or rename or delete the branch ${names} (in the repository and on the code remote), then set the rule again`,
+  );
 }
 
 export const configUnset = defineCommand({

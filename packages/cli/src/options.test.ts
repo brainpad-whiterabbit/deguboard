@@ -1,11 +1,11 @@
-import { commands, findCommand } from "@deguboard/core";
+import { commands, findCommand, type AnyCommand } from "@deguboard/core";
 import { Command } from "commander";
 import { describe, expect, it } from "vitest";
 import { bindInputs, collectInput, describeShape, shapesOf, toFlag } from "./options.js";
 import { z } from "zod";
 
-function parse(name: string, argv: string[]): Record<string, unknown> {
-  const def = findCommand(name)!;
+function parse(command: string | AnyCommand, argv: string[]): Record<string, unknown> {
+  const def = typeof command === "string" ? findCommand(command)! : command;
   // 想定内の引数エラーを stderr に出さない
   const cmd = new Command("x")
     .exitOverride()
@@ -118,13 +118,18 @@ describe("Zod → オプション", () => {
   });
 
   it("ches・shes・xes で終わる配列は es を落とした単数形になる（branches → --branch）", () => {
-    expect(
-      parse("config.branching.set", ["long-lived", "--branch", "a,b", "--branch", "c"]),
-    ).toEqual({ mode: "long-lived", branches: ["a", "b", "c"] });
-    expect(() => parse("config.branching.set", ["long-lived", "--branche", "a"])).toThrow();
+    // 今のコマンドにこの形の入力はないので、入力だけを差し替えたコマンドで確かめる
+    const def = {
+      ...findCommand("config.show")!,
+      input: z.object({
+        branches: z.array(z.string()).optional().describe("x"),
+        envs: z.array(z.string()).optional().describe("x"),
+      }),
+    } as unknown as AnyCommand;
+    expect(parse(def, ["--branch", "a,b", "--branch", "c"])).toEqual({ branches: ["a", "b", "c"] });
+    expect(() => parse(def, ["--branche", "a"])).toThrow();
     // envs のように s を 1 つ落とす形はそのまま
-    expect(parse("config.branching.set", ["env", "--env", "staging,production"])).toEqual({
-      mode: "env",
+    expect(parse(def, ["--env", "staging,production"])).toEqual({
       envs: ["staging", "production"],
     });
   });

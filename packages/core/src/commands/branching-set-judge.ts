@@ -1,6 +1,6 @@
 // dg config branching set が、選んだモードと中の値から書く 5 つの値と前後を決めるか、断るかの決定（要件 5.10、判断は ADR-039）。
 // 今のチームの値と入力を受け取って決めるだけで、git・ファイルを読まない。値と前後を作るのは model/branching.ts の関数で、
-// ここはその連なり（使わない値の拒否、入れ始めと渡した値の重ね、値の組み立て、config の検査、読み戻し）と拒否の文を持つ。
+// ここはその連なり（入れ始めと渡した値の重ね、値の組み立て、config の検査、読み戻し）と拒否の文を持つ。
 // 書く権限・base の記録・接頭辞と同じ名前のブランチの検査は事実を読むので branching.ts に残す。
 // 組み合わせは branching-set-judge.test.ts が git なしで確かめ、git を通すテスト（branching.test.ts）は経路の代表だけを見る
 
@@ -13,7 +13,6 @@ import {
   branchingValuesOf,
   MODE_VALUE_INPUTS,
   readBranchingMode,
-  unusedModeValues,
   type BranchingChange,
   type BranchingMode,
   type BranchingModeName,
@@ -26,15 +25,12 @@ import { configSchema, type Config } from "../model/config.js";
 
 /** dg config branching set の入力のうち、決定に使うもの（モードと中の値） */
 export type BranchingSetInput = { mode: BranchingModeName } & Partial<
-  Record<ModeValueInput, string | readonly string[] | undefined>
+  Record<ModeValueInput, string | undefined>
 >;
 
-/** 中の値の名前（BranchingMode）から、CLI のオプションの形（--hotfix-label） */
+/** 中の値の名前（BranchingMode）から、CLI のオプションの形（--base） */
 export function flagOf(value: keyof BranchingModeValues): string {
-  const key = MODE_VALUE_INPUTS[value];
-  // 一覧は 1 つずつ繰り返して渡す（--branch・--env）
-  const name = key === "branches" ? "branch" : key === "envs" ? "env" : key;
-  return `--${name.replaceAll("_", "-")}`;
+  return `--${MODE_VALUE_INPUTS[value].replaceAll("_", "-")}`;
 }
 
 /** モードが受けるオプションの並び（--base, --branch） */
@@ -56,16 +52,10 @@ export interface BranchingSetPlan {
 
 /**
  * 断る理由。どれも何も書かずに VALIDATION_FAILED にする（branchingSetError）
- *   - unused_values：モードが使わない中の値を渡した
- *   - empty_list：long-lived・env の一覧が空（作ると github-flow と同じ値になる）
- *   - invalid_config：作った値が config の検査を通らない（入れ元と入れ先が同じ統合の流れなど）
+ *   - invalid_config：作った値が config の検査を通らない（ブランチ名に使えない base など）
  *   - not_read_back：作った値を読み取ると選んだモードにならない（書いた後に画面と dg config branching が別のモードと読む）
  */
-export type BranchingSetRejectionReason =
-  | "unused_values"
-  | "empty_list"
-  | "invalid_config"
-  | "not_read_back";
+export type BranchingSetRejectionReason = "invalid_config" | "not_read_back";
 
 export interface BranchingSetRejection {
   kind: "reject";
@@ -88,30 +78,12 @@ export function decideBranchingSet(team: Config, input: BranchingSetInput): Bran
       .filter(([, key]) => input[key] !== undefined)
       .map(([value, key]) => [value, input[key]]),
   );
-  const unused = unusedModeValues(input.mode, given);
-  if (unused.length > 0)
-    return {
-      kind: "reject",
-      reason: "unused_values",
-      message: `The mode ${input.mode} does not take ${unused.map(flagOf).join(", ")}`,
-      how: `Its values are ${flagsOf(input.mode)}`,
-    };
   const previous = readBranchingMode(team);
   const mode = branchingModeWith(
     branchingStartOf(input.mode, previous, team.git.base_branch),
     given,
   );
-  let values: BranchingValues;
-  try {
-    values = branchingValuesOf(mode);
-  } catch (error) {
-    return {
-      kind: "reject",
-      reason: "empty_list",
-      message: error instanceof Error ? error.message : String(error),
-      how: `Give at least one with ${flagOf(input.mode === "env" ? "envs" : "branches")}`,
-    };
-  }
+  const values: BranchingValues = branchingValuesOf(mode);
   const probe = configSchema.safeParse({
     ...team,
     git: {

@@ -52,11 +52,11 @@ export const BRANCHING_KEYS = [
 
 /**
  * config.branching の結果の starts（モードごとの入れ始めの中の値）と inputs（中の値の名前から入力の名前）を、core の関数で
- * 作ったもの。base は今の git.base_branch で、省けば読み取ったモードの基準（git-flow は develop、カスタムは main）
+ * 作ったもの。base は今の git.base_branch で、省けば読み取ったモードの base（カスタムは main）
  */
 export function branchingStarts(
   mode: BranchingView["mode"],
-  base = mode.mode === "custom" ? "main" : mode.mode === "git-flow" ? mode.develop : mode.base,
+  base = mode.mode === "custom" ? "main" : mode.base,
 ): Pick<BranchingView, "starts" | "inputs"> {
   return { starts: branchingStartsOf(mode, base), inputs: MODE_VALUE_INPUTS };
 }

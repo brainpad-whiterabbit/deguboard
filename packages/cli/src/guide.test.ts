@@ -1577,6 +1577,10 @@ describe("dg guide", () => {
       "is not a setting",
     ])
       expect(branching, word).toContain(word);
+    // モードの一覧は書き写さず、ヘルプに任せる（外したモードを残さない。t1427）
+    expect(branching).toContain("`dg config branching set --help` lists the modes");
+    for (const mode of ["`long-lived`", "`git-flow`", "`env`"])
+      expect(branching).not.toContain(mode);
   });
 
   it("config は項目の意味・今の値・既定の値・範囲を config show --fields から説明し、おすすめの値はリポジトリに根拠があるときだけ根拠と一緒に出す", async () => {

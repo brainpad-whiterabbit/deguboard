@@ -61,28 +61,9 @@ describe("config.branching", () => {
         "merge.base_methods",
       ],
       // モードを選んで書くときの入れ始めの中の値：読み取ったモードはその値、ほかは既定で base を今の base にする
-      starts: {
-        "github-flow": { mode: "github-flow", base: "main" },
-        "long-lived": { mode: "long-lived", base: "main", branches: ["feature/*"] },
-        "git-flow": {
-          mode: "git-flow",
-          develop: "develop",
-          main: "main",
-          hotfixLabel: "hotfix",
-          hotfixPrefix: "hotfix",
-        },
-        env: { mode: "env", base: "main", envs: ["staging", "production"] },
-      },
+      starts: { "github-flow": { mode: "github-flow", base: "main" } },
       // 中の値の名前から config.branching.set の入力の名前（設定画面は名前を変換せずにこれで引く）
-      inputs: {
-        base: "base",
-        branches: "branches",
-        develop: "develop",
-        main: "main",
-        hotfixLabel: "hotfix_label",
-        hotfixPrefix: "hotfix_prefix",
-        envs: "envs",
-      },
+      inputs: { base: "base" },
     });
     // 返す入力の名前は、どれも config.branching.set が受け付ける
     const accepted = Object.keys(configBranchingSet.input.shape);
@@ -116,13 +97,8 @@ describe("config.branching", () => {
     const before = await head();
     const result = await runCommand(configBranching, ctx, {});
 
-    expect(result.data.mode).toEqual({
-      mode: "git-flow",
-      develop: "develop",
-      main: "main",
-      hotfixLabel: "hotfix",
-      hotfixPrefix: "hotfix",
-    });
+    // 手で入れた決まりは github-flow で作れないのでカスタム
+    expect(result.data.mode).toEqual({ mode: "custom" });
     expect(
       result.data.graph.lanes
         .filter((l) => l.kind !== "work")
@@ -145,13 +121,7 @@ describe("config.branching", () => {
 // config.branching.set がチームの config.yaml に書く経路の代表。書く値と前後・断る決定の組み合わせは、git もファイルも読まない
 // branching-set-judge.test.ts（決定の連なり）と model/branching.test.ts（値の行き来）が網羅する
 describe("config.branching.set", () => {
-  const GIT_FLOW = {
-    mode: "git-flow",
-    develop: "develop",
-    main: "main",
-    hotfixLabel: "hotfix",
-    hotfixPrefix: "hotfix",
-  } as const;
+  const DEVELOP = { mode: "github-flow", base: "develop" } as const;
 
   /** 書き込みごとにコミットするカンバン（文脈は開いたときの commit.mode を使うので開き直す） */
   async function board() {
@@ -169,25 +139,25 @@ describe("config.branching.set", () => {
 
   it("--dry-run は 5 つの値の前後を返すだけで書かず、書くと 1 つのコミットで 5 つの値を置き換える。モードの名前はどこにも書かない", async () => {
     const { ctx, head, subject, file } = await board();
-    // 手で入れた決まり（どのモードでも作れないカスタム）。git-flow が使わない merge.base_methods は空にする
+    // 手で入れた決まり（どのモードでも作れないカスタム）。github-flow は使わないキーを空にする
     await runCommand(configSet, ctx, { key: "git.label_bases", value: "core=lts" });
     await runCommand(configSet, ctx, { key: "merge.base_methods", value: "lts=rebase" });
     const before = await head();
     const changes = [
       { key: "git.base_branch", before: "main", after: "develop", changed: true },
-      { key: "git.label_bases", before: ["core=lts"], after: ["hotfix=main"], changed: true },
-      { key: "git.label_prefixes", before: [], after: ["hotfix=hotfix"], changed: true },
-      { key: "git.promotions", before: [], after: ["develop=main"], changed: true },
+      { key: "git.label_bases", before: ["core=lts"], after: [], changed: true },
+      { key: "git.label_prefixes", before: [], after: [], changed: false },
+      { key: "git.promotions", before: [], after: [], changed: false },
       { key: "merge.base_methods", before: ["lts=rebase"], after: [], changed: true },
     ];
 
     const dry = await runCommand(configBranchingSet, ctx, {
-      mode: "git-flow",
-      develop: "develop",
+      mode: "github-flow",
+      base: "develop",
       dry_run: true,
     });
     expect(dry.data).toEqual({
-      mode: GIT_FLOW,
+      mode: DEVELOP,
       previous: { mode: "custom" },
       changes,
       dry_run: true,
@@ -197,8 +167,8 @@ describe("config.branching.set", () => {
     expect(ctx.store.teamConfig.git.base_branch).toBe("main");
 
     const written = await runCommand(configBranchingSet, ctx, {
-      mode: "git-flow",
-      develop: "develop",
+      mode: "github-flow",
+      base: "develop",
     });
     expect(written.data).toEqual({ ...dry.data, dry_run: false });
     expect(written.write?.committed).toBe(true);
@@ -207,53 +177,42 @@ describe("config.branching.set", () => {
       (await git(ctx.repo.dataDir, ["show", "--name-only", "--format=", "HEAD"])).stdout.trim(),
     ).toBe("config.yaml");
     // 書いた値から同じモードを読み取る。使わないキーはファイルから消え、ほかの項目は残る
-    expect((await runCommand(configBranching, ctx, {})).data.mode).toEqual(GIT_FLOW);
+    expect((await runCommand(configBranching, ctx, {})).data.mode).toEqual(DEVELOP);
     const yaml = await file();
     expect(yaml).toContain("base_branch: develop");
-    expect(yaml).toMatch(/promotions:\n\s+- develop=main\n/);
+    expect(yaml).not.toContain("label_bases");
     expect(yaml).not.toContain("base_methods");
     expect(yaml).toContain("mode: each");
     // モードの名前は、config にもコミットメッセージにも残さない
-    expect(yaml).not.toContain("git-flow");
+    expect(yaml).not.toContain("github-flow");
     expect(await subject()).toBe(
-      "Change config git.base_branch, git.label_bases, git.label_prefixes, git.promotions, merge.base_methods",
+      "Change config git.base_branch, git.label_bases, merge.base_methods",
     );
   });
 
   it("書いた後のチームの値から決め直し、同じ値をもう一度書いても何も書かない", async () => {
     const { ctx, head } = await board();
-    await runCommand(configBranchingSet, ctx, { mode: "env", envs: ["qa", "prod"] });
-    expect(ctx.store.teamConfig.git.promotions).toEqual(["main=qa", "qa=prod"]);
+    await runCommand(configBranchingSet, ctx, { mode: "github-flow", base: "trunk" });
+    expect(ctx.store.teamConfig.git.base_branch).toBe("trunk");
 
     const before = await head();
-    const same = await runCommand(configBranchingSet, ctx, { mode: "env" });
-    expect(same.data.previous).toEqual({ mode: "env", base: "main", envs: ["qa", "prod"] });
+    const same = await runCommand(configBranchingSet, ctx, { mode: "github-flow" });
+    expect(same.data.previous).toEqual({ mode: "github-flow", base: "trunk" });
     expect(same.data.changes.every((c) => !c.changed)).toBe(true);
     expect(same.write).toBeUndefined();
     expect(await head()).toBe(before);
   });
 
-  // 断る決定の組み合わせ（使わない値・空の一覧・config の検査・読み戻し）は branching-set-judge.test.ts が網羅する
-  it("断る決定と接頭辞と同じ名前のブランチは、--dry-run でも書くときも、何も書かずに VALIDATION_FAILED で断る", async () => {
-    const { f, ctx, head } = await board();
+  // 断る決定の組み合わせは branching-set-judge.test.ts が網羅する
+  it("断る決定は、--dry-run でも書くときも、何も書かずに VALIDATION_FAILED で断る", async () => {
+    const { ctx, head } = await board();
     const before = await head();
     for (const dry_run of [true, false])
       await expect(
-        runCommand(configBranchingSet, ctx, { mode: "env", envs: ["x", "main"], dry_run }),
+        runCommand(configBranchingSet, ctx, { mode: "github-flow", base: "  ", dry_run }),
       ).rejects.toMatchObject({
         code: "VALIDATION_FAILED",
-        message: "The values of the mode env would not read back as env",
-        detail:
-          "Check --base, --env (dg config branching set --dry-run shows the values a mode writes)",
-      });
-    // 接頭辞と同じ名前のブランチがあると、その決まりのチケットの作業ブランチを作れない（config.set と同じ検査）
-    await git(f.cloneA, ["branch", "hotfix"]);
-    for (const dry_run of [true, false])
-      await expect(
-        runCommand(configBranchingSet, ctx, { mode: "git-flow", dry_run }),
-      ).rejects.toMatchObject({
-        code: "VALIDATION_FAILED",
-        message: expect.stringContaining("git.label_prefixes cannot use the prefix hotfix"),
+        message: "The values of the mode github-flow do not make valid settings",
       });
     expect(await head()).toBe(before);
     expect(ctx.store.teamConfig.git.base_branch).toBe("main");
@@ -263,7 +222,7 @@ describe("config.branching.set", () => {
     const { f, ctx, subject } = await board();
     const opened = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "claude" } });
     const agent = { ...ctx, actor: opened.actor };
-    const input = { mode: "long-lived", branches: ["release/*"] } as const;
+    const input = { mode: "github-flow", base: "trunk" } as const;
 
     expect((await runCommand(configBranchingSet, agent, { ...input, dry_run: true })).data).toEqual(
       expect.objectContaining({ dry_run: true }),
@@ -271,13 +230,13 @@ describe("config.branching.set", () => {
     await expect(runCommand(configBranchingSet, agent, input)).rejects.toMatchObject({
       code: "TRANSITION_REJECTED",
       message:
-        "The Workflow asks for a person's approval for changing the team's settings merge.base_methods (governance.config: always_ask)",
+        "The Workflow asks for a person's approval for changing the team's settings git.base_branch (governance.config: always_ask)",
     });
-    expect(ctx.store.teamConfig.merge.base_methods).toEqual([]);
+    expect(ctx.store.teamConfig.git.base_branch).toBe("main");
 
     await runCommand(configBranchingSet, agent, { ...input, approved_by: "human" });
-    expect(ctx.store.teamConfig.merge.base_methods).toEqual(["release/*=squash"]);
-    expect(await subject()).toBe("Change config merge.base_methods (approved by claude)");
+    expect(ctx.store.teamConfig.git.base_branch).toBe("trunk");
+    expect(await subject()).toBe("Change config git.base_branch (approved by claude)");
   });
 
   it("git.base_branch を変えるときは、base の記録がない作業中のチケットに前の値を同じコミットで書き込む", async () => {
@@ -286,7 +245,10 @@ describe("config.branching.set", () => {
     // base を記録する前の版の claim と同じ形（base のない in_progress）
     await runCommand(ticketMove, ctx, { ticket, status: "in_progress", override: "test" });
 
-    const result = await runCommand(configBranchingSet, ctx, { mode: "git-flow" });
+    const result = await runCommand(configBranchingSet, ctx, {
+      mode: "github-flow",
+      base: "develop",
+    });
 
     const shown = (await runCommand(ticketShow, ctx, { ticket })).data;
     expect({ base: shown.base, base_from: shown.base_from }).toEqual({
