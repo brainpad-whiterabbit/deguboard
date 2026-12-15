@@ -33,7 +33,6 @@ const long = (name: string, over: Partial<BranchingLane> = {}): BranchingLane =>
   kind: "branch",
   base: null,
   default: false,
-  labels: [],
   epics: [],
   iterations: [],
   ...over,
@@ -44,16 +43,15 @@ const work = (base: string, over: Partial<BranchingLane> = {}): BranchingLane =>
   kind: "work",
   base,
   default: false,
-  labels: [],
   epics: [],
   iterations: [],
   ...over,
 });
 
-const workFork = (base: string, name = "<id>-<value>") =>
-  ({ from: base, to: name, kind: "work", created: null }) as const;
-const workMerge = (base: string, method = "squash", name = "<id>-<value>", refused = false) => ({
-  from: name,
+const workFork = (base: string) =>
+  ({ from: base, to: "<id>-<value>", kind: "work", created: null }) as const;
+const workMerge = (base: string, method = "squash", refused = false) => ({
+  from: "<id>-<value>",
   to: base,
   kind: "work",
   method,
@@ -73,13 +71,9 @@ const FEATURE: BranchingValues = {
   git: { base_branch: "main" },
   merge: { base_methods: ["feature/*=squash"] },
 };
-/** develop に集めて main へ統合し、hotfix のラベルのチケットは hotfix/ の名前で切る */
+/** develop に集めて main へ統合する */
 const GIT_FLOW: BranchingValues = {
-  git: {
-    base_branch: "develop",
-    label_prefixes: ["hotfix=hotfix"],
-    promotions: ["develop=main"],
-  },
+  git: { base_branch: "develop", promotions: ["develop=main"] },
 };
 /** main → staging → production と統合する */
 const ENV: BranchingValues = {
@@ -114,20 +108,11 @@ describe("プリセットと決まりの値のグラフ", () => {
     });
   });
 
-  it("develop に集める決まり：develop の作業、develop から接頭辞付きで切る hotfix、develop から main への統合", () => {
+  it("develop に集める決まり：develop の作業と、develop から main への統合", () => {
     expect(graph(GIT_FLOW)).toEqual({
-      lanes: [
-        long("develop", { default: true }),
-        long("main"),
-        work("develop"),
-        work("develop", { name: "hotfix/<id>-<value>", labels: ["hotfix"] }),
-      ],
-      forks: [workFork("develop"), workFork("develop", "hotfix/<id>-<value>")],
-      merges: [
-        workMerge("develop"),
-        workMerge("develop", "squash", "hotfix/<id>-<value>"),
-        promote("develop", "main"),
-      ],
+      lanes: [long("develop", { default: true }), long("main"), work("develop")],
+      forks: [workFork("develop")],
+      merges: [workMerge("develop"), promote("develop", "main")],
     });
   });
 
@@ -184,26 +169,6 @@ describe("読み取ったモード", () => {
       }),
     );
     expect(view.mode).toEqual(BRANCHING_PRESET_MODES["github-flow"]);
-  });
-});
-
-describe("ラベルの接頭辞の決まり", () => {
-  it("接頭辞の決まりは既定の base の上に、名前の形ごとの作業ブランチのレーンとして描く（ラベルは base を決めない）", () => {
-    const g = graph({ git: { base_branch: "main", label_prefixes: ["feature=feat"] } });
-    expect(g.lanes).toEqual([
-      long("main", { default: true }),
-      work("main"),
-      work("main", { name: "feat/<id>-<value>", labels: ["feature"] }),
-    ]);
-    expect(g.forks).toEqual([workFork("main"), workFork("main", "feat/<id>-<value>")]);
-  });
-
-  it("ラベルは config が読む形（小文字）で出す", () => {
-    const g = graph({ git: { base_branch: "main", label_prefixes: ["HOTFIX=hf"] } });
-    expect(g.lanes.filter((l) => l.kind === "work")).toEqual([
-      work("main"),
-      work("main", { name: "hf/<id>-<value>", labels: ["hotfix"] }),
-    ]);
   });
 });
 
@@ -347,7 +312,7 @@ describe("合流の方法", () => {
     );
     expect(g.merges).toEqual([
       workMerge("main", "squash"),
-      workMerge("feature/*", "merge", "<id>-<value>", true),
+      workMerge("feature/*", "merge", true),
       workMerge("lts", "squash"),
     ]);
   });
@@ -381,7 +346,7 @@ describe("合流の方法", () => {
     ]);
   });
 
-  it("統合の流れの to でも、ラベルの決まりか Epic が base にしていれば作業ブランチのレーンを持つ", () => {
+  it("統合の流れの to でも、Epic が base にしていれば作業ブランチのレーンを持つ", () => {
     const g = graph(
       { git: { base_branch: "main", promotions: ["main=staging"] } },
       { epics: [{ id: "e1", base: "staging" }] },
@@ -393,11 +358,7 @@ describe("合流の方法", () => {
 describe("形に合わない決まり", () => {
   it("読み飛ばして、残りの決まりでグラフを作る", () => {
     const g = graph({
-      git: {
-        base_branch: "main",
-        label_prefixes: ["no-equal", "hotfix=Has/Slash"],
-        promotions: ["main=main", "main=staging"],
-      },
+      git: { base_branch: "main", promotions: ["main=main", "main=staging"] },
       merge: { base_methods: ["rel=fast", "rel=rebase"] },
     });
     expect(g).toEqual({

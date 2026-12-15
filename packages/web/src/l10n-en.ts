@@ -645,7 +645,6 @@ export const EN: Readonly<Record<string, string>> = {
   // pages/config-branching.tsx
   作業ブランチ: "Work branch",
   "既定の base": "Default base",
-  "ラベル {0} のチケット": "Tickets labelled {0}",
   "{0} の base": "Base of {0}",
   "{0}（拒まれる）": "{0} (refused)",
   "ブランチ戦略の git のグラフ": "Git graph of the branching strategy",
@@ -718,7 +717,6 @@ export const EN: Readonly<Record<string, string>> = {
   データのリモート: "Data remote",
   データのブランチ: "Data branch",
   基準のブランチ: "Base branch",
-  ラベルごとの作業ブランチの接頭辞: "Work branch prefix by label",
   ブランチどうしの統合の流れ: "Flows between long-lived branches",
   "worktree の置き場所": "Worktree location",
   "worktree の準備のコマンド": "Setup command for worktrees",

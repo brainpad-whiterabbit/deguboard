@@ -466,16 +466,9 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     expect(trCoreMessage("訳のない文")).toBe("訳のない文");
     expect(trCoreMessage("")).toBe("");
   });
-  it("config.set の接頭辞の拒否と base の記録の警告は、日本語の表示で日本語に訳す（t1384）", () => {
-    // core の文（setup.ts の prefixBranchExistsError と pinBaseBeforeChange）をそのまま渡し、可変の部分を埋めた訳を見る
+  it("config.set の base の記録の警告は、日本語の表示で日本語に訳す（t1384）", () => {
+    // core の文（setup.ts の pinBaseBeforeChange）をそのまま渡し、可変の部分を埋めた訳を見る
     setLanguage("ja");
-    expect(
-      trCoreMessage(
-        "git.label_prefixes cannot use the prefix hotfix: a branch with the same name exists, and git cannot hold both hotfix and hotfix/<id>-<value>",
-      ),
-    ).toBe(
-      "git.label_prefixes は接頭辞 hotfix に使えない：同じ名前のブランチがあり、git は hotfix と hotfix/<id>-<value> を両方持てない",
-    );
     expect(
       trCoreMessage(
         "Recorded the previous git.base_branch (main) as the base of the tickets in progress or in review that had none: t12, t13. To move one to another base, use dg ticket update <ticket> --base",

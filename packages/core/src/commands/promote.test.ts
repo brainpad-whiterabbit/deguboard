@@ -126,9 +126,6 @@ describe("起票が promote を記録する（TK-16）", () => {
 describe("統合チケットの claim（TK-16）", () => {
   it("branch に from をそのまま、base に to を記録し、worktree を作らない。先端が to の真の祖先の from でも拒まない（普通のチケットの同じ形は BRANCH_IN_USE）", async () => {
     const f = await initializedLocalFixture();
-    const first = await reopenInitialized(f);
-    await runCommand(configSet, first, { key: "git.label_prefixes", value: "hotfix=hotfix" });
-    // 設定は文脈を開いたときに読むので、書いた後に開き直す
     const ctx = await reopenInitialized(f);
     // 前の統合で main に入ったままの develop：先端が main の真の祖先
     await git(f.cloneA, ["branch", "develop"]);
@@ -147,8 +144,7 @@ describe("統合チケットの claim（TK-16）", () => {
       title: "Promote develop",
       promote_from: "develop",
       promote_to: "main",
-      // ラベルの接頭辞の決まりや title からの名前は、統合チケットの branch と base に効かない
-      labels: ["hotfix"],
+      // title からの名前は、統合チケットの branch と base に効かない
     });
     const claimed = await runCommand(ticketClaim, ctx, { ticket: "t1" });
     expect(claimed.data).toMatchObject({

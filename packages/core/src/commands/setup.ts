@@ -7,7 +7,6 @@ import { firstLine, OperationError } from "../errors.js";
 import {
   branchCommitTimes,
   collectBranchFacts,
-  existingBranches,
   fetchBases,
   fetchPrCreatedAt,
   lastPushedAt,
@@ -97,7 +96,6 @@ import {
   type StepOpener,
 } from "../model/run.js";
 import { hasBodySection, parseAcceptance, type Ticket } from "../model/ticket.js";
-import { blockedPrefixes, prefixesOf } from "../model/branch-prefix.js";
 import {
   BRANCHING_CONFIG_KEYS_TEXT,
   BRANCHING_PRESETS,
@@ -1689,7 +1687,6 @@ export const configSet = defineCommand({
   summary:
     "Change one item of config.yaml (point to it with dots, like commit.mode). Separate array items with commas, and set an empty string to empty the list. For a non-empty string default (such as priority.*; clears_to_default is true in config show --fields), an empty string returns it to the default. For items with choices (such as commit.mode), empty, null, and omitted values are rejected. For number items (such as work.parallel), a string of digits is turned into a number, and values out of range are rejected. --local writes to personal settings. The perspectives of the retrospective (retro.perspectives) are not written here but with dg retro perspective and dg retro metric, and the axes of the labels (labels.axes) with dg label axis set. Returns the value that was written: the team value, or the value layered with personal settings. " +
     BASE_PIN_NOTE +
-    "A new prefix in git.label_prefixes is rejected (VALIDATION_FAILED) when a branch with the same name exists in the repository or on the code remote. " +
     TEAM_CONFIG_NOTE,
   input: z.object({
     key: z.string().min(1).describe("Item. Example: commit.mode"),
@@ -1743,7 +1740,6 @@ export const configSet = defineCommand({
         notes = await requireDataRemoteNoneAllowed(ctx, input.key, leaf, "team");
         const value = nestedConfigValue((team as Record<string, unknown>)[top], rest, leaf);
         notes = [...notes, ...(await pinBaseBeforeChange(ctx, input.key, leaf))];
-        await requirePrefixesFree(ctx, input.key, leaf);
         return ctx.store.writeConfig({ [top]: value });
       },
       {
@@ -1815,36 +1811,6 @@ export async function pinBaseBeforeChange(
     : [
         `Recorded the previous git.base_branch (${previous}) as the base of the tickets in progress or in review that had none: ${pinned.join(", ")}. To move one to another base, use dg ticket update <ticket> --base`,
       ];
-}
-
-/**
- * チームの git.label_prefixes を書く書き込みの中で、新しく書く接頭辞と同じ名前のブランチがあれば拒む（ST-3）。
- * git は `hotfix` と `hotfix/t12-x` を同時に持てないので、書かせると、その決まりに当たるチケットの作業ブランチを作れなくなる。
- * どれを拒むかは model/branch-prefix.ts の blockedPrefixes が決め、ここはブランチがあるかを読んで渡す。ほかの項目では何もしない
- */
-export async function requirePrefixesFree(
-  ctx: CommandContext,
-  key: string,
-  next: unknown,
-): Promise<void> {
-  if (key !== "git.label_prefixes" || !Array.isArray(next)) return;
-  const entries = next.filter((entry): entry is string => typeof entry === "string");
-  const previous = ctx.store.teamConfig.git.label_prefixes;
-  // 事実を読むのは、新しい接頭辞があるときだけ（前からある接頭辞だけの書き込みに git の起動を足さない）
-  const added = blockedPrefixes(previous, entries, prefixesOf(entries));
-  if (added.length === 0) return;
-  const blocked = blockedPrefixes(previous, entries, await existingBranches(ctx.repo, added));
-  if (blocked.length > 0) throw prefixBranchExistsError(blocked);
-}
-
-/** 書く接頭辞（blocked。blockedPrefixes が返したもの）と同じ名前のブランチがあって拒むときのエラー */
-function prefixBranchExistsError(blocked: readonly string[]): OperationError {
-  const names = blocked.join(", ");
-  return new OperationError(
-    "VALIDATION_FAILED",
-    `git.label_prefixes cannot use the prefix ${names}: a branch with the same name exists, and git cannot hold both ${blocked[0]} and ${blocked[0]}/<id>-<value>`,
-    `Choose another prefix, or rename or delete the branch ${names} (in the repository and on the code remote), then set the rule again`,
-  );
 }
 
 export const configUnset = defineCommand({
