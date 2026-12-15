@@ -37,7 +37,9 @@
 // その項目を既定に戻して保存しても（上書きを外しても）画面を開いている間は閉じない。検索か絞り込みをしている間は当たった節をすべて開く。
 // 検索欄の横には絞り込み（すべて・チームで変えた・自分で変えている・自分で変えられる。判定は config-source.ts の filterHit）を
 // 検索に当たった数（行に出るものだけ。「差し込み先を足す」の候補は数えない）と一緒に並べ、検索と重ねて当てる。
-// 節の見出しの数・節に出す項目・絞り込みの数と当たり・差し込み先の行の出し方は config-counts.ts が決める。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
+// 節の見出しの数・節に出す項目・絞り込みの数と当たり・差し込み先の行の出し方は config-counts.ts が決める。
+// 読んだ設定とモード・グラフ、保存の状態（入力中の値・確かめの待ち・開いた欄・保存中・「保存した」・項目の下のメッセージ）と
+// その読み書きは config-state.ts の ConfigStateStore が持ち、ConfigPage は読んで描き、操作を渡すだけにする。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
 // - 上書きしていない項目：欄はチームで共有する config.yaml の値（view.team。書いていなければ既定）を出し、config.set で書く。
 //   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す。個人で上書きできる項目（scope が local）には
 //   「自分だけ変える」を出し、押すとチームの値を入れた欄を行の下に開く。値を変えて確定するまで書かず（開いただけで
@@ -58,12 +60,9 @@
 // 渡すだけで、候補（項目は /dgconfig の説明と変更、観点は /dgretro の振り返り）と依頼文は core の ask が決める。
 // 頼める場所は名前の行だけにする（行の全体にすると、入力欄の右クリックの切り取り・貼り付けまで止める）
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { failureOf, failureText } from "../client/http.js";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
 import type {
-  BranchingSetResult,
-  BranchingView,
   ConfigField,
   ConfigScope,
   ConfigShowView,
@@ -101,18 +100,22 @@ import {
   type SectionCounts,
 } from "./config-counts.js";
 import {
-  changeWrite,
   clearsToDefault,
   FIELD_FILTERS,
   fieldSource,
   isEmptyValue,
-  openedWrite,
-  unsetWrite,
   valueAt,
   type FieldFilter,
   type FieldSource,
-  type FieldWrite,
 } from "./config-source.js";
+import {
+  ConfigStateStore,
+  fieldHeld,
+  fieldLocks,
+  valueText,
+  type FieldMessage,
+  type Pending,
+} from "./config-state.js";
 import { WorkflowPanel } from "./config-workflow.js";
 
 /** 振り返りの観点の行から頼むときに渡す項目の頭（core の ask の key：retro.perspectives.<id>。ASK_PERSPECTIVE_KEY の写しで、一致はテストが確かめる） */
@@ -349,30 +352,6 @@ export const CONFIRM_KEYS: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
-type Values = Record<string, unknown>;
-
-/** key を外した写し */
-function without<T>(record: Record<string, T>, key: string): Record<string, T> {
-  const next = { ...record };
-  delete next[key];
-  return next;
-}
-
-/** id を外した写し */
-function withoutId(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
-  const next = new Set(ids);
-  next.delete(id);
-  return next;
-}
-
-/**
- * 項目の値の表示。既定のままの値は、訳のある既定なら表示言語の訳で出す（shownDefault。UI-11）。field がなければ値のまま
- * （保存した・外した・チームの値・確かめの文が使う）
- */
-function valueText(field: ConfigField | undefined, value: unknown): string {
-  return formatValue(field ? shownDefault(value, field.default) : value);
-}
-
 /** 既定の値の表示。既定そのものを出すので比べずに訳を引く（shownDefaultText。UI-11） */
 function defaultText(field: ConfigField): string {
   return formatValue(shownDefaultText(field.default));
@@ -501,52 +480,6 @@ function RemoteHintLine({ hint }: { hint: RemoteHint }) {
   return <p className="config-hint config-remote-url muted">{text}</p>;
 }
 
-interface Pending {
-  /** 書き先（config-source.ts の FieldSource の layer） */
-  layer: ConfigScope;
-  key: string;
-  value: unknown;
-  /** 自分の値を外す（config.unset --local）。value は外した後に効くチームの値 */
-  unset?: boolean;
-}
-
-/** 書き込み（config-source.ts の FieldWrite）を、保存か確かめの待ちに渡す形にする */
-function pendingOf(
-  key: string,
-  write: Exclude<FieldWrite, { kind: "none" }>,
-): Pending & {
-  confirm: boolean;
-} {
-  return write.kind === "unset"
-    ? { layer: "local", key, value: write.value, unset: true, confirm: write.confirm }
-    : { layer: write.layer, key, value: write.value, confirm: write.confirm };
-}
-
-/** 行の下に開いた欄。layer は書き先（local は「自分だけ変える」、team は「チームの値を変える」）、draft は入力中の値 */
-interface Opened {
-  key: string;
-  layer: ConfigScope;
-  draft?: unknown;
-}
-
-/**
- * 保存の後の通知。1 つの一覧では同じ欄の書き先が上書きの有無で変わるので、書き先（全員に届くチームか、
- * この clone だけの自分の設定か）を文の頭に出す（layer）。text は何をどうしたか
- */
-interface Saved {
-  layer: ConfigScope;
-  text: string;
-}
-
-interface FieldMessage {
-  /**
-   * error は保存できない。reload は保存は通ったが読み直せない（後で読み直せたら消す）。notice は書かなかった理由の知らせ
-   * （行で開いた欄の値を書かずに戻した。開いた欄を閉じるか、その項目を保存したら消す）
-   */
-  kind: "error" | "reload" | "notice";
-  text: string;
-}
-
 /** 項目の欄の下に出すメッセージ。書けなかったことは error の色で、書かなかった理由の知らせは控えめに出す */
 function FieldMessageLine({ message }: { message: FieldMessage }) {
   return message.kind === "notice" ? (
@@ -562,23 +495,16 @@ function FieldMessageLine({ message }: { message: FieldMessage }) {
 
 export function ConfigPage() {
   const store = useStore();
-  const [view, setView] = useState<ConfigShowView | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  /** 設定の本体と保存の状態（config-state.ts）。読み書きと状態の移り変わりはそちらが持ち、画面は読んで描き、操作を渡すだけ */
+  const [config] = useState(() => new ConfigStateStore(store));
+  useEffect(() => config.setHost(store), [config, store]);
+  const state = useSyncExternalStore(config.subscribe, config.getState);
+  const { view, loadError, branching, branchingError, drafts, pending, opened, saving } = state;
+  const { saved, messages } = state;
   const [tab, setTab] = useState<PageTab>(SETTINGS_TAB);
   const [query, setQuery] = useState("");
   /** 検索欄の横の絞り込み。検索と重ねて当てる（設定のタブだけ） */
   const [filter, setFilter] = useState<FieldFilter>("all");
-  /** 入力中の値（テキスト）。保存か取り消しかタブの切り替えで消す */
-  const [drafts, setDrafts] = useState<Values>({});
-  /** 確かめを待っている保存 */
-  const [pending, setPending] = useState<Pending | null>(null);
-  /** 行の下に開いた欄（「自分だけ変える」か「チームの値を変える」）。1 度に 1 つ。保存が通るか、やめるかタブの切り替えで閉じる */
-  const [opened, setOpened] = useState<Opened | null>(null);
-  /**
-   * 「差し込み先を足す」で足した、値のない guide.notes.* の行（notesShown）。その行を保存するか、タブを切り替えると外す
-   * （値を入れて保存した行は値があるので出たまま、空にして保存した行は「足す」の候補に戻る）
-   */
-  const [addedNotes, setAddedNotes] = useState<ReadonlySet<string>>(NO_IDS);
   /** 足した行の欄に、描いた後で移すフォーカスの先（足した項目のキー） */
   const [noteFocus, setNoteFocus] = useState<string | null>(null);
   useEffect(() => {
@@ -587,10 +513,6 @@ export function ConfigPage() {
     // oxlint-disable-next-line react/set-state-in-effect
     setNoteFocus(null);
   }, [noteFocus]);
-  /** 保存中の項目。項目ごとに持ち、自分の保存が終わったときだけその項目を外す（重なった保存で先の終わりが後の印を消さない） */
-  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
-  const [saved, setSaved] = useState<Saved | null>(null);
-  const [messages, setMessages] = useState<Record<string, FieldMessage>>({});
   /** 人が開け閉めした節（見た目の状態に残す。sectionOpen） */
   const [storedOpen, setStoredOpen] = useUiState<ConfigSectionsOpen>(CONFIG_SECTIONS_KEY, {});
   const stored: ConfigSectionsOpen =
@@ -622,305 +544,24 @@ export function ConfigPage() {
       setSearchClosed({ query, filter, ids });
     } else setStoredOpen({ ...stored, [id]: open });
   };
-  /**
-   * config.show の読み始めの連番。読み直しは逆の順に返りうるので、最後に始めた読み直しの応答だけを画面に出す
-   * （開いたときの読み込みと保存の後の読み直しで共有する）。保存の応答を画面に入れるときも進め、
-   * 保存より前に始まった読み込みの古い応答を後から出さない
-   */
-  const showSeq = useRef(0);
-  /** 保存の始めの連番。2 つの保存が重なったら、後に始めた保存の「保存した」だけを出す */
-  const saveSeq = useRef(0);
-  /** ブランチ戦略の節に出す、値から読み取ったモードと git のグラフ（config.branching）と、読めなかった理由 */
-  const [branching, setBranching] = useState<BranchingView | null>(null);
-  const [branchingError, setBranchingError] = useState<string | null>(null);
-  /** config.branching の読み始めの連番（showSeq と同じく、最後に始めた読み直しの応答だけを出す） */
-  const branchingSeq = useRef(0);
-
-  /** 設定を読む。後に始めた読み直しがあれば、古い応答は画面に出さない（読んだ値は返す） */
-  const show = useCallback(async (): Promise<ConfigShowView> => {
-    const seq = ++showSeq.current;
-    const res = await store.client.run<ConfigShowView>("config.show", { fields: true });
-    if (seq === showSeq.current) {
-      setView(res.data);
-      // 読み直せたので、前の保存の「読み直せない」は古い
-      setMessages((m) => {
-        const stale = Object.keys(m).filter((k) => m[k]!.kind === "reload");
-        return stale.length ? stale.reduce((d, k) => without(d, k), m) : m;
-      });
-    }
-    return res.data;
-  }, [store.client]);
-
-  /**
-   * ブランチ戦略の節の先頭に出すモードとグラフを読む（config.branching）。後に始めた読み直しがあれば古い応答は出さない。
-   * 読めなくても項目の欄は使えるので、理由は節の中にだけ出す
-   */
-  const loadBranching = useCallback(async () => {
-    const seq = ++branchingSeq.current;
-    try {
-      const res = await store.client.run<BranchingView>("config.branching", {});
-      if (seq !== branchingSeq.current) return;
-      setBranching(res.data);
-      setBranchingError(null);
-    } catch (error) {
-      if (seq === branchingSeq.current) setBranchingError(failureOf(error).message);
-    }
-  }, [store.client]);
-
-  const load = useCallback(async () => {
-    void loadBranching();
-    try {
-      await show();
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : String(error));
-    }
-  }, [show, loadBranching]);
-
   // 開いたときと、読み直し（同期・ファイルの変化・ほかの書き込み）が終わるたびに読み直す。
   // useCommandData は使わない：一覧が変わったとき（store.tickets）でなく、読み直しが終わったとき（store.loading）を合図にし、読み直しの間も読まないため
   useEffect(() => {
-    // load は await の後でしか状態を変えないが、規則は同期の setState と見なす
-    // oxlint-disable-next-line react/set-state-in-effect
-    if (!store.loading) void load();
-  }, [store.loading, load]);
+    if (!store.loading) void config.load();
+  }, [store.loading, store.client, config]);
 
   /** タブを切り替える。入力中の値と確かめの待ちは、欄が見えなくなるので捨てる */
   const switchTab = (next: PageTab) => {
     setTab(next);
-    setDrafts({});
-    setPending(null);
-    setOpened(null);
-    setAddedNotes(NO_IDS);
-    setMessages({});
-    setSaved(null);
+    config.reset();
     setSearchClosed({ query: "", filter: "all", ids: new Set() });
   };
 
   /** 項目の定義（既定の表示と値の表示に使う）。読み終えるまでは undefined */
-  const fieldFor = useCallback((key: string) => view?.fields.find((f) => f.key === key), [view]);
-
-  /** 項目の保存中の印を付ける（on）か外す（!on）。ほかの項目の印には触れない */
-  const markSaving = useCallback((key: string, on: boolean) => {
-    setSaving((s) => {
-      if (s.has(key) === on) return s;
-      const next = new Set(s);
-      if (on) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-  }, []);
-
-  const save = useCallback(
-    async (p: Pending) => {
-      const { key } = p;
-      const seq = ++saveSeq.current;
-      const latest = () => seq === saveSeq.current;
-      setPending(null);
-      markSaving(key, true);
-      setSaved(null);
-      // store.run は失敗を上の通知の帯にも出すので使わない（拒否の理由は項目の下にだけ出す）。
-      // 保存の失敗と、保存は通って読み直しだけが失敗したときは分けて出す
-      let warnings: string[];
-      /** 自分の設定への保存が返した、個人を重ねた値 */
-      let merged: ConfigShowView["config"] | null = null;
-      try {
-        if (p.layer === "team") {
-          // --local なしの config.set はチームの値を返す
-          const res = await store.client.run<ConfigShowView["team"]>("config.set", {
-            key,
-            value: p.value,
-          });
-          warnings = res.warnings;
-          // 保存より前に始まった読み込みの応答は、この保存の値を古い値に戻すので画面に出さない（showSeq を進める）
-          showSeq.current++;
-          setView((v) => (v ? { ...v, team: res.data } : v));
-          if (latest())
-            setSaved({
-              layer: "team",
-              text: tr("{0} を {1} にした", key, valueText(fieldFor(key), valueAt(res.data, key))),
-            });
-        } else {
-          // --local の config.set・unset は個人を重ねた値しか返さない。上書きが残ったか（空文字で既定に戻す項目は
-          // set でも上書きを消す）は core が決めるので、画面で推し量らずに config.show で個人の上書きを読み直す
-          const res = p.unset
-            ? await store.client.run<ConfigShowView["config"]>("config.unset", { key, local: true })
-            : await store.client.run<ConfigShowView["config"]>("config.set", {
-                key,
-                value: p.value,
-                local: true,
-              });
-          warnings = res.warnings;
-          merged = res.data;
-        }
-      } catch (error) {
-        // 値は保存されている値に戻す（下書きを消すと欄は view の値を出す）
-        const [message, detail] = failureText(error);
-        setMessages((m) => ({
-          ...m,
-          [key]: { kind: "error", text: tr("保存できない: {0}{1}", message, detail) },
-        }));
-        markSaving(key, false);
-        setDrafts((d) => without(d, key));
-        // 開いた欄は開いたまま、チームの値に戻す
-        setOpened((o) => (o?.key === key ? { key, layer: o.layer } : o));
-        return;
-      }
-      setMessages((d) => without(d, key));
-      // モードとグラフは値から作るので、保存した値で読み直して描き直す（store.reload の後の読み直しを待たない）
-      void loadBranching();
-      if (warnings.length) store.notify({ kind: "info", text: warnings.join(" / ") });
-      try {
-        if (p.layer === "local") {
-          const next = await show();
-          if (latest()) setSaved(localSaved(key, next.config, key in next.local, fieldFor(key)));
-        }
-      } catch (error) {
-        // 保存は通っている。下書きを消すと欄は view の値を出すので、保存した値を view に入れて保存前の値に戻さない
-        // （上書きが残ったかは推し量る。空文字で上書きを消す項目は clearsToDefault で外すほうに回っている）
-        const kept = !p.unset;
-        if (merged) {
-          const config = merged;
-          showSeq.current++;
-          setView((v) =>
-            v
-              ? {
-                  ...v,
-                  config,
-                  local: kept ? { ...v.local, [key]: p.value } : without(v.local, key),
-                }
-              : v,
-          );
-          if (latest()) setSaved(localSaved(key, config, kept, fieldFor(key)));
-        }
-        // 読み直せなかったことは項目の下に分けて出す
-        const [message, detail] = failureText(error);
-        setMessages((m) => ({
-          ...m,
-          [key]: { kind: "reload", text: tr("保存したが、読み直せない: {0}{1}", message, detail) },
-        }));
-      } finally {
-        markSaving(key, false);
-        setDrafts((d) => without(d, key));
-        // 開いた欄から書いたら閉じる（自分だけ変えたなら行は上書き中になり、チームの値を変えたなら 2 段目に新しいチームの値が出る）。
-        // 自分の設定に書いたときは読み直しの後に閉じ、読み直す前の行（上書きなし）を一瞬出さない
-        setOpened((o) => (o?.key === key ? null : o));
-        // 足した差し込み先の行は、保存したら足した印を外す（値があれば出たまま、空なら「足す」の候補に戻る）
-        setAddedNotes((s) => (s.has(key) ? withoutId(s, key) : s));
-      }
-      void store.reload();
-    },
-    [store, show, fieldFor, markSaving, loadBranching],
-  );
-
-  /**
-   * ブランチ戦略のモードを選んで書いた後（config.branching.set）。書いた 5 つの値の入力中の値と項目の下のメッセージだけを
-   * 捨てて（ほかの項目の入力中の値と保存のメッセージは、黙って消さない）、設定とモード・グラフを読み直す
-   * （読み直せなければ、load が理由を上に出す）
-   */
-  const branchingWritten = useCallback(
-    (result: BranchingSetResult, warnings: string[]) => {
-      const drop = <T,>(record: Record<string, T>) =>
-        result.changes.reduce((rest, c) => without(rest, c.key), record);
-      setDrafts(drop);
-      setMessages(drop);
-      // config.branching.set はチームの config.yaml にだけ書く（--local はない）
-      setSaved({ layer: "team", text: tr("ブランチ戦略の値を {0} の値にした", result.mode.mode) });
-      if (warnings.length) store.notify({ kind: "info", text: warnings.join(" / ") });
-      void load().then(() => store.reload());
-    },
-    [store, load],
-  );
-
-  /**
-   * 書き込み（何を、どこへ、確かめてからか。決めるのは config-source.ts）を進める。確かめるものは待たせ、ほかはすぐ保存する。
-   * 何もしない（欄の値が保存されている値と同じ）なら、入力中の値と待ちを解くだけ
-   */
-  const apply = useCallback(
-    (key: string, write: FieldWrite) => {
-      if (write.kind === "none") {
-        setDrafts((d) => without(d, key));
-        // 確かめを待つ間に保存されている値へ戻したら、待っている古い値を保存させない
-        setPending((p) => (p?.key === key ? null : p));
-        return;
-      }
-      const { confirm, ...p } = pendingOf(key, write);
-      if (confirm) setPending(p);
-      else void save(p);
-    },
-    [save],
-  );
-
-  /** 自分の値を外す（「外す」）。効く値が変わるときは、戻るチームの値を出して確かめる */
-  const unsetOwn = useCallback(
-    (field: ConfigField) => {
-      if (view) apply(field.key, unsetWrite(fieldSource(field, view.team, view.local)));
-    },
-    [view, apply],
-  );
-
-  /** 欄の値を変えたとき。書き先は欄の値の出どころ（上書き中なら自分の設定、ほかはチームの config.yaml） */
-  const change = useCallback(
-    (field: ConfigField, value: unknown) => {
-      if (!view) return;
-      const source = fieldSource(field, view.team, view.local);
-      apply(field.key, changeWrite(field, source, value, CONFIRM_KEYS.has(field.key)));
-    },
-    [view, apply],
-  );
-
-  /** 書かなかった理由の知らせ（notice）を外す。開いた欄を閉じたか、ほかの欄を開いたとき */
-  const dropNotices = useCallback(() => {
-    setMessages((m) => {
-      const stale = Object.keys(m).filter((k) => m[k]!.kind === "notice");
-      return stale.length ? stale.reduce((d, k) => without(d, k), m) : m;
-    });
-  }, []);
-
-  /**
-   * 行の下に開いた欄の値を変えたとき。書き先は開いた欄の layer で、チームの値と比べる（config-source.ts の openedWrite）。
-   * 書かない（チームの値のまま・自分だけ変えるで空にして既定に戻す）なら、欄は開いたまま入力中の値をチームの値に戻す。
-   * 空にして既定に戻る項目を空にしたときは、黙って戻すと保存が効かなかったように見えるので、理由を欄の下に出す
-   */
-  const changeOpened = useCallback(
-    (field: ConfigField, layer: ConfigScope, value: unknown) => {
-      if (!view) return;
-      const source = fieldSource(field, view.team, view.local);
-      const write = openedWrite(field, source, layer, value, CONFIRM_KEYS.has(field.key));
-      if (write.kind === "none") {
-        setOpened((o) => (o?.key === field.key ? { key: o.key, layer: o.layer } : o));
-        if (write.reason === "clears_to_default")
-          setMessages((m) => ({
-            ...m,
-            [field.key]: {
-              kind: "notice",
-              text: tr(
-                "空にするとチームの値に戻る項目なので、空の自分の値は書かない。欄をチームの値に戻した",
-              ),
-            },
-          }));
-      }
-      apply(field.key, write);
-    },
-    [view, apply],
-  );
-
-  /** 行の下に欄を開く（同じ欄が開いていれば閉じる）。ほかの行の開いた欄は閉じる */
-  const toggleOpened = useCallback(
-    (key: string, layer: ConfigScope) => {
-      dropNotices();
-      setOpened((o) => (o?.key === key && o.layer === layer ? null : { key, layer }));
-    },
-    [dropNotices],
-  );
-
-  const cancel = useCallback(() => {
-    if (pending) {
-      setDrafts((d) => without(d, pending.key));
-      setOpened((o) => (o?.key === pending.key ? { key: o.key, layer: o.layer } : o));
-    }
-    setPending(null);
-  }, [pending]);
+  const fieldFor = (key: string) => view?.fields.find((f) => f.key === key);
+  /** 欄の値を変えたとき（書き先と確かめるかは config-source.ts が決める） */
+  const change = (field: ConfigField, value: unknown) =>
+    config.change(field, value, CONFIRM_KEYS.has(field.key));
 
   /**
    * 出す節（見出しの数と出す項目）と、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）と、検索に当たった項目（searchHits）。
@@ -1152,7 +793,7 @@ export function ConfigPage() {
                     <BranchingSetForm
                       view={branching}
                       disabled={pending !== null || saving.size > 0}
-                      onWritten={branchingWritten}
+                      onWritten={(result, warnings) => config.branchingWritten(result, warnings)}
                     />
                   </BranchingOverview>
                   {rest.filter((f) => !isBranchingMore(f)).map((f) => rowOf(f, "block"))}
@@ -1243,7 +884,7 @@ export function ConfigPage() {
               candidates={candidates}
               disabled={pending !== null}
               onAdd={(key) => {
-                setAddedNotes((s) => new Set(s).add(key));
+                config.addNote(key);
                 setNoteFocus(key);
               }}
             />
@@ -1260,14 +901,7 @@ export function ConfigPage() {
    * 入力中・確かめ待ち・開いた欄・保存中・項目の下のメッセージがある項目
    */
   function notesShown(f: ConfigField): boolean {
-    const held =
-      addedNotes.has(f.key) ||
-      Object.hasOwn(drafts, f.key) ||
-      pending?.key === f.key ||
-      opened?.key === f.key ||
-      saving.has(f.key) ||
-      messages[f.key] !== undefined;
-    return noteShown(fieldSource(f, view!.team, view!.local), held);
+    return noteShown(fieldSource(f, view!.team, view!.local), fieldHeld(state, f.key));
   }
 
   /**
@@ -1277,29 +911,23 @@ export function ConfigPage() {
   function partsOf(f: ConfigField) {
     // 欄に出す値と書き先は、効いている値の出どころで決まる（config-source.ts）
     const source = fieldSource(f, view!.team, view!.local);
-    // 確かめを待つ間は、待っている項目のほかは入力欄も「既定に戻す」も触れない
-    // （触れると待ちが移り、元の項目の下書きが確かめの枠なしで残る）
-    const locked = saving.has(f.key) || (pending !== null && pending.key !== f.key);
+    // 確かめを待つ間・保存中の錠（決めるのは config-state.ts の fieldLocks）
+    const { locked, toggleLocked } = fieldLocks(state, f.key);
     /** この行の下に開いた欄（開いている間は行の欄・「既定に戻す」・「外す」を触れない） */
     const open = opened?.key === f.key ? opened : null;
-    /** 欄を開け閉めするボタンは、確かめを待つ間と保存中は押せない（待ちの欄を閉じると、確かめの枠だけが残る） */
-    const toggleLocked = saving.has(f.key) || pending !== null;
     const confirm =
       pending?.key === f.key ? (
         <ConfirmBox
           field={f}
           pending={pending}
-          onSave={() => void save(pending)}
-          onCancel={cancel}
+          onSave={() => void config.save(pending)}
+          onCancel={() => config.cancel()}
         />
       ) : null;
     const openedNode = open ? (
       <OpenedField
         layer={open.layer}
-        onClose={() => {
-          dropNotices();
-          setOpened(null);
-        }}
+        onClose={() => config.closeOpened()}
         closeDisabled={toggleLocked}
       >
         <FieldInput
@@ -1313,8 +941,8 @@ export function ConfigPage() {
           value={source.team}
           draft={open.draft}
           disabled={locked}
-          onDraft={(v) => setOpened((o) => (o?.key === f.key ? { ...o, draft: v } : o))}
-          onChange={(v) => changeOpened(f, open.layer, v)}
+          onDraft={(v) => config.draftOpened(f.key, v)}
+          onChange={(v) => config.changeOpened(f, open.layer, v, CONFIRM_KEYS.has(f.key))}
         />
       </OpenedField>
     ) : null;
@@ -1511,8 +1139,8 @@ export function ConfigPage() {
               disabled={locked || pending?.key === f.key || open !== null}
               editing={open?.layer === "team"}
               editDisabled={toggleLocked}
-              onEditTeam={() => toggleOpened(f.key, "team")}
-              onUnset={() => unsetOwn(f)}
+              onEditTeam={() => config.toggleOpened(f.key, "team")}
+              onUnset={() => config.unsetOwn(f)}
             />
           ) : f.scope === "local" ? (
             // 上書きできて上書きしていない行だけ。押しても書かず、チームの値を入れた欄を開く
@@ -1521,7 +1149,7 @@ export function ConfigPage() {
               className="config-own-action config-own-start"
               aria-expanded={open?.layer === "local"}
               disabled={toggleLocked}
-              onClick={() => toggleOpened(f.key, "local")}
+              onClick={() => config.toggleOpened(f.key, "local")}
               title={tr("この clone だけの値で上書きする（{0}）", "deguboard-local/config.yaml")}
             >
               {tr("自分だけ変える")}
@@ -1539,7 +1167,7 @@ export function ConfigPage() {
           value={value}
           draft={drafts[f.key]}
           disabled={locked || open !== null}
-          onDraft={(v) => setDrafts((d) => ({ ...d, [f.key]: v }))}
+          onDraft={(v) => config.draft(f.key, v)}
           onChange={(v) => change(f, v)}
         />
       </FieldRow>
@@ -2355,22 +1983,6 @@ function LabelsSection({
       ))}
     </ConfigFold>
   );
-}
-
-/** 自分の設定に保存した後の「保存した」の文。kept は上書きが残ったか */
-function localSaved(
-  key: string,
-  config: ConfigShowView["config"],
-  kept: boolean,
-  field: ConfigField | undefined,
-): Saved {
-  const value = valueText(field, valueAt(config, key));
-  return {
-    layer: "local",
-    text: kept
-      ? tr("{0} を {1} にした", key, value)
-      : tr("{0} の自分の値を外した（チームの {1} を使う）", key, value),
-  };
 }
 
 function inputId(key: string): string {
