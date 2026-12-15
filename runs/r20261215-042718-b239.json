@@ -1,0 +1,35 @@
+{
+  "id": "r20261215-042718-b239",
+  "ticket": "t1416",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-15T04:27:18Z",
+  "finished_at": "2026-12-15T04:28:20Z",
+  "result": "success",
+  "error": null,
+  "retries": 1,
+  "retry_reasons": [
+    "guide-notes の入れ先の決まりに、config の閾値（A は 0.2 以下）を写していて、現在の設定の値（A は 0.5 以下）と食い違う"
+  ],
+  "usage": {
+    "input": 12,
+    "output": 3094,
+    "cache_read": 209097,
+    "cache_write": 29926
+  },
+  "tools": {
+    "read": 1,
+    "search": 0,
+    "write": 1,
+    "bash": 5,
+    "other": 1,
+    "read_before_write": 1,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "6ebc1a35-0971-4e1d-bff3-b98ec757b473",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 37
+}
