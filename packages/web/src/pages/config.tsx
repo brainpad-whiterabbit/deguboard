@@ -58,7 +58,7 @@
 // 頼める場所は名前の行だけにする（行の全体にすると、入力欄の右クリックの切り取り・貼り付けまで止める）
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { failureOf } from "../client/http.js";
+import { failureOf, failureText } from "../client/http.js";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
 import type {
   BranchingSetResult,
@@ -95,7 +95,6 @@ import {
   FIELD_FILTERS,
   fieldSource,
   filterHit,
-  isModified,
   openedWrite,
   unsetWrite,
   valueAt,
@@ -104,8 +103,6 @@ import {
   type FieldWrite,
 } from "./config-source.js";
 import { WorkflowPanel } from "./config-workflow.js";
-
-export { clearsToDefault, isModified, valueAt };
 
 /** 振り返りの観点の行から頼むときに渡す項目の頭（core の ask の key：retro.perspectives.<id>。ASK_PERSPECTIVE_KEY の写しで、一致はテストが確かめる） */
 export const RETRO_ITEM_PREFIX = "retro.perspectives.";
@@ -1177,7 +1174,6 @@ export function ConfigPage() {
                   <BranchingOverview view={branching} error={branchingError}>
                     <BranchingSetForm
                       view={branching}
-                      local={view?.local ?? {}}
                       disabled={pending !== null || saving.size > 0}
                       onWritten={branchingWritten}
                     />
@@ -2416,12 +2412,6 @@ function localSaved(
       ? tr("{0} を {1} にした", key, value)
       : tr("{0} の自分の値を外した（チームの {1} を使う）", key, value),
   };
-}
-
-/** 項目の下に出す失敗の理由と、括弧で包んだ詳細（なければ空） */
-function failureText(error: unknown): [string, string] {
-  const f = failureOf(error);
-  return [f.message, f.detail ? tr("（{0}）", f.detail) : ""];
 }
 
 function inputId(key: string): string {

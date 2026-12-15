@@ -7,10 +7,19 @@
 
 import type { ReactNode } from "react";
 import { msg, tr } from "../l10n.js";
-import type { BranchingGraph, BranchingLane, BranchingMerge, BranchingView } from "../types.js";
+import type {
+  BranchingGraph,
+  BranchingLane,
+  BranchingMerge,
+  BranchingModeValues,
+  BranchingView,
+} from "../types.js";
 
-/** モードの中の値の表示名。鍵は core の BranchingMode（model/branching.ts）の値の名前で、ない名前はそのまま出す */
-const MODE_VALUE_LABELS: Record<string, string> = {
+/**
+ * モードの中の値の表示名。鍵は core の BranchingModeValues（model/branching.ts）の値の名前で、名前を足すか変えると型が知らせる。
+ * 前の版の core が返す、ここにない名前はそのまま出す
+ */
+const MODE_VALUE_LABELS: Record<keyof Required<BranchingModeValues>, string> = {
   base: msg("基準のブランチ"),
   branches: msg("長く続くブランチ"),
   develop: msg("集めるブランチ"),
@@ -22,7 +31,7 @@ const MODE_VALUE_LABELS: Record<string, string> = {
 
 /** モードの中の値の表示名（モードを選んで書く欄の見出しにも使う） */
 export function modeValueLabel(key: string): string {
-  const label = MODE_VALUE_LABELS[key];
+  const label = (MODE_VALUE_LABELS as Record<string, string | undefined>)[key];
   return label === undefined ? key : tr(label);
 }
 

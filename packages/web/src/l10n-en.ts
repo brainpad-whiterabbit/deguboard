@@ -685,8 +685,6 @@ export const EN: Readonly<Record<string, string>> = {
   変更前: "Before",
   変更後: "After",
   "（変わらない）": "(unchanged)",
-  "{0} は「自分」の設定で {1} に上書きしている。チームの値を書いても、自分にはその上書きが効き続ける":
-    "{0} is overridden to {1} in your own settings. Writing the team's value does not change that: the override stays in effect for you",
   "チーム全員に効く。保存する？": "This applies to the whole team. Save?",
   変わる値はない: "No value would change",
   "ブランチ戦略の値を {0} の値にした": "Set the branching values to those of {0}",

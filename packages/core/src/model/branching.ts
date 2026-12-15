@@ -306,6 +306,23 @@ export const BRANCHING_MODE_VALUES: Record<
   env: ["base", "envs"],
 };
 
+/**
+ * 中の値を渡す dg config branching set の入力の名前（中の値の名前 → 入力の名前）。CLI のオプションの名前はここから作り、
+ * dg config branching はこれを inputs として返す（設定画面は名前を変換せずに引く）
+ */
+export const MODE_VALUE_INPUTS = {
+  base: "base",
+  branches: "branches",
+  develop: "develop",
+  main: "main",
+  hotfixLabel: "hotfix_label",
+  hotfixPrefix: "hotfix_prefix",
+  envs: "envs",
+} as const satisfies Record<keyof Required<BranchingModeValues>, string>;
+
+/** 中の値を渡す入力の名前 */
+export type ModeValueInput = (typeof MODE_VALUE_INPUTS)[keyof typeof MODE_VALUE_INPUTS];
+
 /** 渡した中の値のうち、そのモードが使わないものの名前 */
 export function unusedModeValues(
   name: BranchingModeName,

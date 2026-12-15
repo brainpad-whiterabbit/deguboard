@@ -46,8 +46,12 @@ export type {
   BranchingChange,
   BranchingMode,
   BranchingModeName,
+  BranchingModeValues,
   BranchingReading,
+  ModeValueInput,
 } from "../model/branching.js";
+// 設定画面のテストが config.branching の starts と inputs を core と同じ決まりで組む
+export { branchingStartsOf, MODE_VALUE_INPUTS } from "../model/branching.js";
 
 const groupFacts = (data: {
   id: string;
@@ -70,7 +74,8 @@ export const configBranching = defineCommand({
     `graph.forks: { from, to, kind, created }, where the branch named by to is cut from the one named by from. kind work: dg ticket claim cuts a work branch (to is the name of the work lane and from is its base). kind base: the base of an Epic or an Iteration, which the first claim creates from git.base_branch when the code remote does not have it; created tells whether dg recorded that it created it (null for kind work). ` +
     `graph.merges: { from, to, kind, method, refused }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the long-lived branch from into to, for each entry of git.promotions and for each Epic base that dg created (into the to that git.promotions gives it, or else git.base_branch), as dg next suggests. method is what the merging command chooses when --method is omitted (dg pr merge --help; with review.mode local, dg merge --help), and refused is true when review.mode is local and method is not squash, which dg merge refuses. ` +
     `keys lists the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}), in that order. ` +
-    `starts gives, for each mode, the values that dg config branching set <mode> starts from when a value is omitted: the current values for the mode that was read, and for the others the mode's defaults with the current git.base_branch as the base (the defaults are kept as they are when that base is also another branch of them, such as main for git-flow)`,
+    `starts gives, for each mode, the values that dg config branching set <mode> starts from when a value is omitted: the current values for the mode that was read, and for the others the mode's defaults with the current git.base_branch as the base (the defaults are kept as they are when that base is also another branch of them, such as main for git-flow). ` +
+    `inputs maps the name of each mode value (as in mode and starts, such as hotfixLabel) to the name of the input of config.branching.set that takes it (such as hotfix_label)`,
   input: z.object({}),
   write: false,
   needs: "store",

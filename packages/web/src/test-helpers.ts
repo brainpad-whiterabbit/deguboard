@@ -4,8 +4,10 @@ import {
   askCandidates,
   askConfigItem,
   askMenuKey,
+  branchingStartsOf,
   buildAsk,
   defaultConfig,
+  MODE_VALUE_INPUTS,
   parseAskMenuKey,
   planReadiness,
   progressOf,
@@ -49,29 +51,14 @@ export const BRANCHING_KEYS = [
 ];
 
 /**
- * config.branching の結果の starts（モードごとの入れ始めの中の値）を、core と同じ決まりで手で組んだもの：読み取ったモードは
- * その中の値、ほかは既定で base を今の base にする（core の model/branching.ts の branchingStartOf。画面は core の判定を
- * しないので、テストのデータも core を呼ばずに組む）。カスタムの値のときは base を渡す
+ * config.branching の結果の starts（モードごとの入れ始めの中の値）と inputs（中の値の名前から入力の名前）を、core の関数で
+ * 作ったもの。base は今の git.base_branch で、省けば読み取ったモードの基準（git-flow は develop、カスタムは main）
  */
 export function branchingStarts(
   mode: BranchingView["mode"],
-  base = "main",
-): BranchingView["starts"] {
-  const current =
-    mode.mode === "custom" ? base : mode.mode === "git-flow" ? mode.develop : mode.base;
-  const starts: BranchingView["starts"] = {
-    "github-flow": { mode: "github-flow", base: current },
-    "long-lived": { mode: "long-lived", base: current, branches: ["feature/*"] },
-    "git-flow": {
-      mode: "git-flow",
-      develop: current === "main" ? "develop" : current,
-      main: "main",
-      hotfixLabel: "hotfix",
-      hotfixPrefix: "hotfix",
-    },
-    env: { mode: "env", base: current, envs: ["staging", "production"] },
-  };
-  return mode.mode === "custom" ? starts : { ...starts, [mode.mode]: mode };
+  base = mode.mode === "custom" ? "main" : mode.mode === "git-flow" ? mode.develop : mode.base,
+): Pick<BranchingView, "starts" | "inputs"> {
+  return { starts: branchingStartsOf(mode, base), inputs: MODE_VALUE_INPUTS };
 }
 
 export interface Fixture {
@@ -367,7 +354,7 @@ export function mockClient(data = fixture()): MockClient {
         ],
       },
       keys: BRANCHING_KEYS,
-      starts: branchingStarts({ mode: "github-flow", base: "main" }),
+      ...branchingStarts({ mode: "github-flow", base: "main" }),
     }),
     whoami: () => ({
       id: "eiki",

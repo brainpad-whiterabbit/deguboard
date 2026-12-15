@@ -11,6 +11,7 @@ import {
   type BranchingReading,
   type BranchingValues,
   branchingStartsOf,
+  MODE_VALUE_INPUTS,
   readBranchingMode,
 } from "./branching.js";
 import {
@@ -115,6 +116,11 @@ export interface BranchingView {
    * 設定画面はこれを欄の初めの値に出す
    */
   starts: Record<BranchingModeName, BranchingMode>;
+  /**
+   * 中の値の名前（starts の各モードの、mode のほかの項目）から、dg config branching set の入力の名前（hotfixLabel は hotfix_label）。
+   * 設定画面は starts の値をこの名前で config.branching.set に渡す
+   */
+  inputs: typeof MODE_VALUE_INPUTS;
 }
 
 /** 読み取ったモードとグラフ。どちらも同じ値から作る（モードはグラフを変えない） */
@@ -125,6 +131,7 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
     graph: branchingGraphOf(facts),
     keys: BRANCHING_CONFIG_KEYS,
     starts: branchingStartsOf(mode, facts.values.git.base_branch),
+    inputs: MODE_VALUE_INPUTS,
   };
 }
 

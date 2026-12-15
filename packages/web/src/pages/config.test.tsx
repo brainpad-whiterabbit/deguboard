@@ -33,17 +33,15 @@ import {
   DEFAULT_OPEN_GROUP,
   RETRO_ITEM_PREFIX,
   sectionOpen,
-  clearsToDefault,
   groupOf,
-  isModified,
   fieldMatch,
   retroChanges,
   nameOf,
   remoteHintOf,
   shownLabelAxes,
   shownRetroPerspectives,
-  valueAt,
 } from "./config.js";
+import { clearsToDefault, isModified, valueAt } from "./config-source.js";
 
 afterEach(() => {
   cleanup();

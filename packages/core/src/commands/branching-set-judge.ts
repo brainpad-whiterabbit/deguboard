@@ -11,29 +11,18 @@ import {
   branchingModeWith,
   branchingStartOf,
   branchingValuesOf,
+  MODE_VALUE_INPUTS,
   readBranchingMode,
   unusedModeValues,
   type BranchingChange,
   type BranchingMode,
   type BranchingModeName,
   type BranchingModeValues,
+  type ModeValueInput,
   type BranchingReading,
   type BranchingValues,
 } from "../model/branching.js";
 import { configSchema, type Config } from "../model/config.js";
-
-/** モードの中の値を渡すオプション（入力の名前と、BranchingMode の値の名前） */
-export const MODE_VALUE_INPUTS = {
-  base: "base",
-  branches: "branches",
-  develop: "develop",
-  main: "main",
-  hotfix_label: "hotfixLabel",
-  hotfix_prefix: "hotfixPrefix",
-  envs: "envs",
-} as const satisfies Record<string, keyof BranchingModeValues>;
-
-export type ModeValueInput = keyof typeof MODE_VALUE_INPUTS;
 
 /** dg config branching set の入力のうち、決定に使うもの（モードと中の値） */
 export type BranchingSetInput = { mode: BranchingModeName } & Partial<
@@ -42,9 +31,7 @@ export type BranchingSetInput = { mode: BranchingModeName } & Partial<
 
 /** 中の値の名前（BranchingMode）から、CLI のオプションの形（--hotfix-label） */
 export function flagOf(value: keyof BranchingModeValues): string {
-  const key = (Object.keys(MODE_VALUE_INPUTS) as ModeValueInput[]).find(
-    (k) => MODE_VALUE_INPUTS[k] === value,
-  )!;
+  const key = MODE_VALUE_INPUTS[value];
   // 一覧は 1 つずつ繰り返して渡す（--branch・--env）
   const name = key === "branches" ? "branch" : key === "envs" ? "env" : key;
   return `--${name.replaceAll("_", "-")}`;
@@ -97,9 +84,9 @@ export type BranchingSetDecision = BranchingSetPlan | BranchingSetRejection;
  */
 export function decideBranchingSet(team: Config, input: BranchingSetInput): BranchingSetDecision {
   const given: BranchingModeValues = Object.fromEntries(
-    (Object.keys(MODE_VALUE_INPUTS) as ModeValueInput[])
-      .filter((key) => input[key] !== undefined)
-      .map((key) => [MODE_VALUE_INPUTS[key], input[key]]),
+    Object.entries(MODE_VALUE_INPUTS)
+      .filter(([, key]) => input[key] !== undefined)
+      .map(([value, key]) => [value, input[key]]),
   );
   const unused = unusedModeValues(input.mode, given);
   if (unused.length > 0)
