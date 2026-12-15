@@ -58,9 +58,10 @@ import { operationPolicy, requiresForTicket, type Operation } from "../workflow/
 import { baseRecordTarget } from "./base-create-judge.js";
 import { claimRejectionError, decideClaim, decideReclaim, workBranchName } from "./claim-judge.js";
 import {
-  chooseIterationForClaim,
+  chooseIterationForWork,
   baseGroupOf,
   createBaseForClaim,
+  decideIterationToJoin,
   planBaseForClaim,
   prepareWorktreeForClaim,
   startIterationForClaim,
@@ -1232,7 +1233,7 @@ export const ticketMove = defineCommand({
   positionals: ["ticket", "status"],
   group: "ticket",
   summary:
-    "Change the Status. The Workflow (dg workflow show) judges the move: a move forward by the boundaries it crosses (every boundary in between when it skips one; the stricter value applies, and the requires of all of them must be met), a move to abandoned by exceptions.abandon, a move back from done or abandoned by exceptions.reopen, and any other move back by exceptions.back. By the value, an agent goes ahead, needs a person's approval (--approved-by), or is rejected (human_only); a person goes ahead, except for agent_only, which needs --override. A move forward whose requires are not met is rejected, and only a person can pass it with --override. The requires on branch and PR facts (branch_* and pr_*) do not apply to a ticket started with no branch (claim --without-branch; in_progress or review), so work with no PR reaches done by the decide value alone. A rejected move returns TRANSITION_REJECTED, and so does a move to the same Status. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it; a ticket with no Iteration is not judged): a move from todo to in_progress or review starts the ticket's planned Iteration when no other Iteration is active, as claim does (pushed at once), and is rejected (REJECTED) when another is active or the ticket's Iteration is closed; a move back from done or abandoned to in_progress or review is rejected unless the ticket's Iteration is active. The message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A move to todo of a ticket whose Iteration is closed takes the ticket out of that Iteration (a closed Iteration keeps only done and abandoned tickets, as iteration close leaves them), and the warnings say how to add it to another Iteration. Closes Runs running on this machine: abandoned closes implementation and fix Runs with failure; review and done for a ticket with no branch, and done with no PR, close the implementation Run with success. A move to todo, done, or abandoned also deletes the ticket's review list on the data branch (reviews/<ticket>.yaml; see dg run review-result --help)",
+    "Change the Status. The Workflow (dg workflow show) judges the move: a move forward by the boundaries it crosses (every boundary in between when it skips one; the stricter value applies, and the requires of all of them must be met), a move to abandoned by exceptions.abandon, a move back from done or abandoned by exceptions.reopen, and any other move back by exceptions.back. By the value, an agent goes ahead, needs a person's approval (--approved-by), or is rejected (human_only); a person goes ahead, except for agent_only, which needs --override. A move forward whose requires are not met is rejected, and only a person can pass it with --override. The requires on branch and PR facts (branch_* and pr_*) do not apply to a ticket started with no branch (claim --without-branch; in_progress or review), so work with no PR reaches done by the decide value alone. A rejected move returns TRANSITION_REJECTED, and so does a move to the same Status. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it; a ticket with no Iteration is not judged): a move from todo to in_progress or review starts the ticket's planned Iteration when no other Iteration is active, as claim does (pushed at once), and is rejected (REJECTED) when another is active or the ticket's Iteration is closed; a move back from done or abandoned to in_progress or review is rejected unless the ticket's Iteration is active. The message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. If lint.require_iteration is true, a move from todo to in_progress or review of a ticket with no Iteration first adds it to an Iteration chosen as claim does (the active one, or else the only planned one, which it starts; see dg ticket claim --help), pushed at once; if there is no target, or there is no active one and several are planned, the move goes ahead without an Iteration and the warnings say to ask a person. A move to todo of a ticket whose Iteration is closed takes the ticket out of that Iteration (a closed Iteration keeps only done and abandoned tickets, as iteration close leaves them), and the warnings say how to add it to another Iteration. Closes Runs running on this machine: abandoned closes implementation and fix Runs with failure; review and done for a ticket with no branch, and done with no PR, close the implementation Run with success. A move to todo, done, or abandoned also deletes the ticket's review list on the data branch (reviews/<ticket>.yaml; see dg run review-result --help)",
   input: z.object({
     ticket: ticketRef,
     status: statusSchema.describe(`Next Status (${STATUSES.join(" / ")})`),
@@ -1246,13 +1247,24 @@ export const ticketMove = defineCommand({
     // 拒否されたら判定からやり直す（exclusive）。書き込みのオプションは書き込みの前に決めるので、今の索引で見込みを立てる。
     // 見込みが外れて、取り込んだ後に開始が要るとわかったとき（ほかの active が別のマシンで閉じられていたなど）は、排他でない
     // 書き込みのまま開始しない：push が拒否されても判定し直さず、push.mode manual では送りもしないので、active が 2 つに
-    // なりうる。何も書く前に ExclusiveWriteNeeded で抜け、排他の書き込みでやり直す
+    // なりうる。何も書く前に ExclusiveWriteNeeded で抜け、排他の書き込みでやり直す。
+    // todo からの着手で Iteration のないチケットを Iteration に入れる移動も、claim と同じく排他の書き込みにする（CL-3）
     const ahead = ctx.store.resolve("ticket", input.ticket)?.data;
     const aheadRoute = ahead ? workRouteOfMove(ahead.status, input.status) : undefined;
+    const aheadIteration =
+      ahead && aheadRoute === "move"
+        ? decideIterationToJoin({
+            ticket: ahead.id,
+            iteration: ahead.iteration,
+            requireIteration: ctx.config.lint.require_iteration,
+            iterations: ctx.store.iterations.values(),
+          }).iteration
+        : ahead?.iteration;
     const startsIteration =
       ahead !== undefined &&
       aheadRoute !== undefined &&
-      workIterationDecision(ctx, aheadRoute, ahead.id, ahead.iteration).kind === "start";
+      (aheadIteration !== ahead.iteration ||
+        workIterationDecision(ctx, aheadRoute, ahead.id, aheadIteration).kind === "start");
     const write = (exclusive: boolean) =>
       withWrite(ctx, () => mutate(exclusive), {
         message: ({ doc, from, closed, granted }) =>
@@ -1284,15 +1296,20 @@ export const ticketMove = defineCommand({
         { facts: await factsFor(ctx, doc, policy.requires) },
       );
       // 作業中のチケットの Iteration は active（IT-4）。Workflow の判定を通った後でも守る Core の固定の規則で、--override でも
-      // 越えられない。todo からの着手は claim と同じく planned を開始し、done・abandoned からの戻しは開始しない。
-      // 排他でない書き込みで開始が要るなら、何も書かずに ExclusiveWriteNeeded で抜ける
+      // 越えられない。todo からの着手は claim と同じく、lint.require_iteration が true なら Iteration のないチケットを
+      // 入れ先（claim と同じ chooseIterationForWork）に入れ、planned を開始する。done・abandoned からの戻しは入れず、開始しない。
+      // 排他でない書き込みで追加か開始が要るなら、何も書かずに ExclusiveWriteNeeded で抜ける
       const route = workRouteOfMove(from, input.status);
+      const iteration =
+        route === "move" ? chooseIterationForWork(ctx, doc, warnings) : doc.data.iteration;
+      const joins = iteration !== doc.data.iteration;
+      if (joins && !exclusive) throw new ExclusiveWriteNeeded();
       if (route)
         await startIterationForWork(
           ctx,
           route,
           doc.id,
-          doc.data.iteration,
+          iteration,
           warnings,
           exclusive ? undefined : () => new ExclusiveWriteNeeded(),
         );
@@ -1312,6 +1329,7 @@ export const ticketMove = defineCommand({
         status: input.status,
         ...transitionSideEffects(input.status, doc.data),
         ...(left ? { iteration: undefined } : {}),
+        ...(joins ? { iteration } : {}),
         updated_at: nowIso(ctx),
       });
       // 終わったチケットとやめたチケット、todo に戻したチケット（unclaim と同じ）の見直しの一覧は消す（RN-11。run/review-list.ts）
@@ -1731,7 +1749,7 @@ export const ticketClaim = defineCommand({
         // base は優先順で決めて記録する（TK-15）。決めるのは claim のこのときだけで、後で config・Epic・Iteration を
         // 変えても記録は動かない。Iteration は、この claim が入れた後のもので見る。作業ブランチを切る元と、ブランチ名が
         // 使えるかの確かめがこの base を読むので、どちらよりも先に決める
-        const iteration = chooseIterationForClaim(ctx, doc, iterationWarnings);
+        const iteration = chooseIterationForWork(ctx, doc, iterationWarnings);
         const base = decideBaseFor(
           ctx.store,
           ctx.store.config,
