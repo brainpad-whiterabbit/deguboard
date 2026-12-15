@@ -1,0 +1,25 @@
+ticket: t1426
+rounds:
+  - at: 2026-12-15T08:48:47Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: docs/usage.md
+        line: 263
+        reason: "AC1 asks usage to point to `dg config show --fields` for setting descriptions, but this line still says the matching rule is in the description of metrics.check_commands in `dg config show`. Plain `dg config show` prints only values (e.g. `metrics.check_commands: mise run test:related, mise run test`); descriptions appear only with --fields. docs/usage.ja.md:263 has the same text (`metrics.check_commands` の説明（`dg config show`）)."
+        fix: Change `(dg config show)` to `(dg config show --fields)` in docs/usage.md:263 and docs/usage.ja.md:263, in the same way in both languages.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: README.ja.md
+        line: 3
+        reason: The ticket body lists the mix of absolute and relative links in README.ja.md as a problem. The PR changed only the LICENSE link to absolute. Lines 3, 11, 22, 23, 31, 35, 43, 66, and 76 still use relative links (README.md, docs/usage.ja.md#...), while lines 19, 27, 80, 110, and 114 use absolute GitHub URLs, so the mix remains. README.md uses absolute URLs throughout.
+        fix: Change the relative links in README.ja.md to absolute https://github.com/brainpad-whiterabbit/deguboard/blob/main/... URLs, as README.md does, or leave this to the Iteration review if it is outside the intended scope.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/usage.md
+        line: 345
+        reason: "In the Confirmation bullet, 'Removing your own override asks too when the value in effect changes' reads as if it applies only to the settings listed before it. In the code (packages/web/src/pages/config-source.ts unsetWrite: confirm = !source.sameAsTeam), removing an override asks for any setting whose value in effect changes. docs/usage.ja.md:345 has the same wording."
+        fix: Say that removing an override of any setting asks for confirmation when the value in effect changes (and shows the team's value that comes back), in both languages.
