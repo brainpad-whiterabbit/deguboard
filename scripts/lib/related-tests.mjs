@@ -29,6 +29,12 @@ export function isSourceFile(file) {
  * 画面の文言は、l10n-screens.test.tsx が l10n の表（l10n-en.ts・l10n-core.ts）と主な画面（app.tsx・pages/*.tsx）を
  * 描いてスナップショット（__snapshots__/l10n-screens.*.txt）と突き合わせる（t1322。t1315 で英語のスナップショットが
  * 古いまま見直しの前の検査を通り、全体の検査で初めて落ちたため）。
+ * web の全ソース（テストを除く）は、l10n.test.ts（鍵と訳の表が揃うか・日本語を直書きしないか）と write-commands.test.ts
+ * （書き込みのコマンドを呼んでよいファイルか）が読む（t1425。t1412 が web のソースを分けて ready の全体の検査で初めて落ちたため）。
+ * core と server のソース（テストを除く）も l10n.test.ts を選ぶ。l10n.test.ts は CORE_MESSAGES の鍵が core と server の
+ * ソースの文にあるかを確かめ、エラーや警告の文を変えて訳の表を直し忘れると落ちる。どの文が鍵かはファイル名からわからず、
+ * l10n.test.ts は 1 本で数秒なので、core と server の変更ごとに回す。write-commands.test.ts が core から読むのはコマンドの
+ * 定義（findCommand）だけで、コマンドの名前や write を変える変更はまれなので、core では選ばず全体のテストに任せる。
  * 載せたテストがリポジトリにあることは test/scripts/related-tests.test.ts が確かめる
  */
 export const DATA_FILE_TESTS = [
@@ -45,6 +51,14 @@ export const DATA_FILE_TESTS = [
     pattern:
       /^packages\/web\/src\/(?:l10n-en\.ts|l10n-core\.ts|app\.tsx|pages\/[^/]+\.tsx|__snapshots__\/l10n-screens\.[^/]+\.txt)$/,
     tests: ["packages/web/src/l10n-screens.test.tsx"],
+  },
+  {
+    pattern: /^packages\/web\/src\/.+\.tsx?$/,
+    tests: ["packages/web/src/l10n.test.ts", "packages/web/src/write-commands.test.ts"],
+  },
+  {
+    pattern: /^packages\/(?:core|server)\/src\/.+\.ts$/,
+    tests: ["packages/web/src/l10n.test.ts"],
   },
 ];
 

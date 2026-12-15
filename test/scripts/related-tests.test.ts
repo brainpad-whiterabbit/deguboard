@@ -22,6 +22,8 @@ const guideTests = [
   "packages/core/src/guide/guide.test.ts",
 ];
 
+// web の全ソースや core・server のソースを読む l10n.test.ts と write-commands.test.ts は、名前で対にする選び方を見る
+// テストで選ばれないように、この一覧に入れず、それを確かめるテストで足す
 const tests = [
   "packages/core/src/commands/hook.test.ts",
   "packages/core/src/commands/hook-settings.test.ts",
@@ -35,7 +37,6 @@ const tests = [
   "packages/core/src/commands/iteration-next.test.ts",
   "packages/core/src/commands/flow.test.ts",
   "packages/core/src/commands/flow-permission.test.ts",
-  "packages/web/src/l10n.test.ts",
   "packages/web/src/l10n-screens.test.tsx",
   ...guideTests,
 ];
@@ -97,7 +98,7 @@ describe("test:related が回すテストの選び方", () => {
           "packages/core/src/commands/flow.ts",
           "packages/web/src/l10n.ts",
         ],
-        tests,
+        [...tests, "packages/web/src/l10n.test.ts"],
         sources,
       ),
     ).toEqual({
@@ -242,6 +243,61 @@ describe("test:related が回すテストの選び方", () => {
       unpaired: ["packages/web/src/pages/x/y.tsx"],
       untested: ["packages/web/src/__snapshots__/other.txt"],
     });
+  });
+
+  it("web のテストでないソースを変えたら、web の全ソースを読む l10n.test.ts と write-commands.test.ts を名前で対になるテストに足して選ぶ（t1425）", () => {
+    const l10n = "packages/web/src/l10n.test.ts";
+    const writeCommands = "packages/web/src/write-commands.test.ts";
+    const allTests = [...tests, l10n, writeCommands, "packages/web/src/pages/config-state.test.ts"];
+    const allSources = [
+      ...sources,
+      "packages/web/src/pages/config-state.ts",
+      "packages/web/src/hooks/use-x.ts",
+    ];
+    expect(
+      selectRelatedTests(
+        ["packages/web/src/pages/config-state.ts", "packages/web/src/hooks/use-x.ts"],
+        allTests,
+        allSources,
+      ),
+    ).toEqual({
+      tests: [l10n, "packages/web/src/pages/config-state.test.ts", writeCommands],
+      unpaired: ["packages/web/src/hooks/use-x.ts"],
+      untested: [],
+    });
+    // web のテストと型の宣言は、変えたテストのほかに選ばない
+    expect(
+      selectRelatedTests(
+        ["packages/web/src/pages/config-state.test.ts", "packages/web/src/vite-env.d.ts"],
+        allTests,
+        allSources,
+      ).tests,
+    ).toEqual(["packages/web/src/pages/config-state.test.ts"]);
+  });
+
+  it("core と server のテストでないソースを変えたら l10n.test.ts だけを足し、ほかのパッケージのソースとテストでは足さない（t1425）", () => {
+    const l10n = "packages/web/src/l10n.test.ts";
+    const allTests = [
+      ...tests,
+      l10n,
+      "packages/web/src/write-commands.test.ts",
+      "packages/server/src/app.test.ts",
+    ];
+    const allSources = [...sources, "packages/server/src/app.ts", "packages/cli/src/main.ts"];
+    expect(
+      selectRelatedTests(
+        ["packages/core/src/commands/hook.ts", "packages/server/src/app.ts"],
+        allTests,
+        allSources,
+      ).tests,
+    ).toEqual(["packages/core/src/commands/hook.test.ts", "packages/server/src/app.test.ts", l10n]);
+    expect(
+      selectRelatedTests(
+        ["packages/cli/src/main.ts", "packages/core/src/commands/hook.test.ts"],
+        allTests,
+        allSources,
+      ).tests,
+    ).toEqual(["packages/core/src/commands/hook.test.ts"]);
   });
 
   it("表に載せたテストがリポジトリになければ選ばず、テストを選べないファイルとして返す", () => {
