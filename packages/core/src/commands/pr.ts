@@ -346,7 +346,7 @@ export const prMerge = defineCommand({
       .enum(PR_MERGE_METHODS)
       .optional()
       .describe(
-        "Merge method. When omitted, merge for a promote ticket (its pull request goes in with a merge commit, so that to keeps the history of from and the next promote does not have to bring to into from), and otherwise the first entry of config's merge.base_methods whose pattern matches the ticket's base, or config's merge.method (squash by default) when none matches. When given, it is used as it is, for a promote ticket too",
+        "Merge method. When omitted, merge for a promote ticket (its pull request goes in with a merge commit, so that to keeps the history of from and the next promote does not have to bring to into from), and otherwise config's merge.method (squash by default). When given, it is used as it is, for a promote ticket too",
       ),
     delete_branch: z
       .boolean()
@@ -429,15 +429,12 @@ export const prMerge = defineCommand({
       // passGate が merge で先端を要求するので、ここで null になることはない（型を絞るための確認）
       if (sha === null) throw new Error(`The gate for ${ticket.id} judged no head commit`);
       // 省いた方法とブランチの扱いはリポジトリの config で決める（LLM が規約から読み取って選ばない。EX-6）
-      // 渡された --method、統合チケットなら merge、向き先（チケットの base）のパターンの決まり（merge.base_methods）、
-      // merge.method の順に決める（model/merge-method.ts）
+      // 渡された --method、統合チケットなら merge、merge.method の順に決める（model/merge-method.ts）
       const method = decideMergeMethod({
-        base: baseOfTicket(ctx, ticket),
-        baseMethods: ctx.config.merge.base_methods,
         fallback: ctx.config.merge.method,
         explicit: input.method,
         promote: ticket.promote !== undefined,
-      }).method;
+      });
       // 積み上げた作業がこの作業ブランチを base にしているうちは、消さずにマージする（ST-11）：gh が --delete-branch でリモートの
       // ブランチを消すと、そこを向いた後のチケットの PR を GitHub が閉じる。付け替えと、その後の片付けは、次の sync が行う
       // 統合チケット（TK-16）の元のブランチは、dg が作ったと記録したものだけ消す（決めるのは model/promote.ts）。消さないときは

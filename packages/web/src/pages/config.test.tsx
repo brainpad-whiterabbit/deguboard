@@ -2086,12 +2086,11 @@ describe("設定画面の部品", () => {
     expect(groupOf("push.mode", BRANCHING_KEYS)).toBe("commit");
     expect(groupOf("review.mode", BRANCHING_KEYS)).toBe("agent");
     expect(groupOf("priority.high", BRANCHING_KEYS)).toBe("ticket");
-    // ブランチ戦略の節：config.branching が読む値（git の値と merge.base_methods）と、マージの方法・後始末
+    // ブランチ戦略の節：config.branching が読む git の値と、マージの方法・後始末
     for (const key of [
       "git.base_branch",
       "git.promotions",
       "merge.method",
-      "merge.base_methods",
       "merge.delete_branch",
       "merge.update_base",
     ])
@@ -2102,7 +2101,7 @@ describe("設定画面の部品", () => {
     expect(groupOf("worktree.root", BRANCHING_KEYS)).toBe("git");
     // config.branching を読めるまでと読めなかったときは keys がないので、git.* は Git の節に出す
     expect(groupOf("git.base_branch", [])).toBe("git");
-    expect(groupOf("merge.base_methods", [])).toBe("branching");
+    expect(groupOf("merge.method", [])).toBe("branching");
     // やめた項目（default_workflow・actor.human_only・auto.merge・flow.skip）はどのまとまりにも入らない
     expect(groupOf("auto.merge", BRANCHING_KEYS)).toBe("other");
     expect(groupOf("flow.skip", BRANCHING_KEYS)).toBe("other");

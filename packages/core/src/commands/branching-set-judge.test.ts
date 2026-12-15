@@ -13,9 +13,8 @@ import {
   type BranchingSetRejectionReason,
 } from "./branching-set-judge.js";
 
-/** 今のチームの値（git と merge だけを渡し、ほかは既定） */
-const team = (git: Record<string, unknown> = {}, merge: Record<string, unknown> = {}) =>
-  configSchema.parse({ git, merge });
+/** 今のチームの値（git だけを渡し、ほかは既定） */
+const team = (git: Record<string, unknown> = {}) => configSchema.parse({ git });
 
 const plan = (t: ReturnType<typeof team>, input: BranchingSetInput): BranchingSetPlan => {
   const decision = decideBranchingSet(t, input);
@@ -49,11 +48,7 @@ describe("書く値と前後の決定（decideBranchingSet）", () => {
       expect(decided.mode.mode).toBe(mode);
       expect(readBranchingMode(decided.values)).toEqual(decided.mode);
       expect(decided.previous).toEqual({ mode: "github-flow", base: "main" });
-      expect(decided.changes.map((c) => c.key)).toEqual([
-        "git.base_branch",
-        "git.promotions",
-        "merge.base_methods",
-      ]);
+      expect(decided.changes.map((c) => c.key)).toEqual(["git.base_branch", "git.promotions"]);
     }
   });
 
@@ -69,13 +64,12 @@ describe("書く値と前後の決定（decideBranchingSet）", () => {
   });
 
   it("手で入れた決まり（カスタム）からは、選んだモードの値で置き換え、使わないキーは後を空にする", () => {
-    const custom = team({ promotions: ["develop=main"] }, { base_methods: ["lts=rebase"] });
+    const custom = team({ promotions: ["develop=main"] });
     const decided = plan(custom, { mode: "github-flow" });
     expect(decided.previous).toEqual({ mode: "custom" });
     expect(decided.changes).toEqual([
       { key: "git.base_branch", before: "main", after: "main", changed: false },
       { key: "git.promotions", before: ["develop=main"], after: [], changed: true },
-      { key: "merge.base_methods", before: ["lts=rebase"], after: [], changed: true },
     ]);
   });
 

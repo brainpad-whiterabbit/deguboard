@@ -46,12 +46,10 @@ describe("config.branching", () => {
           },
         ],
         forks: [{ from: "main", to: "<id>-<value>", kind: "work", created: null }],
-        merges: [
-          { from: "<id>-<value>", to: "main", kind: "work", method: "squash", refused: false },
-        ],
+        merges: [{ from: "<id>-<value>", to: "main", kind: "work", method: "squash" }],
       },
       // 設定画面がブランチ戦略の節に集める項目（web は core の定数を取り込めないので、結果から受け取る）
-      keys: ["git.base_branch", "git.promotions", "merge.base_methods"],
+      keys: ["git.base_branch", "git.promotions"],
       // モードを選んで書くときの入れ始めの中の値：読み取ったモードはその値、ほかは既定で base を今の base にする
       starts: { "github-flow": { mode: "github-flow", base: "main" } },
       // 中の値の名前から config.branching.set の入力の名前（設定画面は名前を変換せずにこれで引く）
@@ -101,7 +99,7 @@ describe("config.branching", () => {
     ]);
     // review.mode が local なので、develop から main への統合も dg merge の squash
     expect(result.data.graph.merges.filter((m) => m.kind === "promote")).toEqual([
-      { from: "develop", to: "main", kind: "promote", method: "squash", refused: false },
+      { from: "develop", to: "main", kind: "promote", method: "squash" },
     ]);
     expect(result.write).toBeUndefined();
     expect(await head()).toBe(before);
@@ -131,12 +129,10 @@ describe("config.branching.set", () => {
     const { ctx, head, subject, file } = await board();
     // 手で入れた決まり（どのモードでも作れないカスタム）。github-flow は使わないキーを空にする
     await runCommand(configSet, ctx, { key: "git.promotions", value: "lts=main" });
-    await runCommand(configSet, ctx, { key: "merge.base_methods", value: "lts=rebase" });
     const before = await head();
     const changes = [
       { key: "git.base_branch", before: "main", after: "develop", changed: true },
       { key: "git.promotions", before: ["lts=main"], after: [], changed: true },
-      { key: "merge.base_methods", before: ["lts=rebase"], after: [], changed: true },
     ];
 
     const dry = await runCommand(configBranchingSet, ctx, {
@@ -169,13 +165,10 @@ describe("config.branching.set", () => {
     const yaml = await file();
     expect(yaml).toContain("base_branch: develop");
     expect(yaml).not.toContain("promotions");
-    expect(yaml).not.toContain("base_methods");
     expect(yaml).toContain("mode: each");
     // モードの名前は、config にもコミットメッセージにも残さない
     expect(yaml).not.toContain("github-flow");
-    expect(await subject()).toBe(
-      "Change config git.base_branch, git.promotions, merge.base_methods",
-    );
+    expect(await subject()).toBe("Change config git.base_branch, git.promotions");
   });
 
   it("書いた後のチームの値から決め直し、同じ値をもう一度書いても何も書かない", async () => {

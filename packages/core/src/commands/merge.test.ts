@@ -111,30 +111,11 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     expect(await rev("refs/heads/main")).toBe(before);
   });
 
-  it("merge.base_methods がチケットの base に squash 以外を言えば、ゲートを判定する前に REJECTED で拒む。決まりに当たらないときの merge.method は見ずに squash する（t1336）", async () => {
-    const { ctx, rev } = await prepared();
-    await runCommand(configSet, asHuman(ctx), {
-      key: "merge.base_methods",
-      value: "feature/*=squash,main=merge",
-    });
-    const ruled = await openContext({ cwd: ctx.repo.topLevel, actor });
-    const before = await rev("refs/heads/main");
-    const err = await rejection(runCommand(merge, ruled, { ticket: "t1", approved_by: "human" }));
-    expect(err!.code).toBe("REJECTED");
-    expect(err!.message).toBe(
-      "config's merge.base_methods says merge for the base main of t1 (main=merge), and dg merge only squashes",
-    );
-    expect(err!.detail).toContain("main=squash");
-    expect(await rev("refs/heads/main")).toBe(before);
-
-    // 決まりに当たらなければ、merge.method が squash 以外でも squash する
-    await runCommand(configSet, asHuman(ruled), {
-      key: "merge.base_methods",
-      value: "feature/*=merge",
-    });
-    await runCommand(configSet, asHuman(ruled), { key: "merge.method", value: "rebase" });
-    const fallback = await openContext({ cwd: ctx.repo.topLevel, actor });
-    const view = await mergeOf(fallback, { approved_by: "human" });
+  it("merge.method が squash 以外でも、見ずに squash する（t1336）", async () => {
+    const { ctx } = await prepared();
+    await runCommand(configSet, asHuman(ctx), { key: "merge.method", value: "rebase" });
+    const rebase = await openContext({ cwd: ctx.repo.topLevel, actor });
+    const view = await mergeOf(rebase, { approved_by: "human" });
     expect(view.base).toBe("main");
     expect(
       (await git(ctx.repo.topLevel, ["rev-list", "--parents", "-n", "1", view.commit])).stdout
@@ -346,8 +327,12 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
       delete_branch: true,
       approved_by: "human",
     });
-    // マージはする（main を squash のコミットへ進める）が、develop は消さない
-    expect(await rev("refs/heads/main")).toBe((merged.data as MergeView).commit);
+    // マージはする（main を squash のコミットへ進める。統合チケットでも親は 1 つ）が、develop は消さない
+    const { commit } = merged.data as MergeView;
+    expect(await rev("refs/heads/main")).toBe(commit);
+    expect(
+      (await git(f.cloneA, ["rev-list", "--parents", "-n", "1", commit])).stdout.trim().split(" "),
+    ).toHaveLength(2);
     expect((merged.data as MergeView).removed).toEqual({
       worktree: null,
       local_branch: null,

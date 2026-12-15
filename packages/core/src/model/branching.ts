@@ -3,7 +3,6 @@
 // 各モードで作り直した値が元の値と同じかを見る。dg init --branching のプリセットは、中の値を決め打ちにしたモード。
 // git もファイルも読まない。行き来と、各プリセットが config の検査を通ることは branching.test.ts が確かめる
 
-import { parseBaseMethod } from "./merge-method.js";
 import { parsePromotion } from "./promote.js";
 
 /** モードの名前 */
@@ -13,14 +12,10 @@ export const BRANCHING_MODES = ["github-flow"] as const;
  * モードを作る config の値のキー（BranchingValues の項目）。ヘルプの案内と、設定画面のブランチ戦略の節に集める項目の正本。
  * web は実行時のコードを取り込めないので、config.branching の結果の keys で受け取る（model/branching-graph.ts の branchingViewOf）
  */
-export const BRANCHING_CONFIG_KEYS = [
-  "git.base_branch",
-  "git.promotions",
-  "merge.base_methods",
-] as const;
+export const BRANCHING_CONFIG_KEYS = ["git.base_branch", "git.promotions"] as const;
 
-/** キーの一覧を、ヘルプの英文の並び（a, b, and c）にしたもの */
-export const BRANCHING_CONFIG_KEYS_TEXT = `${BRANCHING_CONFIG_KEYS.slice(0, -1).join(", ")}, and ${BRANCHING_CONFIG_KEYS.at(-1)}`;
+/** キーの一覧を、ヘルプの英文の並び（a and b）にしたもの */
+export const BRANCHING_CONFIG_KEYS_TEXT = BRANCHING_CONFIG_KEYS.join(" and ");
 
 /** モードと中の値。中の値は config に書く形（前後に空白のないブランチ名）で渡す */
 export type BranchingMode =
@@ -38,9 +33,6 @@ export interface BranchingValues {
   git: {
     base_branch: string;
     promotions?: readonly string[];
-  };
-  merge?: {
-    base_methods?: readonly string[];
   };
 }
 
@@ -75,10 +67,6 @@ function comparable(values: BranchingValues): string {
     list(values.git.promotions, (entry) => {
       const promotion = parsePromotion(entry);
       return promotion ? `${promotion.from}=${promotion.to}` : entry;
-    }),
-    list(values.merge?.base_methods, (entry) => {
-      const rule = parseBaseMethod(entry);
-      return rule ? `${rule.pattern}=${rule.method}` : entry;
     }),
   ]);
 }
@@ -180,7 +168,6 @@ function valuesByKey(
   return {
     "git.base_branch": values.git.base_branch,
     "git.promotions": values.git.promotions ?? [],
-    "merge.base_methods": values.merge?.base_methods ?? [],
   };
 }
 

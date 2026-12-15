@@ -53,7 +53,7 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 ## PR を使わずに進める
 
-`review.mode: local` を config に書くと、カンバンは PR を使わず、GitHub と `gh` は要らない。`dg gate` は PR の条件（PR が開いていること・PR の先端）なしで作業ブランチの最新のコミットを判定し、マージの前は、そのコミットが base のブランチに衝突なしでマージできることを手元で確かめる（`free` が判定するのはこれだけ）。`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進め、`dg merge <id>` が同じゲートと `dg pr merge` と同じ承認で判定して、作業ブランチを手元で base のブランチに squash でマージし、マージの記録（squash のコミット・承認者・承認で越えた条件）をチケットに残して、コードのリモートがあれば base のブランチを push する。その後の `dg sync` がチケットを done に進める。Skill もこの形では同じ道で進める：エージェントは PR を作らずに作業ブランチにコミットし、`dg ready` と `dg merge` で進める。`dg merge` は、base が `merge.base_methods` の `merge` か `rebase` の項目に当たるチケットを拒む（[ブランチ戦略を選ぶ](#ブランチ戦略を選ぶ)を見る）。
+`review.mode: local` を config に書くと、カンバンは PR を使わず、GitHub と `gh` は要らない。`dg gate` は PR の条件（PR が開いていること・PR の先端）なしで作業ブランチの最新のコミットを判定し、マージの前は、そのコミットが base のブランチに衝突なしでマージできることを手元で確かめる（`free` が判定するのはこれだけ）。`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進め、`dg merge <id>` が同じゲートと `dg pr merge` と同じ承認で判定して、作業ブランチを手元で base のブランチに squash でマージし、マージの記録（squash のコミット・承認者・承認で越えた条件）をチケットに残して、コードのリモートがあれば base のブランチを push する。その後の `dg sync` がチケットを done に進める。Skill もこの形では同じ道で進める：エージェントは PR を作らずに作業ブランチにコミットし、`dg ready` と `dg merge` で進める。`dg merge` はいつも squash する。`merge.method` が効くのは `dg pr merge` だけ。
 
 ## ブランチ戦略を選ぶ
 

@@ -50,27 +50,20 @@ const work = (base: string, over: Partial<BranchingLane> = {}): BranchingLane =>
 
 const workFork = (base: string) =>
   ({ from: base, to: "<id>-<value>", kind: "work", created: null }) as const;
-const workMerge = (base: string, method = "squash", refused = false) => ({
+const workMerge = (base: string, method = "squash") => ({
   from: "<id>-<value>",
   to: base,
   kind: "work",
   method,
-  refused,
 });
-const promote = (from: string, to: string, method = "merge", refused = false) => ({
+const promote = (from: string, to: string, method = "merge") => ({
   from,
   to,
   kind: "promote",
   method,
-  refused,
 });
 
 // モードでは作れないが、config の決まりで書ける値（グラフは値から作るので、どの決まりも描く）
-/** 長く続くブランチ feature/* へ squash で入れる */
-const FEATURE: BranchingValues = {
-  git: { base_branch: "main" },
-  merge: { base_methods: ["feature/*=squash"] },
-};
 /** develop に集めて main へ統合する */
 const GIT_FLOW: BranchingValues = {
   git: { base_branch: "develop", promotions: ["develop=main"] },
@@ -78,12 +71,6 @@ const GIT_FLOW: BranchingValues = {
 /** main → staging → production と統合する */
 const ENV: BranchingValues = {
   git: { base_branch: "main", promotions: ["main=staging", "staging=production"] },
-  merge: { base_methods: ["staging=merge", "production=merge"] },
-};
-/** release/* へ squash で入れる */
-const TRUNK_RELEASE: BranchingValues = {
-  git: { base_branch: "main" },
-  merge: { base_methods: ["release/*=squash"] },
 };
 
 describe("プリセットと決まりの値のグラフ", () => {
@@ -92,19 +79,6 @@ describe("プリセットと決まりの値のグラフ", () => {
       lanes: [long("main", { default: true }), work("main")],
       forks: [workFork("main")],
       merges: [workMerge("main")],
-    });
-  });
-
-  it("長く続くブランチのパターン：パターンのレーンと、そこへ squash する作業ブランチ（統合の合流は Epic の base ができるまでない）", () => {
-    expect(graph(FEATURE)).toEqual({
-      lanes: [
-        long("main", { default: true }),
-        long("feature/*", { kind: "pattern" }),
-        work("main"),
-        work("feature/*"),
-      ],
-      forks: [workFork("main"), workFork("feature/*")],
-      merges: [workMerge("main"), workMerge("feature/*")],
     });
   });
 
@@ -122,16 +96,6 @@ describe("プリセットと決まりの値のグラフ", () => {
       forks: [workFork("main")],
       merges: [workMerge("main"), promote("main", "staging"), promote("staging", "production")],
     });
-  });
-
-  it("release/* のパターンも feature/* と同じ形で、パターンだけが違う", () => {
-    const g = graph(TRUNK_RELEASE);
-    expect(g.lanes.map((l) => `${l.kind}:${l.base ?? ""}:${l.name}`)).toEqual([
-      "branch::main",
-      "pattern::release/*",
-      "work:main:<id>-<value>",
-      "work:release/*:<id>-<value>",
-    ]);
   });
 
   it.each(BRANCHING_PRESETS)(
@@ -192,14 +156,13 @@ describe("Epic・Iteration の base", () => {
   });
 
   it("dg が作った Epic の base は、既定の base へ統合する（方法はマージコミット）", () => {
-    const g = graph(FEATURE, {
+    const g = graph(BRANCHING_VALUES["github-flow"], {
       epics: [{ id: "e3", base: "feature/x", baseCreated: "feature/x" }],
     });
     expect(g.forks[0]).toEqual({ from: "main", to: "feature/x", kind: "base", created: true });
     expect(g.merges).toEqual([
       workMerge("main"),
       workMerge("feature/x"),
-      workMerge("feature/*"),
       promote("feature/x", "main"),
     ]);
   });
@@ -265,84 +228,26 @@ describe("Epic・Iteration の base", () => {
       merges: [workMerge("main")],
     });
   });
-
-  it("パターンに当たる Epic の base も、パターンのレーンとは別のレーンに置く", () => {
-    const g = graph(FEATURE, { epics: [{ id: "e3", base: "feature/x" }] });
-    expect(g.lanes.map((l) => `${l.kind}:${l.base ?? ""}:${l.name}`)).toEqual([
-      "branch::main",
-      "pattern::feature/*",
-      "branch::feature/x",
-      "work:main:<id>-<value>",
-      "work:feature/x:<id>-<value>",
-      "work:feature/*:<id>-<value>",
-    ]);
-  });
 });
 
 describe("合流の方法", () => {
-  it("review.mode が pr：作業は決まりに最初に当たった方法、なければ merge.method。統合は決まりに関わらずマージコミット", () => {
-    const g = graph(
-      {
-        git: { base_branch: "main", promotions: ["main=staging"] },
-        merge: { base_methods: ["feature/x=rebase", "feature/*=merge", "staging=squash"] },
-      },
-      {
-        mergeMethod: "rebase",
-        epics: [
-          { id: "e1", base: "feature/x" },
-          { id: "e2", base: "feature/y" },
-          { id: "e3", base: "other" },
-        ],
-      },
-    );
-    expect(g.merges).toEqual([
-      workMerge("main", "rebase"),
+  const epics = [{ id: "e1", base: "feature/x", baseCreated: "feature/x" }];
+
+  it("review.mode が pr：作業はどの base へも merge.method、統合は merge.method に関わらずマージコミット", () => {
+    expect(graph(GIT_FLOW, { mergeMethod: "rebase", epics }).merges).toEqual([
+      workMerge("develop", "rebase"),
       workMerge("feature/x", "rebase"),
-      workMerge("feature/y", "merge"),
-      workMerge("other", "rebase"),
-      workMerge("feature/*", "merge"),
-      promote("main", "staging", "merge"),
+      promote("develop", "main", "merge"),
+      promote("feature/x", "develop", "merge"),
     ]);
   });
 
-  it("review.mode が local：merge.method を見ずに squash で、決まりが squash 以外を言う base は refused", () => {
-    const g = graph(
-      { git: { base_branch: "main" }, merge: { base_methods: ["feature/*=merge", "lts=squash"] } },
-      { mergeMethod: "rebase", reviewMode: "local" },
-    );
-    expect(g.merges).toEqual([
-      workMerge("main", "squash"),
-      workMerge("feature/*", "merge", true),
-      workMerge("lts", "squash"),
-    ]);
-  });
-
-  it("review.mode が local の統合：to に決まりがなければ squash、env のように merge と書いてあれば refused", () => {
-    expect(
-      graph(GIT_FLOW, { reviewMode: "local" }).merges.filter((m) => m.kind === "promote"),
-    ).toEqual([promote("develop", "main", "squash")]);
-    expect(graph(ENV, { reviewMode: "local" }).merges.filter((m) => m.kind === "promote")).toEqual([
-      promote("main", "staging", "merge", true),
-      promote("staging", "production", "merge", true),
-    ]);
-  });
-
-  it("マージの方法の決まりが名指しするブランチは、統合の流れの to でなければ作業ブランチのレーンを持つ", () => {
-    const g = graph({
-      git: { base_branch: "main", promotions: ["main=staging"] },
-      merge: { base_methods: ["staging=merge", "lts=rebase", "main=merge"] },
-    });
-    expect(g.lanes).toEqual([
-      long("main", { default: true }),
-      long("staging"),
-      long("lts"),
-      work("main"),
-      work("lts"),
-    ]);
-    expect(g.merges).toEqual([
-      workMerge("main", "merge"),
-      workMerge("lts", "rebase"),
-      promote("main", "staging"),
+  it("review.mode が local：merge.method を見ず、統合も含めて squash", () => {
+    expect(graph(GIT_FLOW, { mergeMethod: "rebase", reviewMode: "local", epics }).merges).toEqual([
+      workMerge("develop", "squash"),
+      workMerge("feature/x", "squash"),
+      promote("develop", "main", "squash"),
+      promote("feature/x", "develop", "squash"),
     ]);
   });
 
@@ -357,20 +262,11 @@ describe("合流の方法", () => {
 
 describe("形に合わない決まり", () => {
   it("読み飛ばして、残りの決まりでグラフを作る", () => {
-    const g = graph({
-      git: { base_branch: "main", promotions: ["main=main", "main=staging"] },
-      merge: { base_methods: ["rel=fast", "rel=rebase"] },
-    });
+    const g = graph({ git: { base_branch: "main", promotions: ["main=main", "main=staging"] } });
     expect(g).toEqual({
-      lanes: [
-        long("main", { default: true }),
-        long("staging"),
-        long("rel"),
-        work("main"),
-        work("rel"),
-      ],
-      forks: [workFork("main"), workFork("rel")],
-      merges: [workMerge("main"), workMerge("rel", "rebase"), promote("main", "staging")],
+      lanes: [long("main", { default: true }), long("staging"), work("main")],
+      forks: [workFork("main")],
+      merges: [workMerge("main"), promote("main", "staging")],
     });
   });
 });

@@ -273,7 +273,6 @@ export const init = defineCommand({
               base_branch: baseBranch,
               ...presetRules,
             },
-            ...(preset.merge ? { merge: preset.merge } : {}),
           });
           created.push(CONFIG_FILE);
         }

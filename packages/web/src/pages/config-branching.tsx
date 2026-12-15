@@ -150,7 +150,7 @@ export function branchingLayout(graph: BranchingGraph): BranchingLayout {
     const toY = longY(merge.to);
     if (fromY === undefined || toY === undefined) continue;
     promotes.push({ merge, fromY, toY, x: cursor });
-    cursor += 24 + textWidth(methodText(merge), 10) + 12;
+    cursor += 24 + textWidth(merge.method, 10) + 12;
   }
   const width = cursor + 16;
 
@@ -176,20 +176,15 @@ export function branchingLayout(graph: BranchingGraph): BranchingLayout {
   };
 }
 
-/** 合流の方法の表示。dg merge が拒む方法には印を付ける */
-function methodText(merge: BranchingMerge): string {
-  return merge.refused ? tr("{0}（拒まれる）", merge.method) : merge.method;
-}
-
 /** 2 つの行を結ぶ曲線（x0 の from の行から x1 の to の行へ） */
 function curve(x0: number, y0: number, x1: number, y1: number): string {
   const mid = (x0 + x1) / 2;
   return `M${x0} ${y0} C${mid} ${y0} ${mid} ${y1} ${x1} ${y1}`;
 }
 
-/** 合流の線の飾り（統合か、dg merge が拒むか） */
+/** 合流の線の飾り（統合か） */
 function mergeClass(merge: BranchingMerge): string {
-  return `config-branching-merge${merge.kind === "promote" ? " promote" : ""}${merge.refused ? " refused" : ""}`;
+  return `config-branching-merge${merge.kind === "promote" ? " promote" : ""}`;
 }
 
 /** git のグラフ。名前の列と線の列を 1 つの SVG に描く */
@@ -258,7 +253,7 @@ function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
                   y={r.y - 7}
                   textAnchor="middle"
                 >
-                  {methodText(w.merge)}
+                  {w.merge.method}
                 </text>
               </>
             ) : null}
@@ -270,7 +265,7 @@ function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
           <path className={mergeClass(p.merge)} d={curve(p.x, p.fromY, p.x + 20, p.toY)} />
           <circle className={`${mergeClass(p.merge)} dot`} cx={p.x + 20} cy={p.toY} r={5.5} />
           <text className="config-branching-method" x={p.x + 24} y={(p.fromY + p.toY) / 2 + 4}>
-            {methodText(p.merge)}
+            {p.merge.method}
           </text>
         </g>
       ))}
@@ -345,12 +340,6 @@ export function BranchingOverview({
               <li key={`${i}-${m.from}-${m.to}`} data-merge={`${m.from}>${m.to}`}>
                 <code>{m.from}</code> → <code>{m.to}</code>{" "}
                 {m.kind === "promote" ? tr("統合 {0}", m.method) : m.method}
-                {m.refused ? (
-                  <span className="config-branching-refused">
-                    {" "}
-                    {tr("（review.mode が local の dg merge は squash でないので拒む）")}
-                  </span>
-                ) : null}
               </li>
             ))}
           </ul>

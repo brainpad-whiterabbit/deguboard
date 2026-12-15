@@ -82,15 +82,11 @@ export function isSafeBranchName(name: string): boolean {
 }
 
 /**
- * config の `<key>=<value>` の 1 項目を分ける（git.promotions・merge.base_methods）。
- * splitAt は最初と最後のどちらの `=` で分けるか（`=` を含められるのが値の側なら first、キーの側なら last）。
- * 両側は前後の空白を除く。`=` がないか先頭にあれば undefined。値の形はそれぞれの読み手が確かめる
+ * config の `<key>=<value>` の 1 項目を、最初の `=` で分ける（git.promotions）。`=` を含められるのは値の側だけ。
+ * 両側は前後の空白を除く。`=` がないか先頭にあれば undefined。値の形は読み手が確かめる
  */
-export function splitKeyValue(
-  entry: string,
-  splitAt: "first" | "last",
-): { key: string; value: string } | undefined {
-  const at = splitAt === "first" ? entry.indexOf("=") : entry.lastIndexOf("=");
+export function splitKeyValue(entry: string): { key: string; value: string } | undefined {
+  const at = entry.indexOf("=");
   if (at <= 0) return undefined;
   return { key: entry.slice(0, at).trim(), value: entry.slice(at + 1).trim() };
 }

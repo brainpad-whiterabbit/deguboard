@@ -13,12 +13,7 @@ import {
   MODE_VALUE_INPUTS,
   readBranchingMode,
 } from "./branching.js";
-import {
-  decideLocalMergeMethod,
-  decideMergeMethod,
-  parseBaseMethod,
-  type MergeMethod,
-} from "./merge-method.js";
+import { decideMergeMethod, type MergeMethod } from "./merge-method.js";
 import { epicPromoteTargetOf, parsePromotion } from "./promote.js";
 import type { ReviewMode } from "./review-mode.js";
 
@@ -38,9 +33,9 @@ export interface BranchingGroupFacts {
 export interface BranchingFacts {
   /** config のブランチ戦略の値（model/branching.ts の BRANCHING_CONFIG_KEYS） */
   values: BranchingValues;
-  /** config の merge.method（決まりに当たらない base の、dg pr merge の方法） */
+  /** config の merge.method（統合でない dg pr merge の方法） */
   mergeMethod: MergeMethod;
-  /** config の review.mode。local は dg merge が squash だけを作り、squash 以外の決まりに当たる base を拒む */
+  /** config の review.mode。local は dg merge が squash だけを作る */
   reviewMode: ReviewMode;
   /** 開いている Epic */
   epics: readonly BranchingGroupFacts[];
@@ -49,14 +44,13 @@ export interface BranchingFacts {
 }
 
 /**
- * レーン。branch は名前のある長く続くブランチ、pattern は merge.base_methods のパターン（feature/* など。当たるブランチの代表）、
- * work はチケットの作業ブランチ（base ごとに 1 本で代表する）。
- * branch と pattern は name で一意。work は base で一意で、forks に base からの 1 件、merges に base への 1 件を持つ
+ * レーン。branch は名前のある長く続くブランチ、work はチケットの作業ブランチ（base ごとに 1 本で代表する）。
+ * branch は name で一意。work は base で一意で、forks に base からの 1 件、merges に base への 1 件を持つ
  */
 export interface BranchingLane {
   name: string;
-  kind: "branch" | "pattern" | "work";
-  /** work のときの、切る元でマージの向き先のレーン（branch か pattern の name）。ほかは null */
+  kind: "branch" | "work";
+  /** work のときの、切る元でマージの向き先のレーン（branch の name）。branch は null */
   base: string | null;
   /** 既定の base（git.base_branch）か */
   default: boolean;
@@ -79,15 +73,13 @@ export interface BranchingFork {
 
 /**
  * 合流（from を to へ入れる）とその方法。work は作業ブランチを base へ、promote は長く続くブランチどうしの統合
- * （git.promotions の宣言と、dg が作った Epic の base）。refused は、review.mode が local で方法が squash でない
- * （dg merge が拒む）とき
+ * （git.promotions の宣言と、dg が作った Epic の base）
  */
 export interface BranchingMerge {
   from: string;
   to: string;
   kind: "work" | "promote";
   method: MergeMethod;
-  refused: boolean;
 }
 
 export interface BranchingGraph {
@@ -132,27 +124,21 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
  * グラフのデータを決める。形に合わない決まりは読み飛ばす（スキーマが弾くので、ここに来るのは手で書いたファイルだけ）。
  *
  * 長く続くレーンは、値と Epic・Iteration が名指しするブランチを、既定の base・統合の流れの from と to・
- * マージの方法の決まりのパターン・Epic の base・Iteration の base の順に、初めて出たところへ置く。`*` のあるパターンは pattern、
- * ないものは branch。
+ * Epic の base・Iteration の base の順に、初めて出たところへ置く。
  *
- * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base、Epic・Iteration の base、マージの方法の決まりが
- * 名指しするレーン。最後のものは、統合の流れの to でもあるときは置かない（環境のブランチのように、統合だけが向かうブランチに
- * 決まりを書く使い方があり、そこに作業は向かわない）。
+ * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base と、Epic・Iteration の base。
  *
  * 統合の合流は、git.promotions の宣言と、dg が作ったと記録した Epic の base（宣言があればその to、なければ既定の base へ。
  * dg next が統合を勧めるときと同じ model/promote.ts の epicPromoteTargetOf で決める）。人が用意した Epic の base と Iteration の base は、宣言がなければ
  * 統合の合流を持たない。
  *
- * 方法は、マージするコマンドと同じ関数で決める。review.mode が pr なら dg pr merge の決め方（decideMergeMethod。
- * 統合はマージコミット、ほかは決まり、なければ merge.method）。local なら dg merge の決め方（decideLocalMergeMethod。squash で、
- * 決まりが squash 以外を言う base は拒む）で、統合チケットも同じに扱われる
+ * 方法は、review.mode が pr なら dg pr merge と同じ関数で決める（decideMergeMethod。統合はマージコミット、ほかは merge.method）。
+ * local なら、dg merge は統合チケットも含めていつも squash する
  */
 export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const { values } = facts;
   const defaultBase = values.git.base_branch;
   const promotions = (values.git.promotions ?? []).flatMap((e) => parsePromotion(e) ?? []);
-  const baseMethods = values.merge?.base_methods ?? [];
-  const patterns = baseMethods.flatMap((e) => parseBaseMethod(e)?.pattern ?? []);
   const epics = facts.epics.filter(hasBase);
   const iterations = facts.iterations.filter(hasBase);
 
@@ -163,7 +149,7 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
     if (!found) {
       found = {
         name,
-        kind: name.includes("*") ? "pattern" : "branch",
+        kind: "branch",
         base: null,
         default: name === defaultBase,
         epics: [],
@@ -179,23 +165,13 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
     lane(promotion.from);
     lane(promotion.to);
   }
-  for (const pattern of patterns) lane(pattern);
   for (const epic of epics) add(lane(epic.base).epics, epic.id);
   for (const iteration of iterations) add(lane(iteration.base).iterations, iteration.id);
 
-  const mergeInto = (to: string, promote: boolean): Pick<BranchingMerge, "method" | "refused"> => {
-    if (facts.reviewMode === "local") {
-      const { method, refused } = decideLocalMergeMethod({ base: to, baseMethods });
-      return { method, refused };
-    }
-    const { method } = decideMergeMethod({
-      base: to,
-      baseMethods,
-      fallback: facts.mergeMethod,
-      promote,
-    });
-    return { method, refused: false };
-  };
+  const methodOf = (promote: boolean): MergeMethod =>
+    facts.reviewMode === "local"
+      ? "squash"
+      : decideMergeMethod({ fallback: facts.mergeMethod, promote });
 
   const forks: BranchingFork[] = [];
   const merges: BranchingMerge[] = [];
@@ -222,20 +198,19 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
     const name = WORK_BRANCH_FORM;
     lanes.push({ name, kind: "work", base, default: false, epics: [], iterations: [] });
     forks.push({ from: base, to: name, kind: "work", created: null });
-    merges.push({ from: name, to: base, kind: "work", ...mergeInto(base, false) });
+    merges.push({ from: name, to: base, kind: "work", method: methodOf(false) });
   };
   workLane(defaultBase);
   for (const group of [...epics, ...iterations]) workLane(group.base);
-  for (const pattern of patterns) if (!promotions.some((p) => p.to === pattern)) workLane(pattern);
 
   // 統合の合流。宣言を先に置き、dg が作った Epic の base は、宣言のないものだけを既定の base へ向ける
   for (const promotion of promotions)
-    merges.push({ ...promotion, kind: "promote", ...mergeInto(promotion.to, true) });
+    merges.push({ ...promotion, kind: "promote", method: methodOf(true) });
   for (const epic of epics) {
     const to = epicPromoteTargetOf(epic, promotions, defaultBase);
     if (to === undefined) continue;
     if (merges.some((m) => m.kind === "promote" && m.from === epic.base)) continue;
-    merges.push({ from: epic.base, to, kind: "promote", ...mergeInto(to, true) });
+    merges.push({ from: epic.base, to, kind: "promote", method: methodOf(true) });
   }
 
   return { lanes, forks, merges };

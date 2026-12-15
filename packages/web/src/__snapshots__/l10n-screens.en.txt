@@ -276,9 +276,9 @@ Workflow
 [placeholder] Search settings (name, key, description)
 [aria-label] Filter settings
 All
-37
+36
 Changed by the team
-32
+31
 Changed by me
 2
 I can change
@@ -752,8 +752,8 @@ When empty: Runs nothing
 Argument array of the setup command run first in a work worktree that claim created (e.g. [mise, run, setup]). Empty runs nothing. If it fails, claim still succeeds and the warnings give the failure and the command to run by hand
 When empty: Runs nothing
 Branching strategy
-6 settings
-5 changed
+5 settings
+4 changed
 Mode read from the values
 github-flow
 Base branch
@@ -786,8 +786,8 @@ git.base_branch
 When empty: Returns to the default (in personal settings, to the team's value)
 Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base
 Adjust individually
-5 settings
-5 changed
+4 settings
+4 changed
 Flows between long-lived branches
 [title] Reset to default Empty
 [aria-label] Reset to Default
@@ -823,26 +823,7 @@ rebase
 Merge method dg pr merge uses by default
 Details
 merge.method
-Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)
-Merge method by base branch
-[title] Reset to default Empty
-[aria-label] Reset to Default
-↺
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting merge.base_methods)
-Empty
-[aria-label] Items
-[placeholder] e.g. [feature/*=squash, main=merge]
-Add
-[title] Merge method by the base branch's name, as <pattern>=<method>
-Merge method by the base branch's name, as <pattern>=<method>
-Details
-merge.base_methods
-When empty: merge.method applies to every base
-Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is a branch name without the remote name, where * stands for any run of characters, / included (such as feature/* or main) and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged
-When empty: merge.method applies to every base
+Merge method dg pr merge uses when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase)
 Delete the work branch after merging
 [title] Reset to default false
 [aria-label] Reset to Default
