@@ -96,8 +96,8 @@ sequenceDiagram
 ### Cases not drawn
 
 - Tickets whose gate is `low` or `free` have no review or fix Runs ([Quality gate levels](usage.md#quality-gate-levels))
-- Only marked subagents have Runs. An agent's `ticket claim` opens no Run, and work the parent does itself (such as work that needs no PR) is in no Run
-- Where the hooks do not reach the agent, the Runs of marked subagents are not recorded. Check with `dg hooks check` ([Use other agents](usage.md#use-other-agents))
+- Where the hooks reach the session, only marked subagents have Runs. An agent's `ticket claim` opens no Run there, and work the parent does itself (such as work that needs no PR) is in no Run
+- Where the hooks do not reach the agent, the Runs of marked subagents are not recorded, and work the parent does itself gets its Run from the claim (a repeated claim and `run start` also open one). Check with `dg hooks check` ([Use other agents](usage.md#use-other-agents))
 - Usage, tool counts, and the seconds a Run waited for its parent or ran checks and tests stay empty when `metrics.read_transcripts` is false (true by default) or the machine sets `DEGUBOARD_NO_TRANSCRIPTS`. The last three are counted only for Claude Code ([Count tokens](usage.md#count-tokens))
 - Before ready at gate `high` or `low`, when the remote work branch does not contain the current base, `dg next` returns a step to merge the base in and push, and opens no Run (details in `dg next --help`)
 - Edge cases, such as what a crashed session leaves, a review result that no Run owns, and a fix Run still open at the next boundary, are in `dg hook --help` and [ADR-025](adr/ADR-025-runs-by-hooks.md)
