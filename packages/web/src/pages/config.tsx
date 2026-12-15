@@ -36,7 +36,8 @@
 // 人が開け閉めしていない節は、変えた項目か上書きのある節と「コミットと push」の節を開く（sectionOpen）。そうして開いた節は、
 // その項目を既定に戻して保存しても（上書きを外しても）画面を開いている間は閉じない。検索か絞り込みをしている間は当たった節をすべて開く。
 // 検索欄の横には絞り込み（すべて・チームで変えた・自分で変えている・自分で変えられる。判定は config-source.ts の filterHit）を
-// 検索に当たった数（行に出るものだけ。「差し込み先を足す」の候補は数えない）と一緒に並べ、検索と重ねて当てる。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
+// 検索に当たった数（行に出るものだけ。「差し込み先を足す」の候補は数えない）と一緒に並べ、検索と重ねて当てる。
+// 節の見出しの数・節に出す項目・絞り込みの数と当たり・差し込み先の行の出し方は config-counts.ts が決める。書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
 // - 上書きしていない項目：欄はチームで共有する config.yaml の値（view.team。書いていなければ既定）を出し、config.set で書く。
 //   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す。個人で上書きできる項目（scope が local）には
 //   「自分だけ変える」を出し、押すとチームの値を入れた欄を行の下に開く。値を変えて確定するまで書かず（開いただけで
@@ -90,11 +91,21 @@ import { BranchingSetForm } from "./config-branching-set.js";
 import { formatValue, ListInput } from "./config-list.js";
 import { cellKey, COMMON_COLUMN, modelGrid, type ModelGrid } from "./config-models.js";
 import {
+  configSections,
+  fieldFilterCounts,
+  filterCounts as filterCountsOf,
+  filteredExtras,
+  noteInRows,
+  noteRows,
+  noteShown,
+  type SectionCounts,
+} from "./config-counts.js";
+import {
   changeWrite,
   clearsToDefault,
   FIELD_FILTERS,
   fieldSource,
-  filterHit,
+  isEmptyValue,
   openedWrite,
   unsetWrite,
   valueAt,
@@ -912,58 +923,33 @@ export function ConfigPage() {
   }, [pending]);
 
   /**
-   * 出す項目のまとまりと、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）と、検索に当たった項目（searchHits）。
-   * count・changed・own は節の見出しに出す数で、検索と絞り込みの前の項目の数と、そのうち上書きしていなくてチームが既定から変えた項目の数、
-   * 自分で上書きしている項目の数（行の左の線と同じ分け方。上書き中の行はチームの値が既定と違っても own にだけ数える）。
-   * 節に出す項目は、検索と絞り込みの両方に当たった項目
+   * 出す節（見出しの数と出す項目）と、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）と、検索に当たった項目（searchHits）。
+   * 数え方と出す項目は config-counts.ts の configSections が決める。ここは項目ごとの出どころ・まとまり・検索の当たり方を渡すだけ
    */
-  const { groups, detailHits, searchHits } = useMemo(() => {
-    const detailHits = new Set<string>();
-    const searchHits: { field: ConfigField; source: FieldSource }[] = [];
-    const fields = view?.fields ?? [];
-    const shown = new Set<string>();
-    for (const f of fields) {
-      const match = fieldMatch(f, query);
-      if (match === null) continue;
-      if (match === "detail") detailHits.add(f.key);
-      const source = fieldSource(f, view!.team, view!.local);
-      searchHits.push({ field: f, source });
-      if (filterHit(filter, f, source)) shown.add(f.key);
-    }
+  const {
+    sections: groups,
+    detailHits,
+    searchHits,
+  } = useMemo(() => {
     const branchingKeys = branching?.keys ?? [];
-    const groups = [...GROUPS, OTHER_GROUP]
-      .map((g) => {
-        const all = fields.filter((f) => groupOf(f.key, branchingKeys) === g.id);
-        const sources = all.map((f) => fieldSource(f, view!.team, view!.local));
-        const countsOf = (keep: (f: ConfigField) => boolean) => {
-          const s = sources.filter((_, i) => keep(all[i]!));
-          return {
-            count: s.length,
-            changed: s.filter((x) => x.modified).length,
-            own: s.filter((x) => x.layer === "local").length,
-          };
-        };
-        return {
-          ...g,
-          ...countsOf(() => true),
-          // ブランチ戦略の節の「個別に調整」に畳む項目の数（検索と絞り込みの前）
-          more: g.id === BRANCHING_GROUP ? countsOf(isBranchingMore) : null,
-          fields: all.filter((f) => shown.has(f.key)),
-        };
-      })
-      .filter((g) => g.fields.length > 0);
-    return { groups, detailHits, searchHits };
+    const facts = (view?.fields ?? []).map((f) => ({
+      field: f,
+      source: fieldSource(f, view!.team, view!.local),
+      group: groupOf(f.key, branchingKeys),
+      match: fieldMatch(f, query),
+    }));
+    // ブランチ戦略の節は git.base_branch のほかを「個別に調整」に畳む
+    return configSections([...GROUPS, OTHER_GROUP], facts, filter, {
+      group: BRANCHING_GROUP,
+      has: isBranchingMore,
+    });
   }, [view, query, filter, branching]);
 
-  /**
-   * 検索に当たった項目の絞り込みごとの数。数えるのは行に出る項目だけで、行に出ない差し込み先（「差し込み先を足す」の候補。
-   * notesTable の分け方）は数えない（ボタンの数と、押して出る行の数を揃える）
-   */
-  const fieldHits: Record<FieldFilter, number> = { all: 0, team: 0, own: 0, overridable: 0 };
-  for (const { field, source } of searchHits) {
-    if (isNoteKey(field.key) && query.trim() === "" && !notesShown(field)) continue;
-    for (const k of FIELD_FILTERS) if (filterHit(k, field, source)) fieldHits[k]++;
-  }
+  /** 検索に当たった項目の絞り込みごとの数。行に出ない差し込み先（notesTable の分け方）は数えない */
+  const fieldHits = fieldFilterCounts(
+    searchHits,
+    (f) => !isNoteKey(f.key) || noteInRows(query, notesShown(f)),
+  );
 
   /** 振り返りの節に出す観点。既定のままの観点は表示言語の訳にしてから検索する。検索に当たらなければ空 */
   const retro = useMemo(
@@ -1012,23 +998,14 @@ export function ConfigPage() {
         : [],
     [hasLabels, teamAxes, view, query],
   );
-  /**
-   * 絞り込みで出す観点と軸。観点はチームだけが持つので、「チームで変えた」には既定と違う観点（retroChanged）を出し、自分の 2 つには出さない。
-   * 軸は既定を持たず（書いていないのが既定）チームだけが持つので、「すべて」のときだけ出す
-   */
-  const shownRetro =
-    filter === "all"
-      ? retro
-      : filter === "team"
-        ? retro.filter((m) => Object.hasOwn(retroChanged, m.id))
-        : [];
-  const shownAxes = filter === "all" ? labelAxes : [];
-  /** 絞り込みごとの数。検索に当たったもの（項目・観点・軸）を数える */
-  const filterCounts: Record<FieldFilter, number> = {
-    ...fieldHits,
-    all: fieldHits.all + retro.length + labelAxes.length,
-    team: fieldHits.team + retro.filter((m) => Object.hasOwn(retroChanged, m.id)).length,
-  };
+  /** 絞り込みで出す観点と軸と、絞り込みごとの数（検索に当たった項目・観点・軸。分け方は config-counts.ts） */
+  const { retro: shownRetro, axes: shownAxes } = filteredExtras(
+    filter,
+    retro,
+    retroChanged,
+    labelAxes,
+  );
+  const filterCounts = filterCountsOf(fieldHits, retro, retroChanged, labelAxes);
 
   return (
     <div className="config-page">
@@ -1220,10 +1197,7 @@ export function ConfigPage() {
    * 変えた数は渡さない（変えた項目があっても既定では閉じ、見出しの数で知らせる）。検索か絞り込みの間は当たった項目があれば開いて出し、
    * なければ出さない。項目の確かめを待つ間・開いた欄・保存中は、その項目の行を隠さないよう開いておく
    */
-  function branchingMore(
-    counts: { count: number; changed: number; own: number },
-    fields: ConfigField[],
-  ) {
+  function branchingMore(counts: SectionCounts, fields: ConfigField[]) {
     if (searching && fields.length === 0) return null;
     const busy = fields.some(
       (f) => pending?.key === f.key || opened?.key === f.key || saving.has(f.key),
@@ -1254,13 +1228,11 @@ export function ConfigPage() {
   }
 
   /**
-   * guide.notes.* の表（notes は検索と絞り込みに当たった項目）。行に出すのは notesShown の項目だけで、ほかは表の上の
-   * 「差し込み先を足す」の候補にする（どの差し込み先も同じ説明なので、値のない 19 の行で同じ例の文を繰り返さない）。
-   * 検索語があるときは当たった項目をすべて行に出す（値のない差し込み先を名前で探して、そのまま書けるように）
+   * guide.notes.* の表（notes は検索と絞り込みに当たった項目）。行と「差し込み先を足す」の候補の分け方は config-counts.ts の noteRows
+   * （どの差し込み先も同じ説明なので、値のない 19 の行で同じ例の文を繰り返さない）
    */
   function notesTable(notes: ConfigField[]) {
-    const rows = query.trim() !== "" ? notes : notes.filter(notesShown);
-    const candidates = notes.filter((f) => !rows.includes(f));
+    const { rows, candidates } = noteRows(notes, query, notesShown);
     return (
       <NotesTable
         field={notes[0]!}
@@ -1284,21 +1256,18 @@ export function ConfigPage() {
   }
 
   /**
-   * guide.notes.* の行に出すか。効いている値があるか、上書きしているか（自分の空の値で隠れたチームの値を見失わない）、
-   * 「足す」で足したか、入力中・確かめ待ち・開いた欄・保存中・項目の下のメッセージがある（出したものを行ごと隠さない）
+   * guide.notes.* の行に出すか（決めるのは config-counts.ts の noteShown）。画面が行を出したままにするのは、「足す」で足したか、
+   * 入力中・確かめ待ち・開いた欄・保存中・項目の下のメッセージがある項目
    */
   function notesShown(f: ConfigField): boolean {
-    const source = fieldSource(f, view!.team, view!.local);
-    return (
-      !isEmptyValue(source.value) ||
-      source.layer === "local" ||
+    const held =
       addedNotes.has(f.key) ||
       Object.hasOwn(drafts, f.key) ||
       pending?.key === f.key ||
       opened?.key === f.key ||
       saving.has(f.key) ||
-      messages[f.key] !== undefined
-    );
+      messages[f.key] !== undefined;
+    return noteShown(fieldSource(f, view!.team, view!.local), held);
   }
 
   /**
@@ -1879,16 +1848,6 @@ function OpenedField({
         </button>
       </div>
     </div>
-  );
-}
-
-/** 空の値か（空のときの動きを欄の下に出す）。リストは中身がないとき */
-function isEmptyValue(value: unknown): boolean {
-  return (
-    value === undefined ||
-    value === null ||
-    value === "" ||
-    (Array.isArray(value) && value.length === 0)
   );
 }
 
