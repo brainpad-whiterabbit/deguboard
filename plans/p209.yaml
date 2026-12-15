@@ -1,0 +1,67 @@
+id: p209
+tickets: [t1427, t1428, t1429, t1430, t1431, t1432, t1433, t1434, t1435, t1436, t1437, t1438]
+after:
+  t1428:
+    - t1427
+  t1429:
+    - t1428
+  t1430:
+    - t1429
+  t1431:
+    - t1430
+  t1432:
+    - t1431
+  t1433:
+    - t1432
+  t1434:
+    - t1433
+  t1435:
+    - t1434
+  t1436:
+    - t1435
+  t1437:
+    - t1436
+  t1438:
+    - t1437
+pending_approval: true
+details:
+  t1427:
+    scope: モード long-lived・git-flow・env とプリセット 4 つを外す。下の config の決まりは残す
+    approach: model/branching.ts の BRANCHING_MODES とプリセットを絞り、読み取りと set の判定とヘルプを合わせる
+    tier: standard
+  t1428:
+    scope: 設定画面のモードの選択肢と中の値の欄を github-flow だけにする
+    tier: standard
+  t1429:
+    scope: "git.label_bases と base の出どころ label を外す。記録済みの base_from: label は読める"
+    approach: decideTicketBase から label を外し、BASE_SOURCES の label は読むためだけに残す
+    tier: standard
+  t1430:
+    scope: git.label_prefixes と作業ブランチの接頭辞を外す
+    tier: standard
+  t1431:
+    scope: merge.base_methods を外す。統合チケットのマージコミットは残す
+    tier: standard
+  t1432:
+    scope: git.promotions とそれによる統合の勧めを外す。Epic の base の統合の勧めは残す
+    tier: standard
+  t1433:
+    scope: backport の作成と勧めを外す。記録済みの欄は読める
+    tier: heavy
+  t1434:
+    scope: 外した 4 項目が config に残っていれば validate と config show が警告する
+    tier: standard
+  t1435:
+    scope: git.branching.mode・unit を足し、claim が feature/<ID> を Epic・Iteration の base に書く
+    approach: decideTicketBase の事実に単位から導いた base を足し、claim が base_created と同じ書き込みで Epic・Iteration の base を書く
+    tier: heavy
+  t1436:
+    scope: dg config branching set と dg init --branching で feature と単位を書く
+    tier: standard
+  t1437:
+    scope: 設定画面で feature と単位を選んで書く
+    tier: standard
+  t1438:
+    scope: Iteration の base の統合の勧めと、未統合の Iteration・Epic の close の拒否
+    approach: promote-next に Iteration の候補を足し、close の拒否は Epic と共通の git を読まない判定の関数に置く
+    tier: heavy
