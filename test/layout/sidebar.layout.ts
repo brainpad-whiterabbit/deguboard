@@ -910,7 +910,8 @@ describe.each(SCHEMES)("左パネルのカンバンの上の端に貼り付け�
       });
       await page.locator(".board-pin.is-pinned").waitFor();
       const stuck = await page.evaluate(async () => {
-        await new Promise((r) => requestAnimationFrame(() => r(null)));
+        // 貼り付いた印が付いた直後の 1 フレーム目は、縮めた後の高さを ResizeObserver がまだ書いていないことがあるので、2 フレーム待つ
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
         const main = document.querySelector<HTMLElement>(".page")!;
         const box = main.getBoundingClientRect();
         const pin = document.querySelector<HTMLElement>(".board-pin")!;
@@ -1104,6 +1105,76 @@ describe.each(SCHEMES)("左パネルのカンバンの上の端に貼り付け�
       await page.waitForFunction(() => document.querySelector(".page")!.scrollTop === 0);
       // 一番上では貼り付いた形を戻す
       await page.waitForFunction(() => !document.querySelector(".board-pin.is-pinned"));
+    } finally {
+      await context.close();
+    }
+  });
+
+  // 短いパネルでは、貼り付いた見出しの高さを画面の 6 割までに収め、超える分は見出しの中でスクロールする。節の見出しは収めた見出しのすぐ下
+  it("幅 300px・高さ 240px で、Epic と絞り込みの欄で伸びた見出しは貼り付いている間 6 割までに収めて中でスクロールし、節の見出しはそのすぐ下に貼り付き、「表示」のメニューは切れない", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 300, height: 240 },
+      colorScheme: scheme,
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto(`${server.url}?surface=sidebar#/board`, { waitUntil: "networkidle" });
+      await page.locator(".board .column").first().waitFor();
+      await page.locator(".board-pin .epic-chips button", { hasText: "e1" }).first().click();
+      await page.locator(".board-pin .epic-head").waitFor();
+      await page.locator(".board-pin .filter-toggle").click();
+      await page.locator(".board-pin #board-filters").waitFor();
+      const full = await page.evaluate(
+        () => document.querySelector(".board-pin")!.getBoundingClientRect().height,
+      );
+      expect(full, "貼り付く前の見出しは 6 割より高い（検査の前提）").toBeGreaterThan(240 * 0.6);
+
+      const scrollToFirst = () =>
+        page.evaluate(async () => {
+          const main = document.querySelector<HTMLElement>(".page")!;
+          const pinBottom = document.querySelector(".board-pin")!.getBoundingClientRect().bottom;
+          const first = document.querySelector<HTMLElement>(".board > details.column[open]")!;
+          main.scrollTop += first.getBoundingClientRect().top - pinBottom + 10;
+          await new Promise((r) => requestAnimationFrame(() => r(null)));
+        });
+      await scrollToFirst();
+      await page.locator(".board-pin.is-pinned").waitFor();
+      // 収めた分だけ節が動くので、もう一度送る
+      await scrollToFirst();
+      const m = await page.evaluate(async () => {
+        // 収めた後の高さを ResizeObserver が書くまで 2 フレーム待つ
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+        const main = document.querySelector<HTMLElement>(".page")!;
+        const pin = document.querySelector<HTMLElement>(".board-pin")!;
+        const rect = pin.getBoundingClientRect();
+        const first = document.querySelector<HTMLElement>(".board > details.column[open]")!;
+        return {
+          height: rect.height,
+          bottom: rect.bottom,
+          measured: parseFloat(main.style.getPropertyValue("--dg-board-head-h")),
+          scrolls: pin.scrollHeight > pin.clientHeight,
+          summaryTop: first.querySelector("summary")!.getBoundingClientRect().top,
+        };
+      });
+      expect(m.height, "貼り付いた見出しは 6 割まで").toBeLessThanOrEqual(240 * 0.6 + 1);
+      expect(m.scrolls, "超える分は見出しの中でスクロールする").toBe(true);
+      expect(Math.abs(m.measured - m.height), "測った高さを書く").toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(m.summaryTop - m.bottom),
+        "節の見出しは収めた見出しのすぐ下",
+      ).toBeLessThanOrEqual(1);
+
+      // 「表示」のメニューを開いている間は上限を外し、メニューを見出しの枠で切らない
+      await page.locator(".board-pin .view-toggle").click();
+      await page.locator(".board-pin .view-menu-list").waitFor();
+      expect(
+        await page.evaluate(
+          () => getComputedStyle(document.querySelector(".board-pin")!).overflowY,
+        ),
+        "メニューを開いている間は見出しの枠で切らない",
+      ).toBe("visible");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".view-menu-list"));
     } finally {
       await context.close();
     }

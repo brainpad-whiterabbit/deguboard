@@ -2263,8 +2263,10 @@ button.row-label.label-procedure[aria-pressed="true"] {
 }
 /* カンバンは貼り付いた見出し（.board-pin）の高さを測って --dg-board-head-h に書く（sticky-band.tsx の useStickyHeight）。
    状態の節の見出しはその下に貼り付く。キーで行へ移ったとき、見出しと貼り付いた節の見出しの下に行が隠れないよう、寄せ先を下げる。
-   スクロールの錨（overflow-anchor）は切る。貼り付いて目標を縮めると、錨が縮んだ分だけ一覧を上へ戻し、一番上の近くでは見出しの直前の目印が
-   また見えて目標が戻り、貼り付きが行き来する */
+   スクロールの錨（overflow-anchor）は一覧の全体で切る。貼り付いて目標を縮めると、錨が縮んだ分だけ一覧を上へ戻し、一番上の近くでは見出しの直前の目印が
+   また見えて目標が戻り、貼り付きが行き来する。錨に選ばれるのは見出しの下の行なので、見出しと目印だけで切っても止まらない（見出しが伸び縮みすると
+   行が動き、錨がその分を戻す。Epic や絞り込みの欄で見出しが伸びたときも、戻すと伸びた見出しの下に行が隠れる）。
+   そのため、ライブの更新で見えている所より上の節に行が増減すると、読んでいた行がその分だけ動く。これは受け入れる */
 [data-surface="sidebar"] .page:has(> section > .board-pin) {
   --dg-sticky-band-h: var(--dg-board-head-h, 0px);
   --dg-sticky-section-h: 26px;
@@ -2289,6 +2291,14 @@ button.row-label.label-procedure[aria-pressed="true"] {
 [data-surface="sidebar"] .board-pin.is-pinned .head-goal {
   -webkit-line-clamp: 1;
   line-clamp: 1;
+}
+/* 短いパネルで札の行・Epic の見出し・絞り込みの欄が重なっても一覧の行の場所が残るよう、貼り付いている間は見出しの高さを画面の 6 割までにし、
+   超える分は見出しの中でスクロールする（節の見出しを下げる量は、収めた後の測った高さ）。「表示」のメニュー（.view-menu-list）は見出しの中に
+   重ねて描くので、開いている間は上限を外す（外さないと見出しの枠で切れる。頼む一覧と右クリックのメニューは body に描くので切れない） */
+[data-surface="sidebar"] .board-pin.is-pinned:not(:has(.view-menu-list)) {
+  max-height: 60vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 /* バックログは貼り付けた検索の行が帯の代わりで、その下に効いている条件の札の行を重ねると伸びる */
 [data-surface="sidebar"] .page:has(> section > .backlog-search) {
