@@ -321,6 +321,12 @@ describe("dg", () => {
       },
       write: null,
     });
+    const comma = ["config", "branching", "set", "env", "--env", "staging,production"];
+    expect((await dg(f.cloneA, ["--json", ...comma, "--dry-run"])).json().data.mode).toEqual({
+      mode: "env",
+      base: "main",
+      envs: ["staging", "production"],
+    });
     const read = async () => (await dg(f.cloneA, ["--json", "config", "branching"])).json().data;
     expect((await read()).mode).toEqual({ mode: "github-flow", base: "main" });
 

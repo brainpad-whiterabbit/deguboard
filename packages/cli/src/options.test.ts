@@ -117,6 +117,18 @@ describe("Zod → オプション", () => {
     expect(() => parse("ticket.list", ["--status", "nope"])).toThrow();
   });
 
+  it("ches・shes・xes で終わる配列は es を落とした単数形になる（branches → --branch）", () => {
+    expect(
+      parse("config.branching.set", ["long-lived", "--branch", "a,b", "--branch", "c"]),
+    ).toEqual({ mode: "long-lived", branches: ["a", "b", "c"] });
+    expect(() => parse("config.branching.set", ["long-lived", "--branche", "a"])).toThrow();
+    // envs のように s を 1 つ落とす形はそのまま
+    expect(parse("config.branching.set", ["env", "--env", "staging,production"])).toEqual({
+      mode: "env",
+      envs: ["staging", "production"],
+    });
+  });
+
   it("すべてのコマンドの入力を落とさずにオプションか位置引数にできる", () => {
     for (const def of commands) {
       const shapes = shapesOf(def);

@@ -467,7 +467,8 @@ describe("VS Code の実機の左パネル", () => {
       for (let attempt = 1; ; attempt++) {
         await copy.click();
         await done.waitFor();
-        expect((await composer.boundingBox())!.height).toBe(height);
+        // boundingBox は小数を返し、描き直しで端数が揺れることがあるので、1px 未満の差は同じ高さとみなす
+        expect(Math.abs((await composer.boundingBox())!.height - height)).toBeLessThan(1);
         const shot = await host.screenshot("ask-copied", theme);
         await access(shot.sidebar);
         if (await done.isVisible()) break;
