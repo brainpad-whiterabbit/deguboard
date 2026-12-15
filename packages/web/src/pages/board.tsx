@@ -5,10 +5,10 @@
 // Epic の札の列は、選んでいる範囲のチケットがある開いた Epic と「なし」（件数は範囲の Epic のないチケット）。絞っている Epic は残す。
 // 開いた Epic がなければ列を出さない。開いた Iteration がなければ Epic の列・進みの帯・一覧を出さず、バックログへ案内する（NoOpenIteration）。絞り込みの値はハッシュに持つ。
 // VS Code の左パネルに出し、見出しは Iteration の札・Epic の札・選んでいるものの名前（active は何日目か）・目標（3 行まで）と進みの帯・状態ごとの件数に詰め、詳細は出さない。
-// 担当とラベルの絞り込みは見出しの右端の漏斗で開き（開閉は host.state）、絞っている間は見出しの下に値の札（× で外す）を出す（上の端の帯では Epic の札も出す）。状態の節はペイン風の見出しにする。
+// 担当とラベルの絞り込みは見出しの右端の漏斗で開き（開閉は host.state）、絞っている間は見出しの下に値の札（× で外す）を出す。状態の節はペイン風の見出しにする。
 // 漏斗の隣の「表示」ボタン（components/view-menu.tsx）で行にラベルを出すか（値は host.state に残し、バックログと同じ値）と、
-// 状態の節の中の並び順（カンバンだけの値。components/row-sort.ts）を切り替える。並びが既定と違う間は見出しの下と帯の 2 行目に並びの札（× で既定に戻す）を出し、
-// 更新日で並べている間は行の 2 段目に相対の更新時刻を出す。「表示」のメニューは帯には入れない。
+// 状態の節の中の並び順（カンバンだけの値。components/row-sort.ts）を切り替える。並びが既定と違う間は見出しの下に並びの札（× で既定に戻す）を出し、
+// 更新日で並べている間は行の 2 段目に相対の更新時刻を出す。
 // 行のタイトルの下のラベルの札（components/row-labels.tsx）を押すと、そのラベルで絞る（もう一度押すと外す）。
 // Epic で絞っている間は、Iteration の見出しの下に選んでいる Epic の見出し（components/epic-head.tsx。× で外す）を出す。
 // 左パネルの行は担当の名前の列を出さず、右端の上の段（Plan の番号の左）に担当の印（AssigneeMark。人は頭文字の丸、agent は持ち主の丸と汎用のアイコン）を出す。
@@ -17,16 +17,16 @@
 // In Progress・Review・Done の行（ほかの状態は実行中の Run があるとき）の右端の下の段には、チケットの Run を 1 回 1 つの丸で並べ（row-end.tsx の RunPips）、
 // 最後の Run が返事待ちか失敗・中断の行は地の色を変える。実行中の Run のない Done の行は、最後の丸の横に Run の回数を出し、地の色は変えない（showsRunCount）。
 // 入っている Iteration か Epic が閉じた done・abandoned のチケットは出さない（履歴でたどる）。
-// 左パネルでは、見出しの進みの帯の行が上へ抜けたら、上の端に 1 行の帯（BoardBand。番号・名前・小さな進みの帯・n/m）を出し、
-// 状態の節の見出しをその下に貼り付ける（components/sticky-band.tsx と styles.css の .sticky-band）。帯と貼り付きは左パネルの形（data-surface が sidebar）だけ。
-// 帯の右端の ▾ は、Iteration・Epic の札の列・担当・ラベルの漏斗・状態ごとの件数を一覧の上に重ねて開き（BoardBandDrop）、上へ戻らずに切り替えられる。
-// Epic・担当・ラベルで絞っているか並びが既定と違う間は、帯の 2 行目に絞り込みと並びの札（× で外す）を出す。
-// 左パネルの行・状態の節の見出し・Iteration の見出しと帯・選んでいる Epic の見出し・Plan の帯は、エージェントに頼める場所にする（吹き出し・Shift+F10。UI-15）。
+// 左パネルでは、見出し（札の列・名前・目標・進みの帯・件数と、その下の絞り込みの欄と札）をまるごと上の端に貼り付け（.board-pin）、
+// 貼り付いている間は目標を 1 行に縮める。状態の節の見出しは、測った見出しの高さ（--dg-board-head-h）の下に貼り付ける
+// （components/sticky-band.tsx と styles.css の .board-pin）。貼り付きは左パネルの形（data-surface が sidebar）だけ。
+// 貼り付いた見出しの札・漏斗・× はその場で操作でき、Iteration を切り替えたら一番上へ戻り、Epic・担当・ラベルの切り替えでは位置を保つ。
+// 左パネルの行・状態の節の見出し・Iteration の見出し・選んでいる Epic の見出し・Plan の帯は、エージェントに頼める場所にする（吹き出し・Shift+F10。UI-15）。
 // 節の開閉・最後に選んだ Iteration は host.state に覚える。
 // 表示だけで書き込まない。チケットを進める・片付ける・やめる・done を取り消すと、Iteration の作成・閉じるは、吹き出しから
 // エージェントに頼む（ADR-027）。Status を直に選んで変える操作はなく、Iteration の開始は着手（claim）の手順が行う
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { ASK_SECTIONS, useAskSpot } from "../components/ask-menu.js";
 import { AskRow, StatusBand, StatusCounts, StatusDot, DetailLink } from "../components/parts.js";
 import { formatShortTime } from "../components/date-time.js";
@@ -55,7 +55,7 @@ import {
   useRowSort,
 } from "../components/row-sort.js";
 import { PlanBand } from "../components/plan-band.js";
-import { scrollPageToTop, StickyBand, useScrolledPast } from "../components/sticky-band.js";
+import { scrollPageToTop, useScrolledPast, useStickyHeight } from "../components/sticky-band.js";
 import { activeDay, IterationGoal, shortPeriod } from "../components/iteration-parts.js";
 import { openPlanByTicket } from "../components/plan-graph.js";
 import {
@@ -84,7 +84,6 @@ import {
   ITERATION_LABELS,
   matchesEpic,
   NO_CLAIM,
-  NO_EPIC,
   type Epic,
   type Iteration,
   type Progress,
@@ -248,20 +247,16 @@ export function BoardPage({ query }: { query: BoardQuery }) {
   // 札に触れている間は、その Epic の行を光らせる（UI-10。Epic で絞っている間は光らせない）
   const epicHighlight = useEpicHighlight(query.epic ?? "");
 
-  // Epic の札の列。選んだ札は Epic の絞り込みを切り替える（もう一度押すと外れる）。after は切り替えた後に呼ぶ（帯の ▾ で重ねた札を閉じる）
-  const epicRowOf = (after?: () => void) =>
-    hasOpenEpic ? (
-      <EpicChipRow
-        epics={epicChips}
-        noEpic={noEpic}
-        selected={query.epic ?? ""}
-        onSelect={(epic) => {
-          setFilter({ epic: query.epic === epic ? undefined : epic });
-          after?.();
-        }}
-        onHighlight={epicHighlight.onHighlight}
-      />
-    ) : undefined;
+  // Epic の札の列。選んだ札は Epic の絞り込みを切り替える（もう一度押すと外れる）。貼り付いた見出しで切り替えても読んでいた位置を保つ
+  const epicRow = hasOpenEpic ? (
+    <EpicChipRow
+      epics={epicChips}
+      noEpic={noEpic}
+      selected={query.epic ?? ""}
+      onSelect={(epic) => setFilter({ epic: query.epic === epic ? undefined : epic })}
+      onHighlight={epicHighlight.onHighlight}
+    />
+  ) : undefined;
   // 選んでいる Epic の見出し。絞っている間だけ出し、閉じた Epic で絞ったとき（札の列に出ない）も出す。
   // 「なし」の件数と頼む対象は、絞って見えているチケット（Epic・担当の絞り込みの後）
   const epicHead = query.epic ? (
@@ -274,124 +269,73 @@ export function BoardPage({ query }: { query: BoardQuery }) {
     />
   ) : undefined;
 
-  // 見出しの進みの帯の行が上へ抜けたか（左パネルだけ。上の端の 1 行の帯を出す）
+  // 左パネルでは見出しをまるごと上の端に貼り付ける。見出しの直前の目印が一覧の上の端より上へ抜けたら貼り付いているとし、目標を 1 行に縮める。
+  // 目印を見出しの中（進みの帯の行など）に置かないのは、貼り付いた見出しの中の要素は上へ抜けないため。
+  // 目印は縮めて変わる見出しより前にあるので、縮めても目印は動かず、貼り付きの判定が揺れない
   const sidebar = host.surface === "sidebar";
-  const scrolled = useScrolledPast<HTMLDivElement>();
+  const pinned = useScrolledPast<HTMLDivElement>(0);
+  // 状態の節の見出しを下げる量は、貼り付いた見出しの高さを測った値（札の折り返し・絞り込みの欄と札・目標の縮みで変わる）
+  const pinRef = useStickyHeight<HTMLDivElement>("--dg-board-head-h");
   const progress = ticketProgress(tickets);
-  // 帯の ▾ で札の列を重ねて開いているか。帯が消えたら（見出しが見えたら）閉じ、次に帯が出たときは閉じた形で出す
-  const [dropOpen, setDropOpen] = useState(false);
-  const [bandShown, setBandShown] = useState(scrolled.past);
-  if (bandShown !== scrolled.past) {
-    setBandShown(scrolled.past);
-    if (!scrolled.past) setDropOpen(false);
-  }
-  const closeDrop = () => setDropOpen(false);
   const sectionRef = useRef<HTMLElement>(null);
 
   return (
     <section ref={sectionRef}>
-      {sidebar ? (
-        <StickyBand shown={scrolled.past}>
-          <BoardBand
-            selection={selection}
-            progress={progress}
-            open={dropOpen}
-            onToggle={() => setDropOpen(!dropOpen)}
-            onClose={closeDrop}
-            filters={
-              <FilterChips
-                className="board-band-filters"
-                epic={
-                  query.epic
-                    ? epicFilterLabel(
-                        query.epic,
-                        store.epics.find((e) => e.id === query.epic),
-                      )
-                    : undefined
+      {sidebar ? <div className="board-pin-mark" ref={pinned.ref} /> : null}
+      <div
+        className={`board-pin${sidebar && pinned.past ? " is-pinned" : ""}`}
+        ref={sidebar ? pinRef : undefined}
+      >
+        {/* 見出しを 2 段と進みの帯に詰め、詳細は出さない */}
+        <BoardHead
+          open={open}
+          // 札は閉じた Iteration・Epic の終わったチケットを除いて数え、Epic・担当の絞り込みでは変えない
+          tickets={chipTickets}
+          selection={selection}
+          // 帯は絞り込み（Epic・担当）の後のチケットで数える
+          progress={progress}
+          // Iteration を切り替えたら一覧の中身が入れ替わるので、一番上へ戻す（Epic・担当・ラベルの切り替えは位置を保つ）
+          onSelect={(iteration) => {
+            if (sectionRef.current) scrollPageToTop(sectionRef.current);
+            select(iteration);
+          }}
+          epics={epicRow}
+          epicHead={epicHead}
+          // 漏斗は担当とラベルの絞り込み。どちらの候補もなければ出さない
+          filter={
+            hasFilterFields
+              ? {
+                  open: filtersOpen,
+                  active: !!query.assignee || !!query.label,
+                  onToggle: () => setFiltersOpen(!filtersOpen),
                 }
-                assignee={query.assignee}
-                label={labelFilter}
-                sortChip={sortChip}
-                onClear={setFilter}
-              />
-            }
-            drop={
-              <BoardBandDrop
-                iterations={
-                  <IterationChips
-                    open={open}
-                    tickets={chipTickets}
-                    selection={selection}
-                    // Iteration を切り替えたら一覧の中身が入れ替わるので、閉じて一番上へ戻す
-                    onSelect={(iteration) => {
-                      closeDrop();
-                      if (sectionRef.current) scrollPageToTop(sectionRef.current);
-                      select(iteration);
-                    }}
-                  />
-                }
-                // Epic・担当・ラベルは閉じるだけで、読んでいた位置を保つ
-                epics={epicRowOf(closeDrop)}
-                claims={claims}
-                labels={labels}
-                vocabulary={store.labelVocabulary}
-                query={shownQuery}
-                onFilter={(patch) => {
-                  setFilter(patch);
-                  closeDrop();
-                }}
-                progress={progress}
-              />
-            }
-          />
-        </StickyBand>
-      ) : null}
-      {/* 見出しを 2 段と進みの帯に詰め、詳細は出さない */}
-      <BoardHead
-        open={open}
-        // 札は閉じた Iteration・Epic の終わったチケットを除いて数え、Epic・担当の絞り込みでは変えない
-        tickets={chipTickets}
-        selection={selection}
-        // 帯は絞り込み（Epic・担当）の後のチケットで数える
-        progress={progress}
-        bandRef={sidebar ? scrolled.ref : undefined}
-        onSelect={select}
-        epics={epicRowOf()}
-        epicHead={epicHead}
-        // 漏斗は担当とラベルの絞り込み。どちらの候補もなければ出さない
-        filter={
-          hasFilterFields
-            ? {
-                open: filtersOpen,
-                active: !!query.assignee || !!query.label,
-                onToggle: () => setFiltersOpen(!filtersOpen),
-              }
-            : undefined
-        }
-        viewMenu={
-          <RowViewMenu
-            view={view}
-            onChange={setView}
-            sort={{ sort, keys: BOARD_SORT_KEYS, onChange: setSort }}
-          />
-        }
-      />
-      {filtersOpen && hasFilterFields ? (
-        <BoardFilterFields
-          id="board-filters"
-          claims={claims}
-          labels={labels}
-          vocabulary={store.labelVocabulary}
-          query={shownQuery}
-          onChange={setFilter}
+              : undefined
+          }
+          viewMenu={
+            <RowViewMenu
+              view={view}
+              onChange={setView}
+              sort={{ sort, keys: BOARD_SORT_KEYS, onChange: setSort }}
+            />
+          }
         />
-      ) : null}
-      <FilterChips
-        assignee={query.assignee}
-        label={labelFilter}
-        sortChip={sortChip}
-        onClear={setFilter}
-      />
+        {filtersOpen && hasFilterFields ? (
+          <BoardFilterFields
+            id="board-filters"
+            claims={claims}
+            labels={labels}
+            vocabulary={store.labelVocabulary}
+            query={shownQuery}
+            onChange={setFilter}
+          />
+        ) : null}
+        <FilterChips
+          assignee={query.assignee}
+          label={labelFilter}
+          sortChip={sortChip}
+          onClear={setFilter}
+        />
+      </div>
       {open.length === 0 ? (
         <NoOpenIteration />
       ) : (
@@ -476,14 +420,14 @@ export function hideClosedFinished<T extends Ticket>(
  * Epic で絞っている間はその下に選んでいる Epic の見出し（epicHead）、
  * 最後の段に状態ごとの色の帯と「n/m done」、その下に 1 件以上の状態の件数（帯と同じ並び・色・数え方。件数はここだけ）。
  * 右端の漏斗は担当とラベルの絞り込みを開く（filter。候補があるときだけ渡す）。絞っている間は漏斗を色付きにする。その右に「表示」ボタン（viewMenu）を置く。
- * 詳細は出さないが、選んでいる Iteration の名前は Iteration 詳細へのリンクにする（「すべて」の名前はリンクにしない）
+ * 詳細は出さないが、選んでいる Iteration の名前は Iteration 詳細へのリンクにする（「すべて」の名前はリンクにしない）。
+ * 左パネルで上の端に貼り付いている間は、目標を 1 行に縮める（styles.css の .board-pin.is-pinned）
  */
 function BoardHead({
   open,
   tickets,
   selection,
   progress,
-  bandRef,
   onSelect,
   epics,
   epicHead,
@@ -491,8 +435,6 @@ function BoardHead({
   viewMenu,
 }: {
   open: Iteration[];
-  /** 進みの帯の行に付ける目印（useScrolledPast の ref）。この行が上へ抜けたら上の端に 1 行の帯を出す。左パネルでなければ undefined */
-  bandRef: ((el: HTMLDivElement | null) => void) | undefined;
   /** 札の進みを数えるチケット。閉じた Iteration・Epic の終わったチケットを除き（hideClosedFinished）、Epic・担当の絞り込みとは関係なく一定 */
   tickets: readonly Ticket[];
   selection: Selection;
@@ -559,181 +501,13 @@ function BoardHead({
       {epicHead}
       {open.length > 0 ? (
         <>
-          <div className="head-line" ref={bandRef}>
+          <div className="head-line">
             <StatusBand progress={progress} />
           </div>
           <StatusCounts progress={progress} />
         </>
       ) : null}
     </header>
-  );
-}
-
-/**
- * 見出しが上に抜けたら上の端に残す 1 行の帯（UI-2）。選んでいる Iteration の番号・名前（入らなければ「…」）・小さな進みの帯・n/m。
- * 「すべて」は番号の代わりに「すべて」を出し、名前は出さない。進みは見出しの帯と同じ数え方（絞り込みの後。「すべて」は planned と active の合計）。
- * 番号と名前は一覧を一番上へ戻すボタン（詳細へは見出しの名前のリンクから）。
- * 帯は見出しと同じく選んでいる Iteration を頼む場所にする（「すべて」のときは出さない）。
- * 右端の ▾（open・onToggle）は札の列（drop）を帯の下に重ねて開閉し、aria-expanded で開閉を示す。開いている間は一覧をスクロールしても閉じず、
- * 帯の外を押すか Esc で閉じる（Esc は ▾ へフォーカスを戻す。頼む一覧などが先に Esc を使ったら閉じない）。
- * filters は絞っているか並びが既定と違う間だけ帯の 2 行目に出す絞り込みと並びの札（FilterChips。どちらもなければ何も描かない）
- */
-function BoardBand({
-  selection,
-  progress,
-  open,
-  onToggle,
-  onClose,
-  filters,
-  drop,
-}: {
-  selection: Selection;
-  progress: Progress;
-  open: boolean;
-  onToggle: () => void;
-  onClose: () => void;
-  filters: ReactNode;
-  /** ▾ で重ねる札の列（BoardBandDrop） */
-  drop: ReactNode;
-}) {
-  const it = selection.kind === "iteration" ? selection.iteration : undefined;
-  const toggle = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    // 帯の外は帯の箱（.sticky-band）の外。重ねた札の列も箱の中に描くので、札を押しても閉じない（札の操作が閉じる）
-    const box = toggle.current?.closest(".sticky-band");
-    const onPointer = (e: PointerEvent) => {
-      if (box && e.target instanceof Node && !box.contains(e.target)) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      onClose();
-      toggle.current?.focus();
-    };
-    document.addEventListener("pointerdown", onPointer, true);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer, true);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
-  const spot = useAskSpot(
-    it
-      ? {
-          targets: [it.id],
-          label: tr("Iteration の見出し {0}", it.id),
-          section: ASK_SECTIONS.boardHeading,
-          menu: it.id,
-        }
-      : null,
-  );
-  return (
-    <>
-      <div className="sticky-band-bar board-band" {...(it ? spot.props : {})}>
-        <button
-          type="button"
-          className="board-band-top"
-          title={tr("一覧の一番上へ戻る")}
-          onClick={(e) => scrollPageToTop(e.currentTarget)}
-        >
-          {it ? (
-            <>
-              <code className="board-band-id">{it.id}</code>
-              <span className="board-band-name">{it.name}</span>
-            </>
-          ) : (
-            <span className="board-band-id all">{tr("すべて")}</span>
-          )}
-        </button>
-        <StatusBand progress={progress} short />
-        <button
-          ref={toggle}
-          type="button"
-          className={`board-band-toggle${open ? " open" : ""}`}
-          aria-label={tr("Iteration・Epic・担当・ラベルを切り替える")}
-          title={tr("Iteration・Epic・担当・ラベルを切り替える")}
-          aria-expanded={open}
-          aria-controls={open ? "board-band-drop" : undefined}
-          onClick={onToggle}
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d={open ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4"}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-            />
-          </svg>
-        </button>
-        {spot.overlay}
-      </div>
-      {filters}
-      {open ? (
-        <div className="board-band-drop" id="board-band-drop">
-          {drop}
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-/**
- * 帯の ▾ で一覧の上に重ねる札の列（UI-2）。見出しと同じ Iteration の札の列と担当・ラベルの漏斗、Epic の札の列、状態ごとの件数で、目標と期間は重ねない。
- * 漏斗は重ねた札の中に担当・ラベルの欄を開く（見出しの漏斗の開閉とは別にし、見出しの高さを変えて一覧を動かさない）。
- * 札・担当・ラベルを切り替えたら閉じるのは呼ぶ側（iterations・epics・onFilter）
- */
-function BoardBandDrop({
-  iterations,
-  epics,
-  claims,
-  labels,
-  vocabulary,
-  query,
-  onFilter,
-  progress,
-}: {
-  /** Iteration の札の列（IterationChips） */
-  iterations: ReactNode;
-  /** Epic の札の列（EpicChipRow）。開いた Epic がなければ undefined */
-  epics: ReactNode;
-  /** 担当の候補（claimOptions） */
-  claims: readonly string[];
-  /** ラベルの候補（labelOptions）。担当もラベルも空なら漏斗を出さない */
-  labels: readonly string[];
-  vocabulary: LabelVocabulary;
-  query: BoardQuery;
-  onFilter: (patch: Partial<BoardQuery>) => void;
-  progress: Progress;
-}) {
-  const [filterOpen, setFilterOpen] = useState(false);
-  const hasFields = claims.length > 0 || labels.length > 0;
-  return (
-    <>
-      <div className="head-line">
-        {iterations}
-        {hasFields ? (
-          <FilterToggle
-            open={filterOpen}
-            active={!!query.assignee || !!query.label}
-            title={tr("担当・ラベルで絞り込む")}
-            controls="board-band-filters"
-            onToggle={() => setFilterOpen(!filterOpen)}
-          />
-        ) : null}
-      </div>
-      {epics}
-      {filterOpen && hasFields ? (
-        <BoardFilterFields
-          id="board-band-filters"
-          claims={claims}
-          labels={labels}
-          vocabulary={vocabulary}
-          query={query}
-          onChange={onFilter}
-        />
-      ) : null}
-      <StatusCounts progress={progress} />
-    </>
   );
 }
 
@@ -750,7 +524,7 @@ export function labelOptions(
   return [...names].sort();
 }
 
-/** 担当とラベルの絞り込みの欄（漏斗で開く小さな 1 行）。候補のある欄だけ出す。見出しの下と、帯の ▾ で重ねた札の中で使う */
+/** 担当とラベルの絞り込みの欄（漏斗で開く小さな 1 行）。候補のある欄だけ出す。見出しの下に置く */
 function BoardFilterFields({
   id,
   claims,
@@ -925,42 +699,17 @@ function ProgressRing({ progress }: { progress: Progress }) {
   );
 }
 
-/** 帯の絞り込みの札に出す Epic の名前。「なし」は「Epic なし」、一覧にない ID は ID だけ */
-function epicFilterLabel(
-  selected: string,
-  epic: Pick<Epic, "id" | "title"> | undefined,
-): { name: string; text: ReactNode; title: string } {
-  if (selected === NO_EPIC)
-    return { name: tr("なし"), text: tr("Epic なし"), title: tr("Epic なし") };
-  if (!epic) return { name: selected, text: <code>{selected}</code>, title: selected };
-  return {
-    name: epic.id,
-    text: (
-      <>
-        <code>{epic.id}</code> {epic.title}
-      </>
-    ),
-    title: `${epic.id} ${epic.title}`,
-  };
-}
-
 /**
- * 左パネルのカンバンで絞っている値の札（例「e4 Webview ×」「担当 eiki/agent ×」「ラベル web ×」）と、並びが既定と違う間の並びの札（「並び 更新日 ↓ ×」）。
+ * 左パネルのカンバンで絞っている値の札（例「担当 eiki/agent ×」「ラベル web ×」）と、並びが既定と違う間の並びの札（「並び 更新日 ↓ ×」）。
  * × で外す（並びは既定に戻す）。絞っておらず並びも既定なら何も出さない。
- * 見出しの下では担当とラベルだけを出し（Epic の絞り込みは、選んでいる Epic の見出し EpicFilterHead が × を持つ）、
- * 上の端の帯の 2 行目では Epic（epic）も出す（見出しが流れても、絞っていることに気づけて上へ戻らずに外せる）
+ * Epic の絞り込みの札は出さない（選んでいる Epic の見出し EpicFilterHead が × を持つ）
  */
 function FilterChips({
-  className,
-  epic,
   assignee,
   label,
   sortChip,
   onClear,
 }: {
-  className?: string;
-  /** 絞っている Epic の札の名前（epicFilterLabel）。札を出さないなら undefined */
-  epic?: ReturnType<typeof epicFilterLabel> | undefined;
   assignee: string | undefined;
   /** 絞っているラベル（resolveLabelFilter で読み替えた値。統合済みの名前で絞ったときは札に読み替えたことを添える） */
   label: LabelFilterValue;
@@ -968,22 +717,10 @@ function FilterChips({
   sortChip: ReactNode;
   onClear: (patch: Partial<BoardQuery>) => void;
 }) {
-  if (!assignee && !epic && !label.name && !sortChip) return null;
+  if (!assignee && !label.name && !sortChip) return null;
   const who = assignee === NO_CLAIM ? tr("なし") : assignee ? actorLabel(assignee) : "";
   return (
-    <div className={`filter-chips${className ? ` ${className}` : ""}`}>
-      {epic ? (
-        <span className="filter-chip" title={epic.title}>
-          <span className="filter-chip-text">{epic.text}</span>
-          <button
-            type="button"
-            aria-label={tr("Epic {0} の絞り込みを外す", epic.name)}
-            onClick={() => onClear({ epic: undefined })}
-          >
-            ×
-          </button>
-        </span>
-      ) : null}
+    <div className="filter-chips">
       {assignee ? (
         <span className="filter-chip" title={assignee === NO_CLAIM ? tr("担当なし") : assignee}>
           <span className="filter-chip-text">{trNode("担当 {0}", who)}</span>
@@ -1037,7 +774,7 @@ export function ticketProgress(tickets: readonly Pick<Ticket, "status">[]): Prog
  * 状態ごとの節。縦に積む（UI-12）。開閉は host.state に覚える。
  * 見出しに状態の丸印と件数。枠と背景のないペイン風の見出しで、空の節は見出しの 1 行だけにする。
  * 件数は、終わった状態（isFinished）の節では塗らずに数字だけにする。
- * 左パネルでは見出しを上の端の帯（BoardBand）の下に貼り付け、次の節の見出しに押し出されて入れ替わる（styles.css。貼り付いても押せば開閉し、頼める）
+ * 左パネルでは見出しを上の端に貼り付いたカンバンの見出し（.board-pin）の下に貼り付け、次の節の見出しに押し出されて入れ替わる（styles.css。貼り付いても押せば開閉し、頼める）
  */
 function Column({
   status,

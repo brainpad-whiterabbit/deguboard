@@ -6,9 +6,8 @@ import { HostProvider, type Host } from "../host.js";
 import { StoreProvider } from "../store.js";
 import { boardFixture, iteration, mockClient, type MockClient } from "../test-helpers.js";
 import { createUiState, memoryBackend } from "../ui-state.js";
-import { ALL_ITERATIONS } from "../router.js";
 import { ASK_HINT_KEY } from "./ask-menu.js";
-import { STICKY_BAND_PX, STICKY_SEARCH_PX } from "./sticky-band.js";
+import { STICKY_SEARCH_PX } from "./sticky-band.js";
 
 /** jsdom には IntersectionObserver がないので、見張った要素と呼び返しを覚える代わりを置く */
 class FakeObserver {
@@ -32,8 +31,24 @@ class FakeObserver {
   }
 }
 
-/** 目印の行が見えているか、上へ抜けたか（下に外れたか）を呼び返しで伝える。rootBounds の上の端は帯の高さの所 */
-function scrollTo(state: "visible" | "above" | "below", top: number = STICKY_BAND_PX) {
+/** jsdom には ResizeObserver もないので、見張った要素と呼び返しを覚える代わりを置く */
+class FakeResizeObserver {
+  static all: FakeResizeObserver[] = [];
+  readonly targets: Element[] = [];
+  constructor(readonly callback: ResizeObserverCallback) {
+    FakeResizeObserver.all.push(this);
+  }
+  observe(el: Element) {
+    this.targets.push(el);
+  }
+  disconnect() {
+    FakeResizeObserver.all = FakeResizeObserver.all.filter((o) => o !== this);
+  }
+  unobserve() {}
+}
+
+/** 目印の行が見えているか、上へ抜けたか（下に外れたか）を呼び返しで伝える。rootBounds の上の端は top の所 */
+function scrollTo(state: "visible" | "above" | "below", top: number) {
   const observer = FakeObserver.all.at(-1)!;
   const bottom = state === "visible" ? top + 10 : state === "above" ? top - 1 : 900;
   act(() =>
@@ -52,7 +67,9 @@ function scrollTo(state: "visible" | "above" | "below", top: number = STICKY_BAN
 
 beforeEach(() => {
   FakeObserver.all = [];
+  FakeResizeObserver.all = [];
   vi.stubGlobal("IntersectionObserver", FakeObserver);
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
 });
 
 afterEach(() => {
@@ -81,215 +98,124 @@ function mount(client: MockClient) {
   );
 }
 
-const band = () => document.querySelector<HTMLElement>(".sticky-band-bar");
-const toggleOf = () =>
-  within(band()!).getByRole("button", { name: "Iteration・Epic・担当・ラベルを切り替える" });
+const pin = () => document.querySelector<HTMLElement>(".board-pin")!;
+const page = () => document.querySelector<HTMLElement>(".page")!;
 
-describe("左パネルのカンバンで見出しが上に抜けたら残す 1 行の帯（UI-2）", () => {
-  it("見出しの進みの帯の行を一覧（.page）の中で帯の高さを除いて見張り、上へ抜けたら番号・名前・小さな進みの帯・n/m の帯を出し、見えたら消す。下に外れている間は出さない", async () => {
+describe("左パネルのカンバンで上の端に貼り付ける見出し（UI-2）", () => {
+  it("見出しの直前の目印を一覧（.page）の上の端で見張り、上へ抜けたら貼り付いた形（目標を 1 行に縮める is-pinned）にし、見えたら戻す。下に外れている間は貼り付いた形にしない", async () => {
     mount(mockClient(boardFixture()));
     await screen.findByText("ログイン");
     const observer = FakeObserver.all.at(-1)!;
-    expect(observer.targets[0]!.querySelector(".status-band")).toBeTruthy();
-    expect(observer.options.root).toBe(document.querySelector(".page"));
-    expect(observer.options.rootMargin).toBe(`-${STICKY_BAND_PX}px 0px 0px 0px`);
-    // 帯の箱は高さ 0 で一覧の先頭に置き、中身だけを出し入れする（一覧は動かない）
-    const box = document.querySelector<HTMLElement>("section > .sticky-band")!;
-    expect(box).toBeTruthy();
-    expect(band()).toBeNull();
+    const mark = observer.targets[0] as HTMLElement;
+    expect(mark.classList.contains("board-pin-mark")).toBe(true);
+    // 目印は見出しの外の直前（見出しの中の要素は貼り付いて上へ抜けないため）
+    expect(mark.nextElementSibling).toBe(pin());
+    expect(observer.options.root).toBe(page());
+    expect(observer.options.rootMargin).toBe("-0px 0px 0px 0px");
+    expect(pin().classList.contains("is-pinned")).toBe(false);
 
-    scrollTo("above");
-    expect(band()!.textContent).toBe("s0既定1/3");
-    expect(band()!.querySelector(".status-band.short .bar")).toBeTruthy();
-    expect(box.contains(band())).toBe(true);
-
-    scrollTo("visible");
-    expect(band()).toBeNull();
-    scrollTo("below");
-    expect(band()).toBeNull();
+    scrollTo("above", 0);
+    expect(pin().classList.contains("is-pinned")).toBe(true);
+    scrollTo("visible", 0);
+    expect(pin().classList.contains("is-pinned")).toBe(false);
+    scrollTo("below", 0);
+    expect(pin().classList.contains("is-pinned")).toBe(false);
   });
 
-  it("「すべて」を選んでいるときは、番号の代わりに「すべて」を出して名前は出さず、進みは planned と active の合計", async () => {
-    window.location.hash = `#/board?iteration=${ALL_ITERATIONS}`;
+  it("貼り付く見出しは Iteration の札・漏斗・表示・Epic の札・名前・目標・進みの帯・件数と、その下の絞り込みの欄と札をまるごと含み、▾ の帯は出さない", async () => {
+    window.location.hash = "#/board?epic=e1&assignee=eiki%2Fagent";
     const client = mockClient(
-      boardFixture({ iterations: [iteration({ id: "s0", name: "既定", status: "active" })] }),
+      boardFixture({
+        iterations: [iteration({ id: "s0", name: "既定", status: "active", goal: "最初の目標" })],
+      }),
     );
+    client.data.tickets[1] = { ...client.data.tickets[1]!, assignee: "eiki/agent" };
+    mount(client);
+    await screen.findByText("API");
+    scrollTo("above", 0);
+    const head = within(pin());
+    expect(head.getByRole("group", { name: "Iteration" })).toBeTruthy();
+    expect(head.getByRole("button", { name: /^絞り込み/ })).toBeTruthy();
+    expect(head.getByRole("button", { name: "表示" })).toBeTruthy();
+    expect(pin().querySelector(".epic-chips")).toBeTruthy();
+    expect(head.getByText("最初の目標")).toBeTruthy();
+    expect(pin().querySelector(".status-band")).toBeTruthy();
+    expect(pin().querySelector(".status-counts")).toBeTruthy();
+    expect(head.getByRole("button", { name: "Epic e1 の絞り込みを外す" })).toBeTruthy();
+    expect(pin().querySelector(".filter-chips")!.textContent).toBe("担当 eiki/agent×");
+    fireEvent.click(head.getByRole("button", { name: /^絞り込み/ }));
+    expect(pin().contains(document.getElementById("board-filters"))).toBe(true);
+    expect(document.querySelector(".sticky-band, .sticky-band-bar")).toBeNull();
+  });
+
+  it("貼り付いた見出しで Iteration を切り替えると一番上へ戻し、Epic・担当・ラベルの切り替えと Epic の見出しの × では一覧の位置を保つ", async () => {
+    const client = mockClient(boardFixture());
     client.data.iterations.push(iteration({ id: "s1", name: "次", status: "planned" }));
-    client.data.tickets[2] = { ...client.data.tickets[2]!, iteration: "s1" };
+    client.data.tickets[1] = { ...client.data.tickets[1]!, assignee: "eiki/agent" };
     mount(client);
     await screen.findByText("ログイン");
-    scrollTo("above");
-    expect(band()!.textContent).toBe("すべて1/3");
-    expect(band()!.textContent).not.toContain("既定");
-    // 「すべて」は頼む対象がないので、頼む場所にしない
-    expect(band()!.hasAttribute("data-ask-spot")).toBe(false);
+    page().scrollTop = 400;
+    scrollTo("above", 0);
+    const head = within(pin());
+
+    fireEvent.click(head.getByRole("button", { name: /e1/ }));
+    expect(window.location.hash).toContain("epic=e1");
+    expect(page().scrollTop).toBe(400);
+    fireEvent.click(await within(pin()).findByRole("button", { name: "Epic e1 の絞り込みを外す" }));
+    await vi.waitFor(() => expect(window.location.hash).not.toContain("epic="));
+    expect(page().scrollTop).toBe(400);
+
+    fireEvent.click(head.getByRole("button", { name: /^絞り込み/ }));
+    fireEvent.change(head.getByLabelText("担当"), { target: { value: "eiki/agent" } });
+    expect(window.location.hash).toContain("assignee=eiki");
+    expect(page().scrollTop).toBe(400);
+    fireEvent.change(within(pin()).getByLabelText("ラベル"), { target: { value: "web" } });
+    expect(window.location.hash).toContain("label=web");
+    expect(page().scrollTop).toBe(400);
+
+    fireEvent.click(within(pin()).getByRole("button", { name: /^s1/ }));
+    expect(window.location.hash).toContain("iteration=s1");
+    expect(page().scrollTop).toBe(0);
   });
 
-  it("帯の名前を押すと一覧を一番上へ戻す", async () => {
+  it("貼り付いている間も、見出しは選んでいる Iteration を頼む場所のままで、吹き出しと Shift+F10 で頼む一覧を開く。右クリックは Iteration の詳細・ID のコピー", async () => {
     mount(mockClient(boardFixture()));
     await screen.findByText("ログイン");
-    const page = document.querySelector<HTMLElement>(".page")!;
-    page.scrollTop = 400;
-    scrollTo("above");
-    fireEvent.click(within(band()!).getByRole("button", { name: "s0既定" }));
-    expect(page.scrollTop).toBe(0);
-  });
-
-  it("帯は選んでいる Iteration を頼む場所になり、吹き出しと Shift+F10 で頼む一覧を開く。右クリックは Iteration の詳細・ID のコピー", async () => {
-    mount(mockClient(boardFixture()));
-    await screen.findByText("ログイン");
-    scrollTo("above");
-    const bar = band()!;
-    expect(JSON.parse(bar.getAttribute("data-vscode-context")!)).toMatchObject({ id: "s0" });
+    scrollTo("above", 0);
+    const title = pin().querySelector<HTMLElement>(".head-title")!;
+    expect(JSON.parse(title.getAttribute("data-vscode-context")!)).toMatchObject({ id: "s0" });
     expect(
-      within(bar).getByRole("button", { name: "エージェントに頼む（Iteration の見出し s0）" }),
+      within(title).getByRole("button", { name: "エージェントに頼む（Iteration の見出し s0）" }),
     );
-    fireEvent.keyDown(within(bar).getByRole("button", { name: "s0既定" }), {
-      key: "F10",
-      shiftKey: true,
-    });
+    fireEvent.keyDown(title, { key: "F10", shiftKey: true });
     expect(await screen.findByRole("menu")).toBeTruthy();
   });
 
-  it("▾ は帯の右端にあり、押すと Iteration・Epic の札の列・担当・ラベルの漏斗・状態ごとの件数を帯の下に重ねて開き、aria-expanded が開閉を示す。目標と期間は重ねない", async () => {
-    const client = mockClient(boardFixture());
-    client.data.tickets[1] = { ...client.data.tickets[1]!, assignee: "eiki/agent" };
-    mount(client);
-    await screen.findByText("ログイン");
-    scrollTo("above");
-    const toggle = toggleOf();
-    expect(
-      band()!.querySelector(".status-band")!.compareDocumentPosition(toggle) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    // Enter・Space で押せる本物のボタン
-    expect(toggle.tagName).toBe("BUTTON");
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    const drop = document.getElementById(toggle.getAttribute("aria-controls")!)!;
-    expect(document.querySelector(".sticky-band")!.contains(drop)).toBe(true);
-    expect(within(drop).getByRole("group", { name: "Iteration" })).toBeTruthy();
-    expect(within(drop).getByRole("button", { name: /e1/ })).toBeTruthy();
-    expect(within(drop).getByRole("button", { name: "絞り込み" })).toBeTruthy();
-    expect(drop.querySelector(".status-counts")).toBeTruthy();
-    expect(drop.querySelector(".head-goal, .period")).toBeNull();
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(document.getElementById("board-band-drop")).toBeNull();
-  });
-
-  it("重ねた札で Iteration を切り替えると閉じて一番上へ戻す。Epic・担当・ラベルを切り替えると閉じるだけで、一覧の位置は保つ", async () => {
-    const client = mockClient(boardFixture());
-    client.data.iterations.push(iteration({ id: "s1", name: "次", status: "planned" }));
-    client.data.tickets[1] = { ...client.data.tickets[1]!, assignee: "eiki/agent" };
-    mount(client);
-    await screen.findByText("ログイン");
-    const page = document.querySelector<HTMLElement>(".page")!;
-    const open = () => {
-      scrollTo("above");
-      fireEvent.click(toggleOf());
-      return document.getElementById("board-band-drop")!;
-    };
-
-    page.scrollTop = 400;
-    fireEvent.click(within(open()).getByRole("button", { name: /e1/ }));
-    expect(document.getElementById("board-band-drop")).toBeNull();
-    expect(page.scrollTop).toBe(400);
-    expect(window.location.hash).toContain("epic=e1");
-
-    const drop = open();
-    fireEvent.click(within(drop).getByRole("button", { name: "絞り込み" }));
-    fireEvent.change(within(drop).getByLabelText("担当"), { target: { value: "eiki/agent" } });
-    expect(document.getElementById("board-band-drop")).toBeNull();
-    expect(page.scrollTop).toBe(400);
-    expect(window.location.hash).toContain("assignee=eiki");
-
-    const again = open();
-    fireEvent.click(within(again).getByRole("button", { name: /^絞り込み/ }));
-    fireEvent.change(within(again).getByLabelText("ラベル"), { target: { value: "web" } });
-    expect(document.getElementById("board-band-drop")).toBeNull();
-    expect(page.scrollTop).toBe(400);
-    expect(window.location.hash).toContain("label=web");
-
-    fireEvent.click(within(open()).getByRole("button", { name: /^s1/ }));
-    expect(document.getElementById("board-band-drop")).toBeNull();
-    expect(page.scrollTop).toBe(0);
-    expect(window.location.hash).toContain("iteration=s1");
-  });
-
-  it("開いている間はスクロールしても閉じず、帯の外を押すか Esc で閉じる。Esc は ▾ へフォーカスを戻す", async () => {
+  it("見出しの高さを測って一覧（.page）の --dg-board-head-h に書き、高さが変わるたびに書き直す。カンバンを離れたら消す", async () => {
     mount(mockClient(boardFixture()));
     await screen.findByText("ログイン");
-    scrollTo("above");
-    const toggle = toggleOf();
-    const page = document.querySelector<HTMLElement>(".page")!;
-    fireEvent.click(toggle);
-    page.scrollTop = 300;
-    fireEvent.scroll(page);
-    scrollTo("above");
-    const drop = document.getElementById("board-band-drop")!;
-    expect(drop).toBeTruthy();
-    // 重ねた札の中を押しても閉じない
-    fireEvent.pointerDown(drop);
-    expect(document.getElementById("board-band-drop")).toBeTruthy();
-    fireEvent.pointerDown(screen.getByText("ログイン"));
-    expect(document.getElementById("board-band-drop")).toBeNull();
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const resize = FakeResizeObserver.all.find((o) => o.targets.includes(pin()))!;
+    expect(resize).toBeTruthy();
+    let height = 120;
+    vi.spyOn(pin(), "getBoundingClientRect").mockImplementation(() => ({ height }) as DOMRect);
+    act(() => resize.callback([], resize as unknown as ResizeObserver));
+    expect(page().style.getPropertyValue("--dg-board-head-h")).toBe("120px");
+    height = 96;
+    act(() => resize.callback([], resize as unknown as ResizeObserver));
+    expect(page().style.getPropertyValue("--dg-board-head-h")).toBe("96px");
 
-    fireEvent.click(toggle);
-    fireEvent.keyDown(document.getElementById("board-band-drop")!, { key: "Escape" });
-    expect(document.getElementById("board-band-drop")).toBeNull();
-    expect(document.activeElement).toBe(toggle);
-  });
-
-  it("帯が消えたら（見出しが見えたら）重ねた札も閉じ、次に帯が出たときは閉じた形で出す", async () => {
-    mount(mockClient(boardFixture()));
-    await screen.findByText("ログイン");
-    scrollTo("above");
-    fireEvent.click(toggleOf());
-    scrollTo("visible");
-    scrollTo("above");
-    expect(document.getElementById("board-band-drop")).toBeNull();
-    expect(toggleOf().getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("Epic・担当で絞っている間は帯の 2 行目に絞り込みの札を出し、× で外す。絞っていなければ出さない", async () => {
-    window.location.hash = "#/board?epic=e1&assignee=eiki%2Fagent";
-    const client = mockClient(boardFixture());
-    client.data.tickets[1] = { ...client.data.tickets[1]!, assignee: "eiki/agent" };
-    mount(client);
-    await screen.findByText("API");
-    scrollTo("above");
-    const filters = () => document.querySelector<HTMLElement>(".sticky-band .board-band-filters");
-    expect(filters()!.textContent).toBe("e1 最初の版×担当 eiki/agent×");
-    fireEvent.click(within(filters()!).getByRole("button", { name: "Epic e1 の絞り込みを外す" }));
-    expect(window.location.hash).not.toContain("epic=");
-    await vi.waitFor(() => expect(filters()!.textContent).toBe("担当 eiki/agent×"));
-    fireEvent.click(
-      within(filters()!).getByRole("button", { name: "担当 eiki/agent の絞り込みを外す" }),
-    );
-    expect(window.location.hash).not.toContain("assignee=");
-    await vi.waitFor(() => expect(filters()).toBeNull());
-  });
-
-  it("並びが既定と違う間は帯の 2 行目に並びの札を出し、× で既定に戻す。帯に「表示」のメニューは入れない", async () => {
-    mount(mockClient(boardFixture()));
-    await screen.findByText("API");
-    fireEvent.click(screen.getByRole("button", { name: "表示" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "更新日" }));
-    scrollTo("above");
-    const filters = () => document.querySelector<HTMLElement>(".sticky-band .board-band-filters");
-    expect(filters()!.textContent).toBe("並び 更新日 ↓×");
-    expect(document.querySelector(".sticky-band .view-menu")).toBeNull();
-    fireEvent.click(within(filters()!).getByRole("button", { name: "並び 更新日 ↓ を既定に戻す" }));
-    expect(filters()).toBeNull();
+    act(() => {
+      window.location.hash = "#/backlog";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    await screen.findByRole("searchbox", { name: "検索" });
+    expect(page().style.getPropertyValue("--dg-board-head-h")).toBe("");
   });
 
   it("状態の節の見出しは、貼り付いても頼む場所のままで、押せば節を開閉する", async () => {
     mount(mockClient(boardFixture()));
     await screen.findByText("ログイン");
-    scrollTo("above");
+    scrollTo("above", 0);
     const todo = document.querySelector<HTMLDetailsElement>('details[data-status="todo"]')!;
     const summary = todo.querySelector("summary")!;
     expect(summary.hasAttribute("data-ask-spot")).toBe(true);

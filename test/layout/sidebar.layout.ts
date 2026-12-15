@@ -9,7 +9,7 @@
 // - チケットの行のタイトル（.ticket-row .row-title）は 2 行まで。サイドバーでは 2 行で切る CSS（-webkit-line-clamp: 2）なので、3 行以上は崩れ
 // 行数は要素の枠の中に見えている行だけを数える（2 行で切られて隠れた行は数えない）
 // カンバンの行の右端（担当の印・Plan の番号など）は、行の枠からはみ出さず、タイトルと重ならないことも確かめる
-// カンバンをスクロールして見出しが抜けたら、上の端の 1 行の帯と、その下に貼り付く状態の節の見出しが出ることも確かめる。
+// カンバンをスクロールしたら、見出しがまるごと上の端に貼り付き（目標は 1 行に縮める）、状態の節の見出しがそのすぐ下に貼り付くことも確かめる。
 // バックログと履歴は、スクロールしても検索の行と、その下に貼り付く見出しが残ることを確かめる
 // 設定画面（#/config）は、確認の帯を開き、長い worktree.root と actions.test のリストを入れた状態で、部品が幅からはみ出さないことを別に確かめる。
 // 幅 420px で節をすべて開いた設定の一覧の高さが上限以下であることも確かめる（上限の根拠は CONFIG_HEIGHT_LIMIT）。
@@ -887,10 +887,10 @@ describe.each(SCHEMES)("左パネルの履歴の上の端に残す検索の行�
   });
 });
 
-// 見出しの進みの帯の行が上へ抜けたら、上の端に 1 行の帯を出し、状態の節の見出しをその下に貼り付ける（UI-2、t962）。
-// 帯は一覧を動かさずに出し入れし、節の見出しは次の節の見出しに押し出されて入れ替わる
-describe.each(SCHEMES)("左パネルのカンバンの上の端に残す帯（%s）", (scheme) => {
-  it("幅 300px で、見出しが抜けたら 1 行の帯を上の端に出して一覧は動かさず、節の見出しは帯の下に貼り付いて次の節に押し出され、下の行が透けない", async () => {
+// スクロールしたら見出しをまるごと上の端に貼り付けて目標を 1 行に縮め、状態の節の見出しをその下に貼り付ける（UI-2、t1419）。
+// 節の見出しを下げる量は測った見出しの高さなので、絞り込みで見出しの高さが変わってもずれない。節の見出しは次の節の見出しに押し出されて入れ替わる
+describe.each(SCHEMES)("左パネルのカンバンの上の端に貼り付ける見出し（%s）", (scheme) => {
+  it("幅 300px で、スクロールしたら見出しをまるごと上の端に貼り付けて目標を 1 行に縮め、節の見出しはその下に貼り付いて次の節に押し出され、下の行が透けない", async () => {
     const context = await browser.newContext({
       viewport: { width: 300, height: 360 },
       colorScheme: scheme,
@@ -899,95 +899,92 @@ describe.each(SCHEMES)("左パネルのカンバンの上の端に残す帯（%s
     try {
       await page.goto(`${server.url}?surface=sidebar#/board`, { waitUntil: "networkidle" });
       await page.locator(".board .column").first().waitFor();
-      const before = await page.evaluate(() => {
-        const main = document.querySelector<HTMLElement>(".page")!;
-        const box = main.getBoundingClientRect();
-        const mark = document.querySelector<HTMLElement>(".sidebar-head .status-band")!;
-        return {
-          banded: !!document.querySelector(".sticky-band-bar"),
-          // 進みの帯の行が上の端（帯の高さの所）より上へ抜けるまで送る量
-          past: mark.getBoundingClientRect().bottom - box.top - 20,
-          boardOffset:
-            document.querySelector(".board")!.getBoundingClientRect().top -
-            box.top +
-            main.scrollTop,
-        };
-      });
-      expect(before.banded, "見出しが見えている間は帯を出さない").toBe(false);
+      const before = await page.evaluate(() => ({
+        pinned: !!document.querySelector(".board-pin.is-pinned"),
+        goal: document.querySelector(".board-pin .head-goal")!.getBoundingClientRect().height,
+      }));
+      expect(before.pinned, "一番上では貼り付いた形にしない").toBe(false);
 
-      // 帯を出す前後で、行の一覧の中の位置が変わらない（帯は動かさずに重ねる）
-      await page.evaluate((y) => {
-        document.querySelector<HTMLElement>(".page")!.scrollTop = y;
-      }, before.past);
-      await page.locator(".sticky-band-bar").waitFor();
+      await page.evaluate(() => {
+        document.querySelector<HTMLElement>(".page")!.scrollTop = 60;
+      });
+      await page.locator(".board-pin.is-pinned").waitFor();
       const stuck = await page.evaluate(async () => {
         await new Promise((r) => requestAnimationFrame(() => r(null)));
         const main = document.querySelector<HTMLElement>(".page")!;
         const box = main.getBoundingClientRect();
-        const bar = document.querySelector<HTMLElement>(".sticky-band-bar")!;
-        const rect = bar.getBoundingClientRect();
-        const range = document.createRange();
-        range.selectNodeContents(bar.querySelector(".board-band-top")!);
-        // 行の数は文字の矩形で数える。今の行の下端より下から始まったら次の行（大きさの違う番号と名前の上端のずれで誤らない）
-        let lines = 0;
-        let lineBottom = -Infinity;
-        for (const r of [...range.getClientRects()]
-          .filter((r) => r.width > 0)
-          .sort((a, b) => a.top - b.top)) {
-          if (r.top >= lineBottom - 1) {
-            lines++;
-            lineBottom = r.bottom;
-          } else lineBottom = Math.max(lineBottom, r.bottom);
-        }
-        const board = document.querySelector<HTMLElement>(".board")!;
+        const pin = document.querySelector<HTMLElement>(".board-pin")!;
+        const rect = pin.getBoundingClientRect();
+        const goal = pin.querySelector<HTMLElement>(".head-goal")!;
         return {
-          text: bar.textContent,
           top: rect.top - box.top,
           height: rect.height,
+          measured: parseFloat(main.style.getPropertyValue("--dg-board-head-h")),
           left: rect.left - box.left,
           right: box.right - rect.right,
-          lines,
-          bg: getComputedStyle(bar).backgroundColor,
-          boardOffset: board.getBoundingClientRect().top - box.top + main.scrollTop,
+          bg: getComputedStyle(pin).backgroundColor,
+          goal: goal.getBoundingClientRect().height,
+          goalLine: parseFloat(getComputedStyle(goal).fontSize) * 1.6,
+          parts: [".iteration-chips", ".filter-toggle", ".view-menu", ".status-band"].every(
+            (s) => !!pin.querySelector(s),
+          ),
           pageScroll: main.scrollWidth,
           pageClient: main.clientWidth,
         };
       });
-      expect(stuck.text, "番号・名前・n/m").toMatch(/^s2今週\d+\/\d+$/);
       expect(Math.abs(stuck.top), "一覧の上の端に貼り付く").toBeLessThanOrEqual(1);
-      expect(stuck.height, "帯の高さ").toBe(26);
-      expect(stuck.lines, "番号と名前は 1 行").toBe(1);
+      expect(stuck.parts, "札の列・漏斗・表示・進みの帯も貼り付く").toBe(true);
+      expect(stuck.goal, "目標は縮める").toBeLessThan(before.goal);
+      expect(stuck.goal, "目標は 1 行").toBeLessThanOrEqual(stuck.goalLine);
+      expect(Math.abs(stuck.measured - stuck.height), "測った高さを書く").toBeLessThanOrEqual(1);
       expect(
         Math.abs(stuck.left) + Math.abs(stuck.right),
         "左右の余白まで塗る",
       ).toBeLessThanOrEqual(1);
       expect(stuck.bg, "下の行が透けないよう塗る").not.toBe("rgba(0, 0, 0, 0)");
       expect(stuck.pageScroll, "画面が横に溢れない").toBeLessThanOrEqual(stuck.pageClient);
-      expect(stuck.boardOffset, "帯を出しても一覧は動かない").toBe(before.boardOffset);
 
-      // 最初の節（Todo）の見出しが帯の下に貼り付くまで送り、さらに次の節の見出しが来たら押し出されて入れ替わる
+      // 一番上の近くで貼り付いても、目標を縮めた分だけ一覧が上へ戻されて貼り付きが行き来しない（スクロールの錨を切っている）
+      const near = await page.evaluate(async () => {
+        const main = document.querySelector<HTMLElement>(".page")!;
+        main.scrollTop = 0;
+        await new Promise((r) => setTimeout(r, 100));
+        // 見出しの上に頼み方の案内（.ask-hint）があるので、見出しの直前の目印の位置から少しだけ先へ送る
+        const mark =
+          document.querySelector(".board-pin-mark")!.getBoundingClientRect().top -
+          main.getBoundingClientRect().top;
+        const target = Math.round(mark) + 12;
+        main.scrollTop = target;
+        await new Promise((r) => setTimeout(r, 300));
+        return {
+          moved: main.scrollTop - target,
+          pinned: !!document.querySelector(".board-pin.is-pinned"),
+        };
+      });
+      expect(near, "貼り付いたまま位置も動かない").toEqual({ moved: 0, pinned: true });
+
+      // 最初の節（Todo）の見出しが見出しの下に貼り付くまで送り、さらに次の節の見出しが来たら押し出されて入れ替わる
       const sections = await page.evaluate(async () => {
         const main = document.querySelector<HTMLElement>(".page")!;
         const box = main.getBoundingClientRect();
         const [first, second] = [
           ...document.querySelectorAll<HTMLElement>(".board > details.column[open]"),
         ].map((d) => d.querySelector<HTMLElement>("summary")!);
-        const bandBottom = document
-          .querySelector(".sticky-band-bar")!
-          .getBoundingClientRect().bottom;
+        const pinBottom = document.querySelector(".board-pin")!.getBoundingClientRect().bottom;
+        const head = pinBottom - box.top;
         const offset = (el: HTMLElement) =>
           el.getBoundingClientRect().top - box.top + main.scrollTop;
         // 最初の節の見出しの元の位置から少し先へ
-        main.scrollTop = offset(first!.parentElement!) - 26 + 30;
+        main.scrollTop = offset(first!.parentElement!) - head + 30;
         await new Promise((r) => requestAnimationFrame(() => r(null)));
         const firstTop = first!.getBoundingClientRect().top;
         const row = first!.parentElement!.querySelector(".rows")!.getBoundingClientRect();
         const bg = getComputedStyle(first!).backgroundColor;
-        // 次の節の見出しが帯の下の所に来るまで送る
-        main.scrollTop = offset(second!.parentElement!) - 26;
+        // 次の節の見出しが見出しの下の所に来るまで送る
+        main.scrollTop = offset(second!.parentElement!) - head;
         await new Promise((r) => requestAnimationFrame(() => r(null)));
         return {
-          bandBottom,
+          pinBottom,
           firstTop,
           rowTop: row.top,
           bg,
@@ -996,168 +993,117 @@ describe.each(SCHEMES)("左パネルのカンバンの上の端に残す帯（%s
         };
       });
       expect(
-        Math.abs(sections.firstTop - sections.bandBottom),
-        "節の見出しは帯の下",
+        Math.abs(sections.firstTop - sections.pinBottom),
+        "節の見出しは貼り付いた見出しのすぐ下",
       ).toBeLessThanOrEqual(1);
       expect(sections.rowTop, "行は節の見出しの下をくぐる").toBeLessThan(sections.firstTop);
       expect(sections.bg, "節の見出しも塗る").not.toBe("rgba(0, 0, 0, 0)");
       expect(
-        Math.abs(sections.secondTop - sections.bandBottom),
-        "次の節の見出しが帯の下に来る",
+        Math.abs(sections.secondTop - sections.pinBottom),
+        "次の節の見出しが見出しの下に来る",
       ).toBeLessThanOrEqual(1);
       expect(sections.firstBottom, "前の節の見出しは押し出される").toBeLessThanOrEqual(
         sections.secondTop + 1,
       );
-
-      // 帯の名前を押すと一番上へ戻り、帯が消える
-      await page.locator(".board-band-top").click();
-      await page.waitForFunction(() => !document.querySelector(".sticky-band-bar"));
-      expect(await page.evaluate(() => document.querySelector(".page")!.scrollTop)).toBe(0);
     } finally {
       await context.close();
     }
   });
 
-  // 帯の ▾ で札の列を一覧の上に重ねて開き、Epic で絞っている間は帯の 2 行目に絞り込みの札を出す（t963）
-  it("幅 300px で、絞っている間は帯の 2 行目に札を出して節の見出しをその下に貼り付け、▾ で開いた札の列は一覧を動かさずに重なり、帯の外を押すと閉じる", async () => {
+  // 貼り付いた見出しの札・漏斗・× をその場で操作でき、見出しの高さが変わっても節の見出しはそのすぐ下に貼り付く
+  it("幅 300px で、貼り付いた見出しで Epic・担当を切り替えると位置を保ち、伸びた見出しのすぐ下に節の見出しが貼り付き、部品にフォーカスしても一覧は動かず、Iteration を切り替えると一番上へ戻る", async () => {
     const context = await browser.newContext({
       viewport: { width: 300, height: 360 },
       colorScheme: scheme,
     });
     const page = await context.newPage();
     try {
-      await page.goto(`${server.url}?surface=sidebar#/board?epic=e1`, {
-        waitUntil: "networkidle",
-      });
+      await page.goto(`${server.url}?surface=sidebar#/board`, { waitUntil: "networkidle" });
       await page.locator(".board .column").first().waitFor();
-      await page.evaluate(() => {
-        const main = document.querySelector<HTMLElement>(".page")!;
-        const mark = document.querySelector<HTMLElement>(".sidebar-head .status-band")!;
-        main.scrollTop = mark.getBoundingClientRect().bottom - main.getBoundingClientRect().top;
-      });
-      await page.locator(".sticky-band-bar").waitFor();
-      const filtered = await page.evaluate(async () => {
-        const main = document.querySelector<HTMLElement>(".page")!;
-        const box = main.getBoundingClientRect();
-        const bar = document
-          .querySelector<HTMLElement>(".sticky-band-bar")!
-          .getBoundingClientRect();
-        const filters = document.querySelector<HTMLElement>(".sticky-band .board-band-filters")!;
-        const rect = filters.getBoundingClientRect();
-        const first = document.querySelector<HTMLElement>(".board > details.column[open]")!;
-        const offset = first.getBoundingClientRect().top - box.top + main.scrollTop;
-        // 最初の節の見出しが帯の下に貼り付くまで送る
-        main.scrollTop = offset;
-        await new Promise((r) => requestAnimationFrame(() => r(null)));
-        return {
-          text: filters.textContent,
-          barBottom: bar.bottom,
-          top: rect.top,
-          height: rect.height,
-          right: rect.right,
-          pageRight: box.right,
-          stackBottom: document.querySelector(".sticky-band-stack")!.getBoundingClientRect().bottom,
-          summaryTop: first.querySelector("summary")!.getBoundingClientRect().top,
-        };
-      });
-      expect(filtered.text, "Epic の札").toMatch(/^e1 .+×$/);
-      expect(Math.abs(filtered.top - filtered.barBottom), "札は帯の下の行").toBeLessThanOrEqual(1);
-      expect(filtered.height, "札の行の高さ").toBe(22);
-      expect(filtered.right, "札の行が幅に収まる").toBeLessThanOrEqual(filtered.pageRight + 0.5);
+      // 最初の節の上の端が見出しの下へ少し潜るまで送る（深く送ると、節の終わりで見出しが押し出されて測れない）
+      const scrollToFirst = () =>
+        page.evaluate(async () => {
+          const main = document.querySelector<HTMLElement>(".page")!;
+          const pinBottom = document.querySelector(".board-pin")!.getBoundingClientRect().bottom;
+          const first = document.querySelector<HTMLElement>(".board > details.column[open]")!;
+          main.scrollTop += first.getBoundingClientRect().top - pinBottom + 10;
+          await new Promise((r) => requestAnimationFrame(() => r(null)));
+        });
+      const measure = () =>
+        page.evaluate(async () => {
+          await new Promise((r) => requestAnimationFrame(() => r(null)));
+          const main = document.querySelector<HTMLElement>(".page")!;
+          const first = document.querySelector<HTMLElement>(".board > details.column[open]")!;
+          return {
+            scrollTop: main.scrollTop,
+            pinBottom: document.querySelector(".board-pin")!.getBoundingClientRect().bottom,
+            pinHeight: document.querySelector(".board-pin")!.getBoundingClientRect().height,
+            summaryTop: first.querySelector("summary")!.getBoundingClientRect().top,
+          };
+        });
+      await scrollToFirst();
+      await page.locator(".board-pin.is-pinned").waitFor();
+      // 貼り付いて目標を縮めた分だけ節が動くので、もう一度送る
+      await scrollToFirst();
+      const plain = await measure();
       expect(
-        Math.abs(filtered.summaryTop - filtered.stackBottom),
-        "節の見出しは札の行の下に貼り付く",
+        Math.abs(plain.summaryTop - plain.pinBottom),
+        "節の見出しは見出しのすぐ下",
       ).toBeLessThanOrEqual(1);
 
-      const before = await page.evaluate(() => {
-        const main = document.querySelector<HTMLElement>(".page")!;
-        return {
-          scrollTop: main.scrollTop,
-          boardOffset:
-            document.querySelector(".board")!.getBoundingClientRect().top -
-            main.getBoundingClientRect().top +
-            main.scrollTop,
-        };
-      });
-      const toggle = page.getByRole("button", {
-        name: "Iteration・Epic・担当・ラベルを切り替える",
-      });
-      // 押しても、帯の部品へ寄せるスクロール（scroll-padding-top）で一覧が上へ戻って帯が消えない
-      await toggle.click();
-      await page.locator("#board-band-drop").waitFor();
-      const dropped = await page.evaluate(() => {
-        const main = document.querySelector<HTMLElement>(".page")!;
-        const box = main.getBoundingClientRect();
-        const drop = document.querySelector<HTMLElement>("#board-band-drop")!;
-        const rect = drop.getBoundingClientRect();
-        return {
-          top: rect.top,
-          filtersBottom: document
-            .querySelector(".sticky-band .board-band-filters")!
-            .getBoundingClientRect().bottom,
-          left: rect.left - box.left,
-          right: box.right - rect.right,
-          bg: getComputedStyle(drop.closest(".sticky-band-stack")!).backgroundColor,
-          chips: !!drop.querySelector(".iteration-chips") && !!drop.querySelector(".epic-chips"),
-          counts: !!drop.querySelector(".status-counts"),
-          scrollTop: main.scrollTop,
-          boardOffset:
-            document.querySelector(".board")!.getBoundingClientRect().top -
-            box.top +
-            main.scrollTop,
-          pageScroll: main.scrollWidth,
-          pageClient: main.clientWidth,
-        };
-      });
+      // Epic の札で絞ると、見出しに Epic の見出しが加わって伸びる。位置は保ち、節の見出しは伸びた見出しのすぐ下
+      await page.locator(".board-pin .epic-chips button", { hasText: "e1" }).first().click();
+      await page.locator(".board-pin .epic-head").waitFor();
+      await scrollToFirst();
+      const epic = await measure();
+      expect(epic.pinHeight, "見出しが伸びる").toBeGreaterThan(plain.pinHeight);
       expect(
-        Math.abs(dropped.top - dropped.filtersBottom),
-        "札の列は帯の下に重ねる",
+        Math.abs(epic.summaryTop - epic.pinBottom),
+        "伸びても節の見出しは見出しのすぐ下",
       ).toBeLessThanOrEqual(1);
+
+      // 漏斗で欄を開いてラベルで絞る（e1 のチケットはすべて ui なので、一覧の長さは変わらない）。開いても切り替えても位置は保つ
+      const opened = await page.evaluate(() => document.querySelector(".page")!.scrollTop);
+      await page.locator(".board-pin .filter-toggle").click();
+      await page.locator(".board-pin #board-filters").waitFor();
       expect(
-        Math.abs(dropped.left) + Math.abs(dropped.right),
-        "左右の余白まで塗る",
+        await page.evaluate(() => document.querySelector(".page")!.scrollTop),
+        "漏斗を押しても一覧は動かない",
+      ).toBe(opened);
+      await page.locator(".board-pin #board-filters select").last().selectOption("ui");
+      await page.locator(".board-pin .filter-chips").waitFor();
+      expect(
+        await page.evaluate(() => document.querySelector(".page")!.scrollTop),
+        "ラベルを切り替えても一覧の位置を保つ",
+      ).toBe(opened);
+      await scrollToFirst();
+      const filtered = await measure();
+      expect(
+        Math.abs(filtered.summaryTop - filtered.pinBottom),
+        "欄と札で伸びても節の見出しは見出しのすぐ下",
       ).toBeLessThanOrEqual(1);
-      expect(dropped.bg, "下の行が透けないよう塗る").not.toBe("rgba(0, 0, 0, 0)");
-      expect(dropped.chips && dropped.counts, "札の列と件数").toBe(true);
-      expect(dropped.scrollTop, "開いても位置は変わらない").toBe(before.scrollTop);
-      expect(dropped.boardOffset, "開いても一覧は動かない").toBe(before.boardOffset);
-      expect(dropped.pageScroll, "画面が横に溢れない").toBeLessThanOrEqual(dropped.pageClient);
-      expect(await toggle.getAttribute("aria-expanded")).toBe("true");
 
-      // 帯の外（一覧の下のほう）を押すと閉じる。行のラベルの段で行の高さが変わっても行のリンクを押して詳細へ移らないよう、
-      // 一覧の下のほうでリンク・ボタン・見出しのない点を探して押す
-      const outside = await page.evaluate(() => {
-        for (let y = 340; y > 200; y -= 2) {
-          for (const x of [150, 6, 294]) {
-            const el = document.elementFromPoint(x, y);
-            if (
-              el?.closest(".page") &&
-              !el.closest("a, button, summary, input, .sticky-band-stack")
-            ) {
-              return { x, y };
-            }
-          }
-        }
-        return null;
-      });
-      expect(outside, "帯の外でリンクのない点").not.toBeNull();
-      await page.mouse.click(outside!.x, outside!.y);
-      await page.waitForFunction(() => !document.querySelector("#board-band-drop"));
-      expect(await toggle.getAttribute("aria-expanded")).toBe("false");
-
-      // キーボードで開き、Esc で閉じる。フォーカスしても一覧は動かない
-      await toggle.focus();
-      await page.keyboard.press("Enter");
-      await page.locator("#board-band-drop").waitFor();
-      await page.keyboard.press("Escape");
-      await page.waitForFunction(() => !document.querySelector("#board-band-drop"));
+      // 貼り付いた部品にキーで移っても、寄せ先（scroll-padding-top）で一覧が上へ戻らない
+      await page.locator(".board-pin .view-toggle").focus();
+      await page.keyboard.press("Shift+Tab");
       expect(
-        await page.evaluate(() => document.activeElement?.classList.contains("board-band-toggle")),
-        "Esc で ▾ へフォーカスを戻す",
-      ).toBe(true);
-      expect(await page.evaluate(() => document.querySelector(".page")!.scrollTop)).toBe(
-        before.scrollTop,
-      );
+        await page.evaluate(() => document.querySelector(".page")!.scrollTop),
+        "フォーカスしても一覧は動かない",
+      ).toBe(filtered.scrollTop);
+
+      // Epic の見出しの × で外しても位置を保つ
+      await page.locator(".board-pin .epic-head button[aria-label^='Epic']").click();
+      await page.waitForFunction(() => !document.querySelector(".board-pin .epic-head"));
+      expect(
+        await page.evaluate(() => document.querySelector(".page")!.scrollTop),
+        "× で外しても一覧の位置を保つ",
+      ).toBe(filtered.scrollTop);
+
+      // Iteration を切り替えると一番上へ戻る
+      await page.locator(".board-pin .iteration-chip.all").click();
+      await page.waitForFunction(() => document.querySelector(".page")!.scrollTop === 0);
+      // 一番上では貼り付いた形を戻す
+      await page.waitForFunction(() => !document.querySelector(".board-pin.is-pinned"));
     } finally {
       await context.close();
     }

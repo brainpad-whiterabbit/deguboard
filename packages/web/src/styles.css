@@ -2066,8 +2066,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
   min-width: 0;
 }
 /* カンバンの見出しでは見出しの余白に合わせ、行の幅いっぱいに置く */
-.sidebar-head .epic-chips,
-.board-band-drop .epic-chips {
+.sidebar-head .epic-chips {
   padding: 0;
 }
 .epic-chips .chip-label {
@@ -2253,19 +2252,43 @@ button.row-label.label-procedure[aria-pressed="true"] {
   display: none;
 }
 /* --dg-page-pad は .page の余白（上の端に貼り付けるものは、この分だけ上にずらして余白を埋める）。
-   --dg-sticky-band-row-h は上の端に残す 1 行の帯の高さ（components/sticky-band.tsx の STICKY_BAND_PX と同じ）。
-   --dg-sticky-band-h は帯の全体の高さで、帯の下に貼り付く見出しはこの分だけ下げる（絞り込みの札の行を出すと伸びる）。
+   --dg-sticky-band-h は上の端に貼り付いたものの全体の高さで、その下に貼り付く見出しはこの分だけ下げる。
    --dg-sticky-search-h は上の端に貼り付ける検索の行の高さ（バックログと履歴。sticky-band.tsx の STICKY_SEARCH_PX と同じ） */
 [data-surface="sidebar"] .page {
   --dg-page-pad: 0.5rem;
-  --dg-sticky-band-row-h: 26px;
   --dg-sticky-filter-h: 22px;
   --dg-sticky-search-h: 32px;
-  --dg-sticky-band-h: var(--dg-sticky-band-row-h);
+  --dg-sticky-band-h: 0px;
   padding: var(--dg-page-pad);
 }
-[data-surface="sidebar"] .page:has(.sticky-band .board-band-filters) {
-  --dg-sticky-band-h: calc(var(--dg-sticky-band-row-h) + var(--dg-sticky-filter-h));
+/* カンバンは貼り付いた見出し（.board-pin）の高さを測って --dg-board-head-h に書く（sticky-band.tsx の useStickyHeight）。
+   状態の節の見出しはその下に貼り付く。キーで行へ移ったとき、見出しと貼り付いた節の見出しの下に行が隠れないよう、寄せ先を下げる。
+   スクロールの錨（overflow-anchor）は切る。貼り付いて目標を縮めると、錨が縮んだ分だけ一覧を上へ戻し、一番上の近くでは見出しの直前の目印が
+   また見えて目標が戻り、貼り付きが行き来する */
+[data-surface="sidebar"] .page:has(> section > .board-pin) {
+  --dg-sticky-band-h: var(--dg-board-head-h, 0px);
+  --dg-sticky-section-h: 26px;
+  --dg-sticky-scroll-pad: calc(var(--dg-sticky-band-h) + var(--dg-sticky-section-h));
+  scroll-padding-top: var(--dg-sticky-scroll-pad);
+  overflow-anchor: none;
+}
+/* カンバンの見出し（board.tsx の BoardHead と、その下の絞り込みの欄と札）をまるごと上の端に貼り付ける。.page の左右の余白まで塗り、
+   節の見出し（z-index: 2）より上に出す。貼り付いている間（is-pinned）は影を付け、目標を 1 行に縮める */
+[data-surface="sidebar"] .board-pin {
+  position: sticky;
+  top: calc(-1 * var(--dg-page-pad));
+  z-index: 3;
+  display: flow-root;
+  margin: 0 calc(-1 * var(--dg-page-pad));
+  padding: 0 var(--dg-page-pad);
+  background: var(--vscode-sideBar-background);
+}
+[data-surface="sidebar"] .board-pin.is-pinned {
+  box-shadow: 0 2px 4px -2px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
+}
+[data-surface="sidebar"] .board-pin.is-pinned .head-goal {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 /* バックログは貼り付けた検索の行が帯の代わりで、その下に効いている条件の札の行を重ねると伸びる */
 [data-surface="sidebar"] .page:has(> section > .backlog-search) {
@@ -2274,8 +2297,8 @@ button.row-label.label-procedure[aria-pressed="true"] {
 [data-surface="sidebar"] .page:has(> section > .sticky-band .backlog-band-filters) {
   --dg-sticky-band-h: calc(var(--dg-sticky-search-h) + var(--dg-sticky-filter-h));
 }
-/* 上の端に残す 1 行の帯（components/sticky-band.tsx）。高さ 0 の sticky の箱に帯を重ねて描くので、出し入れで一覧が動かない。
-   帯は .page の上と左右の余白まで塗り、帯の下に貼り付く見出し（z-index: 2）より上に出す。
+/* 上の端に重ねる帯（components/sticky-band.tsx の StickyBand。バックログの効いている条件の札の行）。高さ 0 の sticky の箱に帯を重ねて描くので、
+   出し入れで一覧が動かない。帯は .page の左右の余白まで塗り、帯の下に貼り付く見出し（z-index: 2）より上に出す。
    キーで行へ移ったとき、帯と貼り付いた見出しの下に行が隠れないよう、スクロールの寄せ先を下げる */
 .sticky-band {
   position: sticky;
@@ -2284,7 +2307,6 @@ button.row-label.label-procedure[aria-pressed="true"] {
   height: 0;
 }
 .page:has(> section > .sticky-band) {
-  --dg-sticky-scroll-pad: calc(var(--dg-sticky-band-h) * 2);
   scroll-padding-top: var(--dg-sticky-scroll-pad);
 }
 /* バックログの区画の見出しは 2 段（番号・名前・件数と、状態・期間・目標）で帯の高さより高いので、
@@ -2293,8 +2315,10 @@ button.row-label.label-procedure[aria-pressed="true"] {
   --dg-sticky-section-h: 48px;
   --dg-sticky-scroll-pad: calc(var(--dg-sticky-band-h) + var(--dg-sticky-section-h));
 }
-/* 帯の中の部品は上の端に貼り付いて見えているので、フォーカスや押したときに寄せ先の分だけ一覧を上へ戻さない（戻すと見出しが見えて帯が消える） */
-.sticky-band-stack * {
+/* 帯と貼り付いたカンバンの見出しの中の部品は上の端に見えているので、フォーカスや押したときに寄せ先の分だけ一覧を上へ戻さない
+   （戻すと読んでいた位置を失う） */
+.sticky-band-stack *,
+[data-surface="sidebar"] .board-pin * {
   scroll-margin-top: calc(-1 * var(--dg-sticky-scroll-pad, 0px));
 }
 /* 左パネルのバックログと履歴の貼り付いた検索欄（文字を打つ欄）は、Chromium がフォーカスで寄せるときに scroll-margin を見ず寄せ先（scroll-padding）だけを見るので、
@@ -2314,40 +2338,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
   border-bottom: 1px solid var(--dg-border);
   box-shadow: 0 2px 4px -2px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
 }
-.sticky-band-stack > .sticky-band-bar {
-  box-sizing: border-box;
-  height: var(--dg-sticky-band-row-h, 26px);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 calc(var(--dg-page-pad, 0px) + 0.25rem);
-  background: var(--vscode-sideBar-background);
-}
-.sticky-band-stack > .sticky-band-bar[data-ask-spot="active"] {
-  background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground));
-}
-/* カンバンの帯（board.tsx の BoardBand）：番号（選んでいる札と同じ塗り）・名前（入らなければ「…」）は一番上へ戻すボタン、右に小さな進みの帯と n/m と ▾ */
-.sticky-band-stack > .sticky-band-bar[data-ask-spot] {
-  padding-right: calc(var(--dg-page-pad, 0px) + 28px);
-}
-/* ▾ は札の列を重ねて開閉する。開いている間は押した見た目にする（.filter-toggle と同じ） */
-.board-band-toggle {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 3px;
-  color: var(--vscode-descriptionForeground);
-  background: transparent;
-  border-color: transparent;
-  border-radius: 3px;
-}
-.board-band-toggle:hover,
-.board-band-toggle.open {
-  color: var(--vscode-foreground);
-  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
-}
-/* 絞っている間の帯の 2 行目（絞り込みの札。バックログは検索の行の下に重ねる行）。高さは --dg-sticky-filter-h に決め、札は折り返さずに文字を省く */
-.sticky-band-stack > .board-band-filters,
+/* 検索の行の下に重ねる効いている条件の札の行。高さは --dg-sticky-filter-h に決め、札は折り返さずに文字を省く */
 .sticky-band-stack > .backlog-band-filters {
   box-sizing: border-box;
   height: var(--dg-sticky-filter-h, 22px);
@@ -2357,7 +2348,6 @@ button.row-label.label-procedure[aria-pressed="true"] {
   margin: 0;
   padding: 0 calc(var(--dg-page-pad, 0px) + 0.25rem) 3px;
 }
-.board-band-filters .filter-chip,
 .backlog-band-filters .filter-chip {
   flex: 0 1 auto;
 }
@@ -2369,66 +2359,6 @@ button.row-label.label-procedure[aria-pressed="true"] {
   flex: none;
   margin-left: auto;
   font-size: 0.92em;
-}
-/* ▾ で重ねる札の列（BoardBandDrop）：Iteration の札の列と漏斗／Epic の札の列／担当の欄／状態ごとの件数。高すぎれば中だけスクロールする */
-.sticky-band-stack > .board-band-drop {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding: 4px calc(var(--dg-page-pad, 0px) + 0.25rem) 6px;
-  border-top: 1px solid var(--dg-border);
-}
-/* 行・Epic の札の列・状態ごとの件数の形は、見出し（.sidebar-head）の規則を共に使う */
-.board-band-drop .board-filters.compact {
-  margin: 0;
-  padding: 0;
-}
-.board-band .board-band-top {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  text-align: left;
-}
-.board-band .board-band-top:hover .board-band-name {
-  text-decoration: underline;
-}
-.board-band-id {
-  flex: none;
-  padding: 0 5px;
-  border-radius: 8px;
-  font-size: 11px;
-  line-height: 16px;
-  background: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
-}
-.board-band-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
-.board-band .status-band.short {
-  flex: none;
-  gap: 6px;
-}
-.board-band .status-band.short .bar {
-  flex: none;
-  width: 48px;
-  height: 4px;
-  border-radius: 2px;
-}
-.board-band .status-band.short .muted {
-  font-size: 0.92em;
-  font-variant-numeric: tabular-nums;
 }
 [data-surface="sidebar"] .toolbar {
   gap: 0.35rem;
@@ -2477,8 +2407,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 }
 /* 見出しの行・期間・目標の形は、左パネルのバックログの区画の見出し（.sidebar-section）と共通 */
 .sidebar-head .head-line,
-.sidebar-section .head-line,
-.board-band-drop .head-line {
+.sidebar-section .head-line {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2635,8 +2564,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
   font-size: 0.92em;
 }
 /* 状態ごとの件数（帯の下）。丸印と数字を帯と同じ並びで詰める */
-.sidebar-head .status-counts,
-.board-band-drop .status-counts {
+.sidebar-head .status-counts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2644,8 +2572,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
   font-size: 0.92em;
   color: var(--vscode-descriptionForeground);
 }
-.sidebar-head .status-count,
-.board-band-drop .status-count {
+.sidebar-head .status-count {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2839,7 +2766,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 [data-surface="sidebar"] .column:first-child {
   border-top: 0;
 }
-/* 節の見出しは上の端の帯（.sticky-band）の下に貼り付く。貼り付く範囲は節（details）の中だけなので、次の節の見出しに押し出されて入れ替わる。
+/* 節の見出しは上の端に貼り付いたカンバンの見出し（.board-pin）の下に貼り付く。貼り付く範囲は節（details）の中だけなので、次の節の見出しに押し出されて入れ替わる。
    下の行が透けないよう地の色で塗り、.page の左右の余白も影で塗る（頼む一覧を開いている間の地の色は [data-ask-spot="active"] に任せる） */
 [data-surface="sidebar"] .column > summary {
   position: sticky;
