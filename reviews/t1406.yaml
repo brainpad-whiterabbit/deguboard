@@ -1,0 +1,11 @@
+ticket: t1406
+rounds:
+  - at: 2026-12-15T00:22:44Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/model/branching.ts
+        line: 309
+        reason: The References section lists packages/core/src/commands/branching.ts as the only core file, but the diff also changes packages/core/src/model/branching.ts (MODE_VALUE_INPUTS moved here and inverted), packages/core/src/model/branching-graph.ts (BranchingView.inputs) and packages/core/src/commands/branching-set-judge.ts (flagOf and decideBranchingSet rewritten for the inverted map). The spread follows from criterion 1 (core returns the input names), so the change itself looks right.
+        fix: No code change needed. When filing similar tickets, list the core model files (model/branching.ts, model/branching-graph.ts, commands/branching-set-judge.ts) in References if core is to return a mapping.
