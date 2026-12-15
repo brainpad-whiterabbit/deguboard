@@ -186,15 +186,6 @@ retro:
       name: Cost
       question: Where were time and tokens spent, and were they worth the outcome?
       metrics:
-        tokens-per-line:
-          definition: The tokens per changed line. Show output and input_cache separately and do not add them together; the grade reads output. Give with it the number of tickets with no changed lines (lines.missing), the active seconds per changed line (total.active_seconds ÷ (lines.additions + lines.deletions); active_seconds also holds the Runs of the tickets with no lines and leaves out the Runs counted in missing.active_seconds, so give both counts), and check_ratio (the share of the active time spent running checks and tests)
-          sources:
-            - dg metrics show --iteration <S> (total.lines.per_line, total.lines.missing, total.lines.additions, total.lines.deletions, total.active_seconds, total.missing.active_seconds, total.check_ratio)
-          unmeasured: Whether it was worth the value of the outcome
-          grade:
-            better: lower
-            a: 120
-            b: 180
         full-check-seconds:
           definition: "For the done tickets of <S>: the median and the maximum of full_check.seconds (seconds of the last full check, actions.test, that ran and passed), the ID of the ticket with the maximum, and the count of done tickets with no full_check. Show total.check_ratio next to it, to tell a heavier check from more check runs. Lower is better (no grade criterion until values accumulate)."
           sources:
