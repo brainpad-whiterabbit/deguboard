@@ -29,14 +29,11 @@ export function modeValueLabel(key: string): string {
   return label === undefined ? key : tr(label);
 }
 
-/** モードの中の値を、表示名と値の組にする。一覧の値はカンマでつなぐ */
+/** モードの中の値を、表示名と値の組にする */
 export function modeValues(mode: BranchingView["mode"]): [string, string][] {
   return Object.entries(mode)
     .filter(([key]) => key !== "mode")
-    .map(([key, value]) => {
-      const text = Array.isArray(value) ? value.join(", ") : String(value);
-      return [modeValueLabel(key), text];
-    });
+    .map(([key, value]) => [modeValueLabel(key), String(value)]);
 }
 
 const ROW = 36;

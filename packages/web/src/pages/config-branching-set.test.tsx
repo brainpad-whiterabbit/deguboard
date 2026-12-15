@@ -134,14 +134,12 @@ const modeSelect = (form: HTMLElement) =>
   within(form).getByLabelText<HTMLSelectElement>("モードを選んで書く");
 const choose = (form: HTMLElement, mode: string) =>
   fireEvent.change(modeSelect(form), { target: { value: mode } });
-/** 欄の値：文字の欄はその文字、一覧の欄は札の並び */
+/** 欄の値（どれも文字の欄） */
 const shownValues = (form: HTMLElement) =>
   Object.fromEntries(
     [...form.querySelectorAll<HTMLElement>("[data-mode-value]")].map((row) => [
       `${row.getAttribute("data-mode-value")}（${row.querySelector("label")!.textContent}）`,
-      row.querySelector(".config-list")
-        ? [...row.querySelectorAll(".config-list-item code")].map((e) => e.textContent)
-        : row.querySelector<HTMLInputElement>("input")!.value,
+      row.querySelector<HTMLInputElement>("input")!.value,
     ]),
   );
 const confirmBox = () => screen.queryByRole("alertdialog", { name: "ブランチ戦略の保存の確認" });

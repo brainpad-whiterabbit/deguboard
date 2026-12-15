@@ -662,14 +662,14 @@ describe("ブランチ戦略のモードを書いた後", () => {
     const before = shows();
     b.store.branchingWritten(
       {
-        mode: { mode: "git-flow", base: "main" },
+        mode: { mode: "github-flow", base: "main" },
         changes: [{ key: "git.remote" }],
       } as unknown as Parameters<ConfigStateStore["branchingWritten"]>[0],
       ["警告"],
     );
     const s = b.store.getState();
     expect(s.drafts).toEqual({ "push.mode": "manual" });
-    expect(s.saved).toEqual({ layer: "team", text: "ブランチ戦略の値を git-flow の値にした" });
+    expect(s.saved).toEqual({ layer: "team", text: "ブランチ戦略の値を github-flow の値にした" });
     expect(b.notices).toEqual([{ kind: "info", text: "警告" }]);
     await settle();
     expect(shows()).toBe(before + 1);

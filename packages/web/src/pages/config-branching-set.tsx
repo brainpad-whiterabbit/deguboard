@@ -1,4 +1,4 @@
-// 設定画面の「ブランチ戦略」の節の、モードを選んで書く欄（UI-14）。4 つのモードから選び、そのモードの中の値を入れて、
+// 設定画面の「ブランチ戦略」の節の、モードを選んで書く欄（UI-14）。core の返したモード（github-flow だけ）から選び、そのモードの中の値を入れて、
 // config の 5 つの値をまとめて書く。値を作るのも、入れ始めの中の値・書く前後・使わないキーを空にすることを決めるのも
 // core（config.branching の starts と、config.branching.set）で、画面は選んだモードと欄の値を渡し、返った前後を出すだけにする。
 // 保存の前に config.branching.set を dry_run で呼んで 5 つの値の変更前と変更後を見せ、「保存する」で同じ入力を書く。
@@ -16,7 +16,6 @@ import type {
   BranchingView,
 } from "../types.js";
 import { modeValueLabel } from "./config-branching.js";
-import { ListInput } from "./config-list.js";
 import { formatValue } from "./config-source.js";
 
 /** モードを選ぶ欄の下の注記 */
@@ -24,21 +23,21 @@ const SET_NOTE = msg(
   "選んだモードの値で、ブランチ戦略の 5 つの値をまとめて書く（使わない値は空にする）",
 );
 
-/** 欄の値。鍵は core の BranchingMode の中の値の名前で、一覧の値（branches・envs）は配列 */
-type ModeDraft = Record<string, string | string[]>;
+/** 欄の値。鍵は core の BranchingMode の中の値の名前（github-flow の base）で、値は文字 */
+type ModeDraft = Record<string, string>;
 
 /** モードの中の値（mode のほか）を、欄の値にする。並びは core の返したまま */
 function draftOf(mode: BranchingMode): ModeDraft {
   return Object.fromEntries(
     Object.entries(mode)
       .filter(([key]) => key !== "mode")
-      .map(([key, value]) => [key, Array.isArray(value) ? [...value] : String(value)]),
+      .map(([key, value]) => [key, String(value)]),
   );
 }
 
-/** 欄が空（文字が空か、一覧が 0 件）。空の値は core が受け付けないので、確かめる前に埋めてもらう */
-function isBlank(value: string | string[]): boolean {
-  return Array.isArray(value) ? value.length === 0 : value.trim() === "";
+/** 欄が空。空の値は core が受け付けないので、確かめる前に埋めてもらう */
+function isBlank(value: string): boolean {
+  return value.trim() === "";
 }
 
 /**
@@ -76,7 +75,7 @@ export function BranchingSetForm({
     setError(null);
   };
   /** 欄を書き換える。前の値で確かめた前後は古いので捨てる */
-  const edit = (key: string, value: string | string[]) => {
+  const edit = (key: string, value: string) => {
     setValues((v) => ({ ...v, [key]: value }));
     setPreview(null);
     setError(null);
@@ -155,25 +154,14 @@ export function BranchingSetForm({
               return (
                 <div key={key} className="config-branching-set-value" data-mode-value={key}>
                   <label htmlFor={id}>{modeValueLabel(key)}</label>
-                  {Array.isArray(value) ? (
-                    <ListInput
-                      id={id}
-                      items={value}
-                      placeholder={undefined}
-                      choices={undefined}
-                      disabled={locked}
-                      onChange={(items) => edit(key, items)}
-                    />
-                  ) : (
-                    <input
-                      id={id}
-                      type="text"
-                      className="config-text"
-                      value={value}
-                      disabled={locked}
-                      onChange={(e) => edit(key, e.target.value)}
-                    />
-                  )}
+                  <input
+                    id={id}
+                    type="text"
+                    className="config-text"
+                    value={value}
+                    disabled={locked}
+                    onChange={(e) => edit(key, e.target.value)}
+                  />
                 </div>
               );
             })}
