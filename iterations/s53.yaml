@@ -1,7 +1,7 @@
 id: s53
 name: s53
 goal: 設定画面からブランチ戦略のモードを選んで config に書けるようにし（t1380）、その続きの画面の不具合を直す（t1384・t1385）。設定画面の行を詰めて節を畳み、チームと自分のタブを 1 つの一覧にして、項目が多く文が長くて読みにくい状態を直す（e48）。s52 の振り返りの Try として、起票の補足の参考の節の規則を直す（t1383）。監査で見つかった開発用の依存を上げる（t1379）。
-status: active
+status: closed
 checkpoints:
   - name: check
     at: 2026-12-14T04:50:31Z
@@ -62,3 +62,6 @@ checkpoints:
     by: Eiki Kitajima/agent
     approved_by: Eiki Kitajima
 started_at: 2026-12-14T05:40:19Z
+closed_at: 2026-12-15T03:55:27Z
+completed: 28
+carried_over: 0
