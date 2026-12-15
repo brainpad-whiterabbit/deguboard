@@ -111,4 +111,4 @@ deguboard は [Claude Code](https://claude.com/product/claude-code) と deguboar
 
 ## ライセンス
 
-[MIT](LICENSE)。配布物に束ねた依存のライセンスは、ビルドで出る `THIRD_PARTY_LICENSES.md`（VSIX の `dist/`）にまとめています。
+[MIT](https://github.com/brainpad-whiterabbit/deguboard/blob/main/LICENSE)。配布物に束ねた依存のライセンスは、ビルドで出る 3 つの `THIRD_PARTY_LICENSES.md`（VSIX の `dist/`・`dist/cli/`・`dist/web/`）にまとめています。
