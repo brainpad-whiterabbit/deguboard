@@ -6,11 +6,11 @@
 
 ## 全体の構成
 
-![deguboard のアーキテクチャ。人とエージェントは入口（VS Code 拡張・dg serve・CLI と MCP・dg hook）を通り、入口はすべて Core のコマンド定義を呼ぶ。Core はデータのブランチ・作業ブランチ・このマシンの deguboard-local を読み書きし、リモートと GitHub と会話記録につながる](images/how-it-works.ja.svg)
+![deguboard のアーキテクチャ。人とエージェントは入口（VS Code 拡張・CLI と MCP・dg hook。dg serve は開発用）を通り、入口はすべて Core のコマンド定義を呼ぶ。Core はデータのブランチ・作業ブランチ・このマシンの deguboard-local を読み書きし、リモートと GitHub と会話記録につながる](images/how-it-works.ja.svg)
 
 矢印は依存と呼び出しの向きです。人とエージェントは入口を通り、入口はどれも Core の同じコマンドを呼びます。Core だけがデータを読み書きします。
 
-- **入口**：VS Code 拡張・`dg serve`・CLI と MCP・`dg hook` は、Core の同じコマンドを写すだけで、ロジックを持ちません。フックの出来事の判定（Run を開く・閉じる、ツールの呼び出しを拒む）も Core にあり、フックの速い経路も同じ関数を呼びます。画面からの操作も、エージェントの `dg` も、同じ結果になります
+- **入口**：VS Code 拡張・CLI と MCP・`dg hook` は、Core の同じコマンドを写すだけで、ロジックを持ちません。`dg serve` は配置の確認とスクリーンショットのための開発用の HTTP サーバーで、利用者の入口ではありません（`dg serve --help`・[ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）。フックの出来事の判定（Run を開く・閉じる、ツールの呼び出しを拒む）も Core にあり、フックの速い経路も同じ関数を呼びます。画面からの操作も、エージェントの `dg` も、同じ結果になります
 - **Core**：ドメインのモデル・保存・カンバンの Workflow・Git の同期と照合・Run の記録・guide の本文を持ちます。エージェントの製品ごとの違い（フックの入力・会話記録の読み方）は `agents` に閉じ込めます。どのパッケージがどれに依存してよいかの規則は [ADR-033](adr/ADR-033-architecture.md) にあります
 - **データ**：チケット・Epic・Iteration・Plan・Run は、1 件 1 ファイルで、データのリモート（`git.data_remote`。空ならコードのリモート `git.remote`、リモートの名前かリポジトリの URL も書ける）の orphan ブランチ（既定は `deguboard`。`git.data_branch`）に置き、push すればチームと共有されます。チケットの見直しの片付いていない指摘も同じブランチに置き（`reviews/<ticket>.yaml`）、担当を引き継いだ人に届け、チケットの作業が止まると（todo に戻す・done・abandoned・削除）消します。置き場所は変えられます（[データを別のリポジトリに置く](usage.ja.md#データを別のリポジトリに置く)・[データを手元だけに置く](usage.ja.md#データを手元だけに置く)・[1 つのリポジトリに複数のカンバンを置く](usage.ja.md#1-つのリポジトリに複数のカンバンを置く)）。サーバーやデータベースはありません。実行中の Run の記録・チケットを claim したセッションの記録・Plan とチケットの予約・ロックは、このマシンの `deguboard-local/` に置き、Git には入れません
 - **照合**：`dg sync` が作業ブランチと PR の事実を見て、チケットを進めます（PR が ready になったら review、マージされたら done）
@@ -96,13 +96,11 @@ sequenceDiagram
 ### 図に描いていない場合
 
 - 段（gate）が `low`・`free` のチケットには、見直しと手直しの Run がありません（[品質ゲートの段](usage.ja.md#品質ゲートの段)）
-- フックが届くセッションで Run を持つのは、印で頼んだサブエージェントだけです。agent の `ticket claim` は Run を開かず、agent の `dg run start` は拒まれ、親が自分で進める作業（PR の要らない作業など）はどの Run にも入りません
-- フックが届かないエージェントでは、印で頼んだサブエージェントの Run は記録されません。親が自分で進める作業は claim が Run を開きます。届いているかは `dg hooks check` で確かめます（[他のエージェントで使う](usage.ja.md#他のエージェントで使う)）
-- 持ち主のない見直しの結果（開いている見直しの Run がなく、フックも取らなかったもの。フックが届かない環境など）は、結果を書いた時刻に閉じた見直しの Run として数えます。`dg next` と `dg gate` が数え、`dg sync` と `dg pr ready` がそれを Git に書いて Run に結び付けます（[ADR-025](adr/ADR-025-runs-by-hooks.md)）
-- 次の区切り（同じチケットの次の Run の開始・PR の ready かマージ・チケットの終わり）が来ても開いたままの手直しの Run は、最後の push で成功として閉じます（`review.mode` が `local` でコードのリモートがないときは、区切りの時刻）。閉じるのは次の開始か `dg sync` です（細部は `dg sync --help`）
-- 段が `high`・`low` のチケットの ready の前に、リモートの作業ブランチが今の base を含まないときは、`dg next` が base を作業ブランチに取り込んで push する手を返し、Run は開きません。競合したときは手直しの Run に任せます（細部は `dg next --help`）
-- 使用量・ツールの回数・親の依頼を待った秒数・検査とテストを回した秒数は、`metrics.read_transcripts` を false にしたとき（既定は true）と、`DEGUBOARD_NO_TRANSCRIPTS` を設定したマシンでは空のままです。後ろの 3 つは Claude Code でだけ数えます（[トークンを数える](usage.ja.md#トークンを数える)）
-- 落ちたセッションの残りなど端のケースは、`dg hook --help` と [ADR-025](adr/ADR-025-runs-by-hooks.md) にあります
+- フックが届くセッションでは、印で頼んだサブエージェントだけが Run を持ちます。agent の `ticket claim` はそこでは Run を開かず、親が自分で進める作業（PR の要らない作業など）はどの Run にも入りません
+- フックが届かないエージェントでは、印で頼んだサブエージェントの Run は記録されず、親が自分で進める作業は claim が Run を開きます（もう一度の claim と `run start` も開きます）。届いているかは `dg hooks check` で確かめます（[他のエージェントで使う](usage.ja.md#他のエージェントで使う)）
+- 使用量・ツールの回数・親の依頼を待った秒数・検査とテストを回した秒数は、`metrics.read_transcripts` が false（既定は true）か、`DEGUBOARD_NO_TRANSCRIPTS` の設定があると空のままです。後ろの 3 つは Claude Code でだけ数えます（[トークンを数える](usage.ja.md#トークンを数える)）
+- 段が `high`・`low` のチケットの ready の前に、リモートの作業ブランチが今の base を含まないときは、`dg next` が base を取り込んで push する手を返し、Run は開きません（細部は `dg next --help`）
+- 端のケース（落ちたセッションの残り、持ち主のない見直しの結果、次の区切りまで開いたままの手直しの Run など）は、`dg hook --help` と [ADR-025](adr/ADR-025-runs-by-hooks.md) にあります
 
 ## ブランチの決め方
 
