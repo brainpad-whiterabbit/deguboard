@@ -105,7 +105,7 @@ import {
 } from "./config-source.js";
 import { WorkflowPanel } from "./config-workflow.js";
 
-export { clearsToDefault, formatValue, isModified, valueAt };
+export { clearsToDefault, isModified, valueAt };
 
 /** 振り返りの観点の行から頼むときに渡す項目の頭（core の ask の key：retro.perspectives.<id>。ASK_PERSPECTIVE_KEY の写しで、一致はテストが確かめる） */
 export const RETRO_ITEM_PREFIX = "retro.perspectives.";

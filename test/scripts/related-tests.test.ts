@@ -205,7 +205,12 @@ describe("test:related が回すテストの選び方", () => {
         "packages/web/src/app.test.tsx",
         "packages/web/src/pages/board.test.ts",
       ].sort(),
-      unpaired: [],
+      // l10n-screens.test.tsx だけで選ばれたソースは、名前で対になるテストがないことも知らせる（t1399）
+      unpaired: [
+        "packages/web/src/l10n-en.ts",
+        "packages/web/src/l10n-core.ts",
+        "packages/web/src/pages/epics.tsx",
+      ],
       untested: [],
     });
     // 一つずつ変えても選ぶ
@@ -320,6 +325,14 @@ describe("test:related の回す・知らせる・何もしない（planRelatedR
       expected: {
         tests: ["packages/core/src/commands/hook.test.ts"],
         messages: [unpairedLine("packages/core/src/commands/hook-argv.ts")],
+      },
+    },
+    {
+      name: "DATA_FILE_TESTS のテストだけで選ばれたソースは、そのテストを回し、名前で対になるテストがないことも知らせる",
+      changed: ["packages/web/src/l10n-core.ts"],
+      expected: {
+        tests: ["packages/web/src/l10n-screens.test.tsx"],
+        messages: [unpairedLine("packages/web/src/l10n-core.ts")],
       },
     },
     {

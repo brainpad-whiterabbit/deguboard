@@ -34,7 +34,6 @@ import {
   RETRO_ITEM_PREFIX,
   sectionOpen,
   clearsToDefault,
-  formatValue,
   groupOf,
   isModified,
   fieldMatch,
@@ -2380,15 +2379,12 @@ describe("設定画面の部品", () => {
     ]);
   });
 
-  it("入れ子の値を引き、既定との差を中身で比べ、値を短く書く", () => {
+  it("入れ子の値を引き、既定との差を中身で比べる（値の短い書き方は config-list.test.tsx）", () => {
     expect(valueAt({ commit: { mode: "each" } }, "commit.mode")).toBe("each");
     expect(valueAt({ top: "x" }, "top")).toBe("x");
     expect(valueAt({}, "commit.mode")).toBeUndefined();
     expect(isModified([], [])).toBe(false);
     expect(isModified(["a"], [])).toBe(true);
-    expect(formatValue([])).toBe("空");
-    expect(formatValue(["a", "b"])).toBe("[a, b]");
-    expect(formatValue(false)).toBe("false");
   });
 
   it("空にすると既定に戻るかは core の項目の定義（clears_to_default）で決め、型や既定値から判断しない", () => {

@@ -16,10 +16,12 @@ const SCREEN_SUITES = ["test:layout", "test:vscode"];
  * - 拡張：VS Code の実機の左パネル（Webview の器・訳・アイコン・manifest）
  * - server：test:layout が startServer で直に立てる dg serve（コマンドの経路と packages/web/dist の静的な配信）。
  *   test:vscode の Webview は server を通らないので test:layout だけ
- * - core：packages/core/src/workflow/resolve.ts の既定値と、test/layout・test/vscode の準備が呼ぶコマンドの定義と、
- *   そのコマンドが何を拒み・始め・書くかを決める判定（準備の手順が通らなくなるため）。準備が直に import する
- *   core のファイル（run/record.ts・git/write.ts・一時リポジトリを作る git-fixture.ts。src/index.ts を除く）も入れる。
- *   準備が呼ぶコマンドを増やしたら、その定義のファイルをここに足す（直の import の漏れは test/scripts/screen-tests.test.ts が見る）
+ * - core：packages/core/src/workflow/resolve.ts の既定値と、test/layout・test/vscode の準備が呼ぶコマンドと検査が画面から
+ *   動かすコマンドの定義と、そのコマンドが何を拒み・始め・書くかを決める判定（準備の手順が通らなくなり、画面が描けなくなるため）。
+ *   設定画面のブランチ戦略の節が動かす config.branching・config.branching.set（branching.ts と、書く値を決める
+ *   branching-set-judge.ts）もここに入れる（t1399）。準備が直に import する core のファイル（run/record.ts・git/write.ts・
+ *   一時リポジトリを作る git-fixture.ts。src/index.ts を除く）も入れる。準備が呼ぶコマンドや検査が画面から動かすコマンドを
+ *   増やしたら、その定義のファイルをここに足す（直の import の漏れは test/scripts/screen-tests.test.ts が見る）
  * - それぞれの検査のファイルと vitest の設定
  */
 export const SCREEN_PATHS = [
@@ -34,7 +36,7 @@ export const SCREEN_PATHS = [
   },
   {
     pattern:
-      /^packages\/core\/src\/(?:workflow\/resolve\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge)\.ts|run\/record\.ts|git\/write\.ts)$/,
+      /^packages\/core\/src\/(?:workflow\/resolve\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge|branching|branching-set-judge)\.ts|run\/record\.ts|git\/write\.ts)$/,
     suites: ["test:layout", "test:vscode"],
   },
   { pattern: /^packages\/server\/src\//, suites: ["test:layout"] },
