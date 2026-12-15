@@ -1,7 +1,7 @@
 id: s54
 name: s54
 goal: README・how-it-works・usage・GIF を今の画面と仕組みに合わせて短くし、設定画面の ConfigPage を数え方と状態の関数に分ける。s53 の振り返りの Try として、開始後の起票の入れ先と大きい画面のチケットの分け方の補足を直す（t1416・t1417・t1418）。
-status: planned
+status: active
 checkpoints:
   - name: check
     at: 2026-12-15T04:11:44Z
@@ -9,3 +9,4 @@ checkpoints:
     approved_by: Eiki Kitajima/agent
     basis:
       facts: b65513b6a0c36b9c
+started_at: 2026-12-15T04:12:07Z
