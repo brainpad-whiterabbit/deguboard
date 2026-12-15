@@ -1,0 +1,11 @@
+ticket: t1399
+rounds:
+  - at: 2026-12-15T00:03:17Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/web/src/ui-state.ts
+        line: 1
+        reason: The ticket's Summary and References name packages/web/src/ui-state.ts and packages/core/src/commands/setup.ts as sources without a name-paired test, but no acceptance criterion covers them and the PR does not touch them. After this PR, test:related reports them as unpaired when they change, but their behavior tests still do not run in the pre-review check.
+        fix: Leave this PR as is. If the gap matters, file a follow-up ticket that puts their behavior tests in name-paired files (or record that the unpaired notice is enough), and keep References to the files the ticket really changes.
