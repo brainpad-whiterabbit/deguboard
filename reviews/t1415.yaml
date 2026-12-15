@@ -1,0 +1,25 @@
+ticket: t1415
+rounds:
+  - at: 2026-12-15T04:29:02Z
+    findings:
+      - severity: heavy
+        category: stale documents
+        cause: implementation
+        file: docs/requirements.md
+        line: 248
+        reason: "SY-3 still says only a ticket move that starts an Iteration takes effect when the push succeeds (and is redone if rejected). This PR also makes a ticket move that adds a ticket to an Iteration an exclusive write (cas: true, ticket.ts:1222-1224, 1306). CL-3 was updated but SY-3 was not, so the two items now disagree. SY-3 is listed in the ticket's References"
+        fix: In SY-3, change 'Iteration を開始する `ticket move`' to 'Iteration に入れるか開始する `ticket move`', the same as CL-3
+      - severity: heavy
+        category: stale documents
+        cause: implementation
+        file: docs/requirements.md
+        line: 144
+        reason: Shortening IT-4 made the promise inaccurate. (1) It drops 'Iteration のないチケットは対象外', so the first sentence now reads as if every ticket in progress needs an active Iteration. A ticket with no Iteration is still not judged (require_iteration false, or no target found); see ticket move --help 'a ticket with no Iteration is not judged'. (2) '`dg next` は着手を人に問う' reads as if next asks a human about every start. It asks only about a start that claim would refuse (next.ts:1010). (3) '照合は警告し' drops '進めずに' (reconcile does not advance the ticket). (4) 'claim と todo からの move は require_iteration なら…入れ、planned を開始し' can be read as starting the planned Iteration only when require_iteration is set, but starting happens whatever the setting
+        fix: Reword within 250 characters, e.g. 'IT-4 作業中（`in_progress`・`review`）のチケットの Iteration は active に限る（未所属は対象外）。着手は、`lint.require_iteration` なら未所属のものを入れ、planned を開始し、できなければ拒む。active でない Iteration への作業中のものの追加は拒み、照合は進めずに警告し、lint が指摘し、`dg next` は拒まれる着手を人に問う。`--override` で越えられない（細部は各ヘルプ）' (243 characters, about the same as now). Let claim and ticket move help spell out what 着手 covers
+      - severity: light
+        category: mismatch with the references section
+        cause: implementation
+        file: packages/core/src/commands/commands-claim-setup.test.ts
+        line: 1
+        reason: "References names commands-flow-ticket.test.ts for the move integration test, but the tests went into commands-claim-setup.test.ts, and commands-flow-ticket.test.ts is unchanged. Also outside References: permission.ts (ASSIGN_NOTE), model/config.ts, and the l10n snapshot. These are reasonable related wording updates"
+        fix: No change needed. Note it in the PR body
