@@ -1,11 +1,4 @@
 ticket: t1416
 rounds:
-  - at: 2026-12-15T04:25:55Z
-    findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: docs/guide-notes/assign.md
-        line: 2
-        reason: "The drop condition says grade A is '0.2 or lower', but this board's team config sets retro.perspectives.outcome.metrics.added-after-start-rate.grade to a: 0.5, b: 0.7 (dg --json config show --fields, team). 0.2 is the recommended default in packages/core/src/model/retro-recommended.ts, not the value in effect, so the stated threshold and the grade disagree (e.g. 0.4 is grade A here but not '0.2 or lower'), and the retro cannot tell when to drop the rule. Writing a config value into guide-notes also goes against ADR-001's table (guide-notes must not hold copies of config)."
-        fix: "Drop the copied threshold: 'Drop this rule when added-after-start-rate stays at grade A for 3 Iterations in a row.' (or, if a fixed number is intended independent of the grade, write only that number without calling it grade A)."
+  - at: 2026-12-15T04:29:08Z
+    findings: []
