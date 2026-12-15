@@ -185,13 +185,7 @@ retro:
     cost:
       name: Cost
       question: Where were time and tokens spent, and were they worth the outcome?
-      metrics:
-        full-check-seconds:
-          definition: "For the done tickets of <S>: the median and the maximum of full_check.seconds (seconds of the last full check, actions.test, that ran and passed), the ID of the ticket with the maximum, and the count of done tickets with no full_check. Show total.check_ratio next to it, to tell a heavier check from more check runs. Lower is better (no grade criterion until values accumulate)."
-          sources:
-            - dg ticket list --iteration <S> --status done (full_check.seconds)
-            - dg metrics show --iteration <S> (total.check_ratio)
-          unmeasured: Differences between machines, and the load of checks run side by side
+      metrics: {}
     improvement:
       name: Improvement tracking
       question: Was the Try of the previous retrospective finished, and did the numbers it aimed at move?
