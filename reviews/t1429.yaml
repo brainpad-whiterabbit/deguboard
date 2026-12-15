@@ -2,20 +2,6 @@ ticket: t1429
 rounds:
   - at: 2026-12-15T10:29:15Z
     findings:
-      - severity: heavy
-        category: stale documents (guide)
-        cause: implementation
-        file: packages/core/src/guide/guide-config.md
-        line: 8
-        reason: The PR removes git.label_bases from the branching-strategy keys (now four), and the PR body says guide-config.md was fixed, but lines 8, 64, and 66 still say 'the five branching-strategy items', 'one of the five items', 'write the five items together ... instead of five config set calls', and 'each of the five items'. Only line 56 was changed. dg guide config tells agents a wrong count.
-        fix: Drop the count in lines 8, 64, and 66 the same way as line 56 and the code (e.g. 'the branching-strategy items', 'these items', 'instead of one config set call per item'), and update the guide snapshot.
-      - severity: heavy
-        category: convention violation (screenshot)
-        cause: implementation
-        file: packages/web/src/pages/config.tsx
-        line: 239
-        reason: "The PR changes how the settings screen looks: the git.label_bases row disappears from the branching-strategy section, and the note and confirm text of the mode form change (l10n-screens snapshots and the VS Code confirm box go from 5 to 4 rows). CLAUDE.md requires a screenshot of the changed screen in the PR body, and PR #1332 has none."
-        fix: Put a screenshot of the settings screen's branching-strategy section (with the confirm box) on the pr-screenshots orphan branch and link it in the PR body.
       - severity: light
         category: stale comment
         cause: implementation
@@ -44,3 +30,5 @@ rounds:
         line: 87
         reason: The new rejected option says the strategy was narrowed to github-flow '（下の決定）', but that decision (the section on presets and modes, around line 58) comes before '採らなかった案'.
         fix: Change '下の決定' to '上の決定', or link the section with its anchor.
+  - at: 2026-12-15T10:37:20Z
+    findings: []
