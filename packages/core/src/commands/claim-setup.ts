@@ -3,7 +3,8 @@
 // 親のエージェントが claim の前後に文で打っていた手を claim の中に入れ、規則を毎回同じに守る（ADR-031）。
 // Iteration への追加と worktree は claim の排他（push）の成否とは別の都合なので、できなくても claim は失敗させず warnings で伝える。
 // 例外は、チケットの Iteration を active にできないとき：作業中のチケットの Iteration は active、という固定の規則で claim を拒否する
-// （規則を行うのは work-iteration.ts の startIterationForWork で、ticket move も同じ関数で同じ規則を守る）と、
+// （規則を行うのは work-iteration.ts の startIterationForWork で、ticket move も同じ関数で同じ規則を守る。Iteration への追加の
+// 入れ先も、todo からの ticket move が chooseIterationForWork で同じに決める）と、
 // Epic・Iteration の base を作れないとき：切る元もマージの向き先もない作業を始めさせない（決定は base-create-judge.ts）
 
 import path from "node:path";
@@ -43,39 +44,66 @@ export function iterationTargetFor(
   return planned.length === 1 && only ? { target: only } : { candidates: planned };
 }
 
+/** 着手（claim・todo からの ticket move）でチケットを入れる Iteration の決定に要る事実 */
+export interface IterationToJoinFacts {
+  ticket: string;
+  /** チケットが今入っている Iteration */
+  iteration: Ticket["iteration"];
+  /** config の lint.require_iteration */
+  requireIteration: boolean;
+  iterations: Iterable<Doc<Iteration>>;
+}
+
 /**
- * claim がチケットを入れる Iteration を決めて返す（lint.require_iteration・IT-1）。何も書かない：claim は、この Iteration で
- * チケットの base を決め、ブランチ名が使えるかを確かめた後に、startIterationForClaim で開始する。
- * require_iteration が false なら Iteration には入れない（入っている Iteration をそのまま返す）。
- * 入れ先がない・planned が複数で決まらないときは、warnings に人への頼みを書く
+ * 着手でチケットを入れる Iteration を、事実だけから決める（IT-1・IT-4）。git・ファイルを読まない。
+ * require_iteration が false か、もう Iteration に入っているなら、今の Iteration をそのまま返す（warning なし）。
+ * 入れ先がない・planned が複数で決まらないときは入れず、人への頼みを warning に返す
  */
-export function chooseIterationForClaim(
+export function decideIterationToJoin(facts: IterationToJoinFacts): {
+  iteration: Ticket["iteration"];
+  warning?: string;
+} {
+  const { ticket, iteration } = facts;
+  if (iteration || !facts.requireIteration) return { iteration };
+  const found = iterationTargetFor(facts.iterations);
+  if ("target" in found)
+    return {
+      iteration: found.target.id as NonNullable<Ticket["iteration"]>,
+      warning: `Added ${ticket} to ${found.target.id}`,
+    };
+  if (found.candidates.length > 0)
+    return {
+      iteration,
+      warning: `There is no active Iteration, and ${found.candidates.length} are planned (${found.candidates.map((i) => i.id).join(", ")}), so ${ticket} was not added to any. Ask the human which Iteration to add it to (going on without adding it gives lint_iteration_missing)`,
+    };
+  return {
+    iteration,
+    warning: `There is no Iteration (active or planned) to add ${ticket} to. Ask the human to create an Iteration and add it (going on without adding it gives lint_iteration_missing)`,
+  };
+}
+
+/**
+ * 着手（claim と todo からの ticket move）がチケットを入れる Iteration を、索引の今の Iteration と config で決めて返す
+ * （決定は decideIterationToJoin）。何も書かない：claim は、この Iteration でチケットの base を決め、ブランチ名が使えるかを
+ * 確かめた後に、startIterationForClaim で開始する。ticket move は startIterationForWork で開始する。warning は warnings に書く
+ */
+export function chooseIterationForWork(
   ctx: CommandContext,
   ticket: Doc<Ticket>,
   warnings: string[],
 ): Ticket["iteration"] {
-  let iterationId = ticket.data.iteration;
-  if (!iterationId && ctx.config.lint.require_iteration) {
-    const found = iterationTargetFor(ctx.store.iterations.values());
-    const target = "target" in found ? found.target : undefined;
-    if (!target && "candidates" in found && found.candidates.length > 0) {
-      warnings.push(
-        `There is no active Iteration, and ${found.candidates.length} are planned (${found.candidates.map((i) => i.id).join(", ")}), so ${ticket.id} was not added to any. Ask the human which Iteration to add it to (going on without adding it gives lint_iteration_missing)`,
-      );
-    } else if (!target) {
-      warnings.push(
-        `There is no Iteration (active or planned) to add ${ticket.id} to. Ask the human to create an Iteration and add it (going on without adding it gives lint_iteration_missing)`,
-      );
-    } else {
-      iterationId = target.id as NonNullable<Ticket["iteration"]>;
-      warnings.push(`Added ${ticket.id} to ${target.id}`);
-    }
-  }
-  return iterationId;
+  const decided = decideIterationToJoin({
+    ticket: ticket.id,
+    iteration: ticket.data.iteration,
+    requireIteration: ctx.config.lint.require_iteration,
+    iterations: ctx.store.iterations.values(),
+  });
+  if (decided.warning) warnings.push(decided.warning);
+  return decided.iteration;
 }
 
 /**
- * claim の書き込みの中で、チケットの Iteration（chooseIterationForClaim が決めたもの）が planned なら開始する。
+ * claim の書き込みの中で、チケットの Iteration（chooseIterationForWork が決めたもの）が planned なら開始する。
  * active にできないとき（planned でほかに active がある・closed）は REJECTED を投げる
  */
 export async function startIterationForClaim(
