@@ -585,7 +585,7 @@ export const configSchema = z.looseObject({
       require_iteration: described(z.boolean().default(false), {
         summary: "Have dg lint flag tickets worked on outside an Iteration",
         description:
-          "Whether dg lint flags tickets that moved past todo or abandoned without being in an Iteration (except done tickets in closed Epics). dg guide work asks to add the ticket to an Iteration before claim",
+          "Whether dg lint flags tickets that moved past todo or abandoned without being in an Iteration (except done tickets in closed Epics). When it is true, dg ticket claim, and dg ticket move from todo to in_progress or review, add a ticket with no Iteration to one (see dg ticket claim --help)",
       }),
     })
     .prefault({}),
