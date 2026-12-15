@@ -308,8 +308,18 @@ async function launchIn(
       await page
         .locator(theme === "dark" ? ".monaco-workbench.vs-dark" : ".monaco-workbench.vs")
         .waitFor({ timeout: 30_000 });
-      // Webview の色（--vscode-*）が入れ替わるまで少し待つ
-      await page.waitForTimeout(500);
+      // 開いている Webview それぞれで、色（--vscode-*）が入れ替わるまで待つ。VS Code はテーマが変わると Webview に styles を送り、
+      // 色の変数と body の class（vscode-light・vscode-dark）を同じ処理で書き換えるので、class が替わったら色も替わっている
+      const frames = page.locator("iframe.webview.ready");
+      for (let i = 0; i < (await frames.count()); i++) {
+        await frames
+          .nth(i)
+          .contentFrame()
+          .locator("#active-frame")
+          .contentFrame()
+          .locator(`body.vscode-${theme}`)
+          .waitFor({ state: "attached", timeout: 30_000 });
+      }
     },
     async screenshot(name, theme) {
       await mkdir(SCREENSHOT_DIR, { recursive: true });

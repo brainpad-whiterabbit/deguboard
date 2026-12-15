@@ -344,7 +344,7 @@ const selectOf = (key: string) =>
   ).getByRole<HTMLSelectElement>("combobox");
 
 describe("設定画面", () => {
-  it("まとまりごとに全項目を名前・キー・要約・型に合う入力欄と一緒に出し、チーム全員に効く帯を出す", async () => {
+  it("まとまりごとに全項目を名前・要約・型に合う入力欄の行で出し（キーは「詳しく」の中）、一覧の先頭に書き先の説明（push すると全員に効く）を置く", async () => {
     const { client } = configClient();
     mount(client);
     await screen.findByText("コミットの仕方");
