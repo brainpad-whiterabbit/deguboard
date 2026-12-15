@@ -164,14 +164,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "Plan のチケットを、1 件ずつサブエージェントで同時に進める数の上限（dg guide parallel）。1〜10 の整数",
     },
   // merge.method
-  "Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)":
+  "Merge method dg pr merge uses when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase)":
     {
-      ja: "dg pr merge が --method を省き、チケットが統合チケットでなく（統合チケットの PR はいつもマージコミットで入れる）、merge.base_methods のどの項目もチケットの base に当たらないときのマージの方法（squash・merge・rebase）",
-    },
-  // merge.base_methods
-  "Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is a branch name without the remote name, where * stands for any run of characters, / included (such as feature/* or main) and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged":
-    {
-      ja: "チケットの base のブランチ（PR のマージ先）でマージの方法を選ぶ決まり。1 項目に 1 つ、<pattern>=<method> の形で書く（<pattern> はリモートの名前を付けないブランチ名で、* は / を含む任意の文字の並びに当たる。例 feature/* や main。<method> は squash・merge・rebase。例 feature/*=squash、main=merge）。dg pr merge は --method を省いたとき、パターンが base の名前の全体に当たる最初の項目を使い、どれにも当たらなければ merge.method を使う。統合チケットは決まりに関わらずマージコミットでマージする。同じパターンは 1 回だけ書ける。dg merge（review.mode が local）は常に squash する：merge か rebase の項目に base が当たるチケットは、何も判定する前に拒む",
+      ja: "dg pr merge が --method を省いたときのマージの方法（squash・merge・rebase）。統合チケットの PR だけは、この値に関わらずマージコミットで入れる",
     },
   // merge.delete_branch
   "Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done":
@@ -311,10 +306,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   },
   // merge.method
   "Merge method dg pr merge uses by default": { ja: "dg pr merge の既定のマージの方法" },
-  // merge.base_methods
-  "Merge method by the base branch's name, as <pattern>=<method>": {
-    ja: "base のブランチ名ごとのマージの方法（<pattern>=<method> の形）",
-  },
   // merge.delete_branch
   "Delete the work branch when dg pr merge merges": {
     ja: "dg pr merge でマージしたら作業ブランチも消す",
@@ -375,8 +366,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "dg next suggests a promote ticket only for an Epic's base branch that dg created": {
     ja: "dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ",
   },
-  // merge.base_methods
-  "merge.method applies to every base": { ja: "どの base にも merge.method を使う" },
   // worktree.setup
   "Runs nothing": { ja: "何も回さない" },
   // metrics.check_commands

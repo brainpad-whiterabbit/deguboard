@@ -59,13 +59,11 @@ describe("モードを選んで書くときの入れ始めの中の値と、書�
         base_branch: "develop",
         promotions: ["develop=main"],
       },
-      merge: { base_methods: [] },
     };
     const changes = branchingChangesOf(before, BRANCHING_VALUES["github-flow"]);
     expect(changes).toEqual([
       { key: "git.base_branch", before: "develop", after: "main", changed: true },
       { key: "git.promotions", before: ["develop=main"], after: [], changed: true },
-      { key: "merge.base_methods", before: [], after: [], changed: false },
     ]);
     expect(changes.map((c) => c.key)).toEqual([...BRANCHING_CONFIG_KEYS]);
     // 同じ値は変わらない（書いていない一覧と空の一覧は同じ）
@@ -135,35 +133,23 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
   });
 
   it("空の一覧の値は github-flow と読む", () => {
-    expect(
-      readBranchingMode({
-        git: { base_branch: "main", promotions: [] },
-        merge: { base_methods: [] },
-      }),
-    ).toEqual({ mode: "github-flow", base: "main" });
+    expect(readBranchingMode({ git: { base_branch: "main", promotions: [] } })).toEqual({
+      mode: "github-flow",
+      base: "main",
+    });
   });
 
-  // 外したモード（git-flow・env・長く続くブランチ）の値や、手で入れた決まりは、github-flow では作れないのでカスタムと読む
+  // 外したモード（git-flow・env）の値や、手で入れた決まりは、github-flow では作れないのでカスタムと読む
   it.each<[string, BranchingValues]>([
-    [
-      "長く続くブランチへ squash で入れる決まり（前の long-lived の値）",
-      { git: { base_branch: "main" }, merge: { base_methods: ["feature/*=squash"] } },
-    ],
     [
       "develop に集めて main へ統合する決まり（前の git-flow の値）",
       { git: { base_branch: "develop", promotions: ["develop=main"] } },
     ],
     [
       "環境のブランチへ統合する決まり（前の env の値）",
-      {
-        git: { base_branch: "main", promotions: ["main=staging", "staging=production"] },
-        merge: { base_methods: ["staging=merge", "production=merge"] },
-      },
+      { git: { base_branch: "main", promotions: ["main=staging", "staging=production"] } },
     ],
-    [
-      "形に合わない項目がある",
-      { git: { base_branch: "main" }, merge: { base_methods: ["feature/*"] } },
-    ],
+    ["形に合わない項目がある", { git: { base_branch: "main", promotions: ["main"] } }],
   ])("github-flow で作れない値はカスタム：%s", (_name, values) => {
     expect(readBranchingMode(values)).toEqual({ mode: "custom" });
   });

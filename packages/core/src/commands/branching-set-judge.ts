@@ -91,7 +91,6 @@ export function decideBranchingSet(team: Config, input: BranchingSetInput): Bran
       base_branch: values.git.base_branch,
       promotions: values.git.promotions ?? [],
     },
-    merge: { ...team.merge, base_methods: values.merge?.base_methods ?? [] },
   });
   if (!probe.success)
     return {

@@ -35,7 +35,7 @@ export function promoteProblem(promote: Promote): string | undefined {
  * チケットの扱いは変えない（扱いを決めるのはチケットの `promote` 欄だけ）
  */
 export function parsePromotion(entry: string): Promote | undefined {
-  const pair = splitKeyValue(entry, "first");
+  const pair = splitKeyValue(entry);
   if (!pair) return undefined;
   const promote = { from: pair.key, to: pair.value };
   return promoteProblem(promote) === undefined ? promote : undefined;

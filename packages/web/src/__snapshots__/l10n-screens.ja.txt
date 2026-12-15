@@ -276,9 +276,9 @@ Workflow
 [placeholder] 設定を検索（名前・キー・説明）
 [aria-label] 設定を絞り込む
 すべて
-37
+36
 チームで変えた
-32
+31
 自分で変えている
 2
 自分で変えられる
@@ -752,8 +752,8 @@ worktree.setup
 worktree.setup
 空のとき: 何も回さない
 ブランチ戦略
-6 項目
-変更 5
+5 項目
+変更 4
 読み取ったモード
 github-flow
 基準のブランチ
@@ -786,8 +786,8 @@ git.base_branch
 空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 git.base_branch
 個別に調整
-5 項目
-変更 5
+4 項目
+変更 4
 ブランチどうしの統合の流れ
 [title] 既定の 空 に戻す
 [aria-label] 既定に戻す
@@ -824,25 +824,6 @@ dg pr merge の既定のマージの方法
 詳しく
 merge.method
 merge.method
-向き先ごとのマージの方法
-[title] 既定の 空 に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 空
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 merge.base_methods）
-空
-[aria-label] 項目
-[placeholder] 例 [feature/*=squash, main=merge]
-足す
-[title] base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
-base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
-詳しく
-merge.base_methods
-空のとき: どの base にも merge.method を使う
-merge.base_methods
-空のとき: どの base にも merge.method を使う
 マージしたら作業ブランチを消す
 [title] 既定の false に戻す
 [aria-label] 既定に戻す

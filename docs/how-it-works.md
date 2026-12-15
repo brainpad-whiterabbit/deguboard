@@ -138,7 +138,7 @@ gitGraph
   commit id: "t20 work"
   commit id: "t21 work"
   checkout main
-  merge feature-x id: "t30 promote (method by base)"
+  merge feature-x id: "t30 promote (merge commit)"
 ```
 
 **Stacked work.** Ticket t11 is based on the work branch of t10: `dg ticket update t11 --base t10-a` sets that, and claim then cuts t11's work branch from `t10-a`, so its PR points at `t10-a`. When t10 becomes done, `dg sync` rewrites t11's base to t10's base (`main`), points its PR at `main`, and merges `main` into t11's branch. It does not rebase, so pushed commits are kept.

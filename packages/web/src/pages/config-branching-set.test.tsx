@@ -66,7 +66,6 @@ const change = (
 const TO_MAIN: BranchingChange[] = [
   change("git.base_branch", "dev", "main"),
   change("git.promotions", [], []),
-  change("merge.base_methods", [], []),
 ];
 const GITHUB_MAIN: BranchingMode = { mode: "github-flow", base: "main" };
 
@@ -193,7 +192,6 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(changeRows()).toEqual([
       ["git.base_branch", "dev", "main"],
       ["git.promotions", "空", "空 （変わらない）"],
-      ["merge.base_methods", "空", "空 （変わらない）"],
     ]);
     // 読み取れたモードからの書き換えでは、カスタムの注意は出さない
     expect(confirmBox()!.querySelector(".config-branching-custom")).toBeNull();
@@ -294,7 +292,6 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
         changes: [
           change("git.base_branch", "main", "main"),
           change("git.promotions", ["lts=main"], []),
-          change("merge.base_methods", ["lts=rebase"], []),
         ],
       }),
     });
@@ -307,7 +304,6 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
       "今の値はカスタム（どのモードの値とも一致しない）。手で入れた決まりは消え、選んだモードの値に置き換わる",
     );
     expect(changeRows()).toContainEqual(["git.promotions", "[lts=main]", "空"]);
-    expect(changeRows()).toContainEqual(["merge.base_methods", "[lts=rebase]", "空"]);
   });
 
   it("確かめの枠で、変わらない値には変わらないことを添える", async () => {
@@ -316,11 +312,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
       plan: () => ({
         mode: { mode: "github-flow", base: "trunk" },
         previous: { mode: "github-flow", base: "main" },
-        changes: [
-          change("git.base_branch", "main", "trunk"),
-          change("git.promotions", [], []),
-          change("merge.base_methods", [], []),
-        ],
+        changes: [change("git.base_branch", "main", "trunk"), change("git.promotions", [], [])],
       }),
     });
     const form = await mount(client);

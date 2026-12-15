@@ -53,13 +53,14 @@ Moving the data to another remote or branch (`git.data_remote`, `git.data_branch
 
 ## The branching strategy
 
-`git.base_branch`, `git.promotions`, and `merge.base_methods` together make the branching strategy. When asked about the branching strategy, or to explain or change any of these items, do not work out from the values which strategy they make or where a ticket's branch goes: run `dg --json --actor agent config branching` (it does not write) and explain from its result.
+`git.base_branch` and `git.promotions` together make the branching strategy. When asked about the branching strategy, or to explain or change any of these items, do not work out from the values which strategy they make or where a ticket's branch goes: run `dg --json --actor agent config branching` (it does not write) and explain from its result.
 
 - **Mode**: `mode.mode` and the mode's values beside it. `custom` means that no mode makes exactly these values; it is not an error
 - **Work**: from `graph.forks` and `graph.merges` whose `kind` is `work`, which branch the work branches are cut from and merged into, under which name, and by which method
 - **Promotion**: from `graph.merges` whose `kind` is `promote`, which long-lived branch is merged into which, and by which method
 - **Epics and Iterations**: from `graph.lanes`, the ones that have their own base
-- Point out every merge whose `refused` is true. What each field means is in `dg config branching --help`
+
+What each field means is in `dg config branching --help`.
 
 The mode is read from the values every time and is not a setting. To change one of these items, follow "Changing". To change the strategy to a mode (`dg config branching set --help` lists the modes), write these items together with `config branching set <mode>` instead of one `config set` call per item:
 

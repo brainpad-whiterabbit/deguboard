@@ -279,8 +279,8 @@ describe("dg", () => {
       expect(lines).toContainEqual([table]);
     expect(lines).toContainEqual(["name", "kind", "base", "default", "epics", "iterations"]);
     expect(lines).toContainEqual(["<id>-<value>", "work", "develop", "false"]);
-    expect(lines).toContainEqual(["from", "to", "kind", "method", "refused"]);
-    expect(lines).toContainEqual(["develop", "main", "promote", "merge", "false"]);
+    expect(lines).toContainEqual(["from", "to", "kind", "method"]);
+    expect(lines).toContainEqual(["develop", "main", "promote", "merge"]);
     expect(text.out).not.toContain("[object Object]");
 
     const help = await dg(f.cloneA, ["config", "branching", "--help"]);

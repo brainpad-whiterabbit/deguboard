@@ -138,7 +138,7 @@ gitGraph
   commit id: "t20 の作業"
   commit id: "t21 の作業"
   checkout main
-  merge feature-x id: "t30 統合（方法は base で決まる）"
+  merge feature-x id: "t30 統合（マージコミット）"
 ```
 
 **積み上げた作業。** チケット t11 は t10 の作業ブランチを base にします。`dg ticket update t11 --base t10-a` でそれを設定し、claim は t11 の作業ブランチを `t10-a` から切るので、PR は `t10-a` へ向きます。t10 が done になると、`dg sync` が t11 の base を t10 の base（`main`）に書き換え、PR の向きを `main` に変え、`main` を t11 の作業ブランチへ merge で取り込みます。rebase はしないので、push 済みのコミットは残ります。

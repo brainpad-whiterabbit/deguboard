@@ -199,7 +199,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `git.base_branch`：チケットの base の既定（TK-15）。変える `config set`・`config unset` は、base の記録がない in_progress・review のチケットに、前の値を同じ書き込みで記録する（細部は `dg config set --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `git.promotions`：長く続くブランチどうしの統合の流れ（`<from>=<to>` の一覧）で、チームだけが持つ。`dg next` が統合チケットの起票を勧める根拠にだけ使い、dg はここから起票もマージもしない（EX-13。値の形は `packages/core/src/model/promote.ts`）
 - `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg pr ready`・`dg pr merge`（EX-6）は `REJECTED` で拒む。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
-- `merge.base_methods`：チケットの base（TK-15）の名前のパターンごとのマージの方法で、チームだけが持つ。`--method` を省いた `dg pr merge` は最初に当たった方法を、なければ `merge.method` を使い、統合チケット（TK-16）はいつもマージコミットで入れる。`dg merge`（EX-12）は squash 以外に当たれば拒む（値の形は `packages/core/src/model/merge-method.ts`）
+- `merge.method`：`--method` を省いた `dg pr merge` のマージの方法。統合チケット（TK-16）だけは、この値に関わらずマージコミットで入れる。`dg merge`（EX-12）はいつも squash で、この値を見ない（細部は `dg pr merge --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - 新しいボードの `dg init --branching` は github-flow のプリセットだけを受け、base を config に書き、戦略の名前は記録しない。省いても同じで、base は main（`dg init --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `dg config branching` は、上の決まりの今の値から読み取ったブランチ戦略のモードと中の値（モードは github-flow だけで、github-flow で作れなければカスタム）と、git のグラフのデータ（レーン・分かれ目・合流とその方法。Epic・Iteration の base を含む）を、何も書かずに返す。モードは記録しない（結果の形は `dg config branching --help`）
 - `dg config branching set <mode>` は、github-flow のモードと中の値から作った上の決まりの値を、チームの config に 1 回で書く（使わない値は空にする）。モードの名前は記録せず、権限と base の記録は `config set` と同じ。`--dry-run` は書かずに前後を返す（細部は `dg config branching set --help`）

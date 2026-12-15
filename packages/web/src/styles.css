@@ -3786,11 +3786,6 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-branching-line.default {
   stroke: var(--vscode-focusBorder);
 }
-/* パターンのレーンは当たるブランチの代表なので破線にする */
-.config-branching-line.pattern {
-  stroke-width: 3;
-  stroke-dasharray: 6 4;
-}
 .config-branching-commit {
   fill: var(--vscode-editor-background, transparent);
   stroke: currentColor;
@@ -3813,18 +3808,8 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-branching-merge.promote.dot {
   fill: var(--dg-label-3);
 }
-.config-branching-merge.refused {
-  stroke: var(--vscode-errorForeground);
-  stroke-dasharray: 4 3;
-}
-.config-branching-merge.refused.dot {
-  fill: var(--vscode-errorForeground);
-}
 .config-branching-merges {
   margin-top: 0.4rem;
-}
-.config-branching-refused {
-  color: var(--vscode-errorForeground);
 }
 /* ブランチ戦略の節の、モードを選んで書く欄（pages/config-branching-set.tsx）。図の直下（.config-branching の中）に置くので、
    横の余白は図と同じにする。中の値は名前と欄を 1 行ずつ並べ、狭い幅では折り返す */

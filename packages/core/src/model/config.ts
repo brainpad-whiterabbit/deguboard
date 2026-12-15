@@ -14,7 +14,7 @@ import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
 import { PROMOTE_VALUE_FORM, promotionsProblem } from "./promote.js";
-import { BASE_PATTERN_FORM, baseMethodsProblem, PR_MERGE_METHODS } from "./merge-method.js";
+import { PR_MERGE_METHODS } from "./merge-method.js";
 
 export { PR_MERGE_METHODS };
 
@@ -486,30 +486,13 @@ export const configSchema = z.looseObject({
       method: described(z.enum(PR_MERGE_METHODS).default("squash"), {
         summary: "Merge method dg pr merge uses by default",
         description:
-          "Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)",
+          "Merge method dg pr merge uses when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase)",
         options: {
           squash: "Squash the PR's commits into one commit",
           merge: "Make a merge commit",
           rebase: "Rebase the PR's commits onto the base branch",
         },
       }),
-      // 向き先のパターンごとの方法（model/merge-method.ts）。チーム専用：人ごとに違うと、同じ base へのマージの形が
-      // マージした人で変わる
-      base_methods: described(
-        z
-          .array(z.string().min(1))
-          .superRefine((entries, ctx) => {
-            const problem = baseMethodsProblem(entries);
-            if (problem) ctx.addIssue({ code: "custom", message: problem });
-          })
-          .default([]),
-        {
-          summary: "Merge method by the base branch's name, as <pattern>=<method>",
-          description: `Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is ${BASE_PATTERN_FORM} and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged`,
-          example: ["feature/*=squash", "main=merge"],
-          empty: "merge.method applies to every base",
-        },
-      ),
       delete_branch: described(z.boolean().default(false), {
         summary: "Delete the work branch when dg pr merge merges",
         description:

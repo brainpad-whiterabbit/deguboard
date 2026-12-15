@@ -711,12 +711,9 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(humanOnly.join("\n")).not.toContain("<short-english-words>");
   });
 
-  it("統合チケットのマージ待ちの手は、merge.base_methods が to に squash を当てても方法を付けない（dg pr merge が統合チケットに merge を選ぶ）。--auto の道と local の dg merge も同じ（t1347）", async () => {
+  it("統合チケットのマージ待ちの手は、merge.method が squash でも方法を付けない（dg pr merge が統合チケットに merge を選ぶ）。--auto の道と local の dg merge も同じ（t1347）", async () => {
     const ctx = await prepared();
-    ctx.config = {
-      ...ctx.config,
-      merge: { ...ctx.config.merge, method: "squash", base_methods: ["main=squash"] },
-    };
+    ctx.config = { ...ctx.config, merge: { ...ctx.config.merge, method: "squash" } };
     const promote = { from: "develop", to: "main" };
     const merge = nextOf(
       ctx,

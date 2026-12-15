@@ -77,7 +77,7 @@ const lane = (
 
 /**
  * develop に集めて main へ統合する手で入れた決まり（どのモードでも作れないのでカスタム）に、Epic e3 の base（dg が作った
- * feature/login）と、パターンのレーン（release/*）と、dg merge が拒む合流を足したグラフ。画面は core の判定をしないので、データは手で組む
+ * feature/login）と、Iteration s4 の base（release/1.x）を足したグラフ。画面は core の判定をしないので、データは手で組む
  */
 const GIT_FLOW: BranchingView = {
   mode: { mode: "custom" },
@@ -85,30 +85,25 @@ const GIT_FLOW: BranchingView = {
     lanes: [
       lane("develop", "branch", { default: true }),
       lane("main", "branch"),
-      lane("release/*", "pattern"),
       lane("feature/login", "branch", { epics: ["e3"] }),
+      lane("release/1.x", "branch", { iterations: ["s4"] }),
       lane("<id>-<value>", "work", { base: "develop" }),
       lane("<id>-<value>", "work", { base: "feature/login" }),
-      lane("<id>-<value>", "work", { base: "release/*" }),
+      lane("<id>-<value>", "work", { base: "release/1.x" }),
     ],
     forks: [
       { from: "develop", to: "feature/login", kind: "base", created: true },
+      { from: "develop", to: "release/1.x", kind: "base", created: false },
       { from: "develop", to: "<id>-<value>", kind: "work", created: null },
       { from: "feature/login", to: "<id>-<value>", kind: "work", created: null },
-      { from: "release/*", to: "<id>-<value>", kind: "work", created: null },
+      { from: "release/1.x", to: "<id>-<value>", kind: "work", created: null },
     ],
     merges: [
-      { from: "<id>-<value>", to: "develop", kind: "work", method: "squash", refused: false },
-      {
-        from: "<id>-<value>",
-        to: "feature/login",
-        kind: "work",
-        method: "squash",
-        refused: false,
-      },
-      { from: "<id>-<value>", to: "release/*", kind: "work", method: "rebase", refused: true },
-      { from: "develop", to: "main", kind: "promote", method: "merge", refused: false },
-      { from: "feature/login", to: "develop", kind: "promote", method: "merge", refused: false },
+      { from: "<id>-<value>", to: "develop", kind: "work", method: "squash" },
+      { from: "<id>-<value>", to: "feature/login", kind: "work", method: "squash" },
+      { from: "<id>-<value>", to: "release/1.x", kind: "work", method: "squash" },
+      { from: "develop", to: "main", kind: "promote", method: "merge" },
+      { from: "feature/login", to: "develop", kind: "promote", method: "merge" },
     ],
   },
   keys: BRANCHING_KEYS,
@@ -146,9 +141,7 @@ function branchingClient(view?: BranchingView | (() => BranchingView)) {
       graph: {
         lanes: [lane(base, "branch", { default: true }), lane("<id>-<value>", "work", { base })],
         forks: [{ from: base, to: "<id>-<value>", kind: "work", created: null }],
-        merges: [
-          { from: "<id>-<value>", to: base, kind: "work", method: "squash", refused: false },
-        ],
+        merges: [{ from: "<id>-<value>", to: base, kind: "work", method: "squash" }],
       },
       keys: BRANCHING_KEYS,
       ...branchingStarts({ mode: "github-flow", base }),
@@ -300,7 +293,7 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     expect(modeText()).not.toContain("基準のブランチ");
   });
 
-  it("グラフは core のレーン・分かれ目・合流を描くだけ：作業ブランチは base のすぐ下、統合と拒まれる合流は印を付けて出す", async () => {
+  it("グラフは core のレーン・分かれ目・合流を描くだけ：作業ブランチは base のすぐ下、統合の合流は印を付けて出す", async () => {
     const { client } = branchingClient(GIT_FLOW);
     mount(client);
     await screen.findByText("コミットの仕方");
@@ -309,29 +302,28 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
       "branch:develop",
       "work:<id>-<value>",
       "branch:main",
-      "pattern:release/*",
-      "work:<id>-<value>",
       "branch:feature/login",
       "work:<id>-<value>",
+      "branch:release/1.x",
+      "work:<id>-<value>",
     ]);
-    // レーンの下の 1 行：既定の base・作業ブランチ・base にする Epic
+    // レーンの下の 1 行：既定の base・作業ブランチ・base にする Epic と Iteration
     const notes = [...section()!.querySelectorAll(".config-branching-note")].map(
       (e) => e.textContent,
     );
     expect(notes).toContain("既定の base");
     expect(notes).toContain("作業ブランチ");
     expect(notes).toContain("e3 の base");
+    expect(notes).toContain("s4 の base");
     expect(mergeItems()).toEqual([
       "<id>-<value> → develop squash",
       "<id>-<value> → feature/login squash",
-      "<id>-<value> → release/* rebase （review.mode が local の dg merge は squash でないので拒む）",
+      "<id>-<value> → release/1.x squash",
       "develop → main 統合 merge",
       "feature/login → develop 統合 merge",
     ]);
     const svg = section()!.querySelector("svg")!;
     expect(svg.querySelectorAll(".config-branching-merge.promote.dot")).toHaveLength(2);
-    expect(svg.querySelectorAll(".config-branching-merge.refused.dot")).toHaveLength(1);
-    expect(within(section()!).getByText("rebase（拒まれる）")).toBeTruthy();
   });
 
   it("節の値を保存すると config.branching を読み直し、モードとグラフを新しい値で描き直す", async () => {
@@ -370,9 +362,9 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
       "branch:develop",
       "work:<id>-<value>",
       "branch:main",
-      "pattern:release/*",
-      "work:<id>-<value>",
       "branch:feature/login",
+      "work:<id>-<value>",
+      "branch:release/1.x",
       "work:<id>-<value>",
     ]);
     // 画面では何も保存していない
@@ -442,16 +434,16 @@ describe("ブランチ戦略の節の部品", () => {
       "develop",
       "<id>-<value>",
       "main",
-      "release/*",
-      "<id>-<value>",
       "feature/login",
+      "<id>-<value>",
+      "release/1.x",
       "<id>-<value>",
     ]);
     // 作業ブランチは base ごとに別の行（名前が同じでも base で一意）
     expect(new Set(layout.rows.map((r) => r.key)).size).toBe(7);
     expect(layout.works).toHaveLength(3);
     expect(layout.works.every((w) => w.forked && w.merge !== undefined)).toBe(true);
-    expect(layout.baseForks).toHaveLength(1);
+    expect(layout.baseForks).toHaveLength(2);
     expect(layout.promotes.map((p) => `${p.merge.from}>${p.merge.to}`)).toEqual([
       "develop>main",
       "feature/login>develop",

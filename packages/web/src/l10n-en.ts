@@ -646,7 +646,6 @@ export const EN: Readonly<Record<string, string>> = {
   作業ブランチ: "Work branch",
   "既定の base": "Default base",
   "{0} の base": "Base of {0}",
-  "{0}（拒まれる）": "{0} (refused)",
   "ブランチ戦略の git のグラフ": "Git graph of the branching strategy",
   "ブランチ戦略を読めない: {0}": "Cannot read the branching strategy: {0}",
   読み取ったモード: "Mode read from the values",
@@ -656,8 +655,6 @@ export const EN: Readonly<Record<string, string>> = {
     "The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them",
   合流とその方法: "Merges and their methods",
   "統合 {0}": "promote {0}",
-  "（review.mode が local の dg merge は squash でないので拒む）":
-    "(dg merge with review.mode local refuses it, as it is not squash)",
   "ブランチ戦略を読み直せない: {0}": "Cannot read the branching strategy again: {0}",
   // pages/config-branching-set.tsx
   モードを選んで書く: "Choose a mode and write it",
@@ -695,7 +692,6 @@ export const EN: Readonly<Record<string, string>> = {
   見直しの前の検査のコマンド: "Pre-review check command",
   同時に進めるチケットの上限: "Most tickets advanced at the same time",
   マージの方法: "Merge method",
-  向き先ごとのマージの方法: "Merge method by base branch",
   マージしたら作業ブランチを消す: "Delete the work branch after merging",
   "マージしたらローカルの base を最新にする": "Update the local base branch after merging",
   "Iteration に入れてから進める": "Require an Iteration before starting",
