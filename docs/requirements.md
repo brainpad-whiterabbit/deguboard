@@ -141,7 +141,7 @@ updated_at: 2026-10-31T05:10:00Z
 - IT-1 `status` は `planned` / `active` / `closed` で、予定の期間は持たず、実績として `started_at`・`closed_at`・完了と持ち越しの件数を書く。関所を通った記録は `checkpoints` に消さずに足す（EX-8）。閉じる・再開は `flow.release` で判定する（WF-9）。active はカンバンに 1 つに保つ（細部は `iteration start / close / reopen --help`）
 - IT-2 所属はチケットの `iteration` で表し、Iteration 側にチケットの一覧は持たない。閉じた Iteration には入れられない。閉じるときに done・abandoned 以外のチケットの `iteration` を外し、閉じた後に todo に戻したチケットも外す。進捗は都度求める（EP-3）
 - IT-3 `iteration show` は次の操作 `next` と中のチケットを含む Plan `plans` を返し、画面はこれを読む（形は `packages/core/src/commands/iteration.ts`、並びは `commands/helpers.ts` の `ticketsInIteration`）
-- IT-4 作業中（`in_progress`・`review`）のチケットの Iteration は active に限る（IT-1）。着手は planned の Iteration を開始し、できなければ拒む。active でない Iteration に作業中のチケットを入れる操作は拒み、照合は進めずに警告し、外れたものは lint が指摘し、`dg next` は拒まれる着手を人に問う。`--override` で越えられず、Iteration のないチケットは対象外（細部は各ヘルプ）
+- IT-4 作業中（`in_progress`・`review`）のチケットの Iteration は active に限る（未所属は対象外）。着手は `lint.require_iteration` なら未所属のものを入れ、常に planned を開始し、できなければ拒む。active でない Iteration への作業中のものの追加は拒み、照合は進めずに警告し、lint が指摘し、`dg next` は拒まれる着手を人に問う。`--override` で越えられない（細部は各ヘルプ）
 - IT-5 `base` は中のチケットの base のブランチ名で、`iteration update --base` で付け外しする。claim がチケットの base を決めるときに使い（優先順は TK-15）、リモートにない base の作成と `base_created` の記録は Epic と同じ（EP-6）。記録済みのチケットの base は変えない
 
 ### 5.7 Plan（`plans/p7.yaml`）
@@ -218,7 +218,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - CL-1 すべてのコマンドに `--json` があり、エージェントはそれを読む。成功は `{ ok: true, data, warnings, write }`、失敗は `{ ok: false, error: { code, message, detail } }`。終了コードは 0（成功）/ 1（失敗。`validate`・`lint` は指摘があるとき）/ 2（使い方の誤り）。`error.code` の語彙は `packages/core/src/errors.ts` が正本
 - CL-2 コマンドの一覧とオプションは `dg --help`（各コマンドは `dg <コマンド> --help`）が正本
-- CL-3 書き込みを伴うコマンドは `commit.mode` に従ってコミットする。作成・`ticket claim`・`iteration start / reopen`・Iteration を開始する `ticket move`（IT-4）は採番と排他のため即座にコミットして push する
+- CL-3 書き込みを伴うコマンドは `commit.mode` に従ってコミットする。作成・`ticket claim`・`iteration start / reopen`・Iteration に入れるか開始する `ticket move`（IT-4）は採番と排他のため即座にコミットして push する
 - CL-4 `ticket import` は下書きの配列を 1 コミットで取り込み、取り込めない下書きがあれば起票せずに拒む（形と条件は `guide import`）
 - CL-5 `dg guide <topic>` は、各手のやり方を `config.yaml` の値で埋めて出す。`guide.notes.<topic>` の文書は題名の直後（節なら見出しの直後）に差し込み、読めなければ警告を出す。`--section <節>` は節だけを出し（重ねると順につなぐ）、ない節は使い方の誤りとして一覧を添えて失敗する。段階・次の手は Core が返す（EX-3。[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - CL-6 CLI はロジックを持たず、Core のコマンド定義（`packages/core/src/commands/`）を写す
@@ -245,7 +245,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - SY-1 `dg init` は deguboard ブランチを作るか取り込み、専用 worktree を用意し、config と既定の Workflow を置く。データのリモートに届かなければ止める（`--new-board` は手元に先に作り、届いたら push する）。`--no-data-remote` は届くかを見ず、push しないボードを作る（SY-6）。データを別のリポジトリに置くとき（5.1）は、取り込む先とデータのブランチを渡す（細部は `dg init --help`）
 - SY-2 書き込みの単位は「取り込み → 変更 → 検証 → コミット →（`push.mode: auto` か即時の操作なら）push」。push が拒否されたら取り込み直して再送する。送れなければコミットを残し、次の同期で再送する。取り込み直しがエラーで止まるときは、そのコマンドのコミットを残さない（競合は SY-4）
-- SY-3 claim・作成・`iteration start / reopen`・Iteration を開始する `ticket move` は push の成功をもって取得とする。拒否されたらローカルのコミットを捨てて取り込み直し、判定し直す。届かなければ（fetch・push の時間切れを含む）コミットを捨てて失敗する（チケットの起票だけは DT-5 の仮番号で残す）
+- SY-3 claim・作成・`iteration start / reopen`・Iteration に入れるか開始する `ticket move` は push の成功をもって取得とする。拒否されたらローカルのコミットを捨てて取り込み直し、判定し直す。届かなければ（fetch・push の時間切れを含む）コミットを捨てて失敗する（チケットの起票だけは DT-5 の仮番号で残す）
 - SY-4 同期は rebase で取り込み、チケット等の属性はマージドライバがフィールド単位で解く（規則は `git/merge.ts`）。同じ状態で時刻だけ違えば早い方を採り警告に出す。解けない競合は rebase を中止してコミットを残し、競合したフィールドと両側の値を報告して、解くまで push・照合と即時の操作（CL-3）を止める。人が選べば `dg sync --resolve` が競合したフィールドだけその側で揃える（戻し方は `dg guide overview`）
 - SY-5 同一マシンの書き込みは `deguboard-local/locks/` のロックで直列にし、同じチケットと step の Run の二重起動も防ぐ。チーム間の排他には使わない。agent の claim は呼んだセッションを `deguboard-local/` に記録し、それが生きている間、別のセッションの agent のもう一度の claim・`unclaim` を拒む（`--take-over` で越える。細部は `dg ticket claim --help`）
 - SY-6 リモートがなくても、同期と GitHub の PR を使う操作（`dg pr ready`・`dg pr merge`・品質ゲートの PR の条件）のほかは動く。PR を使わない形（`review.mode: local`。5.10）は gh を呼ばず、品質ゲートは作業ブランチの先端で判定する。`git.data_remote: none` はデータだけを fetch・push せず、作業ブランチと PR の照合はコードのリモートで動く

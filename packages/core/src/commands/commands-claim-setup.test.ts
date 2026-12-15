@@ -225,6 +225,76 @@ describe("claim の Iteration の準備", () => {
     expect((await runCommand(iterationShow, ctx, { iteration: "s2" })).data.status).toBe("planned");
   });
 
+  it("require_iteration が true なら、ticket move で todo から進める Iteration のないチケットを claim と同じ入れ先に入れ、planned を開始して即座に push する", async () => {
+    const f = await initializedFixture();
+    const ctx = await requiringIteration(f);
+    await runCommand(iterationCreate, ctx, { name: "S1" });
+    await runCommand(ticketCreate, ctx, { title: "A" });
+    await runCommand(ticketCreate, ctx, { title: "B" });
+    // active がなく planned が 1 つ：入れて開始する
+    const first = await runCommand(ticketMove, ctx, { ticket: "t1", status: "in_progress" });
+    expect(first.data).toMatchObject({ status: "in_progress", iteration: "s1" });
+    expect(first.warnings).toEqual(
+      expect.arrayContaining(["Added t1 to s1", "Started s1 (active)"]),
+    );
+    expect(first.write).toMatchObject({ committed: true, pushed: true });
+    // active があれば、それに入れる（開始はない）。review への前進も同じ。開始のない追加も即座に push する
+    await runCommand(iterationCreate, ctx, { name: "S2" });
+    const second = await runCommand(ticketMove, ctx, { ticket: "t2", status: "review" });
+    expect(second.data).toMatchObject({ status: "review", iteration: "s1" });
+    expect(second.warnings).toContain("Added t2 to s1");
+    expect(second.write).toMatchObject({ committed: true, pushed: true });
+    const other = await openContext({
+      cwd: f.cloneB,
+      initialize: {},
+      actor: { kind: "human", user: "b" },
+    });
+    expect(await iterationOf(other, "t1")).toBe("s1");
+    expect(await iterationOf(other, "t2")).toBe("s1");
+    expect((await runCommand(iterationShow, other, { iteration: "s1" })).data.status).toBe(
+      "active",
+    );
+  });
+
+  it("ticket move で入れ先が決まらなければ Iteration に入れずに進め、claim と同じ warnings で頼む。require_iteration が false・done からの戻しは入れない", async () => {
+    const f = await initializedFixture();
+    const ctx = await requiringIteration(f);
+    await runCommand(ticketCreate, ctx, { title: "A" });
+    await runCommand(ticketCreate, ctx, { title: "B" });
+    const none = await runCommand(ticketMove, ctx, { ticket: "t1", status: "in_progress" });
+    expect(none.data.status).toBe("in_progress");
+    expect(none.data.iteration).toBeUndefined();
+    expect(none.warnings.join("\n")).toContain(
+      "There is no Iteration (active or planned) to add t1 to",
+    );
+    await runCommand(iterationCreate, ctx, { name: "S1" });
+    await runCommand(iterationCreate, ctx, { name: "S2" });
+    const several = await runCommand(ticketMove, ctx, { ticket: "t2", status: "review" });
+    expect(several.data.status).toBe("review");
+    expect(several.data.iteration).toBeUndefined();
+    expect(several.warnings.join("\n")).toContain(
+      "There is no active Iteration, and 2 are planned (s1, s2), so t2 was not added to any",
+    );
+    for (const id of ["s1", "s2"])
+      expect((await runCommand(iterationShow, ctx, { iteration: id })).data.status).toBe("planned");
+    // done から作業中への戻しは、入れ先があっても入れない
+    await runCommand(iterationStart, ctx, { iteration: "s1" });
+    await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "テスト" });
+    const back = await runCommand(ticketMove, ctx, { ticket: "t1", status: "in_progress" });
+    expect(back.data.iteration).toBeUndefined();
+    expect(back.warnings.join("\n")).not.toContain("Added");
+
+    const g = await initializedFixture();
+    const plain = await reopenInitialized(g, { now: () => NOW });
+    await runCommand(iterationCreate, plain, { name: "S1" });
+    await runCommand(ticketCreate, plain, { title: "C" });
+    const free = await runCommand(ticketMove, plain, { ticket: "t1", status: "in_progress" });
+    expect(free.data.iteration).toBeUndefined();
+    expect((await runCommand(iterationShow, plain, { iteration: "s1" })).data.status).toBe(
+      "planned",
+    );
+  });
+
   it("ticket move の前にほかの active が別の clone で閉じられていても、開始は排他の書き込みで行い、同時の start に負けたら判定し直して拒否する", async () => {
     const f = await initializedFixture();
     // commit.mode each：排他でない書き込みも取り込むので、手元の索引の見込み（拒否）と取り込んだ後の判定（開始）が食い違う
