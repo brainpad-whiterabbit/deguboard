@@ -23,7 +23,7 @@ after:
     - t1436
   t1438:
     - t1437
-pending_approval: true
+pending_approval: false
 details:
   t1427:
     scope: モード long-lived・git-flow・env とプリセット 4 つを外す。下の config の決まりは残す
@@ -65,3 +65,5 @@ details:
     scope: Iteration の base の統合の勧めと、未統合の Iteration・Epic の close の拒否
     approach: promote-next に Iteration の候補を足し、close の拒否は Epic と共通の git を読まない判定の関数に置く
     tier: heavy
+approved_by: Eiki Kitajima/agent
+approved_at: 2026-12-15T09:23:39Z
