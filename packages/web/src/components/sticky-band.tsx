@@ -81,6 +81,50 @@ export function StickyBand({ shown, children }: { shown: boolean; children: Reac
   );
 }
 
+/**
+ * 返す ref を、上の端に貼り付けて高さを収めた見出し（中でスクロールする箱）に付ける。箱の中で上下へ隠れた部品へフォーカスが移ったら、
+ * 一覧（.page）を動かさずに箱の中で見える所へ送る。
+ * 見出しの中の部品には、フォーカスで一覧を上へ戻さないための負の scroll-margin-top を付けている（styles.css）。それは箱自身のスクロールにも効くので、
+ * ブラウザに任せると箱は動かず、箱の上へ隠れた部品を見せようと一覧のほうを動かす（貼り付いた箱は動かないので部品は隠れたまま、読んでいた位置を失う）。
+ * ブラウザは focusin を送る前に一覧を動かすので、一覧の位置は scroll（次の描画の前にまとめて届く）で覚えた値へ戻す。
+ * 箱が中でスクロールしない（収まっている）ときは、隠れた部品はなくブラウザも一覧を動かさないので何もしない
+ */
+export function useRevealInStickyBox<T extends HTMLElement>(): (el: T | null) => void {
+  const [el, setEl] = useState<T | null>(null);
+  useEffect(() => {
+    const page = el?.closest<HTMLElement>(".page");
+    if (!el || !page) return;
+    let kept = page.scrollTop;
+    const onScroll = () => {
+      kept = page.scrollTop;
+    };
+    const onFocus = (e: FocusEvent) => {
+      if (el.scrollHeight <= el.clientHeight || !(e.target instanceof Element)) return;
+      page.scrollTop = kept;
+      revealInScrollBox(el, e.target);
+    };
+    page.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("focusin", onFocus);
+    return () => {
+      page.removeEventListener("scroll", onScroll);
+      el.removeEventListener("focusin", onFocus);
+    };
+  }, [el]);
+  return setEl;
+}
+
+/** 中でスクロールする box の中の target が、box の見えている所に入るよう box だけをスクロールする（box が中でスクロールしないときは何もしない） */
+function revealInScrollBox(box: HTMLElement, target: Element): void {
+  if (box.scrollHeight <= box.clientHeight || target === box) return;
+  const outer = box.getBoundingClientRect();
+  const inner = target.getBoundingClientRect();
+  // 枠線の分を除いた、中身の見えている所
+  const top = outer.top + box.clientTop;
+  const bottom = top + box.clientHeight;
+  if (inner.top < top) box.scrollTop -= top - inner.top;
+  else if (inner.bottom > bottom) box.scrollTop += Math.min(inner.bottom - bottom, inner.top - top);
+}
+
 /** from を含む一覧（.page）を一番上まで戻す */
 export function scrollPageToTop(from: HTMLElement): void {
   const page = from.closest<HTMLElement>(".page");

@@ -2294,7 +2294,9 @@ button.row-label.label-procedure[aria-pressed="true"] {
 }
 /* 短いパネルで札の行・Epic の見出し・絞り込みの欄が重なっても一覧の行の場所が残るよう、貼り付いている間は見出しの高さを画面の 6 割までにし、
    超える分は見出しの中でスクロールする（節の見出しを下げる量は、収めた後の測った高さ）。「表示」のメニュー（.view-menu-list）は見出しの中に
-   重ねて描くので、開いている間は上限を外す（外さないと見出しの枠で切れる。頼む一覧と右クリックのメニューは body に描くので切れない） */
+   重ねて描くので、開いている間は上限を外す（外さないと見出しの枠で切れる。頼む一覧と右クリックのメニューは body に描くので切れない）。
+   下の負の scroll-margin-top は見出し自身のスクロールにも効き、隠れた部品へフォーカスが移っても見出しが動かないので、見出しの中へ送るのは
+   components/sticky-band.tsx の useRevealInStickyBox */
 [data-surface="sidebar"] .board-pin.is-pinned:not(:has(.view-menu-list)) {
   max-height: 60vh;
   overflow-y: auto;

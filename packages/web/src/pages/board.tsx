@@ -26,7 +26,7 @@
 // 表示だけで書き込まない。チケットを進める・片付ける・やめる・done を取り消すと、Iteration の作成・閉じるは、吹き出しから
 // エージェントに頼む（ADR-027）。Status を直に選んで変える操作はなく、Iteration の開始は着手（claim）の手順が行う
 
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { ASK_SECTIONS, useAskSpot } from "../components/ask-menu.js";
 import { AskRow, StatusBand, StatusCounts, StatusDot, DetailLink } from "../components/parts.js";
 import { formatShortTime } from "../components/date-time.js";
@@ -55,7 +55,12 @@ import {
   useRowSort,
 } from "../components/row-sort.js";
 import { PlanBand } from "../components/plan-band.js";
-import { scrollPageToTop, useScrolledPast, useStickyHeight } from "../components/sticky-band.js";
+import {
+  scrollPageToTop,
+  useRevealInStickyBox,
+  useScrolledPast,
+  useStickyHeight,
+} from "../components/sticky-band.js";
 import { activeDay, IterationGoal, shortPeriod } from "../components/iteration-parts.js";
 import { openPlanByTicket } from "../components/plan-graph.js";
 import {
@@ -276,6 +281,15 @@ export function BoardPage({ query }: { query: BoardQuery }) {
   const pinned = useScrolledPast<HTMLDivElement>(0);
   // 状態の節の見出しを下げる量は、貼り付いた見出しの高さを測った値（札の折り返し・絞り込みの欄と札・目標の縮みで変わる）
   const pinRef = useStickyHeight<HTMLDivElement>("--dg-board-head-h");
+  // 高さを収めて中でスクロールしている見出しで、上下へ隠れた部品へフォーカスが移ったら、一覧を動かさず見出しの中で見える所へ送る
+  const revealRef = useRevealInStickyBox<HTMLDivElement>();
+  const pinRefs = useCallback(
+    (el: HTMLDivElement | null) => {
+      pinRef(el);
+      revealRef(el);
+    },
+    [pinRef, revealRef],
+  );
   const progress = ticketProgress(tickets);
   const sectionRef = useRef<HTMLElement>(null);
 
@@ -284,7 +298,7 @@ export function BoardPage({ query }: { query: BoardQuery }) {
       {sidebar ? <div className="board-pin-mark" ref={pinned.ref} /> : null}
       <div
         className={`board-pin${sidebar && pinned.past ? " is-pinned" : ""}`}
-        ref={sidebar ? pinRef : undefined}
+        ref={sidebar ? pinRefs : undefined}
       >
         {/* 見出しを 2 段と進みの帯に詰め、詳細は出さない */}
         <BoardHead

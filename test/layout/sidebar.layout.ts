@@ -1164,6 +1164,30 @@ describe.each(SCHEMES)("左パネルのカンバンの上の端に貼り付け�
         "節の見出しは収めた見出しのすぐ下",
       ).toBeLessThanOrEqual(1);
 
+      // 見出しの中を下の端までスクロールしてから、上へ隠れた Iteration の札へキーで戻ると、見出しの中で見える所へ送る
+      // （部品の負の scroll-margin-top は見出し自身のスクロールにも効くので、ブラウザに任せると見出しは動かず一覧のほうが動き、札は隠れたまま）
+      const pageTop = await page.evaluate(() => {
+        const pin = document.querySelector<HTMLElement>(".board-pin")!;
+        pin.scrollTop = pin.scrollHeight;
+        return document.querySelector<HTMLElement>(".page")!.scrollTop;
+      });
+      await page.locator(".board-pin .iteration-chip").first().focus();
+      const f = await page.evaluate(() => {
+        const pin = document.querySelector<HTMLElement>(".board-pin")!;
+        const box = pin.getBoundingClientRect();
+        const chip = document.querySelector(".board-pin .iteration-chip")!.getBoundingClientRect();
+        return {
+          focused: document.activeElement === document.querySelector(".board-pin .iteration-chip"),
+          top: chip.top - box.top,
+          bottom: box.top + pin.clientHeight - chip.bottom,
+          pageTop: document.querySelector<HTMLElement>(".page")!.scrollTop,
+        };
+      });
+      expect(f.focused, "札にフォーカスがある（検査の前提）").toBe(true);
+      expect(f.top, "札は見出しの見えている所の上の端より下").toBeGreaterThanOrEqual(-1);
+      expect(f.bottom, "札は見出しの見えている所の下の端より上").toBeGreaterThanOrEqual(-1);
+      expect(f.pageTop, "一覧は動かない").toBe(pageTop);
+
       // 「表示」のメニューを開いている間は上限を外し、メニューを見出しの枠で切らない
       await page.locator(".board-pin .view-toggle").click();
       await page.locator(".board-pin .view-menu-list").waitFor();
