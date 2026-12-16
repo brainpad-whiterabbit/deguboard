@@ -1,8 +1,7 @@
 // 今の設定が作るブランチ戦略を読むだけで返す config.branching（要件 5.10）。結果を決めるのは git もファイルも読まない
 // model/branching-graph.ts の branchingViewOf で、ここは config の値と、終わっていない Epic・Iteration の base を集めて渡すだけ。
 // 設定画面はこの結果を描くだけにし、CLI とエージェントも同じ答えを読む。
-// config.branching.set は、書けるモード（github-flow）と中の値からブランチ戦略の値を作ってチームの config.yaml に 1 回で書く
-// （git.branching.mode と unit は書かない。feature モードの config には書かずに断る。ADR-039）。
+// config.branching.set は、選んだモードと中の値からブランチ戦略の値を作ってチームの config.yaml に 1 回で書く（ADR-039）。
 // 値と前後を決めるか断るかは git・ファイルを読まない branching-set-judge.ts の decideBranchingSet で、ここは今のチームの値を渡し、
 // config.set と同じ権限と base の記録を通して書く
 
@@ -18,16 +17,18 @@ import { withWrite } from "../git/write.js";
 import {
   BRANCHING_CONFIG_KEYS_TEXT,
   BRANCHING_MODES,
-  BRANCHING_WRITTEN_KEYS_TEXT,
-  WRITABLE_BRANCHING_MODES,
+  BRANCHING_UNITS,
   type BranchingChange,
   type BranchingMode,
-  type BranchingValues,
-  type WritableMode,
 } from "../model/branching.js";
 import type { BaseCreated } from "../model/common.js";
 import { nestedConfigValue } from "../model/config.js";
-import { decideBranchingSet, flagsOf, type BranchingSetInput } from "./branching-set-judge.js";
+import {
+  decideBranchingSet,
+  flagsOf,
+  type BranchingSetInput,
+  type BranchingSetPlan,
+} from "./branching-set-judge.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
 import { hasRecord, permissionFields, recordNote, requireOperation } from "./permission.js";
@@ -46,8 +47,6 @@ export type {
   BranchingModeName,
   BranchingModeValues,
   ModeValueInput,
-  WritableMode,
-  WritableModeName,
 } from "../model/branching.js";
 // 設定画面のテストが config.branching の starts と inputs を core と同じ決まりで組む
 export { branchingStartsOf, MODE_VALUE_INPUTS } from "../model/branching.js";
@@ -73,7 +72,7 @@ export const configBranching = defineCommand({
     `graph.forks: { from, to, kind, created }, where the branch named by to is cut from the one named by from. kind work: dg ticket claim cuts a work branch (to is the name of the work lane and from is its base). kind base: the base of an Epic or an Iteration, which the first claim creates from git.base_branch when the code remote does not have it; created tells whether dg recorded that it created it (null for kind work). ` +
     `graph.merges: { from, to, kind, method }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the base of an open Epic that dg created (from) into git.base_branch (to), as dg next suggests. method is what the merging command chooses: dg pr merge when --method is omitted (dg pr merge --help), or, with review.mode local, dg merge, which always squashes (dg merge --help). ` +
     `keys lists the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}). ` +
-    `starts gives, for each mode that dg config branching set writes (${WRITABLE_BRANCHING_MODES.join(", ")}), the values that dg config branching set <mode> starts from when a value is omitted: the current values for the mode that was read, and for the others the mode's defaults with the current git.base_branch as the base. ` +
+    `starts gives, for each mode, the values that dg config branching set <mode> starts from when a value is omitted: the current git.base_branch and git.branching.unit, whichever mode was read. ` +
     `inputs maps the name of each mode value (as in mode and starts, such as base) to the name of the input of config.branching.set that takes it`,
   input: z.object({}),
   write: false,
@@ -101,10 +100,10 @@ export const configBranching = defineCommand({
 /** dg config branching set の結果 */
 export interface BranchingSetResult {
   /** 書いた（dry_run では書くことになる）モードと中の値 */
-  mode: WritableMode;
+  mode: BranchingMode;
   /** 書く前の値から読み取ったモード */
   previous: BranchingMode;
-  /** 書くブランチ戦略の値それぞれの書く前と後（BRANCHING_WRITTEN_KEYS の順） */
+  /** ブランチ戦略の値それぞれの書く前と後（BRANCHING_CONFIG_KEYS の順。変わらない値も並べる） */
   changes: BranchingChange[];
   /** 何も書かずに changes だけを返したか */
   dry_run: boolean;
@@ -117,12 +116,12 @@ export interface BranchingSetResult {
 function planBranchingSet(
   ctx: CommandContext,
   input: BranchingSetInput,
-): { result: Omit<BranchingSetResult, "dry_run">; values: BranchingValues } {
+): { result: Omit<BranchingSetResult, "dry_run"> } & Pick<BranchingSetPlan, "values" | "writes"> {
   const decision = decideBranchingSet(ctx.store.teamConfig, input);
   if (decision.kind === "reject")
     throw new OperationError("VALIDATION_FAILED", decision.message, decision.how);
-  const { mode, previous, changes, values } = decision;
-  return { result: { mode, previous, changes }, values };
+  const { mode, previous, changes, values, writes } = decision;
+  return { result: { mode, previous, changes }, values, writes };
 }
 
 const changedKeys = (changes: readonly BranchingChange[]) =>
@@ -133,19 +132,25 @@ export const configBranchingSet = defineCommand({
   positionals: ["mode"],
   group: "setup",
   summary:
-    `Write the values of a mode to the team's config.yaml, in one commit: what the mode and its values make replaces ${BRANCHING_WRITTEN_KEYS_TEXT}. ` +
-    `The modes and their values: ${WRITABLE_BRANCHING_MODES.map((name) => `${name} takes ${flagsOf(name)}`).join("; ")} (what each mode and value means is in dg config branching --help). A value that is omitted keeps the current one when the current settings already read as this mode, and otherwise takes the mode's default with the current git.base_branch as its base (dg config branching gives these as starts). ` +
-    `git.branching.mode and git.branching.unit are not written: the feature mode is chosen with dg config set git.branching.mode feature (and git.branching.unit). When the team's settings are in the feature mode, this command is rejected (VALIDATION_FAILED) and writes nothing, because the mode would stay feature; change the mode with dg config set git.branching.mode github-flow. Values that the config does not accept are rejected (VALIDATION_FAILED). ` +
-    `Returns mode (the mode and values written), previous (the mode read from the values before), and changes: { key, before, after, changed } for each of these keys. --dry-run writes nothing and returns the same, to show before and after first. Personal settings are not written. When nothing would change, nothing is written. ` +
+    `Write the values of a mode to the team's config.yaml, in one commit: what the mode and its values make replaces ${BRANCHING_CONFIG_KEYS_TEXT}. ` +
+    `The modes and their values: ${BRANCHING_MODES.map((name) => `${name} takes ${flagsOf(name)}`).join("; ")} (what each mode and value means is in dg config branching --help). A value that is omitted keeps the current one (dg config branching gives these as starts; a unit that was never set is ${BRANCHING_UNITS[0]}). github-flow does not use the unit: --unit with it is rejected (VALIDATION_FAILED), and the git.branching.unit in the config stays as it is, so that returning to feature takes the same unit. Values that the config does not accept are rejected too (VALIDATION_FAILED). ` +
+    `Changing the mode or the unit does not move work already started: the base recorded on a ticket stays, and so does the base written on an Epic or an Iteration, by a person or by a claim in the feature mode, which its later tickets still take in either mode (dg ticket claim --help tells how to change it). In the feature mode, an Epic or an Iteration (by the unit) with no base gets its feature branch at its next claim that takes no other written base, also when some of its tickets were started from git.base_branch. ` +
+    `Returns mode (the mode and values written), previous (the mode read from the values before), and changes: { key, before, after, changed } for each of these keys, with the ones that stay the same too. --dry-run writes nothing and returns the same, to show before and after first. Personal settings are not written. When nothing would change, nothing is written. ` +
     BASE_PIN_NOTE +
     TEAM_GOVERNANCE_NOTE,
   input: z.object({
-    mode: z.enum(WRITABLE_BRANCHING_MODES).describe("Mode to write"),
+    mode: z.enum(BRANCHING_MODES).describe("Mode to write"),
     base: z
       .string()
       .min(1)
       .optional()
-      .describe("Branch that work branches are cut from and merged into (github-flow)"),
+      .describe(
+        "git.base_branch. github-flow: the branch that work branches are cut from and merged into. feature: the branch that feature branches are created from, and the base of the tickets outside the unit",
+      ),
+    unit: z
+      .enum(BRANCHING_UNITS)
+      .optional()
+      .describe("git.branching.unit: what gets its own feature branch (feature only)"),
     dry_run: z
       .boolean()
       .optional()
@@ -166,9 +171,9 @@ export const configBranchingSet = defineCommand({
       ctx,
       async () => {
         // 取り込んだ後のチームの値で決め直す（ほかの人の変更を取り込むと、前の値と省いた値の始まりが変わりうる）
-        const { result, values } = planBranchingSet(ctx, input);
+        const { result, values, writes } = planBranchingSet(ctx, input);
         notes = [];
-        wrote = changedKeys(result.changes).length > 0;
+        wrote = writes.length > 0;
         if (!wrote) return result;
         // 書く権限は config.set と同じ（Workflow の governance.config）
         requireOperation(
@@ -182,7 +187,10 @@ export const configBranchingSet = defineCommand({
         // ファイルに書いてあるとおりの値を元にし、ブランチ戦略のキーだけを置き換える
         const raw = await ctx.store.readTeamConfigRaw();
         await ctx.store.writeConfig({
-          git: nestedConfigValue(raw["git"], ["base_branch"], values.git.base_branch),
+          git: writes.reduce<unknown>(
+            (git, { key, after }) => nestedConfigValue(git, key.split(".").slice(1), after),
+            raw["git"],
+          ),
         });
         return result;
       },

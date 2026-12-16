@@ -140,10 +140,14 @@ const changeRows = () =>
   );
 
 describe("設定画面のブランチ戦略の節で、モードと中の値を選んでブランチ戦略の値を書く（t1380）", () => {
-  it("core の返したモードから選べ、選ぶとそのモードの中の値の欄を出す。入れ始めは、読み取ったモードならその値", async () => {
+  it("core の返したモードから選べ、選ぶとそのモードの中の値の欄を出す。入れ始めは core の返した今の値", async () => {
     const { client, sets } = setClient({ reading: GITHUB_DEV, base: "dev" });
     const form = await mount(client);
-    expect([...modeSelect(form).options].map((o) => o.value)).toEqual(["", "github-flow"]);
+    expect([...modeSelect(form).options].map((o) => o.value)).toEqual([
+      "",
+      "github-flow",
+      "feature",
+    ]);
     // 選ぶまでは中の値の欄も「変更を確かめる」も出さない
     expect(form.querySelectorAll("[data-mode-value]")).toHaveLength(0);
     expect(within(form).queryByText("変更を確かめる")).toBeNull();

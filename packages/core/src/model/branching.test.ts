@@ -8,10 +8,8 @@ import {
   BRANCHING_PRESETS,
   BRANCHING_UNITS,
   BRANCHING_VALUES,
-  BRANCHING_WRITTEN_KEYS,
-  WRITABLE_BRANCHING_MODES,
   type BranchingMode,
-  type WritableMode,
+  branchingAfter,
   branchingChangesOf,
   branchingModeWith,
   branchingStartsOf,
@@ -19,21 +17,32 @@ import {
   DEFAULT_BRANCHING,
   presetValuesOf,
   readBranchingMode,
+  unusedModeValues,
 } from "./branching.js";
 import { configSchema } from "./config.js";
 
 describe("モードを選んで書くときの入れ始めの中の値と、書く前後の値", () => {
-  it("読み取ったモードと同じモードはその中の値にする", () => {
-    const reading: BranchingMode = { mode: "github-flow", base: "trunk" };
-    expect(branchingStartsOf(reading, "trunk")).toEqual({ "github-flow": reading });
-    expect(Object.keys(branchingStartsOf(reading, "trunk"))).toEqual([...WRITABLE_BRANCHING_MODES]);
+  it("入れ始めの値は、今のモードによらず今の config の base と unit。unit を書いていなければ epic", () => {
+    for (const mode of BRANCHING_MODES) {
+      const git = { base_branch: "trunk", branching: { mode, unit: "iteration" } } as const;
+      const starts = branchingStartsOf({ git });
+      expect(starts).toEqual({
+        "github-flow": { mode: "github-flow", base: "trunk" },
+        feature: { mode: "feature", base: "trunk", unit: "iteration" },
+      });
+      expect(Object.keys(starts)).toEqual([...BRANCHING_MODES]);
+    }
+    expect(branchingStartsOf({ git: { base_branch: "main" } }).feature).toEqual({
+      mode: "feature",
+      base: "main",
+      unit: "epic",
+    });
   });
 
-  it("feature と読み取ったときも、入れ始めの値は書けるモードの分だけで、base を今の git.base_branch にした既定になる", () => {
-    const reading: BranchingMode = { mode: "feature", base: "trunk", unit: "iteration" };
-    expect(branchingStartsOf(reading, "trunk")).toEqual({
-      "github-flow": { mode: "github-flow", base: "trunk" },
-    });
+  it("モードが使わない値は、渡したものだけを挙げる", () => {
+    expect(unusedModeValues("github-flow", { base: "main", unit: "epic" })).toEqual(["unit"]);
+    expect(unusedModeValues("github-flow", { base: "main", unit: undefined })).toEqual([]);
+    expect(unusedModeValues("feature", { base: "main", unit: "epic" })).toEqual([]);
   });
 
   it("渡した中の値を入れ始めの値に重ね、config に書く形にそろえる（前後の空白）", () => {
@@ -43,6 +52,13 @@ describe("モードを選んで書くときの入れ始めの中の値と、書�
       base: "trunk",
     });
     expect(branchingModeWith(start, {})).toEqual(start);
+    const feature = BRANCHING_PRESET_MODES.feature;
+    expect(branchingModeWith(feature, { unit: "iteration" })).toEqual({
+      mode: "feature",
+      base: "main",
+      unit: "iteration",
+    });
+    expect(branchingModeWith(feature, {})).toEqual(feature);
   });
 
   it("モードごとの中の値の名前は、BranchingMode の項目と同じ", () => {
@@ -52,13 +68,14 @@ describe("モードを選んで書くときの入れ始めの中の値と、書�
       );
   });
 
-  it("ブランチ戦略の値の前後を返し、同じ値は変わらないとする", () => {
-    const after = BRANCHING_VALUES["github-flow"];
-    const changes = branchingChangesOf({ git: { base_branch: "develop" } }, after);
-    expect(changes).toEqual([
+  it("ブランチ戦略の値の前後をどのキーも返し、同じ値は変わらないとする", () => {
+    const before = { git: { base_branch: "develop" } };
+    const after = branchingAfter(before, { mode: "feature", base: "main", unit: "epic" });
+    expect(branchingChangesOf(before, after)).toEqual([
       { key: "git.base_branch", before: "develop", after: "main", changed: true },
+      { key: "git.branching.mode", before: "github-flow", after: "feature", changed: true },
+      { key: "git.branching.unit", before: "epic", after: "epic", changed: false },
     ]);
-    expect(changes.map((c) => c.key)).toEqual([...BRANCHING_WRITTEN_KEYS]);
     expect(branchingChangesOf(after, after).every((c) => !c.changed)).toBe(true);
   });
 });
@@ -101,7 +118,7 @@ describe("config の値からモードを読み取る（readBranchingMode）", (
     expect(configSchema.safeParse({ git: { branching: { unit: "ticket" } } }).success).toBe(false);
   });
 
-  it("モードを読み取るキーは、base とモードと単位。モードを選んで書くのは base だけ", () => {
+  it("モードを読み取り、モードを選んで書くキーは、base とモードと単位", () => {
     expect([...BRANCHING_CONFIG_KEYS]).toEqual([
       "git.base_branch",
       "git.branching.mode",
@@ -110,19 +127,20 @@ describe("config の値からモードを読み取る（readBranchingMode）", (
     expect(BRANCHING_CONFIG_KEYS_TEXT).toBe(
       "git.base_branch, git.branching.mode, and git.branching.unit",
     );
-    expect([...BRANCHING_WRITTEN_KEYS]).toEqual(["git.base_branch"]);
   });
 });
 
-/** プリセットとは違う名前の中の値（決め打ちの名前でしか行き来できない、という誤りを見つける） */
-const MODES: WritableMode[] = [
+/** プリセットとは違う中の値（決め打ちの値でしか行き来できない、という誤りを見つける） */
+const MODES: BranchingMode[] = [
   { mode: "github-flow", base: "main" },
   { mode: "github-flow", base: "trunk" },
+  { mode: "feature", base: "main", unit: "epic" },
+  { mode: "feature", base: "trunk", unit: "iteration" },
 ];
 
-describe("書けるモードと config の値の行き来", () => {
-  it("試すモードは、書けるすべてのモードを含む", () => {
-    expect([...new Set(MODES.map((m) => m.mode))]).toEqual([...WRITABLE_BRANCHING_MODES]);
+describe("モードと config の値の行き来", () => {
+  it("試すモードは、すべてのモードを含む", () => {
+    expect([...new Set(MODES.map((m) => m.mode))]).toEqual([...BRANCHING_MODES]);
   });
 
   it.each(MODES.map((m) => [JSON.stringify(m), m] as const))(
@@ -148,7 +166,7 @@ describe("書けるモードと config の値の行き来", () => {
   it.each(BRANCHING_PRESETS)(
     "base を渡したプリセット %s の値は、base を替えた同じプリセットのモードと読む",
     (preset) => {
-      const values = presetValuesOf(preset, "trunk");
+      const values = presetValuesOf(preset, { base: "trunk" });
       expect(values.git.base_branch).toBe("trunk");
       expect(readBranchingMode(values)).toEqual({
         ...BRANCHING_PRESET_MODES[preset],
@@ -158,24 +176,23 @@ describe("書けるモードと config の値の行き来", () => {
     },
   );
 
-  it("base を渡さないプリセットの値は、プリセットの値のまま", () => {
+  it("中の値を渡さないプリセットの値は、プリセットの値のまま。feature は unit だけも替えられる", () => {
     for (const preset of BRANCHING_PRESETS)
       expect(presetValuesOf(preset)).toEqual(BRANCHING_VALUES[preset]);
-  });
-
-  it("作る値は base だけで、git.branching を書かない", () => {
-    for (const mode of MODES) {
-      const values = branchingValuesOf(mode);
-      expect(values).toEqual({ git: { base_branch: mode.base } });
-    }
+    expect(presetValuesOf("feature", { unit: "iteration" })).toEqual({
+      git: { base_branch: "main", branching: { mode: "feature", unit: "iteration" } },
+    });
   });
 });
 
 describe("ブランチ戦略のプリセット", () => {
   // dg init --branching が受ける名前と書く値（キーの並びも config のファイルに出る）
   it("受ける名前と、それぞれが書く値", () => {
-    expect([...BRANCHING_PRESETS]).toEqual(["github-flow"]);
-    const written = { "github-flow": { git: { base_branch: "main" } } };
+    expect([...BRANCHING_PRESETS]).toEqual(["github-flow", "feature"]);
+    const written = {
+      "github-flow": { git: { base_branch: "main" } },
+      feature: { git: { base_branch: "main", branching: { mode: "feature", unit: "epic" } } },
+    };
     expect(BRANCHING_VALUES).toEqual(written);
     expect(JSON.stringify(BRANCHING_VALUES)).toBe(JSON.stringify(written));
   });

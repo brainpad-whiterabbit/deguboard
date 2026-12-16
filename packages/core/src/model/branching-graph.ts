@@ -6,9 +6,8 @@
 import {
   BRANCHING_CONFIG_KEYS,
   type BranchingMode,
+  type BranchingModeName,
   type BranchingReadValues,
-  type WritableMode,
-  type WritableModeName,
   branchingStartsOf,
   MODE_VALUE_INPUTS,
   readBranchingMode,
@@ -97,11 +96,10 @@ export interface BranchingView {
   /** モードを読み取る config のキー（BRANCHING_CONFIG_KEYS）。設定画面はこの並びでブランチ戦略の節に項目を集める */
   keys: readonly string[];
   /**
-   * モードを選んで書くとき（dg config branching set）の、書けるモードごとの入れ始めの中の値：読み取ったモードはその中の値、
-   * ほかはそのモードの既定で base を今の git.base_branch にしたもの（model/branching.ts の branchingStartOf）。
-   * 設定画面はこれを欄の初めの値に出す
+   * モードを選んで書くとき（dg config branching set）の、モードごとの入れ始めの中の値：どれも今の config の値
+   * （model/branching.ts の branchingStartOf）。設定画面はこれを欄の初めの値に出す
    */
-  starts: Record<WritableModeName, WritableMode>;
+  starts: Record<BranchingModeName, BranchingMode>;
   /**
    * 中の値の名前（starts の各モードの、mode のほかの項目）から、dg config branching set の入力の名前。
    * 設定画面は starts の値をこの名前で config.branching.set に渡す
@@ -111,12 +109,11 @@ export interface BranchingView {
 
 /** 読み取ったモードとグラフ。どちらも同じ値から作る */
 export function branchingViewOf(facts: BranchingFacts): BranchingView {
-  const mode = readBranchingMode(facts.values);
   return {
-    mode,
+    mode: readBranchingMode(facts.values),
     graph: branchingGraphOf(facts),
     keys: BRANCHING_CONFIG_KEYS,
-    starts: branchingStartsOf(mode, facts.values.git.base_branch),
+    starts: branchingStartsOf(facts.values),
     inputs: MODE_VALUE_INPUTS,
   };
 }

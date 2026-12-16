@@ -201,9 +201,9 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg pr ready`・`dg pr merge`（EX-6）は `REJECTED` で拒む。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - `merge.method`：`--method` を省いた `dg pr merge` のマージの方法。統合チケット（TK-16）だけは、この値に関わらずマージコミットで入れる。`dg merge`（EX-12）はいつも squash で、この値を見ない（細部は `dg pr merge --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `git.branching.mode`：ブランチ戦略のモード。`github-flow`（既定）か、Epic か Iteration（`git.branching.unit`）ごとの `feature/<ID>` にチケットを集める `feature`（EP-6・IT-5）。チームだけが持つ。claim が書いた base は、モードを戻しても残る（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
-- 新しいボードの `dg init --branching` は github-flow のプリセットだけを受け、base を config に書く。省いても同じで、base は main（`dg init --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- 新しいボードの `dg init --branching` は、選んだモード（github-flow か feature。feature は `--unit` で単位）の値を config に書く。省けば github-flow で、base は main（`dg init --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `dg config branching` は、config の今の値から読み取ったブランチ戦略のモードと中の値と、git のグラフのデータ（レーン・分かれ目・合流とその方法。Epic・Iteration の base を含む）を、何も書かずに返す（結果の形は `dg config branching --help`）
-- `dg config branching set <mode>` は、github-flow のモードと中の値から作った値（`git.base_branch`）を、チームの config に 1 回で書く。feature モードの config には書かずに拒む。権限と base の記録は `config set` と同じ。`--dry-run` は書かずに前後を返す（細部は `dg config branching set --help`）
+- `dg config branching set <mode>` は、選んだモードと中の値（base と、feature の単位）を、チームの config に 1 回で書く。始めた作業の base は動かさず、権限と base の記録は `config set` と同じで、`--dry-run` は書かずに前後を返す（細部は `dg config branching set --help`）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
 - `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
 - `actions.pre_review_test`：`dg gate --only check`（見直しの前と手直しの後）が `actions.test` の代わりに回す検査。通っても `dg pr ready`・`dg pr merge` の検査（EX-6）には数えず、省けば `actions.test` を回す（選び方は `dg gate --help`）

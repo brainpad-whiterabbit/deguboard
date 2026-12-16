@@ -589,7 +589,8 @@ describe("VS Code の実機の左パネル", () => {
     await setForm.locator(".config-confirm-actions button.primary").click();
     const confirm = setForm.locator(".config-branching-confirm");
     await confirm.waitFor();
-    expect(await confirm.locator("tbody tr").count()).toBe(1);
+    // 前後は、変わらないモードと単位も並べる
+    expect(await confirm.locator("tbody tr").count()).toBe(3);
     await setForm.evaluate((el) => el.scrollIntoView({ block: "center" }));
     for (const theme of ["dark", "light"] as const) {
       await host.setTheme(theme);

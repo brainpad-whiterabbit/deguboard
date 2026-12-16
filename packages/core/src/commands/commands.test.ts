@@ -113,6 +113,25 @@ describe("init", () => {
     expect(readBranchingMode(ctx.store.teamConfig)).toEqual({ mode: "github-flow", base: "trunk" });
   });
 
+  it("--branching feature は mode と unit を書き、unit を省くと epic。--unit は feature のときだけ受け、断るときは config を書かない", async () => {
+    const f = await fixture();
+    const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
+    for (const branching of [undefined, "github-flow"] as const)
+      await expect(runCommand(init, ctx, { branching, unit: "iteration" })).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+        message: "The mode github-flow does not take --unit",
+      });
+    expect(await ctx.store.readTeamConfigRaw()).toEqual({});
+    await runCommand(init, ctx, { branching: "feature" });
+    expect(await ctx.store.readTeamConfigRaw()).toEqual({
+      git: {
+        remote: "origin",
+        base_branch: "main",
+        branching: { mode: "feature", unit: "epic" },
+      },
+    });
+  });
+
   it("初期化していないリポジトリでは NOT_INITIALIZED になる", async () => {
     const f = await fixture();
     await expect(openContext({ cwd: f.cloneA })).rejects.toMatchObject({ code: "NOT_INITIALIZED" });

@@ -21,6 +21,7 @@ import type {
  */
 const MODE_VALUE_LABELS: Record<keyof Required<BranchingModeValues>, string> = {
   base: msg("基準のブランチ"),
+  unit: msg("feature ブランチの単位"),
 };
 
 /** モードの中の値の表示名（モードを選んで書く欄の見出しにも使う） */

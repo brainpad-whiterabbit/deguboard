@@ -1572,13 +1572,15 @@ describe("dg guide", () => {
       "`graph.merges`",
       "`graph.lanes`",
       "`dg config branching --help`",
-      // モードは設定の項目で、config branching set は書かない（feature の間は断る）
-      "The mode is the setting `git.branching.mode`",
-      "is rejected while that is `feature`",
+      // モードと単位は config set で 1 つずつ書かず、まとめて書く。始めた作業がどうなるかを承認の前に伝える
+      "use `config branching set <mode>` instead of `config set`",
+      "what happens to work already started",
     ])
       expect(branching, word).toContain(word);
     // モードの一覧は書き写さず、ヘルプに任せる（外したモードを残さない。t1427）
-    expect(branching).toContain("`dg config branching set --help` lists the modes it writes");
+    expect(branching).toContain(
+      "`dg config branching set --help` lists the modes and their values",
+    );
     for (const mode of ["`long-lived`", "`git-flow`", "`env`"])
       expect(branching).not.toContain(mode);
   });

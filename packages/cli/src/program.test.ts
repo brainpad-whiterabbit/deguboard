@@ -290,22 +290,36 @@ describe("dg", () => {
     expect((await dg(f.cloneA, ["config", "--help"])).out).toMatch(/^\s+branching\b/m);
   });
 
-  it("init --branching は github-flow だけを受け、ほかの名前は何も書かずに誤りで返す。--help も外したプリセットを書かない", async () => {
+  it("init --branching は feature と単位を受け、外した名前と、feature でない --unit は config を書かずに誤りで返す。--help も外したプリセットを書かない", async () => {
     const f = await fixture();
-    for (const preset of ["feature", "git-flow", "env", "trunk-release"]) {
+    for (const preset of ["git-flow", "env", "trunk-release"]) {
       const refused = await dg(f.cloneA, ["init", "--branching", preset]);
       expect(refused.code, preset).not.toBe(0);
       expect(refused.err, preset).toContain("github-flow");
     }
+    for (const args of [
+      ["--unit", "iteration"],
+      ["--branching", "github-flow", "--unit", "epic"],
+    ]) {
+      const refused = await dg(f.cloneA, ["--json", "init", ...args]);
+      expect(refused.json(), args.join(" ")).toMatchObject({
+        ok: false,
+        error: {
+          code: "VALIDATION_FAILED",
+          message: "The mode github-flow does not take --unit",
+        },
+      });
+    }
     const usage = (await dg(f.cloneA, ["init", "--help"])).out.replace(/\s+/g, " ");
     expect(usage).toContain("github-flow: work branches are cut from main");
-    for (const name of ["feature:", "git-flow", "env:", "trunk-release", "staging"])
+    expect(usage).toContain("feature: the tickets of each Epic or each Iteration (--unit) gather");
+    for (const name of ["git-flow", "env:", "trunk-release", "staging"])
       expect(usage).not.toContain(name);
-    // 断った init は config を書いていないので、後の init の --base-branch が効く
-    const args = ["init", "--branching", "github-flow", "--base-branch", "trunk"];
+    // 断った init は config を書いていないので、後の init の値が効く
+    const args = ["init", "--branching", "feature", "--unit", "iteration", "--base-branch", "dev"];
     expect((await dg(f.cloneA, args)).code).toBe(0);
     const read = await dg(f.cloneA, ["--json", "config", "branching"]);
-    expect(read.json().data.mode).toEqual({ mode: "github-flow", base: "trunk" });
+    expect(read.json().data.mode).toEqual({ mode: "feature", base: "dev", unit: "iteration" });
   });
 
   it("config branching set <mode> は、中の値をオプションで受けてブランチ戦略の値を書く。config branching はそのまま読める（t1380）", async () => {
@@ -341,11 +355,17 @@ describe("dg", () => {
       ["env"],
       ["github-flow", "--env", "x"],
       ["github-flow", "--develop", "dev"],
+      ["feature", "--unit", "ticket"],
     ]) {
       const refused = await dg(f.cloneA, ["config", "branching", "set", ...refusedArgs]);
       expect(refused.code, refusedArgs.join(" ")).not.toBe(0);
     }
     expect((await read()).mode).toEqual({ mode: "github-flow", base: "trunk" });
+
+    // feature は単位を受けて書き、base は今の値のまま
+    const feature = ["config", "branching", "set", "feature", "--unit", "iteration"];
+    expect((await dg(f.cloneA, feature)).code).toBe(0);
+    expect((await read()).mode).toEqual({ mode: "feature", base: "trunk", unit: "iteration" });
 
     const usage = (await dg(f.cloneA, ["config", "branching", "set", "--help"])).out.replace(
       /\s+/g,
@@ -353,6 +373,8 @@ describe("dg", () => {
     );
     expect(usage).toContain("Usage: dg config branching set [options] <mode>");
     expect(usage).toContain("--base <value>");
+    expect(usage).toContain("github-flow takes --base; feature takes --base, --unit");
+    expect(usage).toContain("does not move work already started");
     for (const name of ["--branch", "--develop", "--main", "--hotfix-label", "--env", "git-flow"])
       expect(usage).not.toContain(name);
     expect((await dg(f.cloneA, ["config", "branching", "--help"])).out).toMatch(/^\s+set\b/m);

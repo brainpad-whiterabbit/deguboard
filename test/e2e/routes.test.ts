@@ -129,6 +129,11 @@ const STEPS: Step[] = [
   },
   {
     name: "config.branching.set",
+    input: { mode: "feature", unit: "iteration", dry_run: true },
+    argv: ["config", "branching", "set", "feature", "--unit", "iteration", "--dry-run"],
+  },
+  {
+    name: "config.branching.set",
     input: { mode: "github-flow", base: " " },
     argv: ["config", "branching", "set", "github-flow", "--base", " "],
     rejected: "VALIDATION_FAILED",
