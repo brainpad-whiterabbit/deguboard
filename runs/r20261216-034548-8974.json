@@ -1,0 +1,39 @@
+{
+  "id": "r20261216-034548-8974",
+  "ticket": "t1438",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-16T03:45:48Z",
+  "finished_at": "2026-12-16T04:09:13Z",
+  "result": "success",
+  "error": null,
+  "retries": 5,
+  "retry_reasons": [
+    "A squash-merged base reads as unmerged once the base branch later edits the same lines, so close is refused and another promote is suggested",
+    "Close refuses for the unmerged base before naming unfinished tickets, disagreeing with the suggestion about when to promote",
+    "The all guide and the flow next help still describe two release tickets although the release steps now file a third promote ticket",
+    "The usage documents still say the settings graph shows only the Epic base branches",
+    "The PR body has no screenshot of the settings graph that now draws the promote line of an Iteration base"
+  ],
+  "usage": {
+    "input": 128,
+    "output": 63879,
+    "cache_read": 10945070,
+    "cache_write": 236696
+  },
+  "tools": {
+    "read": 22,
+    "search": 0,
+    "write": 61,
+    "bash": 45,
+    "other": 1,
+    "read_before_write": 8,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "b88ae04c-4c4b-4fa6-924b-1358b834ad2c",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 264
+}
