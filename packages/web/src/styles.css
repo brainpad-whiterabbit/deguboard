@@ -3726,7 +3726,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-scope + .empty {
   margin-top: 0.75rem;
 }
-/* ブランチ戦略の節の先頭（pages/config-branching.tsx。読むだけ）。グラフは横に長くなるので、節の幅で横に送る */
+/* ブランチ戦略の節の先頭（pages/config-branching-set.tsx の欄と、その下の pages/config-branching.tsx の図）。グラフは横に長くなるので、節の幅で横に送る */
 .config-branching {
   padding: 0.5rem 0.6rem;
 }
@@ -3743,6 +3743,27 @@ button.row-label.label-procedure[aria-pressed="true"] {
 }
 .config-branching-value code {
   overflow-wrap: anywhere;
+}
+/* モードを選んで書く欄との境 */
+.config-branching-set + .config-branching-overview {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--vscode-widget-border, var(--dg-border));
+}
+/* 選んだモードの下見：保存していないことは札の言葉で示し、破線の枠は札と図を結びつける */
+.config-branching-unsaved {
+  border: 1px dashed var(--dg-label-2);
+  background: transparent;
+  color: inherit;
+}
+.config-branching-overview.preview .config-branching-scroll {
+  outline: 1px dashed var(--dg-label-2);
+  outline-offset: -1px;
+}
+/* 選んだ値の下見を待つ間、前の図を薄く残す（すぐ返るときに点滅させない） */
+.config-branching-overview[aria-busy="true"] .config-branching-figure {
+  opacity: 0.6;
+  transition: opacity 0.1s 0.3s;
 }
 /* モードの行の下と、モードを選ぶ欄の下の注記。狭い幅では折り返して全文を出す（切り詰めて全文を title に置くと、
    キーボードと読み上げの利用者は切れた部分を読めない。t1402） */
@@ -3811,13 +3832,8 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-branching-merges {
   margin-top: 0.4rem;
 }
-/* ブランチ戦略の節の、モードを選んで書く欄（pages/config-branching-set.tsx）。図の直下（.config-branching の中）に置くので、
+/* ブランチ戦略の節の、モードを選んで書く欄（pages/config-branching-set.tsx）。節の先頭で図の上（.config-branching の中）に置くので、
    横の余白は図と同じにする。中の値は名前と欄を 1 行ずつ並べ、狭い幅では折り返す */
-.config-branching-set {
-  margin-top: 0.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--vscode-widget-border, transparent);
-}
 .config-branching-set-head {
   margin: 0 0 0.3rem;
 }

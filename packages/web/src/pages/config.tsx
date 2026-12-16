@@ -13,9 +13,9 @@
 // （書くのは dg label axis。チームだけが持つ）。書いていない（まだ決めていない）・[]（使わないと決めた）は
 // その旨の 1 行を出し（どちらかは画面で見分けず、core が返す view.label_axes_state を出す）、一覧は軸ごとに名前と説明を出す。
 // 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
-// 「ブランチ戦略」のまとまりは、先頭に、core の config.branching が値から読み取ったモードと git のグラフを読むだけで出す
-// （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードもグラフも、保存した値で描き直す）。
-// グラフの直下に、モードと中の値を選んでブランチ戦略の値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
+// 「ブランチ戦略」のまとまりは、先頭に、モードと中の値を選んでブランチ戦略の値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を
+// 決めるのは core の config.branching.set）。その下に、core の config.branching が値から読み取ったモードと git のグラフを出す（config-branching.tsx。
+// 選んでいる間は選んだ値の下見）。config.show と一緒に読み、値を保存するたびに読み直す（モードもグラフも、保存した値で描き直す）。
 // 節の項目は git.base_branch だけをその下に出し、ほかは「個別に調整」に畳む（branchingMore）。
 // 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」と札）と欄を並べ（狭い幅では折り返す）、
 // 2 段目に要約（summary）を 1 行出す（上書き中の行は、その前に「自分」の印・チームの値・「チームの値を変える」・「外す」を、
@@ -86,8 +86,7 @@ import { trNode } from "../l10n-node.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import { useUiState } from "../host.js";
 import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
-import { BranchingOverview } from "./config-branching.js";
-import { BranchingSetForm } from "./config-branching-set.js";
+import { BranchingSection } from "./config-branching-set.js";
 import { ListInput } from "./config-list.js";
 import { cellKey, COMMON_COLUMN, modelGrid, type ModelGrid } from "./config-models.js";
 import {
@@ -143,7 +142,7 @@ function isBranchingMore(f: ConfigField): boolean {
 /**
  * 画面のまとまり。ブランチ戦略のキーに挙がった項目はそのまとまりへ、ほかはキーの最上位（commit.mode なら commit）で振り分ける。
  * 「ブランチ戦略」は、どこから切ってどこへどう入れるかを決める項目（core の config.branching が読む値と、
- * マージの方法・後始末）を 1 つに集め、先頭に読み取ったモードと git のグラフを出す（config-branching.tsx）。
+ * マージの方法・後始末）を 1 つに集め、先頭にモードを選んで書く欄と git のグラフを出す（config-branching-set.tsx）。
  * config.branching が読む値のキーは、web が core の定数を取り込めないので、その結果の keys から受け取る（groupOf の引数）
  */
 const GROUPS: { id: string; label: string; tops: string[] }[] = [
@@ -784,14 +783,13 @@ export function ConfigPage() {
               {/* 読み取ったモードとグラフはチームの値から作る（モードとグラフを作る値はどれもチームだけが持つ） */}
               {g.id === BRANCHING_GROUP ? (
                 <>
-                  {/* モードを選んで書く欄は図の直下に出す。書き先はチームの config.yaml だけ。項目の保存や確かめの間は触れない */}
-                  <BranchingOverview view={branching} error={branchingError}>
-                    <BranchingSetForm
-                      view={branching}
-                      disabled={pending !== null || saving.size > 0}
-                      onWritten={(result, warnings) => config.branchingWritten(result, warnings)}
-                    />
-                  </BranchingOverview>
+                  {/* モードを選んで書く欄の書き先はチームの config.yaml だけ。項目の保存や確かめの間は触れない */}
+                  <BranchingSection
+                    view={branching}
+                    error={branchingError}
+                    disabled={pending !== null || saving.size > 0}
+                    onWritten={(result, warnings) => config.branchingWritten(result, warnings)}
+                  />
                   {rest.filter((f) => !isBranchingMore(f)).map((f) => rowOf(f, "block"))}
                   {g.more ? branchingMore(g.more, rest.filter(isBranchingMore)) : null}
                 </>

@@ -754,6 +754,11 @@ When empty: Runs nothing
 Branching strategy
 6 settings
 5 changed
+Choose a mode and write it
+Choose a mode…
+github-flow
+feature
+Writes the branching values together from the chosen mode
 Mode read from the values
 github-flow
 Base branch
@@ -771,11 +776,6 @@ squash
 →
 main
 squash
-Choose a mode and write it
-Choose a mode…
-github-flow
-feature
-Writes the branching values together from the chosen mode
 Base branch
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.base_branch)
@@ -990,6 +990,41 @@ iteration
 This applies to the whole team. Save?
 Save
 Cancel
+Preview of the chosen mode
+feature
+Not saved yet
+Base branch
+:
+main
+Unit of feature branches
+:
+iteration
+A preview of the chosen values. The settings do not change until you save
+[aria-label] Preview of the git graph of the chosen mode (not saved yet)
+main
+Default base
+<id>-<value>
+Work branch
+<ID>-<value>
+Example: one per Iteration
+<id>-<value>
+Work branch
+squash
+squash
+merge
+[aria-label] Merges and their methods
+<id>-<value>
+→
+main
+squash
+<id>-<value>
+→
+<ID>-<value>
+squash
+<ID>-<value>
+→
+main
+promote merge
 
 ## パネルのチケット詳細
 t2

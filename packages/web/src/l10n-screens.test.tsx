@@ -5,7 +5,13 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { configFields, decideBranchingSet, defaultConfig, type SetupView } from "@deguboard/core";
+import {
+  branchingGraphOf,
+  configFields,
+  decideBranchingSet,
+  defaultConfig,
+  type SetupView,
+} from "@deguboard/core";
 import { App } from "./app.js";
 import { ClientError } from "./client/http.js";
 import { HostProvider, showsSetupBand, type Host } from "./host.js";
@@ -280,7 +286,7 @@ const SCENES: Scene[] = [
   { name: "サイドバーの履歴", surface: "sidebar", hash: "#/history" },
   { name: "サイドバーの設定", surface: "sidebar", hash: "#/config" },
   {
-    // モードを選んで書く欄だけを書き出す（ほかの項目は上の「サイドバーの設定」に出ている）
+    // モードを選んで書く欄と図の下見だけを書き出す（ほかの項目は上の「サイドバーの設定」に出ている）
     name: "サイドバーの設定で、feature モードと単位を選んで前後を確かめた",
     surface: "sidebar",
     hash: "#/config",
@@ -292,12 +298,19 @@ const SCENES: Scene[] = [
           input as Parameters<typeof decideBranchingSet>[1],
         );
         if (decision.kind === "reject") throw new Error(decision.message);
-        const { mode, previous, changes } = decision;
-        return { mode, previous, changes, dry_run: true };
+        const { mode, previous, changes, values } = decision;
+        const graph = branchingGraphOf({
+          values,
+          mergeMethod: "squash",
+          reviewMode: "pr",
+          epics: [],
+          iterations: [],
+        });
+        return { mode, previous, changes, graph, dry_run: true };
       };
       return client;
     },
-    root: ".config-branching-set",
+    root: ".config-branching",
     act: async () => {
       const choose = (id: string, value: string) =>
         fireEvent.change(document.querySelector(`#config-branching-set-${id}`)!, {
@@ -308,6 +321,9 @@ const SCENES: Scene[] = [
       fireEvent.click(document.querySelector(".config-branching-set button.primary")!);
       await waitFor(() =>
         expect(document.querySelector(".config-branching-confirm")).not.toBeNull(),
+      );
+      await waitFor(() =>
+        expect(document.querySelector(".config-branching-unsaved")).not.toBeNull(),
       );
     },
   },

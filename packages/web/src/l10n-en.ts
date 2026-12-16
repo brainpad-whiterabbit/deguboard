@@ -646,11 +646,19 @@ export const EN: Readonly<Record<string, string>> = {
   作業ブランチ: "Work branch",
   "既定の base": "Default base",
   "{0} の base": "Base of {0}",
+  "例：Epic ごとに 1 本": "Example: one per Epic",
+  "例：Iteration ごとに 1 本": "Example: one per Iteration",
   "ブランチ戦略の git のグラフ": "Git graph of the branching strategy",
+  "選んだモードの git のグラフの下見（まだ保存していない）":
+    "Preview of the git graph of the chosen mode (not saved yet)",
   "ブランチ戦略を読めない: {0}": "Cannot read the branching strategy: {0}",
   読み取ったモード: "Mode read from the values",
   "モードは設定の git.branching.mode の値。図は dg がどこから切り、どこへどう入れるか":
     "The mode is the value of the setting git.branching.mode. The graph shows where dg cuts branches from and where and how it merges them",
+  選んだモードの下見: "Preview of the chosen mode",
+  まだ保存していない: "Not saved yet",
+  "選んだ値の下見。保存するまで設定は変わらない":
+    "A preview of the chosen values. The settings do not change until you save",
   合流とその方法: "Merges and their methods",
   "統合 {0}": "promote {0}",
   "ブランチ戦略を読み直せない: {0}": "Cannot read the branching strategy again: {0}",
@@ -662,6 +670,9 @@ export const EN: Readonly<Record<string, string>> = {
   "Epic ごと": "Each Epic",
   "Iteration ごと": "Each Iteration",
   空の欄がある: "A field is empty",
+  "空の欄があるので、図は今の値のもの": "A field is empty, so the graph shows the current values",
+  "選んだ値の図を出せないので、図は今の値のもの: {0}{1}":
+    "Could not draw the chosen values, so the graph shows the current ones: {0}{1}",
   変更を確かめる: "Review the changes",
   "確かめられない: {0}{1}": "Could not review: {0}{1}",
   ブランチ戦略の保存の確認: "Confirm saving the branching strategy",
