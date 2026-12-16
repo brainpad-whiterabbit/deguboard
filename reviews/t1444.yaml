@@ -1,0 +1,53 @@
+ticket: t1444
+rounds:
+  - at: 2026-12-16T07:57:54Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/guide/guide-release.md
+        line: 48
+        reason: "The judgement in step 2 of \"Done tickets on an unmerged branch\" is narrower than dg's own (readPromotion in git/promotion.ts, unmergedCommitsOf in promote-next.ts). dg also counts a branch as merged when merging it into git.base_branch changes nothing (the result has the tree of git.base_branch). The guide has only count 0 and the head of a done promote ticket, then says \"Otherwise it is not merged\". A feature branch that was squash-merged without a promote ticket that keeps its head (a person's own pull request, or a promote ticket set to done by hand with no pr) is therefore wrongly \"not merged\". dg next then suggests nothing and no promote ticket exists, so for the branch that dg created for <S>, step 3 (line 27) says \"stop here: the release would not contain the changes of <S>, and step 4 refuses to close it\". Both reasons are false (judgeCloseBase passes) and no choice is offered, so the release is stuck. ADR-040 says that a squash-merged base passes, by the same facts as the suggestion."
+        fix: "Before \"Otherwise it is not merged\", add the check that dg makes: the branch is merged when merging it into the tip of git.base_branch leaves that tip's tree unchanged (git merge-tree --write-tree of the two tips prints the same tree as git rev-parse <base>^{tree}; a conflict means that it has changes; another failure, or git older than 2.38, means that it could not be checked). Also accept a tip that is an ancestor of the promoted head, as withinHead does."
+      - severity: light
+        category: edge case
+        cause: implementation
+        file: packages/core/src/guide/guide-release.md
+        line: 44
+        reason: A done ticket that was stacked on another ticket's work branch and merged into it keeps that work branch as its base, also in github-flow. If the branch was deleted, there is no done promote ticket, so it "could not be checked"; if it stays after a squash merge, it can be "not merged". The human is then asked at the release and told at the audit about changes that are already in git.base_branch. It only asks and does not block.
+        fix: When <branch> is the work branch of another done ticket that is not a promote ticket, judge by that ticket's base instead.
+      - severity: light
+        category: edge case
+        cause: implementation
+        file: packages/core/src/guide/guide-release.md
+        line: 23
+        reason: dg next <id> suggests a promote for the base of the ticket's current Epic and Iteration, not for the base recorded on the ticket. For a done ticket whose own base differs from its group's (given with --base, or moved to another Epic after its merge), the suggestion can name another branch, and the step files it as if it merged the branch that was found.
+        fix: Say "suggests a promote ticket from that branch" (--promote-from is <branch>), and treat a suggestion for another branch as nothing suggested for this one.
+      - severity: light
+        category: edge case
+        cause: implementation
+        file: packages/core/src/guide/guide-release.md
+        line: 27
+        reason: When the branch that dg created for <S> could not be checked because the pull request of a done promote ticket cannot be read, the human may choose to release anyway. iteration close can then read changes with an unread pull request and refuse (judgeCloseBase), so the release is published and <S> stays open until the reading is fixed. The question does not tell the human this.
+        fix: For the branch of <S> itself, say in the question that closing in step 4 may be refused until the pull request can be read, or have the agent fix the reading first.
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: packages/core/src/guide/guide-release.md
+        line: 44
+        reason: When a person prepared a base for <S>, the release goes into that branch, but the section judges the other branches only against git.base_branch. Done tickets whose base is git.base_branch, and an Epic branch promoted into it, are treated as fine although the person's branch may lack them, so the release can miss them without notice. The acceptance criteria speak only of git.base_branch.
+        fix: State in the acceptance criteria whether this case is covered. If it is, also compare with the branch that the release goes into, and tell the human which done tickets it lacks.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-audit.md
+        line: 20
+        reason: A review without a target is allowed, but step 1 now always runs the section of dg guide release, which needs <S> (iteration show <S>). Steps 6 and 10 refer to its result too.
+        fix: Add "when there is a target <S>", as step 8 does.
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/flow.ts
+        line: 388
+        reason: "The diff changes six files that are not in the references section: docs/adr/ADR-040-promote.md, docs/usage.md, docs/usage.ja.md, packages/core/src/commands/flow.ts, packages/core/src/commands/flow-records.ts, and packages/core/src/guide/guide-all.md. All of them state or return the changed steps, so they are within the scope."
+        fix: No change to the PR is needed. Add the files to the references section if the record should match.
