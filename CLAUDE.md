@@ -44,11 +44,11 @@ AI エージェントに開発を任せるための開発の流れを Git リポ
 
 手順は [development.md の「チケットと作業の流れ」](docs/development.md#チケットと作業の流れ)。
 
-- 変更は `main` から切った作業ブランチを git worktree に checkout して行う。`main` に直接コミットせず、`main` の worktree で作業しない
+- 変更はチケットの base（ふだんは `main`）から切った作業ブランチを git worktree に checkout して行う。`main` に直接コミットせず、`main` の worktree で作業しない
 - コミットメッセージと PR のタイトルは日本語で、要約を 1 行目に書く
 - 画面の見た目を変える PR は、変えた画面のスクリーンショットを本文に載せる。画像は orphan ブランチ `pr-screenshots` に置き、作業ブランチに入れない
-- PR は `main` に向ける。ローカルの検査の通過と人の承認をマージの条件にする。検査は、チケットの作業では品質ゲートの検査（`dg gate <id> --only check`）、チケットの外の作業では `mise run check`（軽い検査で済む変更は `mise run check:light`）。品質ゲートを満たさない PR も、人が承認すればマージしてよい（承認で越えられる条件は `dg gate --help`）。CI で検査はしない（[ADR-008](docs/adr/ADR-008-tech-stack.md)）
-- マージは squash で行い、リモートとローカルのブランチと worktree を消す
+- PR は同じ base に向ける。ローカルの検査の通過と人の承認をマージの条件にする。検査は、チケットの作業では品質ゲートの検査（`dg gate <id> --only check`）、チケットの外の作業では `mise run check`（軽い検査で済む変更は `mise run check:light`）。品質ゲートを満たさない PR も、人が承認すればマージしてよい（承認で越えられる条件は `dg gate --help`）。CI で検査はしない（[ADR-008](docs/adr/ADR-008-tech-stack.md)）
+- マージは squash（統合チケットはマージコミット）で行い、リモートとローカルのブランチと worktree を消す
 - PR の見直しで疑いを確かめるために動かすのは 1 回までにし、引数や回数を変えて回し直さない
 - 競合のように確率でしか起きない不具合は、再現を試さずにコードの根拠（どの順序で何が起きるか）で重い指摘にし、再現するテストは手直しに任せる
 - 決まった検査（`mise run check`・`mise run check:light`・`dg gate <id> --only check`）は、上の 1 回の上限に含めない

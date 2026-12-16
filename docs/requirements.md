@@ -70,7 +70,7 @@ reviews/t12.yaml            # 見直しの片付いていない指摘（RN-11）
 ```
 
 - DT-1 書き込みは一時ファイルへ書いてから rename する。読み込みは Zod のスキーマで検証し、読めないファイルは止めずに `dg validate` と画面で報告する
-- DT-2 スキーマにない項目は読み書きで残す（版の違う `dg` が消さない）。`dg` がやめた項目（Epic の `labels` など）は値に出さず、書くときに消す。やめた項目の一覧は `packages/core/src/model/` と `packages/core/src/storage/retired-projects.ts` の `RETIRED_*_KEYS` が正本（[ADR-009](adr/ADR-009-epic-and-iteration.md)、5.3）
+- DT-2 スキーマにない項目は読み書きで残す（版の違う `dg` が消さない）。`dg` がやめた項目（Epic の `labels` など）は値に出さず、書くときに消す。ただし人が値を決めた config の項目は、消さずに警告する（5.10）。消す項目は `packages/core/src/` の `model/` と `storage/` の `RETIRED_*_KEYS` が正本（[ADR-009](adr/ADR-009-epic-and-iteration.md)、5.3）
 
 ### 5.2 ID と番号
 
@@ -132,7 +132,7 @@ updated_at: 2026-10-31T05:10:00Z
 - EP-1 必須は `id`・`title`・`status`・`created_at`・`updated_at`。閉じたときに `closed_at` を書く。本文は Markdown で、`## Summary` を推奨する（日本語の `## 概要` も読む）
 - EP-2 所属はチケットの `epic` で表し、Epic 側にチケットの一覧とラベルは持たない（ラベルはチケットだけが持つ）。Epic は入れ子にしない
 - EP-3 進捗は保存しない。done の件数と abandoned を除く件数をチケットから都度求める。`epic show` と `iteration show` は同じ形の `progress` を返す
-- EP-4 閉じる・再開するのは Workflow の `governance.epic` で判定し、既定ではエージェントは人の承認があるときだけ行える（WF-7）。done・abandoned 以外のチケットが残るときは、強制の指定がなければ閉じない。dg が作った base に `git.base_branch` にない変更が残る間は、強制でも閉じない（細部は `epic close --help`）。閉じた Epic にはチケットを足せない（TK-6）
+- EP-4 閉じる・再開するのは Workflow の `governance.epic` で判定する（WF-7）。done・abandoned 以外のチケットが残るときは強制の指定がなければ閉じず、dg が作った base に `git.base_branch` にない変更が残る間は強制でも閉じない（細部は `epic close --help`）
 - EP-5 Epic の状態はチケットの遷移を縛らない。Epic に削除はない（閉じて残す）
 - EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外す。claim が使い（TK-15）、リモートになければ作って `base_created` に記録し、作れなければ拒む。feature モードでは claim が `<ID>-<値>` を書く（5.10）。dg が作った base を外す・変えるのは、エージェントなら人の承認が要り、残りうるブランチを警告する。記録済みのチケットの base は変えない（細部は各ヘルプ）
 
