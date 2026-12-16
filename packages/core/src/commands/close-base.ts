@@ -16,7 +16,13 @@ import {
   type CloseGroupFacts,
 } from "./close-base-judge.js";
 import { sortedDocs } from "./helpers.js";
-import { rejectUnjudgedAuto, requireOperation, type PermissionInput } from "./permission.js";
+import {
+  approverOf,
+  rejectAgentOverride,
+  rejectUnjudgedAuto,
+  requireOperation,
+  type PermissionInput,
+} from "./permission.js";
 import {
   groupTicketsOf,
   promotedHeadOfPr,
@@ -63,7 +69,7 @@ export async function readBoardPromotion(
 /**
  * dg epic update と dg iteration update が、base を書く前に通る入口（EP-6・IT-5）。要るかは close-base-judge.ts の judgeBaseChange が
  * 決め、要るときは Core の固定（drop_created_base）で判定して、通れば警告（なければ undefined）を返す。next は書く値（外すなら
- * undefined）。何も判定しないときの --auto は、ほかのコマンドと同じに拒む。base を書かない update は、base に今の値を渡す
+ * undefined）。何も判定しないときも、--auto・エージェントの --override・エージェントの ID の --approved-by は拒む。base を書かない update は、base に今の値を渡す
  */
 export function requireBaseChange(
   ctx: CommandContext,
@@ -73,7 +79,11 @@ export function requireBaseChange(
 ): string | undefined {
   const judged = judgeBaseChange(group, next, ctx.store.config.git.base_branch);
   if (judged.kind === "free") {
-    rejectUnjudgedAuto(ctx, input, `this update of ${group.id}`);
+    // 承認者は書いた後のコミットメッセージで読むので、渡せない値はここ（書く前）で拒む。後で拒むと、編集だけが残る
+    const what = `this update of ${group.id}`;
+    rejectAgentOverride(ctx, input);
+    rejectUnjudgedAuto(ctx, input, what);
+    approverOf(ctx, input.approved_by, what);
     return undefined;
   }
   requireOperation(

@@ -548,6 +548,44 @@ describe("dg が作った base を外す・変える update は、エージェ�
     expect(free.data.base).toBeUndefined();
     expect(free.warnings).toEqual([]);
   });
+
+  it("承認の要らない編集でも、エージェントの ID の --approved-by とエージェントの --override は、Epic も Iteration も書く前に拒む。人の承認者を付けた編集は通る", async () => {
+    const f = await initializedFixture();
+    const human = await reopenInitialized(f);
+    await runCommand(epicCreate, human, { title: "E" });
+    await runCommand(iterationCreate, human, { name: "S1" });
+    const agent = await agentOf(f, human);
+    const targets = [
+      {
+        update: (input: object) =>
+          runCommand(epicUpdate, agent, { epic: "e1", title: "新", ...input }),
+        current: (ctx: CommandContext) => ctx.store.require("epic", "e1").data.title,
+        before: "E",
+      },
+      {
+        update: (input: object) =>
+          runCommand(iterationUpdate, agent, { iteration: "s1", name: "新", ...input }),
+        current: (ctx: CommandContext) => ctx.store.require("iteration", "s1").data.name,
+        before: "S1",
+      },
+    ];
+    for (const { update, current, before } of targets) {
+      expect(await rejected(update({ approved_by: "agent" }))).toMatchObject({
+        code: "VALIDATION_FAILED",
+        message: expect.stringContaining("claude/agent is an agent"),
+      });
+      expect(await rejected(update({ override: "急ぎ" }))).toMatchObject({
+        code: "TRANSITION_REJECTED",
+        message: "--override is for a person only, and an agent cannot use it",
+      });
+      // ファイルから読み直しても、変わっていない
+      expect(current(await reopenInitialized(f))).toBe(before);
+
+      await update({ approved_by: "human" });
+      expect(current(await reopenInitialized(f))).toBe("新");
+      expect(await subjectOf(human)).toContain("(approved by claude)");
+    }
+  });
 });
 
 describe("dg epic close は、dg の作った base に統合していない変更があれば拒む（EP-4）", () => {
