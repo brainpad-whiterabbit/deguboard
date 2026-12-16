@@ -1,0 +1,25 @@
+ticket: t1436
+rounds:
+  - at: 2026-12-16T02:45:48Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/ticket.ts
+        line: 1759
+        reason: "The new claim warning says that a feature branch which was already there is not recorded as created by dg, so dg next does not suggest promoting it and dg does not delete it. The condition only checks whether this claim created the branch (createdBase?.branch !== derived), not the record on the Epic or the Iteration. epic update / iteration update --base none changes only base and leaves base_created (epic.ts:134, iteration.ts:223). So after: a claim creates feature/e1 and records base_created, a person runs dg epic update e1 --base none, and the next claim in the feature mode writes feature/e1 again, the branch exists and base_created.branch is still feature/e1. Then epicPromoteTargetOf does suggest promoting it and branch-cleanup does treat it as created by dg, the opposite of what the warning says. The warning just above describes this very flow (--base none, then the next claim writes it again). The tests cover only an Epic without the record."
+        fix: "Show the warning only when the Epic or the Iteration has no base_created whose branch is the derived name (read it in the last mutate attempt, beside derivedOn, or from the store after the write). Add a test: claim, epic update --base none, claim another ticket of the Epic in the feature mode, and expect no such warning. Correct the comment above the condition, which assumes that an existing branch never has the record."
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/ticket.ts
+        line: 1455
+        reason: The claim help and the claim warning (line 1753) say that --base none works only after the mode returns to github-flow. Now that dg config branching set also changes the unit, removing the base of an Epic also works in the feature mode when the unit is iteration (and the reverse), because only the chosen unit gets a feature branch. groupBaseHelp in ticket-base.ts already states this condition by unit.
+        fix: Say that while the feature mode is on with this unit the next claim writes it again, instead of 'works only after the mode returns to github-flow', in the help and the warning.
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/ticket.ts
+        line: 1752
+        reason: The ticket's references do not list ticket.ts (claim warnings and help), and the ticket's scope does not mention it. The change was asked for as the fix of the light findings of the previous ticket, and the PR body says so. The web files changed are the type and snapshot follow-ups that the new mode forces.
+        fix: No code change needed. Add ticket.ts to the references if the ticket is edited.
