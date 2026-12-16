@@ -1,0 +1,15 @@
+id: p211
+tickets: [t1450, t1451]
+after:
+  t1451:
+    - t1450
+pending_approval: true
+details:
+  t1450:
+    scope: ブランチ戦略の節の図の文字の位置、保存直後の表示、個別の欄の中身と名前、検索と絞り込み
+    approach: モードと単位の項目は先頭の欄に当て、検索・絞り込み・変えた数もそこで扱う。図の文字は統合先の行の近くに置く
+    tier: standard
+  t1451:
+    scope: 使い方の文書（日英）・CLAUDE.md・guide-change の説明だけ。動きは変えない
+    approach: 今のコードとヘルプを正本にして、足りない文だけを足す
+    tier: standard
