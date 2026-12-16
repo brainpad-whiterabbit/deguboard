@@ -1,0 +1,25 @@
+ticket: t1449
+rounds:
+  - at: 2026-12-16T08:42:34Z
+    findings:
+      - severity: light
+        category: readability
+        cause: implementation
+        file: packages/web/src/pages/config-branching.tsx
+        line: 277
+        reason: 統合の線の方法の文字を from と to の行の中点に置くので、既定の base から数えて 2 本目（4 本目…）の長く続くレーンからの統合では、中点がちょうど別の長く続くレーンの行に当たり、「merge」にレーンの線が取り消し線のように重なる。PR のスクリーンショット（config-branching-preview-promote-sidebar）ではダークで特に読みにくい。置き方は前からだが、この PR で base のないまとまりにも統合の線が付き、feature で開いている Epic・Iteration が 2 つ以上あれば普通に起きる。方法は図の下の一覧で読めるので軽い指摘にする
+        fix: 文字の y を行の間に置く（例：to の行のすぐ下 p.toY + ROW / 2 + 4 にし、どの統合でも既定の base とその作業ブランチの行の間にする。作業ブランチのレーンは統合の線より左で終わるので重ならない）。文字の y がどの長く続くレーンの行にも当たらないことを、統合が 2 本のグラフのテストで確かめる
+      - severity: light
+        category: display after save
+        cause: implementation
+        file: packages/web/src/pages/config-branching-set.tsx
+        line: 203
+        reason: 保存が通ると、config.branching を読み直す前に choose("") が下見を捨てるので、読み直しが届くまでの間、保存の前の値の図に戻り「読み取ったモード」の見出しで出る。図は 下見（feature）→ 前の値（github-flow）→ 新しい値（feature）と動き、見出しは aria-live なので、読み上げでは保存が取り消されたように聞こえうる。すぐ正しい図になるので軽い指摘にする
+        fix: 保存の後は、書いた結果（res.data の mode と graph）を、新しい view が届くまで「まだ保存していない」の印なしで描くか、読み直しが届くまで aria-busy にして見出しを前の値に戻さない。config.branching の答えを保留して、保存の直後に前のモードの見出しを出さないことをテストで確かめる
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/guide/guide-config.md
+        line: 60
+        reason: References にないファイルに広がっている：packages/core/src/guide/guide-config.md とその CLI のスナップショット、packages/web/src/styles.css、packages/web/src/test-helpers.ts、packages/web/src/l10n-screens.test.tsx、test/layout/branching-preview.layout.ts、test/layout/sidebar.layout.ts。逆に References の docs/adr/ADR-027-screen-vscode-writes-and-asks.md は変えていない（図の出し方の記述がないため、と PR の本文にある）。どれもこの変更に要るもので、範囲の外の変更ではない
+        fix: 直さなくてよい。揃えるなら、チケットの References にこれらのファイルを足す
