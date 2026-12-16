@@ -849,8 +849,9 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
       branch_base: main,
     });
     expect(first.warnings).toContain(
-      "Wrote feature/e1 as the base of e1 (config's git.branching.mode is feature): later tickets of e1 take it, also after the mode changes. To stop that, remove it (dg epic update e1 --base none)",
+      "Wrote feature/e1 as the base of e1 (config's git.branching.mode is feature): later tickets of e1 take it, also after the mode changes. To gather them elsewhere, write another base (dg epic update e1 --base <branch>); --base none works only after the mode returns to github-flow, because in the feature mode the next claim writes it again",
     );
+    expect(first.warnings.join("\n")).not.toContain("was already there");
     expect(first.warnings).toContain(
       `Created base branch feature/e1 from main (${main.slice(0, 8)}) and pushed it to origin, and recorded it on e1 (base_created)`,
     );
@@ -958,6 +959,9 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
     });
     expect(existing.warnings.join("\n")).toContain("Wrote feature/e1 as the base of e1");
     expect(existing.warnings.join("\n")).not.toContain("Created base branch");
+    expect(existing.warnings).toContain(
+      "Branch feature/e1 was already there, so this claim used it as it is and did not record it as created by dg: dg next does not suggest promoting it, and dg does not delete it after it is merged",
+    );
     const e1 = await epicOf(ctx, "e1");
     expect(e1.base).toBe("feature/e1");
     expect(e1.base_created).toBeUndefined();

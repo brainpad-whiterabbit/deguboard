@@ -774,6 +774,7 @@ squash
 Choose a mode and write it
 Choose a mode…
 github-flow
+feature
 Writes the branching values together from the chosen mode
 Base branch
 [title] Ask Agent (Shift+F10)

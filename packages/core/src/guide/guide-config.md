@@ -62,10 +62,10 @@ Moving the data to another remote or branch (`git.data_remote`, `git.data_branch
 
 What each field means is in `dg config branching --help`.
 
-The mode is the setting `git.branching.mode`. To change only `git.base_branch`, or to change the mode or its unit (`git.branching.mode`, `git.branching.unit`), follow "Changing". To write the values of a mode (`dg config branching set --help` lists the modes it writes), use `config branching set <mode>` instead of `config set` (it does not write `git.branching.mode`, and is rejected while that is `feature`):
+To change only `git.base_branch`, follow "Changing". To change the mode or its unit (`git.branching.mode`, `git.branching.unit`), use `config branching set <mode>` instead of `config set`: it writes the mode and its values together (`dg config branching set --help` lists the modes and their values):
 
 1. **Read what would change**: `dg --json --actor agent config branching set <mode> --dry-run`, with the mode's values as options (`dg config branching set --help` lists them; a value left out starts from `starts` of `config branching`). It writes nothing and returns `changes` (before and after of each item) and `previous`
-2. **Approval**: show `changes` as a table (item, before, after), and ask with choices. Write nothing until approval is obtained
+2. **Approval**: show `changes` as a table (item, before, after), say what happens to work already started when the mode or the unit changes (`dg config branching set --help`), and ask with choices. Write nothing until approval is obtained
 3. **Write**: the same command without `--dry-run`, with `--approved-by human` (the team's file, judged by `governance.config` as in "Changing")
 4. **Report**: `changes` and `warnings` of the result, then run `config branching` again and give the mode and the graph after the change. Refusals are handled as in step 5 of "Changing"
 
