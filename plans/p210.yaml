@@ -1,0 +1,62 @@
+id: p210
+tickets: [t1440, t1443, t1442, t1446, t1444, t1441, t1449, t1445, t1447, t1448]
+after:
+  t1443:
+    - t1440
+  t1442:
+    - t1443
+  t1446:
+    - t1442
+  t1444:
+    - t1446
+  t1441:
+    - t1444
+  t1449:
+    - t1441
+  t1445:
+    - t1449
+  t1447:
+    - t1445
+  t1448:
+    - t1447
+pending_approval: true
+details:
+  t1440:
+    scope: feature モードで dg が作るブランチの名前を <ID>-<短い英語> にする。モード名は feature のまま
+    approach: 名前を決める featureBranchOf を 1 か所の正本にし、claim に短い英語を渡す入力を足し、dg next がそれを案内する
+    tier: heavy
+  t1443:
+    scope: 統合済みかの判定の誤り（PR の向き先、git の失敗、読めない PR の理由）とその競合のテスト
+    approach: 事実の読み取りを git/promotion.ts と close-base.ts で分け、決めるのは git を読まない共通の関数にする
+    tier: heavy
+  t1442:
+    scope: dg が作った base を外す・変える操作に人の承認を求め、警告する
+    approach: Epic と Iteration で共通の git を読まない判定を close-base-judge の隣に置く
+    tier: standard
+  t1446:
+    scope: 拒まれた claim のテスト、epic close の判定の移動、screen-tests と related-tests の表
+    approach: 判定を関数に移して組み合わせをテストし、表にファイルを足してその検査も直す
+    tier: standard
+  t1444:
+    scope: guide-release と guide-audit の手順だけ。コマンドの動きは変えない
+    approach: Epic の base の確かめ方と、リリースの PR の base の決め方を手順に書く
+    tier: standard
+  t1441:
+    scope: config set・unset の書き込みと、外した設定の空の値の警告
+    approach: config.branching.set と同じく、ファイルに書いてあるとおりの値を元に 1 項目だけを置き換える
+    tier: standard
+  t1449:
+    scope: ブランチ戦略の節の並びと、選んだモードの図の下見
+    approach: config.branching.set の dry_run の結果に図を足し、画面は欄が変わるたびにそれを描く
+    tier: standard
+  t1445:
+    scope: README・usage・how-it-works の日英。動きは変えない
+    approach: 先に進めたチケットの動きとヘルプを正本にして書く
+    tier: standard
+  t1447:
+    scope: 規約と内部の文書、ヘルプの文。動きは変えない
+    approach: チケットの base を正本にした言い方にそろえ、ADR は字数を増やさずに置き換える
+    tier: standard
+  t1448:
+    scope: pnpm-lock.yaml の semver だけ
+    tier: light
