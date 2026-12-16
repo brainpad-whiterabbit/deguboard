@@ -2,13 +2,6 @@ ticket: t1442
 rounds:
   - at: 2026-12-16T07:19:37Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/commands/close-base.ts
-        line: 75
-        reason: "On the free path (title, name, goal, body, or a base that is not guarded) requireBaseChange checks only --auto, although epic update and iteration update now also take --approved-by and --override. (1) --approved-by with an agent's ID: mutate has already written the Epic/Iteration file when recordNote (epic.ts and iteration.ts, the message function) calls approverOf, which throws VALIDATION_FAILED. writeLocked (git/write.ts) calls opts.message after mutate with no rollback, so the command reports an error but the edit stays in the working tree and goes out with the next batched commit. (2) --override from an agent is not refused: it is written to the commit message as 'override by <agent>', while the help of the field says an agent is rejected. The guarded path is right, because requirePermission checks both before the write. ticket update has the same older gap when nothing is judged; this PR brings it to two more commands."
-        fix: In the free branch, before returning, call rejectAgentOverride(ctx, input) and approverOf(ctx, input.approved_by, `this update of ${group.id}`) next to rejectUnjudgedAuto (or put the three in one helper in permission.ts, which ticket update can use later). Add a test that an agent's title edit with approved_by of an agent ID, and one with override, are refused and leave the title unchanged.
       - severity: light
         category: stale data
         cause: ticket
@@ -23,3 +16,19 @@ rounds:
         line: 360
         reason: "The PR spreads to files that are not in the ticket's References: the fixed approvals (workflow/resolve.ts, permission.ts, workflow.ts), close-base.ts, config.ts, branching.ts, ticket-base.ts, five guides, ADR-026, docs/usage*.md, and the web translation. model/promote.ts is in the section and is not changed (it is only read through closeBaseOf). The spread follows from fixing the approval in Core and from aligning the texts, so it is not outside the scope."
         fix: Nothing to change in the code. Note the files in the ticket if the section should match.
+  - at: 2026-12-16T07:28:52Z
+    findings:
+      - severity: light
+        category: guide wording
+        cause: implementation
+        file: packages/core/src/guide/guide-change.md
+        line: 41
+        reason: Step 5 (When refused) explains TRANSITION_REJECTED as the Workflow limiting the operation to humans, which --approved-by does not pass, and tells the agent to hand the command to the human. Since this PR, epic update / iteration update --base on the base that dg created returns the same code when --approved-by is missing, and there a person's request is the approval, so the agent should run it again with --approved-by human (the refusal itself says so). Step 4 does not name this edit among the writes that take --approved-by either. Light, because the Operations table of this guide does not list --base, the refusal text and dg guide overview give the right way, and handing over the command is safe.
+        fix: In step 4, say that an edit that removes or changes the base that dg created takes --approved-by human when the human asked for it, and in step 5 limit the hand-over to refusals that --approved-by does not pass. Update the guide snapshot.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/usage.md
+        line: 70
+        reason: After a return to github-flow, the text says to remove the base with dg epic update <id> --base none or dg iteration update <id> --base none, without saying to merge the branch first. The PR changed the same advice in the description of git.branching.mode (once its changes are merged, a person removes it) and in dg config branching set --help, but not here or in docs/usage.ja.md line 70. The command still works for a person, with the new warning, and the approval rule is stated in the section on operations fixed in Core, so nothing is false.
+        fix: In both usage.md and usage.ja.md, say to remove the base once its changes are merged.
