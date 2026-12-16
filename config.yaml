@@ -1,6 +1,11 @@
 git:
   remote: origin
+  data_remote: ""
+  data_branch: deguboard
   base_branch: main
+  branching:
+    mode: feature
+    unit: epic
 metrics:
   read_transcripts: true
   check_commands:
