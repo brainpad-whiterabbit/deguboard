@@ -25,6 +25,19 @@ import { SESSION_ID } from "./hook-records.js";
  */
 export function workBranchName(ticketId: string, value: string): string {
   const lead = `${ticketId}-`;
+  requireBranchValue(value, lead);
+  if (value === ticketId || value.startsWith(lead)) return value;
+  const otherId = /^t\d+(?=-|$)/.exec(value)?.[0];
+  if (otherId) {
+    throw new UsageError(
+      `The branch value "${value}" starts with another ticket's ID (${otherId}). Leave the ID out: dg puts ${lead} in front of the value`,
+    );
+  }
+  return `${lead}${value}`;
+}
+
+/** ブランチ名の値（`<id>-<値>` の値）に書けるもの：長さと、英小文字・数字・ハイフン。作業ブランチと feature ブランチで同じ */
+function requireBranchValue(value: string, lead: string): void {
   if (value.length > BRANCH_VALUE_MAX) {
     throw new UsageError(
       `The branch value is ${value.length} characters long. Give short English words, up to ${BRANCH_VALUE_MAX} characters`,
@@ -35,14 +48,52 @@ export function workBranchName(ticketId: string, value: string): string {
       `The branch value "${value}" has characters that cannot be used. Give short English words in lowercase letters, digits, and hyphens (dg records the branch as ${lead}<value>)`,
     );
   }
-  if (value === ticketId || value.startsWith(lead)) return value;
-  const otherId = /^t\d+(?=-|$)/.exec(value)?.[0];
+}
+
+/**
+ * claim の `--feature-branch` の値（feature モードが Epic・Iteration ごとに作るブランチの `<ID>-<値>` の値）を確かめる。書けるものは
+ * 作業ブランチの値と同じ。groupId は名前を付ける Epic・Iteration で、まだわからないとき（書き込みの前）は省いて形だけを確かめる。
+ * わかるときは、別の ID（チケット・Epic・Iteration）で始まる値を、取り違えるので拒む。自分の ID で始まる値はそのまま使う
+ * （組み立ては model/ticket-base.ts の featureBranchOf）。使えない値は UsageError を投げる
+ */
+export function requireFeatureBranchValue(value: string, groupId?: string): void {
+  requireBranchValue(value, `${groupId ?? "<ID>"}-`);
+  if (groupId === undefined || value === groupId || value.startsWith(`${groupId}-`)) return;
+  const otherId = /^[est]\d+(?=-|$)/.exec(value)?.[0];
   if (otherId) {
     throw new UsageError(
-      `The branch value "${value}" starts with another ticket's ID (${otherId}). Leave the ID out: dg puts ${lead} in front of the value`,
+      `The feature branch value "${value}" starts with another ID (${otherId}). Leave the ID out: dg puts ${groupId}- in front of the value`,
     );
   }
-  return `${lead}${value}`;
+}
+
+/** `--feature-branch` の値が使われたかを決める事実 */
+export interface FeatureBranchValueFacts {
+  /** 渡した値（省いたら undefined） */
+  value: string | undefined;
+  /** config の git.branching.mode */
+  mode: string;
+  /** claim が決めた base と、その出どころ・導いたか（model/ticket-base.ts の decideTicketBase） */
+  base: { base: string; from: string; derived?: true };
+  /** base の出どころの Epic・Iteration の ID（出どころがほかなら undefined） */
+  group: string | undefined;
+}
+
+/**
+ * 渡した `--feature-branch` の値が使われなかったときの警告（使われたか、渡していなければ undefined）。値が名前になるのは、
+ * feature モードが単位から base を導いた claim だけ。書いてある base（人が書いたものと、前の claim が書いたもの）はそのまま使うので、
+ * 値は効かない。黙って捨てると、渡した名前のブランチができたと呼び手が思い込むので知らせる。同時の claim で後に push した側の
+ * やり直しも、ここを通る（先に書かれた base を読む）
+ */
+export function featureBranchValueUnused(f: FeatureBranchValueFacts): string | undefined {
+  if (f.value === undefined || f.base.derived) return undefined;
+  const reason =
+    f.mode !== "feature"
+      ? `config's git.branching.mode is ${f.mode}, so claim names no feature branch`
+      : f.group !== undefined
+        ? `${f.group} already has the base ${f.base.base}, which is used as it is`
+        : `the ticket's base is ${f.base.base} (base_from ${f.base.from}), not a feature branch that this claim names`;
+  return `--feature-branch ${f.value} was not used: ${reason}. The value names only the branch that a claim writes as the base of an Epic or an Iteration with no base in the feature mode (dg ticket claim --help)`;
 }
 
 /** claim を拒む、という決定。code は dg のエラーの code（INVALID_INPUT は使い方の誤り） */

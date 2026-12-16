@@ -216,6 +216,37 @@ export async function createBase(
 }
 
 /**
+ * createBase が start に作った base のブランチを、先端が start のままのときだけ消す（claim が作った後に、同時の claim が別の名前を
+ * まとまりの base に書いて使われなくなった feature ブランチ。commands/base-create-judge.ts の supersededCreatedBase）。
+ * 先端が動いていれば（誰かがコミットを載せた）消さずに理由を返す：期待値つきの --force-with-lease と update-ref が、比べて消すのを
+ * 1 回で行う。start は既定の base の先端だったコミットなので、消してもコミットは失われない。消せなければ理由を返す
+ */
+export async function dropCreatedBase(
+  repo: BaseRepo,
+  start: string,
+): Promise<{ reason: string } | undefined> {
+  const ref = baseRefName(repo, true);
+  try {
+    const r = repo.codeRemote
+      ? await runGit(
+          repo.topLevel,
+          ["push", `--force-with-lease=${ref}:${start}`, repo.codeRemote, `:${ref}`],
+          { allowFailure: true, timeoutMs: 120_000 },
+        )
+      : await runGit(repo.topLevel, ["update-ref", "-d", ref, start], { allowFailure: true });
+    if (r.code !== 0)
+      return { reason: firstLine(r.stderr.trim()) || "git could not delete the branch" };
+    // 追跡ブランチも消す（残すと、次の claim が届かないリモートのときに、ないブランチをあるものとして進める）
+    if (repo.codeRemote)
+      await runGit(repo.dataDir, ["update-ref", "-d", baseRefName(repo)], { allowFailure: true });
+    return undefined;
+  } catch (error) {
+    if (error instanceof GitError) return { reason: firstLine(error.message) };
+    throw error;
+  }
+}
+
+/**
  * 照合の前に、終わっていないチケットが使う base（bases。model/ticket-base.ts の basesInUse）をまとめて取り込む（sync）。
  * sync の取り込み（sync.ts の fetchCode）がリモートの設定の refspec で取り込む base は、もう取り込んであるので除き
  * （facts-judge.ts の basesOutsideRefspecs。既定の refspec なら何も残らず、リモートを待たない）、残りを 1 回の fetch で取り込む。

@@ -16,7 +16,7 @@ import {
 import { decideMergeMethod, type MergeMethod } from "./merge-method.js";
 import { groupPromoteTargetOf } from "./promote.js";
 import type { ReviewMode } from "./review-mode.js";
-import { featureBranchOf } from "./ticket-base.js";
+import { featureBranchFormOf } from "./ticket-base.js";
 
 /** 作業ブランチの名前の形（claim が記録する形と同じ書き方で、ヘルプもこの形で案内している） */
 export const WORK_BRANCH_FORM = "<id>-<value>";
@@ -126,8 +126,9 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
  * グラフのデータを決める。
  *
  * 長く続くレーンは、既定の base・Epic の base・Iteration の base の順に、初めて出たところへ置く。feature モードでは、単位
- * （git.branching.unit）のまとまりで base を書いていないものも、feature/<ID>（model/ticket-base.ts の featureBranchOf。作業ブランチを
- * 切る最初の claim が base に書く名前）を base として並べる。単位でないほうに人が書いた base が先に使われるチケットは表さない。
+ * （git.branching.unit）のまとまりで base を書いていないものも、`e3-<value>`（model/ticket-base.ts の featureBranchFormOf）を base として
+ * 並べる：作業ブランチを切る最初の claim が名前を付けて base に書くブランチで、名前はまだ決まっていないので形で表す
+ * （`<value>` は claim が渡す値。省くと ID だけ）。単位でないほうに人が書いた base が先に使われるチケットは表さない。
  *
  * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base と、Epic・Iteration の base。
  *
@@ -140,11 +141,11 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
 export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const { values } = facts;
   const defaultBase = values.git.base_branch;
-  // feature モードは、単位のまとまりのうち base を書いていないものに、claim が書くことになる feature/<ID> を重ねる
+  // feature モードは、単位のまとまりのうち base を書いていないものに、claim が名前を付けることになる feature ブランチの形を重ねる
   const mode = readBranchingMode(values);
   const withFeature = (kind: "epic" | "iteration", groups: readonly BranchingGroupFacts[]) =>
     mode.mode === "feature" && mode.unit === kind
-      ? groups.map((g) => ({ ...g, base: g.base ?? featureBranchOf(g.id) }))
+      ? groups.map((g) => ({ ...g, base: g.base ?? featureBranchFormOf(g.id) }))
       : groups;
   const epics = withFeature("epic", facts.epics).filter(hasBase);
   const iterations = withFeature("iteration", facts.iterations).filter(hasBase);

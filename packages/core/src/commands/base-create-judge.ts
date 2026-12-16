@@ -112,6 +112,41 @@ export function baseRecordTarget(f: BaseRecordFacts): BaseRecordFacts["group"] {
   return f.created !== undefined && f.created === f.base ? f.group : undefined;
 }
 
+/** この claim が作った base が使われなくなったかを決める事実 */
+export interface CreatedBaseFacts {
+  /**
+   * この claim が（やり直しの前の回に）作った base と、名前を付けた Epic・Iteration。derived は、feature モードが単位から導いた
+   * 名前で作ったか（人が書いた base を作ったときは false）。作っていなければ undefined
+   */
+  created:
+    | { branch: string; group: { kind: "epic" | "iteration"; id: string }; derived: boolean }
+    | undefined;
+  /** 今の回で決めた base と、その出どころの Epic・Iteration（Epic・Iteration でなければ undefined）、導いたか */
+  base: string;
+  group: { kind: "epic" | "iteration"; id: string } | undefined;
+  derived: boolean;
+}
+
+/**
+ * この claim が作った feature ブランチが、同時の claim に名前を取られて使われなくなったか（真なら claim が消す）。
+ * feature ブランチの名前は claim が渡す値で決まる（model/ticket-base.ts の featureBranchOf）ので、同じ Epic を同時に claim した 2 人が
+ * 別の値を渡すと、2 人とも自分の名前のブランチを作って push できる。base に残るのは先に書き込みを push した側の名前で、
+ * 後の側はやり直しでそれを読む。そのとき後の側が作ったブランチは、どのまとまりの base でもなく、作った記録もないまま残る。
+ *
+ * 消してよいのは、同じまとまりに別の名前の base が書いてあるときだけ：それより後に書き込みを push する claim は、どれもその base を
+ * 読むので、消すブランチを base にするものはない。まとまりに base がまだないとき（チケットがまとまりを出た・まとまりが閉じた）は、
+ * 同じ値で始めた別の claim がそのブランチを base に書くかもしれないので消さない。人が書いた base を作ったときも、人が名指しした
+ * ブランチなので消さない
+ */
+export function supersededCreatedBase(f: CreatedBaseFacts): boolean {
+  if (!f.created?.derived || f.derived || !f.group) return false;
+  return (
+    f.group.kind === f.created.group.kind &&
+    f.group.id === f.created.group.id &&
+    f.base !== f.created.branch
+  );
+}
+
 /** claim が、base の出どころの Epic・Iteration に同じ書き込みで書くもの */
 export interface GroupBaseWrite {
   group: NonNullable<BaseRecordFacts["group"]>;
