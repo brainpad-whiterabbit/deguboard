@@ -26,9 +26,9 @@ export function isSourceFile(file) {
  * guide の本文（guide-*.md）は、readGuide を確かめる core の guide.test.ts、dg guide の snapshot を持つ cli の
  * guide.test.ts、guide の frontmatter から Skill を組み立てる 2 つの skill のテストが読む（t1168。見直しの前の検査が
  * 古い snapshot を見逃したため）。dg next・dg brief のように guide を間接に読むテストは、全体のテストが見る。
- * 画面の文言は、l10n-screens.test.tsx が l10n の表（l10n-en.ts・l10n-core.ts）と主な画面（app.tsx・pages/*.tsx）を
- * 描いてスナップショット（__snapshots__/l10n-screens.*.txt）と突き合わせる（t1322。t1315 で英語のスナップショットが
- * 古いまま見直しの前の検査を通り、全体の検査で初めて落ちたため）。
+ * 画面の文言は、l10n-screens.test.tsx が l10n の表（l10n-en.ts・l10n-core.ts）と主な画面（app.tsx・pages/*.tsx と、
+ * 画面から分けて値や文言を決める pages/*.ts）を描いてスナップショット（__snapshots__/l10n-screens.*.txt）と突き合わせる（t1322。t1315 で英語のスナップショットが
+ * 古いまま見直しの前の検査を通り、全体の検査で初めて落ちたため。pages/*.ts は t1446）。
  * web の全ソース（テストを除く）は、l10n.test.ts（鍵と訳の表が揃うか・日本語を直書きしないか）と write-commands.test.ts
  * （書き込みのコマンドを呼んでよいファイルか）が読む（t1425。t1412 が web のソースを分けて ready の全体の検査で初めて落ちたため）。
  * core と server のソース（テストを除く）も l10n.test.ts を選ぶ。l10n.test.ts は CORE_MESSAGES の鍵が core と server の
@@ -49,7 +49,7 @@ export const DATA_FILE_TESTS = [
   },
   {
     pattern:
-      /^packages\/web\/src\/(?:l10n-en\.ts|l10n-core\.ts|app\.tsx|pages\/[^/]+\.tsx|__snapshots__\/l10n-screens\.[^/]+\.txt)$/,
+      /^packages\/web\/src\/(?:l10n-en\.ts|l10n-core\.ts|app\.tsx|pages\/[^/]+\.tsx?|__snapshots__\/l10n-screens\.[^/]+\.txt)$/,
     tests: ["packages/web/src/l10n-screens.test.tsx"],
   },
   {

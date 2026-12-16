@@ -20,8 +20,10 @@ const SCREEN_SUITES = ["test:layout", "test:vscode"];
  *   動かすコマンドの定義と、そのコマンドが何を拒み・始め・書くかを決める判定（準備の手順が通らなくなり、画面が描けなくなるため）。
  *   設定画面のブランチ戦略の節が動かす config.branching・config.branching.set（branching.ts と、書く値を決める
  *   branching-set-judge.ts）もここに入れる（t1399）。準備が直に import する core のファイル（run/record.ts・git/write.ts・
- *   一時リポジトリを作る git-fixture.ts。src/index.ts を除く）も入れる。準備が呼ぶコマンドや検査が画面から動かすコマンドを
- *   増やしたら、その定義のファイルをここに足す（直の import の漏れは test/scripts/screen-tests.test.ts が見る）
+ *   一時リポジトリを作る git-fixture.ts。src/index.ts を除く）も入れる。
+ *   Epic・Iteration を閉じるのを拒む判定（close-base.ts・close-base-judge.ts。test/layout の準備が iteration.close を呼ぶ）と、
+ *   設定画面のブランチ戦略のグラフを組むモデル（model/branching.ts・model/branching-graph.ts）も入れる（t1446）。
+ *   準備が呼ぶコマンドや検査が画面から動かすコマンドを増やしたら、その定義のファイルをここに足す（直の import の漏れは test/scripts/screen-tests.test.ts が見る）
  * - それぞれの検査のファイルと vitest の設定
  */
 export const SCREEN_PATHS = [
@@ -36,7 +38,7 @@ export const SCREEN_PATHS = [
   },
   {
     pattern:
-      /^packages\/core\/src\/(?:workflow\/resolve\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge|branching|branching-set-judge)\.ts|run\/record\.ts|git\/write\.ts)$/,
+      /^packages\/core\/src\/(?:workflow\/resolve\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge|branching|branching-set-judge|close-base|close-base-judge)\.ts|model\/(?:branching|branching-graph)\.ts|run\/record\.ts|git\/write\.ts)$/,
     suites: ["test:layout", "test:vscode"],
   },
   { pattern: /^packages\/server\/src\//, suites: ["test:layout"] },

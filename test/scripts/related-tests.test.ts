@@ -184,6 +184,7 @@ describe("test:related が回すテストの選び方", () => {
       "packages/web/src/l10n-en.ts",
       "packages/web/src/app.tsx",
       "packages/web/src/pages/board.tsx",
+      "packages/web/src/pages/config-source.ts",
       "packages/web/src/pages/epics.tsx",
     ];
     expect(
@@ -220,6 +221,7 @@ describe("test:related が回すテストの選び方", () => {
       "packages/web/src/l10n-core.ts",
       "packages/web/src/app.tsx",
       "packages/web/src/pages/epics.tsx",
+      "packages/web/src/pages/config-source.ts",
       "packages/web/src/__snapshots__/l10n-screens.en.txt",
     ]) {
       expect(selectRelatedTests([file], webTests, webSources).tests).toContain(screens);
@@ -233,14 +235,15 @@ describe("test:related が回すテストの選び方", () => {
           "packages/web/src/components/Board.tsx",
           "packages/web/src/pages/board.test.ts",
           "packages/web/src/pages/x/y.tsx",
+          "packages/web/src/pages/x/z.ts",
           "packages/web/src/__snapshots__/other.txt",
         ],
         [...tests, "packages/web/src/pages/board.test.ts"],
-        [...sources, "packages/web/src/pages/x/y.tsx"],
+        [...sources, "packages/web/src/pages/x/y.tsx", "packages/web/src/pages/x/z.ts"],
       ),
     ).toEqual({
       tests: ["packages/web/src/components/Board.test.tsx", "packages/web/src/pages/board.test.ts"],
-      unpaired: ["packages/web/src/pages/x/y.tsx"],
+      unpaired: ["packages/web/src/pages/x/y.tsx", "packages/web/src/pages/x/z.ts"],
       untested: ["packages/web/src/__snapshots__/other.txt"],
     });
   });
@@ -261,7 +264,13 @@ describe("test:related が回すテストの選び方", () => {
         allSources,
       ),
     ).toEqual({
-      tests: [l10n, "packages/web/src/pages/config-state.test.ts", writeCommands],
+      // pages の下の .ts は画面の文言も決めるので、l10n-screens.test.tsx も選ぶ（t1446）
+      tests: [
+        "packages/web/src/l10n-screens.test.tsx",
+        l10n,
+        "packages/web/src/pages/config-state.test.ts",
+        writeCommands,
+      ],
       unpaired: ["packages/web/src/hooks/use-x.ts"],
       untested: [],
     });
@@ -298,6 +307,16 @@ describe("test:related が回すテストの選び方", () => {
         allSources,
       ).tests,
     ).toEqual(["packages/core/src/commands/hook.test.ts"]);
+  });
+
+  it("git/promotion.ts を変えたら、その読み取りのテストを選ぶ（t1446。テストが commands の下にあると名前で対にならない）", () => {
+    const test = "packages/core/src/git/promotion.test.ts";
+    const source = "packages/core/src/git/promotion.ts";
+    expect(existsSync(path.join(repoRoot, test))).toBe(true);
+    expect(existsSync(path.join(repoRoot, source))).toBe(true);
+    const selected = selectRelatedTests([source], [...tests, test], [...sources, source]);
+    expect(selected.tests).toEqual([test]);
+    expect(selected.unpaired).toEqual([]);
   });
 
   it("表に載せたテストがリポジトリになければ選ばず、テストを選べないファイルとして返す", () => {

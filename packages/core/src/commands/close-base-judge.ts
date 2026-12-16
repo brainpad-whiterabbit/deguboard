@@ -1,11 +1,13 @@
 // Epic・Iteration を閉じてよいかを、その base から決める（EP-4・IT-6。判断は ADR-040）：dg が作った base に、既定の base
 // （config の git.base_branch）にない変更が残っている間は閉じない。閉じると、集めた変更が統合されないまま、まとまりが終わった
 // ことになる。この守りを外す操作（その base を外す・変える。EP-6・IT-5）に人の承認が要るかも、ここで決める（judgeBaseChange）。
+// dg epic close が拒む理由の順と警告（base のほかに、終わっていないチケットでも拒む。EP-4）も、ここで決める（judgeEpicClose）。
 // git もファイルも読まない：base の事実（Epic・Iteration の base と base_created）と、呼び手が git から読んだ事実
 // （git/promotion.ts の readPromotion）を受けて決める。Epic と Iteration は同じ関数を通る。組み合わせは
 // close-base-judge.test.ts が網羅し、git を通す経路の代表は close-base.test.ts
 
 import type { PromotionRead } from "../git/promotion.js";
+import { isTerminal, type Status } from "../model/common.js";
 import { groupPromoteTargetOf, type Promote } from "../model/promote.js";
 import { shellQuote as q } from "../shell-quote.js";
 import { agentDg as dg } from "./helpers.js";
@@ -15,6 +17,7 @@ import {
   unmergedCommitsOf,
   unreadPromotionNote,
   unreadPromotionsOf,
+  unfinishedWorkOf,
   type PromoteGroup,
 } from "./promote-next.js";
 
@@ -153,4 +156,57 @@ export function judgeCloseBase(f: CloseBaseFacts): CloseBaseJudgment {
       warning: `Could not check whether ${pair.from}, the base branch that dg created for ${groupName(f.group)}, has changes that ${pair.to} does not have (${f.read.reason}), so ${id} was closed without that check. If the branch still has changes to merge, file a promote ticket for it (dg ticket create --help)`,
     };
   return { kind: "pass" };
+}
+
+/** dg epic close を決める事実 */
+export interface EpicCloseFacts {
+  id: string;
+  /** もう閉じているか */
+  closed: boolean;
+  /** Epic のチケット（番号順。終わったものを含んでよい） */
+  tickets: readonly { id: string; status: Status; promote?: Promote | undefined }[];
+  /** 終わっていないチケットが残っていても閉じる指定（--force） */
+  force: boolean;
+  /** base の判定（judgeCloseBase）。まだ確かめていなければ undefined */
+  base?: CloseBaseJudgment | undefined;
+}
+
+/** dg epic close の決定。pass は閉じて warnings を出す。refuse は理由（message）と、あれば手順（how） */
+export type EpicCloseJudgment =
+  | { kind: "pass"; warnings: string[] }
+  | { kind: "refuse"; message: string; how?: string };
+
+/**
+ * Epic を閉じてよいか。拒む理由は上から順に：
+ *   - もう閉じている
+ *   - 終わっていない作業のチケット（unfinishedWorkOf）があり、force がない。base より先に言うのは、base の統合を先に言うと、
+ *     作りかけの base を統合させることになるため（統合の勧めは、チケットがすべて done になるまで待つ）
+ *   - base に統合していない変更がある（judgeCloseBase の refuse）。force でも越えない。終わっていないのが統合チケットだけなら
+ *     ここに来て、そのチケットを進める手順を返す
+ *   - 終わっていないチケット（統合チケットだけが残る）があり、force がない
+ * 通すときの警告は、base を確かめられなかったこと・終わっていないまま閉じたチケット、の順。
+ * base を渡さない回は、base を見ずに決まる拒否だけを返し、ほかは needs_base を返す：base の判定は git を読み直すことが
+ * あるので、呼び手は needs_base のときだけ確かめて、base を足してもう一度呼ぶ
+ */
+export function judgeEpicClose(f: EpicCloseFacts & { base: CloseBaseJudgment }): EpicCloseJudgment;
+export function judgeEpicClose(f: EpicCloseFacts): EpicCloseJudgment | { kind: "needs_base" };
+export function judgeEpicClose(f: EpicCloseFacts): EpicCloseJudgment | { kind: "needs_base" } {
+  if (f.closed) return { kind: "refuse", message: `${f.id} is already closed` };
+  const open = f.tickets.filter((t) => !isTerminal(t.status));
+  const ids = open.map((t) => t.id).join(", ");
+  const unfinished: EpicCloseJudgment = {
+    kind: "refuse",
+    message: `${ids} not finished. To close it anyway, add force`,
+  };
+  if (!f.force && unfinishedWorkOf(open).length > 0) return unfinished;
+  if (f.base === undefined) return { kind: "needs_base" };
+  if (f.base.kind === "refuse") return f.base;
+  if (!f.force && open.length > 0) return unfinished;
+  return {
+    kind: "pass",
+    warnings: [
+      ...(f.base.warning === undefined ? [] : [f.base.warning]),
+      ...(open.length === 0 ? [] : [`Closed with ${ids} left unfinished`]),
+    ],
+  };
 }

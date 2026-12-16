@@ -1,5 +1,5 @@
 // Epic・Iteration を閉じてよいか（EP-4・IT-6）と、dg が作った base を外すのに人の承認が要るか（EP-6・IT-5）の判定
-// （close-base-judge.ts）。git もファイルも読まない。
+// と、dg epic close が拒む理由の順と警告（EP-4）の判定（close-base-judge.ts）。git もファイルも読まない。
 // git から事実を読む経路と、dg epic close・dg iteration close を通す経路の代表は close-base.test.ts
 
 import { describe, expect, it } from "vitest";
@@ -8,7 +8,9 @@ import {
   closeBaseOf,
   judgeBaseChange,
   judgeCloseBase,
+  judgeEpicClose,
   type CloseBaseFacts,
+  type CloseBaseJudgment,
   type CloseGroupFacts,
 } from "./close-base-judge.js";
 
@@ -293,5 +295,122 @@ describe("閉じてよいか（judgeCloseBase）", () => {
 
   it("比べる組があるのに事実がない（読まなかった）ときは通す", () => {
     expect(judgeCloseBase(facts({ read: undefined }))).toEqual({ kind: "pass" });
+  });
+});
+
+describe("dg epic close が拒む理由の順と警告（judgeEpicClose。EP-4）", () => {
+  type Tickets = Parameters<typeof judgeEpicClose>[0]["tickets"];
+  const promote = { from: "feature/e3", to: "main" };
+  const finished: Tickets = [
+    { id: "t1", status: "done" },
+    { id: "t2", status: "abandoned" },
+  ];
+  /** チケットの残り方。ids は終わっていないチケット、work は作業のチケットが残るか */
+  const ticketCases: Array<{ name: string; tickets: Tickets; ids: string; work: boolean }> = [
+    { name: "チケットなし", tickets: [], ids: "", work: false },
+    { name: "すべて終わり", tickets: finished, ids: "", work: false },
+    {
+      name: "統合チケットだけが残る",
+      tickets: [...finished, { id: "t3", status: "todo", promote }],
+      ids: "t3",
+      work: false,
+    },
+    {
+      name: "作業のチケットだけが残る",
+      tickets: [...finished, { id: "t4", status: "in_progress" }],
+      ids: "t4",
+      work: true,
+    },
+    {
+      name: "統合チケットと作業のチケットが残る",
+      tickets: [
+        ...finished,
+        { id: "t3", status: "review", promote },
+        { id: "t4", status: "todo" },
+        { id: "t5", status: "review" },
+      ],
+      ids: "t3, t4, t5",
+      work: true,
+    },
+  ];
+  const refusal: CloseBaseJudgment = { kind: "refuse", message: "base の理由", how: "統合の手順" };
+  const baseCases: Array<{ name: string; base: CloseBaseJudgment }> = [
+    { name: "base は通る", base: { kind: "pass" } },
+    { name: "base を確かめられない", base: { kind: "pass", warning: "確かめられない" } },
+    { name: "base に統合していない変更", base: refusal },
+  ];
+  const unfinished = (ids: string) => ({
+    kind: "refuse",
+    message: `${ids} not finished. To close it anyway, add force`,
+  });
+  const facts = { id: "e3", closed: false };
+
+  describe.each(ticketCases)("$name", ({ tickets, ids, work }) => {
+    it("base をまだ確かめていない回は、作業のチケットが残って force がないときだけ拒み、ほかは base を確かめさせる", () => {
+      expect(judgeEpicClose({ ...facts, tickets, force: false })).toEqual(
+        work ? unfinished(ids) : { kind: "needs_base" },
+      );
+      expect(judgeEpicClose({ ...facts, tickets, force: true })).toEqual({ kind: "needs_base" });
+    });
+
+    it.each(baseCases)(
+      "$name：force がなければ、作業のチケット・base・残りの統合チケットの順の理由で拒む",
+      ({ base }) => {
+        const expected = work
+          ? unfinished(ids)
+          : base.kind === "refuse"
+            ? refusal
+            : ids !== ""
+              ? unfinished(ids)
+              : { kind: "pass", warnings: base.warning === undefined ? [] : [base.warning] };
+        expect(judgeEpicClose({ ...facts, tickets, force: false, base })).toEqual(expected);
+      },
+    );
+
+    it.each(baseCases)(
+      "$name：force があれば base だけで拒み、通れば base の警告・残したチケットの順に警告する",
+      ({ base }) => {
+        const expected =
+          base.kind === "refuse"
+            ? refusal
+            : {
+                kind: "pass",
+                warnings: [
+                  ...(base.warning === undefined ? [] : [base.warning]),
+                  ...(ids === "" ? [] : [`Closed with ${ids} left unfinished`]),
+                ],
+              };
+        expect(judgeEpicClose({ ...facts, tickets, force: true, base })).toEqual(expected);
+      },
+    );
+
+    it("もう閉じた Epic は、ほかの理由より先に、base を確かめさせずに拒む", () => {
+      for (const force of [false, true])
+        for (const base of [undefined, refusal])
+          expect(judgeEpicClose({ id: "e3", closed: true, tickets, force, base })).toEqual({
+            kind: "refuse",
+            message: "e3 is already closed",
+          });
+    });
+  });
+
+  it("統合チケットだけが残り、base に統合していない変更があれば、force を促さずに、そのチケットを進める手順で拒む（judgeCloseBase とつないだ代表）", () => {
+    const base = judgeCloseBase({
+      group: epic(),
+      defaultBase: "main",
+      read: unmerged,
+      openPromote: "t3",
+    });
+    const judged = judgeEpicClose({
+      ...facts,
+      tickets: [...finished, { id: "t3", status: "todo", promote }],
+      force: false,
+      base,
+    });
+    expect(judged).toMatchObject({
+      kind: "refuse",
+      how: expect.stringContaining("advance the promote ticket t3 to done"),
+    });
+    expect(judged.kind === "refuse" ? judged.message : "").not.toContain("add force");
   });
 });
