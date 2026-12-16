@@ -1,0 +1,38 @@
+{
+  "id": "r20261216-055411-1a9e",
+  "ticket": "t1440",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-16T05:54:11Z",
+  "finished_at": "2026-12-16T06:15:59Z",
+  "result": "success",
+  "error": null,
+  "retries": 4,
+  "retry_reasons": [
+    "負けた側が作ったブランチの自動削除が、先に push した claim の使うブランチを消しうる",
+    "消せなかったときの警告が使われていないと言い切り、期待値のない削除を案内する",
+    "ADR-039 の「記録のないブランチは dg が消さない」が自動削除と食い違う",
+    "base を外した後の claim が base_created の記録と別の名前のブランチを作り、前の記録を上書きする"
+  ],
+  "usage": {
+    "input": 80,
+    "output": 36340,
+    "cache_read": 5053409,
+    "cache_write": 169982
+  },
+  "tools": {
+    "read": 21,
+    "search": 0,
+    "write": 31,
+    "bash": 27,
+    "other": 1,
+    "read_before_write": 7,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "b88ae04c-4c4b-4fa6-924b-1358b834ad2c",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 220
+}
