@@ -94,8 +94,8 @@ export function featureBranchOf(id: string, value?: string): string {
 }
 
 /**
- * まだ名前の決まっていない feature ブランチを表す形（`e3-<value>`）。ブランチ戦略のグラフが、base を書いていない単位のまとまりの
- * レーンに使う。作業ブランチの形（branching-graph.ts の WORK_BRANCH_FORM）と同じ書き方で、`<value>` が実在のブランチ名でないことを示す
+ * まだ名前の決まっていない feature ブランチを表す形（`e3-<value>`）。ブランチ戦略のグラフが、base も dg が作った記録もない
+ * 単位のまとまりのレーンに使う。作業ブランチの形（branching-graph.ts の WORK_BRANCH_FORM）と同じ書き方で、`<value>` が実在のブランチ名でないことを示す
  */
 export function featureBranchFormOf(id: string): string {
   return `${id}-<value>`;

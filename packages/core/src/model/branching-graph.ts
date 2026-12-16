@@ -126,9 +126,10 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
  * グラフのデータを決める。
  *
  * 長く続くレーンは、既定の base・Epic の base・Iteration の base の順に、初めて出たところへ置く。feature モードでは、単位
- * （git.branching.unit）のまとまりで base を書いていないものも、`e3-<value>`（model/ticket-base.ts の featureBranchFormOf）を base として
- * 並べる：作業ブランチを切る最初の claim が名前を付けて base に書くブランチで、名前はまだ決まっていないので形で表す
- * （`<value>` は claim が渡す値。省くと ID だけ）。単位でないほうに人が書いた base が先に使われるチケットは表さない。
+ * （git.branching.unit）のまとまりで base を書いていないものも並べる。dg が作った記録（baseCreated）があれば、その記録のブランチ名
+ * （`e3-login`）を base とする：次の claim がそのブランチに戻るため。base も記録もないものは、`e3-<value>`（model/ticket-base.ts の
+ * featureBranchFormOf）を base とする：作業ブランチを切る最初の claim が名前を付けて base に書くブランチで、名前はまだ決まって
+ * いないので形で表す（`<value>` は claim が渡す値。省くと ID だけ）。単位でないほうに人が書いた base が先に使われるチケットは表さない。
  *
  * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base と、Epic・Iteration の base。
  *
@@ -141,7 +142,7 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
 export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const { values } = facts;
   const defaultBase = values.git.base_branch;
-  // feature モードは、単位のまとまりのうち base を書いていないものに、claim が名前を付けることになる feature ブランチの形を重ねる
+  // feature モードは、単位のまとまりのうち base を書いていないものに、claim が base に書くことになる feature ブランチを重ねる
   const mode = readBranchingMode(values);
   const withFeature = (kind: "epic" | "iteration", groups: readonly BranchingGroupFacts[]) =>
     mode.mode === "feature" && mode.unit === kind
