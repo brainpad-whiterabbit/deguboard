@@ -35,6 +35,7 @@ describe("config.branching", () => {
             default: true,
             epics: [],
             iterations: [],
+            example: null,
           },
           {
             name: "<id>-<value>",
@@ -43,6 +44,7 @@ describe("config.branching", () => {
             default: false,
             epics: [],
             iterations: [],
+            example: null,
           },
         ],
         forks: [{ from: "main", to: "<id>-<value>", kind: "work", created: null }],
@@ -169,6 +171,13 @@ describe("config.branching.set", () => {
       mode: DEVELOP,
       previous: { mode: "github-flow", base: "main" },
       changes,
+      graph: {
+        lanes: expect.arrayContaining([
+          expect.objectContaining({ name: "develop", default: true }),
+        ]),
+        forks: [{ from: "develop", to: "<id>-<value>", kind: "work", created: null }],
+        merges: [{ from: "<id>-<value>", to: "develop", kind: "work", method: "squash" }],
+      },
       dry_run: true,
     });
     expect(dry.write).toBeUndefined();
@@ -209,6 +218,7 @@ describe("config.branching.set", () => {
       mode: { mode: "feature", base: "main", unit: "iteration" },
       previous: { mode: "github-flow", base: "main" },
       changes,
+      graph: expect.anything(),
       dry_run: true,
     });
     expect(await head()).toBe(before);
@@ -223,6 +233,25 @@ describe("config.branching.set", () => {
     await runCommand(configBranchingSet, ctx, { mode: "github-flow" });
     expect(await subject()).toBe("Change config git.branching.mode");
     expect(await file()).toMatch(/branching:\n\s+mode: github-flow\n\s+unit: iteration\n/);
+  });
+
+  it("--dry-run の graph は、書いた後の config.branching の graph と同じで、今の Epic・Iteration を読む。開いている Epic がなければ例を出す", async () => {
+    const { ctx, head } = await board();
+    const graphs = async (input: { mode: "feature"; unit: "epic" | "iteration"; base: string }) => {
+      const before = await head();
+      const dry = await runCommand(configBranchingSet, ctx, { ...input, dry_run: true });
+      expect(dry.write).toBeUndefined();
+      expect(await head()).toBe(before);
+      await runCommand(configBranchingSet, ctx, input);
+      expect((await runCommand(configBranching, ctx, {})).data.graph).toEqual(dry.data.graph);
+      await runCommand(configBranchingSet, ctx, { mode: "github-flow", base: "main" });
+      return dry.data.graph.merges.filter((m) => m.kind === "promote");
+    };
+    await runCommand(iterationCreate, ctx, { name: "S" });
+    const promote = (from: string) => ({ from, to: "dev", kind: "promote", method: "merge" });
+    const input = { mode: "feature", base: "dev" } as const;
+    expect(await graphs({ ...input, unit: "epic" })).toEqual([promote("<ID>-<value>")]);
+    expect(await graphs({ ...input, unit: "iteration" })).toEqual([promote("s1-<value>")]);
   });
 
   it("書いた後のチームの値から決め直し、同じ値をもう一度書いても何も書かない", async () => {

@@ -4,7 +4,7 @@
 // - 行を押すとエディタ領域のパネルに詳細が開くこと（Webview → 拡張ホストのやり取り）
 // - ウィンドウ全体（ワークベンチと Webview）に CSP 違反と捕まえていない例外が 1 つもないこと（検出が効くことは、Webview の中でわざと違反と例外を起こして確かめる）
 // - 未 push のコミットがある間はタイトル行の同期のボタンが点付きになり、押して同期すると元に戻ること（UI-6）
-// - ライトとダークのテーマでスクリーンショット（カンバン・バックログ・「表示」のメニュー・行のラベルで絞ったところ・統合済みの名前で絞ったところ・詳細のラベルの語彙の選択・更新日で並べたメニューと行・選んだ行の帯と ID のコピーの形のメニューとコピーした後の帯・頼む小窓とコピーした後のボタン・Epic の札に触れて光らせた行・選んでいる Epic の見出し・Run の丸と回数を出した Done の行・実行計画の依存グラフ・設定画面と見直しとマージの進め方の選択欄とブランチ戦略の節とそのグラフを統合の線まで横に送ったところと書き先を出した確かめと保存の通知と「自分だけ変える」と「チームの値を変える」で開いた欄と「自分だけ変える」で空にしたときの知らせと振り返りの節と Workflow のタブ・履歴の見方の切り替え・Walkthrough の「エージェントの指示を書く」ステップ）を test/vscode/screenshots/ に出すこと
+// - ライトとダークのテーマでスクリーンショット（カンバン・バックログ・「表示」のメニュー・行のラベルで絞ったところ・統合済みの名前で絞ったところ・詳細のラベルの語彙の選択・更新日で並べたメニューと行・選んだ行の帯と ID のコピーの形のメニューとコピーした後の帯・頼む小窓とコピーした後のボタン・Epic の札に触れて光らせた行・選んでいる Epic の見出し・Run の丸と回数を出した Done の行・実行計画の依存グラフ・設定画面と見直しとマージの進め方の選択欄とブランチ戦略の節とそのグラフを統合の線まで横に送ったところと選んだモードの図の下見と書き先を出した確かめと保存の通知と「自分だけ変える」と「チームの値を変える」で開いた欄と「自分だけ変える」で空にしたときの知らせと振り返りの節と Workflow のタブ・履歴の見方の切り替え・Walkthrough の「エージェントの指示を書く」ステップ）を test/vscode/screenshots/ に出すこと
 // - 導入のチェックリストの「アンインストール」の節で、消すものを確かめてから一時リポジトリを外せること（閉じた節・開いた節・確認・外した後の知らせを撮る。
 //   ボードを消すので、ボードの要る検査の後に置く。HOME は一時ディレクトリなので、手元の個人の設定には触れない）
 // VS Code 本体のダウンロードと画面が要るので mise run test には入れず、mise run test:vscode で回す（先に mise run build）
@@ -580,12 +580,12 @@ describe("VS Code の実機の左パネル", () => {
     expect(await branching.locator(".config-branching-mode-name").count()).toBe(1);
     // dg が作った Iteration の base（準備で記録した s1-search）は、既定の base への統合の線を持つ
     expect(await branching.locator(".config-branching-merge.promote").count()).toBeGreaterThan(0);
-    // モードを選んで書く欄は図の直下に出し、git.base_branch のほかの項目は「個別に調整」に畳む（t1395）。上で開いた
+    // モードを選んで書く欄は図の上に出し（t1449）、git.base_branch のほかの項目は「個別に調整」に畳む（t1395）。上で開いた
     // 「個別に調整」を閉じて、畳んだ見出しを撮る
     expect(
       await branching
-        .locator(".config-branching-figure")
-        .evaluate((el) => el.nextElementSibling?.classList.contains("config-branching-set")),
+        .locator(".config-branching-set")
+        .evaluate((el) => el.nextElementSibling?.classList.contains("config-branching-overview")),
     ).toBe(true);
     const more = sidebar.locator('[data-group="branching-more"]');
     await more.evaluate((el) => {
@@ -635,7 +635,35 @@ describe("VS Code の実機の左パネル", () => {
     // feature を選ぶと単位の選択欄が加わる。Iteration を選んだところと、その前後の確かめの枠を撮る（ここも保存はしない）
     await setForm.locator("#config-branching-set-mode").selectOption("feature");
     expect(await setForm.locator("[data-mode-value]").count()).toBe(2);
+    // 選ぶと、保存の前に図がその値の下見に変わる。単位が epic なら、base のない開いている Epic（e1）のブランチと統合の線が出る
+    const unsaved = branching.locator(".config-branching-unsaved");
+    await unsaved.waitFor();
+    await branching.locator('[data-lane="e1-<value>"]').waitFor({ state: "attached" });
+    await sidebar.locator("#config-group-branching").evaluate((el) => {
+      el.scrollIntoView({ block: "start" });
+    });
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-branching-preview", theme);
+      await access(shot.sidebar);
+    }
+    // 下見の図の右の端（統合の線）と、下の合流の一覧
+    await branching.locator(".config-branching-overview").evaluate((el) => {
+      el.scrollIntoView({ block: "start" });
+    });
+    await scroll.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-branching-preview-promote", theme);
+      await access(shot.sidebar);
+    }
+    await scroll.evaluate((el) => {
+      el.scrollLeft = 0;
+    });
     await setForm.locator("#config-branching-set-unit").selectOption("iteration");
+    await branching.locator('[data-lane="e1-<value>"]').waitFor({ state: "detached" });
     await setForm.evaluate((el) => el.scrollIntoView({ block: "center" }));
     for (const theme of ["dark", "light"] as const) {
       await host.setTheme(theme);
@@ -658,6 +686,8 @@ describe("VS Code の実機の左パネル", () => {
     }
     await confirm.locator(".config-confirm-actions button:not(.primary)").click();
     await setForm.locator("#config-branching-set-mode").selectOption("");
+    // やめると今の値の図に戻る
+    await unsaved.waitFor({ state: "detached" });
     // リモートの欄（git.remote・git.data_remote）の下に、欄の値が指すリモートの URL を出す（UI-14）。一時リポジトリの origin は手元の bare リポジトリのパス
     const remote = sidebar.locator('[data-key="git.remote"]');
     expect(await remote.locator(".config-remote-url-value").textContent()).toContain(".git");

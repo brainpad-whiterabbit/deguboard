@@ -754,6 +754,11 @@ worktree.setup
 ブランチ戦略
 6 項目
 変更 5
+モードを選んで書く
+モードを選ぶ…
+github-flow
+feature
+選んだモードの値で、ブランチ戦略の値をまとめて書く
 読み取ったモード
 github-flow
 基準のブランチ
@@ -771,11 +776,6 @@ squash
 →
 main
 squash
-モードを選んで書く
-モードを選ぶ…
-github-flow
-feature
-選んだモードの値で、ブランチ戦略の値をまとめて書く
 基準のブランチ
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.base_branch）
@@ -991,6 +991,41 @@ iteration
 チーム全員に効く。保存する？
 保存する
 やめる
+選んだモードの下見
+feature
+まだ保存していない
+基準のブランチ
+:
+main
+feature ブランチの単位
+:
+iteration
+選んだ値の下見。保存するまで設定は変わらない
+[aria-label] 選んだモードの git のグラフの下見（まだ保存していない）
+main
+既定の base
+<id>-<value>
+作業ブランチ
+<ID>-<value>
+例：Iteration ごとに 1 本
+<id>-<value>
+作業ブランチ
+squash
+squash
+merge
+[aria-label] 合流とその方法
+<id>-<value>
+→
+main
+squash
+<id>-<value>
+→
+<ID>-<value>
+squash
+<ID>-<value>
+→
+main
+統合 merge
 
 ## パネルのチケット詳細
 t2

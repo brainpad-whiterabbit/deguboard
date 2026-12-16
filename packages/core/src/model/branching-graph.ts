@@ -8,6 +8,7 @@ import {
   type BranchingMode,
   type BranchingModeName,
   type BranchingReadValues,
+  type BranchingUnit,
   branchingStartsOf,
   MODE_VALUE_CHOICES,
   MODE_VALUE_INPUTS,
@@ -59,6 +60,11 @@ export interface BranchingLane {
   epics: string[];
   /** ここを base にする閉じていない Iteration の ID */
   iterations: string[];
+  /**
+   * feature モードの例のレーンなら、その単位。単位のまとまりが開いていないなどで、dg が作るブランチが 1 本もないときだけ置き、
+   * 実在のまとまりを指さない。ほかのレーンは null
+   */
+  example: BranchingUnit | null;
 }
 
 /**
@@ -73,8 +79,8 @@ export interface BranchingFork {
 }
 
 /**
- * 合流（from を to へ入れる）とその方法。work は作業ブランチを base へ、promote は dg が作った Epic・Iteration の base を
- * 既定の base へ入れる統合
+ * 合流（from を to へ入れる）とその方法。work は作業ブランチを base へ、promote は dg が作った（feature モードでは、これから作る
+ * ものと例も）Epic・Iteration の base を既定の base へ入れる統合
  */
 export interface BranchingMerge {
   from: string;
@@ -122,6 +128,15 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
   };
 }
 
+/** レーンを持つまとまり。例（example）は ID を持たない */
+interface LaneGroup {
+  base: string;
+  /** dg がこの base を作ったと記録したか */
+  created: boolean;
+  /** 統合する先（統合の合流を持たないなら undefined） */
+  promoteTo: string | undefined;
+}
+
 /**
  * グラフのデータを決める。
  *
@@ -134,7 +149,11 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
  * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base と、Epic・Iteration の base。
  *
  * 統合の合流は、dg が作ったと記録した Epic・Iteration の base から既定の base へ（dg next が統合を勧めるときと同じ
- * model/promote.ts の groupPromoteTargetOf で決める）。人が用意した base は、統合の合流を持たない。
+ * model/promote.ts の groupPromoteTargetOf で決める）。人が用意した base は、統合の合流を持たない。名前の形で表すものは、最初の claim が
+ * 作って記録するので、作る前から持たせる。
+ *
+ * feature モードで、単位のまとまりに統合の合流が 1 つもない（開いているものがない・どれも人が用意した base を持つ）ときは、例のレーン
+ * （`<ID>-<value>`）を 1 本足す：足さないと github-flow と同じ図になり、モードが何を変えるかが図からわからない。
  *
  * 方法は、review.mode が pr なら dg pr merge と同じ関数で決める（decideMergeMethod。統合はマージコミット、ほかは merge.method）。
  * local なら、dg merge は統合チケットも含めていつも squash する
@@ -144,13 +163,23 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const defaultBase = values.git.base_branch;
   // feature モードは、単位のまとまりのうち base を書いていないものに、claim が base に書くことになる feature ブランチを重ねる
   const mode = readBranchingMode(values);
-  const withFeature = (kind: "epic" | "iteration", groups: readonly BranchingGroupFacts[]) =>
-    mode.mode === "feature" && mode.unit === kind
-      ? // dg が作った記録のあるまとまりは、claim がその記録のブランチに戻る（ticket-base.ts の derivedBaseOf）ので、その名前で表す
-        groups.map((g) => ({ ...g, base: g.base ?? g.baseCreated ?? featureBranchFormOf(g.id) }))
-      : groups;
-  const epics = withFeature("epic", facts.epics).filter(hasBase);
-  const iterations = withFeature("iteration", facts.iterations).filter(hasBase);
+  const unit = mode.mode === "feature" ? mode.unit : undefined;
+  /** まだない feature ブランチ（名前は形）。作るのは claim なので、統合する先は dg が作ったものと同じ */
+  const planned = (id: string): LaneGroup => ({
+    base: featureBranchFormOf(id),
+    created: false,
+    promoteTo: defaultBase,
+  });
+  const laneGroups = (kind: BranchingUnit, groups: readonly BranchingGroupFacts[]) =>
+    groups.flatMap((g): (LaneGroup & { id: string })[] => {
+      // dg が作った記録のあるまとまりは、claim がその記録のブランチに戻る（ticket-base.ts の derivedBaseOf）ので、その名前で表す
+      const base = g.base ?? (kind === unit ? g.baseCreated : undefined);
+      if (base === undefined) return kind === unit ? [{ id: g.id, ...planned(g.id) }] : [];
+      const promoteTo = groupPromoteTargetOf({ base, baseCreated: g.baseCreated }, defaultBase);
+      return [{ id: g.id, base, created: base === g.baseCreated, promoteTo }];
+    });
+  const epics = laneGroups("epic", facts.epics);
+  const iterations = laneGroups("iteration", facts.iterations);
 
   const lanes: BranchingLane[] = [];
   const longLived = new Map<string, BranchingLane>();
@@ -164,6 +193,7 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
         default: name === defaultBase,
         epics: [],
         iterations: [],
+        example: null,
       };
       longLived.set(name, found);
       lanes.push(found);
@@ -173,6 +203,15 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   lane(defaultBase);
   for (const epic of epics) add(lane(epic.base).epics, epic.id);
   for (const iteration of iterations) add(lane(iteration.base).iterations, iteration.id);
+  const groups: LaneGroup[] = [...epics, ...iterations];
+  if (
+    unit !== undefined &&
+    !(unit === "epic" ? epics : iterations).some((g) => g.promoteTo !== undefined)
+  ) {
+    const example = planned("<ID>");
+    lane(example.base).example = unit;
+    groups.push(example);
+  }
 
   const methodOf = (promote: boolean): MergeMethod =>
     facts.reviewMode === "local"
@@ -183,10 +222,8 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const merges: BranchingMerge[] = [];
 
   // Epic・Iteration の base の分かれ目（既定の base そのものは切らない）
-  const createdByDg = new Set(
-    [...epics, ...iterations].flatMap((g) => (g.baseCreated === g.base ? g.base : [])),
-  );
-  for (const group of [...epics, ...iterations]) {
+  const createdByDg = new Set(groups.flatMap((g) => (g.created ? g.base : [])));
+  for (const group of groups) {
     if (group.base === defaultBase || forks.some((f) => f.to === group.base)) continue;
     forks.push({
       from: defaultBase,
@@ -202,26 +239,29 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
     if (workBases.has(base)) return;
     workBases.add(base);
     const name = WORK_BRANCH_FORM;
-    lanes.push({ name, kind: "work", base, default: false, epics: [], iterations: [] });
+    lanes.push({
+      name,
+      kind: "work",
+      base,
+      default: false,
+      epics: [],
+      iterations: [],
+      example: null,
+    });
     forks.push({ from: base, to: name, kind: "work", created: null });
     merges.push({ from: name, to: base, kind: "work", method: methodOf(false) });
   };
   workLane(defaultBase);
-  for (const group of [...epics, ...iterations]) workLane(group.base);
+  for (const group of groups) workLane(group.base);
 
   // 統合の合流。同じ base の Epic・Iteration がいくつあっても 1 つにまとめる
-  for (const group of [...epics, ...iterations]) {
-    const to = groupPromoteTargetOf(group, defaultBase);
-    if (to === undefined) continue;
+  for (const group of groups) {
+    if (group.promoteTo === undefined) continue;
     if (merges.some((m) => m.kind === "promote" && m.from === group.base)) continue;
-    merges.push({ from: group.base, to, kind: "promote", method: methodOf(true) });
+    merges.push({ from: group.base, to: group.promoteTo, kind: "promote", method: methodOf(true) });
   }
 
   return { lanes, forks, merges };
-}
-
-function hasBase(group: BranchingGroupFacts): group is BranchingGroupFacts & { base: string } {
-  return group.base !== undefined;
 }
 
 function add(list: string[], value: string): void {

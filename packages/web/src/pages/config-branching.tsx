@@ -1,17 +1,19 @@
-// 設定画面の「ブランチ戦略」の節の先頭（UI-14）。core の config.branching が返す、値から読み取ったモードと git のグラフのデータを
+// 設定画面の「ブランチ戦略」の節の、読み取ったモードと図（UI-14）。core の config.branching が返す、値から読み取ったモードと git のグラフのデータを
 // 描くだけで、モードの判定も、レーン・分かれ目・合流とその方法の決め方も画面では持たない（core の model/branching-graph.ts）。
 // 画面が決めるのは、レーンの並べ方と座標だけ（branchingLayout）：長く続くレーンを core の順に置き、その base の作業ブランチのレーンを
 // すぐ下に置く。横の位置は、Epic・Iteration の base の分かれ目、作業ブランチ、統合の合流の順に左から並べる（時刻ではなく順番の図）。
 // モード（config の git.branching.mode）もグラフも config の値で決まるので、節の値を保存したら設定画面が config.branching を読み直してここを描き直す。
-// ここは読むだけで、モードを選んで書く欄は別の部品（config-branching-set.tsx）。設定画面がそれを children として図の直下に置く
+// ここは描くだけで、モードを選んで書く欄は別の部品（config-branching-set.tsx）。その部品がここを欄の下に置き、選んでいる間は
+// 選んだ値の下見（config.branching.set の dry_run の結果）を渡す。下見は、まだ保存していないことを見出し・札・注記の言葉と破線の枠で示す
 
-import type { ReactNode } from "react";
 import { msg, tr } from "../l10n.js";
 import type {
   BranchingGraph,
   BranchingLane,
   BranchingMerge,
   BranchingModeValues,
+  BranchingSetResult,
+  BranchingUnit,
   BranchingView,
 } from "../types.js";
 
@@ -77,13 +79,20 @@ function textWidth(text: string, size: number): number {
   return w;
 }
 
-/** レーンの名前の下に出す 1 行：既定の base か・base にする Epic と Iteration */
+/** 例のレーンの注記。鍵は core の BranchingUnit で、単位を足すか変えると型が知らせる */
+const EXAMPLE_NOTES: Record<BranchingUnit, string> = {
+  epic: msg("例：Epic ごとに 1 本"),
+  iteration: msg("例：Iteration ごとに 1 本"),
+};
+
+/** レーンの名前の下に出す 1 行：既定の base か・base にする Epic と Iteration・例か */
 function noteOf(lane: BranchingLane): string {
   const parts: string[] = [];
   if (lane.kind === "work") parts.push(tr("作業ブランチ"));
   if (lane.default) parts.push(tr("既定の base"));
   const groups = [...lane.epics, ...lane.iterations];
   if (groups.length > 0) parts.push(tr("{0} の base", groups.join(", ")));
+  if (lane.example) parts.push(tr(EXAMPLE_NOTES[lane.example]));
   return parts.join(" · ");
 }
 
@@ -189,7 +198,7 @@ function mergeClass(merge: BranchingMerge): string {
 }
 
 /** git のグラフ。名前の列と線の列を 1 つの SVG に描く */
-function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
+function BranchingGraphSvg({ graph, label }: { graph: BranchingGraph; label: string }) {
   const layout = branchingLayout(graph);
   const rowOf = new Map(layout.rows.map((r) => [r.key, r]));
   return (
@@ -199,7 +208,7 @@ function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
       width={layout.width}
       height={layout.height}
       role="img"
-      aria-label={tr("ブランチ戦略の git のグラフ")}
+      aria-label={label}
     >
       {layout.baseForks.map((f, i) => (
         <path
@@ -283,48 +292,77 @@ const OVERVIEW_NOTE = msg(
   "モードは設定の git.branching.mode の値。図は dg がどこから切り、どこへどう入れるか",
 );
 
+/** 下見の間の、モードの行の下の注記 */
+const PREVIEW_NOTE = msg("選んだ値の下見。保存するまで設定は変わらない");
+
 /**
- * 節の先頭：読み取ったモードと中の値、git のグラフと合流の一覧、その直下の children。
+ * 読み取ったモードと中の値、git のグラフと合流の一覧。preview があれば、今の値の代わりにその値のものを、保存していない印を付けて出す。
  * view がまだなければ読み込み中、読めなければその理由を出す（ほかの項目の欄は使える）
  */
 export function BranchingOverview({
   view,
   error,
-  children,
+  preview,
+  problem,
+  drawing,
 }: {
   view: BranchingView | null;
   error: string | null;
-  /** 図の直下に出すもの（設定画面はモードを選んで書く欄を置く）。読み込み中と読めないときは出さない */
-  children?: ReactNode;
+  /** 選んだモードの下見（今の値から変わるときだけ） */
+  preview: BranchingSetResult | null;
+  /** 選んだ値の下見を出せない理由（図は今の値のもの） */
+  problem: string | null;
+  /** 選んだ値の下見を待っている（前の図を薄く残す） */
+  drawing: boolean;
 }) {
   if (error !== null && view === null)
     return (
       <p className="error config-branching-error">{tr("ブランチ戦略を読めない: {0}", error)}</p>
     );
   if (view === null) return <p className="muted">{tr("読み込み中…")}</p>;
-  const { mode, graph } = view;
+  const { mode, graph } = preview ?? view;
   const values = modeValues(mode);
   return (
-    <div className="config-branching">
-      <p className="config-branching-mode">
-        <strong>{tr("読み取ったモード")}</strong>{" "}
+    <div className={`config-branching-overview${preview ? " preview" : ""}`} aria-busy={drawing}>
+      {/* 選ぶ欄に居ながら、図が下見に変わったことと今の値に戻ったことを読み上げで知れるようにする */}
+      <p className="config-branching-mode" aria-live="polite">
+        <strong>{preview ? tr("選んだモードの下見") : tr("読み取ったモード")}</strong>{" "}
         <span className="badge config-branching-mode-name">{mode.mode}</span>{" "}
+        {preview ? (
+          <>
+            <span className="badge config-branching-unsaved">{tr("まだ保存していない")}</span>{" "}
+          </>
+        ) : null}
         {values.map(([label, text]) => (
           <span key={label} className="config-branching-value">
             {label}: <code>{text}</code>
           </span>
         ))}
       </p>
-      <p className="config-summary config-branching-line-note muted">{tr(OVERVIEW_NOTE)}</p>
+      <p className="config-summary config-branching-line-note muted">
+        {tr(preview ? PREVIEW_NOTE : OVERVIEW_NOTE)}
+      </p>
       {error !== null ? (
         <p className="error config-branching-error">
           {tr("ブランチ戦略を読み直せない: {0}", error)}
         </p>
       ) : null}
+      {problem !== null ? (
+        <p className="error config-branching-error" role="alert">
+          {problem}
+        </p>
+      ) : null}
       {/* 合流の一覧はグラフを文で読む凡例なので、図（figure）の中に置く */}
       <figure className="config-branching-figure">
         <div className="config-branching-scroll">
-          <BranchingGraphSvg graph={graph} />
+          <BranchingGraphSvg
+            graph={graph}
+            label={
+              preview
+                ? tr("選んだモードの git のグラフの下見（まだ保存していない）")
+                : tr("ブランチ戦略の git のグラフ")
+            }
+          />
         </div>
         <figcaption>
           <ul className="config-hint config-branching-merges" aria-label={tr("合流とその方法")}>
@@ -337,7 +375,6 @@ export function BranchingOverview({
           </ul>
         </figcaption>
       </figure>
-      {children}
     </div>
   );
 }

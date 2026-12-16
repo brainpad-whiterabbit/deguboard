@@ -38,6 +38,7 @@ const long = (name: string, over: Partial<BranchingLane> = {}): BranchingLane =>
   default: false,
   epics: [],
   iterations: [],
+  example: null,
   ...over,
 });
 
@@ -48,6 +49,7 @@ const work = (base: string, over: Partial<BranchingLane> = {}): BranchingLane =>
   default: false,
   epics: [],
   iterations: [],
+  example: null,
   ...over,
 });
 
@@ -224,7 +226,8 @@ describe("feature モードのグラフ", () => {
         workFork("main"),
         workFork("e3-<value>"),
       ],
-      merges: [workMerge("main"), workMerge("e3-<value>")],
+      // まだ作っていなくても、最初の claim が作って記録するので、統合の合流を持つ
+      merges: [workMerge("main"), workMerge("e3-<value>"), promote("e3-<value>", "main")],
     });
   });
 
@@ -272,6 +275,47 @@ describe("feature モードのグラフ", () => {
       "e2-login",
     ]);
     expect(g.merges.filter((m) => m.kind === "promote")).toEqual([promote("e2-login", "main")]);
+  });
+
+  it.each([
+    ["epic", { iterations: [{ id: "s5" }] }],
+    ["iteration", { epics: [{ id: "e3" }] }],
+  ] as const)(
+    "単位が %s：単位のまとまりが開いていなければ、例のレーンと、そこから既定の base への統合の合流を足す。単位でないほうは例の代わりにならない",
+    (unit, over) => {
+      const form = "<ID>-<value>";
+      const expected = {
+        lanes: [
+          long("main", { default: true }),
+          long(form, { example: unit }),
+          work("main"),
+          work(form),
+        ],
+        forks: [
+          { from: "main", to: form, kind: "base", created: false },
+          workFork("main"),
+          workFork(form),
+        ],
+        merges: [workMerge("main"), workMerge(form), promote(form, "main")],
+      };
+      expect(graph(feature(unit))).toEqual(expected);
+      expect(graph(feature(unit), over)).toEqual(expected);
+      // review.mode が local なら、例の統合も squash
+      expect(graph(feature(unit), { reviewMode: "local" }).merges.at(-1)).toEqual(
+        promote(form, "main", "squash"),
+      );
+    },
+  );
+
+  it("例のレーンは、dg が作るブランチを持つ単位のまとまりがあれば出さず、どれも人が書いた base（既定の base を含む）なら出す", () => {
+    const examples = (epics: BranchingFacts["epics"]) =>
+      graph(feature("epic"), { epics }).lanes.filter((l) => l.example !== null);
+    expect(examples([{ id: "e3" }])).toEqual([]);
+    expect(examples([{ id: "e3", base: "e3-login", baseCreated: "e3-login" }])).toEqual([]);
+    expect(examples([{ id: "e3", baseCreated: "e3-login" }])).toEqual([]);
+    expect(examples([{ id: "e1", base: "release/2" }, { id: "e3" }])).toEqual([]);
+    expect(examples([{ id: "e1", base: "release/2" }])).toHaveLength(1);
+    expect(examples([{ id: "e1", base: "main" }])).toHaveLength(1);
   });
 
   it("github-flow は unit を書いていても、base のない Epic・Iteration を並べない", () => {

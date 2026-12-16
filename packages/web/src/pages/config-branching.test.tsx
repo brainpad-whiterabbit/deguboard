@@ -72,6 +72,7 @@ const lane = (
   default: false,
   epics: [],
   iterations: [],
+  example: null,
   ...extra,
 });
 
@@ -213,11 +214,12 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     expect(modeText()).toContain("基準のブランチ: main");
     expect(drawnLanes()).toEqual(["branch:main", "work:<id>-<value>"]);
     expect(mergeItems()).toEqual(["<id>-<value> → main squash"]);
-    // モードとグラフは読むだけ：先頭の入力欄は、図の直下のモードを選んで書く欄（config-branching-set.tsx）のものだけ
+    // モードとグラフは読むだけ：先頭の入力欄は、図の上のモードを選んで書く欄（config-branching-set.tsx）のものだけ
     const controls = [...overview.querySelectorAll("input, select, textarea, button")];
     expect(controls.filter((c) => !c.closest(".config-branching-set"))).toEqual([]);
-    expect(overview.querySelector(".config-branching-figure")!.nextElementSibling).toBe(
-      overview.querySelector(".config-branching-set"),
+    expect(overview.firstElementChild).toBe(overview.querySelector(".config-branching-set"));
+    expect(overview.lastElementChild!.contains(s.querySelector(".config-branching-figure"))).toBe(
+      true,
     );
   });
 
@@ -233,7 +235,7 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
       return found!;
     });
     const more = s.querySelector<HTMLDetailsElement>('[data-group="branching-more"]')!;
-    // 基準のブランチは畳まず、モードを選んで書く欄の下に出す
+    // 基準のブランチは畳まず、図の下に出す
     expect(more.contains(fieldOf("git.base_branch"))).toBe(false);
     expect(s.querySelector(".config-branching")!.compareDocumentPosition(more)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,

@@ -1876,7 +1876,22 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
         });
         expect(focused.own, "Tab で「自分だけ変える」に届く").toBe(true);
         expect(focused.width, "フォーカスが来たら見える").toBeGreaterThan(1);
-        // ブランチ戦略の注記（モードの行の下と、モードを選ぶ欄の下）は、狭い幅でも切り詰めずに全文を出す
+        // ブランチ戦略の注記（モードを選ぶ欄の下と、モードの行の下）は、狭い幅でも切り詰めずに全文を出す。
+        // 選んだモードの下見（feature で、開いている Iteration の統合の線がある）でも、図だけが横に送られ、節は幅からはみ出さない（t1449）
+        await page.locator("#config-branching-set-mode").selectOption("feature");
+        await page.locator("#config-branching-set-unit").selectOption("iteration");
+        await page.locator(".config-branching-overview.preview[aria-busy=false]").waitFor();
+        const section = await page.locator(".config-branching").evaluate((el) => {
+          const right = el.getBoundingClientRect().right;
+          return {
+            promotes: el.querySelectorAll(".config-branching-merge.promote.dot").length,
+            outside: [...el.querySelectorAll("p, select, input, button, figure, li, .badge")]
+              .filter((e) => e.getBoundingClientRect().right > right + 0.5)
+              .map((e) => e.className || e.tagName),
+          };
+        });
+        expect(section.promotes, "下見の統合の線").toBeGreaterThan(0);
+        expect(section.outside, "ブランチ戦略の節からはみ出した部品").toEqual([]);
         const notes = await page.evaluate(() =>
           [...document.querySelectorAll<HTMLElement>(".config-branching-line-note")].map((el) => ({
             text: el.textContent?.slice(0, 20),
