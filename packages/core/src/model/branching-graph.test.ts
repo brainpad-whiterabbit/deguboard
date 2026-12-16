@@ -13,7 +13,6 @@ import {
   BRANCHING_PRESETS,
   BRANCHING_VALUES,
   type BranchingReadValues,
-  type BranchingValues,
 } from "./branching.js";
 import { configSchema } from "./config.js";
 
@@ -192,11 +191,14 @@ describe("feature モードのグラフ", () => {
     git: { base_branch: "main", branching: { mode: "feature", unit } },
   });
 
-  it("読み取ったモードは feature で、base と unit を中の値に持つ。入れ始めの値は書けるモードの分だけ", () => {
+  it("読み取ったモードは feature で、base と unit を中の値に持つ。入れ始めの値はどのモードの分も今の値で返す", () => {
     const view = branchingViewOf(facts(feature("iteration")));
     expect(view.mode).toEqual({ mode: "feature", base: "main", unit: "iteration" });
     expect(view.keys).toEqual(["git.base_branch", "git.branching.mode", "git.branching.unit"]);
-    expect(view.starts).toEqual({ "github-flow": { mode: "github-flow", base: "main" } });
+    expect(view.starts).toEqual({
+      "github-flow": { mode: "github-flow", base: "main" },
+      feature: { mode: "feature", base: "main", unit: "iteration" },
+    });
   });
 
   it("単位が epic：base のない開いている Epic は feature/<ID> を base として並べ、Iteration は並べない", () => {
@@ -254,7 +256,7 @@ describe("feature モードのグラフ", () => {
 });
 
 describe("合流の方法", () => {
-  const values: BranchingValues = { git: { base_branch: "develop" } };
+  const values: BranchingReadValues = { git: { base_branch: "develop" } };
   const epics = [{ id: "e1", base: "feature/x", baseCreated: "feature/x" }];
 
   it("review.mode が pr：作業はどの base へも merge.method、統合は merge.method に関わらずマージコミット", () => {
