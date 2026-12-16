@@ -115,11 +115,16 @@ flowchart LR
   E -->|ある| R
   E -->|ない| I["Iteration の base"]
   I -->|ある| R
-  I -->|ない| D["git.base_branch"]
+  I -->|ない| F["feature モードで、チケットが<br/>単位の Epic か Iteration に入っている"]
+  F -->|はい| W["feature/e3 か feature/s5<br/>（claim がその base に書く）"]
+  W --> R
+  F -->|いいえ| D["git.base_branch"]
   D --> R
   R --> C["claim が base と出どころ（base_from）を記録する"]
   C --> U["作業ブランチを切る・品質ゲート・マージ・照合・片付けは、この base を読む"]
 ```
+
+feature モード（`git.branching.mode: feature`）では、作業ブランチを切る claim が、base が書いていないチケットの Epic（`git.branching.unit` によっては Iteration）に `feature/<ID>` を base として与えます。その名前を Epic か Iteration の base に書き、リモートになければ `git.base_branch` からブランチを作ります。後のチケットは書いてある base として読み、モードを `github-flow` に戻しても同じです。
 
 チケットのラベルは base を決めません。記録した base は、後で config・Epic・Iteration を変えても動きません。動かすのは `dg ticket update --base` と、下の積み上げた作業の付け替えだけです。
 
@@ -168,7 +173,7 @@ gitGraph
 - 出どころの順、claim が記録すること・拒むこと → `dg ticket claim --help`
 - `dg next` が勧めること・その条件 → `dg next --help`
 - 積み上げた作業の付け替えの細部と、しないこと → `dg sync --help`
-- base を 1 チケットごとに持つ理由と、ブランチ戦略を組み込まない理由 → [ADR-039](adr/ADR-039-branching.md)
+- base を 1 チケットごとに持つ理由と、ブランチ戦略のモードを 2 つ持つ理由 → [ADR-039](adr/ADR-039-branching.md)
 - 長く続くブランチの統合を専用のチケットにする理由と、`dg next` がどの統合を勧めるか → [ADR-040](adr/ADR-040-promote.md)
 
 ## チケット管理ツールと MCP との比較

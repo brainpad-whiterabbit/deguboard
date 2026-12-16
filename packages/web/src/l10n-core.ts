@@ -95,9 +95,19 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "データのリモートで、このリポジトリのカンバンを置くブランチ。このブランチだけを fetch・取り込み・push するので、1 つの専用のデータのリポジトリに、リポジトリごとのブランチで別々のカンバンを置ける（deguboard-<名前> を勧める）。/ を含む名前は拒む。データのリポジトリを読める人は、そこのどのカンバンも読める。新しいクローンは dg init --data-branch で渡す（config はデータの中にある）。チームの値の変更は、すぐコミットして今のブランチへ push する（そのブランチを使うクローンに移ったことを知らせるため）。移す手順は dg guide overview",
     },
   // git.base_branch
-  "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base":
+  "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, the Iteration's base, and, when git.branching.mode is feature, the feature branch of the ticket's Epic or Iteration come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base":
     {
-      ja: "チケットの base の既定。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base（チケットの指定、Epic の base、Iteration の base の順に先に見る）で、base の記録がないチケットに使う base でもある。チケットの作業ブランチはチケットの base から切り、「マージ済み」もその base で判定する。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
+      ja: "チケットの base の既定。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base（チケットの指定、Epic の base、Iteration の base、git.branching.mode が feature のときはチケットの Epic か Iteration の feature ブランチの順に先に見る）で、base の記録がないチケットに使う base でもある。チケットの作業ブランチはチケットの base から切り、「マージ済み」もその base で判定する。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
+    },
+  // git.branching.mode
+  "Branching strategy. github-flow: a ticket's base is git.base_branch, unless the ticket, its Epic, or its Iteration names another base. feature: the tickets of one Epic or one Iteration (git.branching.unit) gather on a branch named feature/<ID> (such as feature/e3 or feature/s5); a claim that cuts a work branch for a ticket whose Epic or Iteration has no base writes that name as its base and, when the branch is not on the code remote, creates it from the tip of git.base_branch (dg ticket claim --help). A base that a person wrote on the ticket, the Epic, or the Iteration comes first, and a ticket outside the unit uses git.base_branch. A base that a claim wrote stays after the mode returns to github-flow, so later tickets of that Epic or Iteration keep gathering there; remove it with dg epic update or dg iteration update (--base none)":
+    {
+      ja: "ブランチ戦略。github-flow：チケットの base は git.base_branch（チケット・Epic・Iteration が別の base を名指ししていれば、そちら）。feature：1 つの Epic か 1 つの Iteration（git.branching.unit）のチケットを、feature/<ID>（feature/e3・feature/s5 など）という名前のブランチに集める。Epic か Iteration に base がないチケットで作業ブランチを切る claim が、その名前を base に書き、コードのリモートになければ git.base_branch の先端から作る（dg ticket claim --help）。チケット・Epic・Iteration に人が書いた base を先に使い、単位の外のチケットは git.base_branch を使う。claim が書いた base は、モードを github-flow に戻しても残り、その Epic・Iteration の後のチケットはそこに集まり続ける。外すには dg epic update か dg iteration update（--base none）",
+    },
+  // git.branching.unit
+  "What gets its own feature branch when git.branching.mode is feature. epic: each Epic (feature/e3), and a ticket in no Epic uses git.base_branch. iteration: each Iteration (feature/s5). Only the chosen unit gets a branch: with epic, an Iteration gets none, and with iteration, an Epic gets none. A closed Epic gets no branch. Not read when git.branching.mode is github-flow":
+    {
+      ja: "git.branching.mode が feature のとき、feature ブランチを持つ単位。epic：Epic ごと（feature/e3）で、Epic に入っていないチケットは git.base_branch を使う。iteration：Iteration ごと（feature/s5）。ブランチを持つのは選んだ単位だけ：epic なら Iteration は持たず、iteration なら Epic は持たない。閉じた Epic はブランチを持たない。git.branching.mode が github-flow のときは読まない",
     },
   // worktree.root
   "Where work worktrees go. A path relative to the repository": {
@@ -254,6 +264,27 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   // git.base_branch
   "Default base branch of a ticket": {
     ja: "チケットの base の既定",
+  },
+  // git.branching.mode
+  "Branching strategy: where dg ticket claim cuts work branches from": {
+    ja: "ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか",
+  },
+  "Work branches are cut from git.base_branch and merged into it": {
+    ja: "作業ブランチを git.base_branch から切り、そこへマージする",
+  },
+  "Work branches are cut from the feature/<ID> branch of the ticket's Epic or Iteration and merged into it":
+    {
+      ja: "作業ブランチを、チケットの Epic か Iteration の feature/<ID> ブランチから切り、そこへマージする",
+    },
+  // git.branching.unit
+  "What gets its own feature branch when git.branching.mode is feature": {
+    ja: "git.branching.mode が feature のとき、feature ブランチを持つ単位",
+  },
+  "Each Epic gets feature/<Epic ID>; a ticket in no Epic uses git.base_branch": {
+    ja: "Epic ごとに feature/<Epic の ID>。Epic に入っていないチケットは git.base_branch を使う",
+  },
+  "Each Iteration gets feature/<Iteration ID>": {
+    ja: "Iteration ごとに feature/<Iteration の ID>",
   },
   // worktree.root
   "Where work worktrees go": { ja: "作業 worktree の置き場所" },
@@ -441,6 +472,10 @@ export const CORE_MESSAGES: CoreTextTable = {
   "The values of the mode {0} do not make valid settings": {
     ja: "モード {0} の値は、正しい設定にならない",
   },
+  "The team's settings are in the feature mode (git.branching.mode), which dg config branching set does not write, so the mode would stay feature. Nothing was written":
+    {
+      ja: "チームの設定は feature モード（git.branching.mode）で、dg config branching set はこのモードを書かないので、モードは feature のまま残る。何も書いていない",
+    },
   // 本文の保存の拒否（ticket.update の expected_body）
   "The body of {0} changed after it was read. Nothing was written. Read it again, then apply the change again":
     {

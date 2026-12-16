@@ -43,7 +43,7 @@ import type { Store } from "../storage/store.js";
 import { cyclePath, findPlanCycleCreatedBy } from "../storage/wait-cycle.js";
 import type { Facts } from "../workflow/conditions.js";
 import { operationPolicy, requiresForTicket, type Operation } from "../workflow/resolve.js";
-import { baseRecordTarget } from "./base-create-judge.js";
+import { decideGroupBaseWrite } from "./base-create-judge.js";
 import { claimRejectionError, decideClaim, decideReclaim, workBranchName } from "./claim-judge.js";
 import {
   chooseIterationForWork,
@@ -51,6 +51,7 @@ import {
   createBaseForClaim,
   planBaseForClaim,
   prepareWorktreeForClaim,
+  requireIterationForClaim,
   startIterationForClaim,
   runSetupInWorktree,
 } from "./claim-setup.js";
@@ -730,7 +731,7 @@ export const ticketUpdate = defineCommand({
       .nullable()
       .optional()
       .describe(
-        `Base branch of this ticket: the branch its work branch starts from and is merged into. It is the ticket's own base, which comes before every other source when dg ticket claim records the base (see dg ticket claim --help). ${BASE_NAME_HELP}. It can be the work branch of a ticket this one builds on (stacked work): claim then cuts the work branch from that branch, and once that ticket is done, dg sync rewrites this base to that ticket's base, points the PR there, and merges it into the work branch (see dg sync --help). Removing it (none) drops the ticket's own base: a ticket in progress or in review then records the base that the other sources give now, and any other ticket has none until it is claimed. Rejected for a promote ticket, whose base is its promote.to`,
+        `Base branch of this ticket: the branch its work branch starts from and is merged into. It is the ticket's own base, which comes before every other source when dg ticket claim records the base (see dg ticket claim --help). ${BASE_NAME_HELP}. It can be the work branch of a ticket this one builds on (stacked work): claim then cuts the work branch from that branch, and once that ticket is done, dg sync rewrites this base to that ticket's base, points the PR there, and merges it into the work branch (see dg sync --help). Removing it (none) drops the ticket's own base: a ticket in progress or in review then records the base that the other sources give now (the bases written on its Epic and Iteration, then git.base_branch; the feature mode gives no feature branch here),and any other ticket has none until it is claimed. Rejected for a promote ticket, whose base is its promote.to`,
       ),
     assignee: actorRef
       .nullable()
@@ -1450,8 +1451,9 @@ export const ticketClaim = defineCommand({
   group: "ticket",
   summary:
     "Start work on a ticket. Sets the assignee to yourself, records the branch and its start commit (branch_base: the tip of base, so that reconcile does not treat a branch with no commits as merged), and sets in_progress. Winning the push gives exclusive access. The Workflow's todo → in_progress boundary judges it, as for ticket move (see dg ticket move --help; dg workflow show gives its requires and decide): unmet requires reject it, and by the decide value an agent needs --approved-by or is rejected (when the value asks for a person's approval, an agent passes --approved-by after a person instructed or approved starting the ticket, where a person's approval of the Plan that includes it counts, or --auto in a flow that a person started with --auto, only when the value is ask_unless_auto; a person's claim is not asked). Claiming again (below) is not judged. Claiming a todo ticket assigned to another user changes the assignee with a warning, and the Workflow's governance.reassign judges it (dg workflow show gives its value). If the ticket is in a Plan awaiting approval, claim still succeeds and the warnings say to ask a person to approve it first. " +
-    "It also records the ticket's base branch (base) and where it came from (base_from), taking the first of: the ticket's own base (--base of dg ticket create or dg ticket update; base_from ticket), the base of its Epic (epic), the base of its Iteration (iteration), and config's git.base_branch (default). The ticket's labels do not choose the base (base_from label on a ticket was recorded by an earlier version, from its git.label_bases, and is read as it is). The recorded base does not change when the config, the Epic, or the Iteration changes later; change it with dg ticket update --base (dg sync rewrites a base that is the work branch of a ticket that became done; see dg sync --help). The recorded base is the branch the work starts from and is judged against: the work branch and the worktree are cut from its tip, and the quality gate, the merge, reconcile (dg sync), and the cleanup after the merge read it. A ticket in progress with no base recorded (claimed by an earlier version) is read with config's git.base_branch. " +
-    "When the base comes from the Epic or the Iteration and that branch is not on the code remote (with no remote: not in the repository), claim creates it from the tip of config's git.base_branch, pushes it, records that on the Epic or the Iteration (base_created: the branch, the time, the actor, and the ticket), and prints the branch as base_created with a warning. A branch that is already there is used as it is and not recorded. If the branch cannot be created (the remote cannot be reached and no local ref of the branch exists, git.base_branch cannot be read, the base is git.base_branch itself, or the push is refused), claim is rejected (REJECTED) with the reason, and error.detail says how to create the branch by hand. A base from the ticket's own base or git.base_branch is never created, and neither is one for a claim with --without-branch. " +
+    "It also records the ticket's base branch (base) and where it came from (base_from), taking the first of: the ticket's own base (--base of dg ticket create or dg ticket update; base_from ticket), the base of its Epic (epic), the base of its Iteration (iteration), the feature branch that the feature mode gives (below), and config's git.base_branch (default). The ticket's labels do not choose the base (base_from label on a ticket was recorded by an earlier version, from its git.label_bases, and is read as it is). The recorded base does not change when the config, the Epic, or the Iteration changes later; change it with dg ticket update --base (dg sync rewrites a base that is the work branch of a ticket that became done; see dg sync --help). The recorded base is the branch the work starts from and is judged against: the work branch and the worktree are cut from its tip, and the quality gate, the merge, reconcile (dg sync), and the cleanup after the merge read it. A ticket in progress with no base recorded (claimed by an earlier version) is read with config's git.base_branch. " +
+    "When config's git.branching.mode is feature, a claim that cuts a work branch gives the ticket's Epic (git.branching.unit epic) or Iteration (unit iteration) the base feature/<ID>, such as feature/e3 or feature/s5, when no base is written on the ticket, its Epic, or its Iteration: it writes that name as the base of the Epic or the Iteration, in the same write as the claim, records it on the ticket (base_from epic or iteration), and says so in a warning. From then on it is that Epic's or Iteration's base like one a person wrote: later tickets take it, also after the mode returns to github-flow, until it is removed (dg epic update or dg iteration update, --base none). A base that a person wrote on the Epic or the Iteration is used instead and is not replaced, also when it is on the one that is not the unit (with unit epic, an Iteration's base comes before the Epic's feature branch). No feature branch is given to a ticket outside the unit (with unit epic, a ticket in no Epic takes git.base_branch), to a ticket of a closed Epic, to a claim with --without-branch, or to a promote ticket; dg ticket update --base none on a ticket in progress does not give one either (it reads the bases that are written). " +
+    "When the base comes from the Epic or the Iteration and that branch is not on the code remote (with no remote: not in the repository), claim creates it from the tip of config's git.base_branch, pushes it, records that on the Epic or the Iteration (base_created: the branch, the time, the actor, and the ticket), and prints the branch as base_created with a warning. A branch that is already there is used as it is and not recorded. If the branch cannot be created (the remote cannot be reached and no local ref of the branch exists, git.base_branch cannot be read, the base is git.base_branch itself, or the push is refused), claim is rejected (REJECTED) with the reason, error.detail says how to create the branch by hand, and nothing is written (a feature branch name is not written on the Epic or the Iteration either). A base from the ticket's own base or git.base_branch is never created, and neither is one for a claim with --without-branch. " +
     "A promote ticket (one with promote: { from, to }, given at dg ticket create with --promote-from and --promote-to) merges a long-lived branch into another, and is claimed differently: branch is from as it is (no <id>- name is built, and --branch, --without-branch, and --worktree-path are usage errors), base is to (base_from promote, before every other source), branch_base is the tip of from at the claim (so that a from that is already in to from an earlier promotion is not read as this ticket's merge), a from whose tip is an ancestor of to is not rejected, neither branch is created or checked for existence, and no worktree is created (worktree is null). Make the PR from from into to. Whether a ticket is treated this way depends only on its promote field. " +
     "If lint.require_iteration is true and the ticket has no Iteration, it goes into the active Iteration (or else the planned one, if there is only one). If there is no target, or there is no active one and several are planned, it goes into none and the warnings say to ask a person. A ticket in progress or in review must be in the active Iteration, which is fixed in Core (workflow.yaml cannot change it, and --override does not pass it): if the ticket's Iteration is planned and no other Iteration is active, it becomes active; if another Iteration is active, or the ticket's Iteration is closed, claim is rejected (REJECTED, also with --without-branch), and the message gives the ways out (move the ticket into the active Iteration, or close the active one), which a person chooses. A ticket with no Iteration is not judged. Adding and starting are pushed in the same write as the claim. " +
     "After the push, it creates the work branch's worktree at worktree.root/<branch name> (change with --worktree-path) from that start commit, and puts its path in worktree. If a worktree for that branch already exists, it uses that; if only the local branch exists, it checks it out. If it cannot be created, the failure goes into the warnings and claim still succeeds. In a worktree it created (not an existing one), it runs config's worktree.setup commands; a failure goes into the warnings and claim still succeeds. That setup can take several minutes, such as pnpm install (limit 10 minutes), and claim does not return until it finishes. It creates no worktree with --no-worktree or --without-branch. " +
@@ -1560,6 +1562,8 @@ export const ticketClaim = defineCommand({
     // その間に同じ base で始めた別の claim の元を消してしまう）
     let createdBase: { branch: string; from: string; start: string } | undefined;
     let recordedOn: string | undefined;
+    // feature モードが導いた base を、この claim が base に書いた Epic・Iteration（最後に通った回のもの）
+    let derivedOn: { kind: "epic" | "iteration"; id: string } | undefined;
     const result = await withWrite(
       ctx,
       async () => {
@@ -1630,13 +1634,15 @@ export const ticketClaim = defineCommand({
               : workBranchName(doc.id, input.branch);
         // base は優先順で決めて記録する（TK-15）。決めるのは claim のこのときだけで、後で config・Epic・Iteration を
         // 変えても記録は動かない。Iteration は、この claim が入れた後のもので見る。作業ブランチを切る元と、ブランチ名が
-        // 使えるかの確かめがこの base を読むので、どちらよりも先に決める
+        // 使えるかの確かめがこの base を読むので、どちらよりも先に決める。feature モードが単位（Epic・Iteration）から base を導くのは、
+        // 作業ブランチを切る claim だけ（--without-branch は、ないブランチを base に記録しないよう、書いてある値だけで決める）
         const iteration = chooseIterationForWork(ctx, doc.data, iterationWarnings);
         const base = decideBaseFor(
           ctx.store,
           ctx.store.config,
           { ...doc.data, iteration },
           designatedBase(doc.data),
+          branch !== undefined,
         );
         const baseRepo = onBase(ctx.repo, base.base);
         // Epic・Iteration の base がリモートになければ、この claim が既定の base の先端から作る（EP-6・IT-5）。ここでは決めるだけで、
@@ -1661,8 +1667,9 @@ export const ticketClaim = defineCommand({
           : handling.promote
             ? await promoteStart(ctx, branch)
             : (basePlan?.start ?? (await baseTip(baseRepo)));
-        // Iteration への追加と開始は claim と同じ書き込みに入れ、claim の push で一緒に決まるようにする（ST-3）
-        await startIterationForClaim(ctx, doc, iteration, iterationWarnings);
+        // Iteration を active にできない claim は、base を作る前に止める。ここから下は、base を作れなかったとき（REJECTED）を
+        // 除いて止まらない：base を作るまで何も書かず、作れなかった claim が Iteration の開始や base を書き残さないようにする
+        requireIterationForClaim(ctx, doc, iteration);
         if (basePlan) {
           if (await createBaseForClaim(ctx, basePlan))
             createdBase = {
@@ -1673,14 +1680,30 @@ export const ticketClaim = defineCommand({
           // 決めた後に別の claim が作っていた base は、その先端を起点にする
           else start = await baseTip(baseRepo);
         }
+        // Iteration への追加と開始は claim と同じ書き込みに入れ、claim の push で一緒に決まるようにする（ST-3）
+        await startIterationForClaim(ctx, doc, iteration, iterationWarnings);
         const now = nowIso(ctx);
         // 作ったことを、base を持つ Epic・Iteration に記録する（統合の後に dg が消してよいブランチの根拠）。書き込みのやり直しの回は
-        // base がもうあるので、前の回に作ったこと（createdBase）で書く
-        const recordOn = baseRecordTarget({ created: createdBase?.branch, base: base.base, group });
-        recordedOn = recordOn?.id;
-        if (recordOn)
-          await ctx.store.update(recordOn.kind, recordOn.id, {
-            base_created: { branch: base.base, at: now, by: ctx.actor.id, ticket: doc.id },
+        // base がもうあるので、前の回に作ったこと（createdBase）で書く。feature モードが単位から導いた base は、その名前を
+        // 同じ書き込みで Epic・Iteration の base に書く（後のチケットは書いてある base として読み、モードを戻しても集まり続ける）。
+        // 同じ Epic を同時に claim した 2 人は、後に push した側が取り込み直してこの関数をやり直し、書いてある base を読むので、
+        // 先に書いた base と作った記録を上書きしない
+        const groupWrite = decideGroupBaseWrite({
+          created: createdBase?.branch,
+          base: base.base,
+          group,
+          derived: base.derived === true,
+        });
+        recordedOn = groupWrite?.created ? groupWrite.group.id : undefined;
+        derivedOn = groupWrite?.base === undefined ? undefined : groupWrite.group;
+        if (groupWrite)
+          await ctx.store.update(groupWrite.group.kind, groupWrite.group.id, {
+            ...(groupWrite.base === undefined ? {} : { base: groupWrite.base }),
+            ...(groupWrite.created
+              ? {
+                  base_created: { branch: base.base, at: now, by: ctx.actor.id, ticket: doc.id },
+                }
+              : {}),
           });
         return ctx.store.update("ticket", doc.id, {
           iteration,
@@ -1726,6 +1749,10 @@ export const ticketClaim = defineCommand({
       );
     }
     warnings.push(...iterationWarnings, ...planWarnings, ...reservedWarnings);
+    if (derivedOn)
+      warnings.push(
+        `Wrote ${result.value.data.base} as the base of ${derivedOn.id} (config's git.branching.mode is feature): later tickets of ${derivedOn.id} take it, also after the mode changes. To stop that, remove it (dg ${derivedOn.kind} update ${derivedOn.id} --base none)`,
+      );
     if (createdBase) {
       const where = ctx.repo.codeRemote ? ` and pushed it to ${ctx.repo.codeRemote}` : "";
       warnings.push(

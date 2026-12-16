@@ -99,6 +99,9 @@ describe("スキーマ", () => {
     ]);
     for (const key of [
       "git.base_branch",
+      // ブランチ戦略のモードと単位は、チームで 1 つに揃える（人ごとに違うと、同じ Epic のチケットの base が分かれる）
+      "git.branching.mode",
+      "git.branching.unit",
       "metrics.read_transcripts",
       "merge.delete_branch",
       "review.mode",
@@ -654,6 +657,8 @@ describe("スキーマ", () => {
       "git.data_remote",
       "git.data_branch",
       "git.base_branch",
+      "git.branching.mode",
+      "git.branching.unit",
       "worktree.root",
       "worktree.setup",
       "commit.mode",
@@ -782,7 +787,24 @@ describe("スキーマ", () => {
     expect(
       fields.filter((f) => f.option_descriptions).map((f) => f.key),
       "選択肢ごとの説明を持つ項目",
-    ).toEqual(["commit.mode", "push.mode", "merge.method", "review.mode"]);
+    ).toEqual([
+      "git.branching.mode",
+      "git.branching.unit",
+      "commit.mode",
+      "push.mode",
+      "merge.method",
+      "review.mode",
+    ]);
+    expect(byKey.get("git.branching.mode")).toMatchObject({
+      type: "enum",
+      options: ["github-flow", "feature"],
+      default: "github-flow",
+    });
+    expect(byKey.get("git.branching.unit")).toMatchObject({
+      type: "enum",
+      options: ["epic", "iteration"],
+      default: "epic",
+    });
     expect(byKey.get("push.mode")?.option_descriptions).toEqual({
       auto: "Push on every commit",
       manual: "dg sync pushes (immediate operations push even in manual)",

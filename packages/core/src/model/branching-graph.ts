@@ -6,8 +6,9 @@
 import {
   BRANCHING_CONFIG_KEYS,
   type BranchingMode,
-  type BranchingModeName,
-  type BranchingValues,
+  type BranchingReadValues,
+  type WritableMode,
+  type WritableModeName,
   branchingStartsOf,
   MODE_VALUE_INPUTS,
   readBranchingMode,
@@ -15,6 +16,7 @@ import {
 import { decideMergeMethod, type MergeMethod } from "./merge-method.js";
 import { epicPromoteTargetOf } from "./promote.js";
 import type { ReviewMode } from "./review-mode.js";
+import { featureBranchOf } from "./ticket-base.js";
 
 /** 作業ブランチの名前の形（claim が記録する形と同じ書き方で、ヘルプもこの形で案内している） */
 export const WORK_BRANCH_FORM = "<id>-<value>";
@@ -31,7 +33,7 @@ export interface BranchingGroupFacts {
 /** グラフとモードを決める事実 */
 export interface BranchingFacts {
   /** config のブランチ戦略の値（model/branching.ts の BRANCHING_CONFIG_KEYS） */
-  values: BranchingValues;
+  values: BranchingReadValues;
   /** config の merge.method（統合でない dg pr merge の方法） */
   mergeMethod: MergeMethod;
   /** config の review.mode。local は dg merge が squash だけを作る */
@@ -95,11 +97,11 @@ export interface BranchingView {
   /** モードを読み取る config のキー（BRANCHING_CONFIG_KEYS）。設定画面はこの並びでブランチ戦略の節に項目を集める */
   keys: readonly string[];
   /**
-   * モードを選んで書くとき（dg config branching set）の、モードごとの入れ始めの中の値：読み取ったモードはその中の値、
+   * モードを選んで書くとき（dg config branching set）の、書けるモードごとの入れ始めの中の値：読み取ったモードはその中の値、
    * ほかはそのモードの既定で base を今の git.base_branch にしたもの（model/branching.ts の branchingStartOf）。
    * 設定画面はこれを欄の初めの値に出す
    */
-  starts: Record<BranchingModeName, BranchingMode>;
+  starts: Record<WritableModeName, WritableMode>;
   /**
    * 中の値の名前（starts の各モードの、mode のほかの項目）から、dg config branching set の入力の名前。
    * 設定画面は starts の値をこの名前で config.branching.set に渡す
@@ -107,7 +109,7 @@ export interface BranchingView {
   inputs: typeof MODE_VALUE_INPUTS;
 }
 
-/** 読み取ったモードとグラフ。どちらも同じ値から作る（モードはグラフを変えない） */
+/** 読み取ったモードとグラフ。どちらも同じ値から作る */
 export function branchingViewOf(facts: BranchingFacts): BranchingView {
   const mode = readBranchingMode(facts.values);
   return {
@@ -122,7 +124,9 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
 /**
  * グラフのデータを決める。
  *
- * 長く続くレーンは、既定の base・Epic の base・Iteration の base の順に、初めて出たところへ置く。
+ * 長く続くレーンは、既定の base・Epic の base・Iteration の base の順に、初めて出たところへ置く。feature モードでは、単位
+ * （git.branching.unit）のまとまりで base を書いていないものも、feature/<ID>（model/ticket-base.ts の featureBranchOf。作業ブランチを
+ * 切る最初の claim が base に書く名前）を base として並べる。単位でないほうに人が書いた base が先に使われるチケットは表さない。
  *
  * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base と、Epic・Iteration の base。
  *
@@ -135,8 +139,14 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
 export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const { values } = facts;
   const defaultBase = values.git.base_branch;
-  const epics = facts.epics.filter(hasBase);
-  const iterations = facts.iterations.filter(hasBase);
+  // feature モードは、単位のまとまりのうち base を書いていないものに、claim が書くことになる feature/<ID> を重ねる
+  const mode = readBranchingMode(values);
+  const withFeature = (kind: "epic" | "iteration", groups: readonly BranchingGroupFacts[]) =>
+    mode.mode === "feature" && mode.unit === kind
+      ? groups.map((g) => ({ ...g, base: g.base ?? featureBranchOf(g.id) }))
+      : groups;
+  const epics = withFeature("epic", facts.epics).filter(hasBase);
+  const iterations = withFeature("iteration", facts.iterations).filter(hasBase);
 
   const lanes: BranchingLane[] = [];
   const longLived = new Map<string, BranchingLane>();

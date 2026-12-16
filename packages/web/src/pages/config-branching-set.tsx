@@ -2,7 +2,7 @@
 // config のブランチ戦略の値をまとめて書く。値を作るのも、入れ始めの中の値・書く前後を決めるのも
 // core（config.branching の starts と、config.branching.set）で、画面は選んだモードと欄の値を渡し、返った前後を出すだけにする。
 // 保存の前に config.branching.set を dry_run で呼んで値の変更前と変更後を見せ、「保存する」で同じ入力を書く。
-// モードの名前は記録しない（書くのは値だけ）。書き先はチームの config.yaml だけ
+// 書くのは選んだモードの値だけで、git.branching.mode は書かない（core が書けるモードだけを starts に返す）。書き先はチームの config.yaml だけ
 
 import { useState } from "react";
 import { failureText } from "../client/http.js";
@@ -11,7 +11,7 @@ import { trNode } from "../l10n-node.js";
 import { useStore } from "../store.js";
 import type {
   BranchingMode,
-  BranchingModeName,
+  WritableModeName,
   BranchingSetResult,
   BranchingView,
 } from "../types.js";
@@ -53,7 +53,7 @@ export function BranchingSetForm({
   onWritten(result: BranchingSetResult, warnings: string[]): void;
 }) {
   const store = useStore();
-  const [name, setName] = useState<BranchingModeName | "">("");
+  const [name, setName] = useState<WritableModeName | "">("");
   const [values, setValues] = useState<ModeDraft>({});
   /** 確かめを待っている書き込み（dry_run の結果） */
   const [preview, setPreview] = useState<BranchingSetResult | null>(null);
@@ -66,7 +66,7 @@ export function BranchingSetForm({
   if (!starts || !inputs) return null;
 
   /** モードを選ぶ。欄はそのモードの入れ始めの中の値にし、確かめの待ちは捨てる */
-  const choose = (next: BranchingModeName | "") => {
+  const choose = (next: WritableModeName | "") => {
     setName(next);
     setValues(next === "" ? {} : draftOf(starts[next]));
     setPreview(null);
@@ -132,7 +132,7 @@ export function BranchingSetForm({
           id="config-branching-set-mode"
           value={name}
           disabled={locked}
-          onChange={(e) => choose(e.target.value as BranchingModeName | "")}
+          onChange={(e) => choose(e.target.value as WritableModeName | "")}
         >
           <option value="">{tr("モードを選ぶ…")}</option>
           {Object.keys(starts).map((mode) => (

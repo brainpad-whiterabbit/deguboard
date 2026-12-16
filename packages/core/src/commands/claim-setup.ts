@@ -25,7 +25,7 @@ import {
   type BaseCreationFacts,
 } from "./base-create-judge.js";
 import type { CommandContext } from "./define.js";
-import { startIterationForWork } from "./work-iteration.js";
+import { startIterationForWork, workIterationDecision } from "./work-iteration.js";
 
 /**
  * Iteration の空いたチケットを入れる先：active の Iteration、なければ planned がただ 1 つのときのそれ。
@@ -115,6 +115,20 @@ export async function startIterationForClaim(
   warnings: string[],
 ): Promise<void> {
   await startIterationForWork(ctx, "claim", ticket.id, iteration, warnings);
+}
+
+/**
+ * チケットの Iteration を active にできないとき（startIterationForClaim が拒む場合）に、何も書かずに REJECTED を投げる。
+ * claim は base を作る前にこれを呼ぶ：拒まれる claim で base のブランチを作らない。開始を書くのは、base を作った後の
+ * startIterationForClaim（base を作れずに止まる claim が、開始だけを作業ツリーに書き残さないように）
+ */
+export function requireIterationForClaim(
+  ctx: CommandContext,
+  ticket: Doc<Ticket>,
+  iteration: Ticket["iteration"],
+): void {
+  const decision = workIterationDecision(ctx, "claim", ticket.id, iteration);
+  if (decision.kind === "reject") throw new OperationError("REJECTED", decision.message);
 }
 
 /** base の出どころの Epic・Iteration（出どころがほかなら undefined）。iteration は、この claim が入れた後のもの */

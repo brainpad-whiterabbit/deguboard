@@ -12,11 +12,15 @@ import {
   BRANCHING_PRESET_MODES,
   BRANCHING_PRESETS,
   BRANCHING_VALUES,
+  type BranchingReadValues,
   type BranchingValues,
 } from "./branching.js";
 import { configSchema } from "./config.js";
 
-const facts = (values: BranchingValues, over: Partial<BranchingFacts> = {}): BranchingFacts => ({
+const facts = (
+  values: BranchingReadValues,
+  over: Partial<BranchingFacts> = {},
+): BranchingFacts => ({
   values,
   mergeMethod: "squash",
   reviewMode: "pr",
@@ -25,7 +29,7 @@ const facts = (values: BranchingValues, over: Partial<BranchingFacts> = {}): Bra
   ...over,
 });
 
-const graph = (values: BranchingValues, over: Partial<BranchingFacts> = {}) =>
+const graph = (values: BranchingReadValues, over: Partial<BranchingFacts> = {}) =>
   branchingGraphOf(facts(values, over));
 
 const long = (name: string, over: Partial<BranchingLane> = {}): BranchingLane => ({
@@ -180,6 +184,72 @@ describe("Epic・Iteration の base", () => {
       forks: [workFork("main")],
       merges: [workMerge("main")],
     });
+  });
+});
+
+describe("feature モードのグラフ", () => {
+  const feature = (unit: "epic" | "iteration"): BranchingReadValues => ({
+    git: { base_branch: "main", branching: { mode: "feature", unit } },
+  });
+
+  it("読み取ったモードは feature で、base と unit を中の値に持つ。入れ始めの値は書けるモードの分だけ", () => {
+    const view = branchingViewOf(facts(feature("iteration")));
+    expect(view.mode).toEqual({ mode: "feature", base: "main", unit: "iteration" });
+    expect(view.keys).toEqual(["git.base_branch", "git.branching.mode", "git.branching.unit"]);
+    expect(view.starts).toEqual({ "github-flow": { mode: "github-flow", base: "main" } });
+  });
+
+  it("単位が epic：base のない開いている Epic は feature/<ID> を base として並べ、Iteration は並べない", () => {
+    const g = graph(feature("epic"), { epics: [{ id: "e3" }], iterations: [{ id: "s5" }] });
+    expect(g).toEqual({
+      lanes: [
+        long("main", { default: true }),
+        long("feature/e3", { epics: ["e3"] }),
+        work("main"),
+        work("feature/e3"),
+      ],
+      forks: [
+        { from: "main", to: "feature/e3", kind: "base", created: false },
+        workFork("main"),
+        workFork("feature/e3"),
+      ],
+      merges: [workMerge("main"), workMerge("feature/e3")],
+    });
+  });
+
+  it("単位が iteration：base のない Iteration は feature/<ID> を base として並べ、Epic は並べない", () => {
+    const g = graph(feature("iteration"), { epics: [{ id: "e3" }], iterations: [{ id: "s5" }] });
+    expect(g.lanes).toEqual([
+      long("main", { default: true }),
+      long("feature/s5", { iterations: ["s5"] }),
+      work("main"),
+      work("feature/s5"),
+    ]);
+    expect(g.forks[0]).toEqual({ from: "main", to: "feature/s5", kind: "base", created: false });
+  });
+
+  it("人が書いた base はそのまま並べ、claim が書いて作った feature/<ID> は既定の base へ統合する", () => {
+    const g = graph(feature("epic"), {
+      epics: [
+        { id: "e1", base: "release/2" },
+        { id: "e2", base: "feature/e2", baseCreated: "feature/e2" },
+      ],
+    });
+    expect(g.lanes.filter((l) => l.kind === "branch").map((l) => l.name)).toEqual([
+      "main",
+      "release/2",
+      "feature/e2",
+    ]);
+    expect(g.merges.filter((m) => m.kind === "promote")).toEqual([promote("feature/e2", "main")]);
+  });
+
+  it("github-flow は unit を書いていても、base のない Epic・Iteration を並べない", () => {
+    const values: BranchingReadValues = {
+      git: { base_branch: "main", branching: { mode: "github-flow", unit: "iteration" } },
+    };
+    expect(graph(values, { epics: [{ id: "e3" }], iterations: [{ id: "s5" }] })).toEqual(
+      graph(BRANCHING_VALUES["github-flow"]),
+    );
   });
 });
 

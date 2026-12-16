@@ -5,6 +5,7 @@ import {
   baseRecordTarget,
   createsBaseFor,
   decideBaseCreation,
+  decideGroupBaseWrite,
   type BaseCreationFacts,
 } from "./base-create-judge.js";
 
@@ -129,5 +130,64 @@ describe("作った base を記録する先（baseRecordTarget）", () => {
     expect(
       baseRecordTarget({ created: "feature/pay", base: "feature/pay", group: undefined }),
     ).toBeUndefined();
+  });
+});
+
+describe("claim が Epic・Iteration に書くもの（decideGroupBaseWrite）", () => {
+  const group = { kind: "epic", id: "e3" } as const;
+  const base = "feature/e3";
+
+  it("導いた base を今作った：base と作った記録を同じ書き込みで書く", () => {
+    expect(decideGroupBaseWrite({ created: base, base, group, derived: true })).toEqual({
+      group,
+      base,
+      created: true,
+    });
+  });
+
+  it("導いた base がリモートに既にあった：base だけを書き、作った記録は書かない（dg は記録のないブランチを消さない）", () => {
+    expect(decideGroupBaseWrite({ created: undefined, base, group, derived: true })).toEqual({
+      group,
+      base,
+      created: false,
+    });
+  });
+
+  it("書いてある base から決めた（同じ Epic の 2 枚目から後）：何も書かない", () => {
+    expect(
+      decideGroupBaseWrite({ created: undefined, base, group, derived: false }),
+    ).toBeUndefined();
+  });
+
+  it("同時の claim で、別の claim が先に base を書いた後のやり直し：base は書かず（上書きしない）、この claim が作ったブランチなら作った記録だけを書く", () => {
+    expect(decideGroupBaseWrite({ created: base, base, group, derived: false })).toEqual({
+      group,
+      base: undefined,
+      created: true,
+    });
+  });
+
+  it("やり直しの間に人が別の base を書いた：base も作った記録も書かない", () => {
+    expect(
+      decideGroupBaseWrite({ created: base, base: "release/2", group, derived: false }),
+    ).toBeUndefined();
+  });
+
+  it("人が書いた base を作った（今までの動き）：作った記録だけを書く", () => {
+    expect(
+      decideGroupBaseWrite({
+        created: "feature/pay",
+        base: "feature/pay",
+        group,
+        derived: false,
+      }),
+    ).toEqual({ group, base: undefined, created: true });
+  });
+
+  it("出どころが Epic・Iteration でなければ、何も書かない", () => {
+    for (const derived of [true, false])
+      expect(
+        decideGroupBaseWrite({ created: base, base, group: undefined, derived }),
+      ).toBeUndefined();
   });
 });

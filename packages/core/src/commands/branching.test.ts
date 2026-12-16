@@ -49,8 +49,8 @@ describe("config.branching", () => {
         merges: [{ from: "<id>-<value>", to: "main", kind: "work", method: "squash" }],
       },
       // 設定画面がブランチ戦略の節に集める項目（web は core の定数を取り込めないので、結果から受け取る）
-      keys: ["git.base_branch"],
-      // モードを選んで書くときの入れ始めの中の値：読み取ったモードはその値、ほかは既定で base を今の base にする
+      keys: ["git.base_branch", "git.branching.mode", "git.branching.unit"],
+      // モードを選んで書くときの、書けるモードの入れ始めの中の値：読み取ったモードはその値、ほかは既定で base を今の base にする
       starts: { "github-flow": { mode: "github-flow", base: "main" } },
       // 中の値の名前から config.branching.set の入力の名前（設定画面は名前を変換せずにこれで引く）
       inputs: { base: "base" },
@@ -98,6 +98,48 @@ describe("config.branching", () => {
     expect(result.data.graph.merges.filter((m) => m.kind === "promote")).toEqual([]);
     expect(result.write).toBeUndefined();
     expect(await head()).toBe(before);
+  });
+
+  it("feature モードの config は feature と読み、base のない開いている Epic を feature/<ID> で並べる。config.branching.set は書かずに断る", async () => {
+    const f = await initializedLocalFixture();
+    const ctx = await reopenInitialized(f);
+    await runCommand(configSet, ctx, { key: "git.branching.mode", value: "feature" });
+    await runCommand(epicCreate, ctx, { title: "開いている" });
+    await runCommand(epicCreate, ctx, { title: "閉じた" });
+    await runCommand(epicClose, ctx, { epic: "e2" });
+    await runCommand(iterationCreate, ctx, { name: "S" });
+
+    const result = await runCommand(configBranching, ctx, {});
+    expect(result.data.mode).toEqual({ mode: "feature", base: "main", unit: "epic" });
+    expect(
+      result.data.graph.lanes
+        .filter((l) => l.kind !== "work")
+        .map((l) => [l.name, l.epics, l.iterations]),
+    ).toEqual([
+      ["main", [], []],
+      ["feature/e1", ["e1"], []],
+    ]);
+    expect(Object.keys(result.data.starts)).toEqual(["github-flow"]);
+
+    // git.branching.mode を書かないコマンドなので、github-flow にしたと答えずに断る（--dry-run も）
+    for (const dry_run of [true, false])
+      await expect(
+        runCommand(configBranchingSet, ctx, { mode: "github-flow", base: "develop", dry_run }),
+      ).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+        detail:
+          "To change the mode, run dg config set git.branching.mode github-flow; to change only the base, run dg config set git.base_branch <branch>",
+      });
+    expect(ctx.store.teamConfig.git).toMatchObject({
+      base_branch: "main",
+      branching: { mode: "feature", unit: "epic" },
+    });
+    // モードを戻すのは dg config set
+    await runCommand(configSet, ctx, { key: "git.branching.mode", value: "github-flow" });
+    expect((await runCommand(configBranching, ctx, {})).data.mode).toEqual({
+      mode: "github-flow",
+      base: "main",
+    });
   });
 });
 

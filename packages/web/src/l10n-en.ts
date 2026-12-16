@@ -649,8 +649,8 @@ export const EN: Readonly<Record<string, string>> = {
   "ブランチ戦略の git のグラフ": "Git graph of the branching strategy",
   "ブランチ戦略を読めない: {0}": "Cannot read the branching strategy: {0}",
   読み取ったモード: "Mode read from the values",
-  "モードはこの節の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか":
-    "The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them",
+  "モードはこの節の値（git.branching.mode）から読み取る。図は dg がどこから切り、どこへどう入れるか":
+    "The mode is read from this section's values (git.branching.mode). The graph shows where dg cuts branches from and where and how it merges them",
   合流とその方法: "Merges and their methods",
   "統合 {0}": "promote {0}",
   "ブランチ戦略を読み直せない: {0}": "Cannot read the branching strategy again: {0}",
@@ -709,6 +709,8 @@ export const EN: Readonly<Record<string, string>> = {
   データのリモート: "Data remote",
   データのブランチ: "Data branch",
   基準のブランチ: "Base branch",
+  ブランチ戦略のモード: "Branching mode",
+  "feature ブランチの単位": "Unit of feature branches",
   "worktree の置き場所": "Worktree location",
   "worktree の準備のコマンド": "Setup command for worktrees",
   "優先度 high の判断基準": "Criteria for priority high",
