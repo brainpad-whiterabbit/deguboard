@@ -170,7 +170,7 @@ export interface StoreOptions {
 export class Store {
   /** 各コマンドが使う値。個人 > チーム > 既定 の順に重ねたもの */
   config: Config = configSchema.parse({});
-  /** チームの config.yaml を既定で補った値（個人の上書きを含まない）。チームの値を書くときの元 */
+  /** チームの config.yaml を既定で補った値（個人の上書きを含まない）。1 項目を書くときの元は readTeamConfigRaw（補った既定をファイルに残さない） */
   teamConfig: Config = configSchema.parse({});
   /** 重ねた個人の上書き（ドット区切りの項目名 → 値）。無視した項目は入らない */
   localConfig: Record<string, unknown> = {};

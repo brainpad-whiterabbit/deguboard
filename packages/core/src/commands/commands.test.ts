@@ -502,6 +502,90 @@ describe("用意", () => {
     expect(bv.data.issues.map((i) => [i.severity, i.code])).toEqual([["warning", "yaml_error"]]);
   });
 
+  describe("チームの config.yaml の 1 項目だけの書き込み", () => {
+    /** 前の版の項目・未知の項目・空の一覧を混ぜた、人が書いた形の config */
+    const WRITTEN = {
+      git: { remote: "origin", base_branch: "main", label_bases: ["hotfix=main"], extra: 1 },
+      merge: { base_methods: [] },
+      commit: { mode: "each" },
+      models: { light: "haiku", claude: { heavy: "opus" } },
+    };
+
+    async function written() {
+      const f = await initializedFixture();
+      const ctx = await reopenInitialized(f);
+      await withWrite(ctx, () => ctx.store.writeConfig(WRITTEN), { message: "元の config を書く" });
+      const read = () => readFile(path.join(ctx.repo.dataDir, "config.yaml"), "utf8");
+      return { ctx, read, before: await read() };
+    }
+
+    it("config.set は、頼んだ項目のほかをファイルに足さず、消さない（今ある節・まだない節・入れ子・既定と同じ値・なくした項目のある節）", async () => {
+      const { ctx, read, before } = await written();
+      const steps: [string, unknown, string, string][] = [
+        // 今ある節：同じ節のなくした項目と未知の項目は残り、ほかの項目の既定は入らない
+        ["git.base_branch", "trunk", "  base_branch: main\n", "  base_branch: trunk\n"],
+        ["git.base_branch", "main", "  base_branch: trunk\n", "  base_branch: main\n"],
+        // 入れ子：同じ入れ子の、書いていない項目は入らない
+        ["models.claude.heavy", "sonnet", "    heavy: opus\n", "    heavy: sonnet\n"],
+      ];
+      let text = before;
+      for (const [key, value, from, to] of steps) {
+        const r = await runCommand(configSet, ctx, { key, value });
+        expect(text).toContain(from);
+        text = text.replace(from, to);
+        expect(await read()).toBe(text);
+        // 戻りは、既定で補ったチームの値のまま
+        expect(flattenConfig(r.data)[key]).toBe(value);
+        expect(r.data.work).toEqual(defaultConfig().work);
+      }
+      // まだない節：その項目だけの節を足す。既定と同じ値でも、頼まれた項目は書く
+      const parallel = defaultConfig().work.parallel;
+      await runCommand(configSet, ctx, { key: "work.parallel", value: String(parallel) });
+      expect(await read()).toBe(`${text}work:\n  parallel: ${parallel}\n`);
+    });
+
+    it("config.unset は、頼んだ項目だけを消す（残る節・最後の 1 項目の節・入れ子・書いていない項目）", async () => {
+      const { ctx, read, before } = await written();
+      let text = before;
+      for (const [key, from] of [
+        ["models.light", "  light: haiku\n"],
+        // 節の最後の 1 項目を消すと、空の節を残さない
+        ["commit.mode", "commit:\n  mode: each\n"],
+        ["models.claude.heavy", "models:\n  claude:\n    heavy: opus\n"],
+      ] as const) {
+        const r = await runCommand(configUnset, ctx, { key });
+        expect(text).toContain(from);
+        text = text.replace(from, "");
+        expect(await read()).toBe(text);
+        expect(flattenConfig(r.data)[key]).toEqual(flattenConfig(defaultConfig())[key]);
+      }
+      // 書いていない項目（今ある節と、まだない節）は何も変えない
+      for (const key of ["git.branching.mode", "work.parallel"]) {
+        await runCommand(configUnset, ctx, { key });
+        expect(await read()).toBe(text);
+      }
+    });
+
+    it("スキーマに合わない値は、ファイルを変えずに弾く", async () => {
+      const { ctx, read, before } = await written();
+      await expect(
+        runCommand(configSet, ctx, { key: "work.parallel", value: "0" }),
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+      expect(await read()).toBe(before);
+    });
+
+    it("--local の書き込みも、個人の config.yaml に頼んだ項目だけを書く", async () => {
+      const { ctx, read, before } = await written();
+      const local = () => readFile(path.join(ctx.repo.localDir, "config.yaml"), "utf8");
+      await runCommand(configSet, ctx, { key: "commit.mode", value: "manual", local: true });
+      await runCommand(configSet, ctx, { key: "models.light", value: "l", local: true });
+      expect(await local()).toBe("commit:\n  mode: manual\nmodels:\n  light: l\n");
+      await runCommand(configUnset, ctx, { key: "models.light", local: true });
+      expect(await local()).toBe("commit:\n  mode: manual\n");
+      expect(await read()).toBe(before);
+    });
+  });
+
   it("なくした項目がチームの config.yaml に残っていれば validate と config.show が名前を挙げて警告し、案内した config unset で消える（残り方の組み合わせは storage/removed-config-keys.test.ts）", async () => {
     const f = await initializedFixture();
     const writer = await reopenInitialized(f);
@@ -516,7 +600,7 @@ describe("用意", () => {
           git: {
             ...gitConfig,
             label_bases: ["hotfix=main"],
-            label_prefixes: [],
+            label_prefixes: ["hotfix=hotfix"],
             promotions: ["develop=main"],
           },
           merge: { ...merge, base_methods: ["main=merge"] },

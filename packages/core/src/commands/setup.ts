@@ -1230,7 +1230,7 @@ export const validate = defineCommand({
   group: "setup",
   summary:
     "Show unreadable files and inconsistent references. ok is false if there are errors. An unreadable review findings list (reviews/<ticket>.yaml) is a warning. " +
-    `So is an item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml, whatever its value: the warning names the item and the command that removes it`,
+    `So is an item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml with a value (an empty list and null are not reported): the warning names the item and the command that removes it`,
   input: z.object({}),
   write: false,
   needs: "store",
@@ -1459,7 +1459,7 @@ export const configShow = defineCommand({
   group: "setup",
   summary:
     "Show settings filled in with defaults: the values each command uses, layered as personal overrides (deguboard-local/config.yaml) > team config.yaml > defaults. " +
-    `An item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml, whatever its value, is named in a warning with the command that removes it (dg validate shows the same warning)`,
+    `An item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml with a value (not an empty list or null) is named in a warning with the command that removes it (dg validate shows the same warning)`,
   input: z.object({
     fields: z
       .boolean()
@@ -1751,7 +1751,7 @@ export const configSet = defineCommand({
       ctx,
       async () => {
         const { top, rest, field } = splitKey(input.key, false);
-        // チームの値を元にする（個人の上書きを重ねた値を元にすると、上書きがチームのファイルに写ってしまう）。
+        // 値はチームの値に当てて確かめる（個人の上書きを重ねた値だと、上書きしだいで通るかどうかが変わる）。
         // 戻りも書いたチームの値（writeConfig）。重ねた値を返すと、個人の上書きがある項目で保存が効かなかったように見える
         const team = ctx.store.teamConfig;
         const leaf = resolveLeaf(input.key, input.value, field, rest, team);
@@ -1759,9 +1759,8 @@ export const configSet = defineCommand({
         requireTeamConfig(ctx, "config.set", input);
         // 取り込んだ後（即時の書き込みは mutate の前に fetch する）の追跡 ref で、データのブランチがリモートにあるかを見る
         notes = await requireDataRemoteNoneAllowed(ctx, input.key, leaf, "team");
-        const value = nestedConfigValue((team as Record<string, unknown>)[top], rest, leaf);
         notes = [...notes, ...(await pinBaseBeforeChange(ctx, input.key, leaf))];
-        return ctx.store.writeConfig({ [top]: value });
+        return writeTeamItem(ctx, top, rest, leaf);
       },
       {
         message: `Change config ${input.key}${recordNote(ctx, input)}`,
@@ -1834,6 +1833,21 @@ export async function pinBaseBeforeChange(
       ];
 }
 
+/**
+ * チームの config.yaml の 1 項目だけを置き換える（leaf が undefined なら消す）。config.set と config.unset の書き込み。
+ * 元にするのはファイルに書いてあるとおりの値。既定で補った値（teamConfig）を元にすると、同じ節のほかの項目の既定値まで
+ * ファイルに残り、後の版で既定が変わっても、なくした項目になっても、人が決めた値に見える
+ */
+async function writeTeamItem(
+  ctx: CommandContext,
+  top: string,
+  rest: string[],
+  leaf: unknown,
+): Promise<Config> {
+  const raw = await ctx.store.readTeamConfigRaw();
+  return ctx.store.writeConfig({ [top]: nestedConfigValue(raw[top], rest, leaf) });
+}
+
 export const configUnset = defineCommand({
   name: "config.unset",
   positionals: ["key"],
@@ -1865,10 +1879,9 @@ export const configUnset = defineCommand({
       async () => {
         const { top, rest } = splitKey(input.key, false);
         requireTeamConfig(ctx, "config.unset", input);
-        const team = ctx.store.teamConfig as Record<string, unknown>;
         // 既定に戻すのも git.base_branch を変える書き込み（config.set と同じ）
         notes = await pinBaseBeforeChange(ctx, input.key, defaultConfig().git.base_branch);
-        return ctx.store.writeConfig({ [top]: nestedConfigValue(team[top], rest, undefined) });
+        return writeTeamItem(ctx, top, rest, undefined);
       },
       {
         message: `Reset config ${input.key} to the default${recordNote(ctx, input)}`,

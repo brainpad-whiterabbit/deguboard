@@ -16,22 +16,31 @@ export const REMOVED_CONFIG_KEYS = [
 
 /**
  * チームの config の中身に残っている、なくした項目の警告（REMOVED_CONFIG_KEYS の順）。
- * 値は見ずに、書いてあれば知らせる：空の配列（前の版の config branching set が書いた `[]`）や null も、動きは変わらないが、
- * 残せば config を読む人が使える項目と取り違える。値で分けると「消すまで出る」という決まりも崩れる。
+ * 空の一覧と null は知らせない：動きが変わらず、人が書いた値でもない。前の版の config set と config unset は、既定で補った節の
+ * 全体を書き戻したので、同じ節のほかの項目を変えただけのカンバンにも `label_bases: []` などが残っている（今は頼んだ項目だけを書く）。
+ * それ以外の値は、人が決めた値が黙って効かなくなったことになるので、消すまで知らせる
  * 個人の config.yaml は見ない：どの項目も前からチーム専用で、個人のファイルでは効いたことがなく、無視した項目の警告（Store.overlay）が既に名前を挙げる
  */
 export function removedConfigIssues(teamConfig: unknown): Issue[] {
-  return REMOVED_CONFIG_KEYS.filter((key) => hasKey(teamConfig, key.split("."))).map((key) => ({
-    severity: "warning",
-    code: "removed_config_key",
-    path: CONFIG_FILE,
-    message: `${key} is no longer used, and its value has no effect. Remove it with \`dg config unset ${key}\``,
-  }));
+  return REMOVED_CONFIG_KEYS.filter((key) => hasValue(valueAt(teamConfig, key.split(".")))).map(
+    (key) => ({
+      severity: "warning",
+      code: "removed_config_key",
+      path: CONFIG_FILE,
+      message: `${key} is no longer used, and its value has no effect. Remove it with \`dg config unset ${key}\``,
+    }),
+  );
 }
 
-function hasKey(value: unknown, keys: string[]): boolean {
+/** 入れ子をたどった先の値。途中がなければ undefined */
+function valueAt(value: unknown, keys: string[]): unknown {
   const [head, ...rest] = keys;
-  if (head === undefined) return true;
-  if (typeof value !== "object" || value === null || !Object.hasOwn(value, head)) return false;
-  return hasKey((value as Record<string, unknown>)[head], rest);
+  if (head === undefined) return value;
+  if (typeof value !== "object" || value === null || !Object.hasOwn(value, head)) return undefined;
+  return valueAt((value as Record<string, unknown>)[head], rest);
+}
+
+/** 書いていない・null・空の一覧のどれでもない */
+function hasValue(value: unknown): boolean {
+  return value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0);
 }
