@@ -117,9 +117,7 @@ describe("init", () => {
     const f = await fixture();
     const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
     for (const branching of [undefined, "github-flow"] as const)
-      await expect(
-        runCommand(init, ctx, { branching, unit: "iteration" }),
-      ).rejects.toMatchObject({
+      await expect(runCommand(init, ctx, { branching, unit: "iteration" })).rejects.toMatchObject({
         code: "VALIDATION_FAILED",
         message: "The mode github-flow does not take --unit",
       });

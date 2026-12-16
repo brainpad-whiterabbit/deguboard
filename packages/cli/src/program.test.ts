@@ -367,7 +367,7 @@ describe("dg", () => {
     expect((await dg(f.cloneA, feature)).code).toBe(0);
     expect((await read()).mode).toEqual({ mode: "feature", base: "trunk", unit: "iteration" });
 
-    const usage =(await dg(f.cloneA, ["config", "branching", "set", "--help"])).out.replace(
+    const usage = (await dg(f.cloneA, ["config", "branching", "set", "--help"])).out.replace(
       /\s+/g,
       " ",
     );
