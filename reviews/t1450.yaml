@@ -1,0 +1,25 @@
+ticket: t1450
+rounds:
+  - at: 2026-12-16T09:47:14Z
+    findings:
+      - severity: light
+        category: behavior
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 787
+        reason: CHOOSER_KEYS の行を除くのはブランチ戦略の節だけ。config.branching が届くまでの間と、最初の読み込みに失敗したときは、groupOf が git.branching.mode・unit を Git の節に振り分け、rowOf で選んだ値をすぐ保存する行が出る（この 2 項目は CONFIRM_KEYS にない）。この間は、受け入れ条件「モードと単位は節の先頭の欄だけで変え」、PR 本文の「確かめずに書ける口を別に持つ理由がない」、usage の「ここだけで変える」と食い違う。前からある退避の表示で、読めないときに変える手段でもあるので軽い指摘とする
+        fix: Git の節でも CHOOSER_KEYS の行を出さない（config.branching を読めないときは dg config branching set を案内する）か、退避の行を残すなら保存の前に確かめるようにし、残す理由をコメントに書いてテストで示す
+      - severity: light
+        category: behavior
+        cause: implementation
+        file: packages/web/src/pages/config-state.ts
+        line: 370
+        reason: github-flow に残った単位を既定に戻す保存は config.set を通り、view.team だけを新しくして branching.starts は前の単位のまま残す。保存中の印は config.branching の読み直しを待たずに外れるので、読み直しが届く前か失敗した後に feature を選ぶと、戻したはずの単位（iteration）が欄に入る。確かめの枠に epic → iteration と出るので黙って書くことはない。config.branching.set の後は branchingAfterSet が starts も直すので、2 つの経路で扱いが違う
+        fix: git.branching.unit（と git.base_branch）を config.set で書いた後も、読み直しを待たずに branching.starts の値を書いた値に替える
+      - severity: light
+        category: pr description
+        cause: implementation
+        file: packages/web/src/pages/config-branching-set.tsx
+        line: 283
+        reason: なくした行の選択欄は、既定の選択肢に「（既定）」を付けていた（config.tsx の FieldInput）。先頭の欄のモードと単位の選択肢にも「詳しく」にも既定の値は出ず、既定と違うときの ↺ と「変更あり」の title でしかわからない。PR 本文の「行にあったものの行き先」の表にも、このことがない
+        fix: モードと単位の選択肢か「詳しく」の値の説明に「（既定）」を付ける。付けないなら PR 本文の表に理由を書く
