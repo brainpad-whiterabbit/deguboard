@@ -1336,7 +1336,7 @@ describe("dg", () => {
     expect(claim).toContain(
       "The branch is named <ID>-<value>, such as e3-login or s5-search, with the value of --feature-branch, or the ID alone (e3) without it",
     );
-    expect(claim).toContain("--feature-branch <feature_branch>");
+    expect(claim).toContain("--feature-branch <value>");
   });
 
   it("隠しコマンド merge-driver は frontmatter を 3-way マージして ours に書き、同じフィールドの競合は終了コード 1 にする。--help には出ない", async () => {
