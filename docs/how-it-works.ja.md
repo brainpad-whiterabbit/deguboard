@@ -129,7 +129,7 @@ flowchart LR
 
 図は 1 つずつの場合を示します。チケットの名前は例です。
 
-**統合（promote のチケット）。** 長く続くブランチ `feature-x` を `main` へ入れます。promote のチケットは、作業ブランチに `feature-x`、base に `main` を持つので、PR の head は長く続くブランチそのものになります。`dg next` が起票を勧め、起票は人が承認します。
+**統合（promote のチケット）。** 長く続くブランチ `feature-x` を `main` へ入れます。promote のチケットは、作業ブランチに `feature-x`、base に `main` を持つので、PR の head は長く続くブランチそのものになります。`feature-x` が dg の作った Epic の base で、Epic のチケットがすべて done になると、`dg next` が起票を勧めます。起票は人が承認します。
 
 ```mermaid
 gitGraph

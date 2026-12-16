@@ -7,10 +7,8 @@ import {
   BRANCHING_PRESETS,
   BRANCHING_VALUES,
   type BranchingMode,
-  type BranchingValues,
   branchingChangesOf,
   branchingModeWith,
-  branchingStartOf,
   branchingStartsOf,
   branchingValuesOf,
   DEFAULT_BRANCHING,
@@ -23,18 +21,7 @@ describe("モードを選んで書くときの入れ始めの中の値と、書�
   it("読み取ったモードと同じモードはその中の値にする", () => {
     const reading: BranchingMode = { mode: "github-flow", base: "trunk" };
     expect(branchingStartsOf(reading, "trunk")).toEqual({ "github-flow": reading });
-  });
-
-  it("カンバンの値がカスタムなら、どのモードも既定で base を今の base にする", () => {
-    const starts = branchingStartsOf({ mode: "custom" }, "develop");
-    expect(Object.keys(starts)).toEqual([...BRANCHING_MODES]);
-    expect(starts["github-flow"]).toEqual({ mode: "github-flow", base: "develop" });
-    for (const name of BRANCHING_MODES)
-      for (const base of ["main", "develop", "trunk"]) {
-        const values = branchingValuesOf(branchingStartOf(name, { mode: "custom" }, base));
-        expect(configSchema.safeParse(values).success, `${name} ${base}`).toBe(true);
-        expect(readBranchingMode(values).mode, `${name} ${base}`).toBe(name);
-      }
+    expect(Object.keys(branchingStartsOf(reading, "trunk"))).toEqual([...BRANCHING_MODES]);
   });
 
   it("渡した中の値を入れ始めの値に重ね、config に書く形にそろえる（前後の空白）", () => {
@@ -53,26 +40,14 @@ describe("モードを選んで書くときの入れ始めの中の値と、書�
       );
   });
 
-  it("ブランチ戦略の値の前後を決まった順に返し、モードが使わないキーは後が空になる", () => {
-    const before: BranchingValues = {
-      git: {
-        base_branch: "develop",
-        promotions: ["develop=main"],
-      },
-    };
-    const changes = branchingChangesOf(before, BRANCHING_VALUES["github-flow"]);
+  it("ブランチ戦略の値の前後を返し、同じ値は変わらないとする", () => {
+    const after = BRANCHING_VALUES["github-flow"];
+    const changes = branchingChangesOf({ git: { base_branch: "develop" } }, after);
     expect(changes).toEqual([
       { key: "git.base_branch", before: "develop", after: "main", changed: true },
-      { key: "git.promotions", before: ["develop=main"], after: [], changed: true },
     ]);
     expect(changes.map((c) => c.key)).toEqual([...BRANCHING_CONFIG_KEYS]);
-    // 同じ値は変わらない（書いていない一覧と空の一覧は同じ）
-    expect(
-      branchingChangesOf(
-        { git: { base_branch: "main", promotions: [] } },
-        BRANCHING_VALUES["github-flow"],
-      ).every((c) => !c.changed),
-    ).toBe(true);
+    expect(branchingChangesOf(after, after).every((c) => !c.changed)).toBe(true);
   });
 });
 
@@ -95,7 +70,7 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
   );
 
   it.each(MODES.map((m) => [JSON.stringify(m), m] as const))(
-    "%s で作った値は config の検査を通り、config が読んだ値（空の一覧が入る）からも同じに読める",
+    "%s で作った値は config の検査を通り、config が読んだ値からも同じに読める",
     (_name, mode) => {
       const parsed = configSchema.safeParse(branchingValuesOf(mode));
       expect(parsed.success, parsed.success ? "" : parsed.error.message).toBe(true);
@@ -125,33 +100,11 @@ describe("ブランチ戦略のモードと config の値の行き来", () => {
       expect(presetValuesOf(preset)).toEqual(BRANCHING_VALUES[preset]);
   });
 
-  it("作る値はブランチ戦略の値だけで、モードの名前を書かず、空の一覧も書かない", () => {
+  it("作る値はブランチ戦略の値だけで、モードの名前を書かない", () => {
     for (const mode of MODES) {
       const values = branchingValuesOf(mode);
       expect(values).toEqual({ git: { base_branch: mode.base } });
     }
-  });
-
-  it("空の一覧の値は github-flow と読む", () => {
-    expect(readBranchingMode({ git: { base_branch: "main", promotions: [] } })).toEqual({
-      mode: "github-flow",
-      base: "main",
-    });
-  });
-
-  // 外したモード（git-flow・env）の値や、手で入れた決まりは、github-flow では作れないのでカスタムと読む
-  it.each<[string, BranchingValues]>([
-    [
-      "develop に集めて main へ統合する決まり（前の git-flow の値）",
-      { git: { base_branch: "develop", promotions: ["develop=main"] } },
-    ],
-    [
-      "環境のブランチへ統合する決まり（前の env の値）",
-      { git: { base_branch: "main", promotions: ["main=staging", "staging=production"] } },
-    ],
-    ["形に合わない項目がある", { git: { base_branch: "main", promotions: ["main"] } }],
-  ])("github-flow で作れない値はカスタム：%s", (_name, values) => {
-    expect(readBranchingMode(values)).toEqual({ mode: "custom" });
   });
 });
 

@@ -336,47 +336,7 @@ describe("from に to にない変更があるかの読み（readPromotionPendin
 });
 
 describe("dg next が done のチケットで統合チケットの起票を勧める（EX-13）", () => {
-  it("git.promotions の from に to にない変更があれば勧め、同じ組の統合チケットを起票した後と、変更がないときは勧めない", async () => {
-    const f = await initializedFixture();
-    await runCommand(configSet, await reopenInitialized(f), {
-      key: "git.promotions",
-      value: "develop=main",
-    });
-    // 設定は文脈を開いたときに読むので、書いた後に開く
-    const ctx = await reopenInitialized(f);
-    expect(ctx.config.git.promotions).toEqual(["develop=main"]);
-    await developFromMain(f);
-    await runCommand(ticketCreate, ctx, { title: "終わった作業" });
-    await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "テスト" });
-    const of = async () => (await runCommand(next, ctx, { ticket: "t1" })).data as NextStep;
-
-    // develop と main が同じ先端：勧めない
-    expect(await of()).toMatchObject({ kind: "done", ask_human: null, commands: [] });
-
-    await pushFileOn(f, "develop", "a.txt", "develop\n");
-    const suggested = await of();
-    expect(suggested.kind).toBe("done");
-    expect(suggested.ask_human).toContain("develop has changes that main does not have (1 commits");
-    expect(suggested.ask_human).toContain("config's git.promotions lists develop=main");
-    expect(suggested.commands).toEqual([
-      expect.stringContaining("--promote-from develop --promote-to main --created-by human"),
-    ]);
-    // 終わっていないチケットの手には載せない
-    await runCommand(ticketCreate, ctx, { title: "これからの作業" });
-    const todo = (await runCommand(next, ctx, { ticket: "t2" })).data as NextStep;
-    expect(todo.kind).toBe("implement");
-    expect(todo.commands.join("\n")).not.toContain("--promote-from");
-
-    // 人の承認で起票した後は、同じ組をもう勧めない
-    await runCommand(ticketCreate, ctx, {
-      title: "Merge develop into main",
-      promote_from: "develop",
-      promote_to: "main",
-    });
-    expect(await of()).toMatchObject({ kind: "done", ask_human: null, commands: [] });
-  });
-
-  it("Epic のチケットがすべて done で、base が dg の作ったブランチなら、その base を既定の base へ統合するチケットを Epic に入れて起票するよう勧める", async () => {
+  it("Epic のチケットがすべて done で、base が dg の作ったブランチなら、その base を既定の base へ統合するチケットを Epic に入れて起票するよう勧める。既定の base にない変更がないときと、起票した後は勧めない", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);
     await runCommand(epicCreate, ctx, { title: "E" });
@@ -385,14 +345,22 @@ describe("dg next が done のチケットで統合チケットの起票を勧�
     // リモートにない feature/x を、最初の claim が作って Epic に記録する（EP-6）
     const claimed = await runCommand(ticketClaim, ctx, { ticket: "t1", no_worktree: true });
     expect(claimed.data.base_created).toBe("feature/x");
-    await pushFileOn(f, "feature/x", "a.txt", "feature\n");
     const of = async () => (await runCommand(next, ctx, { ticket: "t1" })).data as NextStep;
-    // 作業中は勧めない
-    expect((await of()).ask_human).toBeNull();
-
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "テスト" });
+    // feature/x と main が同じ先端：勧めない
+    expect(await of()).toMatchObject({ kind: "done", ask_human: null, commands: [] });
+
+    await pushFileOn(f, "feature/x", "a.txt", "feature\n");
+    // Epic に終わっていないチケットがある間は、done のチケットでも勧めない
+    await runCommand(ticketCreate, ctx, { title: "残りの作業", epic: "e1" });
+    expect((await of()).ask_human).toBeNull();
+    await runCommand(ticketMove, ctx, { ticket: "t2", status: "done", override: "テスト" });
+
     const suggested = await of();
     expect(suggested.kind).toBe("done");
+    expect(suggested.ask_human).toContain(
+      "feature/x has changes that main does not have (1 commits",
+    );
     expect(suggested.ask_human).toContain(
       "every ticket of Epic e1 is done, and dg created its base branch feature/x",
     );
@@ -401,6 +369,15 @@ describe("dg next が done のチケットで統合チケットの起票を勧�
         "--promote-from feature/x --promote-to main --epic e1 --created-by human",
       ),
     ]);
+
+    // 人の承認で起票した後は、同じ組をもう勧めない
+    await runCommand(ticketCreate, ctx, {
+      title: "Merge feature/x into main",
+      promote_from: "feature/x",
+      promote_to: "main",
+      epic: "e1",
+    });
+    expect(await of()).toMatchObject({ kind: "done", ask_human: null, commands: [] });
   });
 });
 

@@ -13,7 +13,6 @@ import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
-import { PROMOTE_VALUE_FORM, promotionsProblem } from "./promote.js";
 import { PR_MERGE_METHODS } from "./merge-method.js";
 
 export { PR_MERGE_METHODS };
@@ -351,23 +350,6 @@ export const configSchema = z.looseObject({
         description:
           "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base",
       }),
-      // 長く続くブランチどうしの統合の流れの宣言（model/promote.ts の parsePromotion）。dg next が統合チケットの起票を勧める
-      // 根拠にだけ使う（commands/promote-next.ts）。チーム専用：人ごとに違うと、勧める統合が dg next を呼んだ人で変わる
-      promotions: described(
-        z
-          .array(z.string().min(1))
-          .superRefine((entries, ctx) => {
-            const problem = promotionsProblem(entries);
-            if (problem) ctx.addIssue({ code: "custom", message: problem });
-          })
-          .default([]),
-        {
-          summary: "Long-lived branches that are merged into another, as <from>=<to>",
-          description: `Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are ${PROMOTE_VALUE_FORM} (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed`,
-          example: ["develop=main"],
-          empty: "dg next suggests a promote ticket only for an Epic's base branch that dg created",
-        },
-      ),
     })
     .prefault({}),
   worktree: z

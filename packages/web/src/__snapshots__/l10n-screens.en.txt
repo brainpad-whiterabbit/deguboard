@@ -276,9 +276,9 @@ Workflow
 [placeholder] Search settings (name, key, description)
 [aria-label] Filter settings
 All
-36
+35
 Changed by the team
-31
+30
 Changed by me
 2
 I can change
@@ -752,8 +752,8 @@ When empty: Runs nothing
 Argument array of the setup command run first in a work worktree that claim created (e.g. [mise, run, setup]). Empty runs nothing. If it fails, claim still succeeds and the warnings give the failure and the command to run by hand
 When empty: Runs nothing
 Branching strategy
-5 settings
-4 changed
+4 settings
+3 changed
 Mode read from the values
 github-flow
 Base branch
@@ -774,7 +774,7 @@ squash
 Choose a mode and write it
 Choose a mode…
 github-flow
-Writes the branching values together from the chosen mode (the values it does not use are emptied)
+Writes the branching values together from the chosen mode
 Base branch
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.base_branch)
@@ -786,27 +786,8 @@ git.base_branch
 When empty: Returns to the default (in personal settings, to the team's value)
 Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base
 Adjust individually
-4 settings
-4 changed
-Flows between long-lived branches
-[title] Reset to default Empty
-[aria-label] Reset to Default
-↺
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting git.promotions)
-Empty
-[aria-label] Items
-[placeholder] e.g. develop=main
-Add
-[title] Long-lived branches that are merged into another, as <from>=<to>
-Long-lived branches that are merged into another, as <from>=<to>
-Details
-git.promotions
-When empty: dg next suggests a promote ticket only for an Epic's base branch that dg created
-Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are branch names without the remote name (such as develop and main), and they must differ (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed
-When empty: dg next suggests a promote ticket only for an Epic's base branch that dg created
+3 settings
+3 changed
 Merge method
 [title] Reset to default squash
 [aria-label] Reset to Default

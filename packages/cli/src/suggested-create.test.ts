@@ -91,28 +91,20 @@ describe("dg next が勧める手は、実際のコマンドの定義で解析�
   const odd = "feat/$x`y";
 
   it("統合チケットの起票：題名は位置引数で、promote_from・promote_to・epic・人の承認が入る", () => {
-    const step = promoteSuggestionStep([
-      { from: odd, to: "main", reason: "epic_done", epic: "e1", commits: 2 },
-      { from: "develop", to: "main", reason: "promotion", commits: 1 },
+    const step = promoteSuggestionStep([{ from: odd, to: "main", epic: "e1", commits: 2 }]);
+    expect(step!.commands.map((c) => parseSuggested(c))).toEqual([
+      {
+        name: "ticket.create",
+        input: expect.objectContaining({
+          title: `Merge ${odd} into main`,
+          promote_from: odd,
+          promote_to: "main",
+          epic: "e1",
+          created_by: "human",
+          approved_by: "human",
+        }),
+      },
     ]);
-    const [epic, promotion] = step!.commands.map((c) => parseSuggested(c));
-    expect(epic).toEqual({
-      name: "ticket.create",
-      input: expect.objectContaining({
-        title: `Merge ${odd} into main`,
-        promote_from: odd,
-        promote_to: "main",
-        epic: "e1",
-        created_by: "human",
-        approved_by: "human",
-      }),
-    });
-    expect(promotion!.input).toMatchObject({
-      title: "Merge develop into main",
-      promote_from: "develop",
-      promote_to: "main",
-    });
-    expect(promotion!.input).not.toHaveProperty("epic");
   });
 
   it("取り込みのチケットの起票：base が from になり、人の承認が入る。続く next と pr merge の手も解析できる", () => {

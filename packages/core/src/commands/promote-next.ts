@@ -1,18 +1,17 @@
 // dg next の、統合チケット（TK-16）の案内を決める：統合チケットの起票を勧めるか（EX-13）と、統合の PR が向き先と競合したときの直し方。
-// git もファイルも読まない：カンバンの事実（Epic・config の git.promotions・終わっていない統合チケット）と、呼び手が git から
+// git もファイルも読まない：カンバンの事実（Epic・終わっていない統合チケット）と、呼び手が git から
 // 読んだ事実（from に to にない変更があるか。git/promotion.ts）を受けて決める。組み合わせは promote-next.test.ts が網羅する。
 // 勧めるだけで起票しない：起票は人の承認で行う（次の統合をいつ出すかは、人が決めるリリースの判断）
 
-import { epicPromoteTargetOf, parsePromotion, type Promote } from "../model/promote.js";
+import { epicPromoteTargetOf, type Promote } from "../model/promote.js";
 import type { Status } from "../model/common.js";
 import { shellQuote as q } from "../shell-quote.js";
 import { agentDg as dg, suggestedCreate as createCommand, type SuggestionStep } from "./helpers.js";
 
-/** 統合の候補。epic_done は Epic の base、promotion は config の git.promotions の宣言から */
+/** 統合の候補：チケットがすべて done の Epic の base を、既定の base へ統合する */
 export interface PromoteCandidate extends Promote {
-  reason: "epic_done" | "promotion";
-  /** epic_done のときの Epic の ID */
-  epic?: string;
+  /** from を base にする Epic の ID */
+  epic: string;
 }
 
 /** 候補を決めるカンバンの事実。どれも呼び手が索引から読んで渡す */
@@ -30,9 +29,7 @@ export interface PromoteBoardFacts {
         tickets: readonly { status: Status; promote?: Promote | undefined }[];
       }
     | undefined;
-  /** config の git.promotions（`<from>=<to>` の一覧。チームの値） */
-  promotions: readonly string[];
-  /** 既定の base（config の git.base_branch）。dg が Epic の base を作る元で、宣言のない Epic の base の統合する先 */
+  /** 既定の base（config の git.base_branch）。dg が Epic の base を作る元で、Epic の base の統合する先 */
   defaultBase: string;
   /** 終わっていない（done でも abandoned でもない）統合チケットの promote */
   openPromotes: readonly Promote[];
@@ -41,33 +38,22 @@ export interface PromoteBoardFacts {
 const keyOf = (p: Promote): string => `${p.from}=${p.to}`;
 
 /**
- * 統合の候補を、git を読まずに決める。候補は 2 つの出どころから：
- * - Epic：開いている Epic の base に統合する先があり（model/promote.ts の epicPromoteTargetOf。dg の作ったブランチだけ）、
- *   Epic のチケット（abandoned と統合チケットを除く）が 1 枚以上あってすべて done。統合チケットを数えないのは、Epic に入れた統合チケット自身が
- *   終わっていないことで、勧めが止まらないようにするため（止めるのは下の openPromotes）
- * - 宣言：git.promotions の各項目
- * 同じ from と to の終わっていない統合チケットがある候補は外す（もう起票してある）。同じ組は 1 つにまとめ、Epic の候補を先に置く
+ * 統合の候補を、git を読まずに決める。候補は、開いている Epic の base に統合する先があり（model/promote.ts の
+ * epicPromoteTargetOf。dg の作ったブランチだけ）、Epic のチケット（abandoned と統合チケットを除く）が 1 枚以上あってすべて done のとき。
+ * 統合チケットを数えないのは、Epic に入れた統合チケット自身が終わっていないことで、勧めが止まらないようにするため
+ * （止めるのは下の openPromotes）。同じ from と to の終わっていない統合チケットがある候補は外す（もう起票してある）
  */
 export function promoteCandidatesOf(f: PromoteBoardFacts): PromoteCandidate[] {
-  const declared = f.promotions.flatMap((entry) => parsePromotion(entry) ?? []);
   const found: PromoteCandidate[] = [];
   const { epic } = f;
-  const to =
-    epic?.status === "open" ? epicPromoteTargetOf(epic, declared, f.defaultBase) : undefined;
+  const to = epic?.status === "open" ? epicPromoteTargetOf(epic, f.defaultBase) : undefined;
   if (epic && epic.base !== undefined && to !== undefined) {
     const work = epic.tickets.filter((t) => t.status !== "abandoned" && t.promote === undefined);
     if (work.length > 0 && work.every((t) => t.status === "done"))
-      found.push({ from: epic.base, to, reason: "epic_done", epic: epic.id });
+      found.push({ from: epic.base, to, epic: epic.id });
   }
-  for (const promote of declared) found.push({ ...promote, reason: "promotion" });
   const filed = new Set(f.openPromotes.map(keyOf));
-  const seen = new Set<string>();
-  return found.filter((c) => {
-    const key = keyOf(c);
-    if (filed.has(key) || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return found.filter((c) => !filed.has(keyOf(c)));
 }
 
 /**
@@ -103,16 +89,14 @@ export const promotionKeyOf = keyOf;
 
 /**
  * 勧める統合を、done の手に載せる文にする：人に聞く文（ask_human）と、承認の後にだけ呼ぶ起票のコマンド（commands）。
- * 勧めるものがなければ null。Epic の候補は、その Epic に入れて起票する（Epic の base の統合は、その Epic の作業の終わり）
+ * 勧めるものがなければ null。統合チケットは、その Epic に入れて起票する（Epic の base の統合は、その Epic の作業の終わり）
  */
 export function promoteSuggestionStep(
   suggestions: readonly PromoteSuggestion[],
 ): SuggestionStep | null {
   if (suggestions.length === 0) return null;
   const why = (s: PromoteSuggestion) =>
-    s.reason === "epic_done"
-      ? `every ticket of Epic ${s.epic} is done, and dg created its base branch ${s.from}`
-      : `config's git.promotions lists ${keyOf(s)}`;
+    `every ticket of Epic ${s.epic} is done, and dg created its base branch ${s.from}`;
   const facts = suggestions
     .map(
       (s) => `${s.from} has changes that ${s.to} does not have (${s.commits} commits; ${why(s)})`,
@@ -125,7 +109,7 @@ export function promoteSuggestionStep(
         `Only after a person approves filing it: ${createCommand(`Merge ${s.from} into ${s.to}`, [
           `--promote-from ${q(s.from)}`,
           `--promote-to ${q(s.to)}`,
-          s.epic ? `--epic ${q(s.epic)}` : undefined,
+          `--epic ${q(s.epic)}`,
         ])} (a promote ticket: see dg ticket claim --help)`,
     ),
   };

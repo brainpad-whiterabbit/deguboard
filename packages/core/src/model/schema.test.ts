@@ -99,7 +99,6 @@ describe("スキーマ", () => {
     ]);
     for (const key of [
       "git.base_branch",
-      "git.promotions",
       "metrics.read_transcripts",
       "merge.delete_branch",
       "review.mode",
@@ -655,7 +654,6 @@ describe("スキーマ", () => {
       "git.data_remote",
       "git.data_branch",
       "git.base_branch",
-      "git.promotions",
       "worktree.root",
       "worktree.setup",
       "commit.mode",

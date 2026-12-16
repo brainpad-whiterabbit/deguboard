@@ -56,8 +56,8 @@ base は config の `git.base_branch` の 1 つだけで、どのチケットも
 
 ### プリセットとモードは github-flow だけで、dg init が値として書き出す
 
-- `dg init --branching` が受けるプリセットと、`dg config branching set` が受けるモードは github-flow（base を書き、ほかの決まりを空にする）だけ。プリセットの値を新しいボードの config に書くだけで、戦略の名前は記録しない。書いた後は普通の設定になる
-- 設定がどのモードに当たるかは、値から毎回読み取る（`dg config branching`）。github-flow で作れない値（手で入れた決まり）はカスタムと読む。後から戦略を替える `dg config branching set` と設定画面も、選んだモードの値を書くだけで、モードの名前は記録しない。プリセットの表と、モードと値の行き来は `packages/core/src/model/branching.ts` が正本
+- `dg init --branching` が受けるプリセットと、`dg config branching set` が受けるモードは github-flow（`git.base_branch` を書く）だけ。プリセットの値を新しいボードの config に書くだけで、戦略の名前は記録しない。書いた後は普通の設定になる
+- 設定がどのモードに当たるかは、値から毎回読み取る（`dg config branching`）。後から戦略を替える `dg config branching set` と設定画面も、選んだモードの値を書くだけで、モードの名前は記録しない。プリセットの表と、モードと値の行き来は `packages/core/src/model/branching.ts` が正本
 
 ## 理由
 

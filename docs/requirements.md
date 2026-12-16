@@ -197,12 +197,11 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `git.data_remote` を `none` にすると、データのリモートをなしにして、データを手元だけに置く（SY-6）。データのブランチがデータのリモートにあるボードでは、チームの値を `none` にする変更を拒み、個人の設定だけ通して警告する。空か、リモートの名前か URL に戻して同期すると、それまでの履歴を push する。画面は `none` の間、カンバンの上の印で知らせる（使い方は [usage.ja.md](usage.ja.md#データを手元だけに置く)）
 - `git.data_branch`：データのリモートでのデータのブランチ名（省けば `deguboard`。5.1）。このブランチだけを取り込み・push する。取り込んだ config でこの値が変わったときは `git.data_remote` と同じく扱い、別のカンバンのブランチを指したときは取り込まずに止まる（エラーと戻し方は `dg guide overview`）
 - `git.base_branch`：チケットの base の既定（TK-15）。変える `config set`・`config unset` は、base の記録がない in_progress・review のチケットに、前の値を同じ書き込みで記録する（細部は `dg config set --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
-- `git.promotions`：長く続くブランチどうしの統合の流れ（`<from>=<to>` の一覧）で、チームだけが持つ。`dg next` が統合チケットの起票を勧める根拠にだけ使い、dg はここから起票もマージもしない（EX-13。値の形は `packages/core/src/model/promote.ts`）
 - `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg pr ready`・`dg pr merge`（EX-6）は `REJECTED` で拒む。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - `merge.method`：`--method` を省いた `dg pr merge` のマージの方法。統合チケット（TK-16）だけは、この値に関わらずマージコミットで入れる。`dg merge`（EX-12）はいつも squash で、この値を見ない（細部は `dg pr merge --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - 新しいボードの `dg init --branching` は github-flow のプリセットだけを受け、base を config に書き、戦略の名前は記録しない。省いても同じで、base は main（`dg init --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
-- `dg config branching` は、上の決まりの今の値から読み取ったブランチ戦略のモードと中の値（モードは github-flow だけで、github-flow で作れなければカスタム）と、git のグラフのデータ（レーン・分かれ目・合流とその方法。Epic・Iteration の base を含む）を、何も書かずに返す。モードは記録しない（結果の形は `dg config branching --help`）
-- `dg config branching set <mode>` は、github-flow のモードと中の値から作った上の決まりの値を、チームの config に 1 回で書く（使わない値は空にする）。モードの名前は記録せず、権限と base の記録は `config set` と同じ。`--dry-run` は書かずに前後を返す（細部は `dg config branching set --help`）
+- `dg config branching` は、`git.base_branch` の今の値から読み取ったブランチ戦略のモードと中の値（モードは github-flow だけ）と、git のグラフのデータ（レーン・分かれ目・合流とその方法。Epic・Iteration の base を含む）を、何も書かずに返す。モードは記録しない（結果の形は `dg config branching --help`）
+- `dg config branching set <mode>` は、github-flow のモードと中の値から作った値（`git.base_branch`）を、チームの config に 1 回で書く。モードの名前は記録せず、権限と base の記録は `config set` と同じ。`--dry-run` は書かずに前後を返す（細部は `dg config branching set --help`）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
 - `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
 - `actions.pre_review_test`：`dg gate --only check`（見直しの前と手直しの後）が `actions.test` の代わりに回す検査。通っても `dg pr ready`・`dg pr merge` の検査（EX-6）には数えず、省けば `actions.test` を回す（選び方は `dg gate --help`）
@@ -309,7 +308,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg pr merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg pr merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし（統合チケットの例外は [ADR-040](adr/ADR-040-promote.md)）、マージの後の検査はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-12 PR のない形（5.10）は、同じ条件と承認（EX-10・EX-11。衝突は手元で判定する）を満たすときだけ、`dg ready` が review に進め、`dg merge` が判定したコミットを手元で base に squash し、記録（TK-14）を残して base を push する。push を拒まれてもマージと記録は残る（細部は `dg merge --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
-- EX-13 `dg next` は、done のチケットで、チケットがすべて done の Epic の dg が作った base か、`git.promotions`（5.10）の from に、統合する先にない変更があれば、統合チケット（TK-16）の起票を勧め、起票は人の承認で行う。統合の PR が競合したら、from を base にしたチケットで直す手順を返す（条件は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
+- EX-13 `dg next` は、done のチケットで、チケットがすべて done の Epic の dg が作った base に `git.base_branch` にない変更があれば、統合チケット（TK-16）の起票を勧め、起票は人の承認で行う。統合の PR が競合したら、from を base にしたチケットで直す手順を返す（条件は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 
 ## 7. 非機能要件
 

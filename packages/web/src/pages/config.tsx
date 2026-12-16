@@ -86,7 +86,7 @@ import { trNode } from "../l10n-node.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import { useUiState } from "../host.js";
 import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
-import { BranchingOverview, branchingModeName } from "./config-branching.js";
+import { BranchingOverview } from "./config-branching.js";
 import { BranchingSetForm } from "./config-branching-set.js";
 import { ListInput } from "./config-list.js";
 import { cellKey, COMMON_COLUMN, modelGrid, type ModelGrid } from "./config-models.js";
@@ -235,7 +235,6 @@ const NAMES: Record<string, string> = {
   "git.data_remote": msg("データのリモート"),
   "git.data_branch": msg("データのブランチ"),
   "git.base_branch": msg("基準のブランチ"),
-  "git.promotions": msg("ブランチどうしの統合の流れ"),
   "worktree.root": msg("worktree の置き場所"),
   "worktree.setup": msg("worktree の準備のコマンド"),
   "priority.high": msg("優先度 high の判断基準"),
@@ -776,11 +775,7 @@ export function ConfigPage() {
               changed={g.changed > 0 ? tr("変更 {0}", g.changed) : null}
               own={g.own > 0 ? tr("自分の値 {0}", g.own) : null}
               // 閉じている間は、節の先頭のモードが見えないので見出しに出す
-              mode={
-                g.id === BRANCHING_GROUP && !open && branching
-                  ? branchingModeName(branching.mode)
-                  : null
-              }
+              mode={g.id === BRANCHING_GROUP && !open && branching ? branching.mode.mode : null}
               open={open}
               onOpen={(next) => setOpen(g.id, next)}
             >

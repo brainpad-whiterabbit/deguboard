@@ -1564,11 +1564,10 @@ describe("dg guide", () => {
     );
     const branching = section(guide, "## The branching strategy");
     for (const word of [
-      "`git.base_branch` and `git.promotions`",
-      "do not work out from the values",
+      "`git.base_branch`",
+      "do not work out from its value",
       "`dg --json --actor agent config branching` (it does not write)",
       "`mode.mode`",
-      "`custom`",
       "`graph.forks`",
       "`graph.merges`",
       "`graph.lanes`",

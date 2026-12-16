@@ -19,7 +19,6 @@ import {
   BRANCHING_MODES,
   type BranchingChange,
   type BranchingMode,
-  type BranchingReading,
   type BranchingValues,
 } from "../model/branching.js";
 import type { BaseCreated } from "../model/common.js";
@@ -42,7 +41,6 @@ export type {
   BranchingMode,
   BranchingModeName,
   BranchingModeValues,
-  BranchingReading,
   ModeValueInput,
 } from "../model/branching.js";
 // 設定画面のテストが config.branching の starts と inputs を core と同じ決まりで組む
@@ -63,12 +61,12 @@ export const configBranching = defineCommand({
   group: "setup",
   summary:
     `Show the branching strategy that the current settings make, without writing anything: the mode read from config's ${BRANCHING_CONFIG_KEYS_TEXT}, and the data of its git graph. ` +
-    `mode.mode is one of ${BRANCHING_MODES.join(", ")}, with the mode's values beside it: github-flow has base (work branches are cut from it and squashed into it, and the other values are empty). It is custom, with no values, when no mode makes exactly these values (such as rules written by hand with dg config set). The mode is not recorded anywhere: it is read from the values every time, and dg does not change what it does by it. ` +
+    `mode.mode is one of ${BRANCHING_MODES.join(", ")}, with the mode's values beside it: github-flow has base (work branches are cut from it and squashed into it). The mode is not recorded anywhere: it is read from the values every time, and dg does not change what it does by it. ` +
     `graph shows what dg does under the current rules, for the config values and the base branches of the open Epics and the Iterations that are not closed. Git is not read, so it does not tell which branches exist. ` +
     `graph.lanes: each lane has name, kind, base, default, epics, and iterations. kind branch is a long-lived branch that the settings, an Epic, or an Iteration name (default: it is git.base_branch; epics and iterations: the ones whose base it is). kind work stands for the work branches of the tickets based on the lane named by base: name is the form of their names (${WORK_BRANCH_FORM}). A work lane is told apart by its base. ` +
     `graph.forks: { from, to, kind, created }, where the branch named by to is cut from the one named by from. kind work: dg ticket claim cuts a work branch (to is the name of the work lane and from is its base). kind base: the base of an Epic or an Iteration, which the first claim creates from git.base_branch when the code remote does not have it; created tells whether dg recorded that it created it (null for kind work). ` +
-    `graph.merges: { from, to, kind, method }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the long-lived branch from into to, for each entry of git.promotions and for each Epic base that dg created (into the to that git.promotions gives it, or else git.base_branch), as dg next suggests. method is what the merging command chooses: dg pr merge when --method is omitted (dg pr merge --help), or, with review.mode local, dg merge, which always squashes (dg merge --help). ` +
-    `keys lists the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}), in that order. ` +
+    `graph.merges: { from, to, kind, method }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the base of an open Epic that dg created (from) into git.base_branch (to), as dg next suggests. method is what the merging command chooses: dg pr merge when --method is omitted (dg pr merge --help), or, with review.mode local, dg merge, which always squashes (dg merge --help). ` +
+    `keys lists the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}). ` +
     `starts gives, for each mode, the values that dg config branching set <mode> starts from when a value is omitted: the current values for the mode that was read, and for the others the mode's defaults with the current git.base_branch as the base. ` +
     `inputs maps the name of each mode value (as in mode and starts, such as base) to the name of the input of config.branching.set that takes it`,
   input: z.object({}),
@@ -98,9 +96,9 @@ export const configBranching = defineCommand({
 export interface BranchingSetResult {
   /** 書いた（dry_run では書くことになる）モードと中の値。記録はしない */
   mode: BranchingMode;
-  /** 書く前の値から読み取ったモード。custom なら、手で入れた決まりを選んだモードの値で置き換える */
-  previous: BranchingReading;
-  /** ブランチ戦略の値それぞれの書く前と後（BRANCHING_CONFIG_KEYS の順）。モードが使わないキーは after が空 */
+  /** 書く前の値から読み取ったモード */
+  previous: BranchingMode;
+  /** ブランチ戦略の値それぞれの書く前と後（BRANCHING_CONFIG_KEYS の順） */
   changes: BranchingChange[];
   /** 何も書かずに changes だけを返したか */
   dry_run: boolean;
@@ -129,10 +127,10 @@ export const configBranchingSet = defineCommand({
   positionals: ["mode"],
   group: "setup",
   summary:
-    `Write the branching strategy of a mode to the team's config.yaml: the values ${BRANCHING_CONFIG_KEYS_TEXT} are replaced together, in one commit, by the ones that the mode and its values make, and the keys that the mode does not use are emptied (rules written by hand are removed). ` +
+    `Write the branching strategy of a mode to the team's config.yaml, in one commit: what the mode and its values make replaces the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}). ` +
     `The modes and their values: ${BRANCHING_MODES.map((name) => `${name} takes ${flagsOf(name)}`).join("; ")} (what each mode and value means is in dg config branching --help). A value that is omitted keeps the current one when the current settings already read as this mode, and otherwise takes the mode's default with the current git.base_branch as its base (dg config branching gives these as starts). ` +
-    `The name of the mode is not recorded anywhere: only the values are written, and dg config branching reads the mode back from them. Values that the config does not accept, or that would not read back as the mode, are rejected (VALIDATION_FAILED), and so is a new prefix when a branch with the same name exists. ` +
-    `Returns mode (the mode and values written), previous (the mode read from the values before; custom means rules written by hand are replaced), and changes: { key, before, after, changed } for each of these keys. --dry-run writes nothing and returns the same, to show before and after first. Personal settings are not written. When nothing would change, nothing is written. ` +
+    `The name of the mode is not recorded anywhere: only the values are written, and dg config branching reads the mode back from them. Values that the config does not accept are rejected (VALIDATION_FAILED). ` +
+    `Returns mode (the mode and values written), previous (the mode read from the values before), and changes: { key, before, after, changed } for each of these keys. --dry-run writes nothing and returns the same, to show before and after first. Personal settings are not written. When nothing would change, nothing is written. ` +
     BASE_PIN_NOTE +
     TEAM_GOVERNANCE_NOTE,
   input: z.object({
@@ -175,13 +173,11 @@ export const configBranchingSet = defineCommand({
         );
         // base の記録は config.set と同じ処理を通す（前の値と比べるので、書く前に呼ぶ）
         notes = await pinBaseBeforeChange(ctx, "git.base_branch", values.git.base_branch);
-        // ファイルに書いてあるとおりの値を元にし、ブランチ戦略のキーだけを置き換える。空の一覧はキーを消す（既定と同じ）
+        // ファイルに書いてあるとおりの値を元にし、ブランチ戦略のキーだけを置き換える
         const raw = await ctx.store.readTeamConfigRaw();
-        const list = (entries: readonly string[] | undefined) =>
-          entries === undefined || entries.length === 0 ? undefined : [...entries];
-        let git = nestedConfigValue(raw["git"], ["base_branch"], values.git.base_branch);
-        git = nestedConfigValue(git, ["promotions"], list(values.git.promotions));
-        await ctx.store.writeConfig({ git });
+        await ctx.store.writeConfig({
+          git: nestedConfigValue(raw["git"], ["base_branch"], values.git.base_branch),
+        });
         return result;
       },
       {

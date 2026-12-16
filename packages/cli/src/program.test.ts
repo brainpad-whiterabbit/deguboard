@@ -252,19 +252,14 @@ describe("dg", () => {
   it("config branching は、読み取ったモードとグラフのデータを --json とテキストで出し、--help がある（t1369）", async () => {
     const f = await fixture();
     expect((await dg(f.cloneA, ["init", "--base-branch", "develop"])).code).toBe(0);
-    // github-flow で作れない手で入れた決まり（develop に集めて main へ統合する）
-    expect((await dg(f.cloneA, ["config", "set", "git.promotions", "develop=main"])).code).toBe(0);
 
     const json = await dg(f.cloneA, ["--json", "config", "branching"]);
     expect(json.json()).toMatchObject({
       ok: true,
       data: {
-        mode: { mode: "custom" },
+        mode: { mode: "github-flow", base: "develop" },
         graph: {
-          merges: [
-            { from: "<id>-<value>", to: "develop", kind: "work", method: "squash" },
-            { from: "develop", to: "main", kind: "promote", method: "merge" },
-          ],
+          merges: [{ from: "<id>-<value>", to: "develop", kind: "work", method: "squash" }],
         },
       },
       write: null,
@@ -274,13 +269,14 @@ describe("dg", () => {
     const text = await dg(f.cloneA, ["config", "branching"]);
     expect(text.code).toBe(0);
     const lines = text.out.split("\n").map((l) => l.trim().split(/\s{2,}/));
-    expect(lines).toContainEqual(["mode.mode: custom"]);
+    expect(lines).toContainEqual(["mode.mode: github-flow"]);
+    expect(lines).toContainEqual(["mode.base: develop"]);
     for (const table of ["graph.lanes:", "graph.forks:", "graph.merges:"])
       expect(lines).toContainEqual([table]);
     expect(lines).toContainEqual(["name", "kind", "base", "default", "epics", "iterations"]);
     expect(lines).toContainEqual(["<id>-<value>", "work", "develop", "false"]);
     expect(lines).toContainEqual(["from", "to", "kind", "method"]);
-    expect(lines).toContainEqual(["develop", "main", "promote", "merge"]);
+    expect(lines).toContainEqual(["<id>-<value>", "develop", "work", "squash"]);
     expect(text.out).not.toContain("[object Object]");
 
     const help = await dg(f.cloneA, ["config", "branching", "--help"]);

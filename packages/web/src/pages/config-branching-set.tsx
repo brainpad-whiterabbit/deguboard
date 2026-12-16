@@ -1,5 +1,5 @@
 // 設定画面の「ブランチ戦略」の節の、モードを選んで書く欄（UI-14）。core の返したモード（github-flow だけ）から選び、そのモードの中の値を入れて、
-// config のブランチ戦略の値をまとめて書く。値を作るのも、入れ始めの中の値・書く前後・使わないキーを空にすることを決めるのも
+// config のブランチ戦略の値をまとめて書く。値を作るのも、入れ始めの中の値・書く前後を決めるのも
 // core（config.branching の starts と、config.branching.set）で、画面は選んだモードと欄の値を渡し、返った前後を出すだけにする。
 // 保存の前に config.branching.set を dry_run で呼んで値の変更前と変更後を見せ、「保存する」で同じ入力を書く。
 // モードの名前は記録しない（書くのは値だけ）。書き先はチームの config.yaml だけ
@@ -19,7 +19,7 @@ import { modeValueLabel } from "./config-branching.js";
 import { formatValue } from "./config-source.js";
 
 /** モードを選ぶ欄の下の注記 */
-const SET_NOTE = msg("選んだモードの値で、ブランチ戦略の値をまとめて書く（使わない値は空にする）");
+const SET_NOTE = msg("選んだモードの値で、ブランチ戦略の値をまとめて書く");
 
 /** 欄の値。鍵は core の BranchingMode の中の値の名前（github-flow の base）で、値は文字 */
 type ModeDraft = Record<string, string>;
@@ -221,13 +221,6 @@ function ConfirmChanges({
           <code>config.yaml</code>,
         )}
       </p>
-      {preview.previous.mode === "custom" ? (
-        <p className="config-branching-custom">
-          {tr(
-            "今の値はカスタム（どのモードの値とも一致しない）。手で入れた決まりは消え、選んだモードの値に置き換わる",
-          )}
-        </p>
-      ) : null}
       <table className="config-branching-changes">
         <thead>
           <tr>
