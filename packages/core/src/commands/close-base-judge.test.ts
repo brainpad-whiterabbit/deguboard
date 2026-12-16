@@ -1,4 +1,4 @@
-// Epic・Iteration を閉じてよいかを base から決める判定（close-base-judge.ts。EP-4・IT-1）。git もファイルも読まない。
+// Epic・Iteration を閉じてよいかを base から決める判定（close-base-judge.ts。EP-4・IT-6）。git もファイルも読まない。
 // git から事実を読む経路と、dg epic close・dg iteration close を通す経路の代表は close-base.test.ts
 
 import { describe, expect, it } from "vitest";

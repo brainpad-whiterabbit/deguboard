@@ -134,7 +134,7 @@ feature モード（`git.branching.mode: feature`）では、作業ブランチ�
 
 図は 1 つずつの場合を示します。チケットの名前は例です。
 
-**統合（promote のチケット）。** 長く続くブランチ `feature-x` を `main` へ入れます。promote のチケットは、作業ブランチに `feature-x`、base に `main` を持つので、PR の head は長く続くブランチそのものになります。`feature-x` が dg の作った Epic の base で、Epic のチケットがすべて done になると、`dg next` が起票を勧めます。起票は人が承認します。
+**統合（promote のチケット）。** 長く続くブランチ `feature-x` を `main` へ入れます。promote のチケットは、作業ブランチに `feature-x`、base に `main` を持つので、PR の head は長く続くブランチそのものになります。`feature-x` が dg の作った Epic か Iteration の base で、そのチケットがすべて done になると、`dg next` が起票を勧めます。起票は人が承認します。このブランチを統合するまで、dg はその Epic・Iteration を閉じるのを拒みます。
 
 ```mermaid
 gitGraph

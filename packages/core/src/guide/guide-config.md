@@ -57,7 +57,7 @@ Moving the data to another remote or branch (`git.data_remote`, `git.data_branch
 
 - **Mode**: `mode.mode` and the mode's values beside it
 - **Work**: from `graph.forks` and `graph.merges` whose `kind` is `work`, which branch the work branches are cut from and merged into, under which name, and by which method
-- **Promotion**: from `graph.merges` whose `kind` is `promote`, which Epic's base branch that dg created is merged into `git.base_branch` by a promote ticket, and by which method
+- **Promotion**: from `graph.merges` whose `kind` is `promote`, which base branch that dg created for an Epic or an Iteration is merged into `git.base_branch` by a promote ticket, and by which method (until it is merged, closing that Epic or Iteration is refused)
 - **Epics and Iterations**: from `graph.lanes`, the ones that have their own base
 
 What each field means is in `dg config branching --help`.

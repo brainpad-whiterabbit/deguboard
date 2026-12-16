@@ -1,4 +1,4 @@
-// Epic・Iteration を閉じてよいかを、その base から決める（EP-4・IT-1。判断は ADR-040）：dg が作った base に、既定の base
+// Epic・Iteration を閉じてよいかを、その base から決める（EP-4・IT-6。判断は ADR-040）：dg が作った base に、既定の base
 // （config の git.base_branch）にない変更が残っている間は閉じない。閉じると、集めた変更が統合されないまま、まとまりが終わった
 // ことになる。git もファイルも読まない：base の事実（Epic・Iteration の base と base_created）と、呼び手が git から読んだ事実
 // （git/promotion.ts の readPromotion）を受けて決める。Epic と Iteration は同じ関数を通る。組み合わせは

@@ -1,4 +1,4 @@
-// dg iteration close と dg epic close が、dg の作った base に統合していない変更があれば拒む経路の代表（EP-4・IT-1）を、
+// dg iteration close と dg epic close が、dg の作った base に統合していない変更があれば拒む経路の代表（EP-4・IT-6）を、
 // git を通して確かめる。拒むかの組み合わせは close-base-judge.test.ts が網羅するので、ここは経路だけを通す：
 // 変更がある・squash で統合済み・消したブランチ・届かないリモート・もう閉じた・人が用意した base・エージェントの承認つきの close
 
@@ -57,7 +57,7 @@ async function epicWithCreatedBase(ctx: CommandContext) {
   await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "テスト" });
 }
 
-describe("dg iteration close は、dg の作った base に統合していない変更があれば拒む（IT-1）", () => {
+describe("dg iteration close は、dg の作った base に統合していない変更があれば拒む（IT-6）", () => {
   it("既定の base にない変更がある間は拒んで理由と統合の手順を返し、何も書かない。起票した後はそのチケットを進める手順にし、squash で統合した後は閉じる。閉じた後の close は base を読まずに拒む", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);

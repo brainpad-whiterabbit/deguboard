@@ -366,7 +366,7 @@ export const iterationClose = defineCommand({
         const it = ctx.store.require("iteration", input.iteration);
         if (it.data.status === "closed")
           throw new OperationError("REJECTED", `${it.id} is already closed`);
-        // dg が作った base に統合していない変更があれば閉じない（IT-1。Epic と同じ判定）
+        // dg が作った base に統合していない変更があれば閉じない（IT-6。Epic と同じ判定）
         const unchecked = await requireMergedBase(ctx, closeGroupOf("iteration", it.data), before);
         if (unchecked) warnings.push(unchecked);
         const tickets = ticketsInIteration(ctx.store, it.id);

@@ -1,4 +1,4 @@
-// dg epic close と dg iteration close が、閉じる前に base を確かめる入口（EP-4・IT-1）。ここは事実を集めるだけで、
+// dg epic close と dg iteration close が、閉じる前に base を確かめる入口（EP-4・IT-6）。ここは事実を集めるだけで、
 // 閉じてよいかは close-base-judge.ts の git を読まない関数が決める。Epic と Iteration は同じ入口を通る
 
 import { OperationError } from "../errors.js";
