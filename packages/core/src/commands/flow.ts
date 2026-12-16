@@ -80,7 +80,7 @@ export interface FlowFacts {
   /**
    * 見直しとリリースの判定で「すべて done か abandoned」を見るチケット。Iteration の指定では対象と同じ、
    * チケットの指定では対象とその Iteration のチケット（guide-all の「Deciding the target」）。<S> がなければ空。
-   * ラベル release-<S> のチケット（リリースの段で起票する PR のチケットと公開のチケット、Iteration の base を dg が作ったときは統合チケットも）は除く。リリースの段の途中で残っていても、リリースを返し続けるため
+   * ラベル release-<S> のチケット（リリースの段で起票する PR のチケットと公開のチケット、リリースの前に統合するブランチごとの統合チケット）は除く。リリースの段の途中で残っていても、リリースを返し続けるため
    */
   releaseScope: readonly FlowTicket[];
   /** 割り当ての候補（flow-records.ts の flowCandidates） */
@@ -385,7 +385,14 @@ export const FLOW_GUIDE: Record<FlowStageName, FlowGuideRef> = {
     ],
   },
   close: { topic: "done", sections: ["Closing a Plan"] },
-  release: { topic: "release", sections: ["Release steps", "When there are no release steps"] },
+  release: {
+    topic: "release",
+    sections: [
+      "Release steps",
+      "Done tickets on an unmerged branch",
+      "When there are no release steps",
+    ],
+  },
   stop: { topic: "all", sections: ["Choosing the next step"] },
 };
 
@@ -816,7 +823,7 @@ export const flowNext = defineCommand({
     "The target is one Iteration, one Plan, or one or more tickets. The stage is the first of these eight rules that applies, in order " +
     "(1 assign: some candidate has not been seen by an assign checkpoint, <S> is not audited, and --no-assign is not given / " +
     "2 check: no check checkpoint matches the current tickets / 3 plan: an approval-waiting Plan includes the target / 4 work: an approved Plan that includes the target has unfinished tickets, and if none, an approved open Plan that includes the target is finished (close: plan close) / " +
-    "5 plan: an open Plan does not include some todo / 6 audit: all tickets of <S> are done or abandoned but not yet audited / 7 release: the same, and audited. Tickets labeled release-<S> (the release tickets that the release steps file: the PR ticket, the publishing ticket, and, when dg created the Iteration's base, the promote ticket) are not counted in 6 and 7 nor planned in 5, so release keeps returning until <S> is closed / 8 stop. If <S> is closed, nothing is assigned, and the flow stops as finished before 6 and 7). " +
+    "5 plan: an open Plan does not include some todo / 6 audit: all tickets of <S> are done or abandoned but not yet audited / 7 release: the same, and audited. Tickets labeled release-<S> (the release tickets that the release steps file: the PR ticket, the publishing ticket, and a promote ticket for each branch that the release merges first) are not counted in 6 and 7 nor planned in 5, so release keeps returning until <S> is closed / 8 stop. If <S> is closed, nothing is assigned, and the flow stops as finished before 6 and 7). " +
     "Whether assign, check, and audit are finished is read from the checkpoint records of <S> (checkpoints of the Iteration, added by dg checkpoint), so a flow goes on from where it was across conversations, people, and machines. A record counts only while its basis holds, and records from before dg iteration reopen are not counted. " +
     "Assign: the candidates are the unfinished target tickets that are not in an Iteration, for a ticket or Plan target only. An Iteration target has no candidates, so it never returns assign (putting other todos into the Iteration is left to the assignment steps, dg guide assign, when a person asks for it), and --no-assign has a meaning only for a ticket or Plan target. A record holds the candidates it saw, and only candidates that no record has seen are asked about. " +
     "Check: a record holds a hash of the tickets (which tickets there are, and each one's title, body without the acceptance marks, priority, labels, dependencies, Epic, and Iteration; not its Status, assignee, branch, PR, or gate level), and it stops counting when they change. " +

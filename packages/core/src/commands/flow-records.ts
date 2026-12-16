@@ -89,7 +89,7 @@ export function flowCandidates(store: Store, target: FlowTarget): string[] {
 /**
  * 見直しとリリースの判定で「すべて done か abandoned」を見るチケット。Iteration の指定では対象と同じ、
  * チケットの指定では対象とその Iteration のチケット。<S> がなければ空。
- * ラベル release-<S> のチケット（リリースの段で起票する PR のチケットと公開のチケット、Iteration の base を dg が作ったときは統合チケットも）は除く。リリースの段の途中で残っていても、リリースを返し続けるため
+ * ラベル release-<S> のチケット（リリースの段で起票する PR のチケットと公開のチケット、リリースの前に統合するブランチごとの統合チケット）は除く。リリースの段の途中で残っていても、リリースを返し続けるため
  */
 export function releaseScopeOf(store: Store, target: FlowTarget): Ticket[] {
   const s = target.iteration;
