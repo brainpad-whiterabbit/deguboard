@@ -66,7 +66,7 @@ dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選�
 
 - `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから、プリセットを使います：`~/.local/share/deguboard/dg init --branching <プリセット>`。
 - 後からモードや中の値を替えるときは、`dg config branching set <モード>` を実行する（例：`dg config branching set feature --unit iteration`。`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。省いた値は今のまま
-- dg が作った feature ブランチは、統合チケットで `git.base_branch` へ統合する：Epic か Iteration のチケットがすべて done になると `dg next` が起票を勧め、起票は人が承認する。統合するまで、`dg epic close` と `dg iteration close` は拒まれて手順を返す。`/dgrelease` は、リリースの準備の前に Iteration のブランチを統合する
+- dg が作った feature ブランチは、統合チケットで `git.base_branch` へ統合する：Epic か Iteration のチケットがすべて done になると `dg next` が起票を勧め、起票は人が承認する。統合するまで、`dg epic close` と `dg iteration close` は拒まれて手順を返す。`/dgrelease` は、リリースの準備の前に、Iteration の done のチケットが残っている Epic・Iteration のブランチを見せ、承認されたものを統合する
 - モードを替えても、始めた作業は動かない。claim が Epic・Iteration に書いた base は、`github-flow` に戻しても残り、後のチケットはそこに集まり続ける。戻した後に外すときは `dg epic update <id> --base none` か `dg iteration update <id> --base none`。細部は `dg config branching set --help` と `dg ticket claim --help`
 
 ## Workflow
