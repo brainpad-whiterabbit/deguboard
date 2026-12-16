@@ -12,7 +12,7 @@ Explains the settings of deguboard (`config.yaml`) and the board's Workflow (`wo
 - The keys after the Skill call (`/dgconfig commit.mode work.parallel`), or the items named in the instruction, are the targets. A group (`models`, `actions`) means every item under it. The instruction says whether to explain or to change, and gives the new value
 - A key that starts with `workflow.` (`workflow.flow`, `workflow.flow.assign`, as the Workflow tab of the settings screen passes) is an item of `workflow.yaml`: follow "The Workflow" below
 - A question ("what is `commit.mode`?", "what do you recommend?") asks for an explanation: explain and stop, without proposing to write. Change only when a human asks for a change
-- A name that is not among the `fields` of `config show --fields` (other than `retro.perspectives` and `labels.axes`, which `fields` leaves out): say so and show the keys that are close. Do not guess
+- A name that is not among the `fields` of `config show --fields` (other than `retro.perspectives` and `labels.axes`, which `fields` leaves out): say so and show the keys that are close. Do not guess. When the `warnings` of `config show` name it as an item that dg no longer uses, say that its value has no effect, and propose removing it with the command in the warning (approved and written as in "Changing")
 - No target given: show the items whose value differs from the default (key, value, default, scope) and the groups of the rest, and ask what to explain or change, with the choices below
 
 {{choices}}

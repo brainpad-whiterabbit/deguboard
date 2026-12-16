@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
 import { UsageError } from "../errors.js";
 import { checkOutside } from "../git/outside.js";
+import { withWrite } from "../git/write.js";
 import { readBranchingMode } from "../model/branching.js";
 import { configFields, defaultConfig, flattenConfig } from "../model/config.js";
+import { REMOVED_CONFIG_KEYS } from "../storage/removed-config-keys.js";
 import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import { epicClose, epicCreate } from "./epic.js";
@@ -479,6 +481,63 @@ describe("用意", () => {
     const bv = await runCommand(validate, broken, {});
     expect(bv.data.ok).toBe(true);
     expect(bv.data.issues.map((i) => [i.severity, i.code])).toEqual([["warning", "yaml_error"]]);
+  });
+
+  it("なくした項目がチームの config.yaml に残っていれば validate と config.show が名前を挙げて警告し、案内した config unset で消える（残り方の組み合わせは storage/removed-config-keys.test.ts）", async () => {
+    const f = await initializedFixture();
+    const writer = await reopenInitialized(f);
+    expect((await runCommand(validate, writer, {})).data.issues).toEqual([]);
+    expect((await runCommand(configShow, writer, {})).warnings).toEqual([]);
+    // 前の版の dg が書いた形を、dg の書き込みとして直に書く
+    const { git: gitConfig, merge } = writer.store.teamConfig;
+    await withWrite(
+      writer,
+      () =>
+        writer.store.writeConfig({
+          git: {
+            ...gitConfig,
+            label_bases: ["hotfix=main"],
+            label_prefixes: [],
+            promotions: ["develop=main"],
+          },
+          merge: { ...merge, base_methods: ["main=merge"] },
+        }),
+      { message: "前の版の項目を書く" },
+    );
+
+    const ctx = await reopenInitialized(f);
+    const found = (await runCommand(validate, ctx, {})).data;
+    // 警告なので、validate は通る
+    expect(found.ok).toBe(true);
+    expect(found.issues.map((i) => [i.severity, i.code, i.message.split(" ")[0]])).toEqual(
+      REMOVED_CONFIG_KEYS.map((key) => ["warning", "removed_config_key", key]),
+    );
+    const texts = found.issues.map((i) => `config.yaml: ${i.message}`);
+    expect((await runCommand(configShow, ctx, {})).warnings).toEqual(texts);
+    expect((await runCommand(configShow, ctx, { fields: true })).warnings).toEqual(texts);
+    // 読めないファイルの数（VS Code の状態の表示）には数えない
+    expect(ctx.store.issues).toEqual([]);
+
+    // 警告の文が案内するコマンドの項目をそのまま渡すと、その項目だけが消える
+    for (const [index, issue] of found.issues.entries()) {
+      const key = /`dg config unset ([^`]+)`/.exec(issue.message)![1]!;
+      await runCommand(configUnset, ctx, { key });
+      expect((await runCommand(configShow, ctx, {})).warnings).toEqual(texts.slice(index + 1));
+    }
+    const text = await readFile(path.join(ctx.repo.dataDir, "config.yaml"), "utf8");
+    for (const key of REMOVED_CONFIG_KEYS) expect(text).not.toContain(key.split(".")[1]);
+    expect((await runCommand(validate, ctx, {})).data.issues).toEqual([]);
+
+    // 個人の config.yaml に書いたものは、前からの「無視した」警告が名前を挙げる（同じ項目を 2 回は知らせない）
+    await mkdir(ctx.repo.localDir, { recursive: true });
+    await writeFile(
+      path.join(ctx.repo.localDir, "config.yaml"),
+      "git:\n  label_bases: [hotfix=main]\n",
+    );
+    const personal = await reopenInitialized(f);
+    expect((await runCommand(validate, personal, {})).data.issues.map((i) => i.message)).toEqual([
+      "Ignored the personal setting git.label_bases",
+    ]);
   });
 
   it("config.show --fields はこのクローンのリモートの名前と、認証情報を落とした URL を名前の順で返す（URL の形の組み合わせは git/repo.test.ts）", async () => {
