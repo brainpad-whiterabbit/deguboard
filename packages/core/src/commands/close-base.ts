@@ -1,5 +1,5 @@
 // dg epic close と dg iteration close が、閉じる前に base を確かめる入口（EP-4・IT-6）と、dg next の統合の勧めと同じ事実を
-// git から読む入口（readBoardPromotion）。ここは事実を集めるだけで、閉じてよいかは close-base-judge.ts の、変更があるかは
+// git から読む入口（readBoardPromotion）と、base を書き換える update が通る入口（requireBaseChange。git は読まない）。ここは事実を集めるだけで、閉じてよいかは close-base-judge.ts の、変更があるかは
 // promote-next.ts の、git を読まない関数が決める。Epic と Iteration は同じ入口を通る
 
 import { OperationError } from "../errors.js";
@@ -9,8 +9,14 @@ import { AbortWrite } from "../git/write.js";
 import { isTerminal } from "../model/common.js";
 import type { Promote } from "../model/promote.js";
 import type { CommandContext } from "./define.js";
-import { closeBaseOf, judgeCloseBase, type CloseGroupFacts } from "./close-base-judge.js";
+import {
+  closeBaseOf,
+  judgeBaseChange,
+  judgeCloseBase,
+  type CloseGroupFacts,
+} from "./close-base-judge.js";
 import { sortedDocs } from "./helpers.js";
+import { rejectUnjudgedAuto, requireOperation, type PermissionInput } from "./permission.js";
 import {
   groupTicketsOf,
   promotedHeadOfPr,
@@ -52,6 +58,32 @@ export async function readBoardPromotion(
       if (head) yield head;
     }
   });
+}
+
+/**
+ * dg epic update と dg iteration update が、base を書く前に通る入口（EP-6・IT-5）。要るかは close-base-judge.ts の judgeBaseChange が
+ * 決め、要るときは Core の固定（drop_created_base）で判定して、通れば警告（なければ undefined）を返す。next は書く値（外すなら
+ * undefined）。何も判定しないときの --auto は、ほかのコマンドと同じに拒む。base を書かない update は、base に今の値を渡す
+ */
+export function requireBaseChange(
+  ctx: CommandContext,
+  group: CloseGroupFacts,
+  next: string | undefined,
+  input: PermissionInput,
+): string | undefined {
+  const judged = judgeBaseChange(group, next, ctx.store.config.git.base_branch);
+  if (judged.kind === "free") {
+    rejectUnjudgedAuto(ctx, input, `this update of ${group.id}`);
+    return undefined;
+  }
+  requireOperation(
+    ctx,
+    { command: `${group.kind}.update`, fixed: "drop_created_base" },
+    input,
+    judged.what,
+    { note: judged.note },
+  );
+  return judged.warning;
 }
 
 /** 書き込みの前に git から読んだ、base とその統合する先の事実 */

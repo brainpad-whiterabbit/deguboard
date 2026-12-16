@@ -1,11 +1,13 @@
 // Epic・Iteration を閉じてよいかを、その base から決める（EP-4・IT-6。判断は ADR-040）：dg が作った base に、既定の base
 // （config の git.base_branch）にない変更が残っている間は閉じない。閉じると、集めた変更が統合されないまま、まとまりが終わった
-// ことになる。git もファイルも読まない：base の事実（Epic・Iteration の base と base_created）と、呼び手が git から読んだ事実
+// ことになる。この守りを外す操作（その base を外す・変える。EP-6・IT-5）に人の承認が要るかも、ここで決める（judgeBaseChange）。
+// git もファイルも読まない：base の事実（Epic・Iteration の base と base_created）と、呼び手が git から読んだ事実
 // （git/promotion.ts の readPromotion）を受けて決める。Epic と Iteration は同じ関数を通る。組み合わせは
 // close-base-judge.test.ts が網羅し、git を通す経路の代表は close-base.test.ts
 
 import type { PromotionRead } from "../git/promotion.js";
 import { groupPromoteTargetOf, type Promote } from "../model/promote.js";
+import { shellQuote as q } from "../shell-quote.js";
 import { agentDg as dg } from "./helpers.js";
 import {
   groupName,
@@ -19,6 +21,10 @@ import {
 /** dg epic close と dg iteration close のヘルプに載せる、base で拒む条件（同じ文） */
 export const CLOSE_BASE_HELP = (kind: "Epic" | "Iteration"): string =>
   `Rejected while the ${kind}'s base branch that dg created (base equal to base_created.branch of dg ${kind.toLowerCase()} show, whatever config's git.branching.mode is now) has changes that config's git.base_branch does not have: dg fetches the two branches to compare them, and the error gives the steps to merge the branch with a promote ticket first; when tickets of the ${kind} are not finished (promote tickets${kind === "Iteration" ? " and the release tickets labeled release-<S>" : ""} aside, as for the suggestion of dg next), it names them first, to be finished or moved out before the promote. A base that a person prepared, a branch that is gone (deleted after it was merged), one whose merge would not change git.base_branch (already squash-merged), and one whose tip is still the tip that a done promote ticket with the same branches merged (merged.head of dg ticket show, or the head of its pull request that was merged into git.base_branch; git.base_branch may have changed the same lines since) do not reject; a pull request merged into another branch does not count. When that pull request cannot be read (gh is missing or fails), the two tips alone decide, and a rejection names the pull request and the reason. When the two branches cannot be compared (the remote cannot be reached, or git fails to merge them; a conflict is not a failure and counts as changes), the ${kind} is closed with a warning.`;
+
+/** dg epic update と dg iteration update のヘルプに載せる、dg が作った base を外す・変えるときの条件（同じ文） */
+export const dropBaseHelp = (kind: "Epic" | "Iteration"): string =>
+  `Removing or changing the base while it is the branch that dg created for the ${kind} (base equal to base_created.branch, and not config's git.base_branch) needs a person's decision, because dg then neither suggests merging that branch nor refuses to close the ${kind} while the branch has unmerged changes. This is fixed in Core, and workflow.yaml cannot change it: an agent's call without --approved-by is rejected (TRANSITION_REJECTED; --auto does not pass it), the approver is recorded in the commit message, and when the base is removed or changed, by a person too, a warning names the branch that may stay unmerged. dg does not read git here, so this holds for a branch that is already merged too. Writing the same base again, writing that branch back after it was removed, and changing a base that a person prepared need no approval`;
 
 /** 閉じる Epic・Iteration の base の事実 */
 export interface CloseGroupFacts extends PromoteGroup {
@@ -37,6 +43,42 @@ export interface CloseGroupFacts extends PromoteGroup {
 export function closeBaseOf(group: CloseGroupFacts, defaultBase: string): Promote | undefined {
   const to = groupPromoteTargetOf(group, defaultBase);
   return group.base === undefined || to === undefined ? undefined : { from: group.base, to };
+}
+
+/**
+ * Epic・Iteration の base を書き換えてよいか。free は誰でもできる。guarded は、エージェントには人の承認が要り（Core の固定の
+ * drop_created_base）、通ったときは警告する。what は操作を表す句、note は拒む文に足す案内、warning は書いた後の警告
+ */
+export type BaseChangeJudgment =
+  | { kind: "free" }
+  | { kind: "guarded"; what: string; note: string; warning: string };
+
+/**
+ * まとまりの base を next（外すなら undefined）に書き換えるのに、人の承認が要るか。要るのは、今の base が統合の勧めと閉じるのを
+ * 拒む判定の対象（closeBaseOf。dg が作った base で、統合する先がある）で、それが別の値になるときだけ：書き換えると、そのどちらも
+ * 働かなくなる。同じ値を書き直す・base がない・人が用意した base・記録と違う base（外した後に元へ戻すのも含む）は free。
+ * 統合していない変更があるかは git から読まない：update は手元の記録だけで済む操作で、届かないリモートで止めたくない。
+ * そのため文は、統合済みのブランチでも正しいように「ありうる（may have）」と言う
+ */
+export function judgeBaseChange(
+  group: CloseGroupFacts,
+  next: string | undefined,
+  defaultBase: string,
+): BaseChangeJudgment {
+  const pair = closeBaseOf(group, defaultBase);
+  if (pair === undefined || next === pair.from) return { kind: "free" };
+  const { from, to } = pair;
+  const { id, kind } = group;
+  const created = `the branch that dg created for ${groupName(group)}`;
+  return {
+    kind: "guarded",
+    what:
+      next === undefined
+        ? `removing the base of ${id} (${from}, ${created})`
+        : `changing the base of ${id} from ${from} (${created}) to ${next}`,
+    note: `Tell the person that ${from} may have changes that are not yet in ${to}, and that once it is not the base of ${id}, dg neither suggests merging it nor refuses to close ${id} because of them. To keep the base until those changes are merged instead, use a promote ticket from ${from} into ${to}: advance the one already filed, or ask a person whether to file one, and only when the person approves, run ${promoteCreateCommand(pair, group)} (see "Advancing a promote ticket" in dg guide work)`,
+    warning: `${from}, ${created}, is no longer the base of ${id}. It may have changes that are not yet in ${to}, and dg neither suggests merging it nor refuses to close ${id} because of them now. If it has changes to keep, merge it with a promote ticket (dg ticket create --help: --promote-from ${q(from)} --promote-to ${q(to)}), or write it back as the base (dg ${kind} update ${id} --base ${q(from)})`,
+  };
 }
 
 /** 閉じてよいかを決める事実 */
@@ -70,7 +112,7 @@ export type CloseBaseJudgment =
  *     もう起票してあれば、そのチケットを進める手順にする。終わっていない作業のチケット（unfinished）があれば、それを名指しして、
  *     統合の前に終えるか移すよう先に言う：統合の勧め（dg next）はチケットがすべて done になるまで待つので、拒む文だけが
  *     先に統合させると、作りかけの base を統合して、後でもう一度統合することになる。統合せずに閉じる道は、人が base を
- *     外すこと（外すと dg の base でなくなる）だけで、Epic の force では越えられない。終わった統合チケットの PR を
+ *     外す（エージェントなら人の承認を得て外す。judgeBaseChange）ことだけで、Epic の force では越えられない。終わった統合チケットの PR を
  *     読めなかった（read の unread）ときは、その PR と理由を拒む文に足す：統合済みかを確かめられていないことを伝える
  *   - 読めて変更がない（同じ先端・squash で統合済み・終わった統合チケットが統合した先端のまま）と、base のブランチがない
  *     （統合の後に消した）：通す
@@ -102,7 +144,7 @@ export function judgeCloseBase(f: CloseBaseFacts): CloseBaseJudgment {
     return {
       kind: "refuse",
       message: `${id} cannot be closed: ${pair.from}, the base branch that dg created for ${groupName(f.group)}, has changes that ${pair.to} does not have (${commits} commits)${unfinished.length === 0 ? "" : `, and ${unfinished.join(", ")} not finished`}${unread === "" ? "" : `. ${unread}`}`,
-      how: `${unread === "" ? "" : `If that pull request already merged ${pair.from}, resolve what kept dg from reading it (the reason above) and close ${id} again. Otherwise: `}${first}${merge}, and close ${id} again. To close ${id} without merging the branch, a person removes its base first (dg ${kind} update ${id} --base none); do not remove it on your own`,
+      how: `${unread === "" ? "" : `If that pull request already merged ${pair.from}, resolve what kept dg from reading it (the reason above) and close ${id} again. Otherwise: `}${first}${merge}, and close ${id} again. To close ${id} without merging the branch, its base has to be removed first (dg ${kind} update ${id} --base none), which is a person's decision: an agent's call is refused without a person's approval`,
     };
   }
   if (f.read.kind === "unreadable")

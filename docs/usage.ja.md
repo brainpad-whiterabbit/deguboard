@@ -109,7 +109,7 @@ v1.10.0 までの dg は `enter` を読めない。そのため `enter` を書�
 
 ### Core の固定
 
-次の操作は Core が固定し、`workflow.yaml` では緩められない：Workflow 自体の変更（`dg workflow set`）にはいつも人の承認が要る。フックを外す・このクローンから deguboard を外す（`dg uninstall`）・チケットの段を下げる操作は人だけが行える。品質ゲートを満たさないマージ（PR のマージと、PR を使わない形（`review.mode: local`）での `dg merge` による作業ブランチのマージ）にはいつも人の承認が要る。作業中（`in_progress`・`review`）のチケットは active な Iteration に入っていなければならず、`--override` でも越えられない。これを崩す操作は拒まれ（`REJECTED`）、出口は `dg ticket claim --help` と `dg ticket move --help` にある。
+次の操作は Core が固定し、`workflow.yaml` では緩められない：Workflow 自体の変更（`dg workflow set`）にはいつも人の承認が要る。フックを外す・このクローンから deguboard を外す（`dg uninstall`）・チケットの段を下げる操作は人だけが行える。品質ゲートを満たさないマージ（PR のマージと、PR を使わない形（`review.mode: local`）での `dg merge` による作業ブランチのマージ）にはいつも人の承認が要る。Epic・Iteration の base が dg の作ったブランチのとき、エージェントがそれを外す・変えるのにも、いつも人の承認が要る。作業中（`in_progress`・`review`）のチケットは active な Iteration に入っていなければならず、`--override` でも越えられない。これを崩す操作は拒まれ（`REJECTED`）、出口は `dg ticket claim --help` と `dg ticket move --help` にある。
 
 ### 見る・変える
 

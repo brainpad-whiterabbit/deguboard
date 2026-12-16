@@ -2,7 +2,8 @@
 // git を通して確かめる。拒むかの組み合わせは close-base-judge.test.ts が網羅するので、ここは経路だけを通す：
 // 変更がある・squash で統合済み・消したブランチ・届かないリモート・もう閉じた・人が用意した base・エージェントの承認つきの close・
 // squash で統合した後に既定の base が同じ行を変えた base（統合した先端の記録を読む）・終わっていないチケットと一緒のとき・
-// 統合 PR を読む順と読めない PR・閉じる途中で別の clone が base を書いたとき
+// 統合 PR を読む順と読めない PR・閉じる途中で別の clone が base を書いたとき。
+// dg が作った base を外す・変える update（EP-6・IT-5）も、Epic と Iteration で 1 つずつ通す
 
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -456,6 +457,94 @@ describe("終わっていないチケットと、統合していない base が�
     // 終わっていないチケットがある間は、dg next も勧めない（同じチケットを待つ）
     expect(((await runCommand(next, ctx, { ticket: "t1" })).data as NextStep).ask_human).toBeNull();
     expect(ctx.store.require("iteration", "s1").data.status).toBe("active");
+  });
+});
+
+describe("dg が作った base を外す・変える update は、エージェントには人の承認を求め、通れば警告する（EP-6・IT-5）", () => {
+  const subjectOf = async (ctx: CommandContext) =>
+    (await git(ctx.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
+  const agentOf = async (f: Fixture, human: CommandContext): Promise<CommandContext> => {
+    const opened = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "claude" } });
+    return { ...human, actor: opened.actor };
+  };
+
+  it("dg epic update：エージェントは承認なしでも --auto でも拒まれて何も書かない。承認があれば外れて、承認者をコミットに残し、残りうるブランチを警告する。base に触れない編集・同じ値・外した後に元へ戻すのは聞かない", async () => {
+    const f = await initializedFixture();
+    const human = await reopenInitialized(f);
+    await epicWithCreatedBase(human);
+    const agent = await agentOf(f, human);
+    const baseOf = () => human.store.require("epic", "e1").data.base;
+
+    const refused = await rejected(
+      runCommand(epicUpdate, agent, { epic: "e1", title: "新しい題", base: null }),
+    );
+    expect(refused).toMatchObject({
+      code: "TRANSITION_REJECTED",
+      message:
+        "dg asks for a person's approval for removing the base of e1 (feature/x, the branch that dg created for Epic e1) (fixed in Core, drop_created_base: always_ask)",
+    });
+    expect(refused?.detail).toContain("--approved-by human");
+    expect(refused?.detail).toContain("--promote-from feature/x --promote-to main --epic e1");
+    const auto = await rejected(
+      runCommand(epicUpdate, agent, { epic: "e1", base: null, auto: true }),
+    );
+    expect(auto).toMatchObject({ code: "TRANSITION_REJECTED" });
+    expect(auto?.detail).toContain("--auto never skips this approval");
+    expect(auto?.detail).toContain("--promote-from feature/x");
+    expect(human.store.require("epic", "e1").data).toMatchObject({ title: "E", base: "feature/x" });
+
+    for (const input of [{ title: "E2" }, { base: "feature/x" }])
+      expect((await runCommand(epicUpdate, agent, { epic: "e1", ...input })).warnings).toEqual([]);
+
+    const removed = await runCommand(epicUpdate, agent, {
+      epic: "e1",
+      base: null,
+      approved_by: "human",
+    });
+    expect(baseOf()).toBeUndefined();
+    expect(removed.warnings).toEqual([
+      expect.stringContaining(
+        "feature/x, the branch that dg created for Epic e1, is no longer the base of e1. It may have changes that are not yet in main",
+      ),
+    ]);
+    expect(await subjectOf(human)).toBe("Update e1: E2 (approved by claude)");
+
+    const back = await runCommand(epicUpdate, agent, { epic: "e1", base: "feature/x" });
+    expect(back.warnings).toEqual([]);
+    expect(baseOf()).toBe("feature/x");
+    // 何も判定しない update の --auto は、ほかのコマンドと同じに拒む
+    expect(
+      await rejected(runCommand(epicUpdate, agent, { epic: "e1", title: "E3", auto: true })),
+    ).toMatchObject({
+      code: "TRANSITION_REJECTED",
+      message: expect.stringContaining("this update of e1 asks for no approval"),
+    });
+  });
+
+  it("dg iteration update：エージェントが別の base に変えるのは拒まれ、人は聞かれずに変えられて、残りうるブランチを警告する。変えた後の base は dg の作ったものでないので、エージェントも変えられる", async () => {
+    const f = await initializedFixture();
+    const human = await reopenInitialized(f);
+    await iterationWithCreatedBase(human);
+    const agent = await agentOf(f, human);
+    const change = { iteration: "s1", base: "release/1.x" };
+
+    expect(await rejected(runCommand(iterationUpdate, agent, change))).toMatchObject({
+      code: "TRANSITION_REJECTED",
+      message:
+        "dg asks for a person's approval for changing the base of s1 from feature/s1 (the branch that dg created for Iteration s1) to release/1.x (fixed in Core, drop_created_base: always_ask)",
+    });
+    expect(human.store.require("iteration", "s1").data.base).toBe("feature/s1");
+
+    const changed = await runCommand(iterationUpdate, human, change);
+    expect(changed.data.base).toBe("release/1.x");
+    expect(changed.warnings).toEqual([
+      expect.stringContaining(
+        "feature/s1, the branch that dg created for Iteration s1, is no longer the base of s1",
+      ),
+    ]);
+    const free = await runCommand(iterationUpdate, agent, { iteration: "s1", base: null });
+    expect(free.data.base).toBeUndefined();
+    expect(free.warnings).toEqual([]);
   });
 });
 

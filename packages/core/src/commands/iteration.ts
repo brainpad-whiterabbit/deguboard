@@ -10,8 +10,8 @@ import { ITERATION_STATUSES, otherActiveMessage, type Iteration } from "../model
 import { progressOf, type Progress, type Ticket } from "../model/ticket.js";
 import type { Doc } from "../storage/documents.js";
 import type { Store } from "../storage/store.js";
-import { closeGroupOf, requireMergedBase, withCloseBase } from "./close-base.js";
-import { CLOSE_BASE_HELP } from "./close-base-judge.js";
+import { closeGroupOf, requireBaseChange, requireMergedBase, withCloseBase } from "./close-base.js";
+import { CLOSE_BASE_HELP, dropBaseHelp } from "./close-base-judge.js";
 import { defineCommand, ok } from "./define.js";
 import { plansContaining, type PlanBrief } from "./plan.js";
 import type { AskAction } from "./ask.js";
@@ -199,7 +199,9 @@ export const iterationUpdate = defineCommand({
   name: "iteration.update",
   positionals: ["iteration"],
   group: "iteration",
-  summary: "Edit an Iteration's name, goal, and base. A closed Iteration can also be edited",
+  summary:
+    "Edit an Iteration's name, goal, and base. A closed Iteration can also be edited. " +
+    dropBaseHelp("Iteration"),
   input: z.object({
     iteration: iterationRef,
     name: z.string().min(1).optional().describe("Name"),
@@ -211,23 +213,33 @@ export const iterationUpdate = defineCommand({
       .nullable()
       .optional()
       .describe(groupBaseHelp("Iteration", "neither the ticket's own base nor its Epic's base")),
+    ...permissionFields,
   }),
   write: true,
   needs: "store",
   async run(ctx, input) {
+    const warnings: string[] = [];
     const result = await withWrite(
       ctx,
       async () => {
+        // 取り込みでやり直すと mutate が再び走るので、警告は毎回作り直す
+        warnings.length = 0;
         const it = ctx.store.require("iteration", input.iteration);
         const patch: Record<string, unknown> = {};
         if (input.name !== undefined) patch["name"] = input.name;
         if (input.goal !== undefined) patch["goal"] = input.goal;
-        if (input.base !== undefined) patch["base"] = basePatchValue(input.base);
+        const base = input.base === undefined ? it.data.base : basePatchValue(input.base);
+        const dropped = requireBaseChange(ctx, closeGroupOf("iteration", it.data), base, input);
+        if (dropped) warnings.push(dropped);
+        if (input.base !== undefined) patch["base"] = base;
         return ctx.store.update("iteration", it.id, patch);
       },
-      { message: (doc) => `Update ${doc.id}: ${doc.data.name}` },
+      {
+        message: (doc) => `Update ${doc.id}: ${doc.data.name}${recordNote(ctx, input)}`,
+        immediate: hasRecord(input),
+      },
     );
-    return ok(result.value.data, result.write);
+    return ok(result.value.data, result.write, warnings);
   },
 });
 

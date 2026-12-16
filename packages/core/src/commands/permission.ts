@@ -128,16 +128,18 @@ export function rejectAgentOverride(ctx: CommandContext, input: PermissionInput)
  * what は操作を表す句（"moving t1 from todo to done" など）。facts は越える条件（requires）の判定に使い、
  * 渡さなければ条件は見ない（事実を作る操作：pr ready・pr merge）。
  * --auto（聞かずに進める流れ）は、値が ask_unless_auto の場面でだけ通し、承認者に進めたエージェントを記録する。
- * ほかの場面の --auto は拒否する（always_ask・human_only・Core の固定を --auto で越えさせず、聞かない場面に付けたままにもさせない）
+ * ほかの場面の --auto は拒否する（always_ask・human_only・Core の固定を --auto で越えさせず、聞かない場面に付けたままにもさせない）。
+ * note は、人の承認を求めて拒む文の終わりに足す、その操作だけの案内（人に伝えることと、承認の要らない別の道）
  */
 export function requirePermission(
   ctx: CommandContext,
   policy: OperationPolicy,
   input: PermissionInput,
   what: string,
-  opts: { facts?: Facts | undefined } = {},
+  opts: { facts?: Facts | undefined; note?: string | undefined } = {},
 ): Granted {
   const human = ctx.actor.kind === "human";
+  const note = opts.note === undefined ? "" : `. ${opts.note}`;
   rejectAgentOverride(ctx, input);
   const auto = autoOf(ctx, input);
   const approver = approverOf(ctx, input.approved_by, what);
@@ -155,7 +157,7 @@ export function requirePermission(
       without === "allow"
         ? "No approval is asked here, so run the command again without --auto"
         : without === "approval"
-          ? `--auto never skips this approval. Ask a person, and only when the person approves, run the command again with --approved-by human and without --auto${fixed}`
+          ? `--auto never skips this approval. Ask a person, and only when the person approves, run the command again with --approved-by human and without --auto${fixed}${note}`
           : `Ask a person to run the command (without --actor agent)${fixed}`,
     );
   }
@@ -175,7 +177,7 @@ export function requirePermission(
             scene
               ? ". In a flow that a person started with --auto (dg flow next --auto), run the command again with --auto instead, which goes ahead without asking and records the agent as the approver"
               : ""
-          }`,
+          }${note}`,
         );
       break;
     case "override":
@@ -216,10 +218,11 @@ export function requireOperation(
   op: Operation,
   input: PermissionInput,
   what: string,
+  opts: { note?: string | undefined } = {},
 ): Granted {
   const policy =
     coreFixedPolicy(op) ?? operationPolicy(ctx.store.workflow?.resolved ?? DEFAULT_WORKFLOW, op);
-  return requirePermission(ctx, policy, input, what);
+  return requirePermission(ctx, policy, input, what, opts);
 }
 
 /**
