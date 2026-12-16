@@ -663,7 +663,7 @@ describe("ブランチ戦略のモードを書いた後", () => {
     b.store.branchingWritten(
       {
         mode: { mode: "github-flow", base: "main" },
-        changes: [{ key: "git.remote" }],
+        changes: [{ key: "git.remote", after: "origin" }],
       } as unknown as Parameters<ConfigStateStore["branchingWritten"]>[0],
       ["警告"],
     );
@@ -675,5 +675,57 @@ describe("ブランチ戦略のモードを書いた後", () => {
     expect(shows()).toBe(before + 1);
     // 画面全体の読み直しは、設定を読み直した後
     expect(b.reloads()).toBe(1);
+  });
+
+  it("読み直しが届く前に、書いた結果のモード・グラフ・入れ始めの値と設定の値を出す。書く前に始まった読み込みの応答では戻さない（t1450）", async () => {
+    const b = await loaded();
+    const view = b.handlers["config.branching"]!;
+    b.handlers["config.branching"] = (input) => ({
+      ...(view(input) as object),
+      graph: { lanes: ["前"], forks: [], merges: [] },
+      starts: {
+        "github-flow": { mode: "github-flow", base: "main" },
+        feature: { mode: "feature", base: "main", unit: "epic" },
+      },
+    });
+    await b.store.load();
+    await settle();
+    const branching = b.hold("config.branching");
+    const show = b.hold("config.show");
+    // 書く前に始まった読み込み
+    void b.store.load();
+    const graph = { lanes: ["後"], forks: [], merges: [] };
+    b.store.branchingWritten(
+      {
+        mode: { mode: "feature", base: "dev", unit: "iteration" },
+        changes: [
+          { key: "git.base_branch", before: "main", after: "dev", changed: true },
+          { key: "git.branching.mode", before: "github-flow", after: "feature", changed: true },
+        ],
+        graph,
+      } as unknown as Parameters<ConfigStateStore["branchingWritten"]>[0],
+      [],
+    );
+    const expectWritten = () => {
+      const s = b.store.getState();
+      expect(s.branching).toMatchObject({
+        mode: { mode: "feature", base: "dev", unit: "iteration" },
+        graph,
+        starts: {
+          "github-flow": { mode: "github-flow", base: "dev" },
+          feature: { mode: "feature", base: "dev", unit: "iteration" },
+        },
+      });
+      expect(teamValue(s, "git.base_branch")).toBe("dev");
+      expect(teamValue(s, "git.branching.mode")).toBe("feature");
+      // 書いていない値は残す
+      expect(teamValue(s, "git.remote")).toBe("origin");
+    };
+    expectWritten();
+    // 先に始まった読み込みの応答（保存前の値）が届いても戻らない
+    branching.held[0]!();
+    show.held[0]!();
+    await settle();
+    expectWritten();
   });
 });

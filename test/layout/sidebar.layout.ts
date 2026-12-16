@@ -1912,7 +1912,7 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
 });
 
 /**
- * 幅 420px で設定のタブの節をすべて（ブランチ戦略の「個別に調整」も）開いた、設定の一覧（main.page の scrollHeight）の高さの上限（t1400）。
+ * 幅 420px で設定のタブの節をすべて（ブランチ戦略の「マージの設定」も）開いた、設定の一覧（main.page の scrollHeight）の高さの上限（t1400）。
  * e48 は、この幅の一覧の高さを 10,556px（32402e0 のチームのタブ）の半分 5,278px 以下にすると決めた。
  * 2026-12-14（36c40845a）にこのファイルの準備のデータで測った値は 4,318px（日本語）・4,273px（英語）。
  * 上限はそれに約 1 割（項目を数個足せる分）を足した 4,800px にし、半分の 5,278px より下に置く。
@@ -1941,9 +1941,9 @@ it.each(LANGUAGES)(
           fullPage: true,
         });
       }
-      // Workflow のタブではなく設定のタブを、「個別に調整」も含めてすべて開いた姿で測る
+      // Workflow のタブではなく設定のタブを、「マージの設定」も含めてすべて開いた姿で測る
       expect(m.tab, "開いたタブ").toBe("config-tab-settings");
-      expect(m.subfolds, "「個別に調整」").toBe(1);
+      expect(m.subfolds, "「マージの設定」").toBe(1);
       expect(m.closed, "閉じた節").toBe(0);
       expect(m.height, "設定の一覧の高さ").toBeLessThanOrEqual(CONFIG_HEIGHT_LIMIT);
     } finally {

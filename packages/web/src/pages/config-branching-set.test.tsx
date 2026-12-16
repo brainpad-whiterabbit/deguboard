@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it } from "vitest";
 import {
   branchingGraphOf,
+  configFields,
   decideBranchingSet,
   defaultConfig,
   type BranchingChange,
@@ -51,6 +52,8 @@ const FIELDS: ConfigField[] = [
     scope: "local",
     clears_to_default: false,
   },
+  // モードと単位（行を持たず、先頭の欄で変える）は core の定義のまま
+  ...configFields().filter((f) => f.key.startsWith("git.branching.")),
 ];
 
 const GITHUB_DEV: BranchingMode = { mode: "github-flow", base: "dev" };
@@ -83,8 +86,8 @@ const graphOf = (mode: BranchingMode) =>
   });
 
 /** core の決定（decideBranchingSet）に、画面が渡した入力をそのまま通す plan。断る決定はエラーにする */
-const corePlan = (base: string) => (input: Record<string, unknown>) => {
-  const team = { ...defaultConfig(), git: { ...defaultConfig().git, base_branch: base } };
+const corePlan = (git: object) => (input: Record<string, unknown>) => {
+  const team = { ...defaultConfig(), git: { ...defaultConfig().git, ...git } };
   const decision = decideBranchingSet(
     team,
     input as unknown as Parameters<typeof decideBranchingSet>[1],
@@ -96,19 +99,34 @@ const corePlan = (base: string) => (input: Record<string, unknown>) => {
 };
 
 /**
- * 設定画面の client。config.branching は reading（今の値から読み取ったモード）と、その入れ始めの中の値（starts）を返す。
+ * 設定画面の client。config.show と config.branching は、書いた後はその値を返す。config.branching は reading（今の値から読み取ったモード）と、その入れ始めの中の値（starts）を返す。
  * config.branching.set は plan（入力から core が返す結果を決める、テストごとのデータ）を返し、dry_run でなければ
  * 読み取ったモードを書いたモードに替える（書いた後の読み直しで画面が変わることを確かめるため）
  */
 function setClient(options: {
   reading: BranchingView["mode"];
   base?: string;
+  /** github-flow のまま config に残っている単位 */
+  unit?: string;
   /** グラフは、返したモードから core と同じ決まりで足す */
   plan?: (input: Record<string, unknown>) => Omit<BranchingSetResult, "dry_run" | "graph">;
 }) {
   const client = mockClient();
   let reading = options.reading;
-  const config = { git: { base_branch: options.base ?? "main" }, commit: { mode: "each" } };
+  const config = {
+    git: {
+      base_branch: options.base ?? "main",
+      branching: {
+        mode: reading.mode as string,
+        unit: options.unit ?? (reading.mode === "feature" ? reading.unit : "epic"),
+      },
+    },
+    commit: { mode: "each" },
+  };
+  const put = (key: string, value: unknown) => {
+    if (key === "git.base_branch") config.git.base_branch = String(value);
+    else Object.assign(config.git.branching, { [key.split(".")[2]!]: value });
+  };
   client.handlers["config.show"] = (input) =>
     (input as { fields?: boolean }).fields
       ? {
@@ -128,9 +146,17 @@ function setClient(options: {
     }) satisfies BranchingView;
   client.handlers["config.branching.set"] = (raw) => {
     const input = raw as Record<string, unknown>;
-    const result = (options.plan ?? corePlan(options.base ?? "main"))(input);
-    if (!input["dry_run"]) reading = result.mode;
+    const result = (options.plan ?? corePlan(config.git))(input);
+    if (!input["dry_run"]) {
+      reading = result.mode;
+      for (const c of result.changes) put(c.key, c.after);
+    }
     return { ...result, graph: graphOf(result.mode), dry_run: input["dry_run"] === true };
+  };
+  client.handlers["config.set"] = (raw) => {
+    const { key, value } = raw as { key: string; value: unknown };
+    put(key, value);
+    return structuredClone(config);
   };
   const sets = () =>
     client.calls
@@ -314,7 +340,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
       "チームに保存した（全員に届く）: ブランチ戦略の値を github-flow の値にした",
     );
     // 書いたキーの入力中の値は捨てて読み直した値を出し、関係のない項目の入力中の値はそのまま残す
-    await waitFor(() => expect(field("git.base_branch").value).toBe("dev"));
+    await waitFor(() => expect(field("git.base_branch").value).toBe("main"));
     expect(field("worktree.root").value).toBe("../typed");
     expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
   });
@@ -543,7 +569,7 @@ describe("選んだモードの図の下見（t1449）", () => {
   });
 
   it("下見を断られたら理由を出して今の値の図に戻し、欄はそのまま使える。空の欄があるときは聞かずにその旨を出す", async () => {
-    const plan = corePlan("main");
+    const plan = corePlan({ base_branch: "main" });
     const { client, sets } = setClient({
       reading: GITHUB_MAIN,
       plan: (input) => {
@@ -571,5 +597,128 @@ describe("選んだモードの図の下見（t1449）", () => {
     setBase(form, "good");
     await waitFor(() => expect(merges()).toContain("<ID>-<value> → good 統合 merge"));
     expect(within(overview()).queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("モードと単位を、行を持たずに先頭の欄だけで扱う（t1450）", () => {
+  const overview = () => document.querySelector<HTMLElement>(".config-branching-overview")!;
+  const heading = () => overview().querySelector(".config-branching-mode")!.textContent!;
+  const marks = () =>
+    [...document.querySelectorAll("[data-changed]")].map((e) => e.textContent!.replace("↺", ""));
+  const reset = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name: `${name} を既定に戻す` }));
+  const FEATURE_ITERATION: BranchingMode = { mode: "feature", base: "dev", unit: "iteration" };
+
+  it("保存の直後、config.branching と config.show の新しい答えが届くまでの間も、保存前の値と図へ戻らない", async () => {
+    const { client, writes } = setClient({ reading: GITHUB_MAIN });
+    const form = await mount(client);
+    choose(form, "feature");
+    await waitFor(() => expect(heading()).toContain("まだ保存していない"));
+    fireEvent.click(within(form).getByText("変更を確かめる"));
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+
+    const held: (() => void)[] = [];
+    for (const name of ["config.branching", "config.show"]) {
+      const answer = client.handlers[name]!;
+      client.handlers[name] = (input) =>
+        new Promise((resolve) => held.push(() => resolve(answer(input))));
+    }
+    // 途中で一瞬でも戻らないか、見出しと図の書き換わりをすべて記録する
+    const seen: string[] = [];
+    const record = () =>
+      seen.push(`${heading()} / ${overview().querySelectorAll("[data-merge]").length}`);
+    const observer = new MutationObserver(record);
+    observer.observe(document.querySelector(".config-branching")!, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+      attributes: true,
+    });
+    fireEvent.click(within(confirmBox()!).getByText("保存する"));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    await waitFor(() => expect(heading()).toContain("読み取ったモード"));
+    expect(held.length).toBeGreaterThanOrEqual(2);
+    const saved = () => {
+      expect(heading()).toContain("feature");
+      expect(heading()).not.toContain("まだ保存していない");
+      expect(overview().querySelectorAll("[data-merge]")).toHaveLength(3);
+      expect(marks()).toEqual(["ブランチ戦略のモード: feature 変更あり"]);
+    };
+    saved();
+    await act(async () => {
+      for (const release of held) release();
+    });
+    saved();
+    observer.disconnect();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((s) => !s.includes("feature") || !s.endsWith("/ 3"))).toEqual([]);
+  });
+
+  it("既定のままなら印を出さない。モードを既定に戻すと、欄と図を既定の値にして前後を確かめ、「保存する」で書く", async () => {
+    const { client, sets, writes } = setClient({ reading: FEATURE_ITERATION, base: "dev" });
+    const form = await mount(client);
+    expect(marks()).toEqual([
+      "ブランチ戦略のモード: feature 変更あり",
+      "feature ブランチの単位: iteration 変更あり",
+    ]);
+    reset("ブランチ戦略のモード");
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    expect(modeSelect(form).value).toBe("github-flow");
+    const input = { mode: "github-flow", base: "dev" };
+    expect(sets()).toContainEqual({ ...input, dry_run: true });
+    expect(changeRows()[1]).toEqual(["git.branching.mode", "feature", "github-flow"]);
+    await waitFor(() => expect(heading()).toContain("選んだモードの下見"));
+    expect(writes()).toEqual([]);
+    fireEvent.click(within(confirmBox()!).getByText("保存する"));
+    await waitFor(() => expect(writes()).toEqual([input]));
+    await waitFor(() => expect(marks()).toEqual(["feature ブランチの単位: iteration 変更あり"]));
+  });
+
+  it("feature モードの単位を既定に戻すと、モードと base はそのままで単位だけが変わる前後を確かめて書く", async () => {
+    const { client, writes } = setClient({ reading: FEATURE_ITERATION, base: "dev" });
+    await mount(client);
+    reset("feature ブランチの単位");
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    expect(changeRows()).toEqual([
+      ["git.base_branch", "dev", "dev （変わらない）"],
+      ["git.branching.mode", "feature", "feature （変わらない）"],
+      ["git.branching.unit", "iteration", "epic"],
+    ]);
+    fireEvent.click(within(confirmBox()!).getByText("保存する"));
+    await waitFor(() => expect(writes()).toEqual([{ mode: "feature", base: "dev", unit: "epic" }]));
+    await waitFor(() => expect(marks()).toEqual(["ブランチ戦略のモード: feature 変更あり"]));
+  });
+
+  it("github-flow に残った単位は、同じ確かめの枠を通して config.set で既定に戻す。やめると書かず、断られたら理由を欄に出す", async () => {
+    const { client, sets } = setClient({ reading: GITHUB_MAIN, unit: "iteration" });
+    const form = await mount(client);
+    const configSets = () => client.calls.filter((c) => c.name === "config.set");
+    const answer = client.handlers["config.set"]!;
+    expect(marks()).toEqual(["feature ブランチの単位: iteration 変更あり"]);
+    reset("feature ブランチの単位");
+    expect(confirmBox()!.textContent).toContain(
+      "チームの config.yaml の git.branching.unit を既定の値に戻す",
+    );
+    expect(changeRows()).toEqual([["git.branching.unit", "iteration", "epic"]]);
+    // 確かめの間は、ほかの値を選べない
+    expect(modeSelect(form).disabled).toBe(true);
+    fireEvent.click(within(confirmBox()!).getByText("やめる"));
+    expect(confirmBox()).toBeNull();
+    expect(configSets()).toEqual([]);
+
+    client.handlers["config.set"] = () => {
+      throw new ClientError({ code: "APPROVAL_REQUIRED", message: "承認が要る" });
+    };
+    reset("feature ブランチの単位");
+    fireEvent.click(within(confirmBox()!).getByText("保存する"));
+    expect((await within(form).findByRole("alert")).textContent).toBe("保存できない: 承認が要る");
+
+    client.handlers["config.set"] = answer;
+    reset("feature ブランチの単位");
+    fireEvent.click(within(confirmBox()!).getByText("保存する"));
+    await waitFor(() => expect(marks()).toEqual([]));
+    expect(configSets().at(-1)!.input).toEqual({ key: "git.branching.unit", value: "epic" });
+    expect(within(form).queryByRole("alert")).toBeNull();
+    expect(sets()).toEqual([]);
   });
 });

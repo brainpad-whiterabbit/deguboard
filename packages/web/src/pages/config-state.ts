@@ -24,6 +24,7 @@ import {
   openedWrite,
   unsetWrite,
   valueAt,
+  withValueAt,
   type FieldWrite,
 } from "./config-source.js";
 
@@ -201,6 +202,27 @@ export function fieldLocks(
     // 欄を開け閉めするボタンは、確かめを待つ間と保存中は押せない（待ちの欄を閉じると、確かめの枠だけが残る）
     toggleLocked: saving || state.pending !== null,
   };
+}
+
+/**
+ * ブランチ戦略のモードを書いた結果を、config.branching の結果に当てる。モード・グラフ・入れ始めの中の値（starts）を書いた値にする。
+ * graph を返さない応答（前の版の core）では、モードと図が食い違わないよう何も変えない
+ */
+function branchingAfterSet(view: BranchingView, { mode, graph }: BranchingSetResult) {
+  if (!graph) return view;
+  const written = mode as unknown as Record<string, unknown>;
+  const starts = Object.fromEntries(
+    Object.entries(view.starts ?? {}).map(([name, start]) => [
+      name,
+      Object.fromEntries(
+        Object.entries(start).map(([key, value]) => [
+          key,
+          key === "mode" ? value : (written[key] ?? value),
+        ]),
+      ),
+    ]),
+  ) as unknown as BranchingView["starts"];
+  return { ...view, mode, graph, starts: view.starts && starts };
 }
 
 /**
@@ -447,7 +469,8 @@ export class ConfigStateStore {
   /**
    * ブランチ戦略のモードを選んで書いた後（config.branching.set）。書いた値の入力中の値と項目の下のメッセージだけを
    * 捨てて（ほかの項目の入力中の値と保存のメッセージは、黙って消さない）、設定とモード・グラフを読み直す
-   * （読み直せなければ、load が理由を loadError に置く）
+   * （読み直せなければ、load が理由を loadError に置く）。読み直しが届くまで保存前の値と図に戻らないよう、書いた結果を先に当てる
+   * （書く前に始まった読み込みの古い応答は、load が連番を進めるので捨てられる）
    */
   branchingWritten(result: BranchingSetResult, warnings: string[]): void {
     const { host } = this;
@@ -456,6 +479,11 @@ export class ConfigStateStore {
     this.update((s) => ({
       drafts: drop(s.drafts),
       messages: drop(s.messages),
+      branching: s.branching && branchingAfterSet(s.branching, result),
+      view: s.view && {
+        ...s.view,
+        team: result.changes.reduce((team, c) => withValueAt(team, c.key, c.after), s.view.team),
+      },
       // config.branching.set はチームの config.yaml にだけ書く（--local はない）
       saved: { layer: "team", text: tr("ブランチ戦略の値を {0} の値にした", result.mode.mode) },
     }));

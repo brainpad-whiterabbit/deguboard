@@ -26,6 +26,19 @@ export function valueAt(config: unknown, key: string): unknown {
   return cursor;
 }
 
+/** config（入れ子）の項目のキー（commit.mode）の値を替えた写し */
+export function withValueAt<T>(config: T, key: string, value: unknown): T {
+  const [top, ...rest] = key.split(".") as [string, ...string[]];
+  const node = (typeof config === "object" && config !== null ? config : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    ...node,
+    [top]: rest.length === 0 ? value : withValueAt(node[top], rest.join("."), value),
+  } as T;
+}
+
 /** 既定から変えたか。リストは中身で比べる */
 export function isModified(value: unknown, defaultValue: unknown): boolean {
   return JSON.stringify(value) !== JSON.stringify(defaultValue);

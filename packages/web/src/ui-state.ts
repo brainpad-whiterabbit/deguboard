@@ -29,7 +29,7 @@ export interface UninstallMarker {
  */
 export const CONFIG_SECTIONS_KEY = "config.sections";
 
-/** CONFIG_SECTIONS_KEY の値。節の ID（config.tsx の GROUPS の id と retro・labels、ブランチ戦略の「個別に調整」の branching-more）から、開いているか */
+/** CONFIG_SECTIONS_KEY の値。節の ID（config.tsx の GROUPS の id と retro・labels、ブランチ戦略の「マージの設定」の branching-more）から、開いているか */
 export type ConfigSectionsOpen = Record<string, boolean>;
 
 export interface UiState {

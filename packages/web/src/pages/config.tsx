@@ -16,7 +16,8 @@
 // 「ブランチ戦略」のまとまりは、先頭に、モードと中の値を選んでブランチ戦略の値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を
 // 決めるのは core の config.branching.set）。その下に、core の config.branching が値から読み取ったモードと git のグラフを出す（config-branching.tsx。
 // 選んでいる間は選んだ値の下見）。config.show と一緒に読み、値を保存するたびに読み直す（モードもグラフも、保存した値で描き直す）。
-// 節の項目は git.base_branch だけをその下に出し、ほかは「個別に調整」に畳む（branchingMore）。
+// モードと単位はその欄だけで変え、項目の行を出さない（印・説明・検索の当たりもその欄に出す。branchingChooser）。git.base_branch はその下に出し、
+// merge.* は「マージの設定」に畳む（mergeSettings）。
 // 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」と札）と欄を並べ（狭い幅では折り返す）、
 // 2 段目に要約（summary）を 1 行出す（上書き中の行は、その前に「自分」の印・チームの値・「チームの値を変える」・「外す」を、
 // 上書きできて上書きしていない行は「自分だけ変える」を出す）。
@@ -64,6 +65,7 @@
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
 import type {
+  BranchingChange,
   ConfigField,
   ConfigScope,
   ConfigShowView,
@@ -86,7 +88,7 @@ import { trNode } from "../l10n-node.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import { useUiState } from "../host.js";
 import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
-import { BranchingSection } from "./config-branching-set.js";
+import { BranchingSection, CHOOSER_KEYS } from "./config-branching-set.js";
 import { ListInput } from "./config-list.js";
 import { cellKey, COMMON_COLUMN, modelGrid, type ModelGrid } from "./config-models.js";
 import {
@@ -127,16 +129,14 @@ export const RETRO_ITEM_PREFIX = "retro.perspectives.";
 /** 「ブランチ戦略」のまとまりの ID */
 const BRANCHING_GROUP = "branching";
 /**
- * ブランチ戦略の節の「個別に調整」の ID（開け閉めを残す鍵。節と同じく sectionOpen で決めるが、変えた項目があっても既定では閉じ、
- * 見出しに変えた数を出す）。節の値はふつう図の下のモードを選んで書く欄でまとめて書くので、個別の項目は畳み、
- * よく 1 つだけ変える基準のブランチ（BRANCHING_LEAD_KEY）だけを書く欄の下に出す
+ * ブランチ戦略の節の「マージの設定」の ID（開け閉めを残す鍵。節と同じく sectionOpen で決めるが、変えた項目があっても既定では閉じ、
+ * 見出しに変えた数を出す）。前の名前のときに残した開け閉めを引き継ぐため、ID は変えない
  */
 export const BRANCHING_MORE_GROUP = "branching-more";
-const BRANCHING_LEAD_KEY = "git.base_branch";
 
-/** ブランチ戦略の節で「個別に調整」に畳む項目か */
-function isBranchingMore(f: ConfigField): boolean {
-  return f.key !== BRANCHING_LEAD_KEY;
+/** ブランチ戦略の節で「マージの設定」に畳む項目か */
+function isMergeSetting(f: ConfigField): boolean {
+  return f.key.startsWith("merge.");
 }
 
 /**
@@ -578,10 +578,10 @@ export function ConfigPage() {
       group: groupOf(f.key, branchingKeys),
       match: fieldMatch(f, query),
     }));
-    // ブランチ戦略の節は git.base_branch のほかを「個別に調整」に畳む
+    // ブランチ戦略の節は merge.* を「マージの設定」に畳む
     return configSections([...GROUPS, OTHER_GROUP], facts, filter, {
       group: BRANCHING_GROUP,
-      has: isBranchingMore,
+      has: isMergeSetting,
     });
   }, [view, query, filter, branching]);
 
@@ -783,15 +783,11 @@ export function ConfigPage() {
               {/* 読み取ったモードとグラフはチームの値から作る（モードとグラフを作る値はどれもチームだけが持つ） */}
               {g.id === BRANCHING_GROUP ? (
                 <>
-                  {/* モードを選んで書く欄の書き先はチームの config.yaml だけ。項目の保存や確かめの間は触れない */}
-                  <BranchingSection
-                    view={branching}
-                    error={branchingError}
-                    disabled={pending !== null || saving.size > 0}
-                    onWritten={(result, warnings) => config.branchingWritten(result, warnings)}
-                  />
-                  {rest.filter((f) => !isBranchingMore(f)).map((f) => rowOf(f, "block"))}
-                  {g.more ? branchingMore(g.more, rest.filter(isBranchingMore)) : null}
+                  {branchingChooser(rest)}
+                  {rest
+                    .filter((f) => !isMergeSetting(f) && !CHOOSER_KEYS.includes(f.key))
+                    .map((f) => rowOf(f, "block"))}
+                  {g.more ? mergeSettings(g.more, rest.filter(isMergeSetting)) : null}
                 </>
               ) : (
                 rest.map((f) => rowOf(f, "block"))
@@ -827,12 +823,75 @@ export function ConfigPage() {
   }
 
   /**
-   * ブランチ戦略の節の「個別に調整」（git.base_branch のほかの項目。fields は検索と絞り込みに当たった項目）。見出しには畳んだ項目の数と、
+   * ブランチ戦略の節の先頭の、モードを選んで書く欄と図（書き先はチームの config.yaml だけ）。hits は検索と絞り込みに当たった節の項目。
+   * モードと単位は行を持たないので、検索に当たったら「詳しく」を開き、当たった項目の名前・キー・説明をそこで見せる。
+   * 項目の保存や確かめの間は触れない
+   */
+  function branchingChooser(hits: ConfigField[]) {
+    const all = CHOOSER_KEYS.flatMap((key) => config.fieldFor(key) ?? []);
+    const found = query.trim() === "" ? [] : hits.filter((f) => CHOOSER_KEYS.includes(f.key));
+    const sourceOf = (f: ConfigField) => fieldSource(f, view!.team, view!.local);
+    const waiting = all.find((f) => f.key === pending?.key);
+    return (
+      <BranchingSection
+        view={branching}
+        error={branchingError}
+        disabled={pending !== null || saving.size > 0}
+        changed={all.flatMap((f) => {
+          const { modified, value } = sourceOf(f);
+          return modified
+            ? [
+                {
+                  key: f.key,
+                  name: nameOf(f.key),
+                  value: formatValue(value),
+                  initial: String(f.default),
+                },
+              ]
+            : [];
+        })}
+        about={
+          <dl className="config-detail">
+            {(found.length > 0 ? found : all).map((f) => (
+              <ChooserAbout key={f.key} field={f} />
+            ))}
+          </dl>
+        }
+        aboutOpen={found.length > 0}
+        resetting={
+          waiting && pending
+            ? {
+                change: {
+                  key: waiting.key as BranchingChange["key"],
+                  before: String(sourceOf(waiting).value),
+                  after: String(pending.value),
+                  changed: true,
+                },
+                onSave: () => void config.save(pending),
+                onCancel: () => config.cancel(),
+              }
+            : null
+        }
+        message={all.map((f) => {
+          const message = messages[f.key];
+          return message ? <FieldMessageLine key={f.key} message={message} /> : null;
+        })}
+        onReset={(key) => {
+          const f = config.fieldFor(key);
+          if (f) config.change(f, f.default, true);
+        }}
+        onWritten={(result, warnings) => config.branchingWritten(result, warnings)}
+      />
+    );
+  }
+
+  /**
+   * ブランチ戦略の節の「マージの設定」（merge.* の項目。fields は検索と絞り込みに当たった項目）。見出しには畳んだ項目の数と、
    * チームが既定から変えた数・自分で上書きしている数（counts。検索と絞り込みの前）を出す。開け閉めは節と同じ sectionOpen で決め、
    * 変えた数は渡さない（変えた項目があっても既定では閉じ、見出しの数で知らせる）。検索か絞り込みの間は当たった項目があれば開いて出し、
    * なければ出さない。項目の確かめを待つ間・開いた欄・保存中は、その項目の行を隠さないよう開いておく
    */
-  function branchingMore(counts: SectionCounts, fields: ConfigField[]) {
+  function mergeSettings(counts: SectionCounts, fields: ConfigField[]) {
     if (searching && fields.length === 0) return null;
     const busy = fields.some(
       (f) => pending?.key === f.key || opened?.key === f.key || saving.has(f.key),
@@ -848,7 +907,7 @@ export function ConfigPage() {
         }}
       >
         <summary>
-          <h4>{tr("個別に調整")}</h4>
+          <h4>{tr("マージの設定")}</h4>
           <span className="config-group-count muted">{tr("{0} 項目", counts.count)}</span>
           {counts.changed > 0 ? (
             <span className="badge config-group-changed">{tr("変更 {0}", counts.changed)}</span>
@@ -1508,10 +1567,60 @@ function FieldMore({
 }
 
 /**
+ * ブランチ戦略のモードを選んで書く欄の「詳しく」に出す、行を持たない項目（モードか単位）の名前・キー・説明。
+ * モードの吹き出しは欄の見出しにあるので、ここでは単位だけを頼める場所にする（UI-15）
+ */
+function ChooserAbout({ field }: { field: ConfigField }) {
+  const detail = detailOf(field);
+  const name = (
+    <>
+      <span className="config-models-name">{nameOf(field.key)}</span>{" "}
+      <code className="config-key">{field.key}</code>
+    </>
+  );
+  return (
+    <div>
+      <dt>
+        {field.key === CHOOSER_KEYS[0] ? (
+          name
+        ) : (
+          <AskSpotBox
+            className="config-field-head"
+            targets={[]}
+            label={tr("設定の項目 {0}", field.key)}
+            section={ASK_SECTIONS.configRow}
+            item={field.key}
+          >
+            {name}
+          </AskSpotBox>
+        )}
+      </dt>
+      <dd>
+        {summaryOf(field)}
+        {detail !== null ? <p className="config-detail-text">{detail}</p> : null}
+        <FieldHints
+          field={field}
+          current={Object.keys(field.option_descriptions ?? {})}
+          label={tr("選べる値の説明")}
+        />
+      </dd>
+    </div>
+  );
+}
+
+/**
  * 「詳しく」の中の、選択肢のある項目は選んでいる値（リストは入っている値ごと）の説明と、空にできる項目は空のときの動き。
  * 選択肢の説明は欄に出している値から引くので、値を変えると説明も替わる
  */
-function FieldHints({ field, current }: { field: ConfigField; current: unknown }) {
+function FieldHints({
+  field,
+  current,
+  label = tr("選んでいる値の説明"),
+}: {
+  field: ConfigField;
+  current: unknown;
+  label?: string;
+}) {
   const options = field.option_descriptions;
   const chosen = options
     ? (Array.isArray(current) ? current : [current])
@@ -1521,7 +1630,7 @@ function FieldHints({ field, current }: { field: ConfigField; current: unknown }
   return (
     <>
       {chosen.length > 0 ? (
-        <ul className="config-hint config-option-hints" aria-label={tr("選んでいる値の説明")}>
+        <ul className="config-hint config-option-hints" aria-label={label}>
           {chosen.map((v) => (
             <li key={v}>
               <code>{v}</code> {configDescription(options![v]!)}

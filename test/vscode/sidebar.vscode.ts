@@ -580,8 +580,8 @@ describe("VS Code の実機の左パネル", () => {
     expect(await branching.locator(".config-branching-mode-name").count()).toBe(1);
     // dg が作った Iteration の base（準備で記録した s1-search）は、既定の base への統合の線を持つ
     expect(await branching.locator(".config-branching-merge.promote").count()).toBeGreaterThan(0);
-    // モードを選んで書く欄は図の上に出し（t1449）、git.base_branch のほかの項目は「個別に調整」に畳む（t1395）。上で開いた
-    // 「個別に調整」を閉じて、畳んだ見出しを撮る
+    // モードを選んで書く欄は図の上に出し（t1449）、merge.* の項目は「マージの設定」に畳む（t1395・t1450）。上で開いた
+    // 「マージの設定」を閉じて、畳んだ見出しを撮る
     expect(
       await branching
         .locator(".config-branching-set")
@@ -592,7 +592,8 @@ describe("VS Code の実機の左パネル", () => {
       (el as HTMLDetailsElement).open = false;
     });
     expect(await more.locator('[data-key="merge.method"]').count()).toBe(1);
-    expect(await more.locator('[data-key="git.base_branch"]').count()).toBe(0);
+    expect(await more.locator("[data-key]").count()).toBe(3);
+    expect(await sidebar.locator('[data-key="git.branching.mode"]').count()).toBe(0);
     // 範囲の説明は上に貼り付かない（一覧の先頭の 1 行。t1390）ので、見出しを上端に出すだけでよい
     await sidebar.locator("#config-group-branching").evaluate((el) => {
       el.scrollIntoView({ block: "start" });
