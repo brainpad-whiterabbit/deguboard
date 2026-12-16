@@ -66,6 +66,7 @@ dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選�
 
 - `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから、プリセットを使います：`~/.local/share/deguboard/dg init --branching <プリセット>`。
 - 後からモードや中の値を替えるときは、`dg config branching set <モード>` を実行する（例：`dg config branching set feature --unit iteration`。`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。省いた値は今のまま
+- dg が作った `feature/<ID>` のブランチは、統合チケットで `git.base_branch` へ統合する：Epic か Iteration のチケットがすべて done になると `dg next` が起票を勧め、起票は人が承認する。統合するまで、`dg epic close` と `dg iteration close` は拒まれて手順を返す。`/dgrelease` は、リリースの準備の前に Iteration のブランチを統合する
 - モードを替えても、始めた作業は動かない。claim が Epic・Iteration に書いた base は、`github-flow` に戻しても残り、後のチケットはそこに集まり続ける。戻した後に外すときは `dg epic update <id> --base none` か `dg iteration update <id> --base none`。細部は `dg config branching set --help` と `dg ticket claim --help`
 
 ## Workflow
@@ -340,7 +341,7 @@ deguboard は Windows では直接動かず、WSL（Windows Subsystem for Linux�
 - **検索と絞り込み**：検索欄は、項目の名前・キー・要約・詳しい説明に当てる。横の絞り込みは、すべて・チームで変えた・自分で変えている・自分で変えられる、から選ぶ。検索中は当たった項目のある節を開き、畳んだキーや詳しい説明にだけ当たったときは、その項目の「詳しく」を開いて出す。
 - **自分の値**：上書きできる項目の行には「自分だけ変える」がある。押すとチームの値を入れた欄が行の下に開き、値を変えて確定するまで書かない。確定すると、このクローンだけの自分の値になる。上書きしている行には「自分」の印が付き、横にチームの値を出す。「チームの値を変える」はチームの値を直し、自分の値は効いたまま残る。「外す」は上書きを外し、チームの値に戻す。
 - **確かめる項目**：作業ブランチの行き先（コードのリモートと、マージの判定の基準のブランチ）、worktree の置き場所、データの同期先（データのリモートとブランチ）、確認なしに実行するコマンド（テストのコマンドと `worktree.setup`）を変える項目は、保存の前に欄の下で確かめる。上書きを外して効く値が変わるときも、戻るチームの値を出して確かめる。
-- **ブランチ戦略**：作業ブランチをどこから切り、作業ブランチと Epic の base のブランチをどうマージするかのグラフを描く。モードは `git.branching.mode` から読み取る。「モードを選んで書く」で、モードと中の値を選び、変更前と変更後を見てからまとめて書く。`git.base_branch` はそこに出し、`git.branching.mode`・`git.branching.unit`・`merge.method`・`merge.delete_branch`・`merge.update_base` は「個別に調整」に畳む。同じモードは `dg config branching` が出す。
+- **ブランチ戦略**：作業ブランチをどこから切り、作業ブランチと Epic・Iteration の base のブランチをどうマージするかのグラフを描く。モードは `git.branching.mode` から読み取る。「モードを選んで書く」で、モードと中の値を選び、変更前と変更後を見てからまとめて書く。`git.base_branch` はそこに出し、`git.branching.mode`・`git.branching.unit`・`merge.method`・`merge.delete_branch`・`merge.update_base` は「個別に調整」に畳む。同じモードは `dg config branching` が出す。
 - **通知**：承認待ちの通知は「通知」の節で切る（[承認待ちの通知](#承認待ちの通知)）。
 - **読むだけ**：Workflow タブ・ラベルの軸・振り返りの観点は、ここでは読むだけで、変えるのは [Workflow](#workflow)・[ラベルの軸と語彙](#ラベルの軸と語彙)・[振り返りの観点と指標](#振り返りの観点と指標)のコマンドで行う。
 - **エージェントに頼む**：行か節の見出しの吹き出しから、項目の説明や変更をエージェントに頼める（`dg ask`）。

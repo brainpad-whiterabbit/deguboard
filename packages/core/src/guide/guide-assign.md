@@ -23,7 +23,7 @@ Puts tickets into Iterations (a period of planning. `sprint` is an alias) and Ep
 - Remove: `dg --json --actor agent iteration remove <s3> <t12> --approved-by human`
 - The Workflow's `flow.assign` judges putting tickets into and out of an Iteration or Epic (`iteration add` and `remove`, `epic add` and `remove`, and `ticket update --iteration` and `--epic`), and they follow the approval rule of the "Operations that may be limited to humans" section of `dg guide overview`: pass `--approved-by human` only after a human approved or instructed it, and in a flow, run the commands as `commands` of `dg flow next` gives them
 - Start: `dg --json --actor agent iteration start <s3>` (planned → active). Only one Iteration can be active. If another one is active, both starting and reopening are refused. Ask a human whether to close the previous one
-- Close: `iteration close <s3>`. Tickets carried over are removed from the Iteration
+- Close: `iteration close <s3>`. Tickets carried over are removed from the Iteration. It is refused while the base branch that dg created for the Iteration has changes that config's `git.base_branch` does not have: follow the steps the refusal gives (a promote ticket, filed only when a human approves; "Advancing a promote ticket" in `dg guide work`), and do not remove the base to get past it
 - Reopen: `iteration reopen <s3>`. Returns to active. Carried-over tickets do not return, so add them again with `iteration add`
 - The Workflow's `flow.release` judges closing and reopening an Iteration, which follow the approval rule of `dg guide overview`: on a human's instruction, run `dg --json --actor agent iteration close <s3> --approved-by human` (or `iteration reopen`)
 
@@ -32,7 +32,7 @@ Puts tickets into Iterations (a period of planning. `sprint` is an alias) and Ep
 - List and progress: `dg --json --actor agent epic list` (`progress.done / progress.total`)
 - Add: `dg --json --actor agent epic add <e3> <t12> <t13> --approved-by human`. A closed Epic cannot take tickets. `flow.assign` judges it, as for an Iteration above
 - Remove: `dg --json --actor agent epic remove <e3> <t12> --approved-by human`
-- Close and reopen: `dg --json --actor agent epic close <e3>` / `epic reopen <e3>`. If anything other than done or abandoned remains, it is refused, and `--force` closes it anyway. The Workflow's `governance.epic` judges both, by the same approval rule: on a human's instruction, add `--approved-by human`
+- Close and reopen: `dg --json --actor agent epic close <e3>` / `epic reopen <e3>`. If anything other than done or abandoned remains, it is refused, and `--force` closes it anyway. Closing is also refused, with or without `--force`, while the base branch that dg created for the Epic has unmerged changes, as for an Iteration above. The Workflow's `governance.epic` judges both, by the same approval rule: on a human's instruction, add `--approved-by human`
 
 ## Assignee
 

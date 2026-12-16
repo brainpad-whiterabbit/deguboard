@@ -14,7 +14,7 @@ import {
   readBranchingMode,
 } from "./branching.js";
 import { decideMergeMethod, type MergeMethod } from "./merge-method.js";
-import { epicPromoteTargetOf } from "./promote.js";
+import { groupPromoteTargetOf } from "./promote.js";
 import type { ReviewMode } from "./review-mode.js";
 import { featureBranchOf } from "./ticket-base.js";
 
@@ -73,7 +73,7 @@ export interface BranchingFork {
 }
 
 /**
- * 合流（from を to へ入れる）とその方法。work は作業ブランチを base へ、promote は dg が作った Epic の base を
+ * 合流（from を to へ入れる）とその方法。work は作業ブランチを base へ、promote は dg が作った Epic・Iteration の base を
  * 既定の base へ入れる統合
  */
 export interface BranchingMerge {
@@ -131,8 +131,8 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
  *
  * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base と、Epic・Iteration の base。
  *
- * 統合の合流は、dg が作ったと記録した Epic の base から既定の base へ（dg next が統合を勧めるときと同じ model/promote.ts の
- * epicPromoteTargetOf で決める）。人が用意した Epic の base と Iteration の base は、統合の合流を持たない。
+ * 統合の合流は、dg が作ったと記録した Epic・Iteration の base から既定の base へ（dg next が統合を勧めるときと同じ
+ * model/promote.ts の groupPromoteTargetOf で決める）。人が用意した base は、統合の合流を持たない。
  *
  * 方法は、review.mode が pr なら dg pr merge と同じ関数で決める（decideMergeMethod。統合はマージコミット、ほかは merge.method）。
  * local なら、dg merge は統合チケットも含めていつも squash する
@@ -206,12 +206,12 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   workLane(defaultBase);
   for (const group of [...epics, ...iterations]) workLane(group.base);
 
-  // 統合の合流。同じ base の Epic がいくつあっても 1 つにまとめる
-  for (const epic of epics) {
-    const to = epicPromoteTargetOf(epic, defaultBase);
+  // 統合の合流。同じ base の Epic・Iteration がいくつあっても 1 つにまとめる
+  for (const group of [...epics, ...iterations]) {
+    const to = groupPromoteTargetOf(group, defaultBase);
     if (to === undefined) continue;
-    if (merges.some((m) => m.kind === "promote" && m.from === epic.base)) continue;
-    merges.push({ from: epic.base, to, kind: "promote", method: methodOf(true) });
+    if (merges.some((m) => m.kind === "promote" && m.from === group.base)) continue;
+    merges.push({ from: group.base, to, kind: "promote", method: methodOf(true) });
   }
 
   return { lanes, forks, merges };

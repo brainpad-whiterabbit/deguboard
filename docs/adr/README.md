@@ -29,4 +29,4 @@
 | [ADR-037](ADR-037-label-axes.md)                    | ラベルの軸はチームの config.yaml に、語彙はボードのデータに置き、既定はオフで、統合はチケットを書き換える                                   | チケットのまとまり |
 | [ADR-038](ADR-038-review-mode.md)                   | PR を使わない進め方（local）は config で明示して選び、gh が使えるかから自動では決めない                                                     | ワークフロー       |
 | [ADR-039](ADR-039-branching.md)                     | base はチケットごとに持ち、優先順で決めて claim で記録する（ブランチ戦略のモードは github-flow と feature の 2 つ）                         | ブランチ           |
-| [ADR-040](ADR-040-promote.md)                       | 長く続くブランチの統合は、promote 欄を持つチケットで進め、Epic の base の統合は dg next が勧めて人が承認する                                | ブランチ           |
+| [ADR-040](ADR-040-promote.md)                       | 長く続くブランチの統合は、promote 欄を持つチケットで進め、Epic・Iteration の base の統合は dg next が勧め、統合するまで閉じない             | ブランチ           |

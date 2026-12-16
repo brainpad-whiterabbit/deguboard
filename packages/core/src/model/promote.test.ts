@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decideBranchDeletion,
-  epicPromoteTargetOf,
+  groupPromoteTargetOf,
   promoteBranchKeptWarning,
   promoteProblem,
   workHandlingOf,
@@ -133,19 +133,19 @@ describe("promote の値の誤り（promoteProblem）", () => {
   });
 });
 
-describe("Epic の base を統合する先（epicPromoteTargetOf。dg next の勧めと config.branching のグラフが読む）", () => {
+describe("Epic・Iteration の base を統合する先（groupPromoteTargetOf。dg next の勧め・閉じてよいかの判定・config.branching のグラフが読む）", () => {
   it("dg が作った base は、既定の base へ統合する", () => {
     const epic = { base: "feature/x", baseCreated: "feature/x" };
-    expect(epicPromoteTargetOf(epic, "main")).toBe("main");
-    expect(epicPromoteTargetOf(epic, "trunk")).toBe("trunk");
+    expect(groupPromoteTargetOf(epic, "main")).toBe("main");
+    expect(groupPromoteTargetOf(epic, "trunk")).toBe("trunk");
   });
 
   it("base がない・人が用意した base・記録と違う base・統合する先が base 自身のときは決めない", () => {
-    expect(epicPromoteTargetOf({}, "main")).toBeUndefined();
-    expect(epicPromoteTargetOf({ base: "feature/x" }, "main")).toBeUndefined();
+    expect(groupPromoteTargetOf({}, "main")).toBeUndefined();
+    expect(groupPromoteTargetOf({ base: "feature/x" }, "main")).toBeUndefined();
     expect(
-      epicPromoteTargetOf({ base: "feature/x", baseCreated: "feature/old" }, "main"),
+      groupPromoteTargetOf({ base: "feature/x", baseCreated: "feature/old" }, "main"),
     ).toBeUndefined();
-    expect(epicPromoteTargetOf({ base: "main", baseCreated: "main" }, "main")).toBeUndefined();
+    expect(groupPromoteTargetOf({ base: "main", baseCreated: "main" }, "main")).toBeUndefined();
   });
 });

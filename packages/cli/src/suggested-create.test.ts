@@ -85,8 +85,11 @@ describe("dg next が勧める手は、実際のコマンドの定義で解析�
   // ブランチ名は $ や ` を含みうる：引用が崩れず、そのままの値で入るかも見る
   const odd = "feat/$x`y";
 
-  it("統合チケットの起票：題名は位置引数で、promote_from・promote_to・epic・人の承認が入る", () => {
-    const step = promoteSuggestionStep([{ from: odd, to: "main", epic: "e1", commits: 2 }]);
+  it("統合チケットの起票：題名は位置引数で、promote_from・promote_to・入れ先の epic か iteration・人の承認が入る", () => {
+    const step = promoteSuggestionStep([
+      { from: odd, to: "main", group: { kind: "epic", id: "e1" }, commits: 2 },
+      { from: "feature/s5", to: "main", group: { kind: "iteration", id: "s5" }, commits: 1 },
+    ]);
     expect(step!.commands.map((c) => parseSuggested(c))).toEqual([
       {
         name: "ticket.create",
@@ -95,6 +98,17 @@ describe("dg next が勧める手は、実際のコマンドの定義で解析�
           promote_from: odd,
           promote_to: "main",
           epic: "e1",
+          created_by: "human",
+          approved_by: "human",
+        }),
+      },
+      {
+        name: "ticket.create",
+        input: expect.objectContaining({
+          title: "Merge feature/s5 into main",
+          promote_from: "feature/s5",
+          promote_to: "main",
+          iteration: "s5",
           created_by: "human",
           approved_by: "human",
         }),

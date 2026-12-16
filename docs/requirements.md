@@ -121,7 +121,7 @@ updated_at: 2026-10-31T05:10:00Z
 - TK-13 `labels` は文字列の配列。`dg label merge` はラベルを統合先にまとめ、元の名前のチケットも 1 回の書き込みで書き換える。`create`・`import`・`update` が書くときと `ticket list --label` と画面で絞るときは、名前を小文字にそろえ、統合済みの名前を統合先へ読み替えて警告する（細部は `dg label merge --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）
 - TK-14 `merged` は `dg merge`（EX-12）が手元でマージした記録で、squash のコミット・マージした先端・時刻・主体と、あれば承認者・承認で越えた条件を持つ。照合は、このコミットが base にあればマージ済みとして done に進める（ST-4）。`branch` を変えるか消すと消える（項目は `packages/core/src/model/ticket.ts`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - TK-15 `base` はチケットの base。claim が、指定（`--base`）＞Epic＞Iteration＞feature モード（5.10）＞既定の順で決めて `base_from` と記録し、後で設定を変えても動かない（前の版の label も読む）。todo に戻すと指定だけが残る。作業ブランチの元と判定はこの base を使う（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
-- TK-16 統合チケットは、ブランチどうしを統合する作業で、起票のときに `promote`（`from`・`to`）を付ける。claim は `branch` に from をそのまま、`base` に to を記録し、worktree を作らない。from を消すのは dg が作った記録のあるものだけ。扱いは `promote` の有無だけで決まる（細部は `dg ticket claim --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
+- TK-16 統合チケットは、ブランチどうしを統合する作業で、起票のときに `promote`（`from`・`to`）を付ける。claim は `branch` に from、`base` に to を記録し、worktree を作らない。from を消すのは dg が作った記録のあるものだけ。扱いは `promote` の有無だけで決まる。勧めは EX-13（細部は `ticket claim --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 - TK-17 `backport_of`（元のチケット）と `backport_to`（入れ先のブランチ）は、前の版が backport チケットとその元のチケットに記録した欄。dg は書かず、起票も勧めないが、記録のあるチケットは読め、ほかの書き込みで欄を失わない。`origin`（TK-12）と別で手戻りに数えない（理由は [ADR-040](adr/ADR-040-promote.md)）
 - TK-18 `full_check`（`seconds`・`commit`・`at`）は、品質ゲート（EX-6・EX-12）が全体の検査（`actions.test`）を実際に回して通った最後の 1 回の秒数・コミット・時刻。落ちた回、覚えた結果を使った回、ほかの検査は記録を変えない（意味と測れないものは `dg ticket show --help`）
 
@@ -132,7 +132,7 @@ updated_at: 2026-10-31T05:10:00Z
 - EP-1 必須は `id`・`title`・`status`・`created_at`・`updated_at`。閉じたときに `closed_at` を書く。本文は Markdown で、`## Summary` を推奨する（日本語の `## 概要` も読む）
 - EP-2 所属はチケットの `epic` で表し、Epic 側にチケットの一覧とラベルは持たない（ラベルはチケットだけが持つ）。Epic は入れ子にしない
 - EP-3 進捗は保存しない。done の件数と abandoned を除く件数をチケットから都度求める。`epic show` と `iteration show` は同じ形の `progress` を返す
-- EP-4 閉じる・再開するのは Workflow の `governance.epic` で判定し、既定ではエージェントは人の承認があるときだけ行える（WF-7）。done・abandoned 以外のチケットが残るときは、強制の指定がなければ閉じない。閉じた Epic にはチケットを足せない（TK-6）
+- EP-4 閉じる・再開するのは Workflow の `governance.epic` で判定し、既定ではエージェントは人の承認があるときだけ行える（WF-7）。done・abandoned 以外のチケットが残るときは、強制の指定がなければ閉じない。dg が作った base に `git.base_branch` にない変更が残る間は、強制でも閉じない（細部は `epic close --help`）。閉じた Epic にはチケットを足せない（TK-6）
 - EP-5 Epic の状態はチケットの遷移を縛らない。Epic に削除はない（閉じて残す）
 - EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外す。claim が使い（優先順は TK-15）、リモートになければ既定の base から作って `base_created` に記録し、作れなければ拒む。feature モード（5.10）では、claim が base のない Epic に `feature/<ID>` を書く。記録済みのチケットの base は変えない（細部は `ticket claim --help`）
 
@@ -143,6 +143,7 @@ updated_at: 2026-10-31T05:10:00Z
 - IT-3 `iteration show` は次の操作 `next` と中のチケットを含む Plan `plans` を返し、画面はこれを読む（形は `packages/core/src/commands/iteration.ts`、並びは `commands/helpers.ts` の `ticketsInIteration`）
 - IT-4 作業中（`in_progress`・`review`）のチケットの Iteration は active に限る（未所属は対象外）。着手は `lint.require_iteration` なら未所属を入れ（入れ先が決まらなければ警告して進む）、planned を開始し、active にできなければ拒む。作業中のものの他への追加は拒み、照合は進めず警告し、lint が指摘し、`dg next` は拒まれる着手を人に問う。`--override` で越えられない（細部は各ヘルプ）
 - IT-5 `base` は中のチケットの base のブランチ名で、`iteration update --base` で付け外しする。claim が使い（優先順は TK-15）、リモートにない base の作成と記録、feature モードで単位が iteration のときに claim が `feature/<ID>` を書くことは Epic と同じ（EP-6）。記録済みのチケットの base は変えない
+- IT-6 dg が作った base に `git.base_branch` にない変更が残る間は、Iteration を閉じない。判定は Epic と同じ（EP-4）で、拒むときは統合チケット（TK-16）で統合する手順を返す（細部は `iteration close --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 
 ### 5.7 Plan（`plans/p7.yaml`）
 
@@ -310,7 +311,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg pr merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg pr merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし（統合チケットの例外は [ADR-040](adr/ADR-040-promote.md)）、マージの後の検査はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-12 PR のない形（5.10）は、同じ条件と承認（EX-10・EX-11。衝突は手元で判定する）を満たすときだけ、`dg ready` が review に進め、`dg merge` が判定したコミットを手元で base に squash し、記録（TK-14）を残して base を push する。push を拒まれてもマージと記録は残る（細部は `dg merge --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
-- EX-13 `dg next` は、done のチケットで、チケットがすべて done の Epic の dg が作った base に `git.base_branch` にない変更があれば、統合チケット（TK-16）の起票を勧め、起票は人の承認で行う。統合の PR が競合したら、from を base にしたチケットで直す手順を返す（条件は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
+- EX-13 `dg next` は、done のチケットで、チケットがすべて done の Epic・Iteration の dg が作った base に `git.base_branch` にない変更があれば、統合チケット（TK-16）の起票を勧め、起票は人の承認で行う。統合の PR が競合したら、from を base にしたチケットで直す手順を返す（条件は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 
 ## 7. 非機能要件
 

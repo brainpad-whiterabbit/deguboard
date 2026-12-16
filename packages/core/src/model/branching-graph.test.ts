@@ -139,18 +139,26 @@ describe("Epic・Iteration の base", () => {
     expect(g.merges.filter((m) => m.kind === "promote")).toEqual([]);
   });
 
-  it("Iteration の base は分かれ目と作業ブランチを持ち、dg が作っていても統合の合流はない", () => {
+  it("Iteration の base は分かれ目と作業ブランチを持ち、dg が作ったものは Epic と同じに既定の base へ統合する。人が用意したものに統合の合流はない", () => {
     const g = graph(BRANCHING_VALUES["github-flow"], {
-      iterations: [{ id: "s4", base: "release/1.x", baseCreated: "release/1.x" }],
+      iterations: [{ id: "s4", base: "feature/s4", baseCreated: "feature/s4" }],
     });
     expect(g.lanes).toEqual([
       long("main", { default: true }),
-      long("release/1.x", { iterations: ["s4"] }),
+      long("feature/s4", { iterations: ["s4"] }),
       work("main"),
-      work("release/1.x"),
+      work("feature/s4"),
     ]);
-    expect(g.forks[0]).toEqual({ from: "main", to: "release/1.x", kind: "base", created: true });
-    expect(g.merges).toEqual([workMerge("main"), workMerge("release/1.x")]);
+    expect(g.forks[0]).toEqual({ from: "main", to: "feature/s4", kind: "base", created: true });
+    expect(g.merges).toEqual([
+      workMerge("main"),
+      workMerge("feature/s4"),
+      promote("feature/s4", "main"),
+    ]);
+    const byPerson = graph(BRANCHING_VALUES["github-flow"], {
+      iterations: [{ id: "s4", base: "release/1.x" }],
+    });
+    expect(byPerson.merges).toEqual([workMerge("main"), workMerge("release/1.x")]);
   });
 
   it("同じ base の Epic と Iteration は 1 本のレーンにまとめ、分かれ目も 1 つ（どれかが作っていれば created）", () => {
