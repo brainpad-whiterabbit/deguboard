@@ -33,13 +33,21 @@ describe("removedConfigIssues", () => {
       "git.label_bases",
       "merge.base_methods",
     ]);
-    const all = configWith(Object.fromEntries(REMOVED_CONFIG_KEYS.map((key) => [key, []])));
+    const all = configWith(Object.fromEntries(REMOVED_CONFIG_KEYS.map((key) => [key, ["a=b"]])));
     expect(removedConfigIssues(all)).toHaveLength(REMOVED_CONFIG_KEYS.length);
   });
 
-  it.each([[[]], [null], ["hotfix=main"]])("値が %j でも、書いてあれば警告する", (value) => {
-    expect(removedConfigIssues(configWith({ "git.label_bases": value }))).toHaveLength(1);
+  it.each(REMOVED_CONFIG_KEYS)("%s の値が空の一覧か null なら警告しない", (key) => {
+    for (const value of [[], null])
+      expect(removedConfigIssues(configWith({ [key]: value }))).toEqual([]);
   });
+
+  it.each([["hotfix=main"], [""], [false], [0], [{}], [[""]]])(
+    "空の一覧と null のほかの値（%j）は、形が違っても警告する",
+    (value) => {
+      expect(removedConfigIssues(configWith({ "git.label_bases": value }))).toHaveLength(1);
+    },
+  );
 
   it("書いていなければ警告しない（使っている項目・ほかの未知の項目・入れ子でない値）", () => {
     expect(removedConfigIssues(defaultConfig())).toEqual([]);
