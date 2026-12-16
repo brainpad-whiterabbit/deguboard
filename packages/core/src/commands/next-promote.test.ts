@@ -13,12 +13,13 @@ import {
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
-import { readPromoteBase, readPromotionPending, type PromoteBaseRead } from "../git/promotion.js";
+import { readPromoteBase, readPromotion, type PromoteBaseRead } from "../git/promotion.js";
 import type { Run, RunReview } from "../model/run.js";
 import { runCommand } from "./define.js";
 import { epicCreate, epicUpdate } from "./epic.js";
 import { gate } from "./gate.js";
 import type { GateView } from "./gate-judge.js";
+import { iterationCreate, iterationUpdate } from "./iteration.js";
 import {
   next,
   nextOf,
@@ -300,38 +301,34 @@ async function developFromMain(f: Fixture): Promise<void> {
   await git(f.cloneA, ["push", "-q", "origin", "main:refs/heads/develop"]);
 }
 
-describe("from に to にない変更があるかの読み（readPromotionPending）", () => {
-  it("to にないコミットの数と、マージで to が変わるかを、取り込んだ今の先端で読む。squash で統合済み・競合・ブランチがない場合を見分ける", async () => {
+describe("from に to にない変更があるかの読み（readPromotion）", () => {
+  it("to にないコミットの数と、マージで to が変わるかを、取り込んだ今の先端で読む。squash で統合済み・競合・from のブランチがない・確かめられない場合を見分ける", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);
     await developFromMain(f);
+    const read = (commits: number, changes: boolean) => ({ kind: "read", commits, changes });
     // 同じ先端：入れるものはない
-    expect(await readPromotionPending(ctx.repo, "develop", "main")).toEqual({
-      commits: 0,
-      changes: false,
-    });
+    expect(await readPromotion(ctx.repo, "develop", "main")).toEqual(read(0, false));
     // develop が進む：手元の追跡ブランチが古くても、取り込んで読む
     await pushFileOn(f, "develop", "a.txt", "develop\n");
-    expect(await readPromotionPending(ctx.repo, "develop", "main")).toEqual({
-      commits: 1,
-      changes: true,
-    });
+    expect(await readPromotion(ctx.repo, "develop", "main")).toEqual(read(1, true));
     // main に同じ中身が入った（squash の統合）：コミットは残るが、マージしても main は変わらない
     await pushFileOn(f, "main", "a.txt", "develop\n");
-    expect(await readPromotionPending(ctx.repo, "develop", "main")).toEqual({
-      commits: 1,
-      changes: false,
-    });
+    expect(await readPromotion(ctx.repo, "develop", "main")).toEqual(read(1, false));
     // 両方が同じファイルを別の中身にした：競合は、入れる変更があるとする
     await pushFileOn(f, "develop", "a.txt", "develop 2\n");
     await pushFileOn(f, "main", "a.txt", "main 2\n");
-    expect(await readPromotionPending(ctx.repo, "develop", "main")).toEqual({
-      commits: 2,
-      changes: true,
+    expect(await readPromotion(ctx.repo, "develop", "main")).toEqual(read(2, true));
+    // from のブランチがない（統合の後に消した）：missing。to がないのは、確かめられない
+    expect(await readPromotion(ctx.repo, "release/9.x", "main")).toEqual({ kind: "missing" });
+    expect(await readPromotion(ctx.repo, "develop", "release/9.x")).toEqual({
+      kind: "unreadable",
+      reason: "branch release/9.x was not found",
     });
-    // ブランチがない：読めない
-    expect(await readPromotionPending(ctx.repo, "release/9.x", "main")).toBeUndefined();
-    expect(await readPromotionPending(ctx.repo, "develop", "release/9.x")).toBeUndefined();
+    // リモートに届かない：手元に追跡ブランチがあっても、確かめられないとする
+    expect(
+      await readPromotion({ ...ctx.repo, codeRemote: "nowhere" }, "develop", "main"),
+    ).toMatchObject({ kind: "unreadable", reason: expect.stringContaining("git fetch nowhere") });
   });
 });
 
@@ -378,6 +375,35 @@ describe("dg next が done のチケットで統合チケットの起票を勧�
       epic: "e1",
     });
     expect(await of()).toMatchObject({ kind: "done", ask_human: null, commands: [] });
+  });
+
+  it("Iteration も同じ：チケットがすべて done（リリースのチケットは数えない）で、base が dg の作ったブランチなら、Iteration に入れて起票するよう勧める", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    await runCommand(iterationCreate, ctx, { name: "S1" });
+    await runCommand(iterationUpdate, ctx, { iteration: "s1", base: "feature/s1" });
+    await runCommand(ticketCreate, ctx, { title: "作業", iteration: "s1" });
+    // リモートにない feature/s1 を、最初の claim が作って Iteration に記録する（IT-5）
+    const claimed = await runCommand(ticketClaim, ctx, { ticket: "t1", no_worktree: true });
+    expect(claimed.data.base_created).toBe("feature/s1");
+    await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "テスト" });
+    await pushFileOn(f, "feature/s1", "a.txt", "feature\n");
+    // リリースの手順が起票したチケット（release-s1）が終わっていなくても、勧める
+    await runCommand(ticketCreate, ctx, {
+      title: "リリース",
+      iteration: "s1",
+      labels: ["release-s1"],
+    });
+    const suggested = (await runCommand(next, ctx, { ticket: "t1" })).data as NextStep;
+    expect(suggested.kind).toBe("done");
+    expect(suggested.ask_human).toContain(
+      "every ticket of Iteration s1 is done, and dg created its base branch feature/s1",
+    );
+    expect(suggested.commands).toEqual([
+      expect.stringContaining(
+        "--promote-from feature/s1 --promote-to main --iteration s1 --created-by human",
+      ),
+    ]);
   });
 });
 

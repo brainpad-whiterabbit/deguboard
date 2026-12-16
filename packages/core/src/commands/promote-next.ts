@@ -1,35 +1,50 @@
 // dg next の、統合チケット（TK-16）の案内を決める：統合チケットの起票を勧めるか（EX-13）と、統合の PR が向き先と競合したときの直し方。
-// git もファイルも読まない：カンバンの事実（Epic・終わっていない統合チケット）と、呼び手が git から
+// git もファイルも読まない：カンバンの事実（Epic・Iteration・終わっていない統合チケット）と、呼び手が git から
 // 読んだ事実（from に to にない変更があるか。git/promotion.ts）を受けて決める。組み合わせは promote-next.test.ts が網羅する。
-// 勧めるだけで起票しない：起票は人の承認で行う（次の統合をいつ出すかは、人が決めるリリースの判断）
+// 勧めるだけで起票しない：起票は人の承認で行う（次の統合をいつ出すかは、人が決めるリリースの判断）。
+// 同じ事実で Epic・Iteration を閉じるのを拒むかは close-base-judge.ts が決める
 
-import { epicPromoteTargetOf, type Promote } from "../model/promote.js";
+import type { PromotionRead } from "../git/promotion.js";
+import { groupPromoteTargetOf, type Promote } from "../model/promote.js";
 import type { Status } from "../model/common.js";
 import { shellQuote as q } from "../shell-quote.js";
 import { agentDg as dg, suggestedCreate as createCommand, type SuggestionStep } from "./helpers.js";
 
-/** 統合の候補：チケットがすべて done の Epic の base を、既定の base へ統合する */
+/** base を持つまとまり（Epic か Iteration）。統合の勧めと、閉じるのを拒む文が名指しする */
+export interface PromoteGroup {
+  kind: "epic" | "iteration";
+  id: string;
+}
+
+/** 統合の候補：チケットがすべて done の Epic・Iteration の base を、既定の base へ統合する */
 export interface PromoteCandidate extends Promote {
-  /** from を base にする Epic の ID */
-  epic: string;
+  /** from を base にする Epic か Iteration */
+  group: PromoteGroup;
+}
+
+/** 候補を決める、まとまり（Epic・Iteration）の事実 */
+export interface PromoteGroupFacts {
+  id: string;
+  /** 閉じていないか（Epic は open、Iteration は planned か active） */
+  open: boolean;
+  /** まとまりの base（なければ undefined） */
+  base?: string | undefined;
+  /** dg が作ったと記録したブランチ（base_created の branch。なければ undefined） */
+  baseCreated?: string | undefined;
+  /**
+   * まとまりのチケット。Iteration は、リリースの手順が起票するチケット（ラベル release-<S>）を呼び手が除いて渡す
+   * （リリースの途中でも、統合していない base を勧め続けるため。dg flow next がリリースの段を返し続けるのと同じ除き方）
+   */
+  tickets: readonly { status: Status; promote?: Promote | undefined }[];
 }
 
 /** 候補を決めるカンバンの事実。どれも呼び手が索引から読んで渡す */
 export interface PromoteBoardFacts {
   /** dg next を呼んだチケットの Epic。Epic に入っていなければ undefined */
-  epic?:
-    | {
-        id: string;
-        status: "open" | "closed";
-        /** Epic の base（なければ undefined） */
-        base?: string | undefined;
-        /** dg が作ったと記録したブランチ（base_created の branch。なければ undefined） */
-        baseCreated?: string | undefined;
-        /** Epic のチケット */
-        tickets: readonly { status: Status; promote?: Promote | undefined }[];
-      }
-    | undefined;
-  /** 既定の base（config の git.base_branch）。dg が Epic の base を作る元で、Epic の base の統合する先 */
+  epic?: PromoteGroupFacts | undefined;
+  /** dg next を呼んだチケットの Iteration。Iteration に入っていなければ undefined */
+  iteration?: PromoteGroupFacts | undefined;
+  /** 既定の base（config の git.base_branch）。dg が Epic・Iteration の base を作る元で、その base の統合する先 */
   defaultBase: string;
   /** 終わっていない（done でも abandoned でもない）統合チケットの promote */
   openPromotes: readonly Promote[];
@@ -38,31 +53,39 @@ export interface PromoteBoardFacts {
 const keyOf = (p: Promote): string => `${p.from}=${p.to}`;
 
 /**
- * 統合の候補を、git を読まずに決める。候補は、開いている Epic の base に統合する先があり（model/promote.ts の
- * epicPromoteTargetOf。dg の作ったブランチだけ）、Epic のチケット（abandoned と統合チケットを除く）が 1 枚以上あってすべて done のとき。
- * 統合チケットを数えないのは、Epic に入れた統合チケット自身が終わっていないことで、勧めが止まらないようにするため
- * （止めるのは下の openPromotes）。同じ from と to の終わっていない統合チケットがある候補は外す（もう起票してある）
+ * 統合の候補を、git を読まずに決める。候補は、閉じていない Epic・Iteration の base に統合する先があり（model/promote.ts の
+ * groupPromoteTargetOf。dg の作ったブランチだけ）、そのチケット（abandoned と統合チケットを除く）が 1 枚以上あってすべて done のとき。
+ * 統合チケットを数えないのは、まとまりに入れた統合チケット自身が終わっていないことで、勧めが止まらないようにするため
+ * （止めるのは下の openPromotes）。同じ from と to の終わっていない統合チケットがある候補は外す（もう起票してある）。
+ * Epic と Iteration が同じ base のときは、Epic の候補 1 つにする
  */
 export function promoteCandidatesOf(f: PromoteBoardFacts): PromoteCandidate[] {
   const found: PromoteCandidate[] = [];
-  const { epic } = f;
-  const to = epic?.status === "open" ? epicPromoteTargetOf(epic, f.defaultBase) : undefined;
-  if (epic && epic.base !== undefined && to !== undefined) {
-    const work = epic.tickets.filter((t) => t.status !== "abandoned" && t.promote === undefined);
-    if (work.length > 0 && work.every((t) => t.status === "done"))
-      found.push({ from: epic.base, to, epic: epic.id });
+  const groups = [
+    { kind: "epic", facts: f.epic },
+    { kind: "iteration", facts: f.iteration },
+  ] as const;
+  for (const { kind, facts } of groups) {
+    if (!facts || !facts.open || facts.base === undefined) continue;
+    const to = groupPromoteTargetOf(facts, f.defaultBase);
+    if (to === undefined) continue;
+    const work = facts.tickets.filter((t) => t.status !== "abandoned" && t.promote === undefined);
+    if (work.length === 0 || !work.every((t) => t.status === "done")) continue;
+    const candidate = { from: facts.base, to, group: { kind, id: facts.id } };
+    if (!found.some((c) => keyOf(c) === keyOf(candidate))) found.push(candidate);
   }
   const filed = new Set(f.openPromotes.map(keyOf));
   return found.filter((c) => !filed.has(keyOf(c)));
 }
 
 /**
- * from に to にない変更があるかの事実（git/promotion.ts の readPromotionPending が読む）。commits は to にない from の
- * コミットの数、changes は from を to にマージすると to が変わるか（squash で統合済みの from は、コミットが残っていても変わらない）
+ * from に to にない変更があるか（統合するものがあるか）。あれば to にないコミットの数、なければ undefined。
+ * 統合の勧め（suggestPromotes）と、閉じるのを拒む判定（close-base-judge.ts）が同じ答えを読む。
+ * 変更があるのは、読めて（read）、to にないコミットがあり、マージすると to が変わるとき：squash で統合済みの from は、
+ * コミットが残っていても to が変わらない。読めなかったとき（ブランチがない・届かない。事実がない）は「ある」と答えない
  */
-export interface PromotionPending {
-  commits: number;
-  changes: boolean;
+export function unmergedCommitsOf(read: PromotionRead | undefined): number | undefined {
+  return read?.kind === "read" && read.changes && read.commits > 0 ? read.commits : undefined;
 }
 
 /** 勧める統合。候補に、to にないコミットの数を足したもの */
@@ -71,46 +94,58 @@ export interface PromoteSuggestion extends PromoteCandidate {
 }
 
 /**
- * 候補のうち、起票を勧めるもの：from に to にない変更があるものだけ。読めなかった候補（pending が undefined：ブランチがない・
- * 取り込めない）は勧めない（統合の後に消した from と、届かないリモートで、根拠のない起票を勧めないため）
+ * 候補のうち、起票を勧めるもの：from に to にない変更があるものだけ（unmergedCommitsOf）。読めなかった候補は勧めない
+ * （統合の後に消した from と、届かないリモートで、根拠のない起票を勧めないため）
  */
 export function suggestPromotes(
   candidates: readonly PromoteCandidate[],
-  pending: ReadonlyMap<string, PromotionPending | undefined>,
+  reads: ReadonlyMap<string, PromotionRead | undefined>,
 ): PromoteSuggestion[] {
   return candidates.flatMap((c) => {
-    const read = pending.get(keyOf(c));
-    return read && read.changes && read.commits > 0 ? [{ ...c, commits: read.commits }] : [];
+    const commits = unmergedCommitsOf(reads.get(keyOf(c)));
+    return commits === undefined ? [] : [{ ...c, commits }];
   });
 }
 
-/** 候補の事実を引く鍵（suggestPromotes の pending の鍵） */
+/** 候補の事実を引く鍵（suggestPromotes の reads の鍵） */
 export const promotionKeyOf = keyOf;
+
+/** 文の中での、まとまりの呼び名（Epic e3・Iteration s5） */
+export const groupName = (g: PromoteGroup): string =>
+  `${g.kind === "epic" ? "Epic" : "Iteration"} ${g.id}`;
+
+/**
+ * from を to へ統合するチケットを、まとまりに入れて起票するコマンド（base の統合は、そのまとまりの作業の終わり）。
+ * 勧めの手と、閉じるのを拒む文が同じコマンドを出す
+ */
+export function promoteCreateCommand(p: Promote, group: PromoteGroup): string {
+  return createCommand(`Merge ${p.from} into ${p.to}`, [
+    `--promote-from ${q(p.from)}`,
+    `--promote-to ${q(p.to)}`,
+    `--${group.kind} ${q(group.id)}`,
+  ]);
+}
 
 /**
  * 勧める統合を、done の手に載せる文にする：人に聞く文（ask_human）と、承認の後にだけ呼ぶ起票のコマンド（commands）。
- * 勧めるものがなければ null。統合チケットは、その Epic に入れて起票する（Epic の base の統合は、その Epic の作業の終わり）
+ * 勧めるものがなければ null
  */
 export function promoteSuggestionStep(
   suggestions: readonly PromoteSuggestion[],
 ): SuggestionStep | null {
   if (suggestions.length === 0) return null;
   const why = (s: PromoteSuggestion) =>
-    `every ticket of Epic ${s.epic} is done, and dg created its base branch ${s.from}`;
+    `every ticket of ${groupName(s.group)} is done, and dg created its base branch ${s.from}`;
   const facts = suggestions
     .map(
       (s) => `${s.from} has changes that ${s.to} does not have (${s.commits} commits; ${why(s)})`,
     )
     .join("; ");
   return {
-    ask: `${facts}. Ask a person whether to file a promote ticket for each (choices: file it, or not now), and show the branches and the number of commits. Only when the person approves, run the dg ticket create in commands; when declined or not answered, file nothing. Ask even in a flow that a person started with --auto: when to merge a long-lived branch is a person's decision`,
+    ask: `${facts}. Ask a person whether to file a promote ticket for each (choices: file it, or not now), and show the branches and the number of commits. Only when the person approves, run the dg ticket create in commands; when declined or not answered, file nothing. Ask even in a flow that a person started with --auto: when to merge a long-lived branch is a person's decision. While the changes are not merged, dg refuses to close that Epic or Iteration`,
     commands: suggestions.map(
       (s) =>
-        `Only after a person approves filing it: ${createCommand(`Merge ${s.from} into ${s.to}`, [
-          `--promote-from ${q(s.from)}`,
-          `--promote-to ${q(s.to)}`,
-          `--epic ${q(s.epic)}`,
-        ])} (a promote ticket: see dg ticket claim --help)`,
+        `Only after a person approves filing it: ${promoteCreateCommand(s, s.group)} (a promote ticket: see dg ticket claim --help)`,
     ),
   };
 }

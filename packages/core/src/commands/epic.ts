@@ -6,6 +6,8 @@ import { withWrite } from "../git/write.js";
 import { isTerminal } from "../model/common.js";
 import { EPIC_STATUSES, epicBodyTemplate, type Epic } from "../model/epic.js";
 import { progressOf, type Progress, type Ticket } from "../model/ticket.js";
+import { closeGroupOf, readCloseBase, requireMergedBase } from "./close-base.js";
+import { CLOSE_BASE_HELP } from "./close-base-judge.js";
 import { defineCommand, ok } from "./define.js";
 import { epicRef, nowIso, sortedDocs, ticketRef, ticketsInEpic, withBody } from "./helpers.js";
 import { ASSIGN_NOTE, hasRecord, permissionFields, recordNote } from "./permission.js";
@@ -215,22 +217,38 @@ export const epicClose = defineCommand({
   positionals: ["epic"],
   group: "epic",
   summary:
-    "Close an Epic. Rejected if tickets other than done or abandoned remain; use force to close it anyway. The Workflow's governance.epic judges closing and reopening an Epic (dg workflow show gives its value; see dg workflow show --help for the values). When the value asks for a person's approval, an agent passes --approved-by, and the approver is recorded in the commit message",
+    "Close an Epic. Rejected if tickets other than done or abandoned remain; use force to close it anyway. " +
+    CLOSE_BASE_HELP("Epic") +
+    " force does not pass this. The Workflow's governance.epic judges closing and reopening an Epic (dg workflow show gives its value; see dg workflow show --help for the values). When the value asks for a person's approval, an agent passes --approved-by, and the approver is recorded in the commit message",
   input: z.object({
     epic: epicRef,
-    force: z.boolean().optional().describe("Close even if tickets remain"),
+    force: z
+      .boolean()
+      .optional()
+      .describe("Close even if tickets remain (not when its base has unmerged changes)"),
     ...permissionFields,
   }),
   write: true,
   needs: "store",
   async run(ctx, input) {
     const warnings: string[] = [];
+    // base の事実は、リモートから取り込んで読むので書き込みのロックの外で読む。もう閉じた Epic は読まない
+    const current = ctx.store.require("epic", input.epic).data;
+    const before =
+      current.status === "closed"
+        ? undefined
+        : await readCloseBase(ctx, closeGroupOf("epic", current));
     const result = await withWrite(
       ctx,
       async () => {
+        // 取り込みでやり直すと mutate が再び走るので、警告は毎回作り直す
+        warnings.length = 0;
         const epic = ctx.store.require("epic", input.epic);
         if (epic.data.status === "closed")
           throw new OperationError("REJECTED", `${epic.id} is already closed`);
+        // dg が作った base に統合していない変更があれば閉じない（EP-4。force でも越えない）
+        const unchecked = await requireMergedBase(ctx, closeGroupOf("epic", epic.data), before);
+        if (unchecked) warnings.push(unchecked);
         const open = ticketsInEpic(ctx.store, epic.id).filter((t) => !isTerminal(t.data.status));
         if (open.length > 0) {
           const ids = open.map((t) => t.id).join(", ");

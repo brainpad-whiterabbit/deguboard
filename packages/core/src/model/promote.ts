@@ -30,18 +30,20 @@ export function promoteProblem(promote: Promote): string | undefined {
 }
 
 /**
- * Epic の base を統合する先。base が dg の作ったブランチ（base_created の branch と同じ）のときだけ、
- * 既定の base（dg はそこから Epic の base を作った）に決まる。
+ * Epic・Iteration の base を統合する先。base が dg の作ったブランチ（base_created の branch と同じ）のときだけ、
+ * 既定の base（dg はそこから base を作った）に決まる。今のブランチ戦略のモードは見ない：書いてある base は、モードを
+ * github-flow に戻した後も残る。
  * 人が用意したブランチ（base_created がない）は、いつどこへ統合するかを dg が知らないので undefined。
- * 統合する先が base 自身（既定の base を Epic の base にした）のときも undefined。
- * dg next の統合の勧め（commands/promote-next.ts）と config.branching のグラフ（branching-graph.ts）が同じ答えを読む
+ * 統合する先が base 自身（既定の base を Epic・Iteration の base にした）のときも undefined。
+ * dg next の統合の勧め（commands/promote-next.ts）、Epic・Iteration を閉じてよいか（commands/close-base-judge.ts）、
+ * config.branching のグラフ（branching-graph.ts）が同じ答えを読む
  */
-export function epicPromoteTargetOf(
-  epic: { base?: string | undefined; baseCreated?: string | undefined },
+export function groupPromoteTargetOf(
+  group: { base?: string | undefined; baseCreated?: string | undefined },
   defaultBase: string,
 ): string | undefined {
-  const { base } = epic;
-  if (base === undefined || base !== epic.baseCreated) return undefined;
+  const { base } = group;
+  if (base === undefined || base !== group.baseCreated) return undefined;
   return defaultBase === base ? undefined : defaultBase;
 }
 
