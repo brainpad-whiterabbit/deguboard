@@ -20,7 +20,7 @@ const epicFrontmatter = z.looseObject({
   status: z.enum(EPIC_STATUSES),
   /**
    * 中のチケットの base（EP-6）。チケットの指定がないときに claim が使う（model/ticket-base.ts）。人が書くほか、
-   * feature モードで単位が epic のとき、claim が feature/<ID> を書く
+   * feature モードで単位が epic のとき、claim が feature ブランチの名前（<ID>-<値>）を書く
    */
   base: z.string().min(1).optional(),
   /** base のブランチを dg が作った記録（claim が書く。common.ts の baseCreatedSchema） */
