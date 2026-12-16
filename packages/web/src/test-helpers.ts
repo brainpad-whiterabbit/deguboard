@@ -51,7 +51,9 @@ export const BRANCHING_KEYS = ["git.base_branch", "git.branching.mode", "git.bra
 export function branchingStarts(
   mode: BranchingView["mode"],
 ): Pick<BranchingView, "starts" | "inputs"> {
-  return { starts: branchingStartsOf(mode, mode.base), inputs: MODE_VALUE_INPUTS };
+  const branching = mode.mode === "feature" ? { mode: mode.mode, unit: mode.unit } : undefined;
+  const starts = branchingStartsOf({ git: { base_branch: mode.base, branching } });
+  return { starts, inputs: MODE_VALUE_INPUTS };
 }
 
 export interface Fixture {

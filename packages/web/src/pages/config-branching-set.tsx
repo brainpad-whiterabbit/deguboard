@@ -1,8 +1,8 @@
-// 設定画面の「ブランチ戦略」の節の、モードを選んで書く欄（UI-14）。core の返したモード（github-flow だけ）から選び、そのモードの中の値を入れて、
+// 設定画面の「ブランチ戦略」の節の、モードを選んで書く欄（UI-14）。core の返したモードから選び、そのモードの中の値を入れて、
 // config のブランチ戦略の値をまとめて書く。値を作るのも、入れ始めの中の値・書く前後を決めるのも
 // core（config.branching の starts と、config.branching.set）で、画面は選んだモードと欄の値を渡し、返った前後を出すだけにする。
 // 保存の前に config.branching.set を dry_run で呼んで値の変更前と変更後を見せ、「保存する」で同じ入力を書く。
-// モードの名前は記録しない（書くのは値だけ）。書き先はチームの config.yaml だけ
+// 書き先はチームの config.yaml だけ
 
 import { useState } from "react";
 import { failureText } from "../client/http.js";
@@ -11,7 +11,7 @@ import { trNode } from "../l10n-node.js";
 import { useStore } from "../store.js";
 import type {
   BranchingMode,
-  WritableModeName,
+  BranchingModeName,
   BranchingSetResult,
   BranchingView,
 } from "../types.js";
@@ -21,7 +21,7 @@ import { formatValue } from "./config-source.js";
 /** モードを選ぶ欄の下の注記 */
 const SET_NOTE = msg("選んだモードの値で、ブランチ戦略の値をまとめて書く");
 
-/** 欄の値。鍵は core の BranchingMode の中の値の名前（github-flow の base）で、値は文字 */
+/** 欄の値。鍵は core の BranchingMode の中の値の名前（base・unit）で、値は文字 */
 type ModeDraft = Record<string, string>;
 
 /** モードの中の値（mode のほか）を、欄の値にする。並びは core の返したまま */
@@ -53,7 +53,7 @@ export function BranchingSetForm({
   onWritten(result: BranchingSetResult, warnings: string[]): void;
 }) {
   const store = useStore();
-  const [name, setName] = useState<WritableModeName | "">("");
+  const [name, setName] = useState<BranchingModeName | "">("");
   const [values, setValues] = useState<ModeDraft>({});
   /** 確かめを待っている書き込み（dry_run の結果） */
   const [preview, setPreview] = useState<BranchingSetResult | null>(null);
@@ -66,7 +66,7 @@ export function BranchingSetForm({
   if (!starts || !inputs) return null;
 
   /** モードを選ぶ。欄はそのモードの入れ始めの中の値にし、確かめの待ちは捨てる */
-  const choose = (next: WritableModeName | "") => {
+  const choose = (next: BranchingModeName | "") => {
     setName(next);
     setValues(next === "" ? {} : draftOf(starts[next]));
     setPreview(null);
@@ -132,7 +132,7 @@ export function BranchingSetForm({
           id="config-branching-set-mode"
           value={name}
           disabled={locked}
-          onChange={(e) => choose(e.target.value as WritableModeName | "")}
+          onChange={(e) => choose(e.target.value as BranchingModeName | "")}
         >
           <option value="">{tr("モードを選ぶ…")}</option>
           {Object.keys(starts).map((mode) => (

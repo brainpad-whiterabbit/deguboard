@@ -97,9 +97,10 @@ import {
 } from "../model/run.js";
 import { hasBodySection, parseAcceptance, type Ticket } from "../model/ticket.js";
 import {
-  BRANCHING_WRITTEN_KEYS_TEXT,
+  BRANCHING_CONFIG_KEYS_TEXT,
   BRANCHING_PRESETS,
   BRANCHING_SUMMARIES,
+  BRANCHING_UNITS,
   DEFAULT_BRANCHING,
   presetValuesOf,
 } from "../model/branching.js";
@@ -124,6 +125,7 @@ import {
   type MergedWork,
   type RemovedWork,
 } from "./branch-cleanup.js";
+import { unusedValueRejection } from "./branching-set-judge.js";
 import {
   decideDataRemoteNone,
   initDataRemoteProblem,
@@ -205,7 +207,13 @@ export const init = defineCommand({
       .enum(BRANCHING_PRESETS)
       .optional()
       .describe(
-        `Branching strategy whose settings a new board writes to config (${BRANCHING_WRITTEN_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. Change the values afterwards with dg config branching set (all of them together) or dg config set (one item); the feature mode is chosen afterwards with dg config set git.branching.mode feature. --base-branch, when given, replaces the preset's base before the values are made. Has no effect when the board already has a config (a warning says so)`,
+        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. Change the mode and its values afterwards with dg config branching set (all of them together) or dg config set (one item). --base-branch and --unit, when given, replace the preset's values before they are written. Has no effect when the board already has a config (a warning says so)`,
+      ),
+    unit: z
+      .enum(BRANCHING_UNITS)
+      .optional()
+      .describe(
+        `What gets its own feature branch (config's git.branching.unit), with --branching feature. Defaults to ${BRANCHING_UNITS[0]}. Rejected without --branching feature`,
       ),
     new_board: z
       .boolean()
@@ -221,6 +229,8 @@ export const init = defineCommand({
     const problem = initDataRemoteProblem({ dataRemote: input.data_remote, noDataRemote });
     if (problem) throw new OperationError("VALIDATION_FAILED", problem);
     const presetName = input.branching ?? DEFAULT_BRANCHING;
+    const unused = unusedValueRejection(presetName, { unit: input.unit });
+    if (unused) throw new OperationError("VALIDATION_FAILED", unused.message, unused.how);
     // 文脈は入口が init の値で開く（openContext の initialize）。--no-data-remote を文脈に渡さない入口から呼ばれると、
     // 下の書き込みがデータのリモートへ push してしまうので、書く前に止める
     if (noDataRemote && ctx.repo.dataRemote !== null)
@@ -255,8 +265,8 @@ export const init = defineCommand({
           configuredNone: dataRemoteNameOf(store.config) === null,
         });
         if (newConfig) {
-          // --base-branch はプリセットのモードの base を替えてから値を作る
-          const preset = presetValuesOf(presetName, input.base_branch);
+          // --base-branch と --unit は、プリセットのモードの値を替えてから値を作る
+          const preset = presetValuesOf(presetName, { base: input.base_branch, unit: input.unit });
           const { base_branch: baseBranch, ...presetRules } = preset.git;
           await store.writeConfig({
             git: {
@@ -341,7 +351,7 @@ export const init = defineCommand({
         // 既にある config は書き換えない：プリセットはチームの決まりを覆すので、黙って捨てずに知らせる
         ...(input.branching !== undefined && !newConfig
           ? [
-              `The board already has a config, so --branching ${input.branching} wrote nothing. To change the branching settings, use dg config branching set <mode> (it writes a mode's values over ${BRANCHING_WRITTEN_KEYS_TEXT}; --dry-run shows before and after), or dg config set for one item`,
+              `The board already has a config, so --branching ${input.branching} wrote nothing. To change the branching settings, use dg config branching set <mode> (it writes a mode's values over ${BRANCHING_CONFIG_KEYS_TEXT}; --dry-run shows before and after), or dg config set for one item`,
             ]
           : []),
       ],

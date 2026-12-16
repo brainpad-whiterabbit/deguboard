@@ -469,6 +469,7 @@ export const CORE_MESSAGES: CoreTextTable = {
       ja: "前の git.base_branch（{0}）を、作業中・レビュー中で base がなかったチケットの base として記録した：{1}。別の base に移すには dg ticket update <ticket> --base を使う",
     },
   // ブランチ戦略のモードを選んで書くときの拒否（config.branching.set）
+  "The mode {0} does not take {1}": { ja: "モード {0} は {1} を受けない" },
   "The values of the mode {0} do not make valid settings": {
     ja: "モード {0} の値は、正しい設定にならない",
   },
