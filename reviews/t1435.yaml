@@ -2,20 +2,6 @@ ticket: t1435
 rounds:
   - at: 2026-12-16T02:05:41Z
     findings:
-      - severity: heavy
-        category: docs mismatch
-        cause: implementation
-        file: docs/adr/ADR-040-promote.md
-        line: 45
-        reason: この PR で ADR-039 のモードは github-flow と feature の 2 つになったが、ADR-040 は 45 行目と 52 行目で「ブランチ戦略を github-flow に絞った（ADR-039）」を理由にしたまま。ADR-039 の同じ言い方は 3 か所とも直しているので直し漏れ。52 行目の「Epic の base のほかに決まって統合するブランチの組はない」も、単位が iteration の feature/s<n> があるので合わない
-        fix: 45 行目を「github-flow と feature に絞り」に直す。52 行目も同じく直し、決まって統合する組を「Epic・Iteration の base のほかにない」と今の判断に合わせる
-      - severity: heavy
-        category: convention violation
-        cause: implementation
-        file: docs/adr/ADR-039-branching.md
-        line: 57
-        reason: 「ブランチ戦略のモード」の節に、ヘルプが正本の細部を写している：導かない場合の列挙（dg ticket claim --help と derivedBaseOf のコメントにある）、base を外すコマンド、dg config branching の返すものと、dg config branching set が feature の config を断ること（set のヘルプにある）。ADR に細部を書かない規約（CLAUDE.md・ADR-001）に反し、ADR は 6656 字から 9325 字になって目安の 8000 字を超えた（check:docs が警告する）
-        fix: 節は、2 つのモードと単位、人が書いた base が先、claim が base に書いて残る、作業ブランチを切る claim だけが導く、の判断に絞る。列挙・コマンド・set の拒否は消してヘルプとテストへの案内だけを残し、採らなかった案と理由で重なる文もまとめて 8000 字以内にする
       - severity: light
         category: wording
         cause: implementation
@@ -51,3 +37,5 @@ rounds:
         line: 1
         reason: 参考の節にないファイルに広がっている：model/branching.ts・model/branching-graph.ts・commands/branching.ts・commands/branching-set-judge.ts・commands/claim-setup.ts・commands/setup.ts・guide-config.md・docs/usage と how-it-works（各 2 言語）・packages/web の訳と型。config の項目を足すと要る変更で、範囲の外とは見ない
         fix: 直さなくてよい。広がりの記録として残す
+  - at: 2026-12-16T02:16:14Z
+    findings: []
