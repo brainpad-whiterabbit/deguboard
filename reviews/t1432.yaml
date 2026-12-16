@@ -1,0 +1,18 @@
+ticket: t1432
+rounds:
+  - at: 2026-12-16T00:11:20Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/adr/ADR-040-promote.md
+        line: 7
+        reason: The summary still gives develop → main as an example of a promote and says of every promote ticket that dg next suggests it and a person approves it. After this PR, dg next suggests only the base that dg created for an Epic whose tickets are all done; develop → main is filed only when a person asks. The decision section (line 27) was rewritten correctly, so the summary is only looser than the body.
+        fix: In the summary, say that dg next suggests the promote of an Epic's base that dg created, and that a promote of any other pair is filed when a person asks for it.
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/model/branching.ts
+        line: 35
+        reason: "The diff spreads well beyond the References section: model/branching.ts, commands/branching.ts, commands/branching-set-judge.ts, model/common.ts, the settings screen in packages/web (config.tsx, config-branching.tsx, config-branching-set.tsx, l10n-core.ts, l10n-en.ts, styles.css), guide-config.md, guide-done.md, guide-work.md, ADR-039 and how-it-works.md / how-it-works.ja.md. All of it follows from removing the key (git.promotions was the only value that could make the mode read as custom), so it is not unrelated work."
+        fix: No code change is needed. Add these files to the References section of the ticket if the record should match.
