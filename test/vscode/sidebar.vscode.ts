@@ -598,6 +598,31 @@ describe("VS Code の実機の左パネル", () => {
       await access(shot.sidebar);
     }
     await confirm.locator(".config-confirm-actions button:not(.primary)").click();
+    // feature を選ぶと単位の選択欄が加わる。Iteration を選んだところと、その前後の確かめの枠を撮る（ここも保存はしない）
+    await setForm.locator("#config-branching-set-mode").selectOption("feature");
+    expect(await setForm.locator("[data-mode-value]").count()).toBe(2);
+    await setForm.locator("#config-branching-set-unit").selectOption("iteration");
+    await setForm.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-branching-set-feature", theme);
+      await access(shot.sidebar);
+    }
+    await setForm.locator(".config-confirm-actions button.primary").click();
+    await confirm.waitFor();
+    // 変わるのはモードと単位（base は今のまま）
+    expect(
+      await confirm
+        .locator("tbody tr.changed")
+        .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-change"))),
+    ).toEqual(["git.branching.mode", "git.branching.unit"]);
+    await setForm.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-branching-set-feature-confirm", theme);
+      await access(shot.sidebar);
+    }
+    await confirm.locator(".config-confirm-actions button:not(.primary)").click();
     await setForm.locator("#config-branching-set-mode").selectOption("");
     // リモートの欄（git.remote・git.data_remote）の下に、欄の値が指すリモートの URL を出す（UI-14）。一時リポジトリの origin は手元の bare リポジトリのパス
     const remote = sidebar.locator('[data-key="git.remote"]');

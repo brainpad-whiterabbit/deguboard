@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { defaultConfig, type BranchingChange } from "@deguboard/core";
+import { decideBranchingSet, defaultConfig, type BranchingChange } from "@deguboard/core";
 import { App } from "../app.js";
 import { ClientError } from "../client/http.js";
 import { setLanguage } from "../l10n.js";
@@ -124,12 +124,12 @@ const modeSelect = (form: HTMLElement) =>
   within(form).getByLabelText<HTMLSelectElement>("モードを選んで書く");
 const choose = (form: HTMLElement, mode: string) =>
   fireEvent.change(modeSelect(form), { target: { value: mode } });
-/** 欄の値（どれも文字の欄） */
+/** 欄の値（文字の欄か選択欄） */
 const shownValues = (form: HTMLElement) =>
   Object.fromEntries(
     [...form.querySelectorAll<HTMLElement>("[data-mode-value]")].map((row) => [
       `${row.getAttribute("data-mode-value")}（${row.querySelector("label")!.textContent}）`,
-      row.querySelector<HTMLInputElement>("input")!.value,
+      row.querySelector<HTMLInputElement | HTMLSelectElement>("input, select")!.value,
     ]),
   );
 const confirmBox = () => screen.queryByRole("alertdialog", { name: "ブランチ戦略の保存の確認" });
@@ -198,8 +198,73 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     expect(screen.getByRole("status").textContent).toBe(
       "チームに保存した（全員に届く）: ブランチ戦略の値を github-flow の値にした",
     );
-    // モードの名前を config に書く呼び出しはない（書くのは config.branching.set だけ）
+    // 項目を 1 つずつ書く呼び出しはない（モードも中の値も、書くのは config.branching.set だけ）
     expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
+  });
+
+  it("feature を選ぶと単位の選択欄が出て、選んだ単位を dg config branching set と同じ前後で確かめて書く。github-flow では単位の欄を出さず、渡さない（t1437）", async () => {
+    // 前後は、dg config branching set と同じ core の決定（decideBranchingSet）に、画面が渡した入力をそのまま通して作る
+    const team = { ...defaultConfig(), git: { ...defaultConfig().git, base_branch: "dev" } };
+    const { client, sets } = setClient({
+      reading: GITHUB_DEV,
+      base: "dev",
+      plan: (input) => {
+        const decision = decideBranchingSet(
+          team,
+          input as unknown as Parameters<typeof decideBranchingSet>[1],
+        );
+        if (decision.kind === "reject") throw new Error(decision.message);
+        const { mode, previous, changes } = decision;
+        return { mode, previous, changes };
+      },
+    });
+    const form = await mount(client);
+    choose(form, "github-flow");
+    expect(within(form).queryByLabelText("feature ブランチの単位")).toBeNull();
+
+    choose(form, "feature");
+    expect(shownValues(form)).toEqual({
+      "base（基準のブランチ）": "dev",
+      "unit（feature ブランチの単位）": "epic",
+    });
+    const unit = within(form).getByLabelText<HTMLSelectElement>("feature ブランチの単位");
+    expect([...unit.options].map((o) => [o.value, o.textContent])).toEqual([
+      ["epic", "Epic ごと"],
+      ["iteration", "Iteration ごと"],
+    ]);
+    fireEvent.change(unit, { target: { value: "iteration" } });
+    fireEvent.click(within(form).getByText("変更を確かめる"));
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    const input = { mode: "feature", base: "dev", unit: "iteration" };
+    expect(sets()).toEqual([{ ...input, dry_run: true }]);
+    expect(changeRows()).toEqual([
+      ["git.base_branch", "dev", "dev （変わらない）"],
+      ["git.branching.mode", "github-flow", "feature"],
+      ["git.branching.unit", "epic", "iteration"],
+    ]);
+    // 確かめた後に単位を選び直すと、前の値の前後は古いので枠を閉じる
+    fireEvent.change(unit, { target: { value: "epic" } });
+    expect(confirmBox()).toBeNull();
+    fireEvent.change(unit, { target: { value: "iteration" } });
+    fireEvent.click(within(form).getByText("変更を確かめる"));
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    fireEvent.click(within(confirmBox()!).getByText("保存する"));
+    await waitFor(() => expect(sets().at(-1)).toEqual(input));
+    await waitFor(() =>
+      expect(document.querySelector(".config-branching-mode")!.textContent).toContain(
+        "feature ブランチの単位: iteration",
+      ),
+    );
+
+    // github-flow に替えると単位の欄は消え、core が拒む unit を渡さない
+    const after = document.querySelector<HTMLElement>(".config-branching-set")!;
+    choose(after, "feature");
+    expect(shownValues(after)["unit（feature ブランチの単位）"]).toBe("iteration");
+    choose(after, "github-flow");
+    expect(shownValues(after)).toEqual({ "base（基準のブランチ）": "dev" });
+    fireEvent.click(within(after).getByText("変更を確かめる"));
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    expect(sets().at(-1)).toEqual({ mode: "github-flow", base: "dev", dry_run: true });
   });
 
   it("モードを書いても、書いたブランチ戦略の値のほかの項目の入力中の値は残す", async () => {

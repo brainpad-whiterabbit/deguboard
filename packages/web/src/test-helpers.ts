@@ -7,6 +7,7 @@ import {
   branchingStartsOf,
   buildAsk,
   defaultConfig,
+  MODE_VALUE_CHOICES,
   MODE_VALUE_INPUTS,
   parseAskMenuKey,
   planReadiness,
@@ -45,15 +46,15 @@ import type {
 export const BRANCHING_KEYS = ["git.base_branch", "git.branching.mode", "git.branching.unit"];
 
 /**
- * config.branching の結果の starts（モードごとの入れ始めの中の値）と inputs（中の値の名前から入力の名前）を、core の関数で
- * 作ったもの
+ * config.branching の結果の starts（モードごとの入れ始めの中の値）・inputs（中の値の名前から入力の名前）・choices（中の値の選択肢）を、
+ * core の関数と定数で作ったもの
  */
 export function branchingStarts(
   mode: BranchingView["mode"],
-): Pick<BranchingView, "starts" | "inputs"> {
+): Pick<BranchingView, "starts" | "inputs" | "choices"> {
   const branching = mode.mode === "feature" ? { mode: mode.mode, unit: mode.unit } : undefined;
   const starts = branchingStartsOf({ git: { base_branch: mode.base, branching } });
-  return { starts, inputs: MODE_VALUE_INPUTS };
+  return { starts, inputs: MODE_VALUE_INPUTS, choices: MODE_VALUE_CHOICES };
 }
 
 export interface Fixture {
