@@ -1,0 +1,39 @@
+ticket: t1443
+rounds:
+  - at: 2026-12-16T06:58:52Z
+    findings:
+      - severity: light
+        category: race
+        cause: ticket
+        file: packages/core/src/git/write.ts
+        line: 448
+        reason: "close is not a cas write: when its push is rejected, writeLocked rebases the close commit and pushes it again without running mutate again, so a base written by another clone between the fetch inside the write and the push is not judged. This existed before the PR and is narrow: a base that a claim has just created has no commits of its own, so judging it again would pass anyway. It matters only when a base whose branch already has unmerged commits is written back in that window."
+        fix: Optional, can be a separate ticket. Add an optional recheck callback to WriteOptions and call it in the rejected path after ctx.store.rescan(), inside the existing try whose catch drops the own commit (dropOwnCommit). Let close call requireMergedBase there with the facts read before and inLock false, so that CloseBaseChanged makes withCloseBase read again. The unreachable path returns earlier, so close still works offline.
+      - severity: light
+        category: tests
+        cause: tests
+        file: packages/core/src/commands/close-base.ts
+        line: 91
+        reason: The tests pass through withCloseBase with one reread only. The limit (MAX_BASE_REREADS, then reading inside the write) and carrying the warnings of an aborted write into the result are not asserted, so dropping either would not fail a test.
+        fix: "Call withCloseBase with an injected write: one that keeps aborting until inLock is true (assert the number of calls and that it ends), and one whose first attempt aborts with a warning (assert that the warning appears once in the result)."
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/close-base-judge.ts
+        line: 105
+        reason: When several promote pull requests cannot be read, the message lists all of them but then says "that merge" (unreadPromotionNote) and "If that pull request already merged", so it is unclear which one is meant.
+        fix: Use wording that fits one or more, such as "whether one of those merges already covered" and "If a pull request named above already merged".
+      - severity: light
+        category: PR body
+        cause: implementation
+        file: packages/core/src/git/tip-merge.ts
+        line: 91
+        reason: Item 2 of the PR body says that on git before 2.38 the result never becomes "cannot be checked". The code returns failed on the worktree path too (worktree add, merge, or write-tree fails), and the tests assert it, so the body is wrong.
+        fix: "Correct the sentence in the PR body: both paths tell a git failure from a conflict."
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/git/tip-merge.ts
+        line: 1
+        reason: "The diff also changes files that are not in the References section: git/tip-merge.ts, git/facts-judge.ts, git/facts.ts, commands/epic.ts, commands/iteration.ts, commands/next.ts, and their tests. The acceptance criteria need these changes, so they are not outside the scope."
+        fix: No code change is needed. Add the files to the References section if the record should match.
