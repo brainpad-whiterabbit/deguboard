@@ -44,7 +44,7 @@ AI エージェントに開発を任せるための開発の流れを Git リポ
 
 手順は [development.md の「チケットと作業の流れ」](docs/development.md#チケットと作業の流れ)。
 
-- 変更はチケットの base（ふだんは `main`）から切った作業ブランチを git worktree に checkout して行う。`main` に直接コミットせず、`main` の worktree で作業しない
+- 変更はチケットの base（ふだんは `main`）から切った作業ブランチを git worktree に checkout して行う。チケットの外の作業は `main` から切り、PR も `main` に向ける。`main` に直接コミットせず、`main` の worktree で作業しない
 - コミットメッセージと PR のタイトルは日本語で、要約を 1 行目に書く
 - 画面の見た目を変える PR は、変えた画面のスクリーンショットを本文に載せる。画像は orphan ブランチ `pr-screenshots` に置き、作業ブランチに入れない
 - PR は同じ base に向ける。ローカルの検査の通過と人の承認をマージの条件にする。検査は、チケットの作業では品質ゲートの検査（`dg gate <id> --only check`）、チケットの外の作業では `mise run check`（軽い検査で済む変更は `mise run check:light`）。品質ゲートを満たさない PR も、人が承認すればマージしてよい（承認で越えられる条件は `dg gate --help`）。CI で検査はしない（[ADR-008](docs/adr/ADR-008-tech-stack.md)）
