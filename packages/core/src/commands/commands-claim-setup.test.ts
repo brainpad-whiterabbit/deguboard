@@ -762,6 +762,79 @@ describe("claim がリモートにない Epic・Iteration の base を作る（E
     expect((await runCommand(epicShow, ctx, { epic: "e1" })).data.base_created).toBeUndefined();
   });
 
+  // 拒む判定（requireIterationForClaim）は、base を作って push する前に要る。後ろへ動くと、拒まれた claim がブランチを残す。
+  // Epic の base・Iteration の base・feature モードが導く base（base もこの claim が書く）の 3 つの経路を通す
+  it.each([
+    { name: "人が Epic に書いた base", unit: "epic", mode: "github-flow", branch: "feature/pay" },
+    {
+      name: "人が Iteration に書いた base",
+      unit: "iteration",
+      mode: "github-flow",
+      branch: "release/1.2",
+    },
+    { name: "feature モードが Epic に導く base", unit: "epic", mode: "feature", branch: "e1" },
+    {
+      name: "feature モードが Iteration に導く base",
+      unit: "iteration",
+      mode: "feature",
+      branch: "s2",
+    },
+  ] as const)(
+    "Iteration を active にできずに拒まれた claim は、リモートにブランチを作らず、Epic・Iteration に base の記録を残さない：$name",
+    async ({ unit, mode, branch }) => {
+      const f = await initializedFixture();
+      const ctx = await reopenInitialized(f, { now: () => NOW });
+      await runCommand(iterationCreate, ctx, { name: "S1" });
+      await runCommand(iterationCreate, ctx, { name: "S2" });
+      await runCommand(iterationStart, ctx, { iteration: "s1" });
+      await runCommand(epicCreate, ctx, { title: "E" });
+      if (mode === "feature") {
+        await runCommand(configSet, ctx, { key: "git.branching.mode", value: "feature" });
+        await runCommand(configSet, ctx, { key: "git.branching.unit", value: unit });
+      } else if (unit === "epic") await runCommand(epicUpdate, ctx, { epic: "e1", base: branch });
+      else await runCommand(iterationUpdate, ctx, { iteration: "s2", base: branch });
+      await runCommand(ticketCreate, ctx, { title: "A", epic: "e1", iteration: "s2" });
+      await runCommand(sync, ctx, {});
+      const groupsOf = async (c: CommandContext) => ({
+        epic: (await runCommand(epicShow, c, { epic: "e1" })).data,
+        iteration: (await runCommand(iterationShow, c, { iteration: "s2" })).data,
+      });
+      const written = mode === "feature" ? undefined : branch;
+      const before = await groupsOf(ctx);
+      expect(before[unit].base).toBe(written);
+      const remoteRefs = () =>
+        out(f.remoteDir, ["for-each-ref", "--format=%(refname) %(objectname)"]);
+      const refs = await remoteRefs();
+
+      await expect(
+        runCommand(ticketClaim, ctx, { ticket: "t1", no_worktree: true }),
+      ).rejects.toMatchObject({
+        code: "REJECTED",
+        message: expect.stringContaining("t1 is in s2 (planned, and s1 is active)"),
+      });
+
+      // リモートは ref が 1 つも増えず、動かない（base のブランチも、データのブランチへの記録の push もない）
+      expect(await remoteRefs()).toBe(refs);
+      // 手元は、開き直して読んでも Epic・Iteration が前のまま
+      const fresh = await reopenInitialized(f, { now: () => NOW });
+      const after = await groupsOf(fresh);
+      expect(after).toEqual(before);
+      for (const group of [after.epic, after.iteration]) expect(group.base_created).toBeUndefined();
+      expect(after[unit].base).toBe(written);
+      expect((await git(fresh.repo.dataDir, ["status", "--porcelain"])).stdout).toBe("");
+
+      // 同じ claim は、Iteration の都合がなくなれば、このブランチを作って記録する（上の確かめが空振りでない）
+      await runCommand(iterationClose, fresh, { iteration: "s1" });
+      const claimed = await runCommand(ticketClaim, fresh, { ticket: "t1", no_worktree: true });
+      expect(claimed.data.base_created).toBe(branch);
+      expect(await remoteHead(f, branch)).not.toBe("");
+      expect((await groupsOf(fresh))[unit]).toMatchObject({
+        base: branch,
+        base_created: { branch, ticket: "t1" },
+      });
+    },
+  );
+
   it("作れないとき（既定の base が読めない・push を拒まれた）は claim を止め、理由と作り方を示す。チケットは todo のまま", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);

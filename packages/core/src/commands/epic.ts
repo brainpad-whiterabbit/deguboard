@@ -3,13 +3,11 @@
 import { z } from "zod";
 import { OperationError } from "../errors.js";
 import { withWrite } from "../git/write.js";
-import { isTerminal } from "../model/common.js";
 import { EPIC_STATUSES, epicBodyTemplate, type Epic } from "../model/epic.js";
 import { progressOf, type Progress, type Ticket } from "../model/ticket.js";
-import { closeGroupOf, requireBaseChange, requireMergedBase, withCloseBase } from "./close-base.js";
-import { CLOSE_BASE_HELP, dropBaseHelp } from "./close-base-judge.js";
+import { closeGroupOf, judgeMergedBase, requireBaseChange, withCloseBase } from "./close-base.js";
+import { CLOSE_BASE_HELP, dropBaseHelp, judgeEpicClose } from "./close-base-judge.js";
 import { defineCommand, ok } from "./define.js";
-import { groupTicketsOf, unfinishedWorkOf } from "./promote-next.js";
 import { epicRef, nowIso, sortedDocs, ticketRef, ticketsInEpic, withBody } from "./helpers.js";
 import { ASSIGN_NOTE, hasRecord, permissionFields, recordNote } from "./permission.js";
 import { basePatchValue, groupBaseHelp } from "./ticket-base.js";
@@ -256,30 +254,22 @@ export const epicClose = defineCommand({
           // 取り込みでやり直すと mutate が再び走るので、警告は毎回作り直す
           warnings.length = 0;
           const epic = ctx.store.require("epic", input.epic);
-          if (epic.data.status === "closed")
-            throw new OperationError("REJECTED", `${epic.id} is already closed`);
-          const open = ticketsInEpic(ctx.store, epic.id).filter((t) => !isTerminal(t.data.status));
-          const ids = open.map((t) => t.id).join(", ");
-          const unfinished = () =>
-            new OperationError("REJECTED", `${ids} not finished. To close it anyway, add force`);
-          // 終わっていない作業のチケットがあれば、base より先にそれを理由にする：base の統合を先に言うと、作りかけの base を
-          // 統合させることになる（統合の勧めは、チケットがすべて done になるまで待つ）。終わっていないのが統合チケットだけ
-          // なら、下の base の判定がそのチケットを進める手順を返す
-          const group = closeGroupOf("epic", epic.data);
-          const work = unfinishedWorkOf(
-            groupTicketsOf(
-              group,
-              open.map((t) => t.data),
-            ),
-          );
-          if (work.length > 0 && !input.force) throw unfinished();
-          // dg が作った base に統合していない変更があれば閉じない（EP-4。force でも越えない）
-          const unchecked = await requireMergedBase(ctx, group, before, inLock);
-          if (unchecked) warnings.push(unchecked);
-          if (open.length > 0) {
-            if (!input.force) throw unfinished();
-            warnings.push(`Closed with ${ids} left unfinished`);
-          }
+          const facts = {
+            id: epic.id,
+            closed: epic.data.status === "closed",
+            tickets: ticketsInEpic(ctx.store, epic.id).map((t) => t.data),
+            force: input.force === true,
+          };
+          // 拒む理由の順と警告は judgeEpicClose が決める。base は、base を見ずに拒むと決まらないときだけ確かめる
+          let judged = judgeEpicClose(facts);
+          if (judged.kind === "needs_base")
+            judged = judgeEpicClose({
+              ...facts,
+              base: await judgeMergedBase(ctx, closeGroupOf("epic", epic.data), before, inLock),
+            });
+          if (judged.kind === "refuse")
+            throw new OperationError("REJECTED", judged.message, judged.how);
+          warnings.push(...judged.warnings);
           const now = nowIso(ctx);
           return ctx.store.update("epic", epic.id, {
             status: "closed",

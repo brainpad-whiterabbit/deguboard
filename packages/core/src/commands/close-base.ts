@@ -13,6 +13,7 @@ import {
   closeBaseOf,
   judgeBaseChange,
   judgeCloseBase,
+  type CloseBaseJudgment,
   type CloseGroupFacts,
 } from "./close-base-judge.js";
 import { sortedDocs } from "./helpers.js";
@@ -126,7 +127,7 @@ const MAX_BASE_REREADS = 2;
 /**
  * 閉じる書き込み（write）を、base の事実を書き込みのロックの外で読んでから走らせる。group は今の索引から読んだ、閉じる
  * まとまり（もう閉じていて読まなくてよいときは undefined）。書き込みの中（取り込みと索引の読み直しの後）で比べる組が
- * 変わっていたら（requireMergedBase が CloseBaseChanged で抜ける）、ロックの外で読み直してやり直す：リモートからの取り込みと
+ * 変わっていたら（judgeMergedBase が CloseBaseChanged で抜ける）、ロックの外で読み直してやり直す：リモートからの取り込みと
  * gh の呼び出しを、ほかの書き込みを待たせるロックの中でしない。base が書き換わり続けて上限まで抜けたら、最後の回は
  * 書き込みの中で読む（inLock。止まらないことより、読んだ事実で決めることを取る）
  */
@@ -152,17 +153,16 @@ export async function withCloseBase<T extends { write: { warnings: string[] } }>
 }
 
 /**
- * 書き込みの中で、読み直したまとまり（group）を閉じてよいかを確かめる。拒むときは REJECTED を投げ（理由と統合の手順）、
- * 通すときは警告（なければ undefined）を返す。before は書き込みの前に読んだ事実：読んだ後に base が変わって組が合わなく
- * なったときは、古い事実で決めずに CloseBaseChanged で書き込みを抜け、呼び手（withCloseBase）が外で読み直す。
+ * 書き込みの中で、読み直したまとまり（group）を base から閉じてよいかを、事実を集めて判定する（judgeCloseBase）。
+ * before は書き込みの前に読んだ事実：読んだ後に base が変わって組が合わなくなったときは、古い事実で決めずに CloseBaseChanged で書き込みを抜け、呼び手（withCloseBase）が外で読み直す。
  * inLock が真のときだけ、抜けずにここで読み直す。何も書く前に呼ぶ
  */
-export async function requireMergedBase(
+export async function judgeMergedBase(
   ctx: Pick<CommandContext, "repo" | "store">,
   group: CloseGroupFacts,
   before: CloseBaseRead | undefined,
   inLock: boolean,
-): Promise<string | undefined> {
+): Promise<CloseBaseJudgment> {
   const defaultBase = ctx.store.config.git.base_branch;
   const pair = closeBaseOf(group, defaultBase);
   const same = pair && before && before.pair.from === pair.from && before.pair.to === pair.to;
@@ -175,7 +175,17 @@ export async function requireMergedBase(
       (t) => !isTerminal(t.status) && t.promote?.from === pair.from && t.promote.to === pair.to,
     )?.id;
   const unfinished = unfinishedWorkOf(groupTicketsOf(group, tickets));
-  const judged = judgeCloseBase({ group, defaultBase, read, openPromote, unfinished });
+  return judgeCloseBase({ group, defaultBase, read, openPromote, unfinished });
+}
+
+/**
+ * judgeMergedBase で閉じてよいかを確かめる。拒むときは REJECTED を投げ（理由と統合の手順）、通すときは警告（なければ
+ * undefined）を返す。base のほかに拒む理由を持たない dg iteration close が使う（Epic は judgeEpicClose が理由の順を決める）
+ */
+export async function requireMergedBase(
+  ...args: Parameters<typeof judgeMergedBase>
+): Promise<string | undefined> {
+  const judged = await judgeMergedBase(...args);
   if (judged.kind === "refuse") throw new OperationError("REJECTED", judged.message, judged.how);
   return judged.warning;
 }

@@ -1,5 +1,5 @@
 // dg next の統合チケットの案内を決める判定（promote-next.ts。EX-13・TK-16）。git もファイルも読まない。
-// git から事実を読む経路と dg next を通す経路の代表は next-promote.test.ts
+// git から事実を読む関数は git/promotion.test.ts、dg next を通す経路の代表は next-promote.test.ts
 
 import { describe, expect, it } from "vitest";
 import {
