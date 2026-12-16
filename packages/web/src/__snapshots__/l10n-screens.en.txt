@@ -759,7 +759,7 @@ github-flow
 Base branch
 :
 main
-The mode is read from this section's values (git.branching.mode). The graph shows where dg cuts branches from and where and how it merges them
+The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them
 [aria-label] Git graph of the branching strategy
 main
 Default base

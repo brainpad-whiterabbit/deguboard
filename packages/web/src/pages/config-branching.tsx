@@ -2,7 +2,7 @@
 // 描くだけで、モードの判定も、レーン・分かれ目・合流とその方法の決め方も画面では持たない（core の model/branching-graph.ts）。
 // 画面が決めるのは、レーンの並べ方と座標だけ（branchingLayout）：長く続くレーンを core の順に置き、その base の作業ブランチのレーンを
 // すぐ下に置く。横の位置は、Epic・Iteration の base の分かれ目、作業ブランチ、統合の合流の順に左から並べる（時刻ではなく順番の図）。
-// モードとグラフは節の値から決まるので、節の値を保存したら設定画面が config.branching を読み直してここを描き直す。
+// モードは記録せず値から毎回読むので、節の値を保存したら設定画面が config.branching を読み直してここを描き直す。
 // ここは読むだけで、モードを選んで書く欄は別の部品（config-branching-set.tsx）。設定画面がそれを children として図の直下に置く
 
 import type { ReactNode } from "react";
@@ -275,11 +275,11 @@ function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
 
 /**
  * モードの行の下の注記。図より先に目に入るので短くし（狭い幅では折り返して全文を出す。切り詰めない）、
- * 細部（モードごとの dg の動き、グラフのデータ）は dg config branching --help に任せる
+ * 細部（dg の動きはモードで変わらないこと、グラフのデータ）は dg config branching --help に任せる
  */
 const OVERVIEW_NOTE = msg(
   // 「下の値」とは書かない（値の多くは「個別に調整」に畳むので、下を見ても値が見えない）
-  "モードはこの節の値（git.branching.mode）から読み取る。図は dg がどこから切り、どこへどう入れるか",
+  "モードはこの節の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか",
 );
 
 /**

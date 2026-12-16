@@ -62,7 +62,7 @@ Moving the data to another remote or branch (`git.data_remote`, `git.data_branch
 
 What each field means is in `dg config branching --help`.
 
-The mode is the setting `git.branching.mode`. To change only `git.base_branch`, or to change the mode or its unit (`git.branching.mode`, `git.branching.unit`), follow "Changing". To write the values of a mode that `dg config branching set --help` lists, use `config branching set <mode>` instead of `config set` (it does not write `git.branching.mode`, and is rejected while that is `feature`):
+The mode is the setting `git.branching.mode`. To change only `git.base_branch`, or to change the mode or its unit (`git.branching.mode`, `git.branching.unit`), follow "Changing". To write the values of a mode (`dg config branching set --help` lists the modes it writes), use `config branching set <mode>` instead of `config set` (it does not write `git.branching.mode`, and is rejected while that is `feature`):
 
 1. **Read what would change**: `dg --json --actor agent config branching set <mode> --dry-run`, with the mode's values as options (`dg config branching set --help` lists them; a value left out starts from `starts` of `config branching`). It writes nothing and returns `changes` (before and after of each item) and `previous`
 2. **Approval**: show `changes` as a table (item, before, after), and ask with choices. Write nothing until approval is obtained

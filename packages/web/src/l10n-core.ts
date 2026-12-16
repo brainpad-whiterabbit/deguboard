@@ -472,10 +472,6 @@ export const CORE_MESSAGES: CoreTextTable = {
   "The values of the mode {0} do not make valid settings": {
     ja: "モード {0} の値は、正しい設定にならない",
   },
-  "The team's settings are in the feature mode (git.branching.mode), which dg config branching set does not write, so the mode would stay feature. Nothing was written":
-    {
-      ja: "チームの設定は feature モード（git.branching.mode）で、dg config branching set はこのモードを書かないので、モードは feature のまま残る。何も書いていない",
-    },
   // 本文の保存の拒否（ticket.update の expected_body）
   "The body of {0} changed after it was read. Nothing was written. Read it again, then apply the change again":
     {
