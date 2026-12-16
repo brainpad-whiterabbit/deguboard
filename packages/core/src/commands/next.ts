@@ -626,7 +626,7 @@ function claimCommandsOf(ctx: CommandContext, id: string, branchArg: string): st
  */
 function featureGroupOfClaim(
   ctx: CommandContext,
-  id: string,
+  id: Ticket["id"],
 ): { id: string; name: string } | undefined {
   const ticket = ctx.store.tickets.get(id)?.data;
   if (!ticket || !workHandlingOf(ticket).composesBranchName) return undefined;
@@ -643,9 +643,9 @@ function featureGroupOfClaim(
   if (!group) return undefined;
   const name =
     group.kind === "epic"
-      ? ctx.store.epics.get(group.id)?.data.title
-      : ctx.store.iterations.get(group.id)?.data.name;
-  return { id: group.id, name: name ?? group.id };
+      ? ctx.store.require("epic", group.id).data.title
+      : ctx.store.require("iteration", group.id).data.name;
+  return { id: group.id, name };
 }
 
 /** 印で頼む手。落ちたセッションの残りの Run は、頼み直せばフックが閉じるので待たない */

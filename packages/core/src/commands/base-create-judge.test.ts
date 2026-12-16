@@ -7,7 +7,9 @@ import {
   decideBaseCreation,
   decideGroupBaseWrite,
   leavesBaseUnrecorded,
+  supersededCreatedBase,
   type BaseCreationFacts,
+  type CreatedBaseFacts,
 } from "./base-create-judge.js";
 
 const TIP = "1111111111111111111111111111111111111111";
@@ -136,7 +138,7 @@ describe("作った base を記録する先（baseRecordTarget）", () => {
 
 describe("claim が Epic・Iteration に書くもの（decideGroupBaseWrite）", () => {
   const group = { kind: "epic", id: "e3" } as const;
-  const base = "feature/e3";
+  const base = "e3-login";
 
   it("導いた base を今作った：base と作った記録を同じ書き込みで書く", () => {
     expect(decideGroupBaseWrite({ created: base, base, group, derived: true })).toEqual({
@@ -198,7 +200,7 @@ describe("導いた base に dg が作った記録がないか（leavesBaseUnrec
     { kind: "epic", id: "e3" },
     { kind: "iteration", id: "s3" },
   ] as const) {
-    const base = `feature/${group.id}`;
+    const base = `${group.id}-login`;
     const write = (created: string | undefined, derived = true) =>
       decideGroupBaseWrite({ created, base, group, derived });
 
@@ -218,4 +220,50 @@ describe("導いた base に dg が作った記録がないか（leavesBaseUnrec
       expect(leavesBaseUnrecorded(write(base, false), undefined)).toBe(false);
     });
   }
+});
+
+describe("この claim が作った feature ブランチが使われなくなったか（supersededCreatedBase）", () => {
+  const group = { kind: "epic", id: "e3" } as const;
+  /** e3 に e3-auth を導いて作った後の、やり直しの回 */
+  const superseded = (over: Partial<CreatedBaseFacts> = {}) =>
+    supersededCreatedBase({
+      created: { branch: "e3-auth", group, derived: true },
+      base: "e3-login",
+      group,
+      derived: false,
+      ...over,
+    });
+
+  it("同時の claim が同じ Epic に別の名前の base を先に書いた：作ったブランチはどこからも使われないので消す", () => {
+    expect(superseded()).toBe(true);
+    // Iteration でも同じ
+    const s5 = { kind: "iteration", id: "s5" } as const;
+    expect(
+      superseded({
+        created: { branch: "s5", group: s5, derived: true },
+        base: "s5-search",
+        group: s5,
+      }),
+    ).toBe(true);
+  });
+
+  it("作っていない・同じ名前（同じ値を渡した 2 人。作った記録だけを書く）・今の回も導いた（最初の回）なら、消さない", () => {
+    expect(superseded({ created: undefined })).toBe(false);
+    expect(superseded({ base: "e3-auth" })).toBe(false);
+    expect(superseded({ base: "e3-auth", derived: true })).toBe(false);
+  });
+
+  it("人が書いた base を作ったときは、やり直しの間に base が変わっても消さない（人が名指ししたブランチ）", () => {
+    expect(
+      superseded({ created: { branch: "feature/pay", group, derived: false }, base: "release/2" }),
+    ).toBe(false);
+  });
+
+  it("まとまりに base が書かれていない（チケットがまとまりを出た・指定が付いた・まとまりが閉じた）なら消さない：同じ値で始めた別の claim が base に書くかもしれない", () => {
+    expect(superseded({ base: "main", group: undefined })).toBe(false);
+    expect(superseded({ base: "hotfix", group: undefined })).toBe(false);
+    // 別のまとまりの base に変わった（単位でないほうに人が base を書いた）ときも、作ったまとまりには base がまだない
+    expect(superseded({ base: "release/1.x", group: { kind: "iteration", id: "s5" } })).toBe(false);
+    expect(superseded({ base: "e4-pay", group: { kind: "epic", id: "e4" } })).toBe(false);
+  });
 });
