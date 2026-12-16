@@ -4,7 +4,7 @@ git:
   data_branch: deguboard
   base_branch: main
   branching:
-    mode: github-flow
+    mode: feature
     unit: epic
 metrics:
   read_transcripts: true
