@@ -1,0 +1,36 @@
+{
+  "id": "r20261216-020612-b61f",
+  "ticket": "t1435",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-16T02:06:12Z",
+  "finished_at": "2026-12-16T02:15:29Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "ADR-040 が ブランチ戦略を github-flow だけとしたままで、feature モードと Iteration の base に合っていない",
+    "ADR-039 のモードの節がヘルプとコードが正本の細部を写し、ADR が目安の 8000 字を超えた"
+  ],
+  "usage": {
+    "input": 28,
+    "output": 20774,
+    "cache_read": 798692,
+    "cache_write": 71725
+  },
+  "tools": {
+    "read": 3,
+    "search": 0,
+    "write": 21,
+    "bash": 11,
+    "other": 1,
+    "read_before_write": 3,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "b88ae04c-4c4b-4fa6-924b-1358b834ad2c",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 180
+}
