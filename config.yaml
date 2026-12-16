@@ -3,8 +3,10 @@ git:
   data_remote: ""
   data_branch: deguboard
   base_branch: main
+  label_bases: []
+  label_prefixes: []
+  promotions: []
   branching:
-    mode: feature
     unit: epic
 metrics:
   read_transcripts: true
