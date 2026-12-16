@@ -545,6 +545,11 @@ export interface PrGateFacts {
   mergeable: string;
   /** gh の headRefOid（PR の先端のコミット）。読めなければ undefined（t750） */
   head: string | undefined;
+  /**
+   * gh の baseRefName（PR の向き先のブランチ）。読めなければ undefined。マージされた統合 PR が、統合する先へ入ったかを
+   * 確かめるのに読む（commands/promote-next.ts の promotedHeadOfPr）
+   */
+  base: string | undefined;
 }
 
 /**
@@ -560,7 +565,7 @@ export async function fetchPrGateFacts(
   try {
     const result = await runGh(
       repo.topLevel,
-      ["pr", "view", selector, "--json", "number,state,isDraft,mergeable,headRefOid"],
+      ["pr", "view", selector, "--json", "number,state,isDraft,mergeable,headRefOid,baseRefName"],
       { allowFailure: true, timeoutMs: 30_000 },
     );
     if (result.code !== 0) {
@@ -568,7 +573,7 @@ export async function fetchPrGateFacts(
         ? { missing: true }
         : { reason: `Cannot read the PR with gh (${firstLine(result.stderr)})` };
     }
-    let data: Partial<PrGateFacts> & { headRefOid?: unknown };
+    let data: Partial<PrGateFacts> & { headRefOid?: unknown; baseRefName?: unknown };
     try {
       data = JSON.parse(result.stdout) as typeof data;
     } catch {
@@ -584,6 +589,10 @@ export async function fetchPrGateFacts(
         head:
           typeof data.headRefOid === "string" && data.headRefOid !== ""
             ? data.headRefOid
+            : undefined,
+        base:
+          typeof data.baseRefName === "string" && data.baseRefName !== ""
+            ? data.baseRefName
             : undefined,
       },
     };
