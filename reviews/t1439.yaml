@@ -1,0 +1,18 @@
+ticket: t1439
+rounds:
+  - at: 2026-12-16T04:53:01Z
+    findings:
+      - severity: light
+        category: procedure gap across tickets
+        cause: plan
+        file: packages/core/src/guide/guide-release.md
+        line: 22
+        reason: "The release steps only look at the base of the Iteration. In the feature mode the default unit is epic, so the done tickets of <S> that belong to an Epic are on feature/<Epic ID>, not on git.base_branch, until that Epic's promote ticket is merged. The steps then prepare the release from git.base_branch and close <S> without telling the human that those tickets are not in the release (iteration close looks only at the Iteration's own base). guide-audit.md step 2 has the same gap: it checks out git.base_branch, which lacks that work. An Epic may span Iterations, so going on can be right, and a hand-written Epic base had the same gap before this PR, so this is light; but t1435 made epic the default unit and t1438 covered only the Iteration's base."
+        fix: In step 3 of guide-release (and step 2 of guide-audit), have the agent list the done tickets of <S> whose recorded base is an Epic's base with changes not yet in git.base_branch, and tell the human that they are not in the release (or promote the Epic first when all its tickets are done).
+      - severity: light
+        category: mismatch with the documents
+        cause: implementation
+        file: docs/requirements.md
+        line: 73
+        reason: "DT-2 says that items dg stopped using are not shown in values and are deleted when the file is written. The four config items removed here (REMOVED_CONFIG_KEYS) behave the other way: config show still returns them, writes keep them, and a person removes them after a warning, as the new sentence at line 193 says. DT-2 points only to the RETIRED_*_KEYS lists, so a reader who starts at DT-2 gets the wrong rule for these items."
+        fix: Narrow DT-2 to the RETIRED_*_KEYS items, or add a short pointer that config items holding a value a person chose are only warned about (5.10).
