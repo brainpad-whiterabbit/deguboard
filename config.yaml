@@ -6,8 +6,6 @@ git:
   label_bases: []
   label_prefixes: []
   promotions: []
-  branching:
-    unit: epic
 metrics:
   read_transcripts: true
   check_commands:
