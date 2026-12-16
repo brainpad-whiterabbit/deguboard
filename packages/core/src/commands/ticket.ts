@@ -43,7 +43,7 @@ import type { Store } from "../storage/store.js";
 import { cyclePath, findPlanCycleCreatedBy } from "../storage/wait-cycle.js";
 import type { Facts } from "../workflow/conditions.js";
 import { operationPolicy, requiresForTicket, type Operation } from "../workflow/resolve.js";
-import { decideGroupBaseWrite } from "./base-create-judge.js";
+import { decideGroupBaseWrite, leavesBaseUnrecorded } from "./base-create-judge.js";
 import { claimRejectionError, decideClaim, decideReclaim, workBranchName } from "./claim-judge.js";
 import {
   chooseIterationForWork,
@@ -1564,6 +1564,8 @@ export const ticketClaim = defineCommand({
     let recordedOn: string | undefined;
     // feature モードが導いた base を、この claim が base に書いた Epic・Iteration（最後に通った回のもの）
     let derivedOn: { kind: "epic" | "iteration"; id: string } | undefined;
+    // その Epic・Iteration に、導いた base を dg が作った記録がないか（最後に通った回のもの）
+    let unrecorded = false;
     const result = await withWrite(
       ctx,
       async () => {
@@ -1696,6 +1698,10 @@ export const ticketClaim = defineCommand({
         });
         recordedOn = groupWrite?.created ? groupWrite.group.id : undefined;
         derivedOn = groupWrite?.base === undefined ? undefined : groupWrite.group;
+        unrecorded = leavesBaseUnrecorded(
+          groupWrite,
+          group && ctx.store.require(group.kind, group.id).data.base_created?.branch,
+        );
         if (groupWrite)
           await ctx.store.update(groupWrite.group.kind, groupWrite.group.id, {
             ...(groupWrite.base === undefined ? {} : { base: groupWrite.base }),
@@ -1755,9 +1761,10 @@ export const ticketClaim = defineCommand({
       warnings.push(
         `Wrote ${derived} as the base of ${id} (config's git.branching.mode is feature): later tickets of ${id} take it, also after the mode changes. To gather them elsewhere, write another base (dg ${kind} update ${id} --base <branch>); --base none works only after the mode returns to github-flow, because in the feature mode the next claim writes it again`,
       );
-      // 前からあったブランチには作った記録（base_created）がないので、統合の勧めと片付けの対象にならない。ここで言わないと、後で
-      // 勧めが出ない理由も、古い先端から切ったかもしれないことも、claim した人に見えない
-      if (createdBase?.branch !== derived)
+      // 作った記録（base_created）のない、前からあったブランチは、統合の勧めと片付けの対象にならない。ここで言わないと、後で
+      // 勧めが出ない理由も、古い先端から切ったかもしれないことも、claim した人に見えない。前の claim が作った記録が残っていれば
+      // （base を none にした後の claim）対象になるので言わない
+      if (unrecorded)
         warnings.push(
           `Branch ${derived} was already there, so this claim used it as it is and did not record it as created by dg: dg next does not suggest promoting it, and dg does not delete it after it is merged`,
         );

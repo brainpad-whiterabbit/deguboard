@@ -138,3 +138,15 @@ export function decideGroupBaseWrite(
   if (!created && !f.derived) return undefined;
   return { group: f.group, base: f.derived ? f.base : undefined, created };
 }
+
+/**
+ * 導いた base を書いた後も、その Epic・Iteration に「dg が作った」記録がないか（統合の勧めと片付けの対象にならないことを知らせる条件）。
+ * recorded は、書く前の Epic・Iteration の base_created の branch。この claim が作っていなくても、前の claim が作った記録は、
+ * 人が base を none にした後も残るので、ブランチが前からあったことだけでは決められない
+ */
+export function leavesBaseUnrecorded(
+  write: GroupBaseWrite | undefined,
+  recorded: string | undefined,
+): boolean {
+  return write?.base !== undefined && !write.created && recorded !== write.base;
+}
