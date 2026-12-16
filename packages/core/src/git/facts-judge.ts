@@ -184,6 +184,53 @@ export function autoMergeRoute(versionOutput: string): AutoMergeRoute {
     : "worktree";
 }
 
+/**
+ * 自動マージの結果（tip-merge.ts の autoMerge）。tree はマージの結果の tree、conflict は競合した（マージするものがあって
+ * ぶつかった）、failed は git が失敗して結果がない（確かめられなかった）とその理由。競合と失敗を分けるのは、失敗を
+ * 「変更がある」と読まないため（git/promotion.ts の readPromotion）
+ */
+export type AutoMerge =
+  | { kind: "tree"; tree: string }
+  | { kind: "conflict" }
+  | { kind: "failed"; reason: string };
+
+/** git の終了コードと出力（run.ts の ExecResult のうち、結果を決めるのに読むもの） */
+interface GitOutput {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+const failedGit = (command: string, r: GitOutput): AutoMerge => {
+  const said = (r.stderr.trim() || r.stdout.trim()).split("\n", 1)[0]!.trim();
+  return { kind: "failed", reason: `${command} failed (exit ${r.code})${said ? `: ${said}` : ""}` };
+};
+
+/**
+ * `git merge-tree --write-tree` の結果を読む。出力の 1 行目が tree の OID で、終了コード 0 はマージできた、1 は競合
+ * （競合の情報が OID の後に続く）。ほかの終了コードと、OID のない出力は git の失敗（引数のコミットがない・履歴がつながらない・
+ * git が壊れたなど）
+ */
+export function mergeTreeOutcome(r: GitOutput): AutoMerge {
+  const tree = r.stdout.split("\n", 1)[0]!.trim();
+  if (!/^[0-9a-f]{40,64}$/.test(tree) || (r.code !== 0 && r.code !== 1))
+    return failedGit("git merge-tree", r);
+  return r.code === 0 ? { kind: "tree", tree } : { kind: "conflict" };
+}
+
+/**
+ * 一時の worktree での `git merge --no-commit --no-ff` の結果を読む（git 2.38 より前の経路）。終了コード 0 はマージできた
+ * （tree は呼び手が index から書く）。競合は終了コード 1 で、標準出力に CONFLICT の行か「Automatic merge failed」が出る
+ * （git は LC_ALL=C で呼ぶ。run.ts）。終了コード 1 でもその行がないもの（マージできないコミットなど）と、ほかの終了コードは
+ * git の失敗
+ */
+export function worktreeMergeOutcome(r: GitOutput): { kind: "merged" } | AutoMerge {
+  if (r.code === 0) return { kind: "merged" };
+  return r.code === 1 && /^(CONFLICT |Automatic merge failed)/m.test(r.stdout)
+    ? { kind: "conflict" }
+    : failedGit("git merge", r);
+}
+
 /** 前の作業の PR かを決める PR の値（gh pr view の結果のうち） */
 interface PrOrigin {
   /** gh の state（OPEN・MERGED・CLOSED） */

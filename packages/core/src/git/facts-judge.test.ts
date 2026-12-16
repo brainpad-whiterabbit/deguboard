@@ -12,7 +12,9 @@ import {
   isEarlierWorkPr,
   judgeBranchMerged,
   mergedBaseOnto,
+  mergeTreeOutcome,
   nextInBaseMergeChain,
+  worktreeMergeOutcome,
   type BranchMergeFacts,
   type TipMerge,
 } from "./facts-judge.js";
@@ -306,6 +308,73 @@ describe("自動マージの tree を作る経路の選び方", () => {
   it("版を読めない出力は、動かす条件の git でも動く一時の worktree を選ぶ", () => {
     expect(autoMergeRoute("")).toBe("worktree");
     expect(autoMergeRoute("git version unknown")).toBe("worktree");
+  });
+});
+
+describe("自動マージの結果の読み方：競合（マージするものがある）と git の失敗（確かめられない）を分ける", () => {
+  const OID = "a".repeat(40);
+  const out = (code: number, stdout = "", stderr = "") => ({ code, stdout, stderr });
+
+  it("merge-tree --write-tree：終了コード 0 は 1 行目の tree、1 は競合。ほかの終了コードと、tree の OID のない出力は失敗", () => {
+    expect(mergeTreeOutcome(out(0, `${OID}\n`))).toEqual({ kind: "tree", tree: OID });
+    // SHA-256 のリポジトリの OID（64 桁）
+    expect(mergeTreeOutcome(out(0, `${"b".repeat(64)}\n`))).toEqual({
+      kind: "tree",
+      tree: "b".repeat(64),
+    });
+    expect(
+      mergeTreeOutcome(
+        out(1, `${OID}\n100644 ${OID} 1\ta.txt\n\nCONFLICT (content): Merge conflict in a.txt\n`),
+      ),
+    ).toEqual({ kind: "conflict" });
+    const failures = [
+      out(128, "", "fatal: refusing to merge unrelated histories\n"),
+      out(128, "", `merge-tree: ${OID} - not something we can merge\n`),
+      out(129, "", "usage: git merge-tree [--write-tree] ...\n"),
+      // 終了コードが 0・1 でも、tree の OID がなければ結果がない
+      out(0, ""),
+      out(1, "", "error: something broke\n"),
+      out(0, "not an oid\n"),
+    ];
+    for (const r of failures)
+      expect(mergeTreeOutcome(r), JSON.stringify(r)).toMatchObject({ kind: "failed" });
+    expect(mergeTreeOutcome(failures[0]!)).toEqual({
+      kind: "failed",
+      reason: "git merge-tree failed (exit 128): fatal: refusing to merge unrelated histories",
+    });
+  });
+
+  it("一時の worktree でのマージ：終了コード 0 はマージできた、終了コード 1 で競合の行が出ていれば競合。競合の行のない終了コード 1 と、ほかの終了コードは失敗", () => {
+    expect(
+      worktreeMergeOutcome(out(0, "Automatic merge went well; stopped before committing\n")),
+    ).toEqual({
+      kind: "merged",
+    });
+    const conflicts = [
+      "Auto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\nAutomatic merge failed; fix conflicts and then commit the result.\n",
+      "CONFLICT (modify/delete): a.txt deleted in HEAD and modified in abc.\n",
+      "Automatic merge failed; fix conflicts and then commit the result.\n",
+    ];
+    for (const stdout of conflicts)
+      expect(worktreeMergeOutcome(out(1, stdout)), stdout).toEqual({ kind: "conflict" });
+    const failures = [
+      out(1, "", `merge: ${OID} - not something we can merge\n`),
+      out(128, "", "fatal: refusing to merge unrelated histories\n"),
+      // 競合の行が出ていても、終了コードが 1 でなければ競合と読まない
+      out(128, "CONFLICT (content): Merge conflict in a.txt\n", "fatal: unable to write index\n"),
+      out(2, "", "error: Merging is not possible\n"),
+      out(1, ""),
+    ];
+    for (const r of failures)
+      expect(worktreeMergeOutcome(r), JSON.stringify(r)).toMatchObject({ kind: "failed" });
+    expect(worktreeMergeOutcome(failures[1]!)).toEqual({
+      kind: "failed",
+      reason: "git merge failed (exit 128): fatal: refusing to merge unrelated histories",
+    });
+    expect(worktreeMergeOutcome(out(1, ""))).toEqual({
+      kind: "failed",
+      reason: "git merge failed (exit 1)",
+    });
   });
 });
 

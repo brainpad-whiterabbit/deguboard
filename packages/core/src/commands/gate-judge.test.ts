@@ -40,7 +40,15 @@ const AFTER_TIP = "2026-01-02T00:10:00Z";
 
 const openPr = (over: Partial<PrGateFacts> = {}): PrFact => ({
   kind: "read",
-  pr: { number: 7, state: "OPEN", isDraft: false, mergeable: "MERGEABLE", head: TIP.sha, ...over },
+  pr: {
+    number: 7,
+    state: "OPEN",
+    isDraft: false,
+    mergeable: "MERGEABLE",
+    head: TIP.sha,
+    base: "main",
+    ...over,
+  },
 });
 
 /** 見直しの Run。既定は先端を見直して通った、閉じた見直し */

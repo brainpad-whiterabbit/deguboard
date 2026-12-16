@@ -1,15 +1,17 @@
 // dg iteration close と dg epic close が、dg の作った base に統合していない変更があれば拒む経路の代表（EP-4・IT-6）を、
 // git を通して確かめる。拒むかの組み合わせは close-base-judge.test.ts が網羅するので、ここは経路だけを通す：
 // 変更がある・squash で統合済み・消したブランチ・届かないリモート・もう閉じた・人が用意した base・エージェントの承認つきの close・
-// squash で統合した後に既定の base が同じ行を変えた base（統合した先端の記録を読む）・終わっていないチケットと一緒のとき
+// squash で統合した後に既定の base が同じ行を変えた base（統合した先端の記録を読む）・終わっていないチケットと一緒のとき・
+// 統合 PR を読む順と読めない PR・閉じる途中で別の clone が base を書いたとき
 
-import { writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git, type Fixture } from "../../test/helpers/git-fixture.js";
 import {
   cleanups,
   fakeGh,
+  initializedBothFixture,
   initializedFixture,
   reopenInitialized,
   runCleanups,
@@ -22,7 +24,7 @@ import { runCommand, type CommandContext } from "./define.js";
 import { epicClose, epicCreate, epicReopen, epicUpdate } from "./epic.js";
 import { iterationClose, iterationCreate, iterationUpdate } from "./iteration.js";
 import { next, type NextStep } from "./next.js";
-import { configSet } from "./setup.js";
+import { configSet, sync } from "./setup.js";
 import { ticketClaim, ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);
@@ -156,7 +158,7 @@ describe("squash で統合した後に、既定の base が同じ行を変えた
     return (await git(f.cloneA, ["rev-parse", `origin/${branch}`])).stdout.trim();
   };
 
-  it("PR を使う形：終わった統合チケットのマージされた PR の先端が base の先端のままなら、dg next は勧めず、close は拒まない。PR を読めない間と、統合の後に base へ積んだコミットは、統合していない変更として勧めて拒む", async () => {
+  it("PR を使う形：終わった統合チケットの、統合する先へマージされた PR の先端が base の先端のままなら、dg next は勧めず、close は拒まない。PR を読めない間（PR と理由を出す）・別のブランチへマージされた PR・統合の後に base へ積んだコミットは、統合していない変更として勧めて拒む", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);
     // PR のない偽の gh：本物の gh を呼ばない
@@ -178,25 +180,57 @@ describe("squash で統合した後に、既定の base が同じ行を変えた
     const asked = async () =>
       ((await runCommand(next, ctx, { ticket: "t1" })).data as NextStep).ask_human;
 
-    // PR を読めない（gh が見つけない）：統合した先端の事実がないので、今の先端どうしの比べ（競合）で決める
+    const unmerged = { kind: "read", commits: 1, changes: true, promoted: false };
+    const refusal = async () => rejected(runCommand(iterationClose, ctx, { iteration: "s1" }));
+    /** マージされた PR #300（先端は feature/s1 の先端）が、base へ入った形の gh */
+    const mergedInto = async (base: string) => {
+      restore();
+      restore = await fakeGh(f.root, {
+        "300": JSON.stringify({
+          number: 300,
+          state: "MERGED",
+          isDraft: false,
+          mergeable: "UNKNOWN",
+          headRefOid: head,
+          baseRefName: base,
+        }),
+      });
+    };
+
+    // PR を読めない（gh が見つけない）：統合した先端の事実がないので、今の先端どうしの比べ（競合）で決め、読めなかった
+    // PR と理由を残す。勧めの文と拒む文が、同じ PR と理由を出す
+    const unread =
+      "dg could not read pull request #300 of the done promote ticket t2 (gh did not find the pull request), so it could not tell whether that merge already covered the current tip of feature/s1";
     expect(await readBoardPromotion(ctx, pair)).toEqual({
-      kind: "read",
-      commits: 1,
-      changes: true,
-      promoted: false,
+      ...unmerged,
+      unread: [
+        {
+          source: "pull request #300 of the done promote ticket t2",
+          reason: "gh did not find the pull request",
+        },
+      ],
+    });
+    expect(await asked()).toContain(unread);
+    const unreadable = await refusal();
+    expect(unreadable).toMatchObject({
+      code: "REJECTED",
+      message: `s1 cannot be closed: feature/s1, the base branch that dg created for Iteration s1, has changes that main does not have (1 commits). ${unread}`,
+    });
+    expect(unreadable?.detail).toMatch(/^If that pull request already merged feature\/s1, /);
+
+    // マージされた PR #300 の向き先が統合する先（main）でない：別のブランチへ入れた PR は統合済みと読まない。
+    // PR は読めているので、読めなかったとは言わずに、勧めて拒む
+    await mergedInto("develop");
+    expect(await readBoardPromotion(ctx, pair)).toEqual(unmerged);
+    expect(await asked()).toContain("feature/s1 has changes that main does not have (1 commits");
+    expect(await refusal()).toMatchObject({
+      code: "REJECTED",
+      message:
+        "s1 cannot be closed: feature/s1, the base branch that dg created for Iteration s1, has changes that main does not have (1 commits)",
     });
 
-    // マージされた PR #300 の先端が feature/s1 の先端のまま：統合済みと読む。勧めも拒否もしない
-    restore();
-    restore = await fakeGh(f.root, {
-      "300": JSON.stringify({
-        number: 300,
-        state: "MERGED",
-        isDraft: false,
-        mergeable: "UNKNOWN",
-        headRefOid: head,
-      }),
-    });
+    // main へマージされた PR #300 の先端が feature/s1 の先端のまま：統合済みと読む。勧めも拒否もしない
+    await mergedInto("main");
     expect(await readBoardPromotion(ctx, pair)).toMatchObject({ changes: true, promoted: true });
     expect(await asked()).toBeNull();
 
@@ -237,6 +271,135 @@ describe("squash で統合した後に、既定の base が同じ行を変えた
       message: "統合の記録を書く",
     });
     const closed = await runCommand(epicClose, ctx, { epic: "e1" });
+    expect(closed.data.status).toBe("closed");
+    expect(closed.warnings).toEqual([]);
+  });
+});
+
+describe("終わった統合チケットの PR の読み方（EP-4・IT-6）", () => {
+  it("新しい統合の PR から読み、統合した先端が合えばそこで止めて、古い統合の PR を読まない。合わなければ古い PR も読み、gh が失敗した PR と理由を残す", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    const restore = await fakeGh(f.root, {});
+    cleanups.push(async () => restore());
+    await iterationWithCreatedBase(ctx);
+    await pushFileOn(f, "feature/s1", "a.txt", "feature\n");
+    await git(f.cloneA, ["fetch", "-q", "origin"]);
+    const head = (await git(f.cloneA, ["rev-parse", "origin/feature/s1"])).stdout.trim();
+    // 同じ組の終わった統合チケットが 2 枚：t2（PR #300。古い）と t3（PR #301。新しい）
+    for (const pr of [300, 301]) {
+      const made = await runCommand(ticketCreate, ctx, {
+        title: "Merge feature/s1 into main",
+        promote_from: "feature/s1",
+        promote_to: "main",
+        iteration: "s1",
+      });
+      await runCommand(ticketUpdate, ctx, { ticket: made.data.id, pr });
+      await runCommand(ticketMove, ctx, {
+        ticket: made.data.id,
+        status: "done",
+        override: "テスト",
+      });
+    }
+    // main が同じ行を別の中身にした：今の先端どうしのマージは競合する（変更があると読む）
+    await pushFileOn(f, "main", "a.txt", "release\n");
+    // 読んだ PR の番号を記録する偽の gh。#301 はマージされた PR（先端は merged）、ほかは gh の失敗
+    const log = path.join(f.root, "gh-calls.log");
+    const ghReading = (merged: string) =>
+      writeFile(
+        path.join(f.root, "fake-bin", "gh"),
+        [
+          "#!/bin/sh",
+          'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
+          `echo "$3" >> '${log}'`,
+          'case "$3" in',
+          `  301) echo '${JSON.stringify({ number: 301, state: "MERGED", headRefOid: merged, baseRefName: "main" })}';;`,
+          '  *) echo "HTTP 502: Bad Gateway" >&2; exit 1;;',
+          "esac",
+          "",
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+    const calls = async () => {
+      const read = (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean);
+      await rm(log, { force: true });
+      return read;
+    };
+    const pair = { from: "feature/s1", to: "main" };
+
+    // 新しい統合（#301）の先端が feature/s1 の先端：そこで止め、古い #300 は読まない
+    await ghReading(head);
+    expect(await readBoardPromotion(ctx, pair)).toMatchObject({ changes: true, promoted: true });
+    expect(await calls()).toEqual(["301"]);
+
+    // #301 の先端が合わない：古い #300 も読む。gh が失敗したので、その PR と理由を残す
+    await ghReading("0".repeat(40));
+    expect(await readBoardPromotion(ctx, pair)).toEqual({
+      kind: "read",
+      commits: 1,
+      changes: true,
+      promoted: false,
+      unread: [
+        {
+          source: "pull request #300 of the done promote ticket t2",
+          reason: "Cannot read the PR with gh (HTTP 502: Bad Gateway)",
+        },
+      ],
+    });
+    expect(await calls()).toEqual(["301", "300"]);
+  });
+});
+
+describe("閉じる途中で、別の clone が dg の作った base を書いたとき（EP-4・IT-6）", () => {
+  /**
+   * 閉じる側（b）が索引を読んだ後に、別の clone（a）がまとまりに base を書き、claim に作らせ、統合していないコミットを積む。
+   * b は base のない索引で書き込みの前の事実を読む（比べる組がないので読まない）。commit.mode each の書き込みは、中で
+   * リモートを取り込んで索引を読み直すので、そこで初めて base を見る
+   */
+  async function baseWrittenElsewhere(kind: "epic" | "iteration") {
+    const f = await initializedBothFixture();
+    await runCommand(configSet, await reopenInitialized(f), { key: "commit.mode", value: "each" });
+    const a = await reopenInitialized(f);
+    const id = kind === "epic" ? "e1" : "s1";
+    const base = kind === "epic" ? "feature/x" : "feature/s1";
+    if (kind === "epic") await runCommand(epicCreate, a, { title: "E" });
+    else await runCommand(iterationCreate, a, { name: "S1" });
+    await runCommand(ticketCreate, a, { title: "作業", [kind]: id });
+    // b はここで索引を読む：まとまりに base はまだない
+    await runCommand(sync, await reopenInitialized(f, { cwd: f.cloneB }), {});
+    const b = await reopenInitialized(f, { cwd: f.cloneB });
+    expect(b.store.config.commit.mode).toBe("each");
+    expect(b.store.require(kind, id).data.base).toBeUndefined();
+    if (kind === "epic") await runCommand(epicUpdate, a, { epic: id, base });
+    else await runCommand(iterationUpdate, a, { iteration: id, base });
+    const claimed = await runCommand(ticketClaim, a, { ticket: "t1", no_worktree: true });
+    expect(claimed.data.base_created).toBe(base);
+    await runCommand(ticketMove, a, { ticket: "t1", status: "done", override: "テスト" });
+    await pushFileOn(f, base, "a.txt", "feature\n");
+    expect(b.store.require(kind, id).data.base).toBeUndefined();
+    return { f, b, id, base };
+  }
+
+  it("dg iteration close は、書き込みの中で取り込んだ base を見て、base の事実を読み直して拒む。何も書かない", async () => {
+    const { f, b, id, base } = await baseWrittenElsewhere("iteration");
+    expect(await rejected(runCommand(iterationClose, b, { iteration: id }))).toMatchObject({
+      code: "REJECTED",
+      message: `${id} cannot be closed: ${base}, the base branch that dg created for Iteration ${id}, has changes that main does not have (1 commits)`,
+    });
+    const fresh = await reopenInitialized(f, { cwd: f.cloneB });
+    expect(fresh.store.require("iteration", id).data).toMatchObject({ status: "active", base });
+    expect((await git(f.cloneB, ["status", "--porcelain"])).stdout).toBe("");
+  });
+
+  it("dg epic close も、同じに読み直して拒む。統合した後（既定の base に同じ中身が入った）は、読み直して閉じる", async () => {
+    const { f, b, id, base } = await baseWrittenElsewhere("epic");
+    expect(await rejected(runCommand(epicClose, b, { epic: id }))).toMatchObject({
+      code: "REJECTED",
+      message: `${id} cannot be closed: ${base}, the base branch that dg created for Epic ${id}, has changes that main does not have (1 commits)`,
+    });
+    expect(b.store.require("epic", id).data).toMatchObject({ status: "open", base });
+    await pushFileOn(f, "main", "a.txt", "feature\n");
+    const closed = await runCommand(epicClose, b, { epic: id });
     expect(closed.data.status).toBe("closed");
     expect(closed.warnings).toEqual([]);
   });

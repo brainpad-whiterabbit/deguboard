@@ -1,14 +1,18 @@
 // 作業ブランチのリモートの先端がマージコミットのときの事実を読む（RN-10）。base を取り込んだだけの更新（2 回以上の取り込みの
 // 連なりも）では、取り込む前の先端の見直しを数える。決めるのは facts-judge.ts の読まない関数（baseMergeChain・
-// nextInBaseMergeChain・mergedBaseOnto・autoMergeRoute）で、ここは親・tree・自動マージの結果を git から集めるだけ
+// nextInBaseMergeChain・mergedBaseOnto・autoMergeRoute・mergeTreeOutcome・worktreeMergeOutcome）で、ここは親・tree・自動マージの結果を git から集めるだけ
 
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { firstLine } from "../errors.js";
 import {
   autoMergeRoute,
   baseMergeChain,
+  mergeTreeOutcome,
   nextInBaseMergeChain,
+  worktreeMergeOutcome,
+  type AutoMerge,
   type MergeParents,
   type TipMerge,
 } from "./facts-judge.js";
@@ -23,22 +27,18 @@ const mergeOpts = (repo: MergeRepo) =>
   ({ allowFailure: true, localDir: repo.localDir, timeoutMs: 120_000 }) as const;
 
 /**
- * work に base を自動でマージした結果の tree。競合した・作れなかったときは null。readTipMerge が 1 回の判定に 1 回だけ呼ぶ。
+ * work に base を自動でマージした結果（facts-judge.ts の AutoMerge：tree・競合・git の失敗）。
  * 経路は呼ぶたびに `git --version` を読んで autoMergeRoute が選ぶ（結果は覚えない）：git 2.38 以上は作業ツリーのいらない
  * mergeTreeWriteTree、それより前（動かす条件の git 2.30 から）は一時の worktree の worktreeMergeTree。
- * どちらも rerere を切る（前に手で解いた競合を自動の結果に混ぜない）
+ * どちらも rerere を切る（前に手で解いた競合を自動の結果に混ぜない）。競合か失敗かは、git の終了コードと出力から
+ * facts-judge.ts の読まない関数（mergeTreeOutcome・worktreeMergeOutcome）が決める
  */
-export async function autoMergeTree(
-  repo: MergeRepo,
-  work: string,
-  base: string,
-): Promise<string | null> {
+export async function autoMerge(repo: MergeRepo, work: string, base: string): Promise<AutoMerge> {
   let version: string;
   try {
     version = (await runGit(repo.topLevel, ["--version"], mergeOpts(repo))).stdout;
-  } catch {
-    // git がない・時間切れは、自動マージの結果がないとして数えない側に倒す
-    return null;
+  } catch (error) {
+    return failed(error);
   }
   return autoMergeRoute(version) === "merge-tree"
     ? mergeTreeWriteTree(repo, work, base)
@@ -46,57 +46,81 @@ export async function autoMergeTree(
 }
 
 /**
- * `git merge-tree --write-tree`（git 2.38 から）で、作業ツリーも index も使わずに work と base のマージの tree を作る。
- * 競合（終了コード 1）・失敗は null。出力の 1 行目が tree の OID（競合の情報はその後に続く）
+ * work に base を自動でマージした結果の tree。競合した・作れなかったときは null（どちらも、自動マージの結果がないとして
+ * 数えない側に倒す呼び手が使う。競合と git の失敗を分ける呼び手は autoMerge）。readTipMerge が 1 回の判定に 1 回だけ呼ぶ
+ */
+export async function autoMergeTree(
+  repo: MergeRepo,
+  work: string,
+  base: string,
+): Promise<string | null> {
+  const merged = await autoMerge(repo, work, base);
+  return merged.kind === "tree" ? merged.tree : null;
+}
+
+/** git を呼べなかった（git がない・時間切れ）ときの結果 */
+const failed = (error: unknown): AutoMerge => ({
+  kind: "failed",
+  reason: firstLine(error instanceof Error ? error.message : String(error)),
+});
+
+/**
+ * `git merge-tree --write-tree`（git 2.38 から）で、作業ツリーも index も使わずに work と base のマージの結果を作る
+ * （結果の読み方は facts-judge.ts の mergeTreeOutcome）
  */
 export async function mergeTreeWriteTree(
   repo: MergeRepo,
   work: string,
   base: string,
-): Promise<string | null> {
+): Promise<AutoMerge> {
   try {
-    const merged = await runGit(
-      repo.topLevel,
-      ["-c", "rerere.enabled=false", "merge-tree", "--write-tree", work, base],
-      mergeOpts(repo),
+    return mergeTreeOutcome(
+      await runGit(
+        repo.topLevel,
+        ["-c", "rerere.enabled=false", "merge-tree", "--write-tree", work, base],
+        mergeOpts(repo),
+      ),
     );
-    const tree = merged.stdout.split("\n", 1)[0]!.trim();
-    return merged.code === 0 && /^[0-9a-f]{40,64}$/.test(tree) ? tree : null;
-  } catch {
-    return null;
+  } catch (error) {
+    return failed(error);
   }
 }
 
 /**
- * 一時の worktree を work に checkout してコミットなしのマージをし、index から tree を書く（git 2.38 より前の経路）。
- * worktree は結果によらず消す
+ * 一時の worktree を work に checkout してコミットなしのマージをし、index から tree を書く（git 2.38 より前の経路。
+ * マージの結果の読み方は facts-judge.ts の worktreeMergeOutcome）。worktree は結果によらず消す
  */
 export async function worktreeMergeTree(
   repo: MergeRepo,
   work: string,
   base: string,
-): Promise<string | null> {
+): Promise<AutoMerge> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "dg-merge-"));
   const opts = mergeOpts(repo);
+  const gitFailed = (command: string, r: { code: number; stderr: string }): AutoMerge => ({
+    kind: "failed",
+    reason: `${command} failed (exit ${r.code}): ${firstLine(r.stderr)}`,
+  });
   try {
     const added = await runGit(
       repo.topLevel,
       ["worktree", "add", "--detach", "--", dir, work],
       opts,
     );
-    if (added.code !== 0) return null;
-    const merged = await runGit(
-      dir,
-      ["-c", "rerere.enabled=false", "merge", "--no-commit", "--no-ff", base],
-      opts,
+    if (added.code !== 0) return gitFailed("git worktree add", added);
+    const merged = worktreeMergeOutcome(
+      await runGit(
+        dir,
+        ["-c", "rerere.enabled=false", "merge", "--no-commit", "--no-ff", base],
+        opts,
+      ),
     );
-    if (merged.code !== 0) return null;
+    if (merged.kind !== "merged") return merged;
     const tree = await runGit(dir, ["write-tree"], opts);
     const out = tree.stdout.trim();
-    return tree.code === 0 && out ? out : null;
-  } catch {
-    // git がない・時間切れは、自動マージの結果がないとして数えない側に倒す
-    return null;
+    return tree.code === 0 && out ? { kind: "tree", tree: out } : gitFailed("git write-tree", tree);
+  } catch (error) {
+    return failed(error);
   } finally {
     const removed = await runGit(repo.topLevel, ["worktree", "remove", "--force", "--", dir], {
       allowFailure: true,

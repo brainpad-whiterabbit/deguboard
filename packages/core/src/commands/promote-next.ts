@@ -4,7 +4,7 @@
 // 勧めるだけで起票しない：起票は人の承認で行う（次の統合をいつ出すかは、人が決めるリリースの判断）。
 // 同じ事実で Epic・Iteration を閉じるのを拒むかは close-base-judge.ts が決める
 
-import type { PromotionRead } from "../git/promotion.js";
+import type { PromotedHead, PromotionRead, UnreadPromotion } from "../git/promotion.js";
 import { releaseLabeled } from "../model/labels.js";
 import { groupPromoteTargetOf, type Promote } from "../model/promote.js";
 import type { Status } from "../model/common.js";
@@ -116,7 +116,10 @@ export function promoteCandidatesOf(f: PromoteBoardFacts): PromoteCandidate[] {
 
 /** 終わった統合チケットが統合した先端を引く、チケットの事実 */
 export interface PromotedTicketFacts {
+  id: string;
   status: Status;
+  /** 起票した時刻（新しい統合から順に読むための並び） */
+  created_at: string;
   promote?: Promote | undefined;
   /** dg merge が手元でマージした記録（review.mode が local の統合）。head は統合した from の先端 */
   merged?: { head: string } | undefined;
@@ -124,24 +127,87 @@ export interface PromotedTicketFacts {
   pr?: number | undefined;
 }
 
+/** 終わった統合チケット 1 枚が、統合した from の先端を持つ所：dg merge の記録の先端（head）か、PR の番号（pr） */
+export type PromotedSource = { ticket: string; head: string } | { ticket: string; pr: number };
+
 /**
  * from を to へ統合し終えたチケット（同じ from と to の done の統合チケット）が、統合した from の先端をどこに持つか。
- * heads は dg merge がチケットに記録した先端（merged.head）。prs は、その記録のないチケットの PR の番号で、呼び手が
- * マージされた PR の先端を読む（PR を使う形は、統合した先端をチケットに記録しない）。どちらもないチケット（人が手で done に
- * した）は事実を持たない。git.base_branch が後から同じ行を変えても、from の先端がここの先端のままなら統合済みと読む
- * （git/promotion.ts の readPromotion の promoted）
+ * head は dg merge がチケットに記録した先端（merged.head）。pr は、その記録のないチケットの PR の番号で、呼び手が
+ * その PR を読む（PR を使う形は、統合した先端をチケットに記録しない。読んだ PR の扱いは promotedHeadOfPr）。どちらもない
+ * チケット（人が手で done にした）は事実を持たない。git.base_branch が後から同じ行を変えても、from の先端がここの先端の
+ * ままなら統合済みと読む（git/promotion.ts の readPromotion の promoted）。
+ * 新しい統合から順に返す（起票が後のチケットから。同じ時刻なら ID の大きい方から）：from の今の先端を統合したのは
+ * たいてい最後の統合なので、呼び手は合う先端が出たところで止めて、古い統合の PR を読まずに済む
  */
 export function promotedSourcesOf(
   pair: Promote,
   tickets: readonly PromotedTicketFacts[],
-): { heads: string[]; prs: number[] } {
-  const done = tickets.filter(
-    (t) => t.status === "done" && t.promote !== undefined && keyOf(t.promote) === keyOf(pair),
-  );
-  return {
-    heads: done.flatMap((t) => (t.merged ? [t.merged.head] : [])),
-    prs: done.flatMap((t) => (!t.merged && t.pr !== undefined ? [t.pr] : [])),
-  };
+): PromotedSource[] {
+  const number = (id: string) => Number(id.replace(/^\D+/, ""));
+  return tickets
+    .filter(
+      (t) => t.status === "done" && t.promote !== undefined && keyOf(t.promote) === keyOf(pair),
+    )
+    .sort(
+      (a, b) =>
+        (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0) ||
+        number(b.id) - number(a.id),
+    )
+    .flatMap((t): PromotedSource[] =>
+      t.merged
+        ? [{ ticket: t.id, head: t.merged.head }]
+        : t.pr !== undefined
+          ? [{ ticket: t.id, pr: t.pr }]
+          : [],
+    );
+}
+
+/** 統合チケットの PR を gh で読んだ結果（git/facts.ts の fetchPrGateFacts の答えのうち、ここで読むもの） */
+export type PromotedPrRead =
+  | { pr: { state: string; head: string | undefined; base: string | undefined } }
+  | { missing: true }
+  | { reason: string };
+
+/**
+ * 終わった統合チケットの PR（promotedSourcesOf の pr）を読んだ結果から、統合した from の先端を決める。
+ *   - マージされ、向き先が統合する先（pair.to）の PR：その先端（head）が、統合した先端
+ *   - マージされていない PR（閉じた・開いたまま）と、向き先が統合する先と違う PR：統合の事実ではない（undefined）。
+ *     別のブランチへ入れた PR を統合済みと読むと、統合する先に入っていない変更を残したまま、閉じるのを通す
+ *   - 読めなかった PR（PR を使わない形・gh がない・gh が失敗した・PR が見つからない・マージされたが先端か向き先を
+ *     読めない）：読めなかった出どころ（unread）として、PR と理由を返す。統合の勧めと閉じるのを拒む文がそれを出す
+ */
+export function promotedHeadOfPr(
+  pair: Promote,
+  source: { ticket: string; pr: number },
+  read: PromotedPrRead,
+): PromotedHead | undefined {
+  const unread = (reason: string): PromotedHead => ({
+    unread: {
+      source: `pull request #${source.pr} of the done promote ticket ${source.ticket}`,
+      reason,
+    },
+  });
+  if ("reason" in read) return unread(read.reason);
+  if ("missing" in read) return unread("gh did not find the pull request");
+  if (read.pr.state !== "MERGED") return undefined;
+  if (read.pr.base === undefined) return unread("gh did not give its base branch");
+  if (read.pr.base !== pair.to) return undefined;
+  return read.pr.head === undefined
+    ? unread("gh did not give its head commit")
+    : { head: read.pr.head };
+}
+
+/**
+ * 統合した先端を読めなかった出どころ（PromotionRead の unread）を、統合の勧めと閉じるのを拒む文に足す句にする。
+ * なければ空。2 つの文が同じ句を出す
+ */
+export function unreadPromotionNote(
+  from: string,
+  unread: readonly UnreadPromotion[] | undefined,
+): string {
+  if (!unread || unread.length === 0) return "";
+  const sources = unread.map((u) => `${u.source} (${u.reason})`).join(", ");
+  return `dg could not read ${sources}, so it could not tell whether that merge already covered the current tip of ${from}`;
 }
 
 /**
@@ -158,22 +224,34 @@ export function unmergedCommitsOf(read: PromotionRead | undefined): number | und
     : undefined;
 }
 
-/** 勧める統合。候補に、to にないコミットの数を足したもの */
+/** 終わった統合チケットの統合した先端を読めなかった出どころ（変更があると読んだ read の unread。なければ undefined） */
+export function unreadPromotionsOf(
+  read: PromotionRead | undefined,
+): readonly UnreadPromotion[] | undefined {
+  return read?.kind === "read" && read.unread && read.unread.length > 0 ? read.unread : undefined;
+}
+
+/** 勧める統合。候補に、to にないコミットの数と、統合した先端を読めなかった出どころ（あれば）を足したもの */
 export interface PromoteSuggestion extends PromoteCandidate {
   commits: number;
+  unread?: readonly UnreadPromotion[] | undefined;
 }
 
 /**
  * 候補のうち、起票を勧めるもの：from に to にない変更があるものだけ（unmergedCommitsOf）。読めなかった候補は勧めない
- * （統合の後に消した from と、届かないリモートで、根拠のない起票を勧めないため）
+ * （統合の後に消した from と、届かないリモートで、根拠のない起票を勧めないため）。終わった統合チケットの PR を読めず、
+ * 今の先端どうしの比べで変更があると読んだ候補は、閉じるのを拒む判定と同じく「変更がある」として勧め、読めなかった PR と
+ * 理由を文に出す（promoteSuggestionStep）
  */
 export function suggestPromotes(
   candidates: readonly PromoteCandidate[],
   reads: ReadonlyMap<string, PromotionRead | undefined>,
 ): PromoteSuggestion[] {
   return candidates.flatMap((c) => {
-    const commits = unmergedCommitsOf(reads.get(keyOf(c)));
-    return commits === undefined ? [] : [{ ...c, commits }];
+    const read = reads.get(keyOf(c));
+    const commits = unmergedCommitsOf(read);
+    const unread = unreadPromotionsOf(read);
+    return commits === undefined ? [] : [{ ...c, commits, ...(unread && { unread }) }];
   });
 }
 
@@ -206,9 +284,18 @@ export function promoteSuggestionStep(
   if (suggestions.length === 0) return null;
   const why = (s: PromoteSuggestion) =>
     `every ticket of ${groupName(s.group)} is done, and dg created its base branch ${s.from}`;
+  // 読めなかった統合 PR があれば、その PR と理由を足す（閉じるのを拒む文と同じ句）：その PR が今の先端を統合し終えて
+  // いれば、入れるものはない。人がそれを見て決める
+  const unread = (s: PromoteSuggestion) => {
+    const note = unreadPromotionNote(s.from, s.unread);
+    return note === ""
+      ? ""
+      : `; ${note}: show this to the person too, since nothing is left to merge if it did`;
+  };
   const facts = suggestions
     .map(
-      (s) => `${s.from} has changes that ${s.to} does not have (${s.commits} commits; ${why(s)})`,
+      (s) =>
+        `${s.from} has changes that ${s.to} does not have (${s.commits} commits; ${why(s)}${unread(s)})`,
     )
     .join("; ");
   return {

@@ -10,7 +10,7 @@ import { ITERATION_STATUSES, otherActiveMessage, type Iteration } from "../model
 import { progressOf, type Progress, type Ticket } from "../model/ticket.js";
 import type { Doc } from "../storage/documents.js";
 import type { Store } from "../storage/store.js";
-import { closeGroupOf, readCloseBase, requireMergedBase } from "./close-base.js";
+import { closeGroupOf, requireMergedBase, withCloseBase } from "./close-base.js";
 import { CLOSE_BASE_HELP } from "./close-base-judge.js";
 import { defineCommand, ok } from "./define.js";
 import { plansContaining, type PlanBrief } from "./plan.js";
@@ -352,39 +352,49 @@ export const iterationClose = defineCommand({
   needs: "store",
   async run(ctx, input) {
     const warnings: string[] = [];
-    // base の事実は、リモートから取り込んで読むので書き込みのロックの外で読む。もう閉じた Iteration は読まない
-    const current = ctx.store.require("iteration", input.iteration).data;
-    const before =
-      current.status === "closed"
-        ? undefined
-        : await readCloseBase(ctx, closeGroupOf("iteration", current));
-    const result = await withWrite(
-      ctx,
-      async () => {
-        // 取り込みでやり直すと mutate が再び走るので、警告は毎回作り直す
-        warnings.length = 0;
-        const it = ctx.store.require("iteration", input.iteration);
-        if (it.data.status === "closed")
-          throw new OperationError("REJECTED", `${it.id} is already closed`);
-        // dg が作った base に統合していない変更があれば閉じない（IT-6。Epic と同じ判定）
-        const unchecked = await requireMergedBase(ctx, closeGroupOf("iteration", it.data), before);
-        if (unchecked) warnings.push(unchecked);
-        const tickets = ticketsInIteration(ctx.store, it.id);
-        const completed = tickets.filter((t) => t.data.status === "done").length;
-        const carried = tickets.filter((t) => !isTerminal(t.data.status));
-        for (const t of carried)
-          await ctx.store.update("ticket", t.id, { iteration: undefined, updated_at: nowIso(ctx) });
-        return ctx.store.update("iteration", it.id, {
-          status: "closed",
-          closed_at: nowIso(ctx),
-          completed,
-          carried_over: carried.length,
-        });
-      },
-      {
-        message: (doc) => `Close ${doc.id}: ${doc.data.name}${recordNote(ctx, input)}`,
-        immediate: hasRecord(input),
-      },
+    // base の事実は、リモートから取り込んで読むので書き込みのロックの外で読む（withCloseBase。書き込みの中で base が
+    // 変わっていたら、外で読み直してやり直す）。もう閉じた Iteration は読まない
+    const current = () => {
+      const iteration = ctx.store.require("iteration", input.iteration).data;
+      return iteration.status === "closed" ? undefined : closeGroupOf("iteration", iteration);
+    };
+    const result = await withCloseBase(ctx, current, (before, inLock) =>
+      withWrite(
+        ctx,
+        async () => {
+          // 取り込みでやり直すと mutate が再び走るので、警告は毎回作り直す
+          warnings.length = 0;
+          const it = ctx.store.require("iteration", input.iteration);
+          if (it.data.status === "closed")
+            throw new OperationError("REJECTED", `${it.id} is already closed`);
+          // dg が作った base に統合していない変更があれば閉じない（IT-6。Epic と同じ判定）
+          const unchecked = await requireMergedBase(
+            ctx,
+            closeGroupOf("iteration", it.data),
+            before,
+            inLock,
+          );
+          if (unchecked) warnings.push(unchecked);
+          const tickets = ticketsInIteration(ctx.store, it.id);
+          const completed = tickets.filter((t) => t.data.status === "done").length;
+          const carried = tickets.filter((t) => !isTerminal(t.data.status));
+          for (const t of carried)
+            await ctx.store.update("ticket", t.id, {
+              iteration: undefined,
+              updated_at: nowIso(ctx),
+            });
+          return ctx.store.update("iteration", it.id, {
+            status: "closed",
+            closed_at: nowIso(ctx),
+            completed,
+            carried_over: carried.length,
+          });
+        },
+        {
+          message: (doc) => `Close ${doc.id}: ${doc.data.name}${recordNote(ctx, input)}`,
+          immediate: hasRecord(input),
+        },
+      ),
     );
     return ok(result.value.data, result.write, warnings);
   },

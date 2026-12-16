@@ -31,6 +31,9 @@ afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((c) => c()));
 });
 
+/** リポジトリにないコミット（git が失敗する引数） */
+const NO_COMMIT = "0123456789abcdef0123456789abcdef01234567";
+
 const head = async (cwd: string, rev = "HEAD") =>
   (await git(cwd, ["rev-parse", rev])).stdout.trim();
 
@@ -189,11 +192,11 @@ describe("自動マージの tree を作る 2 つの経路", () => {
       const tree = await head(a, "HEAD^{tree}");
       const unblock = await blockWorktrees(repo);
       try {
-        // 一時の worktree の経路は作れずに null になる（ふさいだことの確かめ）
-        expect(await worktreeMergeTree(repo, reviewed, main)).toBeNull();
+        // 一時の worktree の経路は作れずに失敗になる（ふさいだことの確かめ。競合ではない）
+        expect(await worktreeMergeTree(repo, reviewed, main)).toMatchObject({ kind: "failed" });
         // autoMergeTree はこの git では merge-tree を選ぶので、worktree なしで tree を作る
         expect(await autoMergeTree(repo, reviewed, main)).toBe(tree);
-        expect(await mergeTreeWriteTree(repo, reviewed, main)).toBe(tree);
+        expect(await mergeTreeWriteTree(repo, reviewed, main)).toEqual({ kind: "tree", tree });
         const merge = await readTipMerge(repo, await head(a), [reviewed]);
         expect(merge?.autoTree).toBe(tree);
         expect(mergedBaseOnto(merge)).toBe(reviewed);
@@ -204,38 +207,51 @@ describe("自動マージの tree を作る 2 つの経路", () => {
   );
 
   it.runIf(mergeTreeAvailable)(
-    "merge-tree は一時の worktree の経路と同じ tree を作り、どちらの経路も競合したときは null で、worktree を残さない",
+    "merge-tree は一時の worktree の経路と同じ tree を作り、どちらの経路も競合したときは競合と答え（autoMergeTree は null）、ないコミットは失敗と答えて、worktree を残さない",
     async () => {
       const clean = await diverged({ file: "main.txt", text: "main\n" });
       const before = await worktrees(clean.repo);
       const viaWorktree = await worktreeMergeTree(clean.repo, clean.reviewed, clean.main);
-      expect(viaWorktree).not.toBeNull();
-      expect(await mergeTreeWriteTree(clean.repo, clean.reviewed, clean.main)).toBe(viaWorktree);
+      expect(viaWorktree.kind).toBe("tree");
+      expect(await mergeTreeWriteTree(clean.repo, clean.reviewed, clean.main)).toEqual(viaWorktree);
+      expect(await mergeTreeWriteTree(clean.repo, clean.reviewed, NO_COMMIT)).toMatchObject({
+        kind: "failed",
+      });
       expect(await worktrees(clean.repo)).toEqual(before);
 
       const conflicted = await diverged({ file: "shared.txt", text: "共有\nmain\n" });
       const beforeConflict = await worktrees(conflicted.repo);
       expect(
         await mergeTreeWriteTree(conflicted.repo, conflicted.reviewed, conflicted.main),
-      ).toBeNull();
+      ).toEqual({ kind: "conflict" });
       expect(await autoMergeTree(conflicted.repo, conflicted.reviewed, conflicted.main)).toBeNull();
       expect(await worktrees(conflicted.repo)).toEqual(beforeConflict);
     },
   );
 
-  it("2.38 より前の git で使う一時の worktree の経路は、競合なく取り込めば tree を作り、競合すれば null で、worktree を残さない", async () => {
+  it("2.38 より前の git で使う一時の worktree の経路は、競合なく取り込めば tree を作り、競合すれば競合と答え、ないコミット（checkout できない・マージできない）は競合ではなく失敗と答えて、worktree を残さない", async () => {
     const clean = await diverged({ file: "main.txt", text: "main\n" });
     await git(clean.a, ["merge", "-q", "--no-edit", "origin/main"]);
     const before = await worktrees(clean.repo);
-    expect(await worktreeMergeTree(clean.repo, clean.reviewed, clean.main)).toBe(
-      await head(clean.a, "HEAD^{tree}"),
-    );
+    expect(await worktreeMergeTree(clean.repo, clean.reviewed, clean.main)).toEqual({
+      kind: "tree",
+      tree: await head(clean.a, "HEAD^{tree}"),
+    });
+    // git の失敗：元のコミットがない（worktree を作れない）・取り込むコミットがない（マージが始まらない）
+    expect(await worktreeMergeTree(clean.repo, NO_COMMIT, clean.main)).toMatchObject({
+      kind: "failed",
+      reason: expect.stringContaining("git worktree add failed"),
+    });
+    expect(await worktreeMergeTree(clean.repo, clean.reviewed, NO_COMMIT)).toMatchObject({
+      kind: "failed",
+      reason: expect.stringContaining("git merge failed"),
+    });
     expect(await worktrees(clean.repo)).toEqual(before);
     const conflicted = await diverged({ file: "shared.txt", text: "共有\nmain\n" });
     const beforeConflict = await worktrees(conflicted.repo);
-    expect(
-      await worktreeMergeTree(conflicted.repo, conflicted.reviewed, conflicted.main),
-    ).toBeNull();
+    expect(await worktreeMergeTree(conflicted.repo, conflicted.reviewed, conflicted.main)).toEqual({
+      kind: "conflict",
+    });
     expect(await worktrees(conflicted.repo)).toEqual(beforeConflict);
   });
 });

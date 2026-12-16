@@ -7,14 +7,18 @@ import {
   groupTicketsOf,
   promoteCandidatesOf,
   promoteSuggestionStep,
+  promotedHeadOfPr,
   promotedSourcesOf,
   promotionKeyOf,
   suggestPromotes,
   unfinishedWorkOf,
   unmergedCommitsOf,
+  unreadPromotionNote,
+  unreadPromotionsOf,
   type PromoteBoardFacts,
   type PromoteCandidate,
   type PromoteGroupFacts,
+  type PromotedTicketFacts,
 } from "./promote-next.js";
 import type { PromotionRead } from "../git/promotion.js";
 
@@ -160,7 +164,11 @@ describe("統合の候補（promoteCandidatesOf）", () => {
   });
 });
 
-const read = (commits: number, changes: boolean, promoted = false): PromotionRead => ({
+const read = (
+  commits: number,
+  changes: boolean,
+  promoted = false,
+): Extract<PromotionRead, { kind: "read" }> => ({
   kind: "read",
   commits,
   changes,
@@ -211,33 +219,141 @@ describe("終わった統合チケットが統合した先端の出どころ（p
   const head = "a".repeat(40);
   const other = "b".repeat(40);
 
+  const at = (day: number) => `2026-12-${String(day).padStart(2, "0")}T00:00:00Z`;
+  /** 同じ from と to の done の統合チケット */
+  const done = (id: string, day: number, over: Partial<PromotedTicketFacts>) => ({
+    id,
+    status: "done" as const,
+    created_at: at(day),
+    promote: pair,
+    ...over,
+  });
+
   it("同じ from と to の done の統合チケットから、dg merge の記録した先端（merged.head）を採り、記録のないチケットは PR の番号を返す", () => {
     expect(
       promotedSourcesOf(pair, [
-        { status: "done", promote: pair, merged: { head } },
-        { status: "done", promote: pair, pr: 12 },
+        done("t3", 3, { merged: { head } }),
+        done("t2", 2, { pr: 12 }),
         // 記録があれば PR は読まない
-        { status: "done", promote: pair, merged: { head: other }, pr: 13 },
+        done("t1", 1, { merged: { head: other }, pr: 13 }),
       ]),
-    ).toEqual({ heads: [head, other], prs: [12] });
+    ).toEqual([
+      { ticket: "t3", head },
+      { ticket: "t2", pr: 12 },
+      { ticket: "t1", head: other },
+    ]);
+  });
+
+  it("新しい統合から順に返す：起票が後のチケットから。渡した順によらず、同じ時刻なら ID の大きい方から（t10 は t9 より後）", () => {
+    const tickets = [
+      done("t9", 5, { pr: 9 }),
+      done("t2", 1, { pr: 2 }),
+      done("t30", 9, { merged: { head } }),
+      done("t10", 5, { pr: 10 }),
+      done("t4", 7, { pr: 4 }),
+    ];
+    const order = ["t30", "t4", "t10", "t9", "t2"];
+    expect(promotedSourcesOf(pair, tickets).map((s) => s.ticket)).toEqual(order);
+    expect(promotedSourcesOf(pair, [...tickets].reverse()).map((s) => s.ticket)).toEqual(order);
+    // 渡した配列は並べ替えない
+    expect(tickets.map((t) => t.id)).toEqual(["t9", "t2", "t30", "t10", "t4"]);
   });
 
   it("終わっていない・abandoned・from か to が違う・統合チケットでない・記録も PR もないチケットからは、何も採らない", () => {
-    const none: Parameters<typeof promotedSourcesOf>[1] = [
-      { status: "review", promote: pair, merged: { head }, pr: 12 },
-      { status: "in_progress", promote: pair, pr: 12 },
-      { status: "abandoned", promote: pair, merged: { head }, pr: 12 },
-      { status: "done", promote: { from: "feature/s4", to: "main" }, merged: { head } },
-      { status: "done", promote: { from: "feature/s5", to: "develop" }, pr: 12 },
-      { status: "done", merged: { head }, pr: 12 },
-      { status: "done", promote: pair },
+    const none: PromotedTicketFacts[] = [
+      done("t1", 1, { status: "review", merged: { head }, pr: 12 }),
+      done("t1", 1, { status: "in_progress", pr: 12 }),
+      done("t1", 1, { status: "abandoned", merged: { head }, pr: 12 }),
+      done("t1", 1, { promote: { from: "feature/s4", to: "main" }, merged: { head } }),
+      done("t1", 1, { promote: { from: "feature/s5", to: "develop" }, pr: 12 }),
+      done("t1", 1, { promote: undefined, merged: { head }, pr: 12 }),
+      done("t1", 1, {}),
     ];
     for (const ticket of none)
-      expect(promotedSourcesOf(pair, [ticket]), JSON.stringify(ticket)).toEqual({
-        heads: [],
-        prs: [],
-      });
-    expect(promotedSourcesOf(pair, [])).toEqual({ heads: [], prs: [] });
+      expect(promotedSourcesOf(pair, [ticket]), JSON.stringify(ticket)).toEqual([]);
+    expect(promotedSourcesOf(pair, [])).toEqual([]);
+  });
+});
+
+describe("統合チケットの PR から、統合した先端を決める（promotedHeadOfPr）", () => {
+  const pair = { from: "feature/s5", to: "main" };
+  const source = { ticket: "t40", pr: 12 };
+  const head = "a".repeat(40);
+  const pr = (
+    over: Partial<{ state: string; head: string | undefined; base: string | undefined }>,
+  ) => ({
+    pr: { state: "MERGED", head, base: "main", ...over },
+  });
+  const unread = (reason: string) => ({
+    unread: { source: "pull request #12 of the done promote ticket t40", reason },
+  });
+
+  it("マージされ、向き先が統合する先の PR は、その先端が統合した先端", () => {
+    expect(promotedHeadOfPr(pair, source, pr({}))).toEqual({ head });
+    expect(
+      promotedHeadOfPr({ from: "feature/s5", to: "develop" }, source, pr({ base: "develop" })),
+    ).toEqual({ head });
+  });
+
+  it("マージされた PR でも、向き先が統合する先と違えば、統合の事実にしない（別のブランチへ入れた PR を統合済みと読まない）", () => {
+    for (const base of ["develop", "feature/s5", "release/1.x", "Main"])
+      expect(promotedHeadOfPr(pair, source, pr({ base })), base).toBeUndefined();
+  });
+
+  it("マージされていない PR（開いたまま・閉じた・状態が空）は、向き先が合っていても統合の事実にしない", () => {
+    for (const state of ["OPEN", "CLOSED", ""])
+      expect(promotedHeadOfPr(pair, source, pr({ state })), state).toBeUndefined();
+    // マージされていなければ、先端や向き先を読めなくても「読めなかった」としない（統合していないと分かっている）
+    expect(
+      promotedHeadOfPr(pair, source, pr({ state: "CLOSED", head: undefined, base: undefined })),
+    ).toBeUndefined();
+  });
+
+  it("読めなかった PR は、PR と理由を返す：gh がない・gh が失敗した・PR を使わない形（理由はそのまま）・PR が見つからない・マージされたが向き先か先端を読めない", () => {
+    for (const reason of [
+      "gh is not installed",
+      "Cannot read the PR with gh (HTTP 502: Bad Gateway)",
+      "Cannot call gh (gh not found)",
+    ])
+      expect(promotedHeadOfPr(pair, source, { reason })).toEqual(unread(reason));
+    expect(promotedHeadOfPr(pair, source, { missing: true })).toEqual(
+      unread("gh did not find the pull request"),
+    );
+    expect(promotedHeadOfPr(pair, source, pr({ base: undefined }))).toEqual(
+      unread("gh did not give its base branch"),
+    );
+    expect(promotedHeadOfPr(pair, source, pr({ head: undefined }))).toEqual(
+      unread("gh did not give its head commit"),
+    );
+    // 向き先が違うと分かっていれば、先端を読めなくても統合の事実ではない
+    expect(
+      promotedHeadOfPr(pair, source, pr({ base: "develop", head: undefined })),
+    ).toBeUndefined();
+  });
+});
+
+describe("読めなかった統合 PR の句（unreadPromotionsOf・unreadPromotionNote。勧めの文と、閉じるのを拒む文が同じ句を出す）", () => {
+  const a = {
+    source: "pull request #12 of the done promote ticket t40",
+    reason: "gh is not installed",
+  };
+  const b = { source: "pull request #9 of the done promote ticket t31", reason: "HTTP 502" };
+
+  it("変更があると読んだ事実に、読めなかった出どころがあるときだけ返す", () => {
+    expect(unreadPromotionsOf({ ...read(3, true), unread: [a] })).toEqual([a]);
+    expect(unreadPromotionsOf({ ...read(3, true), unread: [] })).toBeUndefined();
+    expect(unreadPromotionsOf(read(3, true))).toBeUndefined();
+    expect(unreadPromotionsOf({ kind: "missing" })).toBeUndefined();
+    expect(unreadPromotionsOf({ kind: "unreadable", reason: "x" })).toBeUndefined();
+    expect(unreadPromotionsOf(undefined)).toBeUndefined();
+  });
+
+  it("句は、読めなかった PR と理由をすべて名指しし、統合済みかを確かめられなかったことを言う。なければ空", () => {
+    expect(unreadPromotionNote("feature/s5", [a, b])).toBe(
+      "dg could not read pull request #12 of the done promote ticket t40 (gh is not installed), pull request #9 of the done promote ticket t31 (HTTP 502), so it could not tell whether that merge already covered the current tip of feature/s5",
+    );
+    expect(unreadPromotionNote("feature/s5", [])).toBe("");
+    expect(unreadPromotionNote("feature/s5", undefined)).toBe("");
   });
 });
 
@@ -271,6 +387,23 @@ describe("起票を勧めるか（suggestPromotes）", () => {
     expect(suggestPromotes([candidate], reads(read(3, true)))).toEqual([
       { ...candidate, commits: 3 },
     ]);
+  });
+
+  it("終わった統合チケットの PR を読めずに、今の先端どうしの比べで変更があると読んだ候補は、勧めて、読めなかった PR と理由を付ける（閉じるのを拒む判定と同じ答え）", () => {
+    const unread = [
+      { source: "pull request #12 of the done promote ticket t40", reason: "gh is not installed" },
+    ];
+    expect(suggestPromotes([candidate], reads({ ...read(3, true), unread }))).toEqual([
+      { ...candidate, commits: 3, unread },
+    ]);
+    const step = promoteSuggestionStep([{ ...candidate, commits: 3, unread }]);
+    expect(step?.ask).toContain(
+      "feature/y has changes that main does not have (3 commits; every ticket of Epic e2 is done, and dg created its base branch feature/y; dg could not read pull request #12 of the done promote ticket t40 (gh is not installed), so it could not tell whether that merge already covered the current tip of feature/y: show this to the person too, since nothing is left to merge if it did)",
+    );
+    // 読めなかった PR がなければ、句は足さない
+    expect(promoteSuggestionStep([{ ...candidate, commits: 3 }])?.ask).not.toContain(
+      "could not read",
+    );
   });
 
   it("統合するものがない候補（unmergedCommitsOf）と、事実がない候補は勧めない", () => {
