@@ -19,7 +19,7 @@ after:
     - t1445
   t1448:
     - t1447
-pending_approval: true
+pending_approval: false
 details:
   t1440:
     scope: feature モードで dg が作るブランチの名前を <ID>-<短い英語> にする。モード名は feature のまま
@@ -60,3 +60,5 @@ details:
   t1448:
     scope: pnpm-lock.yaml の semver だけ
     tier: light
+approved_by: Eiki Kitajima/agent
+approved_at: 2026-12-16T05:16:17Z
