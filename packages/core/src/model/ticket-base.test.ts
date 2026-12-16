@@ -151,6 +151,53 @@ describe("feature モードが単位から導く base（derivedBaseOf）", () =>
     expect(derivedBaseOf(facts({ unit: "iteration" }))?.base).toBe("s5");
   });
 
+  it("単位の Epic・Iteration に dg が作った記録（base を外した後に残った base_created）があれば、値に関わらずその記録のブランチを導く", () => {
+    // 記録を持つ側が単位のときだけ読む。値を渡しても省いても同じ名前で、記録から導いたこと（recorded）を返す
+    const recorded = { id: "e3", open: true, created: "e3-login" };
+    for (const value of [undefined, "auth", "e3-auth", "login"])
+      expect(derivedBaseOf(facts({ epic: recorded, value })), String(value)).toEqual({
+        from: "epic",
+        id: "e3",
+        base: "e3-login",
+        recorded: true,
+      });
+    expect(
+      derivedBaseOf(
+        facts({
+          unit: "iteration",
+          iteration: { id: "s5", open: true, created: "s5-search" },
+          value: "x",
+        }),
+      ),
+    ).toEqual({ from: "iteration", id: "s5", base: "s5-search", recorded: true });
+    // 人が書いた base を dg が作った記録（ID で始まらない名前）も、同じに戻る
+    expect(
+      derivedBaseOf(facts({ epic: { id: "e3", open: true, created: "feature/pay" } }))?.base,
+    ).toBe("feature/pay");
+    // 単位でないほうの記録は読まない
+    expect(
+      derivedBaseOf(
+        facts({ unit: "epic", iteration: { id: "s5", open: true, created: "s5-x" }, value: "a" }),
+      ),
+    ).toEqual({ from: "epic", id: "e3", base: "e3-a" });
+    // 記録があっても、導かないとき（閉じている・切らない・github-flow）は導かない
+    expect(derivedBaseOf(facts({ epic: { ...recorded, open: false } }))).toBeUndefined();
+    expect(derivedBaseOf(facts({ epic: recorded, cutsBranch: false }))).toBeUndefined();
+    expect(derivedBaseOf(facts({ epic: recorded, mode: "github-flow" }))).toBeUndefined();
+  });
+
+  it("記録から導いた base は、決めた base に recorded を付けて返す（値から導いた base には付けない）", () => {
+    expect(
+      decideTicketBase({
+        derived: { from: "epic", id: "e3", base: "e3-login", recorded: true },
+        fallback: "main",
+      }),
+    ).toEqual({ base: "e3-login", from: "epic", derived: true, recorded: true });
+    expect(
+      decideTicketBase({ derived: { from: "epic", id: "e3", base: "e3-auth" }, fallback: "main" }),
+    ).toEqual({ base: "e3-auth", from: "epic", derived: true });
+  });
+
   it("値を渡しても、導かないとき（github-flow・切らない・単位の外・閉じている）は導かない", () => {
     const value = "login";
     expect(derivedBaseOf(facts({ mode: "github-flow", value }))).toBeUndefined();

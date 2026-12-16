@@ -26,6 +26,7 @@ import {
   iterationStart,
   iterationUpdate,
 } from "./iteration.js";
+import { next, type NextStep } from "./next.js";
 import { planCreate } from "./plan.js";
 import { configSet, sync } from "./setup.js";
 import {
@@ -849,7 +850,7 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
       branch_base: main,
     });
     expect(first.warnings).toContain(
-      "Wrote e1 as the base of e1 (config's git.branching.mode is feature): later tickets of e1 take it, also after the mode changes. To gather them elsewhere, write another base (dg epic update e1 --base <branch>); --base none lasts only when the mode is github-flow or git.branching.unit is not epic, because while the feature mode has the unit epic the next claim writes it again",
+      "Wrote e1 as the base of e1 (config's git.branching.mode is feature): later tickets of e1 take it, also after the mode changes. To gather them elsewhere, write another base (dg epic update e1 --base <branch>); --base none lasts only when the mode is github-flow or git.branching.unit is not epic, because while the feature mode has the unit epic the next claim writes e1 again",
     );
     expect(first.warnings.join("\n")).not.toContain("was already there");
     expect(first.warnings).toContain(
@@ -1006,35 +1007,67 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
   });
 
   it.each(["epic", "iteration"] as const)(
-    "dg が作った後に人が %s の base を none にしても作った記録は残るので、次の claim は base を書き直すだけで、作った記録がないとは言わない",
+    "dg が作った後に人が %s の base を none にしても作った記録は残るので、次の claim は別の値を渡しても記録のブランチに戻り（別のブランチを作らず、記録を上書きしない）、dg next は値を渡させない",
     async (unit) => {
       const f = await initializedFixture();
       const ctx = await reopenInitialized(f, { now: () => NOW });
       await featureMode(ctx, unit);
       const id = unit === "epic" ? "e1" : "s1";
-      const branch = id;
+      const branch = `${id}-login`;
       if (unit === "epic") await runCommand(epicCreate, ctx, { title: "E" });
       else await runCommand(iterationCreate, ctx, { name: "S" });
-      for (const title of ["A", "B"]) await runCommand(ticketCreate, ctx, { title, [unit]: id });
+      for (const title of ["A", "B", "C"])
+        await runCommand(ticketCreate, ctx, { title, [unit]: id });
       const groupOf = async () =>
         unit === "epic"
           ? (await runCommand(epicShow, ctx, { epic: id })).data
           : (await runCommand(iterationShow, ctx, { iteration: id })).data;
 
-      await runCommand(ticketClaim, ctx, { ticket: "t1", no_worktree: true });
+      const claimCommandOf = async () =>
+        ((await runCommand(next, ctx, { ticket: "t2" })).data as NextStep).commands.join("\n");
+      expect(await claimCommandOf()).toContain("--feature-branch");
+      await runCommand(ticketClaim, ctx, {
+        ticket: "t1",
+        no_worktree: true,
+        feature_branch: "login",
+      });
       const recorded = (await groupOf()).base_created;
       expect(recorded).toMatchObject({ branch, ticket: "t1" });
       if (unit === "epic") await runCommand(epicUpdate, ctx, { epic: id, base: null });
       else await runCommand(iterationUpdate, ctx, { iteration: id, base: null });
       expect((await groupOf()).base).toBeUndefined();
 
-      const next = await runCommand(ticketClaim, ctx, { ticket: "t2", no_worktree: true });
-      expect(next.data).toMatchObject({ base: branch, base_from: unit, base_created: null });
-      expect(next.warnings.join("\n")).toContain(`Wrote ${branch} as the base of ${id}`);
-      expect(next.warnings.join("\n")).not.toContain("was already there");
+      // 名前は記録のブランチに決まっているので、dg next は値を渡させない
+      expect(await claimCommandOf()).not.toContain("--feature-branch");
+      const again = await runCommand(ticketClaim, ctx, {
+        ticket: "t2",
+        no_worktree: true,
+        feature_branch: "auth",
+      });
+      expect(again.data).toMatchObject({ base: branch, base_from: unit, base_created: null });
+      expect(again.warnings).toContain(
+        `Wrote ${branch} as the base of ${id} (config's git.branching.mode is feature): later tickets of ${id} take it, also after the mode changes. To gather them elsewhere, write another base (dg ${unit} update ${id} --base <branch>); --base none lasts only when the mode is github-flow or git.branching.unit is not ${unit}, because while the feature mode has the unit ${unit} the next claim writes ${branch} again`,
+      );
+      expect(again.warnings).toContain(
+        `--feature-branch auth was not used: ${id} has a feature branch that dg created before (${branch}, its base_created), and this claim writes that branch as its base again (dg ticket claim --help)`,
+      );
+      expect(again.warnings.join("\n")).not.toContain("was already there");
+      expect(await remoteHead(f, `${id}-auth`)).toBe("");
       const after = await groupOf();
       expect(after.base).toBe(branch);
       expect(after.base_created).toEqual(recorded);
+
+      // 記録のブランチがリモートからなくなっていたら（統合の後に消えた）、同じ名前で作り直し、記録を同じ名前で書き直す
+      await git(f.cloneB, ["push", "-q", "origin", `:refs/heads/${branch}`]);
+      if (unit === "epic") await runCommand(epicUpdate, ctx, { epic: id, base: null });
+      else await runCommand(iterationUpdate, ctx, { iteration: id, base: null });
+      const recreated = await runCommand(ticketClaim, ctx, { ticket: "t3", no_worktree: true });
+      expect(recreated.data).toMatchObject({ base: branch, base_from: unit, base_created: branch });
+      expect(await remoteHead(f, branch)).toBe(await out(f.cloneA, ["rev-parse", "origin/main"]));
+      expect(await groupOf()).toMatchObject({
+        base: branch,
+        base_created: { branch, ticket: "t3" },
+      });
     },
   );
 
@@ -1163,9 +1196,9 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
     expect(await remoteHead(f, "e1")).toBe(main);
   });
 
-  // 名前が値で決まるので、同時の 2 人が別の値を渡すと 2 本とも push できる。消すかの組み合わせは base-create-judge.test.ts
+  // 名前が値で決まるので、同時の 2 人が別の値を渡すと 2 本とも push できる。負けたかの組み合わせは base-create-judge.test.ts
   // （supersededCreatedBase）が確かめ、ここは git を通す 1 件だけ
-  it("同じ Epic を 2 人が別の値で同時に claim すると、先に書いた名前が base に残り、後に push した側はその base を使って、自分が作ったブランチをリモートから消す", async () => {
+  it("同じ Epic を 2 人が別の値で同時に claim すると、ブランチは 2 本とも残り、先に書いた名前だけが base と作った記録に残る。後に push した側はその base を使い、自分が作ったブランチを残したと警告する", async () => {
     const f = await initializedFixture();
     const a = await reopenInitialized(f, { now: () => NOW });
     await featureMode(a, "epic");
@@ -1205,35 +1238,25 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
       base_from: "epic",
       base_created: "e1-login",
     });
-    // b はやり直しの回で a が書いた base を読み、それを使う。b が作った e1-auth はどこからも使われないので消し、作ったとは返さない
+    // b はやり直しの回で a が書いた base を読み、それを使う。b が作った e1-auth は消さずに残し（使われていないことを確かめられない）、
+    // 残したことを警告で知らせる。消し方は案内しない
     expect(claimed.data).toMatchObject({
       status: "in_progress",
       base: "e1-login",
       base_from: "epic",
-      base_created: null,
+      base_created: "e1-auth",
       branch_base: main,
     });
     expect(claimed.warnings).toContain(
-      "This claim created branch e1-auth for e1, but another claim wrote e1-login as the base of e1 first, so this ticket takes that base. Deleted branch e1-auth from origin, which nothing uses",
+      "This claim created branch e1-auth for e1, but the base of e1 became e1-login while the claim was retried, so this ticket uses e1-login. Branch e1-auth was left on origin, and is not recorded as created by dg (base_created)",
     );
     const all = claimed.warnings.join("\n");
     expect(all).not.toContain("Wrote e1-auth");
     expect(all).not.toContain("Created base branch");
     expect(all).not.toContain("was not used");
-    expect(await remoteHead(f, "e1-auth")).toBe("");
+    expect(all).not.toContain("--delete");
+    expect(await remoteHead(f, "e1-auth")).toBe(main);
     expect(await remoteHead(f, "e1-login")).toBe(main);
-    // b の手元の追跡ブランチも残らない（届かないリモートのときに、ないブランチをあるものとして進めない）
-    expect(
-      (
-        await runGit(
-          f.cloneB,
-          ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/e1-auth"],
-          {
-            allowFailure: true,
-          },
-        )
-      ).stdout.trim(),
-    ).toBe("");
     const fresh = await reopenInitialized(f, { now: () => NOW });
     await runCommand(sync, fresh, {});
     expect(await epicOf(fresh, "e1")).toMatchObject({

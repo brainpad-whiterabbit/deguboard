@@ -337,6 +337,24 @@ describe("feature ブランチの名前の値（claim の --feature-branch）", 
       );
     });
 
+    it("base を外したまとまりに dg が作った記録が残っている：claim はその記録のブランチに戻るので、値は使われなかったと言う", () => {
+      expect(
+        unused({
+          value: "auth",
+          base: { base: "e3-login", from: "epic", derived: true, recorded: true },
+        }),
+      ).toBe(
+        "--feature-branch auth was not used: e3 has a feature branch that dg created before (e3-login, its base_created), and this claim writes that branch as its base again (dg ticket claim --help)",
+      );
+      // 値を渡していなければ、何も言わない
+      expect(
+        unused({
+          value: undefined,
+          base: { base: "e3-login", from: "epic", derived: true, recorded: true },
+        }),
+      ).toBeUndefined();
+    });
+
     it("チケットの指定・単位の外・閉じたまとまり：チケットの base と出どころを言う", () => {
       expect(unused({ base: { base: "hotfix", from: "ticket" }, group: undefined })).toContain(
         "the ticket's base is hotfix (base_from ticket), not a feature branch that this claim names",

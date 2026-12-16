@@ -622,6 +622,7 @@ function claimCommandsOf(ctx: CommandContext, id: string, branchArg: string): st
  * todo のチケットの claim が、feature ブランチに名前を付けるまとまり（Epic・Iteration）。付けないときは undefined。
  * claim と同じ決め方（decideBaseFor：索引と config だけを読み、git は読まない）で、作業ブランチを切る claim が単位から base を
  * 導くときだけ返す。まとまりに base が書いてあれば claim はそれを使い、値は効かないので、そのときは `--feature-branch` を案内しない。
+ * base を外したまとまりに dg が作った記録（base_created）が残っているときも、claim はその記録のブランチに戻るので案内しない。
  * name は値を選ぶ元（Epic の title・Iteration の name）
  */
 function featureGroupOfClaim(
@@ -638,7 +639,8 @@ function featureGroupOfClaim(
     designatedBase(ticket),
     true,
   );
-  if (!base.derived) return undefined;
+  // dg が作った記録のブランチに戻る claim（base.recorded）は、名前が決まっているので値を渡させない
+  if (!base.derived || base.recorded) return undefined;
   const group = baseGroupOf(base, { epic: ticket.epic, iteration });
   if (!group) return undefined;
   const name =

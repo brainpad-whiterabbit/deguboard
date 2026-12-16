@@ -74,7 +74,7 @@ export interface FeatureBranchValueFacts {
   /** config の git.branching.mode */
   mode: string;
   /** claim が決めた base と、その出どころ・導いたか（model/ticket-base.ts の decideTicketBase） */
-  base: { base: string; from: string; derived?: true };
+  base: { base: string; from: string; derived?: true; recorded?: true };
   /** base の出どころの Epic・Iteration の ID（出どころがほかなら undefined） */
   group: string | undefined;
 }
@@ -82,11 +82,15 @@ export interface FeatureBranchValueFacts {
 /**
  * 渡した `--feature-branch` の値が使われなかったときの警告（使われたか、渡していなければ undefined）。値が名前になるのは、
  * feature モードが単位から base を導いた claim だけ。書いてある base（人が書いたものと、前の claim が書いたもの）はそのまま使うので、
- * 値は効かない。黙って捨てると、渡した名前のブランチができたと呼び手が思い込むので知らせる。同時の claim で後に push した側の
+ * 値は効かない。base を外したまとまりに dg が作った記録が残っているときも、名前はその記録のブランチなので効かない（base.recorded）。
+ * 黙って捨てると、渡した名前のブランチができたと呼び手が思い込むので知らせる。同時の claim で後に push した側の
  * やり直しも、ここを通る（先に書かれた base を読む）
  */
 export function featureBranchValueUnused(f: FeatureBranchValueFacts): string | undefined {
-  if (f.value === undefined || f.base.derived) return undefined;
+  if (f.value === undefined || (f.base.derived && !f.base.recorded)) return undefined;
+  // dg が作った記録のブランチに戻る回：base のないまとまりなので、下の「base のないまとまりにだけ名前を付ける」は当たらない
+  if (f.base.recorded)
+    return `--feature-branch ${f.value} was not used: ${f.group ?? "the Epic or the Iteration"} has a feature branch that dg created before (${f.base.base}, its base_created), and this claim writes that branch as its base again (dg ticket claim --help)`;
   const reason =
     f.mode !== "feature"
       ? `config's git.branching.mode is ${f.mode}, so claim names no feature branch`

@@ -145,7 +145,8 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const mode = readBranchingMode(values);
   const withFeature = (kind: "epic" | "iteration", groups: readonly BranchingGroupFacts[]) =>
     mode.mode === "feature" && mode.unit === kind
-      ? groups.map((g) => ({ ...g, base: g.base ?? featureBranchFormOf(g.id) }))
+      ? // dg が作った記録のあるまとまりは、claim がその記録のブランチに戻る（ticket-base.ts の derivedBaseOf）ので、その名前で表す
+        groups.map((g) => ({ ...g, base: g.base ?? g.baseCreated ?? featureBranchFormOf(g.id) }))
       : groups;
   const epics = withFeature("epic", facts.epics).filter(hasBase);
   const iterations = withFeature("iteration", facts.iterations).filter(hasBase);
