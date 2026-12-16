@@ -850,7 +850,7 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
       branch_base: main,
     });
     expect(first.warnings).toContain(
-      "Wrote e1 as the base of e1 (config's git.branching.mode is feature): later tickets of e1 take it, also after the mode changes. To gather them elsewhere, write another base (dg epic update e1 --base <branch>); --base none lasts only when the mode is github-flow or git.branching.unit is not epic, because while the feature mode has the unit epic the next claim writes e1 again",
+      "Wrote e1 as the base of e1 (config's git.branching.mode is feature): later tickets of e1 take it, also after the mode changes. To gather them elsewhere, write another base (dg epic update e1 --base <branch>), which is a person's decision (an agent's call needs a person's approval): the changes already on e1 then stay unmerged unless a promote ticket merges them; --base none lasts only when the mode is github-flow or git.branching.unit is not epic, because while the feature mode has the unit epic the next claim writes e1 again",
     );
     expect(first.warnings.join("\n")).not.toContain("was already there");
     expect(first.warnings).toContain(
@@ -987,6 +987,8 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
     });
     expect(existing.warnings.join("\n")).toContain("Wrote e1 as the base of e1");
     expect(existing.warnings.join("\n")).not.toContain("Created base branch");
+    // 作った記録のないブランチは、外す・変えるのに人の承認が要らない（close-base-judge.ts の judgeBaseChange）ので、要ると言わない
+    expect(existing.warnings.join("\n")).not.toContain("a person's decision");
     expect(existing.warnings).toContain(
       "Branch e1 was already there, so this claim used it as it is and did not record it as created by dg: dg next does not suggest promoting it, closing e1 is not rejected while it has unmerged changes, and dg does not delete it after it is merged",
     );
@@ -1046,7 +1048,7 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
       });
       expect(again.data).toMatchObject({ base: branch, base_from: unit, base_created: null });
       expect(again.warnings).toContain(
-        `Wrote ${branch} as the base of ${id} (config's git.branching.mode is feature): later tickets of ${id} take it, also after the mode changes. To gather them elsewhere, write another base (dg ${unit} update ${id} --base <branch>); --base none lasts only when the mode is github-flow or git.branching.unit is not ${unit}, because while the feature mode has the unit ${unit} the next claim writes ${branch} again`,
+        `Wrote ${branch} as the base of ${id} (config's git.branching.mode is feature): later tickets of ${id} take it, also after the mode changes. To gather them elsewhere, write another base (dg ${unit} update ${id} --base <branch>), which is a person's decision (an agent's call needs a person's approval): the changes already on ${branch} then stay unmerged unless a promote ticket merges them; --base none lasts only when the mode is github-flow or git.branching.unit is not ${unit}, because while the feature mode has the unit ${unit} the next claim writes ${branch} again`,
       );
       expect(again.warnings).toContain(
         `--feature-branch auth was not used: ${id} has a feature branch that dg created before (${branch}, its base_created), and this claim writes that branch as its base again (dg ticket claim --help)`,

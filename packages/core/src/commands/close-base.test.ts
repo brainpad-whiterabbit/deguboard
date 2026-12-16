@@ -502,7 +502,9 @@ describe("dg が作った base を外す・変える update は、エージェ�
       approved_by: "human",
     });
     expect(baseOf()).toBeUndefined();
+    // 承認者を残すコミットはまとめ待ちにしないので、先にまとめ待ちの変更をコミットした知らせが付く
     expect(removed.warnings).toEqual([
+      "Committed the pending changes first",
       expect.stringContaining(
         "feature/x, the branch that dg created for Epic e1, is no longer the base of e1. It may have changes that are not yet in main",
       ),
