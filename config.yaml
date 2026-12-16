@@ -6,7 +6,6 @@ git:
   branching:
     mode: github-flow
     unit: epic
-  label_prefixes: []
   promotions: []
 metrics:
   read_transcripts: true
