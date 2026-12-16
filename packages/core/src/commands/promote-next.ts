@@ -5,6 +5,7 @@
 // 同じ事実で Epic・Iteration を閉じるのを拒むかは close-base-judge.ts が決める
 
 import type { PromotionRead } from "../git/promotion.js";
+import { releaseLabeled } from "../model/labels.js";
 import { groupPromoteTargetOf, type Promote } from "../model/promote.js";
 import type { Status } from "../model/common.js";
 import { shellQuote as q } from "../shell-quote.js";
@@ -31,10 +32,7 @@ export interface PromoteGroupFacts {
   base?: string | undefined;
   /** dg が作ったと記録したブランチ（base_created の branch。なければ undefined） */
   baseCreated?: string | undefined;
-  /**
-   * まとまりのチケット。Iteration は、リリースの手順が起票するチケット（ラベル release-<S>）を呼び手が除いて渡す
-   * （リリースの途中でも、統合していない base を勧め続けるため。dg flow next がリリースの段を返し続けるのと同じ除き方）
-   */
+  /** まとまりのチケット（groupTicketsOf。Iteration はリリースのチケットを除いたもの） */
   tickets: readonly { status: Status; promote?: Promote | undefined }[];
 }
 
@@ -53,10 +51,48 @@ export interface PromoteBoardFacts {
 const keyOf = (p: Promote): string => `${p.from}=${p.to}`;
 
 /**
+ * まとまり（Epic・Iteration）に入っているチケット。Iteration は、リリースの手順が起票するチケット（ラベル release-<S>）を除く
+ * （リリースの途中でも、統合していない base を勧め、閉じるのを拒み続けるため。dg flow next がリリースの段を返し続けるのと
+ * 同じ除き方）。統合の勧め（dg next）と、閉じるのを拒む判定（close-base.ts）が同じチケットを読む
+ */
+export function groupTicketsOf<
+  T extends {
+    epic?: string | undefined;
+    iteration?: string | undefined;
+    readonly labels: readonly string[];
+  },
+>(group: PromoteGroup, tickets: readonly T[]): T[] {
+  return group.kind === "epic"
+    ? tickets.filter((t) => t.epic === group.id)
+    : tickets.filter((t) => t.iteration === group.id && !releaseLabeled(group.id)(t));
+}
+
+/**
+ * まとまりの作業のチケット：abandoned と統合チケットを除く。統合チケットを数えないのは、まとまりに入れた統合チケット自身が
+ * 終わっていないことで、勧めが止まらないようにするため（止めるのは openPromotes）
+ */
+function workTicketsOf<T extends { status: Status; promote?: Promote | undefined }>(
+  tickets: readonly T[],
+): T[] {
+  return tickets.filter((t) => t.status !== "abandoned" && t.promote === undefined);
+}
+
+/**
+ * まとまりのチケット（groupTicketsOf）のうち、終わっていない作業のチケットの ID。統合の勧めが待つチケットと同じもの
+ * （workTicketsOf のうち done でないもの）で、閉じるのを拒む文が、統合の前に終えるか移すチケットとして名指しする
+ */
+export function unfinishedWorkOf(
+  tickets: readonly { id: string; status: Status; promote?: Promote | undefined }[],
+): string[] {
+  return workTicketsOf(tickets)
+    .filter((t) => t.status !== "done")
+    .map((t) => t.id);
+}
+
+/**
  * 統合の候補を、git を読まずに決める。候補は、閉じていない Epic・Iteration の base に統合する先があり（model/promote.ts の
- * groupPromoteTargetOf。dg の作ったブランチだけ）、そのチケット（abandoned と統合チケットを除く）が 1 枚以上あってすべて done のとき。
- * 統合チケットを数えないのは、まとまりに入れた統合チケット自身が終わっていないことで、勧めが止まらないようにするため
- * （止めるのは下の openPromotes）。同じ from と to の終わっていない統合チケットがある候補は外す（もう起票してある）。
+ * groupPromoteTargetOf。dg の作ったブランチだけ）、その作業のチケット（workTicketsOf）が 1 枚以上あってすべて done のとき。
+ * 同じ from と to の終わっていない統合チケットがある候補は外す（もう起票してある）。
  * Epic と Iteration が同じ base のときは、Epic の候補 1 つにする
  */
 export function promoteCandidatesOf(f: PromoteBoardFacts): PromoteCandidate[] {
@@ -69,7 +105,7 @@ export function promoteCandidatesOf(f: PromoteBoardFacts): PromoteCandidate[] {
     if (!facts || !facts.open || facts.base === undefined) continue;
     const to = groupPromoteTargetOf(facts, f.defaultBase);
     if (to === undefined) continue;
-    const work = facts.tickets.filter((t) => t.status !== "abandoned" && t.promote === undefined);
+    const work = workTicketsOf(facts.tickets);
     if (work.length === 0 || !work.every((t) => t.status === "done")) continue;
     const candidate = { from: facts.base, to, group: { kind, id: facts.id } };
     if (!found.some((c) => keyOf(c) === keyOf(candidate))) found.push(candidate);
@@ -78,14 +114,48 @@ export function promoteCandidatesOf(f: PromoteBoardFacts): PromoteCandidate[] {
   return found.filter((c) => !filed.has(keyOf(c)));
 }
 
+/** 終わった統合チケットが統合した先端を引く、チケットの事実 */
+export interface PromotedTicketFacts {
+  status: Status;
+  promote?: Promote | undefined;
+  /** dg merge が手元でマージした記録（review.mode が local の統合）。head は統合した from の先端 */
+  merged?: { head: string } | undefined;
+  /** 記録した PR の番号（review.mode が pr の統合） */
+  pr?: number | undefined;
+}
+
+/**
+ * from を to へ統合し終えたチケット（同じ from と to の done の統合チケット）が、統合した from の先端をどこに持つか。
+ * heads は dg merge がチケットに記録した先端（merged.head）。prs は、その記録のないチケットの PR の番号で、呼び手が
+ * マージされた PR の先端を読む（PR を使う形は、統合した先端をチケットに記録しない）。どちらもないチケット（人が手で done に
+ * した）は事実を持たない。git.base_branch が後から同じ行を変えても、from の先端がここの先端のままなら統合済みと読む
+ * （git/promotion.ts の readPromotion の promoted）
+ */
+export function promotedSourcesOf(
+  pair: Promote,
+  tickets: readonly PromotedTicketFacts[],
+): { heads: string[]; prs: number[] } {
+  const done = tickets.filter(
+    (t) => t.status === "done" && t.promote !== undefined && keyOf(t.promote) === keyOf(pair),
+  );
+  return {
+    heads: done.flatMap((t) => (t.merged ? [t.merged.head] : [])),
+    prs: done.flatMap((t) => (!t.merged && t.pr !== undefined ? [t.pr] : [])),
+  };
+}
+
 /**
  * from に to にない変更があるか（統合するものがあるか）。あれば to にないコミットの数、なければ undefined。
  * 統合の勧め（suggestPromotes）と、閉じるのを拒む判定（close-base-judge.ts）が同じ答えを読む。
- * 変更があるのは、読めて（read）、to にないコミットがあり、マージすると to が変わるとき：squash で統合済みの from は、
- * コミットが残っていても to が変わらない。読めなかったとき（ブランチがない・届かない。事実がない）は「ある」と答えない
+ * 変更があるのは、読めて（read）、to にないコミットがあり、マージすると to が変わり、from の先端が終わった統合チケットの
+ * 統合した先端に含まれない（promoted でない）とき：squash で統合済みの from は、コミットが残っていても to が変わらないか、
+ * to が後から同じ行を変えていても先端が統合した先端のまま。読めなかったとき（ブランチがない・届かない。事実がない）は
+ * 「ある」と答えない
  */
 export function unmergedCommitsOf(read: PromotionRead | undefined): number | undefined {
-  return read?.kind === "read" && read.changes && read.commits > 0 ? read.commits : undefined;
+  return read?.kind === "read" && read.changes && !read.promoted && read.commits > 0
+    ? read.commits
+    : undefined;
 }
 
 /** 勧める統合。候補に、to にないコミットの数を足したもの */

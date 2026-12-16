@@ -4,10 +4,13 @@
 import { describe, expect, it } from "vitest";
 import {
   backMergeStep,
+  groupTicketsOf,
   promoteCandidatesOf,
   promoteSuggestionStep,
+  promotedSourcesOf,
   promotionKeyOf,
   suggestPromotes,
+  unfinishedWorkOf,
   unmergedCommitsOf,
   type PromoteBoardFacts,
   type PromoteCandidate,
@@ -157,15 +160,94 @@ describe("統合の候補（promoteCandidatesOf）", () => {
   });
 });
 
-const read = (commits: number, changes: boolean): PromotionRead => ({
+const read = (commits: number, changes: boolean, promoted = false): PromotionRead => ({
   kind: "read",
   commits,
   changes,
+  promoted,
+});
+
+describe("まとまりのチケットと、終わっていない作業のチケット（groupTicketsOf・unfinishedWorkOf。勧めと、閉じるのを拒む判定が同じチケットを読む）", () => {
+  const promote = { from: "feature/s5", to: "main" };
+  const tickets = [
+    { id: "t1", status: "done", epic: "e1", iteration: "s5", labels: [] },
+    { id: "t2", status: "todo", epic: "e1", labels: [] },
+    { id: "t3", status: "in_progress", iteration: "s5", labels: ["release-s5"] },
+    { id: "t4", status: "review", iteration: "s5", labels: ["release-s4"] },
+    { id: "t5", status: "todo", iteration: "s5", labels: [], promote },
+    { id: "t6", status: "abandoned", epic: "e1", iteration: "s5", labels: [] },
+    { id: "t7", status: "todo", epic: "e2", iteration: "s6", labels: [] },
+  ] as const;
+  const ids = (found: readonly { id: string }[]) => found.map((t) => t.id);
+
+  it("Epic はその Epic のチケット。Iteration はその Iteration のチケットから、リリースのチケット（release-<その Iteration>）を除く", () => {
+    expect(ids(groupTicketsOf({ kind: "epic", id: "e1" }, tickets))).toEqual(["t1", "t2", "t6"]);
+    // ほかの Iteration のリリースのラベル（release-s4）は除かない
+    expect(ids(groupTicketsOf({ kind: "iteration", id: "s5" }, tickets))).toEqual([
+      "t1",
+      "t4",
+      "t5",
+      "t6",
+    ]);
+    expect(groupTicketsOf({ kind: "epic", id: "e9" }, tickets)).toEqual([]);
+  });
+
+  it("終わっていない作業のチケットは、done でも abandoned でも統合チケットでもないもの。勧めの候補が出ないのと同じチケット", () => {
+    const ofEpic = groupTicketsOf({ kind: "epic", id: "e1" }, tickets);
+    const ofIteration = groupTicketsOf({ kind: "iteration", id: "s5" }, tickets);
+    expect(unfinishedWorkOf(ofEpic)).toEqual(["t2"]);
+    expect(unfinishedWorkOf(ofIteration)).toEqual(["t4"]);
+    expect(unfinishedWorkOf([])).toEqual([]);
+    // 終わっていない作業のチケットがなければ候補が出て、あれば出ない（同じ数え方）
+    for (const group of [ofEpic, ofIteration, ofEpic.filter((t) => t.id !== "t2")])
+      expect(promoteCandidatesOf(board({ epic: epic({ tickets: group }) })).length === 0).toBe(
+        unfinishedWorkOf(group).length > 0,
+      );
+  });
+});
+
+describe("終わった統合チケットが統合した先端の出どころ（promotedSourcesOf）", () => {
+  const pair = { from: "feature/s5", to: "main" };
+  const head = "a".repeat(40);
+  const other = "b".repeat(40);
+
+  it("同じ from と to の done の統合チケットから、dg merge の記録した先端（merged.head）を採り、記録のないチケットは PR の番号を返す", () => {
+    expect(
+      promotedSourcesOf(pair, [
+        { status: "done", promote: pair, merged: { head } },
+        { status: "done", promote: pair, pr: 12 },
+        // 記録があれば PR は読まない
+        { status: "done", promote: pair, merged: { head: other }, pr: 13 },
+      ]),
+    ).toEqual({ heads: [head, other], prs: [12] });
+  });
+
+  it("終わっていない・abandoned・from か to が違う・統合チケットでない・記録も PR もないチケットからは、何も採らない", () => {
+    const none: Parameters<typeof promotedSourcesOf>[1] = [
+      { status: "review", promote: pair, merged: { head }, pr: 12 },
+      { status: "in_progress", promote: pair, pr: 12 },
+      { status: "abandoned", promote: pair, merged: { head }, pr: 12 },
+      { status: "done", promote: { from: "feature/s4", to: "main" }, merged: { head } },
+      { status: "done", promote: { from: "feature/s5", to: "develop" }, pr: 12 },
+      { status: "done", merged: { head }, pr: 12 },
+      { status: "done", promote: pair },
+    ];
+    for (const ticket of none)
+      expect(promotedSourcesOf(pair, [ticket]), JSON.stringify(ticket)).toEqual({
+        heads: [],
+        prs: [],
+      });
+    expect(promotedSourcesOf(pair, [])).toEqual({ heads: [], prs: [] });
+  });
 });
 
 describe("統合するものがあるか（unmergedCommitsOf。勧めと、閉じるのを拒む判定が同じ答えを読む）", () => {
-  it("to にないコミットがあり、マージすると to が変わるときだけ、コミットの数を返す", () => {
+  it("to にないコミットがあり、マージすると to が変わり、from の先端が統合した先端でないときだけ、コミットの数を返す", () => {
     expect(unmergedCommitsOf(read(3, true))).toBe(3);
+  });
+
+  it("from の先端が、終わった統合チケットの統合した先端のまま（promoted）なら、マージで to が変わる・競合すると読んでも、ないとする（squash で統合した後に to が同じ行を変えた）", () => {
+    expect(unmergedCommitsOf(read(3, true, true))).toBeUndefined();
   });
 
   it("to にないコミットがない・マージしても to が変わらない（squash で統合済み）・ブランチがない・確かめられなかった・事実がないときは、ないとする", () => {
@@ -194,6 +276,7 @@ describe("起票を勧めるか（suggestPromotes）", () => {
   it("統合するものがない候補（unmergedCommitsOf）と、事実がない候補は勧めない", () => {
     expect(suggestPromotes([candidate], reads(read(0, false)))).toEqual([]);
     expect(suggestPromotes([candidate], reads(read(3, false)))).toEqual([]);
+    expect(suggestPromotes([candidate], reads(read(3, true, true)))).toEqual([]);
     expect(suggestPromotes([candidate], reads({ kind: "missing" }))).toEqual([]);
     expect(suggestPromotes([candidate], reads({ kind: "unreadable", reason: "x" }))).toEqual([]);
     expect(suggestPromotes([candidate], reads(undefined))).toEqual([]);

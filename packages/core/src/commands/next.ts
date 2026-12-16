@@ -14,11 +14,9 @@ import {
 } from "../git/facts.js";
 import {
   readPromoteBaseIfBehind,
-  readPromotion,
   type PromoteBaseRead,
   type PromotionRead,
 } from "../git/promotion.js";
-import { releaseLabeled } from "../model/labels.js";
 import { readSquash } from "../git/squash.js";
 import { withTipMerge } from "../git/tip-merge.js";
 import { workHandlingOf } from "../model/promote.js";
@@ -44,8 +42,10 @@ import {
 } from "./gate-judge.js";
 import { agentDg as dg, openPlanOf, ticketRef, type SuggestionStep } from "./helpers.js";
 import { planReadiness } from "./plan.js";
+import { readBoardPromotion } from "./close-base.js";
 import {
   backMergeStep,
+  groupTicketsOf,
   promoteCandidatesOf,
   promoteSuggestionStep,
   promotionKeyOf,
@@ -891,10 +891,10 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
 
 /**
  * done になったチケットの手に載せる、統合チケットの起票の勧めを集める（EX-13）。候補はカンバンの事実から決め（promote-next.ts の
- * promoteCandidatesOf）、候補があるときだけ、その from と to を取り込んで変更があるかを読む（git/promotion.ts）。
- * 勧めるかを決めるのは読まない関数（suggestPromotes）。done のチケットでだけ集めるのは、統合の時機がチケットの終わり
- * （Epic・Iteration の最後の 1 枚）に来るためと、進めている途中の dg next を取り込みで待たせないため。
- * Iteration のチケットからは、リリースの手順が起票するチケット（ラベル release-<S>）を除く（dg flow next と同じ除き方）
+ * promoteCandidatesOf）、候補があるときだけ、その from と to を取り込んで変更があるかを読む（close-base.ts の
+ * readBoardPromotion。閉じる前の確かめと同じ読み）。勧めるかを決めるのは読まない関数（suggestPromotes）。done のチケットで
+ * だけ集めるのは、統合の時機がチケットの終わり（Epic・Iteration の最後の 1 枚）に来るためと、進めている途中の dg next を
+ * 取り込みで待たせないため。まとまりのチケットは、閉じる前の確かめと同じ選び方（promote-next.ts の groupTicketsOf）
  */
 async function promoteSuggestionOf(
   ctx: CommandContext,
@@ -909,23 +909,20 @@ async function promoteSuggestionOf(
       open: epic.status === "open",
       base: epic.base,
       baseCreated: epic.base_created?.branch,
-      tickets: tickets.filter((t) => t.epic === epic.id),
+      tickets: groupTicketsOf({ kind: "epic", id: epic.id }, tickets),
     },
     iteration: iteration && {
       id: iteration.id,
       open: iteration.status !== "closed",
       base: iteration.base,
       baseCreated: iteration.base_created?.branch,
-      tickets: tickets.filter(
-        (t) => t.iteration === iteration.id && !releaseLabeled(iteration.id)(t),
-      ),
+      tickets: groupTicketsOf({ kind: "iteration", id: iteration.id }, tickets),
     },
     defaultBase: ctx.store.config.git.base_branch,
     openPromotes: tickets.flatMap((t) => (t.promote && !isTerminal(t.status) ? [t.promote] : [])),
   });
   const reads = new Map<string, PromotionRead>();
-  for (const c of candidates)
-    reads.set(promotionKeyOf(c), await readPromotion(ctx.repo, c.from, c.to));
+  for (const c of candidates) reads.set(promotionKeyOf(c), await readBoardPromotion(ctx, c));
   return promoteSuggestionStep(suggestPromotes(candidates, reads));
 }
 
@@ -969,7 +966,7 @@ export const next = defineCommand({
     "For wait_merge, ask_human always asks whether to merge the PR, and commands give the gate judgment and the dg pr merge <id> --approved-by human to run only after a person approves (when declined, do not merge; a PR that does not meet the gate is merged only when a person approves it anyway, and " +
     NEVER_OVERRIDDEN +
     "; merging without asking is only for a flow started with --auto where the value of the review → done boundary is ask_unless_auto, with dg pr merge <id> --auto, as approval of dg flow next says). " +
-    "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) that merges the base branch of the ticket's open Epic, or of its Iteration that is not closed, into config's git.base_branch, when dg created that branch (base equal to base_created.branch of dg epic show or dg iteration show, whatever config's git.branching.mode is now), every ticket of that Epic or Iteration is done (abandoned tickets and promote tickets aside, and for an Iteration also the release tickets labeled release-<S>), and the branch has changes that git.base_branch does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto), which puts the ticket in that Epic or Iteration. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be read (a branch is missing or the fetch fails), one whose merge would not change <to>, and one that an unfinished promote ticket already merges are not suggested. While such a branch has changes that git.base_branch does not have, dg epic close and dg iteration close are rejected (see their help). " +
+    "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) that merges the base branch of the ticket's open Epic, or of its Iteration that is not closed, into config's git.base_branch, when dg created that branch (base equal to base_created.branch of dg epic show or dg iteration show, whatever config's git.branching.mode is now), every ticket of that Epic or Iteration is done (abandoned tickets and promote tickets aside, and for an Iteration also the release tickets labeled release-<S>), and the branch has changes that git.base_branch does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto), which puts the ticket in that Epic or Iteration. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be read (a branch is missing or the fetch fails), one whose merge would not change <to>, one whose tip is still the tip that a done promote ticket with the same branches merged (as dg epic close --help says), and one that an unfinished promote ticket already merges are not suggested. While such a branch has changes that git.base_branch does not have, dg epic close and dg iteration close are rejected (see their help). " +
     "For a promote ticket that has a pull request, when the tip of its branch (from) conflicts with the current tip of its base (to), the step is wait_human whatever the stage after claimed: ask_human asks a person whether to file a ticket whose base is from, and commands give the steps (create it and set its base to from, merge to into its work branch and resolve the conflict there, and merge its pull request into from with a merge commit, because a squash would bring the conflict back). from is never merged into or pushed to directly. The merge_base step of a promote ticket gives the same steps with ask_human, without a conflict to resolve; it is not returned when from lacks only merge commits of to that carry no changes of their own (an earlier promote merged with a merge commit), because the gate's base condition is then met as it is (dg gate --help). With review.mode local, the conflict is not read. " +
     "For implement, review, and fix steps it includes the text to paste into a sub-agent (brief, the same as dg brief). " +
     "For implement and fix steps it includes the model to launch (model) (the Plan's tier maps to config's models.<agent>.<tier> of the agent that called dg, detected from the environment, and when that is empty or the agent cannot be detected, to models.<tier>; a ticket with no tier is standard. When the mapping is empty, and for review and other steps, it is null, meaning the parent's model). " +

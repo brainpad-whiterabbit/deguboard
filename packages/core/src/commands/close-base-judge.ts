@@ -16,7 +16,7 @@ import {
 
 /** dg epic close と dg iteration close のヘルプに載せる、base で拒む条件（同じ文） */
 export const CLOSE_BASE_HELP = (kind: "Epic" | "Iteration"): string =>
-  `Rejected while the ${kind}'s base branch that dg created (base equal to base_created.branch of dg ${kind.toLowerCase()} show, whatever config's git.branching.mode is now) has changes that config's git.base_branch does not have: dg fetches the two branches to compare them, and the error gives the steps to merge the branch with a promote ticket first. A base that a person prepared, a branch that is gone (deleted after it was merged), and one whose merge would not change git.base_branch (already squash-merged) do not reject; when the comparison cannot be made (the remote cannot be reached), the ${kind} is closed with a warning.`;
+  `Rejected while the ${kind}'s base branch that dg created (base equal to base_created.branch of dg ${kind.toLowerCase()} show, whatever config's git.branching.mode is now) has changes that config's git.base_branch does not have: dg fetches the two branches to compare them, and the error gives the steps to merge the branch with a promote ticket first; when tickets of the ${kind} are not finished (promote tickets${kind === "Iteration" ? " and the release tickets labeled release-<S>" : ""} aside, as for the suggestion of dg next), it names them first, to be finished or moved out before the promote. A base that a person prepared, a branch that is gone (deleted after it was merged), one whose merge would not change git.base_branch (already squash-merged), and one whose tip is still the tip that a done promote ticket with the same branches merged (merged.head of dg ticket show, or the head of its merged pull request; git.base_branch may have changed the same lines since) do not reject; when the comparison cannot be made (the remote cannot be reached), the ${kind} is closed with a warning.`;
 
 /** 閉じる Epic・Iteration の base の事実 */
 export interface CloseGroupFacts extends PromoteGroup {
@@ -49,6 +49,11 @@ export interface CloseBaseFacts {
   read: PromotionRead | undefined;
   /** 同じ from と to の、終わっていない統合チケットの ID（なければ undefined） */
   openPromote?: string | undefined;
+  /**
+   * まとまりの終わっていない作業のチケットの ID（promote-next.ts の unfinishedWorkOf：統合チケットと、Iteration のリリースの
+   * チケットは数えない。統合の勧めが待つチケットと同じ）。なければ空か省略
+   */
+  unfinished?: readonly string[] | undefined;
 }
 
 /** 閉じてよいか。pass の warning は、確かめられないまま閉じたことの知らせ。refuse は理由（message）と統合の手順（how） */
@@ -60,9 +65,12 @@ export type CloseBaseJudgment =
  * dg が作った base に、既定の base にない変更が残っていれば、閉じるのを拒む。上から順に：
  *   - 比べる組がない（closeBaseOf）：通す
  *   - 変更がある（promote-next.ts の unmergedCommitsOf。統合の勧めと同じ答え）：拒み、統合チケットで統合する手順を返す。
- *     もう起票してあれば、そのチケットを進める手順にする。統合せずに閉じる道は、人が base を外すこと（外すと dg の base で
- *     なくなる）だけで、Epic の force では越えられない
- *   - 読めて変更がない（同じ先端・squash で統合済み）と、base のブランチがない（統合の後に消した）：通す
+ *     もう起票してあれば、そのチケットを進める手順にする。終わっていない作業のチケット（unfinished）があれば、それを名指しして、
+ *     統合の前に終えるか移すよう先に言う：統合の勧め（dg next）はチケットがすべて done になるまで待つので、拒む文だけが
+ *     先に統合させると、作りかけの base を統合して、後でもう一度統合することになる。統合せずに閉じる道は、人が base を
+ *     外すこと（外すと dg の base でなくなる）だけで、Epic の force では越えられない
+ *   - 読めて変更がない（同じ先端・squash で統合済み・終わった統合チケットが統合した先端のまま）と、base のブランチがない
+ *     （統合の後に消した）：通す
  *   - 確かめられなかった（リモートに届かないなど）：通して警告する。届かないリモートで閉じる操作を止め続けないため
  *     （claim が、届かないリモートでも手元の ref で進むのと同じ向き）
  */
@@ -78,10 +86,16 @@ export function judgeCloseBase(f: CloseBaseFacts): CloseBaseJudgment {
       f.openPromote === undefined
         ? `Merge it with a promote ticket first: ask a person whether to file one, and only when the person approves, run ${promoteCreateCommand(pair, f.group)}, then advance the new ticket to done with ${advance("<new-id>")}`
         : `Merge it first: advance the promote ticket ${f.openPromote} to done with ${advance(f.openPromote)}`;
+    const unfinished = f.unfinished ?? [];
+    // 終わっていない作業のチケットを先に言う。統合はその後（統合の勧めと同じ時機）
+    const first =
+      unfinished.length === 0
+        ? ""
+        : `${unfinished.join(", ")} of ${groupName(f.group)} not finished: finish them, or have a person move them out of ${id}, before the promote (dg next suggests the promote only when every ticket of ${id} is done; merging the branch now would merge unfinished work, and it would have to be promoted again). Then: `;
     return {
       kind: "refuse",
-      message: `${id} cannot be closed: ${pair.from}, the base branch that dg created for ${groupName(f.group)}, has changes that ${pair.to} does not have (${commits} commits)`,
-      how: `${merge}, and close ${id} again. To close ${id} without merging the branch, a person removes its base first (dg ${kind} update ${id} --base none); do not remove it on your own`,
+      message: `${id} cannot be closed: ${pair.from}, the base branch that dg created for ${groupName(f.group)}, has changes that ${pair.to} does not have (${commits} commits)${unfinished.length === 0 ? "" : `, and ${unfinished.join(", ")} not finished`}`,
+      how: `${first}${merge}, and close ${id} again. To close ${id} without merging the branch, a person removes its base first (dg ${kind} update ${id} --base none); do not remove it on your own`,
     };
   }
   if (f.read.kind === "unreadable")

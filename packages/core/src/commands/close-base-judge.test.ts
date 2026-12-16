@@ -28,7 +28,7 @@ const iteration = (over: Partial<CloseGroupFacts> = {}): CloseGroupFacts => ({
   ...over,
 });
 
-const unmerged: PromotionRead = { kind: "read", commits: 3, changes: true };
+const unmerged: PromotionRead = { kind: "read", commits: 3, changes: true, promoted: false };
 
 const facts = (over: Partial<CloseBaseFacts> = {}): CloseBaseFacts => ({
   group: epic(),
@@ -92,10 +92,58 @@ describe("閉じてよいか（judgeCloseBase）", () => {
     expect(how).not.toContain("ticket create");
   });
 
-  it("統合するものがなければ通す：同じ先端・squash で統合済み（コミットは残るがマージしても変わらない）・ブランチがない（統合の後に消した）", () => {
+  it("終わっていない作業のチケットがあれば、拒む文がそれを名指しし、統合の前に終えるか移すよう先に言う。統合チケットを起票する前も後も、Epic も Iteration も同じ", () => {
+    for (const group of [epic(), iteration()])
+      for (const openPromote of [undefined, "t40"]) {
+        const judged = judgeCloseBase(facts({ group, openPromote, unfinished: ["t3", "t4"] }));
+        const label = `${group.id} ${openPromote}`;
+        expect(judged.kind, label).toBe("refuse");
+        if (judged.kind !== "refuse") continue;
+        expect(judged.message, label).toContain(
+          `has changes that main does not have (3 commits), and t3, t4 not finished`,
+        );
+        expect(judged.how, label).toMatch(
+          new RegExp(
+            `^t3, t4 of ${group.kind === "epic" ? "Epic" : "Iteration"} ${group.id} not finished: finish them, or have a person move them out of ${group.id}, before the promote`,
+          ),
+        );
+        // 統合の手順は、その後に続く
+        const merge =
+          openPromote === undefined
+            ? "Then: Merge it with a promote ticket first"
+            : "Then: Merge it first: advance the promote ticket t40 to done";
+        expect(judged.how.indexOf(merge), label).toBeGreaterThan(0);
+        expect(judged.how, label).toContain(`close ${group.id} again`);
+      }
+  });
+
+  it("終わっていない作業のチケットがなければ（空・省略）、拒む文はチケットに触れない", () => {
+    for (const unfinished of [[], undefined]) {
+      const judged = judgeCloseBase(facts({ unfinished }));
+      expect(judged.kind).toBe("refuse");
+      if (judged.kind !== "refuse") continue;
+      expect(judged.message).not.toContain("not finished");
+      expect(judged.how).toMatch(/^Merge it with a promote ticket first/);
+    }
+  });
+
+  it("終わっていない作業のチケットがあっても、base に統合するものがなければ base を理由に拒まない（閉じるかは呼び手の規則）", () => {
     const merged: PromotionRead[] = [
-      { kind: "read", commits: 0, changes: false },
-      { kind: "read", commits: 3, changes: false },
+      { kind: "read", commits: 3, changes: false, promoted: false },
+      { kind: "read", commits: 3, changes: true, promoted: true },
+      { kind: "missing" },
+    ];
+    for (const read of merged)
+      expect(judgeCloseBase(facts({ read, unfinished: ["t3"] })), JSON.stringify(read)).toEqual({
+        kind: "pass",
+      });
+  });
+
+  it("統合するものがなければ通す：同じ先端・squash で統合済み（コミットは残るがマージしても変わらない）・終わった統合チケットが統合した先端のまま（その後に既定の base が同じ行を変えて、マージが変わる・競合すると読んでも）・ブランチがない（統合の後に消した）", () => {
+    const merged: PromotionRead[] = [
+      { kind: "read", commits: 0, changes: false, promoted: false },
+      { kind: "read", commits: 3, changes: false, promoted: false },
+      { kind: "read", commits: 3, changes: true, promoted: true },
       { kind: "missing" },
     ];
     for (const read of merged)

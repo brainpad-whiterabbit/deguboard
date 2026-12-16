@@ -306,7 +306,13 @@ describe("from に to にない変更があるかの読み（readPromotion）", 
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);
     await developFromMain(f);
-    const read = (commits: number, changes: boolean) => ({ kind: "read", commits, changes });
+    const read = (commits: number, changes: boolean, promoted = false) => ({
+      kind: "read",
+      commits,
+      changes,
+      promoted,
+    });
+    const tip = async (ref: string) => (await git(f.cloneA, ["rev-parse", ref])).stdout.trim();
     // 同じ先端：入れるものはない
     expect(await readPromotion(ctx.repo, "develop", "main")).toEqual(read(0, false));
     // develop が進む：手元の追跡ブランチが古くても、取り込んで読む
@@ -319,6 +325,23 @@ describe("from に to にない変更があるかの読み（readPromotion）", 
     await pushFileOn(f, "develop", "a.txt", "develop 2\n");
     await pushFileOn(f, "main", "a.txt", "main 2\n");
     expect(await readPromotion(ctx.repo, "develop", "main")).toEqual(read(2, true));
+    // 統合した先端（promotedHeads）は、変更があると読んだときだけ比べる：from の先端と同じなら promoted。
+    // 手元にないコミットと、from の先端を含まない先端（統合の後に from へ積んだ）は promoted にしない
+    const merged = await tip("origin/develop");
+    const before = await tip("origin/develop~1");
+    const heads = (...shas: string[]) => [async () => shas] as const;
+    expect(await readPromotion(ctx.repo, "develop", "main", ...heads(merged))).toEqual(
+      read(2, true, true),
+    );
+    expect(
+      await readPromotion(ctx.repo, "develop", "main", ...heads("0".repeat(40), before)),
+    ).toEqual(read(2, true));
+    // from の先端が統合した先端の祖先（from を巻き戻した）なら promoted
+    await git(f.cloneA, ["push", "-q", "-f", "origin", `${before}:refs/heads/develop`]);
+    expect(await readPromotion(ctx.repo, "develop", "main", ...heads(merged))).toEqual(
+      read(1, true, true),
+    );
+    await git(f.cloneA, ["push", "-q", "origin", `${merged}:refs/heads/develop`]);
     // from のブランチがない（統合の後に消した）：missing。to がないのは、確かめられない
     expect(await readPromotion(ctx.repo, "release/9.x", "main")).toEqual({ kind: "missing" });
     expect(await readPromotion(ctx.repo, "develop", "release/9.x")).toEqual({

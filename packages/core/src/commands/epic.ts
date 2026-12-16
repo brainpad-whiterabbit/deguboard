@@ -9,6 +9,7 @@ import { progressOf, type Progress, type Ticket } from "../model/ticket.js";
 import { closeGroupOf, readCloseBase, requireMergedBase } from "./close-base.js";
 import { CLOSE_BASE_HELP } from "./close-base-judge.js";
 import { defineCommand, ok } from "./define.js";
+import { groupTicketsOf, unfinishedWorkOf } from "./promote-next.js";
 import { epicRef, nowIso, sortedDocs, ticketRef, ticketsInEpic, withBody } from "./helpers.js";
 import { ASSIGN_NOTE, hasRecord, permissionFields, recordNote } from "./permission.js";
 import { basePatchValue, groupBaseHelp } from "./ticket-base.js";
@@ -219,7 +220,7 @@ export const epicClose = defineCommand({
   summary:
     "Close an Epic. Rejected if tickets other than done or abandoned remain; use force to close it anyway. " +
     CLOSE_BASE_HELP("Epic") +
-    " force does not pass this. The Workflow's governance.epic judges closing and reopening an Epic (dg workflow show gives its value; see dg workflow show --help for the values). When the value asks for a person's approval, an agent passes --approved-by, and the approver is recorded in the commit message",
+    " force does not pass this; without force, unfinished tickets other than promote tickets are reported before the base is judged. The Workflow's governance.epic judges closing and reopening an Epic (dg workflow show gives its value; see dg workflow show --help for the values). When the value asks for a person's approval, an agent passes --approved-by, and the approver is recorded in the commit message",
   input: z.object({
     epic: epicRef,
     force: z
@@ -246,17 +247,26 @@ export const epicClose = defineCommand({
         const epic = ctx.store.require("epic", input.epic);
         if (epic.data.status === "closed")
           throw new OperationError("REJECTED", `${epic.id} is already closed`);
-        // dg が作った base に統合していない変更があれば閉じない（EP-4。force でも越えない）
-        const unchecked = await requireMergedBase(ctx, closeGroupOf("epic", epic.data), before);
-        if (unchecked) warnings.push(unchecked);
         const open = ticketsInEpic(ctx.store, epic.id).filter((t) => !isTerminal(t.data.status));
+        const ids = open.map((t) => t.id).join(", ");
+        const unfinished = () =>
+          new OperationError("REJECTED", `${ids} not finished. To close it anyway, add force`);
+        // 終わっていない作業のチケットがあれば、base より先にそれを理由にする：base の統合を先に言うと、作りかけの base を
+        // 統合させることになる（統合の勧めは、チケットがすべて done になるまで待つ）。終わっていないのが統合チケットだけ
+        // なら、下の base の判定がそのチケットを進める手順を返す
+        const group = closeGroupOf("epic", epic.data);
+        const work = unfinishedWorkOf(
+          groupTicketsOf(
+            group,
+            open.map((t) => t.data),
+          ),
+        );
+        if (work.length > 0 && !input.force) throw unfinished();
+        // dg が作った base に統合していない変更があれば閉じない（EP-4。force でも越えない）
+        const unchecked = await requireMergedBase(ctx, group, before);
+        if (unchecked) warnings.push(unchecked);
         if (open.length > 0) {
-          const ids = open.map((t) => t.id).join(", ");
-          if (!input.force)
-            throw new OperationError(
-              "REJECTED",
-              `${ids} not finished. To close it anyway, add force`,
-            );
+          if (!input.force) throw unfinished();
           warnings.push(`Closed with ${ids} left unfinished`);
         }
         const now = nowIso(ctx);

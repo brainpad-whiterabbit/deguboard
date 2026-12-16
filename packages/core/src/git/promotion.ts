@@ -86,14 +86,27 @@ export async function readPromoteBaseIfBehind(
 /**
  * from に to にない変更があるかを読んだ結果（readPromotion）。統合の勧め（commands/promote-next.ts）と、Epic・Iteration を
  * 閉じてよいか（commands/close-base-judge.ts）が同じ事実を読む。
- * read：commits は to にない from のコミットの数、changes は from を to にマージすると to が変わるか。
+ * read：commits は to にない from のコミットの数、changes は from を to にマージすると to が変わるか、promoted は from の
+ * 今の先端が、終わった統合チケットの統合した先端（readPromotion の promotedHeads）のどれかと同じか、その祖先か。
  * missing：from のブランチがない（リモートには届いた。リモートがなければローカルにない）。統合の後に消した from はここに来る。
  * unreadable：確かめられなかった（リモートに届かない・to がない・git が読めない）と、その理由
  */
 export type PromotionRead =
-  | { kind: "read"; commits: number; changes: boolean }
+  | { kind: "read"; commits: number; changes: boolean; promoted: boolean }
   | { kind: "missing" }
   | { kind: "unreadable"; reason: string };
+
+/** tip が heads のどれかと同じか、その祖先か。手元にないコミット（読めない head）は、含まないとする */
+async function withinHeads(repo: GitRepo, tip: string, heads: readonly string[]): Promise<boolean> {
+  for (const head of heads) {
+    if (head === tip) return true;
+    const ancestor = await runGit(repo.dataDir, ["merge-base", "--is-ancestor", tip, head], {
+      allowFailure: true,
+    });
+    if (ancestor.code === 0) return true;
+  }
+  return false;
+}
 
 /** ブランチの今の先端。リモートがあれば取り込んだ先端（手元の古い追跡ブランチを今の先端としない） */
 async function freshTip(
@@ -111,12 +124,17 @@ async function freshTip(
  * from と to の今の先端を比べる（PromotionRead）。
  * コミットの数だけで見ないのは、squash で統合した from には to にないコミットが残り続けるため：マージの結果の tree が to の
  * tree と同じなら、入れる変更はない。競合してマージの tree を作れないときは、変更があるとする（入れるものがあるから競合する）。
- * リモートがあれば 2 つとも取り込んでから比べる（手元の古い ref で「変更がある」と答えない）
+ * リモートがあれば 2 つとも取り込んでから比べる（手元の古い ref で「変更がある」と答えない）。
+ * 今の先端どうしのマージだけでは、squash で統合した後に to が同じ行を書き換えたとき（リリースの CHANGELOG・版）と、to が
+ * その変更を打ち消したときに、統合済みの from を「変更がある」と読む。そこで、変更があると読んだときだけ、終わった統合チケットの
+ * 統合した先端（promotedHeads。呼び手がチケットの記録と PR から集める）と from の先端を比べる（promoted）。統合の後に from へ
+ * 積んだコミットは、その先端に含まれないので promoted にならない
  */
 export async function readPromotion(
   repo: GitRepo,
   from: string,
   to: string,
+  promotedHeads: () => Promise<readonly string[]> = async () => [],
 ): Promise<PromotionRead> {
   try {
     const fromTip = await freshTip(repo, from);
@@ -133,11 +151,14 @@ export async function readPromotion(
     const commits = Number(counted.stdout.trim());
     if (counted.code !== 0 || !Number.isInteger(commits))
       return { kind: "unreadable", reason: `git rev-list failed: ${firstLine(counted.stderr)}` };
-    if (commits === 0) return { kind: "read", commits, changes: false };
+    if (commits === 0) return { kind: "read", commits, changes: false, promoted: false };
     const merged = await autoMergeTree(repo, toTip.tip, fromTip.tip);
-    if (merged === null) return { kind: "read", commits, changes: true };
-    const toTree = (await runGit(repo.dataDir, ["rev-parse", `${toTip.tip}^{tree}`])).stdout.trim();
-    return { kind: "read", commits, changes: merged !== toTree };
+    const changes =
+      merged === null ||
+      merged !== (await runGit(repo.dataDir, ["rev-parse", `${toTip.tip}^{tree}`])).stdout.trim();
+    if (!changes) return { kind: "read", commits, changes, promoted: false };
+    const promoted = await withinHeads(repo, fromTip.tip, await promotedHeads());
+    return { kind: "read", commits, changes, promoted };
   } catch (error) {
     if (error instanceof GitError) return { kind: "unreadable", reason: firstLine(error.message) };
     throw error;
