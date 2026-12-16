@@ -134,7 +134,7 @@ updated_at: 2026-10-31T05:10:00Z
 - EP-3 進捗は保存しない。done の件数と abandoned を除く件数をチケットから都度求める。`epic show` と `iteration show` は同じ形の `progress` を返す
 - EP-4 閉じる・再開するのは Workflow の `governance.epic` で判定し、既定ではエージェントは人の承認があるときだけ行える（WF-7）。done・abandoned 以外のチケットが残るときは、強制の指定がなければ閉じない。dg が作った base に `git.base_branch` にない変更が残る間は、強制でも閉じない（細部は `epic close --help`）。閉じた Epic にはチケットを足せない（TK-6）
 - EP-5 Epic の状態はチケットの遷移を縛らない。Epic に削除はない（閉じて残す）
-- EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外す。claim が使い（優先順は TK-15）、リモートになければ既定の base から作って `base_created` に記録し、作れなければ拒む。feature モード（5.10）では、claim が base のない Epic に `<ID>-<値>`（値は claim が渡す）を書く。記録済みのチケットの base は変えない（細部は `ticket claim --help`）
+- EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外す。claim が使い（優先順は TK-15）、リモートになければ既定の base から作って `base_created` に記録し、作れなければ拒む。feature モード（5.10）では、claim が base のない Epic に `<ID>-<値>` を書く。記録済みのチケットの base は変えない（細部は `ticket claim --help`）
 
 ### 5.6 Iteration（`iterations/s3.yaml`）
 
