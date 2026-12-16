@@ -134,16 +134,16 @@ The ticket's screen shows its recorded base in the "Work" group, with the source
 
 Each diagram shows one case. The ticket names are examples.
 
-**Integration (a promote ticket).** A long-lived branch `feature-x` is merged into `main`. The promote ticket uses `feature-x` as its work branch and `main` as its base, so the PR's head is the long-lived branch itself. When dg created `feature-x` as the base of an Epic or an Iteration and every ticket of that Epic or Iteration is done, `dg next` suggests filing it; a person approves the filing. Until the branch is merged, dg refuses to close that Epic or Iteration.
+**Integration (a promote ticket).** A long-lived branch, here the feature branch `e3-login`, is merged into `main`. The promote ticket records two branches: `from`, the branch to merge (`e3-login`), and `to`, the branch it goes into (`main`). Its work branch is `from` itself and its base is `to`, so the PR's head is the long-lived branch itself. When dg created `from` as the base of an Epic or an Iteration and every ticket of that Epic or Iteration is done, `dg next` suggests filing the promote ticket into `git.base_branch`; a person approves the filing. Until the branch is merged, dg refuses to close that Epic or Iteration. For any other pair of branches, such as `develop` into `main`, dg suggests nothing, and a person files the ticket with `dg ticket create "<title>" --promote-from <from> --promote-to <to>`.
 
 ```mermaid
 gitGraph
   commit id: "main"
-  branch feature-x
+  branch e3-login
   commit id: "t20 work"
   commit id: "t21 work"
   checkout main
-  merge feature-x id: "t30 promote (merge commit)"
+  merge e3-login id: "t30 promote (merge commit)"
 ```
 
 **Stacked work.** Ticket t11 is based on the work branch of t10: `dg ticket update t11 --base t10-a` sets that, and claim then cuts t11's work branch from `t10-a`, so its PR points at `t10-a`. When t10 becomes done, `dg sync` rewrites t11's base to t10's base (`main`), points its PR at `main`, and merges `main` into t11's branch. It does not rebase, so pushed commits are kept.
@@ -165,7 +165,7 @@ gitGraph
 ### Rules of this section
 
 - The base is recorded at claim, from the first source that applies at that time, and is judged against that record afterwards (the recorded source is kept as `base_from`)
-- A promote ticket uses its long-lived branch as the work branch and records `to` as its base before any other source
+- A promote ticket uses its long-lived branch `from` as the work branch and records `to` as its base before any other source
 - Stacked work is retargeted by `dg sync`, after the earlier ticket is done, and the earlier work branch is kept until then
 
 ### Linked, not written here

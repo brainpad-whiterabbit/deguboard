@@ -66,8 +66,29 @@ dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選�
 
 - `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから、プリセットを使います：`~/.local/share/deguboard/dg init --branching <プリセット>`。
 - 後からモードや中の値を替えるときは、`dg config branching set <モード>` を実行する（例：`dg config branching set feature --unit iteration`。`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。省いた値は今のまま
-- dg が作った feature ブランチは、統合チケットで `git.base_branch` へ統合する：Epic か Iteration のチケットがすべて done になると `dg next` が起票を勧め、起票は人が承認する。統合するまで、`dg epic close` と `dg iteration close` は拒まれて手順を返す。`/dgrelease` は、リリースの準備の前に、Iteration の done のチケットが残っている Epic・Iteration のブランチを見せ、承認されたものを統合する
-- モードを替えても、始めた作業は動かない。claim が Epic・Iteration に書いた base は、`github-flow` に戻しても残り、後のチケットはそこに集まり続ける。戻した後に外すときは `dg epic update <id> --base none` か `dg iteration update <id> --base none`。細部は `dg config branching set --help` と `dg ticket claim --help`
+- **ブランチに好きな名前を付ける**：最初の claim の前に、その名前を base に書く。例：`dg epic update e3 --base feature/login`（Iteration なら `dg iteration update <id> --base <ブランチ>`）。ブランチ名として使えればどんな名前でもよく、リモートになければ最初の claim が作る。もうあるブランチは人が用意したものとして扱う：dg は使うだけで、統合を勧めず、Epic・Iteration を閉じるときにも確かめない
+- **feature ブランチを統合する**：dg が作った feature ブランチは、統合チケットで `git.base_branch` へ統合する。Epic か Iteration のチケットがすべて done になると `dg next` が起票を勧め、起票は人が承認する
+- **リリースの前に**：チケットは feature ブランチにマージされた時点で done になる。そのため `unit: epic` では、Epic のブランチを統合するまで、その Epic の done のチケットはリリースに入らない。`/dgrelease` は、リリースの準備の前に、Iteration の done のチケットが残っている Epic・Iteration のブランチを見せ、承認されたものを統合する。Iteration を閉じるときは、中の Epic のブランチまでは確かめない
+- **閉じる**：dg がその Epic・Iteration のために作ったブランチに、`git.base_branch` にない変更が残っている間は、`dg epic close` と `dg iteration close` は拒まれ、エラーが手順を示す。`dg epic close --force` でも越えられない。`--force` で越えられるのは、終わっていないチケットが Epic に残っていることだけ。リモートに届かないなどで 2 つのブランチを比べられないときは、警告を出して閉じるので、ブランチを自分で確かめる
+- **`github-flow` に戻す**：モードを替えても、始めた作業は動かない。claim が Epic・Iteration に書いた base は残り、後のチケットもそこに集まり続ける。そのブランチから着手済みのチケットを終え、統合チケットで統合してから（`dg next` が勧めないときは `dg ticket create "e3-login を統合" --promote-from e3-login --promote-to main`）、`dg epic update <id> --base none` か `dg iteration update <id> --base none` で base を外す
+- **統合する前に base を外さない・変えない**：変更は feature ブランチに残ったまま `git.base_branch` に入らず、dg は統合を勧めることも、閉じるのを拒むこともしなくなる。dg が作ったブランチの場合、エージェントがこれを行うには `--auto` でも人の承認が要り、人が行うと警告が出る。元に戻すには、ブランチ名を base に書き直す（`dg epic update e3 --base e3-login`）
+
+細部は `dg config branching set --help`・`dg ticket claim --help`・`dg epic close --help` にある。
+
+### なくなったブランチの設定を置き換える
+
+v1.14.0 までの dg には、プリセットの `git-flow`・`env`・`trunk-release`、ラベルや統合の流れでブランチを決める設定、backport チケットもあった。今はどれもない。なくなった設定に値が残っていると、`dg validate` と `dg config show` が警告する。値は効かないので、警告が示すコマンド（例：`dg config unset git.promotions`）で消す。`git.base_branch` は今までどおり効くので、`develop` を base にしているボードは `develop` のまま使える。着手済みのチケットの base とブランチ名も変わらない。
+
+| 前                                                         | 今                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `git.label_bases`（例：`[hotfix=main]`）                   | チケットごとに base を指定する：`dg ticket create "<タイトル>" --label hotfix --base main`。起票済みで着手前のチケットにも要る（ないと `git.base_branch` から始まる）：`dg ticket update <id> --base main`                                                           |
+| `git.label_prefixes`（例：`[hotfix=hotfix]`）              | 代わりはない。新しい作業ブランチの名前はいつも `<id>-<値>` なので、`hotfix/*` に当てている CI やブランチ保護の規則を直す                                                                                                                                             |
+| `git.promotions`（例：`[develop=main]`・`[main=staging]`） | 統合したいときに、そのつど統合チケットを起票する：`dg ticket create "develop を main へ統合" --promote-from develop --promote-to main`                                                                                                                               |
+| `merge.base_methods`                                       | どの base にも `merge.method` が効く。1 つの PR だけ変えるなら `dg pr merge <id> --method merge`。統合チケットの PR は、今までどおりマージコミットで入る。PR を使わない `dg merge` は、前は拒んでいた base も含めて、どの base にも squash でマージする              |
+| backport（`--backport-to`・`--backport-of`）               | 入れ先のブランチごとに普通のチケットを起票する：`dg ticket create "t12 の backport" --base release/1.x --depends-on t12`。チケットに宣言しただけでまだ起票していない backport（`dg --json ticket show <id>` の `backport_to`）は、もう勧められないので自分で起票する |
+| `feature` プリセット（Epic ごとに base を自分で書く）      | 自分で書いた base は、どちらのモードでも今までどおり使える。ブランチの名前付けと作成を dg に任せるなら `dg config branching set feature`                                                                                                                             |
+
+ラベルから base やブランチ名の接頭辞を決めること、base ごとにマージの方法を変えること、dg が Epic・Iteration のために作ったもの以外の長く続くブランチの統合を勧めること、backport を勧めることは、もうできない。これらは自分で決めるか、エージェントの指示書に書いておく。
 
 ## Workflow
 

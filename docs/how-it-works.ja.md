@@ -134,16 +134,16 @@ feature モード（`git.branching.mode: feature`）では、作業ブランチ�
 
 図は 1 つずつの場合を示します。チケットの名前は例です。
 
-**統合（promote のチケット）。** 長く続くブランチ `feature-x` を `main` へ入れます。promote のチケットは、作業ブランチに `feature-x`、base に `main` を持つので、PR の head は長く続くブランチそのものになります。`feature-x` が dg の作った Epic か Iteration の base で、そのチケットがすべて done になると、`dg next` が起票を勧めます。起票は人が承認します。このブランチを統合するまで、dg はその Epic・Iteration を閉じるのを拒みます。
+**統合（promote のチケット）。** 長く続くブランチ（図では feature ブランチの `e3-login`）を `main` へ入れます。promote のチケットは 2 つのブランチを記録します。入れる元の `from`（`e3-login`）と、入れる先の `to`（`main`）です。`from` がそのまま作業ブランチに、`to` が base になるので、PR の head は長く続くブランチそのものになります。`from` が dg の作った Epic か Iteration の base で、そのチケットがすべて done になると、`dg next` が `git.base_branch` へ入れる promote のチケットの起票を勧めます。起票は人が承認します。このブランチを統合するまで、dg はその Epic・Iteration を閉じるのを拒みます。`develop` から `main` へのような、ほかのブランチの組は勧めないので、人が `dg ticket create "<タイトル>" --promote-from <from> --promote-to <to>` で起票します。
 
 ```mermaid
 gitGraph
   commit id: "main"
-  branch feature-x
+  branch e3-login
   commit id: "t20 の作業"
   commit id: "t21 の作業"
   checkout main
-  merge feature-x id: "t30 統合（マージコミット）"
+  merge e3-login id: "t30 統合（マージコミット）"
 ```
 
 **積み上げた作業。** チケット t11 は t10 の作業ブランチを base にします。`dg ticket update t11 --base t10-a` でそれを設定し、claim は t11 の作業ブランチを `t10-a` から切るので、PR は `t10-a` へ向きます。t10 が done になると、`dg sync` が t11 の base を t10 の base（`main`）に書き換え、PR の向きを `main` に変え、`main` を t11 の作業ブランチへ merge で取り込みます。rebase はしないので、push 済みのコミットは残ります。
@@ -165,7 +165,7 @@ gitGraph
 ### この節の決まり
 
 - base は claim のとき、その時点で当たる最初の出どころから決めて記録し、あとはその記録で判定する（出どころは `base_from` に残る）
-- promote のチケットは、長く続くブランチを作業ブランチにし、ほかの出どころより先に `to` を base に記録する
+- promote のチケットは、長く続くブランチ `from` を作業ブランチにし、ほかの出どころより先に `to` を base に記録する
 - 積み上げた作業は、前のチケットが done になると `dg sync` が付け替える。それまで前の作業ブランチは残す
 
 ### 書かないこと（リンク先）
