@@ -6,7 +6,6 @@ git:
   branching:
     mode: github-flow
     unit: epic
-  promotions: []
 metrics:
   read_transcripts: true
   check_commands:
