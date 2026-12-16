@@ -2,7 +2,7 @@
 
 English | [日本語](how-it-works.ja.md)
 
-This page shows how deguboard is put together, what each Run records from start to end, how a ticket's base branch is chosen and how stacked work, integration, and backports fit in, and how it compares with a ticket tool and MCP. How to do things is in the [usage details](usage.md), the promises are in [requirements.md](requirements.md) (written in Japanese), which is the source of truth, and the reasons for the decisions are in the [ADRs](adr/README.md). This page does not copy them.
+This page shows how deguboard is put together, what each Run records from start to end, how a ticket's base branch is chosen and how stacked work and integration fit in, and how it compares with a ticket tool and MCP. How to do things is in the [usage details](usage.md), the promises are in [requirements.md](requirements.md) (written in Japanese), which is the source of truth, and the reasons for the decisions are in the [ADRs](adr/README.md). This page does not copy them.
 
 ## Overview
 
@@ -125,7 +125,7 @@ The ticket's labels do not choose its base. The recorded base does not follow la
 
 The ticket's screen shows its recorded base in the "Work" group, with the source (`base_from`) beside it when it is not the ticket's own. `dg ticket show` gives `base` and `base_from`. The Epic and Iteration screens show the base they name, which is where their tickets' base comes from when they have none of their own.
 
-### Integration, stacked work, and backport
+### Integration and stacked work
 
 Each diagram shows one case. The ticket names are examples.
 
@@ -157,27 +157,10 @@ gitGraph
   commit id: "t11 continues"
 ```
 
-**Backport.** A fix is also needed on a release branch. The backport is a separate ticket, with `backport_of` pointing to the original and its base set to the release branch. Its work branch is cut from the release branch and merged back into it. `dg next` suggests it once the original is done and the original declares the release branch in `backport_to`.
-
-```mermaid
-gitGraph
-  commit id: "main"
-  branch release-1
-  commit id: "release 1.0"
-  checkout main
-  commit id: "t40 fix"
-  checkout release-1
-  branch t41-backport
-  commit id: "t41 backport"
-  checkout release-1
-  merge t41-backport id: "t41 merged"
-```
-
 ### Rules of this section
 
 - The base is recorded at claim, from the first source that applies at that time, and is judged against that record afterwards (the recorded source is kept as `base_from`)
 - A promote ticket uses its long-lived branch as the work branch and records `to` as its base before any other source
-- A backport ticket is one ticket per target branch. `dg next` suggests it after the original is done, and a person can also file it with `dg ticket create --backport-of`
 - Stacked work is retargeted by `dg sync`, after the earlier ticket is done, and the earlier work branch is kept until then
 
 ### Linked, not written here
@@ -186,7 +169,7 @@ gitGraph
 - Which suggestions `dg next` makes, and when → `dg next --help`
 - How stacked work is retargeted, and what it does not do → `dg sync --help`
 - Why the base is recorded per ticket, and why there is no built-in strategy → [ADR-039](adr/ADR-039-branching.md)
-- Why merges between long-lived branches and backports are tickets of their own, suggested by `dg next` → [ADR-040](adr/ADR-040-promote.md)
+- Why a merge between long-lived branches is a ticket of its own, and which one `dg next` suggests → [ADR-040](adr/ADR-040-promote.md)
 
 ## Compared with a ticket tool and MCP
 

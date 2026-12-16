@@ -179,15 +179,14 @@ const ticketFrontmatter = z.looseObject({
   /** 元のチケットの変更が不具合を生んだ原因の種類（TK-12）。見直しの指摘の原因（run.ts の FINDING_CAUSES）と同じ種類で、合わせて数えられる */
   origin_cause: z.enum(FINDING_CAUSES).optional(),
   /**
-   * backport チケットの、元のチケット（TK-17）。元のチケットの変更を、このチケットの base（入れ先のブランチ）へも入れる作業に付ける。
-   * `origin`（不具合を生んだ変更）と別の欄にするのは、backport が元の変更の不具合ではなく、手戻りの指標（origin を数える）に
-   * 混ぜないため。あるチケットは、チケットの指定の base を持つ（commands/ticket.ts が書き込みで確かめる）
+   * 前の版が backport チケットに記録した、元のチケット（TK-17）。元のチケットの変更を、このチケットの base（入れ先のブランチ）へも
+   * 入れる作業に付いていた。dg はもう書かず、判定にも使わない（あるチケットも普通のチケットと同じに扱う）。スキーマに残すのは、
+   * 記録のあるチケットを読め、ほかの書き込みで欄を失わないようにするため。`origin`（不具合を生んだ変更）とは別で、手戻りに数えない
    */
   backport_of: ticketIdSchema.optional(),
   /**
-   * このチケットの変更を、マージの後に入れるほかのブランチ（backport 先の宣言。TK-17）。done になったとき、まだ backport チケット
-   * （`backport_of` がこのチケットで、base がそのブランチ）のない入れ先について、dg next が起票を勧める（commands/backport-next.ts）。
-   * 勧める根拠にだけ使い、dg はここから起票もマージもしない
+   * 前の版が元のチケットに記録した、変更をマージの後に入れるほかのブランチ（backport 先の宣言。TK-17）。dg はもう書かず、
+   * ここから勧めも起票もしない。残す理由は backport_of と同じ
    */
   backport_to: z.array(z.string().min(1)).optional(),
   provisional: z.boolean().optional(),

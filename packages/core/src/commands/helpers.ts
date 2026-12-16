@@ -17,7 +17,7 @@ export const nowIso = (ctx: CommandContext): string => toIsoDateTime(ctx.now());
 export const agentDg = (args: string): string => `dg --json --actor agent ${args}`;
 
 /**
- * dg next が勧める起票の手（統合チケット・取り込みのチケット・backport チケット）。題名は位置引数（ticket create に --title はない）。
+ * dg next が勧める起票の手（統合チケット・取り込みのチケット）。題名は位置引数（ticket create に --title はない）。
  * 既定の Workflow の governance.create はエージェントの起票に人の承認を求めるので、人の承認の後にだけ流すこの手は
  * --approved-by human を付ける。題名は shellQuote で囲む。flags の値も呼び手が shellQuote で囲む（git のブランチ名は $ や ` を含みうる）。
  * 実際のコマンドの定義で解析できることは packages/cli の suggested-create.test.ts が確かめる
@@ -31,23 +31,11 @@ export function suggestedCreate(title: string, flags: readonly (string | undefin
 
 /**
  * dg next が done の手などに載せる勧め：人に聞く文（ask_human）と、人の承認の後にだけ呼ぶコマンド（commands）。
- * 統合チケット（promote-next.ts）・backport チケット（backport-next.ts）の起票の勧めと、統合チケットの取り込みの手が返す
+ * 統合チケットの起票の勧めと、統合チケットの取り込みの手（どちらも promote-next.ts）が返す
  */
 export interface SuggestionStep {
   commands: string[];
   ask: string;
-}
-
-/** done の手に載せる勧め（統合チケットと backport チケット）を 1 つにまとめる。どれもなければ null */
-export function joinSuggestionSteps(
-  steps: readonly (SuggestionStep | null | undefined)[],
-): SuggestionStep | null {
-  const present = steps.flatMap((s) => (s ? [s] : []));
-  if (present.length === 0) return null;
-  return {
-    commands: present.flatMap((s) => s.commands),
-    ask: present.map((s) => s.ask).join(". Also: "),
-  };
 }
 
 /**

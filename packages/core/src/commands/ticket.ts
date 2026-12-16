@@ -14,13 +14,7 @@ import { onBase, type BaseRepo } from "../git/repo.js";
 import { findBranchWorktree } from "../git/worktree.js";
 import { AbortWrite, withWrite } from "../git/write.js";
 import { resolveActorRef, sameUser } from "../model/actor.js";
-import {
-  STATUSES,
-  isSafeBranchName,
-  isTerminal,
-  statusSchema,
-  type Status,
-} from "../model/common.js";
+import { STATUSES, isTerminal, statusSchema, type Status } from "../model/common.js";
 import { parseId, type TicketId } from "../model/id.js";
 import { labelRenameWarnings, normalizeLabelNames } from "../model/labels.js";
 import { FINDING_CAUSES, OPENED_STEPS, type RunId, type StepOpener } from "../model/run.js";
@@ -38,12 +32,7 @@ import {
   type Ticket,
 } from "../model/ticket.js";
 import { PROMOTE_VALUE_FORM, promoteProblem, workHandlingOf } from "../model/promote.js";
-import {
-  BASE_VALUE_FORM,
-  designatedBase,
-  releasedBasePatch,
-  type BaseSource,
-} from "../model/ticket-base.js";
+import { designatedBase, releasedBasePatch, type BaseSource } from "../model/ticket-base.js";
 import type { Condition, FactName } from "../model/workflow.js";
 import { unresolvedFindings, type UnresolvedFindings } from "../run/findings.js";
 import { dropRunning, peekRunningRuns, readRunningRuns, runAgentByTicket } from "../run/record.js";
@@ -207,58 +196,6 @@ function resolveOrigin(store: Store, refs: readonly string[], self?: TicketId): 
   return ids;
 }
 
-/** backport_of と backport_to の説明（TK-17）。create・import と update で同じ文を使い、update は外し方だけを足す */
-const BACKPORT_OF_HELP =
-  "Makes this a backport ticket: the ID of the ticket whose change this ticket also brings into its own base branch (such as release/1.x). Needs base, the branch the change goes into: the work branch is cut from it and merged into it. It is not origin (a backport is not a defect of that ticket), so it is not counted as rework. Only an existing ticket, not the ticket itself, and not on a promote ticket";
-const BACKPORT_TO_HELP = `The other branches that this ticket's change also goes into after it is merged (the declaration of its backports). Give ${BASE_VALUE_FORM} for each. Once the ticket is done, dg next suggests filing a backport ticket (one with backport_of) for each branch that has none yet (see dg next --help); dg files and merges nothing from it`;
-
-/**
- * backport_of（元のチケット。TK-17）の参照を ID にする。今あるチケットだけを受ける。
- * self は書き込む相手のチケットで、自分自身を元にするのは拒む（作成と取り込みでは、まだない ID なので store.require が拒む）
- */
-function resolveBackportOf(store: Store, ref: string, self?: TicketId): TicketId {
-  const id = store.require("ticket", ref).data.id;
-  if (id === self)
-    throw new OperationError("REJECTED", `backport_of cannot be the ticket itself (${self})`);
-  return id;
-}
-
-/**
- * backport チケットは、チケットの指定の base（入れ先）を持つ（TK-17）。ないと、claim が決まりか既定の base から作業ブランチを切り、
- * 元の変更がもう入っているブランチへ向くうえ、dg next がどの入れ先の backport かを数えられない。統合チケットは base が
- * promote.to に決まっているので、backport にしない。書き込んだ後の値で照らす
- */
-function requireBaseForBackport(
-  backportOf: unknown,
-  designated: string | undefined,
-  promote: unknown,
-): void {
-  if (backportOf === undefined) return;
-  if (promote !== undefined)
-    throw new OperationError(
-      "REJECTED",
-      "backport_of cannot be set on a promote ticket (its base is its promote.to)",
-    );
-  if (designated === undefined)
-    throw new OperationError(
-      "REJECTED",
-      "backport_of needs the ticket's own base (the branch the change is backported into). Give base with it (on update, set --base first or together; to drop the base, remove backport_of with --backport-of none)",
-    );
-}
-
-/** backport_to（backport 先の宣言。TK-17）に書く値。ブランチ名に使えない値を拒み、同じ値は 1 回にまとめる。空なら undefined（欄を持たせない） */
-function backportToWrite(values: readonly string[]): string[] | undefined {
-  const branches = [...new Set(values.map((v) => v.trim()))];
-  for (const branch of branches)
-    if (!isSafeBranchName(branch))
-      throw new OperationError(
-        "VALIDATION_FAILED",
-        `"${branch}" in backport_to cannot be used as a branch name`,
-        `Give ${BASE_VALUE_FORM}`,
-      );
-  return branches.length > 0 ? branches : undefined;
-}
-
 /** ラベルの欄の説明に足す、小文字にそろえることと統合済みの名前の扱い（create・import・update で同じ文） */
 const MERGED_LABEL_HELP =
   "Names are written in lowercase (UI becomes ui). A name recorded as merged into another label (dg label merge) is written as that label, with a warning";
@@ -282,9 +219,6 @@ const ticketAttributes = {
   // 要件 TK-12
   origin: z.array(z.string()).optional().describe(ORIGIN_HELP),
   origin_cause: z.enum(FINDING_CAUSES).optional().describe(ORIGIN_CAUSE_HELP),
-  // 要件 TK-17
-  backport_of: z.string().min(1).optional().describe(BACKPORT_OF_HELP),
-  backport_to: z.array(z.string().min(1)).optional().describe(BACKPORT_TO_HELP),
   assignee: actorRef
     .optional()
     .describe("Assignee. human for yourself, agent for your own AI, otherwise the ID as-is"),
@@ -336,7 +270,7 @@ const createInput = z.object({
     .describe(
       "For a promote ticket: the branch that promote_from is merged into. Needs promote_from",
     ),
-  // 要件 TK-15。起票のときに指定を付けられるのは、backport チケット（TK-17）を 1 回の起票で入れ先に向けるため
+  // 要件 TK-15
   base: z
     .string()
     .min(1)
@@ -392,11 +326,6 @@ function buildTicket(
   if (promote && input.base !== undefined)
     throw new UsageError("base cannot be given with promote_from and promote_to");
   const base = input.base === undefined ? undefined : requireBaseName(input.base);
-  // backport の元のチケットは今あるチケットだけ（マージされた変更を入れる作業。下書きの仮のキーは受けない）
-  const backportOf =
-    input.backport_of === undefined ? undefined : resolveBackportOf(store, input.backport_of);
-  requireBaseForBackport(backportOf, base, promote);
-  const backportTo = backportToWrite(input.backport_to ?? []);
   const now = nowIso(ctx);
   return {
     title: input.title,
@@ -411,8 +340,6 @@ function buildTicket(
     ...(input.origin_cause ? { origin_cause: input.origin_cause } : {}),
     ...(promote ? { promote } : {}),
     ...(base ? { base, base_from: "ticket" satisfies BaseSource } : {}),
-    ...(backportOf ? { backport_of: backportOf } : {}),
-    ...(backportTo ? { backport_to: backportTo } : {}),
     created_by: resolveActorRef(ctx.actor, input.created_by ?? ctx.actor.id),
     ...(input.assignee ? { assignee: resolveActorRef(ctx.actor, input.assignee) } : {}),
     created_at: now,
@@ -763,14 +690,6 @@ export const ticketUpdate = defineCommand({
         `${ORIGIN_HELP}. Replaces the whole list (specify all of them, including existing ones); an empty list removes it (on the CLI, --origin ""), and origin_cause must be removed with it`,
       ),
     origin_cause: z.enum(FINDING_CAUSES).nullable().optional().describe(ORIGIN_CAUSE_HELP),
-    // 要件 TK-17
-    backport_of: z.string().min(1).nullable().optional().describe(BACKPORT_OF_HELP),
-    backport_to: z
-      .array(z.string().min(1))
-      .optional()
-      .describe(
-        `${BACKPORT_TO_HELP}. Replaces the whole list (specify all of them, including existing ones); an empty list removes it (on the CLI, --backport-to "")`,
-      ),
     // 要件 TK-9
     gate: z
       .enum(GATE_LEVELS)
@@ -811,7 +730,7 @@ export const ticketUpdate = defineCommand({
       .nullable()
       .optional()
       .describe(
-        `Base branch of this ticket: the branch its work branch starts from and is merged into. It is the ticket's own base, which comes before every other source when dg ticket claim records the base (see dg ticket claim --help). ${BASE_NAME_HELP}. It can be the work branch of a ticket this one builds on (stacked work): claim then cuts the work branch from that branch, and once that ticket is done, dg sync rewrites this base to that ticket's base, points the PR there, and merges it into the work branch (see dg sync --help). Removing it (none) drops the ticket's own base: a ticket in progress or in review then records the base that the other sources give now, and any other ticket has none until it is claimed. Rejected for a promote ticket, whose base is its promote.to, and removing it is rejected for a backport ticket (one with backport_of), whose base is the branch it backports into`,
+        `Base branch of this ticket: the branch its work branch starts from and is merged into. It is the ticket's own base, which comes before every other source when dg ticket claim records the base (see dg ticket claim --help). ${BASE_NAME_HELP}. It can be the work branch of a ticket this one builds on (stacked work): claim then cuts the work branch from that branch, and once that ticket is done, dg sync rewrites this base to that ticket's base, points the PR there, and merges it into the work branch (see dg sync --help). Removing it (none) drops the ticket's own base: a ticket in progress or in review then records the base that the other sources give now, and any other ticket has none until it is claimed. Rejected for a promote ticket, whose base is its promote.to`,
       ),
     assignee: actorRef
       .nullable()
@@ -974,24 +893,6 @@ export const ticketUpdate = defineCommand({
           requireOriginForCause(
             input.origin === undefined ? t.origin : (patch["origin"] as string[] | undefined),
             input.origin_cause === undefined ? t.origin_cause : patch["origin_cause"],
-          );
-        if (input.backport_of !== undefined)
-          patch["backport_of"] =
-            input.backport_of === null
-              ? undefined
-              : resolveBackportOf(store, input.backport_of, t.id);
-        if (input.backport_to !== undefined)
-          patch["backport_to"] = backportToWrite(input.backport_to);
-        // backport チケットの base の指定は、backport_of か base を書き込むときだけ照らす（origin の組と同じ）
-        if (input.backport_of !== undefined || input.base !== undefined)
-          requireBaseForBackport(
-            input.backport_of === undefined ? t.backport_of : patch["backport_of"],
-            designatedBase({
-              base: "base" in patch ? (patch["base"] as Ticket["base"]) : t.base,
-              base_from:
-                "base_from" in patch ? (patch["base_from"] as Ticket["base_from"]) : t.base_from,
-            }),
-            promote,
           );
         if (!judged) rejectUnjudgedAuto(ctx, input, `this update of ${t.id}`);
         // PR を記録したら実装は終わっている。実行中の実装の Run を PR の作成時刻で閉じる（RN-6）。

@@ -230,8 +230,8 @@ export interface TicketSources {
   /** 元のチケットの変更が不具合を生んだ原因の種類（チケットに記録した origin_cause）。なければ null */
   origin_cause: FindingCause | null;
   /**
-   * backport チケットの、元のチケットの ID（チケットに記録した backport_of。TK-17）。なければ null。origin と別に返す：
-   * backport は元の変更の不具合ではないので、origin を数える手戻りの指標に入れない
+   * 前の版が backport チケットに記録した、元のチケットの ID（backport_of。TK-17。dg はもう書かない）。なければ null。
+   * origin と別に返す：backport は元の変更の不具合ではないので、origin を数える手戻りの指標に入れない
    */
   backport_of: string | null;
 }
