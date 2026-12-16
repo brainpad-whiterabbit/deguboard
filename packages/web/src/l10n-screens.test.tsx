@@ -196,7 +196,14 @@ function richClient(): MockClient {
     },
   ];
   const config = {
-    git: { remote: "origin", data_remote: "", data_branch: "deguboard", base_branch: "main" },
+    git: {
+      remote: "origin",
+      data_remote: "",
+      data_branch: "deguboard",
+      base_branch: "main",
+      // github-flow に残った単位：先頭の欄の「変更あり」と「既定に戻す」を出す
+      branching: { mode: "github-flow", unit: "iteration" },
+    },
     commit: { mode: "each" },
     // 差し込み先を 1 つ書き、ガイドの差し込みの節に値のある行と「差し込み先を足す」の候補の両方を出す
     guide: { notes: { plan: "docs/notes/plan.md" } },

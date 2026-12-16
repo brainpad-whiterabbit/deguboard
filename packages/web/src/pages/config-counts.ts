@@ -1,4 +1,4 @@
-// 設定画面（config.tsx）の「設定」のタブで、節の見出しの数（count・changed・own と「個別に調整」の数）、節に出す項目、
+// 設定画面（config.tsx）の「設定」のタブで、節の見出しの数（count・changed・own と「マージの設定」の数）、節に出す項目、
 // 検索欄の横の絞り込みの数と当たり（項目・振り返りの観点・ラベルの軸）、guide.notes.* の表に行で出す差し込み先を決める。
 // ここの関数は画面が先に決めた事実（項目の出どころ・まとまり・検索の当たり方、観点と軸の当たり）だけを受け取り、
 // view や画面の状態を読まない（組み合わせは config-counts.test.ts が網羅する）。数え方の分け方は config-source.ts の filterHit と同じ
@@ -51,12 +51,12 @@ export function sectionCounts(
 /** 画面に出す 1 つの節。数は検索と絞り込みの前の項目で数え、fields は検索と絞り込みの両方に当たった項目 */
 export type ConfigSection<G> = G &
   SectionCounts & {
-    /** 畳む項目（「個別に調整」）の数。畳む項目を持たない節は null */
+    /** 畳む項目（「マージの設定」）の数。畳む項目を持たない節は null */
     more: SectionCounts | null;
     fields: ConfigField[];
   };
 
-/** 節の中で畳む項目。group の節で、has が真の項目を畳む（ブランチ戦略の節の「個別に調整」） */
+/** 節の中で畳む項目。group の節で、has が真の項目を畳む（ブランチ戦略の節の「マージの設定」） */
 export interface FoldedFields {
   group: string;
   has: (field: ConfigField) => boolean;

@@ -278,7 +278,7 @@ Workflow
 すべて
 37
 チームで変えた
-32
+31
 自分で変えている
 2
 自分で変えられる
@@ -753,12 +753,44 @@ worktree.setup
 空のとき: 何も回さない
 ブランチ戦略
 6 項目
-変更 5
+変更 4
 モードを選んで書く
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 git.branching.mode）
 モードを選ぶ…
 github-flow
 feature
+[aria-label] 既定から変えたモードと単位
+feature ブランチの単位
+:
+iteration
+[title] 既定の epic に戻す
+[aria-label] feature ブランチの単位 を既定に戻す
+↺
+[title] 既定は epic
+変更あり
 選んだモードの値で、ブランチ戦略の値をまとめて書く
+詳しく
+ブランチ戦略のモード
+git.branching.mode
+ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか
+git.branching.mode
+[aria-label] 選べる値の説明
+github-flow
+作業ブランチを git.base_branch から切り、そこへマージする
+feature
+作業ブランチを、チケットの Epic か Iteration の feature ブランチ（<ID>-<値>）から切り、そこへマージする
+feature ブランチの単位
+git.branching.unit
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 git.branching.unit）
+git.branching.mode が feature のとき、feature ブランチを持つ単位
+git.branching.unit
+[aria-label] 選べる値の説明
+epic
+Epic ごとに <Epic の ID>-<値>。Epic に入っていないチケットは git.base_branch を使う
+iteration
+Iteration ごとに <Iteration の ID>-<値>
 読み取ったモード
 github-flow
 基準のブランチ
@@ -786,41 +818,9 @@ squash
 git.base_branch
 空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 git.base_branch
-個別に調整
-5 項目
-変更 5
-ブランチ戦略のモード
-[title] 既定の github-flow に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は github-flow
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 git.branching.mode）
-github-flow
-（既定）
-feature
-[title] ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか
-ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか
-詳しく
-git.branching.mode
-git.branching.mode
-feature ブランチの単位
-[title] 既定の epic に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は epic
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 git.branching.unit）
-epic
-（既定）
-iteration
-[title] git.branching.mode が feature のとき、feature ブランチを持つ単位
-git.branching.mode が feature のとき、feature ブランチを持つ単位
-詳しく
-git.branching.unit
-git.branching.unit
+マージの設定
+3 項目
+変更 3
 マージの方法
 [title] 既定の squash に戻す
 [aria-label] 既定に戻す
@@ -960,10 +960,42 @@ Run
 
 ## サイドバーの設定で、feature モードと単位を選んで前後を確かめた
 モードを選んで書く
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 git.branching.mode）
 モードを選ぶ…
 github-flow
 feature
+[aria-label] 既定から変えたモードと単位
+feature ブランチの単位
+:
+iteration
+[title] 既定の epic に戻す
+[aria-label] feature ブランチの単位 を既定に戻す
+↺
+[title] 既定は epic
+変更あり
 選んだモードの値で、ブランチ戦略の値をまとめて書く
+詳しく
+ブランチ戦略のモード
+git.branching.mode
+ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか
+git.branching.mode
+[aria-label] 選べる値の説明
+github-flow
+作業ブランチを git.base_branch から切り、そこへマージする
+feature
+作業ブランチを、チケットの Epic か Iteration の feature ブランチ（<ID>-<値>）から切り、そこへマージする
+feature ブランチの単位
+git.branching.unit
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 git.branching.unit）
+git.branching.mode が feature のとき、feature ブランチを持つ単位
+git.branching.unit
+[aria-label] 選べる値の説明
+epic
+Epic ごとに <Epic の ID>-<値>。Epic に入っていないチケットは git.base_branch を使う
+iteration
+Iteration ごとに <Iteration の ID>-<値>
 基準のブランチ
 [value] main
 feature ブランチの単位

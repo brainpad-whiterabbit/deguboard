@@ -65,8 +65,15 @@ export interface BranchingLayout {
   works: { key: string; baseY: number; forked: boolean; merge: BranchingMerge | undefined }[];
   /** Epic・Iteration の base の分かれ目（core の kind base の分かれ目） */
   baseForks: { fromY: number; toY: number; x: number }[];
-  /** 統合の合流（core の kind promote の合流） */
-  promotes: { merge: BranchingMerge; fromY: number; toY: number; x: number }[];
+  /** 統合の合流（core の kind promote の合流）。labelX・labelY は方法の文字の始まりと基準線 */
+  promotes: {
+    merge: BranchingMerge;
+    fromY: number;
+    toY: number;
+    x: number;
+    labelX: number;
+    labelY: number;
+  }[];
 }
 
 const keyOf = (lane: BranchingLane) =>
@@ -159,7 +166,8 @@ export function branchingLayout(graph: BranchingGraph): BranchingLayout {
     const fromY = longY(merge.from);
     const toY = longY(merge.to);
     if (fromY === undefined || toY === undefined) continue;
-    promotes.push({ merge, fromY, toY, x: cursor });
+    // 文字は統合先の行とその下の行の間に置く。2 つの行の中点に置くと、間にある長く続くレーンの線が文字に重なる（t1450）
+    promotes.push({ merge, fromY, toY, x: cursor, labelX: cursor + 24, labelY: toY + ROW / 2 + 4 });
     cursor += 24 + textWidth(merge.method, 10) + 12;
   }
   const width = cursor + 16;
@@ -274,7 +282,7 @@ function BranchingGraphSvg({ graph, label }: { graph: BranchingGraph; label: str
         <g key={`promote-${i}`}>
           <path className={mergeClass(p.merge)} d={curve(p.x, p.fromY, p.x + 20, p.toY)} />
           <circle className={`${mergeClass(p.merge)} dot`} cx={p.x + 20} cy={p.toY} r={5.5} />
-          <text className="config-branching-method" x={p.x + 24} y={(p.fromY + p.toY) / 2 + 4}>
+          <text className="config-branching-method" x={p.labelX} y={p.labelY}>
             {p.merge.method}
           </text>
         </g>
@@ -288,7 +296,7 @@ function BranchingGraphSvg({ graph, label }: { graph: BranchingGraph; label: str
  * 細部（モードごとの dg の動き、グラフのデータ）は dg config branching --help に任せる
  */
 const OVERVIEW_NOTE = msg(
-  // 「下の値」とは書かない（モードの項目は「個別に調整」に畳むので、下を見ても値が見えない）
+  // 「下の値」とは書かない（モードと単位は上の欄で書き、下に項目の行がない）
   "モードは設定の git.branching.mode の値。図は dg がどこから切り、どこへどう入れるか",
 );
 

@@ -3308,7 +3308,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-group-mode {
   font-size: 0.9em;
 }
-/* 節の中で畳んだ項目（ブランチ戦略の「個別に調整」）。見出しは節の見出しより小さく、項目の字下げにそろえる */
+/* 節の中で畳んだ項目（ブランチ戦略の「マージの設定」）。見出しは節の見出しより小さく、項目の字下げにそろえる */
 .config-subfold {
   margin: 0.4rem 0 0;
 }
@@ -3835,7 +3835,29 @@ button.row-label.label-procedure[aria-pressed="true"] {
 /* ブランチ戦略の節の、モードを選んで書く欄（pages/config-branching-set.tsx）。節の先頭で図の上（.config-branching の中）に置くので、
    横の余白は図と同じにする。中の値は名前と欄を 1 行ずつ並べ、狭い幅では折り返す */
 .config-branching-set-head {
-  margin: 0 0 0.3rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+}
+/* 欄の下の注記は「詳しく」の開け閉めを兼ねるが、項目の要約と違って切り詰めない（上の .config-branching-line-note） */
+.config-branching-set .config-field-more > summary .config-branching-line-note {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+/* 「詳しく」のモードと単位の説明。狭い幅でも読めるよう字下げしない */
+.config-branching-set .config-detail dd {
+  margin: 0 0 0.4rem;
+}
+/* 既定から変えたモードと単位の印と「既定に戻す」 */
+.config-branching-changed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
 }
 .config-branching-set-values {
   display: grid;

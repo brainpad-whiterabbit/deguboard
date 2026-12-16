@@ -47,7 +47,7 @@ const GROUPS = [
   { id: "branching", label: "ブランチ戦略" },
   { id: "other", label: "その他" },
 ];
-const FOLDED = { group: "branching", has: (f: ConfigField) => f.key !== "git.base_branch" };
+const FOLDED = { group: "branching", has: (f: ConfigField) => f.key.startsWith("merge.") };
 
 describe("sectionCounts（節の見出しの数）", () => {
   it.each<[string, Kind[], { count: number; changed: number; own: number }]>([
@@ -113,8 +113,8 @@ describe("configSections（節と出す項目と見出しの数）", () => {
         count: 3,
         changed: 1,
         own: 1,
-        // git.base_branch のほかの 2 つ
-        more: { count: 2, changed: 1, own: 1 },
+        // merge.method だけ（行を持たない項目も節の数には入れる）
+        more: { count: 1, changed: 1, own: 0 },
       },
     ]);
   });

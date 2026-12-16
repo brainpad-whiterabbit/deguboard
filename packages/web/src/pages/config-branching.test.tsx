@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { defaultConfig } from "@deguboard/core";
+import { configFields, defaultConfig } from "@deguboard/core";
 import { App } from "../app.js";
 import { ClientError } from "../client/http.js";
 import { setLanguage } from "../l10n.js";
@@ -50,15 +50,8 @@ const FIELDS: ConfigField[] = [
     scope: "local",
     clears_to_default: false,
   },
-  {
-    key: "merge.delete_branch",
-    type: "boolean",
-    summary: "マージの後に消す",
-    description: "マージの後に消す",
-    default: false,
-    scope: "team",
-    clears_to_default: false,
-  },
+  // モードと単位（説明の検索も確かめる）とマージの項目は core の定義のまま
+  ...configFields().filter((f) => f.key.startsWith("git.branching.") || f.key.startsWith("merge.")),
 ];
 
 const lane = (
@@ -117,9 +110,9 @@ const WITH_GROUPS: BranchingView = {
 function branchingClient(view?: BranchingView | (() => BranchingView)) {
   const client = mockClient();
   const config = {
-    git: { remote: "origin", base_branch: "main" },
+    git: { remote: "origin", base_branch: "main", branching: defaultConfig().git.branching },
     commit: { mode: "each" },
-    merge: { delete_branch: false },
+    merge: defaultConfig().merge,
   };
   client.handlers["config.show"] = (input) =>
     (input as { fields?: boolean }).fields
@@ -223,7 +216,7 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     );
   });
 
-  it("git.base_branch のほかの項目は「個別に調整」に畳み、見出しに項目の数とチームで変えた数を出す", async () => {
+  it("merge.* の 3 項目だけを「マージの設定」に畳み、見出しに項目の数とチームで変えた数を出す。モードと単位は行を出さない", async () => {
     const { client, config } = branchingClient();
     // チームが既定（false）から変えた項目
     config.merge.delete_branch = true;
@@ -244,16 +237,19 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     // チームが既定から変えた項目があっても既定では閉じ、見出しにその数を出す
     expect(more.open).toBe(false);
     const head = more.querySelector("summary")!;
-    const fields = more.querySelectorAll("[data-key]").length;
-    expect(head.querySelector(".config-group-count")!.textContent).toBe(`${fields} 項目`);
-    const changed = [...more.querySelectorAll("[data-key]")].filter((e) =>
-      e.classList.contains("modified"),
-    ).length;
-    expect(changed).toBeGreaterThan(0);
-    expect(head.querySelector(".config-group-changed")!.textContent).toBe(`変更 ${changed}`);
+    expect(head.querySelector("h4")!.textContent).toBe("マージの設定");
+    expect([...more.querySelectorAll("[data-key]")].map((e) => e.getAttribute("data-key"))).toEqual(
+      ["merge.method", "merge.delete_branch", "merge.update_base"],
+    );
+    expect(head.querySelector(".config-group-count")!.textContent).toBe("3 項目");
+    expect(head.querySelector(".config-group-changed")!.textContent).toBe("変更 1");
+    expect(fieldOf("git.branching.mode")).toBeNull();
+    expect(fieldOf("git.branching.unit")).toBeNull();
+    // 節の見出しの数には、行のないモードと単位も入れる
+    expect(s.querySelector("summary .config-group-count")!.textContent).toBe("6 項目");
   });
 
-  it("検索か絞り込みが「個別に調整」の項目に当たったら開いて出し、当たらなければ出さない", async () => {
+  it("検索か絞り込みが「マージの設定」の項目に当たったら開いて出し、当たらなければ出さない", async () => {
     const { client, config } = branchingClient();
     // 「チームで変えた」の絞り込みに当たる項目
     config.merge.delete_branch = true;
@@ -284,6 +280,76 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     expect(more()!.open).toBe(true);
   });
 
+  it("検索がモードか単位の名前・キー・説明に当たると、先頭の欄の「詳しく」を開いて当たった項目を出す。絞り込みでは欄に印を出す（t1450）", async () => {
+    const { client, config } = branchingClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() => expect(section()?.querySelector(".config-branching-graph")).toBeTruthy());
+    const about = () =>
+      document.querySelector<HTMLDetailsElement>(".config-branching-set .config-field-more");
+    const keys = () => [...about()!.querySelectorAll(".config-key")].map((e) => e.textContent);
+    const search = async (value: string) => {
+      fireEvent.change(screen.getByRole("searchbox", { name: "設定を検索" }), {
+        target: { value },
+      });
+      await settle();
+    };
+    expect(about()!.open).toBe(false);
+    expect(keys()).toEqual(["git.branching.mode", "git.branching.unit"]);
+    for (const [query, hits] of [
+      ["ブランチ戦略のモード", ["git.branching.mode"]],
+      // モードの詳しい説明にも単位のキーがある
+      ["git.branching.unit", ["git.branching.mode", "git.branching.unit"]],
+      // 詳しい説明にだけある文
+      ["Epic に入っていないチケットは", ["git.branching.unit"]],
+    ] as const) {
+      await search(query);
+      expect(section()!.querySelector<HTMLDetailsElement>(".config-fold")!.open, query).toBe(true);
+      expect(screen.getByLabelText("モードを選んで書く"), query).toBeTruthy();
+      expect(about()!.open, query).toBe(true);
+      expect(keys(), query).toEqual(hits);
+      expect(document.querySelector('[data-group="branching-more"]'), query).toBeNull();
+    }
+    await search("どの項目にも当たらない語");
+    expect(section()).toBeNull();
+    await search("");
+    expect(about()!.open).toBe(false);
+
+    // 「チームで変えた」は、モードを変えていれば当たり、数と印が揃う
+    const team = () =>
+      within(screen.getByRole("group", { name: "設定を絞り込む" })).getByRole("button", {
+        name: /^チームで変えた/,
+      });
+    const count = () => Number(team().querySelector(".config-filter-count")!.textContent);
+    const before = count();
+    config.git.branching = { mode: "feature", unit: "epic" };
+    let reloaded: Promise<void> = Promise.resolve();
+    act(() => {
+      reloaded = probed.store!.reload();
+    });
+    await act(() => reloaded);
+    await waitFor(() => expect(count()).toBe(before + 1));
+    fireEvent.click(team());
+    await settle();
+    expect(
+      [...section()!.querySelectorAll("[data-changed]")].map((e) => e.getAttribute("data-changed")),
+    ).toEqual(["git.branching.mode"]);
+    expect(section()!.querySelector("[data-changed]")!.textContent).toContain("feature ↺変更あり");
+  });
+
+  it("行を持たないモードと単位も、先頭の欄の見出しと「詳しく」からエージェントに頼める（t1450）", async () => {
+    const { client } = branchingClient();
+    mount(client);
+    await screen.findByText("コミットの仕方");
+    await waitFor(() => expect(section()?.querySelector(".config-branching-graph")).toBeTruthy());
+    const form = document.querySelector<HTMLElement>(".config-branching-set")!;
+    for (const key of ["git.branching.mode", "git.branching.unit"])
+      expect(
+        form.querySelectorAll(`[aria-label="エージェントに頼む（設定の項目 ${key}）"]`),
+        key,
+      ).toHaveLength(1);
+  });
+
   it("グラフは core のレーン・分かれ目・合流を描くだけ：作業ブランチは base のすぐ下、統合の合流は印を付けて出す", async () => {
     const { client } = branchingClient(WITH_GROUPS);
     mount(client);
@@ -311,7 +377,7 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
       "<id>-<value> → release/1.x squash",
       "feature/login → develop 統合 merge",
     ]);
-    const svg = section()!.querySelector("svg")!;
+    const svg = section()!.querySelector("svg.config-branching-graph")!;
     expect(svg.querySelectorAll(".config-branching-merge.promote.dot")).toHaveLength(1);
   });
 
@@ -443,6 +509,51 @@ describe("ブランチ戦略の節の部品", () => {
     );
     expect(Math.min(...layout.promotes.map((p) => p.x))).toBeGreaterThan(lastWork);
     expect(layout.width).toBeGreaterThan(Math.max(...layout.promotes.map((p) => p.x)));
+  });
+
+  it("branchingLayout は統合の線が 2 本以上あっても、方法の文字をレーンの線・統合の線・点に重ねない（t1450）", () => {
+    // 統合が 3 本：2 本目と 3 本目の行の中点は、ちょうど別のレーンの行に当たりうる
+    const groups = ["e1-a", "e2-b", "e3-c"];
+    const work = "<id>-<value>";
+    const layout = branchingLayout({
+      lanes: [
+        lane("main", "branch", { default: true }),
+        ...groups.map((g) => lane(g, "branch", { epics: [g.slice(0, 2)] })),
+        ...["main", ...groups].map((base) => lane(work, "work", { base })),
+      ],
+      forks: groups.map((to) => ({ from: "main", to, kind: "base" as const, created: true })),
+      merges: groups.map((from) => ({
+        from,
+        to: "main",
+        kind: "promote" as const,
+        method: "merge" as const,
+      })),
+    });
+    expect(layout.promotes).toHaveLength(3);
+    // 文字の枠（10.5px の 5 字を広めに見積もる）
+    const boxes = layout.promotes.map((p) => ({
+      left: p.labelX,
+      right: p.labelX + 5 * 7,
+      top: p.labelY - 10,
+      bottom: p.labelY + 3,
+    }));
+    for (const box of boxes) {
+      for (const r of layout.rows)
+        expect(
+          r.x1 > box.left && r.x0 < box.right && r.y + 2 > box.top && r.y - 2 < box.bottom,
+          `${r.lane.name}（y ${r.y}）の線`,
+        ).toBe(false);
+      // 統合の線は x から x + 20 の間を縦に通り、終わりに半径 5.5 の点がある
+      for (const p of layout.promotes) {
+        expect(p.x < box.right && p.x + 20 > box.left, "統合の線").toBe(false);
+        expect(
+          p.x + 14.5 < box.right && p.x + 25.5 > box.left && p.toY + 5.5 > box.top,
+          "合流の点",
+        ).toBe(false);
+      }
+      expect(box.right).toBeLessThanOrEqual(layout.width);
+      expect(box.bottom).toBeLessThanOrEqual(layout.height);
+    }
   });
 
   it("modeValues はモードの値を表示名と値の組にする", () => {

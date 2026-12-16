@@ -11,6 +11,7 @@ import {
   unsetWrite,
   type FieldFilter,
   type FieldSource,
+  withValueAt,
 } from "./config-source.js";
 
 /** チームの値（config.show の team。入れ子で、書いていない値は core が既定で補ってある） */
@@ -389,5 +390,19 @@ describe("filterHit（検索欄の横の絞り込み）", () => {
   it.each(cases)("%s", (_name, source, scope, expected) => {
     const hits = Object.fromEntries(FIELD_FILTERS.map((f) => [f, filterHit(f, { scope }, source)]));
     expect(hits).toEqual(expected);
+  });
+});
+
+describe("withValueAt（キーの値を替えた写し）", () => {
+  it("入れ子のキーだけを替え、ほかの値と元の config は変えない。途中がなければ作る", () => {
+    const config = { git: { remote: "origin", branching: { mode: "github-flow", unit: "epic" } } };
+    const next = withValueAt(config, "git.branching.mode", "feature");
+    expect(next).toEqual({
+      git: { remote: "origin", branching: { mode: "feature", unit: "epic" } },
+    });
+    expect(config.git.branching.mode).toBe("github-flow");
+    expect(withValueAt({}, "git.branching.mode", "feature")).toEqual({
+      git: { branching: { mode: "feature" } },
+    });
   });
 });
