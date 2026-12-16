@@ -2,7 +2,7 @@
 // 書く経路（1 回のコミット・権限・base の記録）の代表は branching.test.ts が見る
 
 import { describe, expect, it } from "vitest";
-import { BRANCHING_MODES, readBranchingMode } from "../model/branching.js";
+import { readBranchingMode, WRITABLE_BRANCHING_MODES } from "../model/branching.js";
 import { configSchema } from "../model/config.js";
 import {
   decideBranchingSet,
@@ -37,13 +37,13 @@ const reject = (
 describe("オプションの形（flagOf・flagsOf）", () => {
   it("中の値の名前を CLI のオプションにする", () => {
     expect(flagOf("base")).toBe("--base");
-    expect(BRANCHING_MODES.map(flagsOf)).toEqual(["--base"]);
+    expect(WRITABLE_BRANCHING_MODES.map(flagsOf)).toEqual(["--base"]);
   });
 });
 
 describe("書く値と前後の決定（decideBranchingSet）", () => {
-  it("どのモードも、値を省けば既定の値で決まり、書いた値は選んだモードとして読み戻せる", () => {
-    for (const mode of BRANCHING_MODES) {
+  it("書けるどのモードも、値を省けば既定の値で決まり、書いた値は選んだモードとして読み戻せる", () => {
+    for (const mode of WRITABLE_BRANCHING_MODES) {
       const decided = plan(team(), { mode });
       expect(decided.mode.mode).toBe(mode);
       expect(readBranchingMode(decided.values)).toEqual(decided.mode);
@@ -79,5 +79,29 @@ describe("断る決定（decideBranchingSet）", () => {
     const rejected = reject(team(), { mode: "github-flow", base: "  " }, "invalid_config");
     expect(rejected.message).toBe("The values of the mode github-flow do not make valid settings");
     expect(rejected.how).not.toBe("");
+  });
+
+  it("feature モードの config には書かずに断り、モードの替え方を案内する（git.branching.mode を書かないので、書いても feature のまま）", () => {
+    for (const unit of ["epic", "iteration"]) {
+      const feature = team({ branching: { mode: "feature", unit } });
+      // base を渡しても、渡さなくても断る（base だけ書いて「github-flow にした」と答えない）
+      for (const input of [
+        { mode: "github-flow" },
+        { mode: "github-flow", base: "dev" },
+      ] as const) {
+        const rejected = reject(feature, input, "feature_mode");
+        expect(rejected.message).toBe(
+          "The team's settings are in the feature mode (git.branching.mode), which dg config branching set does not write, so the mode would stay feature. Nothing was written",
+        );
+        expect(rejected.how).toBe(
+          "To change the mode, run dg config set git.branching.mode github-flow; to change only the base, run dg config set git.base_branch <branch>",
+        );
+      }
+    }
+  });
+
+  it("github-flow で unit だけを書いた config は断らない（unit は読まない）", () => {
+    const decided = plan(team({ branching: { unit: "iteration" } }), { mode: "github-flow" });
+    expect(decided.previous).toEqual({ mode: "github-flow", base: "main" });
   });
 });

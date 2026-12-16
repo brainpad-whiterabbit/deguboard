@@ -1308,7 +1308,9 @@ describe("dg", () => {
     expect(claim).toContain(
       "<id>-<slug of the title> if the title is ASCII only, and <id> otherwise",
     );
-    expect(claim).not.toContain("feature/");
+    // 作業ブランチの名前に接頭辞を付ける案内はない（feature/<ID> は、feature モードの base の名前としてだけ出る）
+    expect(claim).not.toMatch(/\/(<id>|t12)-/);
+    expect(claim).toContain("the base feature/<ID>, such as feature/e3 or feature/s5");
   });
 
   it("隠しコマンド merge-driver は frontmatter を 3-way マージして ours に書き、同じフィールドの競合は終了コード 1 にする。--help には出ない", async () => {

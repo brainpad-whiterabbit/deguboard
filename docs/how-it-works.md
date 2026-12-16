@@ -115,11 +115,16 @@ flowchart LR
   E -->|set| R
   E -->|not set| I["Iteration's base"]
   I -->|set| R
-  I -->|not set| D["git.base_branch"]
+  I -->|not set| F["Feature mode, and the ticket<br/>is in an Epic or Iteration of its unit"]
+  F -->|yes| W["feature/e3 or feature/s5<br/>(claim writes it as their base)"]
+  W --> R
+  F -->|no| D["git.base_branch"]
   D --> R
   R --> C["claim records base and its source<br/>(base_from)"]
   C --> U["Cutting the work branch, the quality gate,<br/>the merge, sync, and cleanup read this base"]
 ```
+
+In the feature mode (`git.branching.mode: feature`), a claim that cuts a work branch gives the ticket's Epic (or its Iteration, by `git.branching.unit`) the base `feature/<ID>` when no base is written: it writes that name as the base of the Epic or the Iteration, and creates the branch from `git.base_branch` when the remote does not have it. Later tickets read it as a written base, also after the mode returns to `github-flow`.
 
 The ticket's labels do not choose its base. The recorded base does not follow later changes to the config, the Epic, or the Iteration. Only `dg ticket update --base` and the retargeting of stacked work below change it.
 
@@ -168,7 +173,7 @@ gitGraph
 - The order of the sources, what claim records, and what it refuses → `dg ticket claim --help`
 - Which suggestions `dg next` makes, and when → `dg next --help`
 - How stacked work is retargeted, and what it does not do → `dg sync --help`
-- Why the base is recorded per ticket, and why there is no built-in strategy → [ADR-039](adr/ADR-039-branching.md)
+- Why the base is recorded per ticket, and why dg has two branching modes → [ADR-039](adr/ADR-039-branching.md)
 - Why a merge between long-lived branches is a ticket of its own, and which one `dg next` suggests → [ADR-040](adr/ADR-040-promote.md)
 
 ## Compared with a ticket tool and MCP

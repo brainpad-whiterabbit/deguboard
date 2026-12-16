@@ -1,4 +1,5 @@
-// Epic・Iteration の base（feature/pay や release/1.2 のような長く続くブランチ）を、claim が作るかの決定（EP-6・IT-5。判断は ADR-039）。
+// Epic・Iteration の base（feature/pay や release/1.2 のような長く続くブランチ。feature モードが導いた feature/e3 も同じ）を、
+// claim が作るかと、Epic・Iteration に何を書くかの決定（EP-6・IT-5。判断は ADR-039）。
 // 事実を受け取って決めるだけで、git・ファイルを読まない。事実を集めるのは claim-setup.ts の planBaseForClaim、git で作るのは
 // createBaseForClaim。決定の組み合わせは base-create-judge.test.ts が git なしで確かめ、git を通すテスト（commands-claim-setup.test.ts）は
 // 経路の代表だけを見る
@@ -109,4 +110,31 @@ export interface BaseRecordFacts {
  */
 export function baseRecordTarget(f: BaseRecordFacts): BaseRecordFacts["group"] {
   return f.created !== undefined && f.created === f.base ? f.group : undefined;
+}
+
+/** claim が、base の出どころの Epic・Iteration に同じ書き込みで書くもの */
+export interface GroupBaseWrite {
+  group: NonNullable<BaseRecordFacts["group"]>;
+  /** base に書く名前（feature モードが単位から導いた base。書いてある base から決めたときは undefined で、base を書かない） */
+  base: string | undefined;
+  /** 作った記録（base_created）を書くか（baseRecordTarget） */
+  created: boolean;
+}
+
+/**
+ * claim が Epic・Iteration に書くものを決める。書くものがなければ undefined。
+ *   - 導いた base（derived）は、ブランチを今作ったか・既にあったかに関わらず、その名前を base に書く。書いておけば、後のチケットは
+ *     書いてある base として読み、モードを github-flow に戻しても同じブランチに集まる
+ *   - 作った記録は、この claim が作ったブランチが今の回の base のときだけ書く（既にあったブランチは人が用意したものとして扱い、
+ *     記録しない。dg は記録のないブランチを消さない）
+ * 書いてある base から決めた回（同じ Epic の 2 枚目から後と、同時の claim の後に push した側のやり直し）は base を書かないので、
+ * 先に書かれた base を上書きしない
+ */
+export function decideGroupBaseWrite(
+  f: BaseRecordFacts & { derived: boolean },
+): GroupBaseWrite | undefined {
+  if (!f.group) return undefined;
+  const created = baseRecordTarget(f) !== undefined;
+  if (!created && !f.derived) return undefined;
+  return { group: f.group, base: f.derived ? f.base : undefined, created };
 }

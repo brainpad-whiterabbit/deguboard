@@ -276,9 +276,9 @@ Workflow
 [placeholder] 設定を検索（名前・キー・説明）
 [aria-label] 設定を絞り込む
 すべて
-35
+37
 チームで変えた
-30
+32
 自分で変えている
 2
 自分で変えられる
@@ -752,8 +752,8 @@ worktree.setup
 worktree.setup
 空のとき: 何も回さない
 ブランチ戦略
-4 項目
-変更 3
+6 項目
+変更 5
 読み取ったモード
 github-flow
 基準のブランチ
@@ -786,8 +786,40 @@ git.base_branch
 空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 git.base_branch
 個別に調整
-3 項目
-変更 3
+5 項目
+変更 5
+ブランチ戦略のモード
+[title] 既定の github-flow に戻す
+[aria-label] 既定に戻す
+↺
+[title] 既定は github-flow
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 git.branching.mode）
+github-flow
+（既定）
+feature
+[title] ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか
+ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか
+詳しく
+git.branching.mode
+git.branching.mode
+feature ブランチの単位
+[title] 既定の epic に戻す
+[aria-label] 既定に戻す
+↺
+[title] 既定は epic
+変更あり
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（設定の項目 git.branching.unit）
+epic
+（既定）
+iteration
+[title] git.branching.mode が feature のとき、feature ブランチを持つ単位
+git.branching.mode が feature のとき、feature ブランチを持つ単位
+詳しく
+git.branching.unit
+git.branching.unit
 マージの方法
 [title] 既定の squash に戻す
 [aria-label] 既定に戻す

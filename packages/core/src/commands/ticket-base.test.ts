@@ -156,6 +156,17 @@ describe("update --base", () => {
     ).rejects.toMatchObject(rejected);
   });
 
+  it("ticket create の --base も、ブランチ名に使えない値を VALIDATION_FAILED で拒み、チケットを作らない", async () => {
+    const { ctx } = await board();
+    await expect(runCommand(ticketCreate, ctx, { title: "A", base: "a..b" })).rejects.toMatchObject(
+      {
+        code: "VALIDATION_FAILED",
+        message: '"a..b" cannot be used as a base branch name',
+      },
+    );
+    expect(ctx.store.tickets.size).toBe(0);
+  });
+
   it("作業中のチケットの base を変えられ、指定を外すと、そのときの決まりで決め直して記録する", async () => {
     const { ctx, create, claim } = await board();
     await runCommand(epicCreate, ctx, { title: "E" });

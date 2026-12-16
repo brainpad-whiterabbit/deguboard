@@ -57,14 +57,15 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 ## ブランチ戦略を選ぶ
 
-dg はブランチ戦略を組み込まない。チケットは claim のときに base のブランチを記録し（チケットの指定・Epic・Iteration・`git.base_branch` の順に見る）、残りはいくつかの設定で形を決める。`dg init --branching <プリセット>` は、戦略の設定を新しいボードの config に書き出す。プリセットは `github-flow` だけ。
+dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選ぶ。チケットは claim のときに base のブランチを記録する（チケットの指定・Epic・Iteration・`git.base_branch` の順に見る）。`github-flow`（既定）はこれだけ。`feature` は、Epic ごとか Iteration ごと（`git.branching.unit`：`epic` か `iteration`）のチケットを、`feature/e3` のような `feature/<ID>` という名前のブランチに集める：base が書いていなければ、作業ブランチを切る最初の claim が、その名前を Epic か Iteration の base に書き、`git.base_branch` からブランチを作る。`dg init --branching <プリセット>` は、戦略の設定を新しいボードの config に書き出す。プリセットは `github-flow` だけ。
 
 | プリセット            | 書く設定                | 作業の進み方                                                                               |
 | --------------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
 | `github-flow`（既定） | `git.base_branch: main` | 作業ブランチを `main` から切り、`main` へマージする。`--branching` なしの `dg init` と同じ |
 
 - `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから、プリセットを使います：`~/.local/share/deguboard/dg init --branching <プリセット>`。
-- 後から戦略を替えるときは、`dg config branching set <モード>` を実行する（`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。モードは `github-flow` だけ
+- 後から `github-flow` の値を替えるときは、`dg config branching set <モード>` を実行する（`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。書けるモードは `github-flow` だけ
+- `feature` モードを使うときは、`dg config set git.branching.mode feature` を実行する。Iteration ごとに 1 本にするときは `dg config set git.branching.unit iteration` も実行する（書かなければ単位は `epic`）。claim が Epic・Iteration に書いた base は、`github-flow` に戻しても残り、後のチケットはそこに集まり続ける。外すときは `dg epic update <id> --base none` か `dg iteration update <id> --base none`。細部は `dg ticket claim --help`
 
 ## Workflow
 
@@ -338,7 +339,7 @@ deguboard は Windows では直接動かず、WSL（Windows Subsystem for Linux�
 - **検索と絞り込み**：検索欄は、項目の名前・キー・要約・詳しい説明に当てる。横の絞り込みは、すべて・チームで変えた・自分で変えている・自分で変えられる、から選ぶ。検索中は当たった項目のある節を開き、畳んだキーや詳しい説明にだけ当たったときは、その項目の「詳しく」を開いて出す。
 - **自分の値**：上書きできる項目の行には「自分だけ変える」がある。押すとチームの値を入れた欄が行の下に開き、値を変えて確定するまで書かない。確定すると、このクローンだけの自分の値になる。上書きしている行には「自分」の印が付き、横にチームの値を出す。「チームの値を変える」はチームの値を直し、自分の値は効いたまま残る。「外す」は上書きを外し、チームの値に戻す。
 - **確かめる項目**：作業ブランチの行き先（コードのリモートと、マージの判定の基準のブランチ）、worktree の置き場所、データの同期先（データのリモートとブランチ）、確認なしに実行するコマンド（テストのコマンドと `worktree.setup`）を変える項目は、保存の前に欄の下で確かめる。上書きを外して効く値が変わるときも、戻るチームの値を出して確かめる。
-- **ブランチ戦略**：作業ブランチをどこから切り、作業ブランチと Epic の base のブランチをどうマージするかのグラフを描く。モードは値から毎回読み取り、記録しない。「モードを選んで書く」で、モードと中の値を選び、変更前と変更後を見てからまとめて書く。`git.base_branch` はそこに出し、`merge.method`・`merge.delete_branch`・`merge.update_base` は「個別に調整」に畳む。同じモードは `dg config branching` が出す。
+- **ブランチ戦略**：作業ブランチをどこから切り、作業ブランチと Epic の base のブランチをどうマージするかのグラフを描く。モードは `git.branching.mode` から読み取る。「モードを選んで書く」で、モードと中の値を選び、変更前と変更後を見てからまとめて書く。`git.base_branch` はそこに出し、`git.branching.mode`・`git.branching.unit`・`merge.method`・`merge.delete_branch`・`merge.update_base` は「個別に調整」に畳む。同じモードは `dg config branching` が出す。
 - **通知**：承認待ちの通知は「通知」の節で切る（[承認待ちの通知](#承認待ちの通知)）。
 - **読むだけ**：Workflow タブ・ラベルの軸・振り返りの観点は、ここでは読むだけで、変えるのは [Workflow](#workflow)・[ラベルの軸と語彙](#ラベルの軸と語彙)・[振り返りの観点と指標](#振り返りの観点と指標)のコマンドで行う。
 - **エージェントに頼む**：行か節の見出しの吹き出しから、項目の説明や変更をエージェントに頼める（`dg ask`）。

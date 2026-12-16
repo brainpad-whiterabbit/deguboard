@@ -7,11 +7,14 @@ import {
   basesInUse,
   DECIDED_BASE_SOURCES,
   decideTicketBase,
+  derivedBaseOf,
   designatedBase,
+  featureBranchOf,
   needsBasePin,
   releasedBasePatch,
   ticketBaseOf,
   type DecidedBaseSource,
+  type DerivedBaseFacts,
 } from "./ticket-base.js";
 
 describe("base を優先順で決める（decideTicketBase）", () => {
@@ -46,9 +49,132 @@ describe("base を優先順で決める（decideTicketBase）", () => {
     }
   });
 
+  it("導いた base は、書いてある base がどれもないときだけ使い、出どころは単位になる（ある・ないのすべての組み合わせ）", () => {
+    for (const unit of ["epic", "iteration"] as const) {
+      const derived = { from: unit, id: unit === "epic" ? "e3" : "s5", base: `feature/${unit}` };
+      for (let bits = 0; bits < 1 << optional.length; bits += 1) {
+        const present = optional.filter((_, i) => (bits & (1 << i)) !== 0);
+        const has = (source: DecidedBaseSource) =>
+          (present as readonly DecidedBaseSource[]).includes(source);
+        const written = {
+          promote: has("promote") ? values.promote : undefined,
+          ticket: has("ticket") ? values.ticket : undefined,
+          epic: has("epic") ? values.epic : undefined,
+          iteration: has("iteration") ? values.iteration : undefined,
+          fallback: "main",
+        };
+        const decided = decideTicketBase({ ...written, derived });
+        const name = `単位: ${unit}、ある出どころ: ${present.join(", ") || "なし"}`;
+        // 書いてある base が 1 つでもあれば、導いた base がないときと同じ結果（derived を持たない）
+        if (present.length > 0) expect(decided, name).toEqual(decideTicketBase(written));
+        else expect(decided, name).toEqual({ base: derived.base, from: unit, derived: true });
+        expect("derived" in decided, name).toBe(present.length === 0);
+      }
+    }
+  });
+
+  it("単位が epic で Epic に base がなく、Iteration に人が書いた base があれば、Iteration の base が勝つ（逆も同じ）", () => {
+    expect(
+      decideTicketBase({
+        iteration: "release/1.x",
+        derived: { from: "epic", id: "e3", base: "feature/e3" },
+        fallback: "main",
+      }),
+    ).toEqual({ base: "release/1.x", from: "iteration" });
+    expect(
+      decideTicketBase({
+        epic: "feature/pay",
+        derived: { from: "iteration", id: "s5", base: "feature/s5" },
+        fallback: "main",
+      }),
+    ).toEqual({ base: "feature/pay", from: "epic" });
+  });
+
   it("claim が決める優先順は DECIDED_BASE_SOURCES の並びで、label は記録済みのチケットを読むためだけに BASE_SOURCES に残る", () => {
     expect(DECIDED_BASE_SOURCES).toEqual(["promote", "ticket", "epic", "iteration", "default"]);
     expect(BASE_SOURCES).toEqual(["promote", "ticket", "label", "epic", "iteration", "default"]);
+  });
+});
+
+describe("feature モードが単位から導く base（derivedBaseOf）", () => {
+  const epic = { id: "e3", open: true };
+  const iteration = { id: "s5", open: true };
+  const facts = (over: Partial<DerivedBaseFacts>): DerivedBaseFacts => ({
+    mode: "feature",
+    unit: "epic",
+    cutsBranch: true,
+    epic,
+    iteration,
+    ...over,
+  });
+
+  it("feature/<ID> の名前は固定", () => {
+    expect(featureBranchOf("e3")).toBe("feature/e3");
+    expect(featureBranchOf("s5")).toBe("feature/s5");
+  });
+
+  it("単位が epic なら Epic から、iteration なら Iteration から導き、単位でないほうは見ない", () => {
+    expect(derivedBaseOf(facts({ unit: "epic" }))).toEqual({
+      from: "epic",
+      id: "e3",
+      base: "feature/e3",
+    });
+    expect(derivedBaseOf(facts({ unit: "iteration" }))).toEqual({
+      from: "iteration",
+      id: "s5",
+      base: "feature/s5",
+    });
+  });
+
+  it("チケットが単位に入っていなければ導かない（単位が epic で Epic の外のチケットは、Iteration に入っていても既定の base）", () => {
+    expect(derivedBaseOf(facts({ unit: "epic", epic: undefined }))).toBeUndefined();
+    expect(derivedBaseOf(facts({ unit: "iteration", iteration: undefined }))).toBeUndefined();
+  });
+
+  it("github-flow は、unit が何でも導かない", () => {
+    for (const unit of ["epic", "iteration"] as const)
+      expect(derivedBaseOf(facts({ mode: "github-flow", unit })), unit).toBeUndefined();
+  });
+
+  it("作業ブランチを切らない着手（--without-branch の claim と ticket update --base none）には導かない", () => {
+    for (const unit of ["epic", "iteration"] as const)
+      expect(derivedBaseOf(facts({ unit, cutsBranch: false })), unit).toBeUndefined();
+  });
+
+  it("閉じた Epic・Iteration には導かない。単位でないほうが閉じていても、単位からは導く", () => {
+    expect(derivedBaseOf(facts({ unit: "epic", epic: { id: "e3", open: false } }))).toBeUndefined();
+    expect(
+      derivedBaseOf(facts({ unit: "iteration", iteration: { id: "s5", open: false } })),
+    ).toBeUndefined();
+    expect(derivedBaseOf(facts({ unit: "epic", iteration: { id: "s5", open: false } }))?.base).toBe(
+      "feature/e3",
+    );
+  });
+
+  it("モード・単位・切るか・入っているか・閉じているかのすべての組み合わせで、導くのは feature・切る・単位に入っていて開いているときだけ", () => {
+    const groups = [undefined, true, false] as const;
+    for (const mode of ["github-flow", "feature"] as const)
+      for (const unit of ["epic", "iteration"] as const)
+        for (const cutsBranch of [true, false])
+          for (const e of groups)
+            for (const s of groups) {
+              const derived = derivedBaseOf({
+                mode,
+                unit,
+                cutsBranch,
+                epic: e === undefined ? undefined : { id: "e3", open: e },
+                iteration: s === undefined ? undefined : { id: "s5", open: s },
+              });
+              const open = unit === "epic" ? e : s;
+              const expected =
+                mode === "feature" && cutsBranch && open === true
+                  ? { from: unit, id: unit === "epic" ? "e3" : "s5" }
+                  : undefined;
+              expect(
+                derived && { from: derived.from, id: derived.id },
+                JSON.stringify({ mode, unit, cutsBranch, e, s }),
+              ).toEqual(expected);
+            }
   });
 });
 

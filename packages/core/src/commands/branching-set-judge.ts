@@ -15,15 +15,16 @@ import {
   readBranchingMode,
   type BranchingChange,
   type BranchingMode,
-  type BranchingModeName,
   type BranchingModeValues,
   type ModeValueInput,
   type BranchingValues,
+  type WritableMode,
+  type WritableModeName,
 } from "../model/branching.js";
 import { configSchema, type Config } from "../model/config.js";
 
 /** dg config branching set の入力のうち、決定に使うもの（モードと中の値） */
-export type BranchingSetInput = { mode: BranchingModeName } & Partial<
+export type BranchingSetInput = { mode: WritableModeName } & Partial<
   Record<ModeValueInput, string | undefined>
 >;
 
@@ -33,14 +34,14 @@ export function flagOf(value: keyof BranchingModeValues): string {
 }
 
 /** モードが受けるオプションの並び（--base, --branch） */
-export const flagsOf = (name: BranchingModeName) =>
+export const flagsOf = (name: WritableModeName) =>
   BRANCHING_MODE_VALUES[name].map(flagOf).join(", ");
 
 /** 書くことになる値（書くかどうかと権限は呼ぶ側が決める） */
 export interface BranchingSetPlan {
   kind: "plan";
-  /** 書くモードと中の値（記録はしない） */
-  mode: BranchingMode;
+  /** 書くモードと中の値 */
+  mode: WritableMode;
   /** 書く前の値から読み取ったモード */
   previous: BranchingMode;
   /** ブランチ戦略の値それぞれの書く前と後 */
@@ -52,8 +53,10 @@ export interface BranchingSetPlan {
 /**
  * 断る理由。どれも何も書かずに VALIDATION_FAILED にする
  *   - invalid_config：作った値が config の検査を通らない（空の base）
+ *   - feature_mode：今のチームの値が feature モード。このコマンドが書くのは BRANCHING_WRITTEN_KEYS だけで、git.branching.mode を
+ *     書かないので、github-flow の値を書いても feature のままになる。書いたと答えないよう断り、モードの替え方を案内する
  */
-export type BranchingSetRejectionReason = "invalid_config";
+export type BranchingSetRejectionReason = "invalid_config" | "feature_mode";
 
 export interface BranchingSetRejection {
   kind: "reject";
@@ -77,6 +80,13 @@ export function decideBranchingSet(team: Config, input: BranchingSetInput): Bran
       .map(([value, key]) => [value, input[key]]),
   );
   const previous = readBranchingMode(team);
+  if (previous.mode === "feature")
+    return {
+      kind: "reject",
+      reason: "feature_mode",
+      message: `The team's settings are in the feature mode (git.branching.mode), which dg config branching set does not write, so the mode would stay feature. Nothing was written`,
+      how: `To change the mode, run dg config set git.branching.mode ${input.mode}; to change only the base, run dg config set git.base_branch <branch>`,
+    };
   const mode = branchingModeWith(
     branchingStartOf(input.mode, previous, team.git.base_branch),
     given,

@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { checkAgentNames, detectableAgentNames } from "../agents/index.js";
 import { GUIDE_TOPICS } from "../guide/topics.js";
+import { BRANCHING_MODES, BRANCHING_UNITS } from "./branching.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
@@ -348,8 +349,33 @@ export const configSchema = z.looseObject({
       base_branch: described(z.string().min(1).default("main"), {
         summary: "Default base branch of a ticket",
         description:
-          "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base",
+          "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, the Iteration's base, and, when git.branching.mode is feature, the feature branch of the ticket's Epic or Iteration come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base",
       }),
+      // ブランチ戦略のモードと、feature の単位（model/branching.ts）。feature のときの base を決めるのは model/ticket-base.ts の derivedBaseOf。
+      // unit に既定（epic）を持たせ、mode だけを feature にした config がそのまま動くようにする。github-flow は unit を読まない
+      branching: z
+        .looseObject({
+          mode: described(z.enum(BRANCHING_MODES).default("github-flow"), {
+            summary: "Branching strategy: where dg ticket claim cuts work branches from",
+            description:
+              "Branching strategy. github-flow: a ticket's base is git.base_branch, unless the ticket, its Epic, or its Iteration names another base. feature: the tickets of one Epic or one Iteration (git.branching.unit) gather on a branch named feature/<ID> (such as feature/e3 or feature/s5); a claim that cuts a work branch for a ticket whose Epic or Iteration has no base writes that name as its base and, when the branch is not on the code remote, creates it from the tip of git.base_branch (dg ticket claim --help). A base that a person wrote on the ticket, the Epic, or the Iteration comes first, and a ticket outside the unit uses git.base_branch. A base that a claim wrote stays after the mode returns to github-flow, so later tickets of that Epic or Iteration keep gathering there; remove it with dg epic update or dg iteration update (--base none)",
+            options: {
+              "github-flow": "Work branches are cut from git.base_branch and merged into it",
+              feature:
+                "Work branches are cut from the feature/<ID> branch of the ticket's Epic or Iteration and merged into it",
+            },
+          }),
+          unit: described(z.enum(BRANCHING_UNITS).default("epic"), {
+            summary: "What gets its own feature branch when git.branching.mode is feature",
+            description:
+              "What gets its own feature branch when git.branching.mode is feature. epic: each Epic (feature/e3), and a ticket in no Epic uses git.base_branch. iteration: each Iteration (feature/s5). Only the chosen unit gets a branch: with epic, an Iteration gets none, and with iteration, an Epic gets none. A closed Epic gets no branch. Not read when git.branching.mode is github-flow",
+            options: {
+              epic: "Each Epic gets feature/<Epic ID>; a ticket in no Epic uses git.base_branch",
+              iteration: "Each Iteration gets feature/<Iteration ID>",
+            },
+          }),
+        })
+        .prefault({}),
     })
     .prefault({}),
   worktree: z

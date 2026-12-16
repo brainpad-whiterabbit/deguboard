@@ -11,7 +11,7 @@ import { trNode } from "../l10n-node.js";
 import { useStore } from "../store.js";
 import type {
   BranchingMode,
-  BranchingModeName,
+  WritableModeName,
   BranchingSetResult,
   BranchingView,
 } from "../types.js";
@@ -53,7 +53,7 @@ export function BranchingSetForm({
   onWritten(result: BranchingSetResult, warnings: string[]): void;
 }) {
   const store = useStore();
-  const [name, setName] = useState<BranchingModeName | "">("");
+  const [name, setName] = useState<WritableModeName | "">("");
   const [values, setValues] = useState<ModeDraft>({});
   /** 確かめを待っている書き込み（dry_run の結果） */
   const [preview, setPreview] = useState<BranchingSetResult | null>(null);
@@ -66,7 +66,7 @@ export function BranchingSetForm({
   if (!starts || !inputs) return null;
 
   /** モードを選ぶ。欄はそのモードの入れ始めの中の値にし、確かめの待ちは捨てる */
-  const choose = (next: BranchingModeName | "") => {
+  const choose = (next: WritableModeName | "") => {
     setName(next);
     setValues(next === "" ? {} : draftOf(starts[next]));
     setPreview(null);
@@ -132,7 +132,7 @@ export function BranchingSetForm({
           id="config-branching-set-mode"
           value={name}
           disabled={locked}
-          onChange={(e) => choose(e.target.value as BranchingModeName | "")}
+          onChange={(e) => choose(e.target.value as WritableModeName | "")}
         >
           <option value="">{tr("モードを選ぶ…")}</option>
           {Object.keys(starts).map((mode) => (

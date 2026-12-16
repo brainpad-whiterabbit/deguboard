@@ -97,7 +97,7 @@ import {
 } from "../model/run.js";
 import { hasBodySection, parseAcceptance, type Ticket } from "../model/ticket.js";
 import {
-  BRANCHING_CONFIG_KEYS_TEXT,
+  BRANCHING_WRITTEN_KEYS_TEXT,
   BRANCHING_PRESETS,
   BRANCHING_SUMMARIES,
   DEFAULT_BRANCHING,
@@ -205,7 +205,7 @@ export const init = defineCommand({
       .enum(BRANCHING_PRESETS)
       .optional()
       .describe(
-        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config branching set (all of them together) or dg config set (one item). --base-branch, when given, replaces the preset's base before the values are made. Has no effect when the board already has a config (a warning says so)`,
+        `Branching strategy whose settings a new board writes to config (${BRANCHING_WRITTEN_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. Change the values afterwards with dg config branching set (all of them together) or dg config set (one item); the feature mode is chosen afterwards with dg config set git.branching.mode feature. --base-branch, when given, replaces the preset's base before the values are made. Has no effect when the board already has a config (a warning says so)`,
       ),
     new_board: z
       .boolean()
@@ -341,7 +341,7 @@ export const init = defineCommand({
         // 既にある config は書き換えない：プリセットはチームの決まりを覆すので、黙って捨てずに知らせる
         ...(input.branching !== undefined && !newConfig
           ? [
-              `The board already has a config, so --branching ${input.branching} wrote nothing. To change the branching settings, use dg config branching set <mode> (it writes a mode's values over ${BRANCHING_CONFIG_KEYS_TEXT}; --dry-run shows before and after), or dg config set for one item`,
+              `The board already has a config, so --branching ${input.branching} wrote nothing. To change the branching settings, use dg config branching set <mode> (it writes a mode's values over ${BRANCHING_WRITTEN_KEYS_TEXT}; --dry-run shows before and after), or dg config set for one item`,
             ]
           : []),
       ],

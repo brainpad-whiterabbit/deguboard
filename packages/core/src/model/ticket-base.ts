@@ -1,6 +1,8 @@
 // チケットの base（作業ブランチの元で、マージの向き先になるブランチ）を決める（TK-15。判断は ADR-039）。
-// git もファイルも読まない：事実（チケットの指定・Epic と Iteration の base・既定）を受けて結果を返すだけで、
+// git もファイルも読まない：事実（チケットの指定・Epic と Iteration の base・feature モードが導いた base・既定）を受けて結果を返すだけで、
 // claim・update・config set はここを呼ぶ。優先順の組み合わせは ticket-base.test.ts が網羅する
+
+import type { BranchingModeName, BranchingUnit } from "./branching.js";
 
 /**
  * base を決めた出どころ（チケットの `base_from`）。claim が決める優先順は DECIDED_BASE_SOURCES。
@@ -12,7 +14,8 @@ export type BaseSource = (typeof BASE_SOURCES)[number];
 /**
  * claim が base を決める出どころ。優先順はこの並びで、前のものほど強い：
  * promote（統合チケットの `promote.to`。model/promote.ts）＞ ticket（チケットの指定 `ticket update --base`）＞
- * epic（Epic の base）＞ iteration（Iteration の base）＞ default（config の git.base_branch）
+ * epic（Epic の base）＞ iteration（Iteration の base）＞ default（config の git.base_branch）。
+ * feature モードが導いた base（derivedBaseOf）は、書いてある base のどれよりも後、default の前に見て、出どころは単位（epic か iteration）になる
  */
 export const DECIDED_BASE_SOURCES = [
   "promote",
@@ -36,6 +39,8 @@ export interface TicketBaseFacts {
   epic?: string | undefined;
   /** チケットの Iteration の base（同上） */
   iteration?: string | undefined;
+  /** feature モードが単位から導いた base（derivedBaseOf。導かないときは undefined） */
+  derived?: DerivedBase | undefined;
   /** config の git.base_branch */
   fallback: string;
 }
@@ -44,15 +49,67 @@ export interface TicketBaseFacts {
 export interface TicketBase {
   base: string;
   from: DecidedBaseSource;
+  /**
+   * 単位から導いた base か（導いたときだけ true を持つ）。claim は、この名前を単位の Epic・Iteration の base に書く。
+   * Epic・Iteration に書いてある base から決めたときは持たない
+   */
+  derived?: true;
 }
 
-/** チケットの base を優先順（DECIDED_BASE_SOURCES）で決める。チケットのラベルは見ない */
+/**
+ * チケットの base を優先順（DECIDED_BASE_SOURCES）で決める。チケットのラベルは見ない。
+ * 導いた base は、書いてある base（統合する先・チケットの指定・Epic・Iteration）がどれもないときだけ使う：人が書いた値は
+ * そのまとまりの向き先を名指しした意図で、導いた名前はモードの既定なので、単位が epic で Epic に base がなく Iteration に人が書いた
+ * base があるときも、Iteration の base が勝つ（単位が iteration で Epic に base があるときも同じ）
+ */
 export function decideTicketBase(facts: TicketBaseFacts): TicketBase {
   if (facts.promote !== undefined) return { base: facts.promote, from: "promote" };
   if (facts.ticket !== undefined) return { base: facts.ticket, from: "ticket" };
   if (facts.epic !== undefined) return { base: facts.epic, from: "epic" };
   if (facts.iteration !== undefined) return { base: facts.iteration, from: "iteration" };
+  if (facts.derived !== undefined)
+    return { base: facts.derived.base, from: facts.derived.from, derived: true };
   return { base: facts.fallback, from: "default" };
+}
+
+/** feature モードの、単位（Epic・Iteration）の feature ブランチの名前（feature/e3・feature/s5）。名前の形は固定 */
+export function featureBranchOf(id: string): string {
+  return `feature/${id}`;
+}
+
+/** 単位から base を導く事実。どれも呼び手が読んで渡す */
+export interface DerivedBaseFacts {
+  /** config の git.branching.mode と git.branching.unit */
+  mode: BranchingModeName;
+  unit: BranchingUnit;
+  /** 作業ブランチを切る着手か（--without-branch の claim と、claim でない操作は false） */
+  cutsBranch: boolean;
+  /** チケットの Epic（なければ undefined）。open は、閉じていないか */
+  epic?: { id: string; open: boolean } | undefined;
+  /** チケットの Iteration（この claim が入れた後のもの。なければ undefined）。open は、閉じていないか */
+  iteration?: { id: string; open: boolean } | undefined;
+}
+
+/** 単位から導いた base と、その単位の Epic・Iteration */
+export interface DerivedBase {
+  from: "epic" | "iteration";
+  id: string;
+  base: string;
+}
+
+/**
+ * feature モードが、チケットの単位（Epic か Iteration）から導く base。導かないときは undefined で、上から順に：
+ *   - モードが github-flow（unit は読まない）
+ *   - 作業ブランチを切らない：導いた名前は claim がブランチを作って単位に書くときだけ使う。切らない claim（--without-branch）と
+ *     claim でない操作（ticket update --base none）はブランチを作れないので、ないブランチを base に記録しない
+ *   - チケットが単位に入っていない（単位が epic で Epic の外のチケットは、既定の base を使う）。単位でないほうは見ない
+ *   - 単位の Epic・Iteration が閉じている：終わったまとまりに、新しい長く続くブランチを作らない
+ */
+export function derivedBaseOf(facts: DerivedBaseFacts): DerivedBase | undefined {
+  if (facts.mode !== "feature" || !facts.cutsBranch) return undefined;
+  const group = facts.unit === "epic" ? facts.epic : facts.iteration;
+  if (!group || !group.open) return undefined;
+  return { from: facts.unit, id: group.id, base: featureBranchOf(group.id) };
 }
 
 type BaseFields = { base?: string | undefined; base_from?: string | undefined };
