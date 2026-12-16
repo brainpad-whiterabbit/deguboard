@@ -32,7 +32,7 @@ The order of stages and the current stage are decided by `dg flow next`. Whether
 | Audit   | Table of findings                            | `flow.audit`                                       |
 | Release | Merge of the release PR, publishing, closing | `flow.release`                                     |
 
-In the Check stage, deletion, abandoned, and closing are confirmed one at a time, even if the row was approved (`dg guide check`).
+In the Check stage, deletion, abandoned, and closing are confirmed one at a time, even if the row was approved, and the rows that step 4 of `dg guide check` says are always asked are asked with `--auto` too.
 
 Closing a Plan whose tickets are all finished is part of the Work stage. It needs no approval, so the flow closes it and goes on (the steps are in "Closing a Plan" of `dg guide done`).
 
