@@ -3,7 +3,9 @@ git:
   data_remote: ""
   data_branch: deguboard
   base_branch: main
-  label_bases: []
+  branching:
+    mode: github-flow
+    unit: epic
   label_prefixes: []
   promotions: []
 metrics:
