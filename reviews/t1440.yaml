@@ -32,13 +32,6 @@ rounds:
         fix: 対応は要らない。
   - at: 2026-12-16T06:17:49Z
     findings:
-      - severity: heavy
-        category: mismatch with documents
-        cause: implementation
-        file: packages/core/src/commands/branching.ts
-        line: 72
-        reason: 手直しで branching-graph.ts:149 は、base のないまとまりに base_created の記録があれば、その記録のブランチ名（e3-login）でレーンを出すようになった。しかし dg config branching のヘルプは「no base written のまとまりは <ID>-<value> の形で示し、最初の claim が名前を付けるので、レーンの名前はまだブランチ名ではない」と言い切ったままで、変えた振る舞いと食い違う。この出力を読むエージェントは、実在のブランチ名を形だと読む。同じ説明のコメント（packages/core/src/model/branching-graph.ts の branchingGraphOf の「base を書いていないものも e3-<value> を base として並べる」）も古い。
-        fix: ヘルプの文に、dg が作った記録（base_created）があるまとまりはその記録のブランチ名で示す（次の claim がそこへ戻る）ことを足し、形で示すのは base も記録もないときだけにする。branchingGraphOf のコメントも合わせる。
       - severity: light
         category: bug
         cause: implementation
@@ -53,3 +46,12 @@ rounds:
         line: 137
         reason: 要件 EP-6（IT-5 も同じと書く）、ADR-039 の 62 行目の節の「単位から <ID>-<値> を導く」、config の git.branching.mode の説明（packages/core/src/model/config.ts:361）は、base のないまとまりに書く名前をいつも <ID>-<値> とする。記録に戻る規則では、人が書いた base（feature/pay など）を dg が作って記録し、その後に base を外したまとまりでは、次の claim は feature/pay を書く。dg が名前を付けた記録なら形は <ID>-<値> のままなので、外れるのはこの場合だけ。例外は ticket claim と epic/iteration update のヘルプに正しく書いてある。
         fix: 細部はヘルプが持つので、要件には書き足さなくてよい。直すなら、要件と ADR は「dg が作った記録があればそのブランチ」を短く添えるだけにする。
+  - at: 2026-12-16T06:27:17Z
+    findings:
+      - severity: light
+        category: drift from before
+        cause: documents
+        file: packages/core/src/guide/guide-config.md
+        line: 61
+        reason: ブランチ戦略の説明の手順は、graph.lanes から「自分の base を持つ Epic・Iteration」を読むと書くが、feature モードの lanes には base を書いていない単位のまとまりも並ぶ（形 e3-<value> か、記録のブランチ名）。この PR の前（feature/<ID> を重ねていたとき）からのずれで、正しい読み方は dg config branching --help にある。
+        fix: Iteration の文書の見直しで、feature モードでは base をまだ書いていないまとまりも並ぶことを短く添える。この PR での対応は要らない。
