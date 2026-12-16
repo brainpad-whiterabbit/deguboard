@@ -4,7 +4,7 @@
 // - 行を押すとエディタ領域のパネルに詳細が開くこと（Webview → 拡張ホストのやり取り）
 // - ウィンドウ全体（ワークベンチと Webview）に CSP 違反と捕まえていない例外が 1 つもないこと（検出が効くことは、Webview の中でわざと違反と例外を起こして確かめる）
 // - 未 push のコミットがある間はタイトル行の同期のボタンが点付きになり、押して同期すると元に戻ること（UI-6）
-// - ライトとダークのテーマでスクリーンショット（カンバン・バックログ・「表示」のメニュー・行のラベルで絞ったところ・統合済みの名前で絞ったところ・詳細のラベルの語彙の選択・更新日で並べたメニューと行・選んだ行の帯と ID のコピーの形のメニューとコピーした後の帯・頼む小窓とコピーした後のボタン・Epic の札に触れて光らせた行・選んでいる Epic の見出し・Run の丸と回数を出した Done の行・実行計画の依存グラフ・設定画面と見直しとマージの進め方の選択欄とブランチ戦略の節と書き先を出した確かめと保存の通知と「自分だけ変える」と「チームの値を変える」で開いた欄と「自分だけ変える」で空にしたときの知らせと振り返りの節と Workflow のタブ・履歴の見方の切り替え・Walkthrough の「エージェントの指示を書く」ステップ）を test/vscode/screenshots/ に出すこと
+// - ライトとダークのテーマでスクリーンショット（カンバン・バックログ・「表示」のメニュー・行のラベルで絞ったところ・統合済みの名前で絞ったところ・詳細のラベルの語彙の選択・更新日で並べたメニューと行・選んだ行の帯と ID のコピーの形のメニューとコピーした後の帯・頼む小窓とコピーした後のボタン・Epic の札に触れて光らせた行・選んでいる Epic の見出し・Run の丸と回数を出した Done の行・実行計画の依存グラフ・設定画面と見直しとマージの進め方の選択欄とブランチ戦略の節とそのグラフを統合の線まで横に送ったところと書き先を出した確かめと保存の通知と「自分だけ変える」と「チームの値を変える」で開いた欄と「自分だけ変える」で空にしたときの知らせと振り返りの節と Workflow のタブ・履歴の見方の切り替え・Walkthrough の「エージェントの指示を書く」ステップ）を test/vscode/screenshots/ に出すこと
 // - 導入のチェックリストの「アンインストール」の節で、消すものを確かめてから一時リポジトリを外せること（閉じた節・開いた節・確認・外した後の知らせを撮る。
 //   ボードを消すので、ボードの要る検査の後に置く。HOME は一時ディレクトリなので、手元の個人の設定には触れない）
 // VS Code 本体のダウンロードと画面が要るので mise run test には入れず、mise run test:vscode で回す（先に mise run build）
@@ -20,6 +20,7 @@ import {
   init,
   iterationCreate,
   iterationStart,
+  iterationUpdate,
   labelAdd,
   labelAxisSet,
   openContext,
@@ -151,6 +152,23 @@ beforeAll(async () => {
     name: "Flow",
     question: "Did the work move from claim to merge without waiting for people?",
   });
+  // 設定画面のブランチ戦略のグラフに、Iteration の base から既定の base への統合の線を撮るため、s1 に base を書き、
+  // その base を dg が作った記録（最初の claim が書く base_created。IT-5）を、dg の書き込みとして直に書く。
+  // ブランチを切る claim を足すとほかの画面の行が変わるので、記録だけを書く（グラフは記録から描き、git は読まない）
+  await runCommand(iterationUpdate, ctx, { iteration: "s1", base: "feature/s1" });
+  await withWrite(
+    ctx,
+    () =>
+      ctx.store.update("iteration", "s1", {
+        base_created: {
+          branch: "feature/s1",
+          at: "2026-01-03T00:00:00Z",
+          by: ctx.actor.user,
+          ticket: "t3",
+        },
+      }),
+    { message: "s1 の base を dg が作った記録を書く" },
+  );
   // 設定画面の Workflow のタブを撮るため、既定と違う値（WIP の上限・リリースの段階）と独自の段階を workflow.yaml に書く。
   // リリースの段階は既定（packages/core/src/workflow/resolve.ts）と違う決め方にし、行に変更ありの印を出す。
   // 既定が変わってこの値と同じになると印が出ず、設定画面のテストが待ち続けるので、そのときはここを直す。
@@ -559,6 +577,8 @@ describe("VS Code の実機の左パネル", () => {
     const branching = sidebar.locator(".config-branching");
     await branching.locator(".config-branching-graph").waitFor();
     expect(await branching.locator(".config-branching-mode-name").count()).toBe(1);
+    // dg が作った Iteration の base（準備で記録した feature/s1）は、既定の base への統合の線を持つ
+    expect(await branching.locator(".config-branching-merge.promote").count()).toBeGreaterThan(0);
     // モードを選んで書く欄は図の直下に出し、git.base_branch のほかの項目は「個別に調整」に畳む（t1395）。上で開いた
     // 「個別に調整」を閉じて、畳んだ見出しを撮る
     expect(
@@ -581,6 +601,19 @@ describe("VS Code の実機の左パネル", () => {
       const shot = await host.screenshot("config-branching", theme);
       await access(shot.sidebar);
     }
+    // 統合の線は図の右の端にあり、左パネルの幅では横に送らないと見えないので、右の端まで送って撮り、戻す
+    const scroll = branching.locator(".config-branching-scroll");
+    await scroll.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-branching-promote", theme);
+      await access(shot.sidebar);
+    }
+    await scroll.evaluate((el) => {
+      el.scrollLeft = 0;
+    });
     // モードを選んで書く欄：github-flow を選んで中の値の欄を出し、core（config.branching.set の dry_run）が返した
     // ブランチ戦略の値の変更前と変更後を確かめの枠に出したところを撮る。保存はしない（後の検査が今の設定を読む）
     const setForm = sidebar.locator(".config-branching-set");
