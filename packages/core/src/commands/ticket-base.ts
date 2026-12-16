@@ -24,7 +24,7 @@ export const BASE_NAME_HELP = `Give ${BASE_VALUE_FORM}. dg does not check that t
 
 /** Epic と Iteration の `--base` の説明。kind は "Epic" か "Iteration"、before は先に見る出どころ */
 export const groupBaseHelp = (kind: "Epic" | "Iteration", before: string): string =>
-  `Base branch for the tickets in this ${kind}: dg ticket claim records it as the ticket's base when ${before} gives none (see dg ticket claim --help). ${BASE_NAME_HELP} here: when it is not on the code remote, the first claim that takes this base creates it from the tip of config's git.base_branch and records that on the ${kind} (base_created). Removing it (none) leaves the ${kind} with no base. When config's git.branching.mode is feature and git.branching.unit is ${kind.toLowerCase()}, a claim writes feature/<ID> here while the ${kind} has no base, so a base given here is used instead, and one removed is written again by the next claim. A base already recorded on a ticket does not change`;
+  `Base branch for the tickets in this ${kind}: dg ticket claim records it as the ticket's base when ${before} gives none (see dg ticket claim --help). ${BASE_NAME_HELP} here: when it is not on the code remote, the first claim that takes this base creates it from the tip of config's git.base_branch and records that on the ${kind} (base_created). Removing it (none) leaves the ${kind} with no base. When config's git.branching.mode is feature and git.branching.unit is ${kind.toLowerCase()}, a claim writes the feature branch it names (<ID>-<value>, or <ID> alone) here while the ${kind} has no base, so a base given here is used instead, and after one is removed the next claim writes one again (the branch that dg created for the ${kind}, base_created, when there is such a record; else the branch that claim names). A base already recorded on a ticket does not change`;
 
 /** `--base` の値がブランチ名に使えることを確かめて返す。使えなければ VALIDATION_FAILED */
 export function requireBaseName(value: string): string {
@@ -46,7 +46,9 @@ export function basePatchValue(value: string | null): string | undefined {
  * チケットの base を、今の索引と config から決める。ticket は書き込む後の値（この操作で変える Epic・Iteration を重ねたもの）で、
  * designated はチケットの指定（なければ undefined）。統合チケット（promote を持つ）は、ほかの出どころを見ずに promote.to になる。
  * cutsBranch は作業ブランチを切る claim か：feature モード（config の git.branching）が単位から base を導くのはそのときだけで
- * （model/ticket-base.ts の derivedBaseOf）、ticket update は渡さず、書いてある値だけで決める
+ * （model/ticket-base.ts の derivedBaseOf）、ticket update は渡さず、書いてある値だけで決める。featureValue は、導く feature ブランチの
+ * 名前の値（claim の `--feature-branch`。省くと名前は ID だけ）。単位に dg が作った記録（base_created）があれば、名前はその記録の
+ * ブランチで、値は使わない
  */
 export function decideBaseFor(
   store: Store,
@@ -54,6 +56,7 @@ export function decideBaseFor(
   ticket: Pick<Ticket, "epic" | "iteration"> & Pick<Partial<Ticket>, "promote">,
   designated: string | undefined,
   cutsBranch = false,
+  featureValue?: string,
 ): TicketBase {
   const epic = ticket.epic === undefined ? undefined : store.epics.get(ticket.epic)?.data;
   const iteration =
@@ -67,8 +70,17 @@ export function decideBaseFor(
       mode: config.git.branching.mode,
       unit: config.git.branching.unit,
       cutsBranch,
-      epic: epic && { id: epic.id, open: epic.status === "open" },
-      iteration: iteration && { id: iteration.id, open: iteration.status !== "closed" },
+      epic: epic && {
+        id: epic.id,
+        open: epic.status === "open",
+        created: epic.base_created?.branch,
+      },
+      iteration: iteration && {
+        id: iteration.id,
+        open: iteration.status !== "closed",
+        created: iteration.base_created?.branch,
+      },
+      value: featureValue,
     }),
     fallback: config.git.base_branch,
   });

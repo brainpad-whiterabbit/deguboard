@@ -155,13 +155,14 @@ beforeAll(async () => {
   // 設定画面のブランチ戦略のグラフに、Iteration の base から既定の base への統合の線を撮るため、s1 に base を書き、
   // その base を dg が作った記録（最初の claim が書く base_created。IT-5）を、dg の書き込みとして直に書く。
   // ブランチを切る claim を足すとほかの画面の行が変わるので、記録だけを書く（グラフは記録から描き、git は読まない）
-  await runCommand(iterationUpdate, ctx, { iteration: "s1", base: "feature/s1" });
+  // 名前は、feature モードの claim が付ける形（<ID>-<値>）にする
+  await runCommand(iterationUpdate, ctx, { iteration: "s1", base: "s1-search" });
   await withWrite(
     ctx,
     () =>
       ctx.store.update("iteration", "s1", {
         base_created: {
-          branch: "feature/s1",
+          branch: "s1-search",
           at: "2026-01-03T00:00:00Z",
           by: ctx.actor.user,
           ticket: "t3",
@@ -577,7 +578,7 @@ describe("VS Code の実機の左パネル", () => {
     const branching = sidebar.locator(".config-branching");
     await branching.locator(".config-branching-graph").waitFor();
     expect(await branching.locator(".config-branching-mode-name").count()).toBe(1);
-    // dg が作った Iteration の base（準備で記録した feature/s1）は、既定の base への統合の線を持つ
+    // dg が作った Iteration の base（準備で記録した s1-search）は、既定の base への統合の線を持つ
     expect(await branching.locator(".config-branching-merge.promote").count()).toBeGreaterThan(0);
     // モードを選んで書く欄は図の直下に出し、git.base_branch のほかの項目は「個別に調整」に畳む（t1395）。上で開いた
     // 「個別に調整」を閉じて、畳んだ見出しを撮る

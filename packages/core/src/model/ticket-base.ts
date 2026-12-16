@@ -54,6 +54,11 @@ export interface TicketBase {
    * Epic・Iteration に書いてある base から決めたときは持たない
    */
   derived?: true;
+  /**
+   * 導いた名前が、dg が前に作った記録（単位の Epic・Iteration の base_created の branch）のものか（そのときだけ true を持つ）。
+   * 名前は決まっているので、claim の `--feature-branch` の値は使わない
+   */
+  recorded?: true;
 }
 
 /**
@@ -68,13 +73,32 @@ export function decideTicketBase(facts: TicketBaseFacts): TicketBase {
   if (facts.epic !== undefined) return { base: facts.epic, from: "epic" };
   if (facts.iteration !== undefined) return { base: facts.iteration, from: "iteration" };
   if (facts.derived !== undefined)
-    return { base: facts.derived.base, from: facts.derived.from, derived: true };
+    return {
+      base: facts.derived.base,
+      from: facts.derived.from,
+      derived: true,
+      ...(facts.derived.recorded ? { recorded: true as const } : {}),
+    };
   return { base: facts.fallback, from: "default" };
 }
 
-/** feature モードの、単位（Epic・Iteration）の feature ブランチの名前（feature/e3・feature/s5）。名前の形は固定 */
-export function featureBranchOf(id: string): string {
-  return `feature/${id}`;
+/**
+ * feature モードの、単位（Epic・Iteration）の feature ブランチの名前。チケットの作業ブランチ（`t12-fix-login`）と同じ `<ID>-<値>` の形で、
+ * ブランチからまとまりを ID で引ける（`e3-login`・`s5-search`）。値はブランチを作る最初の claim が渡し（`--feature-branch`）、
+ * 省くと ID だけ（`e3`）。自分の ID と `-` で始まる値（と ID だけの値）はそのまま使う。値に書けるものを確かめるのは
+ * commands/claim-judge.ts の requireFeatureBranchValue で、ここは組み立てるだけ
+ */
+export function featureBranchOf(id: string, value?: string): string {
+  if (value === undefined || value === id || value.startsWith(`${id}-`)) return value ?? id;
+  return `${id}-${value}`;
+}
+
+/**
+ * まだ名前の決まっていない feature ブランチを表す形（`e3-<value>`）。ブランチ戦略のグラフが、base も dg が作った記録もない
+ * 単位のまとまりのレーンに使う。作業ブランチの形（branching-graph.ts の WORK_BRANCH_FORM）と同じ書き方で、`<value>` が実在のブランチ名でないことを示す
+ */
+export function featureBranchFormOf(id: string): string {
+  return `${id}-<value>`;
 }
 
 /** 単位から base を導く事実。どれも呼び手が読んで渡す */
@@ -84,10 +108,15 @@ export interface DerivedBaseFacts {
   unit: BranchingUnit;
   /** 作業ブランチを切る着手か（--without-branch の claim と、claim でない操作は false） */
   cutsBranch: boolean;
-  /** チケットの Epic（なければ undefined）。open は、閉じていないか */
-  epic?: { id: string; open: boolean } | undefined;
-  /** チケットの Iteration（この claim が入れた後のもの。なければ undefined）。open は、閉じていないか */
-  iteration?: { id: string; open: boolean } | undefined;
+  /**
+   * チケットの Epic（なければ undefined）。open は、閉じていないか。created は、dg が作ったと記録したブランチ
+   * （base_created の branch。記録がなければ undefined）
+   */
+  epic?: { id: string; open: boolean; created?: string | undefined } | undefined;
+  /** チケットの Iteration（この claim が入れた後のもの。なければ undefined）。open と created は Epic と同じ */
+  iteration?: { id: string; open: boolean; created?: string | undefined } | undefined;
+  /** feature ブランチの名前の値（claim の `--feature-branch`。省いたら undefined で、名前は ID だけ） */
+  value?: string | undefined;
 }
 
 /** 単位から導いた base と、その単位の Epic・Iteration */
@@ -95,6 +124,8 @@ export interface DerivedBase {
   from: "epic" | "iteration";
   id: string;
   base: string;
+  /** 名前が、dg が前に作った記録（base_created の branch）のものか。そのときだけ true を持ち、値（value）は使っていない */
+  recorded?: true;
 }
 
 /**
@@ -104,12 +135,19 @@ export interface DerivedBase {
  *     claim でない操作（ticket update --base none）はブランチを作れないので、ないブランチを base に記録しない
  *   - チケットが単位に入っていない（単位が epic で Epic の外のチケットは、既定の base を使う）。単位でないほうは見ない
  *   - 単位の Epic・Iteration が閉じている：終わったまとまりに、新しい長く続くブランチを作らない
+ *
+ * 導く名前は、単位の Epic・Iteration に dg が作った記録（base_created）があれば、その記録のブランチ（値は使わない）。ここに来るのは
+ * base が書いていないときなので、記録があるのは人が base を外した後で、そのブランチには統合していない変更が残りうる。値から
+ * 別の名前を作ると、claim が記録を新しい名前で上書きし、統合の勧め・close の拒否・片付けが前のブランチを見なくなる。
+ * 記録がなければ、値から組み立てる（featureBranchOf）
  */
 export function derivedBaseOf(facts: DerivedBaseFacts): DerivedBase | undefined {
   if (facts.mode !== "feature" || !facts.cutsBranch) return undefined;
   const group = facts.unit === "epic" ? facts.epic : facts.iteration;
   if (!group || !group.open) return undefined;
-  return { from: facts.unit, id: group.id, base: featureBranchOf(group.id) };
+  if (group.created !== undefined)
+    return { from: facts.unit, id: group.id, base: group.created, recorded: true };
+  return { from: facts.unit, id: group.id, base: featureBranchOf(group.id, facts.value) };
 }
 
 type BaseFields = { base?: string | undefined; base_from?: string | undefined };

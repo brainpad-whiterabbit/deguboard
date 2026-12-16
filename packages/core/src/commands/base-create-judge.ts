@@ -1,4 +1,4 @@
-// Epic・Iteration の base（feature/pay や release/1.2 のような長く続くブランチ。feature モードが導いた feature/e3 も同じ）を、
+// Epic・Iteration の base（feature/pay や release/1.2 のような長く続くブランチ。feature モードが導いた e3-login も同じ）を、
 // claim が作るかと、Epic・Iteration に何を書くかの決定（EP-6・IT-5。判断は ADR-039）。
 // 事実を受け取って決めるだけで、git・ファイルを読まない。事実を集めるのは claim-setup.ts の planBaseForClaim、git で作るのは
 // createBaseForClaim。決定の組み合わせは base-create-judge.test.ts が git なしで確かめ、git を通すテスト（commands-claim-setup.test.ts）は
@@ -110,6 +110,40 @@ export interface BaseRecordFacts {
  */
 export function baseRecordTarget(f: BaseRecordFacts): BaseRecordFacts["group"] {
   return f.created !== undefined && f.created === f.base ? f.group : undefined;
+}
+
+/** この claim が作った base が、まとまりの base にならなかったかを決める事実 */
+export interface CreatedBaseFacts {
+  /**
+   * この claim が（やり直しの前の回に）作った base と、名前を付けた Epic・Iteration。derived は、feature モードが単位から導いた
+   * 名前で作ったか（人が書いた base を作ったときは false）。作っていなければ undefined
+   */
+  created:
+    | { branch: string; group: { kind: "epic" | "iteration"; id: string }; derived: boolean }
+    | undefined;
+  /** 今の回で決めた base と、その出どころの Epic・Iteration（Epic・Iteration でなければ undefined）、導いたか */
+  base: string;
+  group: { kind: "epic" | "iteration"; id: string } | undefined;
+  derived: boolean;
+}
+
+/**
+ * この claim が作った feature ブランチが、同時の claim に負けて、まとまりの base にならなかったか（真なら claim が警告で知らせる）。
+ * feature ブランチの名前は claim が渡す値で決まる（model/ticket-base.ts の featureBranchOf）ので、同じ Epic を同時に claim した 2 人が
+ * 別の値を渡すと、2 人とも自分の名前のブランチを作って push できる。base に残るのは先に書き込みを push した側の名前で、
+ * 後の側はやり直しでそれを読む。そのとき後の側が作ったブランチは、作った記録のないまま残る。
+ *
+ * 真になるのは、同じまとまりに別の名前の base が書いてあるときだけ。dg はそのブランチを消さない：先に push した別の claim が、
+ * そのブランチを既にあるものとして base に記録しているかもしれず、使われていないことを claim は確かめられない。残したことを知らせ、
+ * 片付けは人に任せる。人が書いた base を作ったとき（derived が false）と、まとまりに base がないときは、base が変わった一般の警告に任せる
+ */
+export function supersededCreatedBase(f: CreatedBaseFacts): boolean {
+  if (!f.created?.derived || f.derived || !f.group) return false;
+  return (
+    f.group.kind === f.created.group.kind &&
+    f.group.id === f.created.group.id &&
+    f.base !== f.created.branch
+  );
 }
 
 /** claim が、base の出どころの Epic・Iteration に同じ書き込みで書くもの */

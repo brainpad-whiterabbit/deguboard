@@ -32,7 +32,9 @@ import { wipAdvanceStepOf, wipOverOf, wipWarningsOf } from "../workflow/wip.js";
 import { briefOf, type BriefRole } from "./brief.js";
 import { workIterationDecision } from "./work-iteration.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
-import { repoOfTicket } from "./ticket-base.js";
+import { decideBaseFor, repoOfTicket } from "./ticket-base.js";
+import { baseGroupOf, chooseIterationForWork } from "./claim-setup.js";
+import { designatedBase } from "../model/ticket-base.js";
 import {
   FIX_ROUNDS_LIMIT,
   baseMet,
@@ -616,6 +618,38 @@ function claimCommandsOf(ctx: CommandContext, id: string, branchArg: string): st
   }
 }
 
+/**
+ * todo のチケットの claim が、feature ブランチに名前を付けるまとまり（Epic・Iteration）。付けないときは undefined。
+ * claim と同じ決め方（decideBaseFor：索引と config だけを読み、git は読まない）で、作業ブランチを切る claim が単位から base を
+ * 導くときだけ返す。まとまりに base が書いてあれば claim はそれを使い、値は効かないので、そのときは `--feature-branch` を案内しない。
+ * base を外したまとまりに dg が作った記録（base_created）が残っているときも、claim はその記録のブランチに戻るので案内しない。
+ * name は値を選ぶ元（Epic の title・Iteration の name）
+ */
+function featureGroupOfClaim(
+  ctx: CommandContext,
+  id: Ticket["id"],
+): { id: string; name: string } | undefined {
+  const ticket = ctx.store.tickets.get(id)?.data;
+  if (!ticket || !workHandlingOf(ticket).composesBranchName) return undefined;
+  const iteration = chooseIterationForWork(ctx, ticket);
+  const base = decideBaseFor(
+    ctx.store,
+    ctx.store.config,
+    { ...ticket, iteration },
+    designatedBase(ticket),
+    true,
+  );
+  // dg が作った記録のブランチに戻る claim（base.recorded）は、名前が決まっているので値を渡させない
+  if (!base.derived || base.recorded) return undefined;
+  const group = baseGroupOf(base, { epic: ticket.epic, iteration });
+  if (!group) return undefined;
+  const name =
+    group.kind === "epic"
+      ? ctx.store.require("epic", group.id).data.title
+      : ctx.store.require("iteration", group.id).data.name;
+  return { id: group.id, name };
+}
+
 /** 印で頼む手。落ちたセッションの残りの Run は、頼み直せばフックが閉じるので待たない */
 const MARKED_KINDS: readonly NextKind[] = ["implement", "review", "fix"];
 
@@ -789,17 +823,25 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
       if (work.kind === "reject") return make("wait_human", null, [], work.message);
       // 統合チケットの claim は名前を組み立てず、--branch を使い方の誤りにする（TK-16）。付けるかは promote 欄だけで決まる
       const handling = workHandlingOf(facts.ticket);
+      // feature モードで、この claim がまとまりの feature ブランチに名前を付けるときだけ、その値も渡させる（EP-6・IT-5）
+      const featureGroup = featureGroupOfClaim(ctx, id);
       return make("implement", facts.implementStep, [
         ...delegate("implement it"),
         ...claimCommandsOf(
           ctx,
           id,
-          handling.composesBranchName ? " --branch <short-english-words>" : "",
+          (handling.composesBranchName ? " --branch <short-english-words>" : "") +
+            (featureGroup ? " --feature-branch <short-english-words>" : ""),
         ),
         handling.promote
           ? `${id} is a promote ticket (${handling.promote.from} into ${handling.promote.to}): claim records ${handling.promote.from} as its branch and creates no worktree, so do not give --branch (see dg ticket claim --help)`
           : // ブランチ名は dg が <id>-<値> に組み立てる（ST-3）。値に書けるものをここで知らせ、種類を前に付けた名前（feat/x）を渡させない
             `Give --branch short English words for the content, ${BRANCH_VALUE_FORM}. dg records the branch as ${id}-<value>`,
+        ...(featureGroup
+          ? [
+              `This claim names the feature branch of ${featureGroup.id} (${JSON.stringify(featureGroup.name)}), which has no base yet: give --feature-branch short English words for what ${featureGroup.id} is about, taken from that title, ${BRANCH_VALUE_FORM}. dg records the branch as ${featureGroup.id}-<value>, writes it as the base of ${featureGroup.id}, and later tickets of ${featureGroup.id} take it (see dg ticket claim --help)`,
+            ]
+          : []),
         marker(facts.implementStep),
         // 文は claim の前に組むので、ブランチと worktree が空欄。claim の後に組み直して渡す
         `After claim, rebuild the text with ${dg(`brief ${id} --role implement`)} and pass that text (it then has the branch${handling.createsWorktree ? " and worktree" : ""})`,

@@ -209,48 +209,69 @@ describe("feature モードのグラフ", () => {
     });
   });
 
-  it("単位が epic：base のない開いている Epic は feature/<ID> を base として並べ、Iteration は並べない", () => {
+  // 名前は最初の claim が付けるので、まだ決まっていない。実在のブランチ名でなく、形（e3-<value>）で並べる
+  it("単位が epic：base のない開いている Epic は、名前の形（e3-<value>）を base として並べ、Iteration は並べない", () => {
     const g = graph(feature("epic"), { epics: [{ id: "e3" }], iterations: [{ id: "s5" }] });
     expect(g).toEqual({
       lanes: [
         long("main", { default: true }),
-        long("feature/e3", { epics: ["e3"] }),
+        long("e3-<value>", { epics: ["e3"] }),
         work("main"),
-        work("feature/e3"),
+        work("e3-<value>"),
       ],
       forks: [
-        { from: "main", to: "feature/e3", kind: "base", created: false },
+        { from: "main", to: "e3-<value>", kind: "base", created: false },
         workFork("main"),
-        workFork("feature/e3"),
+        workFork("e3-<value>"),
       ],
-      merges: [workMerge("main"), workMerge("feature/e3")],
+      merges: [workMerge("main"), workMerge("e3-<value>")],
     });
   });
 
-  it("単位が iteration：base のない Iteration は feature/<ID> を base として並べ、Epic は並べない", () => {
+  it("base を外した Epic に dg が作った記録が残っていれば、次の claim が戻るその記録のブランチを base として並べる（形では表さない）", () => {
+    const g = graph(feature("epic"), { epics: [{ id: "e3", baseCreated: "e3-login" }] });
+    expect(g.lanes.map((lane) => lane.name)).toEqual([
+      "main",
+      "e3-login",
+      "<id>-<value>",
+      "<id>-<value>",
+    ]);
+    expect(g.forks[0]).toEqual({ from: "main", to: "e3-login", kind: "base", created: true });
+  });
+
+  it("単位が iteration：base のない Iteration は、名前の形（s5-<value>）を base として並べ、Epic は並べない", () => {
     const g = graph(feature("iteration"), { epics: [{ id: "e3" }], iterations: [{ id: "s5" }] });
     expect(g.lanes).toEqual([
       long("main", { default: true }),
-      long("feature/s5", { iterations: ["s5"] }),
+      long("s5-<value>", { iterations: ["s5"] }),
       work("main"),
-      work("feature/s5"),
+      work("s5-<value>"),
     ]);
-    expect(g.forks[0]).toEqual({ from: "main", to: "feature/s5", kind: "base", created: false });
+    expect(g.forks[0]).toEqual({ from: "main", to: "s5-<value>", kind: "base", created: false });
   });
 
-  it("人が書いた base はそのまま並べ、claim が書いて作った feature/<ID> は既定の base へ統合する", () => {
+  it("base のない Epic がいくつあっても、名前の形は ID ごとに別のレーンになる", () => {
+    const g = graph(feature("epic"), { epics: [{ id: "e3" }, { id: "e4" }] });
+    expect(g.lanes.filter((l) => l.kind === "branch").map((l) => [l.name, l.epics])).toEqual([
+      ["main", []],
+      ["e3-<value>", ["e3"]],
+      ["e4-<value>", ["e4"]],
+    ]);
+  });
+
+  it("人が書いた base はそのまま並べ、claim が名前を付けて作った feature ブランチ（e2-login）は、その名前で並べて既定の base へ統合する", () => {
     const g = graph(feature("epic"), {
       epics: [
         { id: "e1", base: "release/2" },
-        { id: "e2", base: "feature/e2", baseCreated: "feature/e2" },
+        { id: "e2", base: "e2-login", baseCreated: "e2-login" },
       ],
     });
     expect(g.lanes.filter((l) => l.kind === "branch").map((l) => l.name)).toEqual([
       "main",
       "release/2",
-      "feature/e2",
+      "e2-login",
     ]);
-    expect(g.merges.filter((m) => m.kind === "promote")).toEqual([promote("feature/e2", "main")]);
+    expect(g.merges.filter((m) => m.kind === "promote")).toEqual([promote("e2-login", "main")]);
   });
 
   it("github-flow は unit を書いていても、base のない Epic・Iteration を並べない", () => {

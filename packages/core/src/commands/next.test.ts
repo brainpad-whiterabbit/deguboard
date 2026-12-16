@@ -9,6 +9,7 @@ import type { Run, RunReview } from "../model/run.js";
 import { BRANCH_VALUE_MAX } from "../model/ticket.js";
 import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
+import { epicCreate, epicUpdate } from "./epic.js";
 import {
   handedOver,
   heldStepOf,
@@ -684,6 +685,39 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(humanOnly[0]).toContain("Ask a person to start t1 with dg ticket claim t1");
     expect(humanOnly[0]).toContain("an agent's claim is rejected");
     expect(humanOnly.some((c) => c.startsWith(claim))).toBe(false);
+  });
+
+  // 導くかの組み合わせは model/ticket-base.test.ts（derivedBaseOf・decideTicketBase）が確かめる。ここは next が同じ決め方を引く経路の代表
+  it("feature モードで、この claim がまとまりの feature ブランチに名前を付けるときだけ、claim の手に --feature-branch を付けて値の選び方を案内する（EP-6・IT-5）", async () => {
+    const ctx = await prepared();
+    const commands = () =>
+      nextOf(ctx, facts({ ticket: { status: "todo", pr: undefined } })).commands.join("\n");
+    const arg = "--feature-branch <short-english-words>";
+    // github-flow は付けない
+    expect(commands()).not.toContain("--feature-branch");
+    await runCommand(configSet, asHuman(ctx), { key: "git.branching.mode", value: "feature" });
+    // 単位（epic）の外のチケットは既定の base から切るので付けない
+    expect(commands()).not.toContain("--feature-branch");
+
+    const human = asHuman(ctx);
+    await runCommand(epicCreate, human, { title: "Login flow" });
+    await runCommand(ticketUpdate, human, { ticket: "t1", epic: "e1" });
+    const named = nextOf(ctx, facts({ ticket: { status: "todo", pr: undefined } })).commands;
+    expect(named[0]).toBe(
+      `dg --json --actor agent ticket claim t1 --branch <short-english-words> ${arg} --no-run --approved-by human`,
+    );
+    expect(named).toContain(
+      `This claim names the feature branch of e1 ("Login flow"), which has no base yet: give --feature-branch short English words for what e1 is about, taken from that title, in lowercase letters, digits, and hyphens, up to ${BRANCH_VALUE_MAX} characters. dg records the branch as e1-<value>, writes it as the base of e1, and later tickets of e1 take it (see dg ticket claim --help)`,
+    );
+
+    // Epic に base が書いてあれば（前の claim か人が書いた）、claim はそれを使うので付けない
+    await runCommand(epicUpdate, human, { epic: "e1", base: "e1-login" });
+    expect(commands()).not.toContain("--feature-branch");
+    // チケットの指定があるときも付けない
+    await runCommand(epicUpdate, human, { epic: "e1", base: null });
+    expect(commands()).toContain(arg);
+    await runCommand(ticketUpdate, human, { ticket: "t1", base: "release/1.x" });
+    expect(commands()).not.toContain("--feature-branch");
   });
 
   it("統合チケット（promote を持つ）の着手の claim の手には --branch を付けず、付けないことを案内する。人に頼む文も同じ（TK-16）", async () => {

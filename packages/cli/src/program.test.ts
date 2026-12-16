@@ -1330,9 +1330,13 @@ describe("dg", () => {
     expect(claim).toContain(
       "<id>-<slug of the title> if the title is ASCII only, and <id> otherwise",
     );
-    // 作業ブランチの名前に接頭辞を付ける案内はない（feature/<ID> は、feature モードの base の名前としてだけ出る）
+    // 作業ブランチの名前に接頭辞を付ける案内はない。feature モードの base の名前も同じ <ID>-<value> の形で、--feature-branch が値を受ける
     expect(claim).not.toMatch(/\/(<id>|t12)-/);
-    expect(claim).toContain("the base feature/<ID>, such as feature/e3 or feature/s5");
+    expect(claim).not.toContain("feature/<ID>");
+    expect(claim).toContain(
+      "The branch is named <ID>-<value>, such as e3-login or s5-search, with the value of --feature-branch, or the ID alone (e3) without it",
+    );
+    expect(claim).toContain("--feature-branch <value>");
   });
 
   it("隠しコマンド merge-driver は frontmatter を 3-way マージして ours に書き、同じフィールドの競合は終了コード 1 にする。--help には出ない", async () => {

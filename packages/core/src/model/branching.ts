@@ -1,6 +1,6 @@
 // ブランチ戦略のモードと、config のブランチ戦略の値（BRANCHING_CONFIG_KEYS）の行き来（判断は ADR-039）。dg が持つモードは
 // github-flow と feature の 2 つで、config の git.branching.mode が選ぶ。feature は、Epic か Iteration（git.branching.unit）ごとの
-// feature/<ID> を claim が base に決めて作る（決めるのは model/ticket-base.ts の derivedBaseOf）。
+// feature ブランチ（<ID>-<値>。値は最初の claim が渡す）を claim が base に決めて作る（決めるのは model/ticket-base.ts の derivedBaseOf）。
 // config から読み取るのが readBranchingMode。モードと中の値から、今の config に書く値と前後を作るのが branchingAfter と
 // branchingChangesOf（dg config branching set）、新しい config に書く値を作るのが branchingValuesOf（dg init --branching）。
 // dg init --branching のプリセットは、モードごとに既定の中の値を持たせたもの。
@@ -37,7 +37,7 @@ export const BRANCHING_CONFIG_KEYS_TEXT = listText(BRANCHING_CONFIG_KEYS);
 export type BranchingMode =
   /** 作業ブランチを base から切って base へ squash する */
   | { mode: "github-flow"; base: string }
-  /** unit（Epic か Iteration）ごとの feature/<ID> へ作業を集める。base は、その feature ブランチの元で、単位の外のチケットの base */
+  /** unit（Epic か Iteration）ごとの feature ブランチ（<ID>-<値>）へ作業を集める。base は、その feature ブランチの元で、単位の外のチケットの base */
   | { mode: "feature"; base: string; unit: BranchingUnit };
 
 /**
@@ -239,5 +239,5 @@ export const BRANCHING_SUMMARIES: Record<BranchingPreset, string> = {
   "github-flow":
     "work branches are cut from main and squashed into main (the same settings as without --branching)",
   feature:
-    "the tickets of each Epic or each Iteration (--unit) gather on a branch named feature/<ID>, which dg ticket claim creates from main (dg ticket claim --help)",
+    "the tickets of each Epic or each Iteration (--unit) gather on a branch named <ID>-<value> (e3-login), which dg ticket claim names and creates from main (dg ticket claim --help)",
 };

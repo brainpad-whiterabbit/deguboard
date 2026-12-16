@@ -105,7 +105,7 @@ describe("config.branching", () => {
     expect(await head()).toBe(before);
   });
 
-  it("feature モードの config は feature と読み、base のない開いている Epic を feature/<ID> で並べる。github-flow に戻すと並べない", async () => {
+  it("feature モードの config は feature と読み、base のない開いている Epic を名前の形（e1-<value>）で並べる。github-flow に戻すと並べない", async () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);
     await runCommand(configBranchingSet, ctx, { mode: "feature" });
@@ -122,7 +122,7 @@ describe("config.branching", () => {
         .map((l) => [l.name, l.epics, l.iterations]),
     ).toEqual([
       ["main", [], []],
-      ["feature/e1", ["e1"], []],
+      ["e1-<value>", ["e1"], []],
     ]);
 
     await runCommand(configBranchingSet, ctx, { mode: "github-flow" });

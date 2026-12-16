@@ -16,10 +16,13 @@ import {
   decideReservation,
   decideReservationRollback,
   decideSessionClaim,
+  featureBranchValueUnused,
   holdingReservation,
   recordableSession,
+  requireFeatureBranchValue,
   sessionClaimHolds,
   workBranchName,
+  type FeatureBranchValueFacts,
   type ClaimFacts,
   type ClaimRejection,
   type ClaimReservationFacts,
@@ -268,6 +271,108 @@ describe("作業ブランチの名前の組み立て（ST-3）", () => {
     );
     expect(workBranchName("t12", "a".repeat(50))).toBe(`t12-${"a".repeat(50)}`);
     expect(() => workBranchName("t12", "a".repeat(51))).toThrow("51 characters long");
+  });
+});
+
+describe("feature ブランチの名前の値（claim の --feature-branch）", () => {
+  it("値に書けるものは作業ブランチの値と同じ（英小文字・数字・ハイフン、50 字まで）で、まとまりがわかる前は形だけを確かめる", () => {
+    for (const value of ["login", "search-page", "v2", "a".repeat(50)])
+      expect(() => requireFeatureBranchValue(value), value).not.toThrow();
+    expect(() => requireFeatureBranchValue("feature/login")).toThrow(
+      'The branch value "feature/login" has characters that cannot be used. Give short English words in lowercase letters, digits, and hyphens (dg records the branch as <ID>-<value>)',
+    );
+    for (const value of ["Login", "-x", "ログイン", "a b", "a_b"])
+      expect(() => requireFeatureBranchValue(value), value).toThrow(UsageError);
+    expect(() => requireFeatureBranchValue("a".repeat(51))).toThrow("51 characters long");
+    // まとまりがわからないうちは、ID で始まる値を拒まない（自分の ID かもしれない）
+    expect(() => requireFeatureBranchValue("e3-login")).not.toThrow();
+  });
+
+  it("まとまりがわかれば、自分の ID で始まる値は通し、別の ID（チケット・Epic・Iteration）で始まる値は拒む", () => {
+    for (const value of ["login", "e3-login", "e3", "e30x", "s", "t"])
+      expect(() => requireFeatureBranchValue(value, "e3"), value).not.toThrow();
+    for (const [value, other] of [
+      ["e30-login", "e30"],
+      ["e4", "e4"],
+      ["s5-search", "s5"],
+      ["t12-fix", "t12"],
+    ] as const)
+      expect(() => requireFeatureBranchValue(value, "e3"), value).toThrow(
+        `The feature branch value "${value}" starts with another ID (${other}). Leave the ID out: dg puts e3- in front of the value`,
+      );
+    expect(() => requireFeatureBranchValue("feat/x", "s5")).toThrow(
+      "dg records the branch as s5-<value>",
+    );
+  });
+
+  describe("値が使われなかったときの警告（featureBranchValueUnused）", () => {
+    const derived = { base: "e3-login", from: "epic", derived: true } as const;
+    const unused = (over: Partial<FeatureBranchValueFacts>) =>
+      featureBranchValueUnused({
+        value: "login",
+        mode: "feature",
+        base: derived,
+        group: "e3",
+        ...over,
+      });
+
+    it("値を渡していないか、導いた base の名前になったときは、何も言わない", () => {
+      expect(unused({})).toBeUndefined();
+      for (const base of [
+        derived,
+        { base: "e3-auth", from: "epic" },
+        { base: "main", from: "default" },
+      ])
+        expect(unused({ value: undefined, base }), base.base).toBeUndefined();
+      expect(unused({ value: undefined, mode: "github-flow" })).toBeUndefined();
+    });
+
+    it("Epic・Iteration に base が書いてある（人が書いた・前の claim か同時の claim が書いた）：その base をそのまま使うと言う", () => {
+      expect(unused({ base: { base: "e3-auth", from: "epic" } })).toBe(
+        "--feature-branch login was not used: e3 already has the base e3-auth, which is used as it is. The value names only the branch that a claim writes as the base of an Epic or an Iteration with no base in the feature mode (dg ticket claim --help)",
+      );
+      // 単位でないほうに人が書いた base が先に使われたときも、その持ち主を言う
+      expect(unused({ base: { base: "release/1.x", from: "iteration" }, group: "s5" })).toContain(
+        "s5 already has the base release/1.x, which is used as it is",
+      );
+    });
+
+    it("base を外したまとまりに dg が作った記録が残っている：claim はその記録のブランチに戻るので、値は使われなかったと言う", () => {
+      expect(
+        unused({
+          value: "auth",
+          base: { base: "e3-login", from: "epic", derived: true, recorded: true },
+        }),
+      ).toBe(
+        "--feature-branch auth was not used: e3 has a feature branch that dg created before (e3-login, its base_created), and this claim writes that branch as its base again (dg ticket claim --help)",
+      );
+      // 値を渡していなければ、何も言わない
+      expect(
+        unused({
+          value: undefined,
+          base: { base: "e3-login", from: "epic", derived: true, recorded: true },
+        }),
+      ).toBeUndefined();
+    });
+
+    it("チケットの指定・単位の外・閉じたまとまり：チケットの base と出どころを言う", () => {
+      expect(unused({ base: { base: "hotfix", from: "ticket" }, group: undefined })).toContain(
+        "the ticket's base is hotfix (base_from ticket), not a feature branch that this claim names",
+      );
+      expect(unused({ base: { base: "main", from: "default" }, group: undefined })).toContain(
+        "the ticket's base is main (base_from default)",
+      );
+    });
+
+    it("github-flow：モードが feature ブランチに名前を付けないと言う（base の出どころが何でも）", () => {
+      for (const [base, group] of [
+        [{ base: "main", from: "default" }, undefined],
+        [{ base: "e3-auth", from: "epic" }, "e3"],
+      ] as const)
+        expect(unused({ mode: "github-flow", base, group })).toContain(
+          "config's git.branching.mode is github-flow, so claim names no feature branch",
+        );
+    });
   });
 });
 

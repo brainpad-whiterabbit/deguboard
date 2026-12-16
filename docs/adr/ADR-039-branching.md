@@ -4,7 +4,7 @@
 
 ## 要約
 
-base（作業ブランチの元で、マージの向き先になるブランチ）は、リポジトリに 1 つではなくチケットごとに持つ。claim が、チケットの指定＞Epic の base＞Iteration の base＞既定（`git.base_branch`）の順で最初にあるものを選び、チケットに記録する。ラベルは base を決めない。記録した base は、後で config・Epic・Iteration を変えても動かない。作業ブランチを切る元も、品質ゲート・マージ・照合・片付けの判定も、記録した base で行う。ブランチ戦略のモードは dg が 2 つ持ち、config の `git.branching.mode` で選ぶ：github-flow（既定）と、Epic か Iteration（`git.branching.unit`）ごとの `feature/<ID>` にチケットを集める feature。feature では、作業ブランチを切る claim が、base の書いていない単位の Epic・Iteration にその名前を base として書いて作る。人が書いた base が先で、claim が書いた base はモードを戻しても残る。積み上げる PR は、前のチケットの作業ブランチを base に指定して表し、前のチケットが done になったら、照合が後のチケットの base を前の base へ付け替える。マージの方法は base で変えず、`merge.method` の 1 つにする。作業ブランチの名前はいつも `<id>-<値>` で、接頭辞を付けない。長く続くブランチどうしの統合は、専用の欄を持つチケットで進める（[ADR-040](ADR-040-promote.md)）。
+base（作業ブランチの元で、マージの向き先になるブランチ）は、リポジトリに 1 つではなくチケットごとに持つ。claim が、チケットの指定＞Epic の base＞Iteration の base＞既定（`git.base_branch`）の順で最初にあるものを選び、チケットに記録する。ラベルは base を決めない。記録した base は、後で config・Epic・Iteration を変えても動かない。作業ブランチを切る元も、品質ゲート・マージ・照合・片付けの判定も、記録した base で行う。ブランチ戦略のモードは dg が 2 つ持ち、config の `git.branching.mode` で選ぶ：github-flow（既定）と、Epic か Iteration（`git.branching.unit`）ごとのブランチ（`<ID>-<値>`）にチケットを集める feature。feature では、作業ブランチを切る claim が、base の書いていない単位の Epic・Iteration にその名前を base として書いて作る。人が書いた base が先で、claim が書いた base はモードを戻しても残る。積み上げる PR は、前のチケットの作業ブランチを base に指定して表し、前のチケットが done になったら、照合が後のチケットの base を前の base へ付け替える。マージの方法は base で変えず、`merge.method` の 1 つにする。作業ブランチの名前はいつも `<id>-<値>` で、接頭辞を付けない。長く続くブランチどうしの統合は、専用の欄を持つチケットで進める（[ADR-040](ADR-040-promote.md)）。
 
 ## 背景
 
@@ -57,7 +57,7 @@ base は config の `git.base_branch` の 1 つだけで、どのチケットも
 ### ブランチ戦略のモードは github-flow と feature の 2 つで、config が選ぶ
 
 - モードはチームの config の `git.branching.mode`、feature の単位（Epic か Iteration）は `git.branching.unit` で選ぶ
-- feature では、作業ブランチを切る claim だけが、チケットの単位から `feature/<ID>`（名前の形は固定）を導く。人が書いた base（チケットの指定・Epic・Iteration。単位でないほうも含む）が先で、導いた base はどれもないときだけ、既定の前に使う
+- feature では、作業ブランチを切る claim だけが、チケットの単位から `<ID>-<値>`（値は最初の claim が渡し、省けば ID だけ）を導く。人が書いた base（チケットの指定・Epic・Iteration。単位でないほうも含む）が先で、導いた base はどれもないときだけ、既定の前に使う
 - 導いた base を使う claim は、その名前を単位の Epic・Iteration の `base` に書く。後のチケットは書いてある base として読むので、モードを戻しても同じブランチに集まる。ブランチの作成と記録は、人が書いた base と同じ（上の節）
 - 導くかを決めるのは git を読まない関数（`packages/core/src/model/ticket-base.ts` の `derivedBaseOf`）、Epic・Iteration に何を書くかは `packages/core/src/commands/base-create-judge.ts` の `decideGroupBaseWrite` で、組み合わせはそれぞれのテストが正本。導かない場合は `dg ticket claim --help`、モードのコマンドは `dg config branching --help`
 
@@ -85,12 +85,13 @@ base は config の `git.base_branch` の 1 つだけで、どのチケットも
 
 ## 採らなかった案
 
-- **ブランチ戦略を dg に組み込まず、モードを記録しない値の呼び名にする（前の判断）**：base を書き忘れたまとまりのチケットが、黙って既定の base へ向かった（上の理由）。戦略を 2 つに絞ったので、組み込んでも選択肢がチームごとの違いを吸えない問題は残らない
-- **git-flow・環境ブランチなど、ほかの戦略もモードとして持つ（`git.branching.mode: git-flow`）**：戦略の名前は同じでも、ブランチの名前・統合の向き・hotfix の扱いはチームごとに違い、選択肢がその違いを吸えない。release ブランチや hotfix の 1 枚は、今の出どころで書ける（上の理由）
-- **feature ブランチの名前をチームが決める（`feature/<slug>` や接頭辞の設定）**：決める項目が増え、ブランチからまとまりを ID で引けなくなる。別の名前は、人が base に書けば先に使う
+- **ブランチ戦略を dg に組み込まず、モードを記録しない値の呼び名にする（前の判断）**：base を書き忘れたまとまりのチケットが、黙って既定の base へ向かった。戦略を 2 つに絞ったので、組み込んでも選択肢がチームごとの違いを吸えない問題は残らない
+- **git-flow・環境ブランチなど、ほかの戦略もモードとして持つ**：戦略の名前は同じでも、ブランチの名前・統合の向き・hotfix の扱いはチームごとに違い、選択肢がその違いを吸えない。release ブランチや hotfix の 1 枚は、今の出どころで書ける
+- **feature モードの名前を git-flow にする**：git-flow は develop・release・hotfix を使う別の流れを指し、v1.14.0 に同じ名前で意味の違うプリセットがあった
+- **feature ブランチの名前を `feature/<ID>` に固定するか、チームが決める**：前者は作業ブランチ（`<id>-<値>`）と形が揃わず、中身がわからない。後者は決める項目が増える。別の名前は、人が base に書けば先に使う
 - **導いた base を Epic・Iteration に書かず、claim のたびに導く**：モードを戻した後のチケットだけが既定の base へ向かい、1 つのまとまりの変更が 2 つのブランチに分かれる
 - **base を記録せず、判定のたびに決め直す**：config・Epic・Iteration を変えると、作業中のチケットの向き先がその場で動き、切った元とも PR の向き先とも食い違う。どの値で判定したかも後から追えない
-- **ラベルの決まりで base を決め（`git.label_bases`）、作業ブランチに接頭辞を付ける（`git.label_prefixes`。`hotfix/t12-x`）**：戦略を 2 つに絞った（上の決定）ので、ラベルごとに向き先を分ける決まりも、git-flow の `hotfix/` のような名前に合わせる決まりも要らない。例外の 1 枚はチケットの指定で書ける
-- **積み上げた作業を、前のチケットのマージの後に rebase で付け替える**：push 済みのブランチを force push で書き換え、見直した SHA が消えて見直しをやり直す。作業中の worktree とも食い違う
+- **ラベルの決まりで base を決め（`git.label_bases`）、作業ブランチに接頭辞を付ける（`git.label_prefixes`。`hotfix/t12-x`）**：戦略を 2 つに絞ったので、ラベルごとに向き先を分ける決まりも、git-flow の `hotfix/` のような名前に合わせる決まりも要らない
+- **積み上げた作業を、前のチケットのマージの後に rebase で付け替える**：push 済みのブランチを force push で書き換え、見直した SHA が消えて見直しをやり直す
 - **`--branch` の値に `/` を許し、接頭辞を claim する側が書く**：名前の形が揃わず、`feat/x` のように ID のない名前や、ID が先頭にない名前を受けることになる
 - **base の名前のパターンごとの決まり（`merge.base_methods`）でマージの方法を選ぶ**：戦略を 2 つに絞ったので、向き先ごとに方法を分ける決まりは要らない。統合の履歴は統合チケットのマージコミットで残り、例外の 1 回は `--method` で選べる

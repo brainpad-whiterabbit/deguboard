@@ -116,7 +116,7 @@ flowchart LR
   E -->|not set| I["Iteration's base"]
   I -->|set| R
   I -->|not set| F["Feature mode, and the ticket<br/>is in an Epic or Iteration of its unit"]
-  F -->|yes| W["feature/e3 or feature/s5<br/>(claim writes it as their base)"]
+  F -->|yes| W["e3-login or s5-search<br/>(claim names it and writes it as their base)"]
   W --> R
   F -->|no| D["git.base_branch"]
   D --> R
@@ -124,7 +124,7 @@ flowchart LR
   C --> U["Cutting the work branch, the quality gate,<br/>the merge, sync, and cleanup read this base"]
 ```
 
-In the feature mode (`git.branching.mode: feature`), a claim that cuts a work branch gives the ticket's Epic (or its Iteration, by `git.branching.unit`) the base `feature/<ID>` when no base is written: it writes that name as the base of the Epic or the Iteration, and creates the branch from `git.base_branch` when the remote does not have it. Later tickets read it as a written base, also after the mode returns to `github-flow`.
+In the feature mode (`git.branching.mode: feature`), a claim that cuts a work branch gives the ticket's Epic (or its Iteration, by `git.branching.unit`) a feature branch as its base when no base is written. The branch is named `<ID>-<value>` (`e3-login`), with the short English words that the claim gives, or the ID alone without them. The claim writes that name as the base of the Epic or the Iteration, and creates the branch from `git.base_branch` when the remote does not have it. Later tickets read it as a written base, also after the mode returns to `github-flow`.
 
 The ticket's labels do not choose its base. The recorded base does not follow later changes to the config, the Epic, or the Iteration. Only `dg ticket update --base` and the retargeting of stacked work below change it.
 

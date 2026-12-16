@@ -57,16 +57,16 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 ## ブランチ戦略を選ぶ
 
-dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選ぶ。チケットは claim のときに base のブランチを記録する（チケットの指定・Epic・Iteration・`git.base_branch` の順に見る）。`github-flow`（既定）はこれだけ。`feature` は、Epic ごとか Iteration ごと（`git.branching.unit`：`epic` か `iteration`）のチケットを、`feature/e3` のような `feature/<ID>` という名前のブランチに集める：base が書いていなければ、作業ブランチを切る最初の claim が、その名前を Epic か Iteration の base に書き、`git.base_branch` からブランチを作る。`dg init --branching <プリセット>` は、モードの設定を新しいボードの config に書き出す：
+dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選ぶ。チケットは claim のときに base のブランチを記録する（チケットの指定・Epic・Iteration・`git.base_branch` の順に見る）。`github-flow`（既定）はこれだけ。`feature` は、Epic ごとか Iteration ごと（`git.branching.unit`：`epic` か `iteration`）のチケットを、`e3-login` のような `<ID>-<値>` という名前のブランチに集める（チケットの作業ブランチ `t12-fix-login` と同じ形）：base が書いていなければ、作業ブランチを切る最初の claim がブランチに名前を付け（`--feature-branch <短い英語>`。省くと ID だけの `e3`）、その名前を Epic か Iteration の base に書き、`git.base_branch` からブランチを作る。`dg init --branching <プリセット>` は、モードの設定を新しいボードの config に書き出す：
 
-| プリセット            | 書く設定                                                                           | 作業の進み方                                                                                                                                                  |
-| --------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `github-flow`（既定） | `git.base_branch: main`                                                            | 作業ブランチを `main` から切り、`main` へマージする。`--branching` なしの `dg init` と同じ                                                                    |
-| `feature`             | `git.base_branch: main`・`git.branching.mode: feature`・`git.branching.unit: epic` | 作業ブランチをチケットの Epic の `feature/<ID>` から切り、そこへマージする。`--unit iteration` なら Iteration ごとに 1 本。単位の外のチケットは `main` を使う |
+| プリセット            | 書く設定                                                                           | 作業の進み方                                                                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github-flow`（既定） | `git.base_branch: main`                                                            | 作業ブランチを `main` から切り、`main` へマージする。`--branching` なしの `dg init` と同じ                                                                                   |
+| `feature`             | `git.base_branch: main`・`git.branching.mode: feature`・`git.branching.unit: epic` | 作業ブランチをチケットの Epic の feature ブランチ（`e3-login`）から切り、そこへマージする。`--unit iteration` なら Iteration ごとに 1 本。単位の外のチケットは `main` を使う |
 
 - `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから、プリセットを使います：`~/.local/share/deguboard/dg init --branching <プリセット>`。
 - 後からモードや中の値を替えるときは、`dg config branching set <モード>` を実行する（例：`dg config branching set feature --unit iteration`。`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。省いた値は今のまま
-- dg が作った `feature/<ID>` のブランチは、統合チケットで `git.base_branch` へ統合する：Epic か Iteration のチケットがすべて done になると `dg next` が起票を勧め、起票は人が承認する。統合するまで、`dg epic close` と `dg iteration close` は拒まれて手順を返す。`/dgrelease` は、リリースの準備の前に Iteration のブランチを統合する
+- dg が作った feature ブランチは、統合チケットで `git.base_branch` へ統合する：Epic か Iteration のチケットがすべて done になると `dg next` が起票を勧め、起票は人が承認する。統合するまで、`dg epic close` と `dg iteration close` は拒まれて手順を返す。`/dgrelease` は、リリースの準備の前に Iteration のブランチを統合する
 - モードを替えても、始めた作業は動かない。claim が Epic・Iteration に書いた base は、`github-flow` に戻しても残り、後のチケットはそこに集まり続ける。戻した後に外すときは `dg epic update <id> --base none` か `dg iteration update <id> --base none`。細部は `dg config branching set --help` と `dg ticket claim --help`
 
 ## Workflow
