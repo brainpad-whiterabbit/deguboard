@@ -111,6 +111,7 @@ import { pathExists } from "../storage/exists.js";
 import { checkReferences } from "../storage/integrity.js";
 import type { Issue } from "../storage/issue.js";
 import { CONFIG_FILE, LABELS_FILE, WORKFLOW_FILE } from "../storage/paths.js";
+import { REMOVED_CONFIG_KEYS, removedConfigIssues } from "../storage/removed-config-keys.js";
 import { cyclePath, findCrossingCycle } from "../storage/wait-cycle.js";
 import { defaultWorkflowFile } from "../workflow/resolve.js";
 import { retargetWork, type RetargetedBase } from "./base-retarget.js";
@@ -1218,7 +1219,8 @@ export const validate = defineCommand({
   name: "validate",
   group: "setup",
   summary:
-    "Show unreadable files and inconsistent references. ok is false if there are errors. An unreadable review findings list (reviews/<ticket>.yaml) is a warning",
+    "Show unreadable files and inconsistent references. ok is false if there are errors. An unreadable review findings list (reviews/<ticket>.yaml) is a warning. " +
+    `So is an item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml, whatever its value: the warning names the item and the command that removes it`,
   input: z.object({}),
   write: false,
   needs: "store",
@@ -1226,6 +1228,8 @@ export const validate = defineCommand({
     await ctx.store.rescan();
     const issues = [
       ...ctx.store.issues,
+      // store.issues には入れない：VS Code の状態の表示が、その件数を読めないファイルの数として出す
+      ...removedConfigIssues(ctx.store.teamConfig),
       ...checkReferences(ctx.store),
       ...(await reviewListIssues(ctx.repo)),
     ];
@@ -1444,7 +1448,8 @@ export const configShow = defineCommand({
   name: "config.show",
   group: "setup",
   summary:
-    "Show settings filled in with defaults: the values each command uses, layered as personal overrides (deguboard-local/config.yaml) > team config.yaml > defaults",
+    "Show settings filled in with defaults: the values each command uses, layered as personal overrides (deguboard-local/config.yaml) > team config.yaml > defaults. " +
+    `An item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml, whatever its value, is named in a warning with the command that removes it (dg validate shows the same warning)`,
   input: z.object({
     fields: z
       .boolean()
@@ -1458,23 +1463,30 @@ export const configShow = defineCommand({
   async run(ctx, input) {
     // 同じ文脈で config.set した後も今の値を出すよう、ctx.config（開いたときの写し）でなく store から読む
     const config = ctx.store.config;
+    const warnings = removedConfigIssues(ctx.store.teamConfig).map(
+      (i) => `${i.path}: ${i.message}`,
+    );
     if (input.fields) {
-      return ok<ConfigShowView | Config>({
-        config,
-        team: ctx.store.teamConfig,
-        local: ctx.store.localConfig,
-        defaults: defaultConfig(),
-        fields: configFields(),
-        label_axes_state: labelAxesState(ctx.store.teamConfig.labels.axes),
-        label_axis_candidates: LABEL_AXIS_CANDIDATES,
-        remotes: await listRemotes(ctx.repo),
-        data_remotes: {
-          team: await shownDataRemote(ctx.repo, ctx.store.teamConfig),
-          config: await shownDataRemote(ctx.repo, config),
+      return ok<ConfigShowView | Config>(
+        {
+          config,
+          team: ctx.store.teamConfig,
+          local: ctx.store.localConfig,
+          defaults: defaultConfig(),
+          fields: configFields(),
+          label_axes_state: labelAxesState(ctx.store.teamConfig.labels.axes),
+          label_axis_candidates: LABEL_AXIS_CANDIDATES,
+          remotes: await listRemotes(ctx.repo),
+          data_remotes: {
+            team: await shownDataRemote(ctx.repo, ctx.store.teamConfig),
+            config: await shownDataRemote(ctx.repo, config),
+          },
         },
-      });
+        undefined,
+        warnings,
+      );
     }
-    return ok<ConfigShowView | Config>(config);
+    return ok<ConfigShowView | Config>(config, undefined, warnings);
   },
 });
 
