@@ -25,21 +25,15 @@ const epic = (over: Partial<EpicFacts> = {}): EpicFacts => ({
 });
 
 const board = (over: Partial<PromoteBoardFacts> = {}): PromoteBoardFacts => ({
-  promotions: [],
   defaultBase: "main",
   openPromotes: [],
   ...over,
 });
 
-const fromEpic: PromoteCandidate = {
-  from: "feature/x",
-  to: "main",
-  reason: "epic_done",
-  epic: "e1",
-};
+const fromEpic: PromoteCandidate = { from: "feature/x", to: "main", epic: "e1" };
 
 describe("統合の候補（promoteCandidatesOf）", () => {
-  it("Epic にも宣言にも当たらなければ、候補はない", () => {
+  it("Epic に入っていないチケットには、候補はない", () => {
     expect(promoteCandidatesOf(board())).toEqual([]);
   });
 
@@ -80,10 +74,7 @@ describe("統合の候補（promoteCandidatesOf）", () => {
     ).toEqual([]);
   });
 
-  it("Epic の base の統合する先は、宣言にその base を from とする項目があればその to、なければ既定の base。base が統合する先と同じなら候補にしない", () => {
-    expect(promoteCandidatesOf(board({ epic: epic(), promotions: ["feature/x=develop"] }))).toEqual(
-      [{ ...fromEpic, to: "develop" }],
-    );
+  it("Epic の base の統合する先は既定の base。base が統合する先と同じなら候補にしない", () => {
     expect(promoteCandidatesOf(board({ epic: epic(), defaultBase: "trunk" }))).toEqual([
       { ...fromEpic, to: "trunk" },
     ]);
@@ -92,31 +83,10 @@ describe("統合の候補（promoteCandidatesOf）", () => {
     ).toEqual([]);
   });
 
-  it("宣言の各項目は候補になる。形に合わない項目は読まない", () => {
-    expect(
-      promoteCandidatesOf(board({ promotions: ["develop=staging", "oops", "staging=main"] })),
-    ).toEqual([
-      { from: "develop", to: "staging", reason: "promotion" },
-      { from: "staging", to: "main", reason: "promotion" },
-    ]);
-  });
-
-  it("Epic の候補を先に置き、同じ組の宣言とは 1 つにまとめる", () => {
-    expect(
-      promoteCandidatesOf(board({ epic: epic(), promotions: ["develop=main", "feature/x=main"] })),
-    ).toEqual([fromEpic, { from: "develop", to: "main", reason: "promotion" }]);
-  });
-
   it("同じ from と to の終わっていない統合チケットがある候補は外す。from か to が違う統合チケットでは外さない", () => {
-    const facts = board({ epic: epic(), promotions: ["develop=main"] });
+    const facts = board({ epic: epic() });
     expect(
-      promoteCandidatesOf({
-        ...facts,
-        openPromotes: [
-          { from: "feature/x", to: "main" },
-          { from: "develop", to: "main" },
-        ],
-      }),
+      promoteCandidatesOf({ ...facts, openPromotes: [{ from: "feature/x", to: "main" }] }),
     ).toEqual([]);
     expect(
       promoteCandidatesOf({
@@ -126,12 +96,12 @@ describe("統合の候補（promoteCandidatesOf）", () => {
           { from: "staging", to: "main" },
         ],
       }),
-    ).toHaveLength(2);
+    ).toEqual([fromEpic]);
   });
 });
 
 describe("起票を勧めるか（suggestPromotes）", () => {
-  const candidate: PromoteCandidate = { from: "develop", to: "main", reason: "promotion" };
+  const candidate: PromoteCandidate = { from: "feature/y", to: "main", epic: "e2" };
   const pending = (read: { commits: number; changes: boolean } | undefined) =>
     new Map([[promotionKeyOf(candidate), read]]);
 
@@ -154,7 +124,7 @@ describe("起票を勧めるか（suggestPromotes）", () => {
         [fromEpic, candidate],
         new Map([
           ["feature/x=main", { commits: 2, changes: true }],
-          ["develop=main", { commits: 0, changes: false }],
+          ["feature/y=main", { commits: 0, changes: false }],
         ]),
       ),
     ).toEqual([{ ...fromEpic, commits: 2 }]);
@@ -166,15 +136,15 @@ describe("勧めの文（promoteSuggestionStep）", () => {
     expect(promoteSuggestionStep([])).toBeNull();
   });
 
-  it("人に聞く文は根拠と、承認のときだけ起票することを言い、コマンドは承認の後の起票を 1 つずつ返す。Epic の候補は Epic に入れる", () => {
+  it("人に聞く文は根拠と、承認のときだけ起票することを言い、コマンドは承認の後の、その Epic に入れる起票を 1 つずつ返す", () => {
     const step = promoteSuggestionStep([
       { ...fromEpic, commits: 2 },
-      { from: "develop", to: "main", reason: "promotion", commits: 5 },
+      { from: "feature/y", to: "main", epic: "e2", commits: 5 },
     ]);
     expect(step?.ask).toContain("feature/x has changes that main does not have (2 commits");
     expect(step?.ask).toContain("every ticket of Epic e1 is done, and dg created its base branch");
-    expect(step?.ask).toContain("develop has changes that main does not have (5 commits");
-    expect(step?.ask).toContain("config's git.promotions lists develop=main");
+    expect(step?.ask).toContain("feature/y has changes that main does not have (5 commits");
+    expect(step?.ask).toContain("every ticket of Epic e2 is done, and dg created its base branch");
     expect(step?.ask).toContain("Ask a person whether to file a promote ticket");
     expect(step?.ask).toContain("when declined or not answered, file nothing");
     expect(step?.ask).toContain("Ask even in a flow that a person started with --auto");
@@ -183,7 +153,7 @@ describe("勧めの文（promoteSuggestionStep）", () => {
         "dg --json --actor agent ticket create 'Merge feature/x into main' --promote-from feature/x --promote-to main --epic e1 --created-by human --approved-by human",
       ),
       expect.stringContaining(
-        "dg --json --actor agent ticket create 'Merge develop into main' --promote-from develop --promote-to main --created-by human --approved-by human",
+        "dg --json --actor agent ticket create 'Merge feature/y into main' --promote-from feature/y --promote-to main --epic e2 --created-by human --approved-by human",
       ),
     ]);
     for (const command of step?.commands ?? [])

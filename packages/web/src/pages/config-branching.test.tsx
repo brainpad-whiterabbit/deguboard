@@ -76,15 +76,14 @@ const lane = (
 });
 
 /**
- * develop に集めて main へ統合する手で入れた決まり（どのモードでも作れないのでカスタム）に、Epic e3 の base（dg が作った
- * feature/login）と、Iteration s4 の base（release/1.x）を足したグラフ。画面は core の判定をしないので、データは手で組む
+ * develop を base にする github-flow に、Epic e3 の base（dg が作った feature/login）と、Iteration s4 の base（release/1.x）を
+ * 足したグラフ。画面は core の判定をしないので、データは手で組む
  */
-const GIT_FLOW: BranchingView = {
-  mode: { mode: "custom" },
+const WITH_GROUPS: BranchingView = {
+  mode: { mode: "github-flow", base: "develop" },
   graph: {
     lanes: [
       lane("develop", "branch", { default: true }),
-      lane("main", "branch"),
       lane("feature/login", "branch", { epics: ["e3"] }),
       lane("release/1.x", "branch", { iterations: ["s4"] }),
       lane("<id>-<value>", "work", { base: "develop" }),
@@ -102,12 +101,11 @@ const GIT_FLOW: BranchingView = {
       { from: "<id>-<value>", to: "develop", kind: "work", method: "squash" },
       { from: "<id>-<value>", to: "feature/login", kind: "work", method: "squash" },
       { from: "<id>-<value>", to: "release/1.x", kind: "work", method: "squash" },
-      { from: "develop", to: "main", kind: "promote", method: "merge" },
       { from: "feature/login", to: "develop", kind: "promote", method: "merge" },
     ],
   },
   keys: BRANCHING_KEYS,
-  ...branchingStarts({ mode: "custom" }, "develop"),
+  ...branchingStarts({ mode: "github-flow", base: "develop" }),
 };
 
 /**
@@ -284,24 +282,14 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     expect(more()!.open).toBe(true);
   });
 
-  it("どのモードの値とも一致しなければ、中の値の代わりにカスタムと出す", async () => {
-    const { client } = branchingClient({ ...GIT_FLOW, mode: { mode: "custom" } });
-    mount(client);
-    await screen.findByText("コミットの仕方");
-    await waitFor(() => expect(modeText()).toContain("カスタム"));
-    expect(modeText()).toContain("どのモードの値とも一致しない");
-    expect(modeText()).not.toContain("基準のブランチ");
-  });
-
   it("グラフは core のレーン・分かれ目・合流を描くだけ：作業ブランチは base のすぐ下、統合の合流は印を付けて出す", async () => {
-    const { client } = branchingClient(GIT_FLOW);
+    const { client } = branchingClient(WITH_GROUPS);
     mount(client);
     await screen.findByText("コミットの仕方");
-    await waitFor(() => expect(modeText()).toContain("カスタム"));
+    await waitFor(() => expect(modeText()).toContain("基準のブランチ: develop"));
     expect(drawnLanes()).toEqual([
       "branch:develop",
       "work:<id>-<value>",
-      "branch:main",
       "branch:feature/login",
       "work:<id>-<value>",
       "branch:release/1.x",
@@ -319,11 +307,10 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
       "<id>-<value> → develop squash",
       "<id>-<value> → feature/login squash",
       "<id>-<value> → release/1.x squash",
-      "develop → main 統合 merge",
       "feature/login → develop 統合 merge",
     ]);
     const svg = section()!.querySelector("svg")!;
-    expect(svg.querySelectorAll(".config-branching-merge.promote.dot")).toHaveLength(2);
+    expect(svg.querySelectorAll(".config-branching-merge.promote.dot")).toHaveLength(1);
   });
 
   it("節の値を保存すると config.branching を読み直し、モードとグラフを新しい値で描き直す", async () => {
@@ -349,7 +336,7 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     mount(client);
     await screen.findByText("コミットの仕方");
     await waitFor(() => expect(modeText()).toContain("基準のブランチ: main"));
-    view = GIT_FLOW;
+    view = WITH_GROUPS;
     // 画面は読み込み中の印（store.loading）が下りたのを合図に読み直すので、印が立った描画を先に流す
     // （1 つの act で reload を待つと、立てて下ろすまでがまとめて描かれ、印の変化が画面に届かない）
     let reloaded: Promise<void> = Promise.resolve();
@@ -357,11 +344,10 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
       reloaded = probed.store!.reload();
     });
     await act(() => reloaded);
-    await waitFor(() => expect(modeText()).toContain("カスタム"));
+    await waitFor(() => expect(modeText()).toContain("基準のブランチ: develop"));
     expect(drawnLanes()).toEqual([
       "branch:develop",
       "work:<id>-<value>",
-      "branch:main",
       "branch:feature/login",
       "work:<id>-<value>",
       "branch:release/1.x",
@@ -387,13 +373,13 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
     fireEvent.click(box);
     await waitFor(() => expect(pending.length).toBeGreaterThan(0));
     await waitFor(() => expect(box.disabled).toBe(false));
-    client.handlers["config.branching"] = () => ({ ...GIT_FLOW, mode: { mode: "custom" } });
+    client.handlers["config.branching"] = () => WITH_GROUPS;
     fireEvent.click(box);
-    await waitFor(() => expect(modeText()).toContain("カスタム"));
+    await waitFor(() => expect(modeText()).toContain("基準のブランチ: develop"));
     // 止めていた古い応答が後から返っても、描き直さない
     for (const resolve of pending) resolve();
     await settle();
-    expect(modeText()).toContain("カスタム");
+    expect(modeText()).toContain("基準のブランチ: develop");
   });
 
   it("読めなければ理由を節の中に出し、項目の欄はそのまま使える", async () => {
@@ -429,23 +415,21 @@ describe("設定画面のブランチ戦略の節（config.branching を読む�
 
 describe("ブランチ戦略の節の部品", () => {
   it("branchingLayout は作業ブランチを base のすぐ下に並べ、どの分かれ目と合流にも座標を付ける。Epic の base は分かれ目から始める", () => {
-    const layout = branchingLayout(GIT_FLOW.graph);
+    const layout = branchingLayout(WITH_GROUPS.graph);
     expect(layout.rows.map((r) => r.lane.name)).toEqual([
       "develop",
       "<id>-<value>",
-      "main",
       "feature/login",
       "<id>-<value>",
       "release/1.x",
       "<id>-<value>",
     ]);
     // 作業ブランチは base ごとに別の行（名前が同じでも base で一意）
-    expect(new Set(layout.rows.map((r) => r.key)).size).toBe(7);
+    expect(new Set(layout.rows.map((r) => r.key)).size).toBe(6);
     expect(layout.works).toHaveLength(3);
     expect(layout.works.every((w) => w.forked && w.merge !== undefined)).toBe(true);
     expect(layout.baseForks).toHaveLength(2);
     expect(layout.promotes.map((p) => `${p.merge.from}>${p.merge.to}`)).toEqual([
-      "develop>main",
       "feature/login>develop",
     ]);
     // 作業ブランチの線は base の分かれ目より右から、統合はどの作業ブランチの合流より右に置く
@@ -459,8 +443,7 @@ describe("ブランチ戦略の節の部品", () => {
     expect(layout.width).toBeGreaterThan(Math.max(...layout.promotes.map((p) => p.x)));
   });
 
-  it("modeValues はモードの値を表示名と値の組にし、カスタムは値を持たない", () => {
+  it("modeValues はモードの値を表示名と値の組にする", () => {
     expect(modeValues({ mode: "github-flow", base: "main" })).toEqual([["基準のブランチ", "main"]]);
-    expect(modeValues({ mode: "custom" })).toEqual([]);
   });
 });

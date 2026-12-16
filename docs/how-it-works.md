@@ -129,7 +129,7 @@ The ticket's screen shows its recorded base in the "Work" group, with the source
 
 Each diagram shows one case. The ticket names are examples.
 
-**Integration (a promote ticket).** A long-lived branch `feature-x` is merged into `main`. The promote ticket uses `feature-x` as its work branch and `main` as its base, so the PR's head is the long-lived branch itself. `dg next` suggests filing it; a person approves the filing.
+**Integration (a promote ticket).** A long-lived branch `feature-x` is merged into `main`. The promote ticket uses `feature-x` as its work branch and `main` as its base, so the PR's head is the long-lived branch itself. When dg created `feature-x` as the base of an Epic and every ticket of the Epic is done, `dg next` suggests filing it; a person approves the filing.
 
 ```mermaid
 gitGraph

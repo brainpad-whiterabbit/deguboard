@@ -40,19 +40,18 @@ import type {
 
 /**
  * config.branching の結果の keys（core の BRANCHING_CONFIG_KEYS。web は core の実行時の定数を取り込まないので写し、
- * 並びは core の commands/branching.test.ts が確かめる）
+ * 中身は core の commands/branching.test.ts が確かめる）
  */
-export const BRANCHING_KEYS = ["git.base_branch", "git.promotions"];
+export const BRANCHING_KEYS = ["git.base_branch"];
 
 /**
  * config.branching の結果の starts（モードごとの入れ始めの中の値）と inputs（中の値の名前から入力の名前）を、core の関数で
- * 作ったもの。base は今の git.base_branch で、省けば読み取ったモードの base（カスタムは main）
+ * 作ったもの
  */
 export function branchingStarts(
   mode: BranchingView["mode"],
-  base = mode.mode === "custom" ? "main" : mode.base,
 ): Pick<BranchingView, "starts" | "inputs"> {
-  return { starts: branchingStartsOf(mode, base), inputs: MODE_VALUE_INPUTS };
+  return { starts: branchingStartsOf(mode, mode.base), inputs: MODE_VALUE_INPUTS };
 }
 
 export interface Fixture {

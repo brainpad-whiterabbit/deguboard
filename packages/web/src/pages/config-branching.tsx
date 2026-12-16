@@ -273,11 +273,6 @@ function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
   );
 }
 
-/** 読み取ったモードの表示名（どのモードの値とも一致しなければカスタム）。節の先頭と、閉じた節の見出し（config.tsx）が出す */
-export function branchingModeName(mode: BranchingView["mode"]): string {
-  return mode.mode === "custom" ? tr("カスタム") : mode.mode;
-}
-
 /**
  * モードの行の下の注記。図より先に目に入るので短くし（狭い幅では折り返して全文を出す。切り詰めない）、
  * 細部（dg の動きはモードで変わらないこと、グラフのデータ）は dg config branching --help に任せる
@@ -288,7 +283,7 @@ const OVERVIEW_NOTE = msg(
 );
 
 /**
- * 節の先頭：読み取ったモードと中の値（どのモードの値とも一致しなければカスタム）、git のグラフと合流の一覧、その直下の children。
+ * 節の先頭：読み取ったモードと中の値、git のグラフと合流の一覧、その直下の children。
  * view がまだなければ読み込み中、読めなければその理由を出す（ほかの項目の欄は使える）
  */
 export function BranchingOverview({
@@ -312,16 +307,12 @@ export function BranchingOverview({
     <div className="config-branching">
       <p className="config-branching-mode">
         <strong>{tr("読み取ったモード")}</strong>{" "}
-        <span className="badge config-branching-mode-name">{branchingModeName(mode)}</span>{" "}
-        {mode.mode === "custom" ? (
-          <span className="muted">{tr("どのモードの値とも一致しない")}</span>
-        ) : (
-          values.map(([label, text]) => (
-            <span key={label} className="config-branching-value">
-              {label}: <code>{text}</code>
-            </span>
-          ))
-        )}
+        <span className="badge config-branching-mode-name">{mode.mode}</span>{" "}
+        {values.map(([label, text]) => (
+          <span key={label} className="config-branching-value">
+            {label}: <code>{text}</code>
+          </span>
+        ))}
       </p>
       <p className="config-summary config-branching-line-note muted">{tr(OVERVIEW_NOTE)}</p>
       {error !== null ? (

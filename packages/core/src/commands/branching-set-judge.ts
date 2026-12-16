@@ -1,6 +1,6 @@
 // dg config branching set が、選んだモードと中の値から書くブランチ戦略の値と前後を決めるか、断るかの決定（要件 5.10、判断は ADR-039）。
 // 今のチームの値と入力を受け取って決めるだけで、git・ファイルを読まない。値と前後を作るのは model/branching.ts の関数で、
-// ここはその連なり（入れ始めと渡した値の重ね、値の組み立て、config の検査、読み戻し）と拒否の文を持つ。
+// ここはその連なり（入れ始めと渡した値の重ね、値の組み立て、config の検査）と拒否の文を持つ。
 // 書く権限と base の記録は事実を読むので branching.ts に残す。
 // 組み合わせは branching-set-judge.test.ts が git なしで確かめ、git を通すテスト（branching.test.ts）は経路の代表だけを見る
 
@@ -18,7 +18,6 @@ import {
   type BranchingModeName,
   type BranchingModeValues,
   type ModeValueInput,
-  type BranchingReading,
   type BranchingValues,
 } from "../model/branching.js";
 import { configSchema, type Config } from "../model/config.js";
@@ -43,7 +42,7 @@ export interface BranchingSetPlan {
   /** 書くモードと中の値（記録はしない） */
   mode: BranchingMode;
   /** 書く前の値から読み取ったモード */
-  previous: BranchingReading;
+  previous: BranchingMode;
   /** ブランチ戦略の値それぞれの書く前と後 */
   changes: BranchingChange[];
   /** 書くブランチ戦略の値 */
@@ -51,18 +50,17 @@ export interface BranchingSetPlan {
 }
 
 /**
- * 断る理由。どれも何も書かずに VALIDATION_FAILED にする（branchingSetError）
- *   - invalid_config：作った値が config の検査を通らない（ブランチ名に使えない base など）
- *   - not_read_back：作った値を読み取ると選んだモードにならない（書いた後に画面と dg config branching が別のモードと読む）
+ * 断る理由。どれも何も書かずに VALIDATION_FAILED にする
+ *   - invalid_config：作った値が config の検査を通らない（空の base）
  */
-export type BranchingSetRejectionReason = "invalid_config" | "not_read_back";
+export type BranchingSetRejectionReason = "invalid_config";
 
 export interface BranchingSetRejection {
   kind: "reject";
   reason: BranchingSetRejectionReason;
   /** 何がいけないか */
   message: string;
-  /** どう直すか（invalid_config では config の検査の指摘） */
+  /** どう直すか（config の検査の指摘） */
   how: string;
 }
 
@@ -86,11 +84,7 @@ export function decideBranchingSet(team: Config, input: BranchingSetInput): Bran
   const values: BranchingValues = branchingValuesOf(mode);
   const probe = configSchema.safeParse({
     ...team,
-    git: {
-      ...team.git,
-      base_branch: values.git.base_branch,
-      promotions: values.git.promotions ?? [],
-    },
+    git: { ...team.git, base_branch: values.git.base_branch },
   });
   if (!probe.success)
     return {
@@ -98,13 +92,6 @@ export function decideBranchingSet(team: Config, input: BranchingSetInput): Bran
       reason: "invalid_config",
       message: `The values of the mode ${input.mode} do not make valid settings`,
       how: z.prettifyError(probe.error),
-    };
-  if (readBranchingMode(values).mode !== input.mode)
-    return {
-      kind: "reject",
-      reason: "not_read_back",
-      message: `The values of the mode ${input.mode} would not read back as ${input.mode}`,
-      how: `Check ${flagsOf(input.mode)} (dg config branching set --dry-run shows the values a mode writes)`,
     };
   return { kind: "plan", mode, previous, changes: branchingChangesOf(team, values), values };
 }

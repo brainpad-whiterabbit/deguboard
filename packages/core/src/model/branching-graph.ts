@@ -1,20 +1,19 @@
 // ブランチ戦略の git のグラフのデータ（レーン・分かれ目・合流とその方法）と、値から読み取ったモードを、config の値と
 // Epic・Iteration の base から決める（dg config branching の結果。判断は ADR-039）。git もファイルも読まない：グラフは
-// ブランチの今の姿ではなく、今の決まりで dg がどこから切ってどこへどう入れるかを表す。モードからではなく値から作るので、
-// カスタムの値でも同じに描ける。組み合わせは branching-graph.test.ts が網羅する
+// ブランチの今の姿ではなく、今の決まりで dg がどこから切ってどこへどう入れるかを表す。
+// 組み合わせは branching-graph.test.ts が網羅する
 
 import {
   BRANCHING_CONFIG_KEYS,
   type BranchingMode,
   type BranchingModeName,
-  type BranchingReading,
   type BranchingValues,
   branchingStartsOf,
   MODE_VALUE_INPUTS,
   readBranchingMode,
 } from "./branching.js";
 import { decideMergeMethod, type MergeMethod } from "./merge-method.js";
-import { epicPromoteTargetOf, parsePromotion } from "./promote.js";
+import { epicPromoteTargetOf } from "./promote.js";
 import type { ReviewMode } from "./review-mode.js";
 
 /** 作業ブランチの名前の形（claim が記録する形と同じ書き方で、ヘルプもこの形で案内している） */
@@ -72,8 +71,8 @@ export interface BranchingFork {
 }
 
 /**
- * 合流（from を to へ入れる）とその方法。work は作業ブランチを base へ、promote は長く続くブランチどうしの統合
- * （git.promotions の宣言と、dg が作った Epic の base）
+ * 合流（from を to へ入れる）とその方法。work は作業ブランチを base へ、promote は dg が作った Epic の base を
+ * 既定の base へ入れる統合
  */
 export interface BranchingMerge {
   from: string;
@@ -90,8 +89,8 @@ export interface BranchingGraph {
 
 /** dg config branching の結果 */
 export interface BranchingView {
-  /** 値から読み取ったモードと中の値。どのモードでも作れない値は { mode: "custom" } */
-  mode: BranchingReading;
+  /** 値から読み取ったモードと中の値 */
+  mode: BranchingMode;
   graph: BranchingGraph;
   /** モードを読み取る config のキー（BRANCHING_CONFIG_KEYS）。設定画面はこの並びでブランチ戦略の節に項目を集める */
   keys: readonly string[];
@@ -121,16 +120,14 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
 }
 
 /**
- * グラフのデータを決める。形に合わない決まりは読み飛ばす（スキーマが弾くので、ここに来るのは手で書いたファイルだけ）。
+ * グラフのデータを決める。
  *
- * 長く続くレーンは、値と Epic・Iteration が名指しするブランチを、既定の base・統合の流れの from と to・
- * Epic の base・Iteration の base の順に、初めて出たところへ置く。
+ * 長く続くレーンは、既定の base・Epic の base・Iteration の base の順に、初めて出たところへ置く。
  *
  * 作業ブランチのレーンは、チケットの base になるレーンごとに置く：既定の base と、Epic・Iteration の base。
  *
- * 統合の合流は、git.promotions の宣言と、dg が作ったと記録した Epic の base（宣言があればその to、なければ既定の base へ。
- * dg next が統合を勧めるときと同じ model/promote.ts の epicPromoteTargetOf で決める）。人が用意した Epic の base と Iteration の base は、宣言がなければ
- * 統合の合流を持たない。
+ * 統合の合流は、dg が作ったと記録した Epic の base から既定の base へ（dg next が統合を勧めるときと同じ model/promote.ts の
+ * epicPromoteTargetOf で決める）。人が用意した Epic の base と Iteration の base は、統合の合流を持たない。
  *
  * 方法は、review.mode が pr なら dg pr merge と同じ関数で決める（decideMergeMethod。統合はマージコミット、ほかは merge.method）。
  * local なら、dg merge は統合チケットも含めていつも squash する
@@ -138,7 +135,6 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
 export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   const { values } = facts;
   const defaultBase = values.git.base_branch;
-  const promotions = (values.git.promotions ?? []).flatMap((e) => parsePromotion(e) ?? []);
   const epics = facts.epics.filter(hasBase);
   const iterations = facts.iterations.filter(hasBase);
 
@@ -161,10 +157,6 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
     return found;
   };
   lane(defaultBase);
-  for (const promotion of promotions) {
-    lane(promotion.from);
-    lane(promotion.to);
-  }
   for (const epic of epics) add(lane(epic.base).epics, epic.id);
   for (const iteration of iterations) add(lane(iteration.base).iterations, iteration.id);
 
@@ -203,11 +195,9 @@ export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {
   workLane(defaultBase);
   for (const group of [...epics, ...iterations]) workLane(group.base);
 
-  // 統合の合流。宣言を先に置き、dg が作った Epic の base は、宣言のないものだけを既定の base へ向ける
-  for (const promotion of promotions)
-    merges.push({ ...promotion, kind: "promote", method: methodOf(true) });
+  // 統合の合流。同じ base の Epic がいくつあっても 1 つにまとめる
   for (const epic of epics) {
-    const to = epicPromoteTargetOf(epic, promotions, defaultBase);
+    const to = epicPromoteTargetOf(epic, defaultBase);
     if (to === undefined) continue;
     if (merges.some((m) => m.kind === "promote" && m.from === epic.base)) continue;
     merges.push({ from: epic.base, to, kind: "promote", method: methodOf(true) });

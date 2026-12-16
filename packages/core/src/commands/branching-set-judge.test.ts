@@ -48,7 +48,7 @@ describe("書く値と前後の決定（decideBranchingSet）", () => {
       expect(decided.mode.mode).toBe(mode);
       expect(readBranchingMode(decided.values)).toEqual(decided.mode);
       expect(decided.previous).toEqual({ mode: "github-flow", base: "main" });
-      expect(decided.changes.map((c) => c.key)).toEqual(["git.base_branch", "git.promotions"]);
+      expect(decided.changes.map((c) => c.key)).toEqual(["git.base_branch"]);
     }
   });
 
@@ -60,16 +60,9 @@ describe("書く値と前後の決定（decideBranchingSet）", () => {
     });
     expect(plan(trunk, { mode: "github-flow" }).changes.every((c) => !c.changed)).toBe(true);
     const moved = plan(trunk, { mode: "github-flow", base: "main" });
-    expect(moved.changes.filter((c) => c.changed).map((c) => c.key)).toEqual(["git.base_branch"]);
-  });
-
-  it("手で入れた決まり（カスタム）からは、選んだモードの値で置き換え、使わないキーは後を空にする", () => {
-    const custom = team({ promotions: ["develop=main"] });
-    const decided = plan(custom, { mode: "github-flow" });
-    expect(decided.previous).toEqual({ mode: "custom" });
-    expect(decided.changes).toEqual([
-      { key: "git.base_branch", before: "main", after: "main", changed: false },
-      { key: "git.promotions", before: ["develop=main"], after: [], changed: true },
+    expect(moved.previous).toEqual({ mode: "github-flow", base: "trunk" });
+    expect(moved.changes).toEqual([
+      { key: "git.base_branch", before: "trunk", after: "main", changed: true },
     ]);
   });
 

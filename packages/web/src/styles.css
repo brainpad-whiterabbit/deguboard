@@ -3867,9 +3867,6 @@ button.row-label.label-procedure[aria-pressed="true"] {
 [data-surface="sidebar"] .config-branching-changes th:first-child {
   grid-column: 1 / -1;
 }
-.config-branching-custom {
-  color: var(--vscode-editorWarning-foreground, var(--dg-warning));
-}
 /* 振り返りの節（読むだけ）。観点はほかの項目と同じ行（.config-field）、指標はその下に ID のチップ（.chip）を並べ、押した指標の定義だけをその下に字下げして出す */
 .config-retro > .config-fold > .config-summary,
 .config-labels > .config-fold > .config-summary {

@@ -905,7 +905,7 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
  * done になったチケットの手に載せる、統合チケットの起票の勧めを集める（EX-13）。候補はカンバンの事実から決め（promote-next.ts の
  * promoteCandidatesOf）、候補があるときだけ、その from と to を取り込んで変更があるかを読む（git/promotion.ts）。
  * 勧めるかを決めるのは読まない関数（suggestPromotes）。done のチケットでだけ集めるのは、統合の時機がチケットの終わり
- * （Epic の最後の 1 枚・from に入った変更）に来るためと、進めている途中の dg next を取り込みで待たせないため
+ * （Epic の最後の 1 枚）に来るためと、進めている途中の dg next を取り込みで待たせないため
  */
 async function promoteSuggestionOf(
   ctx: CommandContext,
@@ -921,7 +921,6 @@ async function promoteSuggestionOf(
       baseCreated: epic.base_created?.branch,
       tickets: tickets.filter((t) => t.epic === epic.id),
     },
-    promotions: ctx.store.config.git.promotions,
     defaultBase: ctx.store.config.git.base_branch,
     openPromotes: tickets.flatMap((t) => (t.promote && !isTerminal(t.status) ? [t.promote] : [])),
   });
@@ -993,7 +992,7 @@ export const next = defineCommand({
     "For wait_merge, ask_human always asks whether to merge the PR, and commands give the gate judgment and the dg pr merge <id> --approved-by human to run only after a person approves (when declined, do not merge; a PR that does not meet the gate is merged only when a person approves it anyway, and " +
     NEVER_OVERRIDDEN +
     "; merging without asking is only for a flow started with --auto where the value of the review → done boundary is ask_unless_auto, with dg pr merge <id> --auto, as approval of dg flow next says). " +
-    "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) when a long-lived branch has changes that the branch it is merged into does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto). It suggests one for the base branch of the ticket's open Epic when dg created that branch (base_created of dg epic show) and every ticket of the Epic is done (abandoned tickets and promote tickets aside), into the <to> that config's git.promotions gives for it, otherwise into git.base_branch; and one for each <from>=<to> of config's git.promotions. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be read (a branch is missing or the fetch fails), one whose merge would not change <to>, and one that an unfinished promote ticket already merges are not suggested. " +
+    "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) that merges the base branch of the ticket's open Epic into config's git.base_branch, when dg created that branch (base_created of dg epic show), every ticket of the Epic is done (abandoned tickets and promote tickets aside), and the branch has changes that git.base_branch does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto). dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be read (a branch is missing or the fetch fails), one whose merge would not change <to>, and one that an unfinished promote ticket already merges are not suggested. " +
     "For a done ticket that declares backports (backport_to of dg ticket show: the other branches its change goes into), it also suggests, the same way and reading nothing from git, filing a backport ticket (dg ticket create --backport-of <id> --base <branch>) for each declared branch that is not the ticket's own base and has no backport ticket yet (a ticket whose backport_of is this ticket and whose base is that branch; an abandoned one does not count). " +
     "For a promote ticket that has a pull request, when the tip of its branch (from) conflicts with the current tip of its base (to), the step is wait_human whatever the stage after claimed: ask_human asks a person whether to file a ticket whose base is from, and commands give the steps (create it and set its base to from, merge to into its work branch and resolve the conflict there, and merge its pull request into from with a merge commit, because a squash would bring the conflict back). from is never merged into or pushed to directly. The merge_base step of a promote ticket gives the same steps with ask_human, without a conflict to resolve; it is not returned when from lacks only merge commits of to that carry no changes of their own (an earlier promote merged with a merge commit), because the gate's base condition is then met as it is (dg gate --help). With review.mode local, the conflict is not read. " +
     "For implement, review, and fix steps it includes the text to paste into a sub-agent (brief, the same as dg brief). " +

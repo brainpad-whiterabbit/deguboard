@@ -275,7 +275,7 @@ describe("git.base_branch を変える config set", () => {
   it("同じ値への書き込みとほかの項目の書き込みでは、チケットに書かない", async () => {
     const { ctx, baseOf, inProgress } = await withUnpinned();
     const same = await runCommand(configSet, ctx, { key: "git.base_branch", value: "main" });
-    await runCommand(configSet, ctx, { key: "git.promotions", value: "develop=main" });
+    await runCommand(configSet, ctx, { key: "merge.method", value: "merge" });
     expect((await baseOf(inProgress)).base).toBeUndefined();
     expect(same.warnings.join("\n")).not.toContain("Recorded the previous");
   });

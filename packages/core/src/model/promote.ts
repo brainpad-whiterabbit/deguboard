@@ -3,7 +3,7 @@
 // base は to。git もファイルも読まない：特別な扱いをするかは `promote` 欄だけで決め（workHandlingOf）、claim・update・マージ・
 // 片付け・照合はここが返す値で分かれる（ブランチ名や base の値から推し量らない）。組み合わせは promote.test.ts が網羅する
 
-import { isSafeBranchName, keyValueListProblem, splitKeyValue } from "./common.js";
+import { isSafeBranchName } from "./common.js";
 
 /** チケットの `promote`：統合する元のブランチ（from）と、統合する先のブランチ（to） */
 export interface Promote {
@@ -30,44 +30,19 @@ export function promoteProblem(promote: Promote): string | undefined {
 }
 
 /**
- * 統合の流れの宣言の 1 項目（config の git.promotions の `<from>=<to>`）を読む。形に合わなければ undefined。
- * 最初の `=` で分ける（ブランチ名は `=` を含められるので、from の側を `=` なしに限る）。宣言は起票を勧める根拠にだけ使い（commands/promote-next.ts）、
- * チケットの扱いは変えない（扱いを決めるのはチケットの `promote` 欄だけ）
- */
-export function parsePromotion(entry: string): Promote | undefined {
-  const pair = splitKeyValue(entry);
-  if (!pair) return undefined;
-  const promote = { from: pair.key, to: pair.value };
-  return promoteProblem(promote) === undefined ? promote : undefined;
-}
-
-/**
- * Epic の base を統合する先。base が dg の作ったブランチ（base_created の branch と同じ）のときだけ決まり、
- * git.promotions にその base を from とする宣言があればその to、なければ既定の base（dg はそこから Epic の base を作った）。
- * 人が用意したブランチ（base_created がない）は、いつ統合するかを dg が知らないので宣言に任せ、ここでは undefined。
+ * Epic の base を統合する先。base が dg の作ったブランチ（base_created の branch と同じ）のときだけ、
+ * 既定の base（dg はそこから Epic の base を作った）に決まる。
+ * 人が用意したブランチ（base_created がない）は、いつどこへ統合するかを dg が知らないので undefined。
  * 統合する先が base 自身（既定の base を Epic の base にした）のときも undefined。
  * dg next の統合の勧め（commands/promote-next.ts）と config.branching のグラフ（branching-graph.ts）が同じ答えを読む
  */
 export function epicPromoteTargetOf(
   epic: { base?: string | undefined; baseCreated?: string | undefined },
-  promotions: readonly Promote[],
   defaultBase: string,
 ): string | undefined {
   const { base } = epic;
   if (base === undefined || base !== epic.baseCreated) return undefined;
-  const to = promotions.find((p) => p.from === base)?.to ?? defaultBase;
-  return to === base ? undefined : to;
-}
-
-/** 統合の流れの宣言の一覧（git.promotions）の誤り。なければ undefined。形に合わない項目と、同じ組の 2 つ目を弾く */
-export function promotionsProblem(entries: readonly string[]): string | undefined {
-  return keyValueListProblem(entries, {
-    parse: parsePromotion,
-    keyOf: (promote) => `${promote.from}=${promote.to}`,
-    notInForm: (entry) =>
-      `"${entry}" is not in the form <from>=<to>, where <from> and <to> are ${PROMOTE_VALUE_FORM}`,
-    listedTwice: (key) => `${key} is listed more than once`,
-  });
+  return defaultBase === base ? undefined : defaultBase;
 }
 
 /**

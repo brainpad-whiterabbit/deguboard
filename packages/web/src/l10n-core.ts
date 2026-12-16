@@ -99,11 +99,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
     {
       ja: "チケットの base の既定。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base（チケットの指定、Epic の base、Iteration の base の順に先に見る）で、base の記録がないチケットに使う base でもある。チケットの作業ブランチはチケットの base から切り、「マージ済み」もその base で判定する。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
     },
-  // git.promotions
-  "Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are branch names without the remote name (such as develop and main), and they must differ (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed":
-    {
-      ja: "長く続くブランチどうしの統合の流れ。1 項目に 1 つ、<from>=<to> の形で書く（<from> と <to> はリモートの名前を付けない、互いに違うブランチ名。例 develop=main）。<from> に <to> にない変更があり、<from> を <to> へ統合する終わっていない統合チケットがないとき、done のチケットの dg next が統合チケット（dg ticket create --promote-from <from> --promote-to <to> で作るチケット）の起票を勧め、起票するかは人が決める。dg がこの一覧から自分で起票やマージをすることはなく、一覧にないブランチの統合チケットも起票できる",
-    },
   // worktree.root
   "Where work worktrees go. A path relative to the repository": {
     ja: "作業 worktree の置き場所。リポジトリからの相対パス",
@@ -260,10 +255,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Default base branch of a ticket": {
     ja: "チケットの base の既定",
   },
-  // git.promotions
-  "Long-lived branches that are merged into another, as <from>=<to>": {
-    ja: "ほかのブランチへ統合する長く続くブランチ（<from>=<to> の形）",
-  },
   // worktree.root
   "Where work worktrees go": { ja: "作業 worktree の置き場所" },
   // worktree.setup
@@ -362,10 +353,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   },
   // git.data_remote
   "Uses git.remote": { ja: "git.remote を使う" },
-  // git.promotions
-  "dg next suggests a promote ticket only for an Epic's base branch that dg created": {
-    ja: "dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ",
-  },
   // worktree.setup
   "Runs nothing": { ja: "何も回さない" },
   // metrics.check_commands
@@ -453,12 +440,6 @@ export const CORE_MESSAGES: CoreTextTable = {
   // ブランチ戦略のモードを選んで書くときの拒否（config.branching.set）
   "The values of the mode {0} do not make valid settings": {
     ja: "モード {0} の値は、正しい設定にならない",
-  },
-  "The values of the mode {0} would not read back as {1}": {
-    ja: "モード {0} の値は、書いた後に {1} と読み取れない",
-  },
-  "Check {0} (dg config branching set --dry-run shows the values a mode writes)": {
-    ja: "{0} を確かめる（dg config branching set --dry-run がモードの書く値を出す）",
   },
   // 本文の保存の拒否（ticket.update の expected_body）
   "The body of {0} changed after it was read. Nothing was written. Read it again, then apply the change again":
