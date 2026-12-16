@@ -348,6 +348,8 @@ export interface OperationPolicy {
  * - uninstall：このクローンから deguboard を外す（dg uninstall）。フックも外れ、手元のデータと個人の設定が消える（commands/uninstall.ts）
  * - lower_gate：チケットの品質ゲートの段を下げる。判定する条件が減る
  * - merge_over_gate：品質ゲートを満たさない PR のマージ。dg pr merge は主体によらず承認者（--approved-by）を求める（commands/pr.ts）
+ * - drop_created_base：dg が作ったブランチを Epic・Iteration の base から外す・別の base に変える。外れると、統合の勧めと、統合するまで
+ *   閉じない守りが働かなくなる（commands/close-base-judge.ts の judgeBaseChange）
  */
 export const CORE_FIXED = {
   workflow_set: "always_ask",
@@ -355,13 +357,14 @@ export const CORE_FIXED = {
   uninstall: "human_only",
   lower_gate: "human_only",
   merge_over_gate: "always_ask",
+  drop_created_base: "always_ask",
 } as const satisfies Record<string, Decision>;
 export type CoreFixedOperation = keyof typeof CORE_FIXED;
 
 /**
  * 権限を判定する操作。Status を変える操作は move を持つ（行き先はコマンドの名前と引数だけで決まる）。
  * fixed は Core に固定の操作、stage は流れの段階の操作、governs はカンバンの管理の操作。コマンドの名前だけで決まるものは
- * commandOperation が引き、入力とデータで決まるもの（チームの設定か・担当がほかのユーザか・段が下がるか・Iteration や Epic が変わるか）は
+ * commandOperation が引き、入力とデータで決まるもの（チームの設定か・担当がほかのユーザか・段が下がるか・Iteration や Epic が変わるか・dg の作った base が外れるか）は
  * コマンドが自分で付ける
  */
 export interface Operation {

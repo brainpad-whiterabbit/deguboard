@@ -134,7 +134,7 @@ updated_at: 2026-10-31T05:10:00Z
 - EP-3 進捗は保存しない。done の件数と abandoned を除く件数をチケットから都度求める。`epic show` と `iteration show` は同じ形の `progress` を返す
 - EP-4 閉じる・再開するのは Workflow の `governance.epic` で判定し、既定ではエージェントは人の承認があるときだけ行える（WF-7）。done・abandoned 以外のチケットが残るときは、強制の指定がなければ閉じない。dg が作った base に `git.base_branch` にない変更が残る間は、強制でも閉じない（細部は `epic close --help`）。閉じた Epic にはチケットを足せない（TK-6）
 - EP-5 Epic の状態はチケットの遷移を縛らない。Epic に削除はない（閉じて残す）
-- EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外す。claim が使い（優先順は TK-15）、リモートになければ既定の base から作って `base_created` に記録し、作れなければ拒む。feature モード（5.10）では、claim が base のない Epic に `<ID>-<値>` を書く。記録済みのチケットの base は変えない（細部は `ticket claim --help`）
+- EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外す。claim が使い（TK-15）、リモートになければ作って `base_created` に記録し、作れなければ拒む。feature モードでは claim が `<ID>-<値>` を書く（5.10）。dg が作った base を外す・変えるのは、エージェントなら人の承認が要り、残りうるブランチを警告する。記録済みのチケットの base は変えない（細部は各ヘルプ）
 
 ### 5.6 Iteration（`iterations/s3.yaml`）
 
@@ -142,7 +142,7 @@ updated_at: 2026-10-31T05:10:00Z
 - IT-2 所属はチケットの `iteration` で表し、Iteration 側にチケットの一覧は持たない。閉じた Iteration には入れられない。閉じるときに done・abandoned 以外のチケットの `iteration` を外し、閉じた後に todo に戻したチケットも外す。進捗は都度求める（EP-3）
 - IT-3 `iteration show` は次の操作 `next` と中のチケットを含む Plan `plans` を返し、画面はこれを読む（形は `packages/core/src/commands/iteration.ts`、並びは `commands/helpers.ts` の `ticketsInIteration`）
 - IT-4 作業中（`in_progress`・`review`）のチケットの Iteration は active に限る（未所属は対象外）。着手は `lint.require_iteration` なら未所属を入れ（入れ先が決まらなければ警告して進む）、planned を開始し、active にできなければ拒む。作業中のものの他への追加は拒み、照合は進めず警告し、lint が指摘し、`dg next` は拒まれる着手を人に問う。`--override` で越えられない（細部は各ヘルプ）
-- IT-5 `base` は中のチケットの base のブランチ名で、`iteration update --base` で付け外しする。claim が使い（優先順は TK-15）、リモートにない base の作成と記録、feature モードで単位が iteration のときに claim が `<ID>-<値>` を書くことは Epic と同じ（EP-6）。記録済みのチケットの base は変えない
+- IT-5 `base` は中のチケットの base のブランチ名で、`iteration update --base` で付け外しする。claim が使い（優先順は TK-15）、リモートにない base の作成と記録、feature モードで単位が iteration のときに claim が `<ID>-<値>` を書くこと、dg が作った base を外す・変えるときの人の承認と警告は Epic と同じ（EP-6）。記録済みのチケットの base は変えない
 - IT-6 dg が作った base に `git.base_branch` にない変更が残る間は、Iteration を閉じない。判定は Epic と同じ（EP-4）で、拒むときは統合チケット（TK-16）で統合する手順を返す（細部は `iteration close --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 
 ### 5.7 Plan（`plans/p7.yaml`）
@@ -165,7 +165,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - WF-4 同梱するのは既定の `workflow.yaml` を 1 つだけで、`dg init` が置く（既にあれば書き換えない）。進め方の違いは値を書き換えて表す
 - WF-5 Run の step の語彙（investigate・implement・review・fix・merge）と Run を開く操作（RN-5）は Core が持ち、`run start` は語彙にない step を拒否する。手続きは YAML に書かず、既定の手続きは Core が（EX-3）、各手のやり方は `dg guide` が持つ
 - WF-6 `dg workflow set` は `workflow.yaml` を作るか置き換え、WF-3 の誤りがあれば何も書かず、前と後を返す。エージェントにはいつも人の承認（`--approved-by`）を求め、承認者を履歴に残す（WF-7。細部は `dg workflow set --help`）。前の版の `workflows/` は読まず、`workflow.yaml` がないのに残っていれば警告する
-- WF-7 チケットを消す・チームの設定の変更・ほかのユーザの担当と claim を替える・Epic の開閉・起票・語彙を書く（`governance.labels`）は `governance` で ST-2 と同じく判定する。フックと dg を外す・段を下げる・`workflow set`・品質ゲートを越えるマージは Core の固定で緩められない（値は `dg workflow show`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
+- WF-7 チケットを消す・チームの設定変更・ほかのユーザの担当と claim を替える・Epic の開閉・起票・ラベルの語彙を書くのは `governance` で ST-2 と同じく判定する。フックと dg を外す・段を下げる・`workflow set`・品質ゲートを越えるマージ・dg が作った base を外すのは Core の固定で緩められない（値は `dg workflow show`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - WF-8 `wip` は列ごとのチケットの数の上限で、config の `work.parallel`（同時に動かすサブエージェントの数）とは別のもの。上限を超える列があると `dg next` と `dg flow next` は警告し、着手の手の前に先の列を進める手を返すが、着手は拒否しない（細部は `dg next --help`）
 - WF-9 Iteration・Epic への出し入れは `flow.assign`、Plan の承認は `flow.plan`、Iteration の開閉は `flow.release` の値で、ST-2 と同じく判定する。コマンドのない判断と段階に入ること（`enter`）は、関所 `dg checkpoint` が判定する（EX-8。既定は `dg workflow show`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - WF-10 `flow` に独自の段階を `decide`・`after`・`guide` で足せ、`dg flow next` が `after` のあとに返す。段階は値 1 つか `enter`・`decide` で書き、`enter`（WF-9）は plan と work に書けない（`dg flow next --help`・`dg workflow show --help`、[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）

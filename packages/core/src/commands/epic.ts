@@ -6,8 +6,8 @@ import { withWrite } from "../git/write.js";
 import { isTerminal } from "../model/common.js";
 import { EPIC_STATUSES, epicBodyTemplate, type Epic } from "../model/epic.js";
 import { progressOf, type Progress, type Ticket } from "../model/ticket.js";
-import { closeGroupOf, requireMergedBase, withCloseBase } from "./close-base.js";
-import { CLOSE_BASE_HELP } from "./close-base-judge.js";
+import { closeGroupOf, requireBaseChange, requireMergedBase, withCloseBase } from "./close-base.js";
+import { CLOSE_BASE_HELP, dropBaseHelp } from "./close-base-judge.js";
 import { defineCommand, ok } from "./define.js";
 import { groupTicketsOf, unfinishedWorkOf } from "./promote-next.js";
 import { epicRef, nowIso, sortedDocs, ticketRef, ticketsInEpic, withBody } from "./helpers.js";
@@ -111,7 +111,7 @@ export const epicUpdate = defineCommand({
   name: "epic.update",
   positionals: ["epic"],
   group: "epic",
-  summary: "Edit an Epic's attributes and body",
+  summary: "Edit an Epic's attributes and body. " + dropBaseHelp("Epic"),
   input: z.object({
     epic: epicRef,
     title: z.string().min(1).optional().describe("Title"),
@@ -123,23 +123,33 @@ export const epicUpdate = defineCommand({
       .nullable()
       .optional()
       .describe(groupBaseHelp("Epic", "the ticket's own base")),
+    ...permissionFields,
   }),
   retiredInputs: RETIRED_EPIC_INPUTS,
   write: true,
   needs: "store",
   async run(ctx, input) {
+    const warnings: string[] = [];
     const result = await withWrite(
       ctx,
       async () => {
+        // 取り込みでやり直すと mutate が再び走るので、警告は毎回作り直す
+        warnings.length = 0;
         const doc = ctx.store.require("epic", input.epic);
         const patch: Record<string, unknown> = { updated_at: nowIso(ctx) };
         if (input.title !== undefined) patch["title"] = input.title;
-        if (input.base !== undefined) patch["base"] = basePatchValue(input.base);
+        const base = input.base === undefined ? doc.data.base : basePatchValue(input.base);
+        const dropped = requireBaseChange(ctx, closeGroupOf("epic", doc.data), base, input);
+        if (dropped) warnings.push(dropped);
+        if (input.base !== undefined) patch["base"] = base;
         return ctx.store.update("epic", doc.id, patch, input.body);
       },
-      { message: (doc) => `Update ${doc.id}: ${doc.data.title}` },
+      {
+        message: (doc) => `Update ${doc.id}: ${doc.data.title}${recordNote(ctx, input)}`,
+        immediate: hasRecord(input),
+      },
     );
-    return ok(withBody(result.value), result.write);
+    return ok(withBody(result.value), result.write, warnings);
   },
 });
 

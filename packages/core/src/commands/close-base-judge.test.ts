@@ -1,10 +1,12 @@
-// Epic・Iteration を閉じてよいかを base から決める判定（close-base-judge.ts。EP-4・IT-6）。git もファイルも読まない。
+// Epic・Iteration を閉じてよいか（EP-4・IT-6）と、dg が作った base を外すのに人の承認が要るか（EP-6・IT-5）の判定
+// （close-base-judge.ts）。git もファイルも読まない。
 // git から事実を読む経路と、dg epic close・dg iteration close を通す経路の代表は close-base.test.ts
 
 import { describe, expect, it } from "vitest";
 import type { PromotionRead } from "../git/promotion.js";
 import {
   closeBaseOf,
+  judgeBaseChange,
   judgeCloseBase,
   type CloseBaseFacts,
   type CloseGroupFacts,
@@ -53,6 +55,66 @@ describe("閉じる前に比べる組（closeBaseOf）", () => {
   });
 });
 
+describe("base を外す・変えるのに人の承認が要るか（judgeBaseChange。EP-6・IT-5）", () => {
+  it("dg が作った base を外す・別の base に変える・既定の base に変えるのは guarded。Epic も Iteration も同じで、統合する先は既定の base", () => {
+    for (const [group, defaultBase] of [
+      [epic(), "main"],
+      [iteration(), "trunk"],
+    ] as const)
+      for (const next of [undefined, "release/1.x", defaultBase]) {
+        const judged = judgeBaseChange(group, next, defaultBase);
+        const label = `${group.id} → ${next}`;
+        expect(judged.kind, label).toBe("guarded");
+        if (judged.kind !== "guarded") continue;
+        const created = `the branch that dg created for ${group.kind === "epic" ? "Epic" : "Iteration"} ${group.id}`;
+        expect(judged.what, label).toBe(
+          next === undefined
+            ? `removing the base of ${group.id} (${group.base}, ${created})`
+            : `changing the base of ${group.id} from ${group.base} (${created}) to ${next}`,
+        );
+        // 統合していない変更があるとは言い切らない（git を読まないので、統合済みかもしれない）
+        for (const text of [judged.note, judged.warning])
+          expect(text, label).toContain(`may have changes that are not yet in ${defaultBase}`);
+        // 拒む文は、人に伝えることと、先に統合チケットで統合する道を言う
+        expect(judged.note, label).toContain(`Tell the person that ${group.base} `);
+        expect(judged.note, label).toContain(
+          `--promote-from ${group.base} --promote-to ${defaultBase} --${group.kind} ${group.id} --created-by human`,
+        );
+        // 警告は、残りうるブランチの名前と、統合する・元に戻す道を言う
+        expect(judged.warning, label).toContain(
+          `${group.base}, ${created}, is no longer the base of ${group.id}`,
+        );
+        expect(judged.warning, label).toContain(
+          `--promote-from ${group.base} --promote-to ${defaultBase}`,
+        );
+        expect(judged.warning, label).toContain(
+          `dg ${group.kind} update ${group.id} --base ${group.base}`,
+        );
+      }
+  });
+
+  it("同じ値を書き直すのは free", () => {
+    for (const group of [epic(), iteration()])
+      expect(judgeBaseChange(group, group.base, "main"), group.id).toEqual({ kind: "free" });
+  });
+
+  it("今の base が dg の作った base でなければ、何に変えても free：base がない（外した後に元のブランチへ戻すのも）・人が用意した base・記録と違う base・既定の base 自身", () => {
+    const notDgs: Array<Partial<CloseGroupFacts>> = [
+      { base: undefined },
+      { base: undefined, baseCreated: undefined },
+      { baseCreated: undefined },
+      { base: "release/1.x" },
+      { base: "main", baseCreated: "main" },
+    ];
+    for (const over of notDgs)
+      for (const group of [epic(over), iteration(over)])
+        for (const next of [undefined, "main", "other", group.baseCreated])
+          expect(judgeBaseChange(group, next, "main"), `${JSON.stringify(over)} → ${next}`).toEqual(
+            { kind: "free" },
+          );
+  });
+});
+
 describe("閉じてよいか（judgeCloseBase）", () => {
   it("dg が作った base に既定の base にない変更があれば拒み、理由と、統合チケットを人の承認で起票して進める手順を返す。Epic も Iteration も同じ", () => {
     const ofEpic = judgeCloseBase(facts());
@@ -68,7 +130,9 @@ describe("閉じてよいか（judgeCloseBase）", () => {
     );
     expect(how).toContain("dg --json --actor agent next <new-id> --reserve");
     expect(how).toContain("close e3 again");
-    expect(how).toContain("a person removes its base first (dg epic update e3 --base none)");
+    expect(how).toContain(
+      "its base has to be removed first (dg epic update e3 --base none), which is a person's decision: an agent's call is refused without a person's approval",
+    );
 
     const ofIteration = judgeCloseBase(facts({ group: iteration() }));
     expect(ofIteration).toMatchObject({

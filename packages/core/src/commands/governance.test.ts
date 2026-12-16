@@ -408,6 +408,7 @@ describe("Core に固定の操作は workflow.yaml で緩められない", () =>
       uninstall: "human_only",
       lower_gate: "human_only",
       merge_over_gate: "always_ask",
+      drop_created_base: "always_ask",
     });
     expect((await runCommand(workflowShow, agent, {})).data.fixed).toBe(CORE_FIXED);
   });
