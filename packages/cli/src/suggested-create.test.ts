@@ -1,12 +1,7 @@
-// dg next が勧める手（統合チケット・取り込みのチケット・backport チケットの起票と、その後の next・pr merge）を、
+// dg next が勧める手（統合チケット・取り込みのチケットの起票と、その後の next・pr merge）を、
 // 実際のコマンドの定義に bindInputs した commander で解析する。core のテストは文字列の一致だけを見るので、
 // 無いオプション（--title など）や引用の誤りは、ここで初めて見つかる
-import {
-  backMergeStep,
-  backportSuggestionStep,
-  findCommand,
-  promoteSuggestionStep,
-} from "@deguboard/core";
+import { backMergeStep, findCommand, promoteSuggestionStep } from "@deguboard/core";
 import { Command } from "commander";
 import { describe, expect, it } from "vitest";
 import { bindInputs, collectInput } from "./options.js";
@@ -137,33 +132,22 @@ describe("dg next が勧める手は、実際のコマンドの定義で解析�
     }
   });
 
-  it("backport チケットの起票：backport_of と base が入り、人の承認が入る", () => {
-    const step = backportSuggestionStep([
-      { of: "t1", to: "release/1.x" },
-      { of: "t1", to: odd },
-    ]);
-    const parsed = step!.commands.map((c) => parseSuggested(c));
-    expect(parsed).toEqual([
-      {
-        name: "ticket.create",
-        input: expect.objectContaining({
-          title: "Backport t1 to release/1.x",
-          backport_of: "t1",
-          base: "release/1.x",
-          created_by: "human",
-          approved_by: "human",
-        }),
-      },
-      {
-        name: "ticket.create",
-        input: expect.objectContaining({ title: `Backport t1 to ${odd}`, base: odd }),
-      },
-    ]);
-  });
-
   it("無いオプションは解析で落ちる（この検査が --title のような誤りを見つける）", () => {
     expect(() =>
       parseSuggested('dg --json --actor agent ticket create --title "x" --base main'),
     ).toThrow(/unknown option '--title'/);
+  });
+
+  it("ticket create・ticket update は --backport-of・--backport-to を受けない（backport チケットは起票できない）", () => {
+    for (const line of [
+      'ticket create "x" --base release/1.x --backport-of t1',
+      'ticket create "x" --backport-to release/1.x',
+      "ticket update t2 --backport-of t1",
+      "ticket update t2 --backport-of none",
+      "ticket update t1 --backport-to release/1.x",
+    ])
+      expect(() => parseSuggested(`dg --json --actor agent ${line}`), line).toThrow(
+        /unknown option '--backport-(of|to)'/,
+      );
   });
 });

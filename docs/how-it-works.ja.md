@@ -2,7 +2,7 @@
 
 [English](how-it-works.md) | 日本語
 
-このページでは、deguboard の全体の構成と、Run がどこからどこまでを記録するか、チケットの base のブランチがどう決まり、積み上げ・統合・backport がどこに入るか、チケット管理ツールと MCP の構成とどう違うかを説明します。操作の仕方は[使い方の細部](usage.ja.md)に、約束は[要件定義書](requirements.md)（正本）に、判断の理由は [ADR](adr/README.md) にあります。このページはそれらを写しません。
+このページでは、deguboard の全体の構成と、Run がどこからどこまでを記録するか、チケットの base のブランチがどう決まり、積み上げ・統合がどこに入るか、チケット管理ツールと MCP の構成とどう違うかを説明します。操作の仕方は[使い方の細部](usage.ja.md)に、約束は[要件定義書](requirements.md)（正本）に、判断の理由は [ADR](adr/README.md) にあります。このページはそれらを写しません。
 
 ## 全体の構成
 
@@ -125,7 +125,7 @@ flowchart LR
 
 チケットの画面は、記録した base を「作業」の組に出します。base が自分の指定でないときは、その出どころ（`base_from`）を横に添えます。`dg ticket show` は `base` と `base_from` を返します。Epic と Iteration の画面は、それぞれが指定した base を出します。チケットに指定がないとき、その base がチケットの base の元になります。
 
-### 統合・積み上げ・backport
+### 統合・積み上げ
 
 図は 1 つずつの場合を示します。チケットの名前は例です。
 
@@ -157,27 +157,10 @@ gitGraph
   commit id: "t11 の作業を続ける"
 ```
 
-**backport。** 修正を release のブランチにも入れる必要があるとき、backport は別のチケットにします。backport のチケットは `backport_of` で元のチケットに結び、base を release のブランチにします。作業ブランチは release のブランチから切り、そこへ戻します。`dg next` は、元のチケットが done になり、`backport_to` に release のブランチを宣言していれば起票を勧めます。
-
-```mermaid
-gitGraph
-  commit id: "main"
-  branch release-1
-  commit id: "release 1.0"
-  checkout main
-  commit id: "t40 の修正"
-  checkout release-1
-  branch t41-backport
-  commit id: "t41 backport"
-  checkout release-1
-  merge t41-backport id: "t41 をマージ"
-```
-
 ### この節の決まり
 
 - base は claim のとき、その時点で当たる最初の出どころから決めて記録し、あとはその記録で判定する（出どころは `base_from` に残る）
 - promote のチケットは、長く続くブランチを作業ブランチにし、ほかの出どころより先に `to` を base に記録する
-- backport のチケットは入れ先ごとに 1 枚で、元のチケットが done の後に `dg next` が勧める。人が `dg ticket create --backport-of` で起票することもできる
 - 積み上げた作業は、前のチケットが done になると `dg sync` が付け替える。それまで前の作業ブランチは残す
 
 ### 書かないこと（リンク先）
@@ -186,7 +169,7 @@ gitGraph
 - `dg next` が勧めること・その条件 → `dg next --help`
 - 積み上げた作業の付け替えの細部と、しないこと → `dg sync --help`
 - base を 1 チケットごとに持つ理由と、ブランチ戦略を組み込まない理由 → [ADR-039](adr/ADR-039-branching.md)
-- 長く続くブランチの統合と backport を専用のチケットにし、`dg next` が勧める理由 → [ADR-040](adr/ADR-040-promote.md)
+- 長く続くブランチの統合を専用のチケットにする理由と、`dg next` がどの統合を勧めるか → [ADR-040](adr/ADR-040-promote.md)
 
 ## チケット管理ツールと MCP との比較
 
