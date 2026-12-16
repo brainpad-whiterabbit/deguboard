@@ -41,7 +41,7 @@ mise run dg -- guide done      # マージ後の後始末
 このリポジトリに固有の決まり：
 
 - `dg` は `mise run install`・`setup`・`build` のいずれかのあと `mise run dg -- <引数>` で動く。`core`・`server`・`cli` を変えた PR を取り込んだら、もう一度 `mise run build` する（`bin/dg.js` は、dist をビルドしたコミットがその worktree の今の HEAD と違えば、stderr に英語で警告する。比べるのはコミットだけなので、作業用の worktree では文書だけのコミットのあとも、ビルドし直すまで毎回出る。ビルドが読まないファイル（`docs/` など）だけの差分なら無視してよい）
-- worktree は `../deguboard.worktrees/<ブランチ名>` に置く（`dg` の `worktree.root` の既定と同じで、リポジトリの外なので `.gitignore` は要らない）。`mise trust` と `node_modules` は worktree ごとに要る。worktree では `mise run setup`（依存とビルドだけ）を使い、`mise run install` は使わない（作業中のブランチの拡張で VS Code の拡張を差し替えてしまう）。`dg ticket claim` は worktree を作り、config の `worktree.setup`（このリポジトリは `mise run setup`）をそこで回すので、手で作るのは claim しない作業のときだけ（その場合も `mise run setup` を手で回す）
+- worktree は `../deguboard.worktrees/<ブランチ名>` に置く（`dg` の `worktree.root` の既定と同じで、リポジトリの外なので `.gitignore` は要らない）。`mise trust` と `node_modules` は worktree ごとに要る。worktree では `mise run setup`（依存とビルドだけ）を使い、`mise run install` は使わない（作業中のブランチの拡張で VS Code の拡張を差し替えてしまう）。`dg ticket claim` はチケットの base（ふだんは `main`）から作業ブランチと worktree を切り、config の `worktree.setup`（このリポジトリは `mise run setup`）をそこで回すので、手で作るのは claim しない作業のときだけ（その場合も `mise run setup` を手で回す）
 
   ```sh
   git fetch origin
@@ -49,8 +49,8 @@ mise run dg -- guide done      # マージ後の後始末
   cd ../deguboard.worktrees/<ブランチ名> && mise trust && mise run setup
   ```
 
-- PR は `gh pr create --base main` で出し、本文にチケットの ID（`t12`）を書く。Core に固定した照合のきっかけ（[ADR-003](adr/ADR-003-status-and-workflow.md)）で、下書きでない PR が開けば `dg sync` が review に、squash マージされれば done に進める（`gh` が要る）
-- 画面の見た目を変える PR は、変えた画面のスクリーンショットを本文に載せる。左パネルとパネルの画面は `mise run test:vscode` が VS Code の実機でライトとダークを `test/vscode/screenshots/` に出したものを既定とする（「`packages/vscode`」の節。ほかの画面を撮るときは `test/vscode/sidebar.vscode.ts` に操作を足す。導入のチェックリストは dg init していないフォルダが要るので `test/vscode/onboarding.vscode.ts`）。`dg serve` で撮るのは VS Code を起動できないときだけとし、Playwright MCP で一時リポジトリの `dg serve` を `?surface=` の配置で開き（「`packages/web`」の節）、ライトとダーク（`browser_emulate_media` の `colorScheme`）で撮る。幅の目安は sidebar が 360×800、panel が 960×800。画像は orphan ブランチ `pr-screenshots` の `<チケット ID>/` に置く（作業ブランチに入れると squash で `main` に入る）
+- PR は `gh pr create --base <チケットの base>`（ふだんは `main`）で出し、本文にチケットの ID（`t12`）を書く。Core に固定した照合のきっかけ（[ADR-003](adr/ADR-003-status-and-workflow.md)）で、下書きでない PR が開けば `dg sync` が review に、マージされれば done に進める（`gh` が要る）
+- 画面の見た目を変える PR は、変えた画面のスクリーンショットを本文に載せる。左パネルとパネルの画面は `mise run test:vscode` が VS Code の実機でライトとダークを `test/vscode/screenshots/` に出したものを既定とする（「`packages/vscode`」の節。ほかの画面を撮るときは `test/vscode/sidebar.vscode.ts` に操作を足す。導入のチェックリストは dg init していないフォルダが要るので `test/vscode/onboarding.vscode.ts`）。`dg serve` で撮るのは VS Code を起動できないときだけとし、Playwright MCP で一時リポジトリの `dg serve` を `?surface=` の配置で開き（「`packages/web`」の節）、ライトとダーク（`browser_emulate_media` の `colorScheme`）で撮る。幅の目安は sidebar が 360×800、panel が 960×800。画像は orphan ブランチ `pr-screenshots` の `<チケット ID>/` に置く（作業ブランチに入れるとマージで base に入る）
 
   ```sh
   git fetch origin pr-screenshots
@@ -64,14 +64,14 @@ mise run dg -- guide done      # マージ後の後始末
 
   本文には、出たコミット SHA を入れた `![カンバン（ライト）](https://github.com/brainpad-whiterabbit/deguboard/blob/<SHA>/t12/board-light.png?raw=true)` で貼る（SHA で固定し、`?raw=true` で private リポジトリでも出る）。`pr-screenshots` は消さない（PR の画像が切れる）
 
-- マージは `main` の worktree から行う。エージェントは、人がマージを承認してから `dg pr merge` で行い（承認者を `--approved-by human` で渡す。品質ゲートを満たすときだけ gh を呼び、`--delete-branch` なら gh を呼ぶ前に作業ブランチの worktree を消し、マージに失敗したらそれを戻して worktree.setup を回し直す（PR がマージ済みなら戻さず、失敗は warnings に出す）。worktree は先に消さない）。品質ゲートを満たさない PR も、満たさない条件を示して人に聞き、承認されたら同じコマンドでマージする（承認で越えられないのは PR の状態・衝突・判定した先端・base の今の先端を含むこと（含まないときは base を取り込んで push し直す。統合チケットは、base に自分の変更がなければ含まなくても満たす。`dg gate --help`）。人に `gh` を打ってもらわない）
+- マージは `main` の worktree から行う。エージェントは、人がマージを承認してから `dg pr merge` で行い（承認者を `--approved-by human` で渡す。品質ゲートを満たすときだけ gh を呼び、`--delete-branch` なら gh を呼ぶ前に作業ブランチの worktree を消し、マージに失敗したらそれを戻して worktree.setup を回し直す（PR がマージ済みなら戻さず、失敗は warnings に出す）。worktree は先に消さない）。`--method` を省けば、普通のチケットは squash、統合チケットはマージコミットで入る。品質ゲートを満たさない PR も、満たさない条件を示して人に聞き、承認されたら同じコマンドでマージする（承認で越えられないのは PR の状態・衝突・判定した先端・base の今の先端を含むこと（含まないときは base を取り込んで push し直す。統合チケットは、base に自分の変更がなければ含まなくても満たす。`dg gate --help`）。人に `gh` を打ってもらわない）
 
   ```sh
   mise run dg -- pr merge <チケット ID> --approved-by human --delete-branch
   mise run build && mise run dg -- sync
   ```
 
-  config の `merge.update_base` が true のとき、`dg pr merge` はマージの後に、チケットを done にする `dg sync` は done にしたときに、ローカルの `main` を取り込んだリモートの先端へ早送りする（`main` を checkout した worktree があればその worktree を、なければ ref だけを進める）ので、`git pull` は要らない。進められなかったときは warnings に理由と手で進めるコマンドが出る（細部は `dg pr merge --help`）
+  config の `merge.update_base` が true のとき、`dg pr merge` はマージの後に、チケットを done にする `dg sync` は done にしたときに、ローカルの base を取り込んだリモートの先端へ早送りする（base を checkout した worktree があればその worktree を、なければ ref だけを進める）ので、`git pull` は要らない。進められなかったときは warnings に理由と手で進めるコマンドが出る（細部は `dg pr merge --help`）
 
   マージで消えなかった worktree とブランチ（人が GitHub の画面でマージしたときなど）は、チケットを done にする `dg sync` が消す。未コミットの変更やマージしていないコミットが残るものは消さず、理由と消し方を warnings に出すので、要るものを退避してから手で消す
 
