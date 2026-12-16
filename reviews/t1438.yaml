@@ -2,41 +2,6 @@ ticket: t1438
 rounds:
   - at: 2026-12-16T03:45:10Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/git/promotion.ts
-        line: 138
-        reason: "A base already squash-merged is read as unmerged once git.base_branch later edits the same lines. readPromotion merges the two current tips and treats a conflict (merged === null) as changes: true, so unmergedCommitsOf returns a count and close is REJECTED, while dg next suggests another promote. This is on the normal path: with review.mode local, dg merge always squashes a promote ticket, and merge.delete_branch defaults to false, so the feature branch stays. guide-release then has the release edit git.base_branch (CHANGELOG, version) after the promote and before the close in step 4; if the feature touched those lines (for example the Unreleased section), the close is refused and the steps say to promote again, which conflicts. The only way out is a person removing the base. It contradicts ADR-040 and the close help (a squash-merged base does not reject). dg pr merge --method squash has the same result. Found by reading the code, not reproduced; next-promote.test.ts already shows a conflict reads as changes: true."
-        fix: "Use the record of the finished promote as a fact: when a done promote ticket has the same from and to and the tip of from equals the head that was merged (ticket.merged.head for dg merge; the merged PR's head for pr mode), or is contained in it, treat the base as merged. Feed it to the shared git-free function so that the suggestion and the refusal agree, and add the case squash-merged, then git.base_branch edits the same lines."
-      - severity: heavy
-        category: bug
-        cause: ticket
-        file: packages/core/src/commands/epic.ts
-        line: 250
-        reason: "The base check runs before the check for unfinished tickets. For an Epic that still has todo or in-progress tickets and an unmerged base (the usual state in the feature mode), dg epic close used to name the unfinished tickets; now it says only to file and advance a promote ticket and does not mention them. Following it merges a half-finished feature into git.base_branch, and the branch has to be promoted again later. The suggestion in dg next waits until every ticket is done, so the two disagree on when to promote. iteration.ts has the same problem: its refusal gives the promote steps without saying that tickets remain. No test covers unfinished tickets together with an unmerged base."
-        fix: In epic close without force, report the unfinished tickets first. For Iteration (and Epic with force), pass the unfinished work tickets (promote and release tickets aside) to judgeCloseBase, and have the refusal name them and say to finish or move them before the promote. Add the combinations to close-base-judge.test.ts.
-      - severity: heavy
-        category: documents not updated
-        cause: implementation
-        file: packages/core/src/guide/guide-all.md
-        line: 56
-        reason: guide-release now files a third ticket labeled release-<S> (the promote ticket), but guide-all still says 'The two release tickets that the release steps file carry the label', and so does dg flow next --help (packages/core/src/commands/flow.ts:819, with comments at flow.ts:83 and flow-records.ts:92). In guide-release itself, the resume rule ('If they already exist, continue with them instead of filing them again') is tied to the two tickets, so a release stopped after the promote finds one labeled ticket that is neither of them.
-        fix: Say 'the release tickets (the PR ticket, the publishing ticket, and, when the Iteration's base was created by dg, the promote ticket)' in guide-all and the flow next help, fix the two comments, and in guide-release say how to tell the three apart on resume (the promote ticket has promote).
-      - severity: heavy
-        category: documents not updated
-        cause: implementation
-        file: docs/usage.md
-        line: 344
-        reason: The Settings screen section still says the graph shows how work branches 'and the base branches of Epics are merged'. This PR makes the graph draw the promote line for Iteration bases too, so the sentence became wrong here. docs/usage.ja.md:344 has the same sentence.
-        fix: Write 'the base branches of Epics and Iterations' in usage.md, and 'Epic・Iteration の base のブランチ' in usage.ja.md.
-      - severity: heavy
-        category: convention violation
-        cause: implementation
-        file: packages/core/src/model/branching-graph.ts
-        line: 210
-        reason: "No screenshot in the PR body. CLAUDE.md requires one when a PR changes the look of a screen. No web code changed, but the settings screen now draws a promote line that was not there before for a board whose Iteration base was created by dg, as the PR body itself says. The reason given (no board could be prepared by hand) does not exempt it: mise run test:vscode builds its own fixture repository and already captures the branching section. This has the least effect of the heavy findings: the line is drawn the same way as the one for Epics."
-        fix: Give the fixture of test/vscode/sidebar.vscode.ts an Iteration with a base created by dg, run mise run test:vscode, and put the light and dark images in the PR body through the pr-screenshots branch. Do not prepare the board by hand with dg.
       - severity: light
         category: unclear procedure
         cause: implementation
@@ -72,3 +37,26 @@ rounds:
         line: 1
         reason: The References section lists 8 files and all of them are changed, but the diff also spreads to git/promotion.ts, model/branching-graph.ts, commands/branching.ts, commands/ticket.ts (claim help and warnings), the new close-base files, six more guides, usage, and how-it-works. The spread follows from the change, except the claim wording about --base none, which the PR body says is left over from t1436.
         fix: No change needed; for information.
+  - at: 2026-12-16T04:11:47Z
+    findings:
+      - severity: light
+        category: error handling
+        cause: implementation
+        file: packages/core/src/commands/close-base.ts
+        line: 40
+        reason: "The merged pull request of a done promote ticket is accepted without checking where it was merged: only state and headRefOid are read. Reconcile moves a ticket to done on any MERGED pull request, and only dg pr ready checks the target. So a promote pull request that was pointed at another branch and merged on GitHub outside dg gives promoted: true for promote.to, and close then passes (and dg next stays silent) although git.base_branch never got the changes. Before the fix this case was refused. It needs a merge that bypasses dg pr ready, so it is light, but it is the direction that loses changes. Found by reading the code, not reproduced."
+        fix: Read baseRefName together with headRefOid and take the head only when it equals pair.to. Add a test for a merged pull request with another target.
+      - severity: light
+        category: unclear message
+        cause: implementation
+        file: packages/core/src/commands/close-base.ts
+        line: 41
+        reason: When the pull request of a done promote ticket cannot be read (gh missing, not logged in, timed out, or review.mode switched to local later), the reason is dropped. If git.base_branch has since changed the same lines, close says the base has changes and tells the reader to file another promote ticket, and dg next suggests the same. Neither says that a done promote ticket exists whose merge could not be checked. The help of epic close and iteration close, and ADR-040, state without this condition that such a base does not reject. Refusing is the safe direction, and a promote merged by dg pr merge uses a merge commit by default and does not reach this path, so it is light.
+        fix: Carry the unread pull requests and the reason in the read result, name them in the refusal and the suggestion (check gh and try again before filing another promote), and add to the help that the record counts only when the pull request can be read.
+      - severity: light
+        category: performance
+        cause: implementation
+        file: packages/core/src/commands/close-base.ts
+        line: 39
+        reason: The pull requests of all done promote tickets of the pair are read one after another, each with a timeout of 30 seconds, even after one already matches the tip. A long-lived base that was promoted several times makes several gh calls on every dg next of a done ticket once it has new commits, while the PR body says gh is called once. When the base of the group changed between the read and the write, requireMergedBase makes these calls inside the write lock as well (the fetch there was already so before the fix).
+        fix: Read the newest promote ticket first and stop at the first head that contains the tip, or correct the statement in the PR body to one call for each done promote ticket.
