@@ -228,6 +228,17 @@ describe("feature モードのグラフ", () => {
     });
   });
 
+  it("base を外した Epic に dg が作った記録が残っていれば、次の claim が戻るその記録のブランチを base として並べる（形では表さない）", () => {
+    const g = graph(feature("epic"), { epics: [{ id: "e3", baseCreated: "e3-login" }] });
+    expect(g.lanes.map((lane) => lane.name)).toEqual([
+      "main",
+      "e3-login",
+      "<id>-<value>",
+      "<id>-<value>",
+    ]);
+    expect(g.forks[0]).toEqual({ from: "main", to: "e3-login", kind: "base", created: true });
+  });
+
   it("単位が iteration：base のない Iteration は、名前の形（s5-<value>）を base として並べ、Epic は並べない", () => {
     const g = graph(feature("iteration"), { epics: [{ id: "e3" }], iterations: [{ id: "s5" }] });
     expect(g.lanes).toEqual([
