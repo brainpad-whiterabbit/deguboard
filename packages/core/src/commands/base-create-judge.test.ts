@@ -5,6 +5,8 @@ import {
   baseRecordTarget,
   createsBaseFor,
   decideBaseCreation,
+  decideGroupBaseWrite,
+  leavesBaseUnrecorded,
   type BaseCreationFacts,
 } from "./base-create-judge.js";
 
@@ -130,4 +132,90 @@ describe("作った base を記録する先（baseRecordTarget）", () => {
       baseRecordTarget({ created: "feature/pay", base: "feature/pay", group: undefined }),
     ).toBeUndefined();
   });
+});
+
+describe("claim が Epic・Iteration に書くもの（decideGroupBaseWrite）", () => {
+  const group = { kind: "epic", id: "e3" } as const;
+  const base = "feature/e3";
+
+  it("導いた base を今作った：base と作った記録を同じ書き込みで書く", () => {
+    expect(decideGroupBaseWrite({ created: base, base, group, derived: true })).toEqual({
+      group,
+      base,
+      created: true,
+    });
+  });
+
+  it("導いた base がリモートに既にあった：base だけを書き、作った記録は書かない（dg は記録のないブランチを消さない）", () => {
+    expect(decideGroupBaseWrite({ created: undefined, base, group, derived: true })).toEqual({
+      group,
+      base,
+      created: false,
+    });
+  });
+
+  it("書いてある base から決めた（同じ Epic の 2 枚目から後）：何も書かない", () => {
+    expect(
+      decideGroupBaseWrite({ created: undefined, base, group, derived: false }),
+    ).toBeUndefined();
+  });
+
+  it("同時の claim で、別の claim が先に base を書いた後のやり直し：base は書かず（上書きしない）、この claim が作ったブランチなら作った記録だけを書く", () => {
+    expect(decideGroupBaseWrite({ created: base, base, group, derived: false })).toEqual({
+      group,
+      base: undefined,
+      created: true,
+    });
+  });
+
+  it("やり直しの間に人が別の base を書いた：base も作った記録も書かない", () => {
+    expect(
+      decideGroupBaseWrite({ created: base, base: "release/2", group, derived: false }),
+    ).toBeUndefined();
+  });
+
+  it("人が書いた base を作った（今までの動き）：作った記録だけを書く", () => {
+    expect(
+      decideGroupBaseWrite({
+        created: "feature/pay",
+        base: "feature/pay",
+        group,
+        derived: false,
+      }),
+    ).toEqual({ group, base: undefined, created: true });
+  });
+
+  it("出どころが Epic・Iteration でなければ、何も書かない", () => {
+    for (const derived of [true, false])
+      expect(
+        decideGroupBaseWrite({ created: base, base, group: undefined, derived }),
+      ).toBeUndefined();
+  });
+});
+
+describe("導いた base に dg が作った記録がないか（leavesBaseUnrecorded）", () => {
+  for (const group of [
+    { kind: "epic", id: "e3" },
+    { kind: "iteration", id: "s3" },
+  ] as const) {
+    const base = `feature/${group.id}`;
+    const write = (created: string | undefined, derived = true) =>
+      decideGroupBaseWrite({ created, base, group, derived });
+
+    it(`${group.kind}：前からあったブランチで、記録がないか別のブランチの記録なら、ない`, () => {
+      expect(leavesBaseUnrecorded(write(undefined), undefined)).toBe(true);
+      expect(leavesBaseUnrecorded(write(undefined), "feature/pay")).toBe(true);
+    });
+
+    it(`${group.kind}：前の claim が作った記録が残っている（base を none にした後）か、この claim が作ったなら、ある`, () => {
+      expect(leavesBaseUnrecorded(write(undefined), base)).toBe(false);
+      expect(leavesBaseUnrecorded(write(base), undefined)).toBe(false);
+      expect(leavesBaseUnrecorded(write(base), "feature/pay")).toBe(false);
+    });
+
+    it(`${group.kind}：導いた base を書かない claim では知らせない`, () => {
+      expect(leavesBaseUnrecorded(write(undefined, false), undefined)).toBe(false);
+      expect(leavesBaseUnrecorded(write(base, false), undefined)).toBe(false);
+    });
+  }
 });

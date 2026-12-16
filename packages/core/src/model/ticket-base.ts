@@ -1,49 +1,33 @@
 // チケットの base（作業ブランチの元で、マージの向き先になるブランチ）を決める（TK-15。判断は ADR-039）。
-// git もファイルも読まない：事実（チケットの指定・ラベル・ラベルの決まり・Epic と Iteration の base・既定）を受けて結果を返すだけで、
+// git もファイルも読まない：事実（チケットの指定・Epic と Iteration の base・feature モードが導いた base・既定）を受けて結果を返すだけで、
 // claim・update・config set はここを呼ぶ。優先順の組み合わせは ticket-base.test.ts が網羅する
 
-import { isSafeBranchName, keyValueListProblem, splitKeyValue } from "./common.js";
+import type { BranchingModeName, BranchingUnit } from "./branching.js";
 
 /**
- * base を決めた出どころ（チケットの `base_from`）。優先順はこの並びで、前のものほど強い：
- * promote（統合チケットの `promote.to`。model/promote.ts）＞ ticket（チケットの指定 `ticket update --base`）＞
- * label（config の git.label_bases）＞ epic（Epic の base）＞ iteration（Iteration の base）＞ default（config の git.base_branch）
+ * base を決めた出どころ（チケットの `base_from`）。claim が決める優先順は DECIDED_BASE_SOURCES。
+ * label（前の版の config の git.label_bases から決めたもの）は、記録済みのチケットを読むためだけに残す。今の claim は記録しない
  */
 export const BASE_SOURCES = ["promote", "ticket", "label", "epic", "iteration", "default"] as const;
 export type BaseSource = (typeof BASE_SOURCES)[number];
 
-/** ラベルの決まりの 1 つ（config の git.label_bases の 1 項目 `<label>=<branch>` を読んだもの） */
-export interface LabelBase {
-  label: string;
-  base: string;
-}
-
-/** `--base` と git.label_bases のブランチ名に使えない値のときの案内（ヘルプとエラーで同じ文を使う） */
-export const BASE_VALUE_FORM = "a branch name without the remote name (such as release/1.x)";
-
 /**
- * ラベルの決まりの 1 項目（`<label>=<branch>`）を読む。形に合わなければ undefined。
- * 最初の `=` で分ける（ブランチ名は `=` を含められるので、ラベルの側を `=` なしに限る）。ラベルは小文字にそろえる（チケットのラベルと同じ。TK-13）
+ * claim が base を決める出どころ。優先順はこの並びで、前のものほど強い：
+ * promote（統合チケットの `promote.to`。model/promote.ts）＞ ticket（チケットの指定 `ticket update --base`）＞
+ * epic（Epic の base）＞ iteration（Iteration の base）＞ default（config の git.base_branch）。
+ * feature モードが導いた base（derivedBaseOf）は、書いてある base のどれよりも後、default の前に見て、出どころは単位（epic か iteration）になる
  */
-export function parseLabelBase(entry: string): LabelBase | undefined {
-  const pair = splitKeyValue(entry, "first");
-  if (!pair) return undefined;
-  const label = pair.key.toLowerCase();
-  const base = pair.value;
-  if (label === "" || !isSafeBranchName(base)) return undefined;
-  return { label, base };
-}
+export const DECIDED_BASE_SOURCES = [
+  "promote",
+  "ticket",
+  "epic",
+  "iteration",
+  "default",
+] as const satisfies readonly BaseSource[];
+export type DecidedBaseSource = (typeof DECIDED_BASE_SOURCES)[number];
 
-/** ラベルの決まりの一覧（git.label_bases）の誤り。なければ undefined。形に合わない項目と、同じラベルの 2 つ目を弾く */
-export function labelBasesProblem(entries: readonly string[]): string | undefined {
-  return keyValueListProblem(entries, {
-    parse: parseLabelBase,
-    keyOf: (rule) => rule.label,
-    notInForm: (entry) =>
-      `"${entry}" is not in the form <label>=<branch>, where <branch> is ${BASE_VALUE_FORM}`,
-    listedTwice: (label) => `The label ${label} is listed more than once`,
-  });
-}
+/** `--base` のブランチ名に使えない値のときの案内（ヘルプとエラーで同じ文を使う） */
+export const BASE_VALUE_FORM = "a branch name without the remote name (such as release/1.x)";
 
 /** base を決める事実。どれも呼び手が読んで渡す */
 export interface TicketBaseFacts {
@@ -51,42 +35,81 @@ export interface TicketBaseFacts {
   promote?: string | undefined;
   /** チケットの指定（designatedBase。なければ undefined） */
   ticket?: string | undefined;
-  /** チケットのラベル */
-  labels: readonly string[];
-  /** config の git.label_bases（`<label>=<branch>` の一覧。チームの値） */
-  labelBases: readonly string[];
   /** チケットの Epic の base（Epic がないか、Epic に base がなければ undefined） */
   epic?: string | undefined;
   /** チケットの Iteration の base（同上） */
   iteration?: string | undefined;
+  /** feature モードが単位から導いた base（derivedBaseOf。導かないときは undefined） */
+  derived?: DerivedBase | undefined;
   /** config の git.base_branch */
   fallback: string;
 }
 
-/** 決めた base と出どころ。label は当たったラベル（出どころが label のときだけ） */
+/** 決めた base と出どころ */
 export interface TicketBase {
   base: string;
-  from: BaseSource;
-  label?: string;
+  from: DecidedBaseSource;
+  /**
+   * 単位から導いた base か（導いたときだけ true を持つ）。claim は、この名前を単位の Epic・Iteration の base に書く。
+   * Epic・Iteration に書いてある base から決めたときは持たない
+   */
+  derived?: true;
 }
 
 /**
- * チケットの base を優先順（BASE_SOURCES）で決める。ラベルの決まりは git.label_bases の並びの順に見て、
- * チケットが持つラベルに最初に当たったものを使う（チケットのラベルの並びは見ない。決まりの並びをチームが決める）。
- * 形に合わない決まりは読み飛ばす（スキーマが弾くので、ここに来るのは手で書いたファイルだけ）
+ * チケットの base を優先順（DECIDED_BASE_SOURCES）で決める。チケットのラベルは見ない。
+ * 導いた base は、書いてある base（統合する先・チケットの指定・Epic・Iteration）がどれもないときだけ使う：人が書いた値は
+ * そのまとまりの向き先を名指しした意図で、導いた名前はモードの既定なので、単位が epic で Epic に base がなく Iteration に人が書いた
+ * base があるときも、Iteration の base が勝つ（単位が iteration で Epic に base があるときも同じ）
  */
 export function decideTicketBase(facts: TicketBaseFacts): TicketBase {
   if (facts.promote !== undefined) return { base: facts.promote, from: "promote" };
   if (facts.ticket !== undefined) return { base: facts.ticket, from: "ticket" };
-  const labels = new Set(facts.labels.map((l) => l.toLowerCase()));
-  for (const entry of facts.labelBases) {
-    const rule = parseLabelBase(entry);
-    if (rule && labels.has(rule.label))
-      return { base: rule.base, from: "label", label: rule.label };
-  }
   if (facts.epic !== undefined) return { base: facts.epic, from: "epic" };
   if (facts.iteration !== undefined) return { base: facts.iteration, from: "iteration" };
+  if (facts.derived !== undefined)
+    return { base: facts.derived.base, from: facts.derived.from, derived: true };
   return { base: facts.fallback, from: "default" };
+}
+
+/** feature モードの、単位（Epic・Iteration）の feature ブランチの名前（feature/e3・feature/s5）。名前の形は固定 */
+export function featureBranchOf(id: string): string {
+  return `feature/${id}`;
+}
+
+/** 単位から base を導く事実。どれも呼び手が読んで渡す */
+export interface DerivedBaseFacts {
+  /** config の git.branching.mode と git.branching.unit */
+  mode: BranchingModeName;
+  unit: BranchingUnit;
+  /** 作業ブランチを切る着手か（--without-branch の claim と、claim でない操作は false） */
+  cutsBranch: boolean;
+  /** チケットの Epic（なければ undefined）。open は、閉じていないか */
+  epic?: { id: string; open: boolean } | undefined;
+  /** チケットの Iteration（この claim が入れた後のもの。なければ undefined）。open は、閉じていないか */
+  iteration?: { id: string; open: boolean } | undefined;
+}
+
+/** 単位から導いた base と、その単位の Epic・Iteration */
+export interface DerivedBase {
+  from: "epic" | "iteration";
+  id: string;
+  base: string;
+}
+
+/**
+ * feature モードが、チケットの単位（Epic か Iteration）から導く base。導かないときは undefined で、上から順に：
+ *   - モードが github-flow（unit は読まない）
+ *   - 作業ブランチを切らない：導いた名前は claim がブランチを作って単位に書くときだけ使う。切らない claim（--without-branch）と
+ *     claim でない操作（ticket update --base none）はブランチを作れないので、ないブランチを base に記録しない
+ *   - チケットが単位に入っていない（単位が epic で Epic の外のチケットは、既定の base を使う）。単位でないほうは見ない
+ *   - 単位の Epic・Iteration が閉じている：終わったまとまりに、新しい長く続くブランチを作らない
+ */
+export function derivedBaseOf(facts: DerivedBaseFacts): DerivedBase | undefined {
+  if (facts.mode !== "feature" || !facts.cutsBranch) return undefined;
+  const group = facts.unit === "epic" ? facts.epic : facts.iteration;
+  if (!group || !group.open) return undefined;
+  return { from: facts.unit, id: group.id, base: featureBranchOf(group.id) };
 }
 
 type BaseFields = { base?: string | undefined; base_from?: string | undefined };

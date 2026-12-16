@@ -14,8 +14,8 @@
 // その旨の 1 行を出し（どちらかは画面で見分けず、core が返す view.label_axes_state を出す）、一覧は軸ごとに名前と説明を出す。
 // 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
 // 「ブランチ戦略」のまとまりは、先頭に、core の config.branching が値から読み取ったモードと git のグラフを読むだけで出す
-// （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードは記録せず値から読むので、保存した値で描き直す）。
-// グラフの直下に、モードと中の値を選んで 5 つの値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
+// （config-branching.tsx）。config.show と一緒に読み、値を保存するたびに読み直す（モードもグラフも、保存した値で描き直す）。
+// グラフの直下に、モードと中の値を選んでブランチ戦略の値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を決めるのは core の config.branching.set）。
 // 節の項目は git.base_branch だけをその下に出し、ほかは「個別に調整」に畳む（branchingMore）。
 // 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」と札）と欄を並べ（狭い幅では折り返す）、
 // 2 段目に要約（summary）を 1 行出す（上書き中の行は、その前に「自分」の印・チームの値・「チームの値を変える」・「外す」を、
@@ -86,7 +86,7 @@ import { trNode } from "../l10n-node.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import { useUiState } from "../host.js";
 import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
-import { BranchingOverview, branchingModeName } from "./config-branching.js";
+import { BranchingOverview } from "./config-branching.js";
 import { BranchingSetForm } from "./config-branching-set.js";
 import { ListInput } from "./config-list.js";
 import { cellKey, COMMON_COLUMN, modelGrid, type ModelGrid } from "./config-models.js";
@@ -212,7 +212,6 @@ const NAMES: Record<string, string> = {
   "actions.pre_review_test": msg("見直しの前の検査のコマンド"),
   "work.parallel": msg("同時に進めるチケットの上限"),
   "merge.method": msg("マージの方法"),
-  "merge.base_methods": msg("向き先ごとのマージの方法"),
   "merge.delete_branch": msg("マージしたら作業ブランチを消す"),
   "merge.update_base": msg("マージしたらローカルの base を最新にする"),
   "review.mode": msg("見直しとマージの進め方"),
@@ -236,9 +235,8 @@ const NAMES: Record<string, string> = {
   "git.data_remote": msg("データのリモート"),
   "git.data_branch": msg("データのブランチ"),
   "git.base_branch": msg("基準のブランチ"),
-  "git.label_bases": msg("ラベルごとの base のブランチ"),
-  "git.label_prefixes": msg("ラベルごとの作業ブランチの接頭辞"),
-  "git.promotions": msg("ブランチどうしの統合の流れ"),
+  "git.branching.mode": msg("ブランチ戦略のモード"),
+  "git.branching.unit": msg("feature ブランチの単位"),
   "worktree.root": msg("worktree の置き場所"),
   "worktree.setup": msg("worktree の準備のコマンド"),
   "priority.high": msg("優先度 high の判断基準"),
@@ -779,11 +777,7 @@ export function ConfigPage() {
               changed={g.changed > 0 ? tr("変更 {0}", g.changed) : null}
               own={g.own > 0 ? tr("自分の値 {0}", g.own) : null}
               // 閉じている間は、節の先頭のモードが見えないので見出しに出す
-              mode={
-                g.id === BRANCHING_GROUP && !open && branching
-                  ? branchingModeName(branching.mode)
-                  : null
-              }
+              mode={g.id === BRANCHING_GROUP && !open && branching ? branching.mode.mode : null}
               open={open}
               onOpen={(next) => setOpen(g.id, next)}
             >

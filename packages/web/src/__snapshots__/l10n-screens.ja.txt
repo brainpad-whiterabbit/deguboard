@@ -276,9 +276,9 @@ Workflow
 [placeholder] 設定を検索（名前・キー・説明）
 [aria-label] 設定を絞り込む
 すべて
-39
+37
 チームで変えた
-34
+32
 自分で変えている
 2
 自分で変えられる
@@ -752,14 +752,14 @@ worktree.setup
 worktree.setup
 空のとき: 何も回さない
 ブランチ戦略
-8 項目
-変更 7
+6 項目
+変更 5
 読み取ったモード
 github-flow
 基準のブランチ
 :
 main
-モードはこの節の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか
+モードは設定の git.branching.mode の値。図は dg がどこから切り、どこへどう入れるか
 [aria-label] ブランチ戦略の git のグラフ
 main
 既定の base
@@ -774,10 +774,8 @@ squash
 モードを選んで書く
 モードを選ぶ…
 github-flow
-long-lived
-git-flow
-env
-選んだモードの値で、ブランチ戦略の 5 つの値をまとめて書く（使わない値は空にする）
+feature
+選んだモードの値で、ブランチ戦略の値をまとめて書く
 基準のブランチ
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.base_branch）
@@ -789,65 +787,40 @@ git.base_branch
 空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 git.base_branch
 個別に調整
-7 項目
-変更 7
-ラベルごとの base のブランチ
-[title] 既定の 空 に戻す
+5 項目
+変更 5
+ブランチ戦略のモード
+[title] 既定の github-flow に戻す
 [aria-label] 既定に戻す
 ↺
-[title] 既定は 空
+[title] 既定は github-flow
 変更あり
 [title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 git.label_bases）
-空
-[aria-label] 項目
-[placeholder] 例 hotfix=release/1.x
-足す
-[title] ラベルを持つチケットの base のブランチ（<label>=<branch> の形）
-ラベルを持つチケットの base のブランチ（<label>=<branch> の形）
+[aria-label] エージェントに頼む（設定の項目 git.branching.mode）
+github-flow
+（既定）
+feature
+[title] ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか
+ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか
 詳しく
-git.label_bases
-空のとき: ラベルから base を決めるチケットはない
-git.label_bases
-空のとき: ラベルから base を決めるチケットはない
-ラベルごとの作業ブランチの接頭辞
-[title] 既定の 空 に戻す
+git.branching.mode
+git.branching.mode
+feature ブランチの単位
+[title] 既定の epic に戻す
 [aria-label] 既定に戻す
 ↺
-[title] 既定は 空
+[title] 既定は epic
 変更あり
 [title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 git.label_prefixes）
-空
-[aria-label] 項目
-[placeholder] 例 hotfix=hotfix
-足す
-[title] ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）
-ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）
+[aria-label] エージェントに頼む（設定の項目 git.branching.unit）
+epic
+（既定）
+iteration
+[title] git.branching.mode が feature のとき、feature ブランチを持つ単位
+git.branching.mode が feature のとき、feature ブランチを持つ単位
 詳しく
-git.label_prefixes
-空のとき: 作業ブランチに接頭辞を付けない
-git.label_prefixes
-空のとき: 作業ブランチに接頭辞を付けない
-ブランチどうしの統合の流れ
-[title] 既定の 空 に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 空
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 git.promotions）
-空
-[aria-label] 項目
-[placeholder] 例 develop=main
-足す
-[title] ほかのブランチへ統合する長く続くブランチ（<from>=<to> の形）
-ほかのブランチへ統合する長く続くブランチ（<from>=<to> の形）
-詳しく
-git.promotions
-空のとき: dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ
-git.promotions
-空のとき: dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ
+git.branching.unit
+git.branching.unit
 マージの方法
 [title] 既定の squash に戻す
 [aria-label] 既定に戻す
@@ -865,25 +838,6 @@ dg pr merge の既定のマージの方法
 詳しく
 merge.method
 merge.method
-向き先ごとのマージの方法
-[title] 既定の 空 に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 空
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 merge.base_methods）
-空
-[aria-label] 項目
-[placeholder] 例 [feature/*=squash, main=merge]
-足す
-[title] base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
-base のブランチ名ごとのマージの方法（<pattern>=<method> の形）
-詳しく
-merge.base_methods
-空のとき: どの base にも merge.method を使う
-merge.base_methods
-空のとき: どの base にも merge.method を使う
 マージしたら作業ブランチを消す
 [title] 既定の false に戻す
 [aria-label] 既定に戻す
@@ -1003,6 +957,40 @@ Run
 [aria-label] エージェントに頼む（設定の項目 guide.notes.plan）
 [placeholder] 例 docs/notes.md
 [value] docs/notes/plan.md
+
+## サイドバーの設定で、feature モードと単位を選んで前後を確かめた
+モードを選んで書く
+モードを選ぶ…
+github-flow
+feature
+選んだモードの値で、ブランチ戦略の値をまとめて書く
+基準のブランチ
+[value] main
+feature ブランチの単位
+Epic ごと
+Iteration ごと
+[aria-label] ブランチ戦略の保存の確認
+モード
+feature
+の値で、チームの
+config.yaml
+のブランチ戦略の値を置き換える
+キー
+変更前
+変更後
+git.base_branch
+main
+main
+（変わらない）
+git.branching.mode
+github-flow
+feature
+git.branching.unit
+epic
+iteration
+チーム全員に効く。保存する？
+保存する
+やめる
 
 ## パネルのチケット詳細
 t2

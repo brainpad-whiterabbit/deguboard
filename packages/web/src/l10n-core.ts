@@ -95,24 +95,19 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "データのリモートで、このリポジトリのカンバンを置くブランチ。このブランチだけを fetch・取り込み・push するので、1 つの専用のデータのリポジトリに、リポジトリごとのブランチで別々のカンバンを置ける（deguboard-<名前> を勧める）。/ を含む名前は拒む。データのリポジトリを読める人は、そこのどのカンバンも読める。新しいクローンは dg init --data-branch で渡す（config はデータの中にある）。チームの値の変更は、すぐコミットして今のブランチへ push する（そのブランチを使うクローンに移ったことを知らせるため）。移す手順は dg guide overview",
     },
   // git.base_branch
-  "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base":
+  "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, the Iteration's base, and, when git.branching.mode is feature, the feature branch of the ticket's Epic or Iteration come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base":
     {
-      ja: "チケットの base の既定。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base（チケットの指定、git.label_bases、Epic の base、Iteration の base の順に先に見る）で、base の記録がないチケットに使う base でもある。チケットの作業ブランチはチケットの base から切り、「マージ済み」もその base で判定する。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
+      ja: "チケットの base の既定。ほかに base を決めるものがないとき、dg ticket claim がチケットに記録する base（チケットの指定、Epic の base、Iteration の base、git.branching.mode が feature のときはチケットの Epic か Iteration の feature ブランチの順に先に見る）で、base の記録がないチケットに使う base でもある。チケットの作業ブランチはチケットの base から切り、「マージ済み」もその base で判定する。変えるときは、base の記録がない in_progress と review のチケットに、前の値を base として先に書き込む（始めた作業の base を保つため）",
     },
-  // git.label_bases
-  "Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is a branch name without the remote name (such as release/1.x) (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change":
+  // git.branching.mode
+  "Branching strategy. github-flow: a ticket's base is git.base_branch, unless the ticket, its Epic, or its Iteration names another base. feature: the tickets of one Epic or one Iteration (git.branching.unit) gather on a branch named feature/<ID> (such as feature/e3 or feature/s5); a claim that cuts a work branch for a ticket whose Epic or Iteration has no base writes that name as its base and, when the branch is not on the code remote, creates it from the tip of git.base_branch (dg ticket claim --help). A base that a person wrote on the ticket, the Epic, or the Iteration comes first, and a ticket outside the unit uses git.base_branch. A base that a claim wrote stays after the mode returns to github-flow, so later tickets of that Epic or Iteration keep gathering there; remove it with dg epic update or dg iteration update (--base none)":
     {
-      ja: "ラベルでチケットの base のブランチを決める決まり。1 項目に 1 つ、<label>=<branch> の形で書く（<branch> はリモートの名前を付けないブランチ名。例 hotfix=release/1.x）。dg ticket claim がチケットの base を記録するとき、チケットが持つラベルに最初に当たった項目を使う。チケットの指定（dg ticket update --base）の次、Epic の base・Iteration の base・git.base_branch の前に見る。同じラベルは 1 回だけ書ける。チケットに記録済みの base は、決まりを変えても変わらない",
+      ja: "ブランチ戦略。github-flow：チケットの base は git.base_branch（チケット・Epic・Iteration が別の base を名指ししていれば、そちら）。feature：1 つの Epic か 1 つの Iteration（git.branching.unit）のチケットを、feature/<ID>（feature/e3・feature/s5 など）という名前のブランチに集める。Epic か Iteration に base がないチケットで作業ブランチを切る claim が、その名前を base に書き、コードのリモートになければ git.base_branch の先端から作る（dg ticket claim --help）。チケット・Epic・Iteration に人が書いた base を先に使い、単位の外のチケットは git.base_branch を使う。claim が書いた base は、モードを github-flow に戻しても残り、その Epic・Iteration の後のチケットはそこに集まり続ける。外すには dg epic update か dg iteration update（--base none）",
     },
-  // git.label_prefixes
-  "Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is one word in lowercase letters, digits, and hyphens, up to 30 characters, with no / and not in the form of a ticket ID (such as hotfix) (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change":
+  // git.branching.unit
+  "What gets its own feature branch when git.branching.mode is feature. epic: each Epic (feature/e3), and a ticket in no Epic uses git.base_branch. iteration: each Iteration (feature/s5). Only the chosen unit gets a branch: with epic, an Iteration gets none, and with iteration, an Epic gets none. A closed Epic gets no branch. Not read when git.branching.mode is github-flow":
     {
-      ja: "ラベルでチケットの作業ブランチの名前に接頭辞を付ける決まり。1 項目に 1 つ、<label>=<prefix> の形で書く（<prefix> は英小文字・数字・ハイフンの 1 語で 30 文字まで。/ を含めず、チケットの ID の形にしない。例 hotfix=hotfix）。dg ticket claim と dg ticket update --branch は、そのラベルを持つチケットのブランチを <id>-<value> ではなく <prefix>/<id>-<value>（hotfix/t12-fix-login）で記録し、チケットが持つラベルに最初に当たった項目を使う。同じラベルは 1 回だけ書ける。接頭辞と同じ名前のブランチがリポジトリかコードのリモートにあるときは、決まりを書く操作を拒む（git は hotfix と hotfix/t12-fix-login を同時に持てない）。チケットに記録済みのブランチは、決まりを変えても変わらない",
-    },
-  // git.promotions
-  "Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are branch names without the remote name (such as develop and main), and they must differ (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed":
-    {
-      ja: "長く続くブランチどうしの統合の流れ。1 項目に 1 つ、<from>=<to> の形で書く（<from> と <to> はリモートの名前を付けない、互いに違うブランチ名。例 develop=main）。<from> に <to> にない変更があり、<from> を <to> へ統合する終わっていない統合チケットがないとき、done のチケットの dg next が統合チケット（dg ticket create --promote-from <from> --promote-to <to> で作るチケット）の起票を勧め、起票するかは人が決める。dg がこの一覧から自分で起票やマージをすることはなく、一覧にないブランチの統合チケットも起票できる",
+      ja: "git.branching.mode が feature のとき、feature ブランチを持つ単位。epic：Epic ごと（feature/e3）で、Epic に入っていないチケットは git.base_branch を使う。iteration：Iteration ごと（feature/s5）。ブランチを持つのは選んだ単位だけ：epic なら Iteration は持たず、iteration なら Epic は持たない。閉じた Epic はブランチを持たない。git.branching.mode が github-flow のときは読まない",
     },
   // worktree.root
   "Where work worktrees go. A path relative to the repository": {
@@ -174,14 +169,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "Plan のチケットを、1 件ずつサブエージェントで同時に進める数の上限（dg guide parallel）。1〜10 の整数",
     },
   // merge.method
-  "Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)":
+  "Merge method dg pr merge uses when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase)":
     {
-      ja: "dg pr merge が --method を省き、チケットが統合チケットでなく（統合チケットの PR はいつもマージコミットで入れる）、merge.base_methods のどの項目もチケットの base に当たらないときのマージの方法（squash・merge・rebase）",
-    },
-  // merge.base_methods
-  "Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is a branch name without the remote name, where * stands for any run of characters, / included (such as feature/* or main) and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged":
-    {
-      ja: "チケットの base のブランチ（PR のマージ先）でマージの方法を選ぶ決まり。1 項目に 1 つ、<pattern>=<method> の形で書く（<pattern> はリモートの名前を付けないブランチ名で、* は / を含む任意の文字の並びに当たる。例 feature/* や main。<method> は squash・merge・rebase。例 feature/*=squash、main=merge）。dg pr merge は --method を省いたとき、パターンが base の名前の全体に当たる最初の項目を使い、どれにも当たらなければ merge.method を使う。統合チケットは決まりに関わらずマージコミットでマージする。同じパターンは 1 回だけ書ける。dg merge（review.mode が local）は常に squash する：merge か rebase の項目に base が当たるチケットは、何も判定する前に拒む",
+      ja: "dg pr merge が --method を省いたときのマージの方法（squash・merge・rebase）。統合チケットの PR だけは、この値に関わらずマージコミットで入れる",
     },
   // merge.delete_branch
   "Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done":
@@ -275,17 +265,26 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Default base branch of a ticket": {
     ja: "チケットの base の既定",
   },
-  // git.label_bases
-  "Base branch for tickets that carry a label, as <label>=<branch>": {
-    ja: "ラベルを持つチケットの base のブランチ（<label>=<branch> の形）",
+  // git.branching.mode
+  "Branching strategy: where dg ticket claim cuts work branches from": {
+    ja: "ブランチ戦略：dg ticket claim が作業ブランチをどこから切るか",
   },
-  // git.label_prefixes
-  "Work branch prefix for tickets that carry a label, as <label>=<prefix>": {
-    ja: "ラベルを持つチケットの作業ブランチの接頭辞（<label>=<prefix> の形）",
+  "Work branches are cut from git.base_branch and merged into it": {
+    ja: "作業ブランチを git.base_branch から切り、そこへマージする",
   },
-  // git.promotions
-  "Long-lived branches that are merged into another, as <from>=<to>": {
-    ja: "ほかのブランチへ統合する長く続くブランチ（<from>=<to> の形）",
+  "Work branches are cut from the feature/<ID> branch of the ticket's Epic or Iteration and merged into it":
+    {
+      ja: "作業ブランチを、チケットの Epic か Iteration の feature/<ID> ブランチから切り、そこへマージする",
+    },
+  // git.branching.unit
+  "What gets its own feature branch when git.branching.mode is feature": {
+    ja: "git.branching.mode が feature のとき、feature ブランチを持つ単位",
+  },
+  "Each Epic gets feature/<Epic ID>; a ticket in no Epic uses git.base_branch": {
+    ja: "Epic ごとに feature/<Epic の ID>。Epic に入っていないチケットは git.base_branch を使う",
+  },
+  "Each Iteration gets feature/<Iteration ID>": {
+    ja: "Iteration ごとに feature/<Iteration の ID>",
   },
   // worktree.root
   "Where work worktrees go": { ja: "作業 worktree の置き場所" },
@@ -329,10 +328,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   },
   // merge.method
   "Merge method dg pr merge uses by default": { ja: "dg pr merge の既定のマージの方法" },
-  // merge.base_methods
-  "Merge method by the base branch's name, as <pattern>=<method>": {
-    ja: "base のブランチ名ごとのマージの方法（<pattern>=<method> の形）",
-  },
   // merge.delete_branch
   "Delete the work branch when dg pr merge merges": {
     ja: "dg pr merge でマージしたら作業ブランチも消す",
@@ -389,16 +384,6 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   },
   // git.data_remote
   "Uses git.remote": { ja: "git.remote を使う" },
-  // git.label_bases
-  "No ticket gets its base from a label": { ja: "ラベルから base を決めるチケットはない" },
-  // git.label_prefixes
-  "No work branch gets a prefix": { ja: "作業ブランチに接頭辞を付けない" },
-  // git.promotions
-  "dg next suggests a promote ticket only for an Epic's base branch that dg created": {
-    ja: "dg next が統合チケットを勧めるのは、dg が作った Epic の base のブランチだけ",
-  },
-  // merge.base_methods
-  "merge.method applies to every base": { ja: "どの base にも merge.method を使う" },
   // worktree.setup
   "Runs nothing": { ja: "何も回さない" },
   // metrics.check_commands
@@ -478,32 +463,16 @@ export const CORE_MESSAGES: CoreTextTable = {
   "A value is required. Options: {0}": { ja: "値を省けない。選択肢：{0}" },
   "The config update does not match the schema": { ja: "config の更新がスキーマに合わない" },
   "Items that cannot be set in personal settings": { ja: "個人の設定に書けない項目" },
-  // 接頭辞の拒否（config.set・config.branching.set）。理由の文は core が別に組むので、文の {1} として訳す（core の文を部品に分けない）
-  "git.label_prefixes cannot use the prefix {0}: {1}": {
-    ja: "git.label_prefixes は接頭辞 {0} に使えない：{1}",
-  },
-  "a branch with the same name exists, and git cannot hold both {0} and {1}/<id>-<value>": {
-    ja: "同じ名前のブランチがあり、git は {0} と {1}/<id>-<value> を両方持てない",
-  },
   // base の記録の警告（config.set・config.branching.set の git.base_branch を変えたとき）
   "Recorded the previous git.base_branch ({0}) as the base of the tickets in progress or in review that had none: {1}. To move one to another base, use dg ticket update <ticket> --base":
     {
       ja: "前の git.base_branch（{0}）を、作業中・レビュー中で base がなかったチケットの base として記録した：{1}。別の base に移すには dg ticket update <ticket> --base を使う",
     },
-  // ブランチ戦略のモードを選んで書くときの拒否（config.branching.set。画面は選んだモードの値だけを渡すので、ほかのモードの値の拒否は届かない）
+  // ブランチ戦略のモードを選んで書くときの拒否（config.branching.set）
+  "The mode {0} does not take {1}": { ja: "モード {0} は {1} を受けない" },
   "The values of the mode {0} do not make valid settings": {
     ja: "モード {0} の値は、正しい設定にならない",
   },
-  "The values of the mode {0} would not read back as {1}": {
-    ja: "モード {0} の値は、書いた後に {1} と読み取れない",
-  },
-  "Check {0} (dg config branching set --dry-run shows the values a mode writes)": {
-    ja: "{0} を確かめる（dg config branching set --dry-run がモードの書く値を出す）",
-  },
-  "branching mode {0} needs at least one branch": {
-    ja: "モード {0} にはブランチが 1 つ以上要る",
-  },
-  "Give at least one with {0}": { ja: "{0} で 1 つ以上渡す" },
   // 本文の保存の拒否（ticket.update の expected_body）
   "The body of {0} changed after it was read. Nothing was written. Read it again, then apply the change again":
     {

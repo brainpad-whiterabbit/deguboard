@@ -1564,19 +1564,25 @@ describe("dg guide", () => {
     );
     const branching = section(guide, "## The branching strategy");
     for (const word of [
-      "`git.base_branch`, `git.label_bases`, `git.label_prefixes`, `git.promotions`, and `merge.base_methods`",
-      "do not work out from the values",
+      "`git.base_branch`, `git.branching.mode`, and `git.branching.unit`",
+      "do not work out from their values",
       "`dg --json --actor agent config branching` (it does not write)",
       "`mode.mode`",
-      "`custom`",
       "`graph.forks`",
       "`graph.merges`",
       "`graph.lanes`",
-      "`refused`",
       "`dg config branching --help`",
-      "is not a setting",
+      // モードと単位は config set で 1 つずつ書かず、まとめて書く。始めた作業がどうなるかを承認の前に伝える
+      "use `config branching set <mode>` instead of `config set`",
+      "what happens to work already started",
     ])
       expect(branching, word).toContain(word);
+    // モードの一覧は書き写さず、ヘルプに任せる（外したモードを残さない。t1427）
+    expect(branching).toContain(
+      "`dg config branching set --help` lists the modes and their values",
+    );
+    for (const mode of ["`long-lived`", "`git-flow`", "`env`"])
+      expect(branching).not.toContain(mode);
   });
 
   it("config は項目の意味・今の値・既定の値・範囲を config show --fields から説明し、おすすめの値はリポジトリに根拠があるときだけ根拠と一緒に出す", async () => {

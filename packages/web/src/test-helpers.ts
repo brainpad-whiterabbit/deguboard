@@ -7,6 +7,7 @@ import {
   branchingStartsOf,
   buildAsk,
   defaultConfig,
+  MODE_VALUE_CHOICES,
   MODE_VALUE_INPUTS,
   parseAskMenuKey,
   planReadiness,
@@ -40,25 +41,20 @@ import type {
 
 /**
  * config.branching の結果の keys（core の BRANCHING_CONFIG_KEYS。web は core の実行時の定数を取り込まないので写し、
- * 並びは core の commands/branching.test.ts が確かめる）
+ * 中身は core の commands/branching.test.ts が確かめる）
  */
-export const BRANCHING_KEYS = [
-  "git.base_branch",
-  "git.label_bases",
-  "git.label_prefixes",
-  "git.promotions",
-  "merge.base_methods",
-];
+export const BRANCHING_KEYS = ["git.base_branch", "git.branching.mode", "git.branching.unit"];
 
 /**
- * config.branching の結果の starts（モードごとの入れ始めの中の値）と inputs（中の値の名前から入力の名前）を、core の関数で
- * 作ったもの。base は今の git.base_branch で、省けば読み取ったモードの基準（git-flow は develop、カスタムは main）
+ * config.branching の結果の starts（モードごとの入れ始めの中の値）・inputs（中の値の名前から入力の名前）・choices（中の値の選択肢）を、
+ * core の関数と定数で作ったもの
  */
 export function branchingStarts(
   mode: BranchingView["mode"],
-  base = mode.mode === "custom" ? "main" : mode.mode === "git-flow" ? mode.develop : mode.base,
-): Pick<BranchingView, "starts" | "inputs"> {
-  return { starts: branchingStartsOf(mode, base), inputs: MODE_VALUE_INPUTS };
+): Pick<BranchingView, "starts" | "inputs" | "choices"> {
+  const branching = mode.mode === "feature" ? { mode: mode.mode, unit: mode.unit } : undefined;
+  const starts = branchingStartsOf({ git: { base_branch: mode.base, branching } });
+  return { starts, inputs: MODE_VALUE_INPUTS, choices: MODE_VALUE_CHOICES };
 }
 
 export interface Fixture {
@@ -349,9 +345,7 @@ export function mockClient(data = fixture()): MockClient {
           },
         ],
         forks: [{ from: "main", to: "<id>-<value>", kind: "work", created: null }],
-        merges: [
-          { from: "<id>-<value>", to: "main", kind: "work", method: "squash", refused: false },
-        ],
+        merges: [{ from: "<id>-<value>", to: "main", kind: "work", method: "squash" }],
       },
       keys: BRANCHING_KEYS,
       ...branchingStarts({ mode: "github-flow", base: "main" }),

@@ -2,7 +2,7 @@
 
 English | [日本語](how-it-works.ja.md)
 
-This page shows how deguboard is put together, what each Run records from start to end, how a ticket's base branch is chosen and how stacked work, integration, and backports fit in, and how it compares with a ticket tool and MCP. How to do things is in the [usage details](usage.md), the promises are in [requirements.md](requirements.md) (written in Japanese), which is the source of truth, and the reasons for the decisions are in the [ADRs](adr/README.md). This page does not copy them.
+This page shows how deguboard is put together, what each Run records from start to end, how a ticket's base branch is chosen and how stacked work and integration fit in, and how it compares with a ticket tool and MCP. How to do things is in the [usage details](usage.md), the promises are in [requirements.md](requirements.md) (written in Japanese), which is the source of truth, and the reasons for the decisions are in the [ADRs](adr/README.md). This page does not copy them.
 
 ## Overview
 
@@ -111,27 +111,30 @@ Each ticket has a base branch: the branch its work branch is cut from, and the b
 ```mermaid
 flowchart LR
   T["Ticket's own base<br/>(set at create or update)"] -->|set| R["Use it"]
-  T -->|not set| L["First label in git.label_bases<br/>that the ticket carries"]
-  L -->|match| R
-  L -->|no match| E["Epic's base"]
+  T -->|not set| E["Epic's base"]
   E -->|set| R
   E -->|not set| I["Iteration's base"]
   I -->|set| R
-  I -->|not set| D["git.base_branch"]
+  I -->|not set| F["Feature mode, and the ticket<br/>is in an Epic or Iteration of its unit"]
+  F -->|yes| W["feature/e3 or feature/s5<br/>(claim writes it as their base)"]
+  W --> R
+  F -->|no| D["git.base_branch"]
   D --> R
   R --> C["claim records base and its source<br/>(base_from)"]
   C --> U["Cutting the work branch, the quality gate,<br/>the merge, sync, and cleanup read this base"]
 ```
 
-The recorded base does not follow later changes to the config, the Epic, or the Iteration. Only `dg ticket update --base` and the retargeting of stacked work below change it.
+In the feature mode (`git.branching.mode: feature`), a claim that cuts a work branch gives the ticket's Epic (or its Iteration, by `git.branching.unit`) the base `feature/<ID>` when no base is written: it writes that name as the base of the Epic or the Iteration, and creates the branch from `git.base_branch` when the remote does not have it. Later tickets read it as a written base, also after the mode returns to `github-flow`.
+
+The ticket's labels do not choose its base. The recorded base does not follow later changes to the config, the Epic, or the Iteration. Only `dg ticket update --base` and the retargeting of stacked work below change it.
 
 The ticket's screen shows its recorded base in the "Work" group, with the source (`base_from`) beside it when it is not the ticket's own. `dg ticket show` gives `base` and `base_from`. The Epic and Iteration screens show the base they name, which is where their tickets' base comes from when they have none of their own.
 
-### Integration, stacked work, and backport
+### Integration and stacked work
 
 Each diagram shows one case. The ticket names are examples.
 
-**Integration (a promote ticket).** A long-lived branch `feature-x` is merged into `main`. The promote ticket uses `feature-x` as its work branch and `main` as its base, so the PR's head is the long-lived branch itself. `dg next` suggests filing it; a person approves the filing.
+**Integration (a promote ticket).** A long-lived branch `feature-x` is merged into `main`. The promote ticket uses `feature-x` as its work branch and `main` as its base, so the PR's head is the long-lived branch itself. When dg created `feature-x` as the base of an Epic or an Iteration and every ticket of that Epic or Iteration is done, `dg next` suggests filing it; a person approves the filing. Until the branch is merged, dg refuses to close that Epic or Iteration.
 
 ```mermaid
 gitGraph
@@ -140,7 +143,7 @@ gitGraph
   commit id: "t20 work"
   commit id: "t21 work"
   checkout main
-  merge feature-x id: "t30 promote (method by base)"
+  merge feature-x id: "t30 promote (merge commit)"
 ```
 
 **Stacked work.** Ticket t11 is based on the work branch of t10: `dg ticket update t11 --base t10-a` sets that, and claim then cuts t11's work branch from `t10-a`, so its PR points at `t10-a`. When t10 becomes done, `dg sync` rewrites t11's base to t10's base (`main`), points its PR at `main`, and merges `main` into t11's branch. It does not rebase, so pushed commits are kept.
@@ -159,27 +162,10 @@ gitGraph
   commit id: "t11 continues"
 ```
 
-**Backport.** A fix is also needed on a release branch. The backport is a separate ticket, with `backport_of` pointing to the original and its base set to the release branch. Its work branch is cut from the release branch and merged back into it. `dg next` suggests it once the original is done and the original declares the release branch in `backport_to`.
-
-```mermaid
-gitGraph
-  commit id: "main"
-  branch release-1
-  commit id: "release 1.0"
-  checkout main
-  commit id: "t40 fix"
-  checkout release-1
-  branch t41-backport
-  commit id: "t41 backport"
-  checkout release-1
-  merge t41-backport id: "t41 merged"
-```
-
 ### Rules of this section
 
 - The base is recorded at claim, from the first source that applies at that time, and is judged against that record afterwards (the recorded source is kept as `base_from`)
 - A promote ticket uses its long-lived branch as the work branch and records `to` as its base before any other source
-- A backport ticket is one ticket per target branch. `dg next` suggests it after the original is done, and a person can also file it with `dg ticket create --backport-of`
 - Stacked work is retargeted by `dg sync`, after the earlier ticket is done, and the earlier work branch is kept until then
 
 ### Linked, not written here
@@ -187,8 +173,8 @@ gitGraph
 - The order of the sources, what claim records, and what it refuses → `dg ticket claim --help`
 - Which suggestions `dg next` makes, and when → `dg next --help`
 - How stacked work is retargeted, and what it does not do → `dg sync --help`
-- Why the base is recorded per ticket, and why there is no built-in strategy → [ADR-039](adr/ADR-039-branching.md)
-- Why merges between long-lived branches and backports are tickets of their own, suggested by `dg next` → [ADR-040](adr/ADR-040-promote.md)
+- Why the base is recorded per ticket, and why dg has two branching modes → [ADR-039](adr/ADR-039-branching.md)
+- Why a merge between long-lived branches is a ticket of its own, and which one `dg next` suggests → [ADR-040](adr/ADR-040-promote.md)
 
 ## Compared with a ticket tool and MCP
 

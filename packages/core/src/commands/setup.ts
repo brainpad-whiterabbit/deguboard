@@ -3,11 +3,10 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { firstLine, OperationError, UsageError } from "../errors.js";
+import { firstLine, OperationError } from "../errors.js";
 import {
   branchCommitTimes,
   collectBranchFacts,
-  existingBranches,
   fetchBases,
   fetchPrCreatedAt,
   lastPushedAt,
@@ -97,13 +96,12 @@ import {
   type StepOpener,
 } from "../model/run.js";
 import { hasBodySection, parseAcceptance, type Ticket } from "../model/ticket.js";
-import { blockedPrefixes, prefixesOf } from "../model/branch-prefix.js";
 import {
   BRANCHING_CONFIG_KEYS_TEXT,
   BRANCHING_PRESETS,
   BRANCHING_SUMMARIES,
+  BRANCHING_UNITS,
   DEFAULT_BRANCHING,
-  presetBaseClash,
   presetValuesOf,
 } from "../model/branching.js";
 import { basesInUse } from "../model/ticket-base.js";
@@ -114,6 +112,7 @@ import { pathExists } from "../storage/exists.js";
 import { checkReferences } from "../storage/integrity.js";
 import type { Issue } from "../storage/issue.js";
 import { CONFIG_FILE, LABELS_FILE, WORKFLOW_FILE } from "../storage/paths.js";
+import { REMOVED_CONFIG_KEYS, removedConfigIssues } from "../storage/removed-config-keys.js";
 import { cyclePath, findCrossingCycle } from "../storage/wait-cycle.js";
 import { defaultWorkflowFile } from "../workflow/resolve.js";
 import { retargetWork, type RetargetedBase } from "./base-retarget.js";
@@ -126,6 +125,7 @@ import {
   type MergedWork,
   type RemovedWork,
 } from "./branch-cleanup.js";
+import { unusedValueRejection } from "./branching-set-judge.js";
 import {
   decideDataRemoteNone,
   initDataRemoteProblem,
@@ -201,13 +201,19 @@ export const init = defineCommand({
       .string()
       .optional()
       .describe(
-        "Base of work branches (config's git.base_branch) on a new board. It replaces the base of the --branching preset (develop for git-flow, main for the others), and the preset's other values are made from it: the promote flow starts from it (git-flow: <base>=main; env: <base>=staging, then staging=production). A base that is another branch of the preset (main for git-flow; staging or production for env) is refused before anything is written, since the promote flow would merge it into itself. Defaults to the base of the preset when omitted",
+        "Base of work branches (config's git.base_branch) on a new board. It replaces the base of the --branching preset before the preset's values are made. Defaults to the base of the preset (main) when omitted",
       ),
     branching: z
       .enum(BRANCHING_PRESETS)
       .optional()
       .describe(
-        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. dg records only the values, not the name of the strategy: change them afterwards with dg config branching set (the five values together) or dg config set (one item). The branches that a preset names (such as develop, staging, or production) are not created: create them on the code remote before the first claim. --base-branch, when given, replaces the preset's base (develop for git-flow, main for the others) before the values are made, so the promote flow starts from it (a base that is another branch of the preset is refused). Has no effect when the board already has a config (a warning says so)`,
+        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. Change the mode and its values afterwards with dg config branching set (all of them together) or dg config set (one item). --base-branch and --unit, when given, replace the preset's values before they are written. Has no effect when the board already has a config (a warning says so)`,
+      ),
+    unit: z
+      .enum(BRANCHING_UNITS)
+      .optional()
+      .describe(
+        `What gets its own feature branch (config's git.branching.unit), with --branching feature. Defaults to ${BRANCHING_UNITS[0]}. Rejected without --branching feature`,
       ),
     new_board: z
       .boolean()
@@ -222,15 +228,9 @@ export const init = defineCommand({
     const noDataRemote = input.no_data_remote === true;
     const problem = initDataRemoteProblem({ dataRemote: input.data_remote, noDataRemote });
     if (problem) throw new OperationError("VALIDATION_FAILED", problem);
-    // --base-branch がプリセットのほかのブランチと同じだと、入れ元と入れ先が同じ統合の流れになる。何も書く前に断る
     const presetName = input.branching ?? DEFAULT_BRANCHING;
-    const clash =
-      input.base_branch === undefined ? null : presetBaseClash(presetName, input.base_branch);
-    if (clash !== null)
-      throw new UsageError(
-        `--base-branch ${clash} is also a branch that the ${presetName} preset promotes to, so the promote flow would merge ${clash} into itself`,
-        `Pass a base other than ${clash}, or write the values with dg config set after init`,
-      );
+    const unused = unusedValueRejection(presetName, { unit: input.unit });
+    if (unused) throw new OperationError("VALIDATION_FAILED", unused.message, unused.how);
     // 文脈は入口が init の値で開く（openContext の initialize）。--no-data-remote を文脈に渡さない入口から呼ばれると、
     // 下の書き込みがデータのリモートへ push してしまうので、書く前に止める
     if (noDataRemote && ctx.repo.dataRemote !== null)
@@ -265,16 +265,9 @@ export const init = defineCommand({
           configuredNone: dataRemoteNameOf(store.config) === null,
         });
         if (newConfig) {
-          // --base-branch はプリセットのモードの base を替えてから値を作る（統合の流れも新しい base から始まる）
-          const preset = presetValuesOf(presetName, input.base_branch);
+          // --base-branch と --unit は、プリセットのモードの値を替えてから値を作る
+          const preset = presetValuesOf(presetName, { base: input.base_branch, unit: input.unit });
           const { base_branch: baseBranch, ...presetRules } = preset.git;
-          // 接頭辞と同じ名前のブランチがあると、その決まりに当たるチケットの作業ブランチを作れない（config set と同じ検査。ST-3）
-          const blocked = blockedPrefixes(
-            [],
-            presetRules.label_prefixes ?? [],
-            await existingBranches(ctx.repo, prefixesOf(presetRules.label_prefixes ?? [])),
-          );
-          if (blocked.length > 0) throw prefixBranchExistsError(blocked, presetName);
           await store.writeConfig({
             git: {
               remote: input.remote ?? DEFAULT_REMOTE,
@@ -291,7 +284,6 @@ export const init = defineCommand({
               base_branch: baseBranch,
               ...presetRules,
             },
-            ...(preset.merge ? { merge: preset.merge } : {}),
           });
           created.push(CONFIG_FILE);
         }
@@ -1237,7 +1229,8 @@ export const validate = defineCommand({
   name: "validate",
   group: "setup",
   summary:
-    "Show unreadable files and inconsistent references. ok is false if there are errors. An unreadable review findings list (reviews/<ticket>.yaml) is a warning",
+    "Show unreadable files and inconsistent references. ok is false if there are errors. An unreadable review findings list (reviews/<ticket>.yaml) is a warning. " +
+    `So is an item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml, whatever its value: the warning names the item and the command that removes it`,
   input: z.object({}),
   write: false,
   needs: "store",
@@ -1245,6 +1238,8 @@ export const validate = defineCommand({
     await ctx.store.rescan();
     const issues = [
       ...ctx.store.issues,
+      // store.issues には入れない：VS Code の状態の表示が、その件数を読めないファイルの数として出す
+      ...removedConfigIssues(ctx.store.teamConfig),
       ...checkReferences(ctx.store),
       ...(await reviewListIssues(ctx.repo)),
     ];
@@ -1463,7 +1458,8 @@ export const configShow = defineCommand({
   name: "config.show",
   group: "setup",
   summary:
-    "Show settings filled in with defaults: the values each command uses, layered as personal overrides (deguboard-local/config.yaml) > team config.yaml > defaults",
+    "Show settings filled in with defaults: the values each command uses, layered as personal overrides (deguboard-local/config.yaml) > team config.yaml > defaults. " +
+    `An item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml, whatever its value, is named in a warning with the command that removes it (dg validate shows the same warning)`,
   input: z.object({
     fields: z
       .boolean()
@@ -1477,23 +1473,30 @@ export const configShow = defineCommand({
   async run(ctx, input) {
     // 同じ文脈で config.set した後も今の値を出すよう、ctx.config（開いたときの写し）でなく store から読む
     const config = ctx.store.config;
+    const warnings = removedConfigIssues(ctx.store.teamConfig).map(
+      (i) => `${i.path}: ${i.message}`,
+    );
     if (input.fields) {
-      return ok<ConfigShowView | Config>({
-        config,
-        team: ctx.store.teamConfig,
-        local: ctx.store.localConfig,
-        defaults: defaultConfig(),
-        fields: configFields(),
-        label_axes_state: labelAxesState(ctx.store.teamConfig.labels.axes),
-        label_axis_candidates: LABEL_AXIS_CANDIDATES,
-        remotes: await listRemotes(ctx.repo),
-        data_remotes: {
-          team: await shownDataRemote(ctx.repo, ctx.store.teamConfig),
-          config: await shownDataRemote(ctx.repo, config),
+      return ok<ConfigShowView | Config>(
+        {
+          config,
+          team: ctx.store.teamConfig,
+          local: ctx.store.localConfig,
+          defaults: defaultConfig(),
+          fields: configFields(),
+          label_axes_state: labelAxesState(ctx.store.teamConfig.labels.axes),
+          label_axis_candidates: LABEL_AXIS_CANDIDATES,
+          remotes: await listRemotes(ctx.repo),
+          data_remotes: {
+            team: await shownDataRemote(ctx.repo, ctx.store.teamConfig),
+            config: await shownDataRemote(ctx.repo, config),
+          },
         },
-      });
+        undefined,
+        warnings,
+      );
     }
-    return ok<ConfigShowView | Config>(config);
+    return ok<ConfigShowView | Config>(config, undefined, warnings);
   },
 });
 
@@ -1705,7 +1708,6 @@ export const configSet = defineCommand({
   summary:
     "Change one item of config.yaml (point to it with dots, like commit.mode). Separate array items with commas, and set an empty string to empty the list. For a non-empty string default (such as priority.*; clears_to_default is true in config show --fields), an empty string returns it to the default. For items with choices (such as commit.mode), empty, null, and omitted values are rejected. For number items (such as work.parallel), a string of digits is turned into a number, and values out of range are rejected. --local writes to personal settings. The perspectives of the retrospective (retro.perspectives) are not written here but with dg retro perspective and dg retro metric, and the axes of the labels (labels.axes) with dg label axis set. Returns the value that was written: the team value, or the value layered with personal settings. " +
     BASE_PIN_NOTE +
-    "A new prefix in git.label_prefixes is rejected (VALIDATION_FAILED) when a branch with the same name exists in the repository or on the code remote. " +
     TEAM_CONFIG_NOTE,
   input: z.object({
     key: z.string().min(1).describe("Item. Example: commit.mode"),
@@ -1759,7 +1761,6 @@ export const configSet = defineCommand({
         notes = await requireDataRemoteNoneAllowed(ctx, input.key, leaf, "team");
         const value = nestedConfigValue((team as Record<string, unknown>)[top], rest, leaf);
         notes = [...notes, ...(await pinBaseBeforeChange(ctx, input.key, leaf))];
-        await requirePrefixesFree(ctx, input.key, leaf);
         return ctx.store.writeConfig({ [top]: value });
       },
       {
@@ -1831,48 +1832,6 @@ export async function pinBaseBeforeChange(
     : [
         `Recorded the previous git.base_branch (${previous}) as the base of the tickets in progress or in review that had none: ${pinned.join(", ")}. To move one to another base, use dg ticket update <ticket> --base`,
       ];
-}
-
-/**
- * チームの git.label_prefixes を書く書き込みの中で、新しく書く接頭辞と同じ名前のブランチがあれば拒む（ST-3）。
- * git は `hotfix` と `hotfix/t12-x` を同時に持てないので、書かせると、その決まりに当たるチケットの作業ブランチを作れなくなる。
- * どれを拒むかは model/branch-prefix.ts の blockedPrefixes が決め、ここはブランチがあるかを読んで渡す。ほかの項目では何もしない
- */
-export async function requirePrefixesFree(
-  ctx: CommandContext,
-  key: string,
-  next: unknown,
-): Promise<void> {
-  if (key !== "git.label_prefixes" || !Array.isArray(next)) return;
-  const entries = next.filter((entry): entry is string => typeof entry === "string");
-  const previous = ctx.store.teamConfig.git.label_prefixes;
-  // 事実を読むのは、新しい接頭辞があるときだけ（前からある接頭辞だけの書き込みに git の起動を足さない）
-  const added = blockedPrefixes(previous, entries, prefixesOf(entries));
-  if (added.length === 0) return;
-  const blocked = blockedPrefixes(previous, entries, await existingBranches(ctx.repo, added));
-  if (blocked.length > 0) throw prefixBranchExistsError(blocked);
-}
-
-/**
- * 書く接頭辞（blocked。blockedPrefixes が返したもの）と同じ名前のブランチがあって拒むときのエラー。preset を渡すと dg init が
- * プリセットを書くとき、省くと config set（requirePrefixesFree）の文にする
- */
-function prefixBranchExistsError(blocked: readonly string[], preset?: string): OperationError {
-  const names = blocked.join(", ");
-  const clash = `a branch with the same name exists, and git cannot hold both ${blocked[0]} and ${blocked[0]}/<id>-<value>`;
-  const rename = (verb: "Rename" | "rename") =>
-    `${verb} or delete the branch ${names} (in the repository and on the code remote)`;
-  return preset === undefined
-    ? new OperationError(
-        "VALIDATION_FAILED",
-        `git.label_prefixes cannot use the prefix ${names}: ${clash}`,
-        `Choose another prefix, or ${rename("rename")}, then set the rule again`,
-      )
-    : new OperationError(
-        "VALIDATION_FAILED",
-        `The ${preset} preset writes the work branch prefix ${names} (git.label_prefixes), but ${clash}`,
-        `${rename("Rename")} and run dg init again, or run dg init with another preset`,
-      );
 }
 
 export const configUnset = defineCommand({

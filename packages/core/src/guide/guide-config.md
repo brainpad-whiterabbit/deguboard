@@ -5,14 +5,14 @@ argument-hint: "[key...] (followed by what to explain or change)"
 
 # Settings (config)
 
-Explains the settings of deguboard (`config.yaml`) and the board's Workflow (`workflow.yaml`) to a human, and changes them when a human asks. Reading and explaining proceed without approval. Every change is written only after a human approves its before → after, with `dg config set` for one item, with `dg config branching set <mode>` for the five branching-strategy items together (see "The branching strategy" below), and for the Workflow with `dg workflow set` (see "The Workflow" below). Do not edit `config.yaml`, the personal settings file (`deguboard-local/config.yaml`), or `workflow.yaml` directly. The perspectives of the retrospective (`retro.perspectives`) are not written here: they go to `dg retro` (see "The perspectives of the retrospective" below). The axes of the labels (`labels.axes`) are not written here either: they go to `dg label axis` (see "The axes of the labels" below).
+Explains the settings of deguboard (`config.yaml`) and the board's Workflow (`workflow.yaml`) to a human, and changes them when a human asks. Reading and explaining proceed without approval. Every change is written only after a human approves its before → after, with `dg config set` for one item, with `dg config branching set <mode>` for the branching strategy (see "The branching strategy" below), and for the Workflow with `dg workflow set` (see "The Workflow" below). Do not edit `config.yaml`, the personal settings file (`deguboard-local/config.yaml`), or `workflow.yaml` directly. The perspectives of the retrospective (`retro.perspectives`) are not written here: they go to `dg retro` (see "The perspectives of the retrospective" below). The axes of the labels (`labels.axes`) are not written here either: they go to `dg label axis` (see "The axes of the labels" below).
 
 ## Deciding the target
 
 - The keys after the Skill call (`/dgconfig commit.mode work.parallel`), or the items named in the instruction, are the targets. A group (`models`, `actions`) means every item under it. The instruction says whether to explain or to change, and gives the new value
 - A key that starts with `workflow.` (`workflow.flow`, `workflow.flow.assign`, as the Workflow tab of the settings screen passes) is an item of `workflow.yaml`: follow "The Workflow" below
 - A question ("what is `commit.mode`?", "what do you recommend?") asks for an explanation: explain and stop, without proposing to write. Change only when a human asks for a change
-- A name that is not among the `fields` of `config show --fields` (other than `retro.perspectives` and `labels.axes`, which `fields` leaves out): say so and show the keys that are close. Do not guess
+- A name that is not among the `fields` of `config show --fields` (other than `retro.perspectives` and `labels.axes`, which `fields` leaves out): say so and show the keys that are close. Do not guess. When the `warnings` of `config show` name it as an item that dg no longer uses, say that its value has no effect, and propose removing it with the command in the warning (approved and written as in "Changing")
 - No target given: show the items whose value differs from the default (key, value, default, scope) and the groups of the rest, and ask what to explain or change, with the choices below
 
 {{choices}}
@@ -53,19 +53,20 @@ Moving the data to another remote or branch (`git.data_remote`, `git.data_branch
 
 ## The branching strategy
 
-`git.base_branch`, `git.label_bases`, `git.label_prefixes`, `git.promotions`, and `merge.base_methods` together make the branching strategy. When asked about the branching strategy, or to explain or change any of these five items, do not work out from the values which strategy they make or where a ticket's branch goes: run `dg --json --actor agent config branching` (it does not write) and explain from its result.
+`git.base_branch`, `git.branching.mode`, and `git.branching.unit` make the branching strategy, together with the base branches of the Epics and Iterations. When asked about the branching strategy, or to explain or change one of these items, do not work out from their values which strategy they make or where a ticket's branch goes: run `dg --json --actor agent config branching` (it does not write) and explain from its result.
 
-- **Mode**: `mode.mode` and the mode's values beside it. `custom` means that no mode makes exactly these values; it is not an error
+- **Mode**: `mode.mode` and the mode's values beside it
 - **Work**: from `graph.forks` and `graph.merges` whose `kind` is `work`, which branch the work branches are cut from and merged into, under which name, and by which method
-- **Promotion**: from `graph.merges` whose `kind` is `promote`, which long-lived branch is merged into which, and by which method
+- **Promotion**: from `graph.merges` whose `kind` is `promote`, which base branch that dg created for an Epic or an Iteration is merged into `git.base_branch` by a promote ticket, and by which method (until it is merged, closing that Epic or Iteration is refused)
 - **Epics and Iterations**: from `graph.lanes`, the ones that have their own base
-- Point out every merge whose `refused` is true. What each field means is in `dg config branching --help`
 
-The mode is read from the values every time and is not a setting. To change one of the five items, follow "Changing". To change the strategy to a mode (`github-flow`, `long-lived`, `git-flow`, or `env`), write the five items together with `config branching set <mode>` instead of five `config set` calls:
+What each field means is in `dg config branching --help`.
 
-1. **Read what would change**: `dg --json --actor agent config branching set <mode> --dry-run`, with the mode's values as options (`dg config branching set --help` lists them; a value left out starts from `starts` of `config branching`). It writes nothing and returns `changes` (before and after of each of the five items) and `previous`
-2. **Approval**: show `changes` as a table (item, before, after), and ask with choices. Say that the keys the mode does not use are emptied, and, when `previous.mode` is `custom`, that the rules written by hand are replaced. Write nothing until approval is obtained
-3. **Write**: the same command without `--dry-run`, with `--approved-by human` (the team's file, judged by `governance.config` as in "Changing"). The name of the mode is not recorded
+To change only `git.base_branch`, follow "Changing". To change the mode or its unit (`git.branching.mode`, `git.branching.unit`), use `config branching set <mode>` instead of `config set`: it writes the mode and its values together (`dg config branching set --help` lists the modes and their values):
+
+1. **Read what would change**: `dg --json --actor agent config branching set <mode> --dry-run`, with the mode's values as options (`dg config branching set --help` lists them; a value left out starts from `starts` of `config branching`). It writes nothing and returns `changes` (before and after of each item) and `previous`
+2. **Approval**: show `changes` as a table (item, before, after), say what happens to work already started when the mode or the unit changes (`dg config branching set --help`), and ask with choices. Write nothing until approval is obtained
+3. **Write**: the same command without `--dry-run`, with `--approved-by human` (the team's file, judged by `governance.config` as in "Changing")
 4. **Report**: `changes` and `warnings` of the result, then run `config branching` again and give the mode and the graph after the change. Refusals are handled as in step 5 of "Changing"
 
 ## The perspectives of the retrospective

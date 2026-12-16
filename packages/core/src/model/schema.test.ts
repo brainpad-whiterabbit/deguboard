@@ -99,14 +99,11 @@ describe("スキーマ", () => {
     ]);
     for (const key of [
       "git.base_branch",
-      // ラベルの決まりが人ごとに違うと、同じチケットの base とブランチの名前の形が claim した人で変わる
-      "git.label_bases",
-      "git.label_prefixes",
-      "git.promotions",
+      // ブランチ戦略のモードと単位は、チームで 1 つに揃える（人ごとに違うと、同じ Epic のチケットの base が分かれる）
+      "git.branching.mode",
+      "git.branching.unit",
       "metrics.read_transcripts",
       "merge.delete_branch",
-      // 向き先の決まりが人ごとに違うと、同じ base へのマージの形がマージした人で変わる
-      "merge.base_methods",
       "review.mode",
       "review.heavy_categories",
     ])
@@ -660,9 +657,8 @@ describe("スキーマ", () => {
       "git.data_remote",
       "git.data_branch",
       "git.base_branch",
-      "git.label_bases",
-      "git.label_prefixes",
-      "git.promotions",
+      "git.branching.mode",
+      "git.branching.unit",
       "worktree.root",
       "worktree.setup",
       "commit.mode",
@@ -676,7 +672,6 @@ describe("スキーマ", () => {
       "actions.pre_review_test",
       "work.parallel",
       "merge.method",
-      "merge.base_methods",
       "merge.delete_branch",
       "merge.update_base",
       "review.mode",
@@ -792,7 +787,24 @@ describe("スキーマ", () => {
     expect(
       fields.filter((f) => f.option_descriptions).map((f) => f.key),
       "選択肢ごとの説明を持つ項目",
-    ).toEqual(["commit.mode", "push.mode", "merge.method", "review.mode"]);
+    ).toEqual([
+      "git.branching.mode",
+      "git.branching.unit",
+      "commit.mode",
+      "push.mode",
+      "merge.method",
+      "review.mode",
+    ]);
+    expect(byKey.get("git.branching.mode")).toMatchObject({
+      type: "enum",
+      options: ["github-flow", "feature"],
+      default: "github-flow",
+    });
+    expect(byKey.get("git.branching.unit")).toMatchObject({
+      type: "enum",
+      options: ["epic", "iteration"],
+      default: "epic",
+    });
     expect(byKey.get("push.mode")?.option_descriptions).toEqual({
       auto: "Push on every commit",
       manual: "dg sync pushes (immediate operations push even in manual)",

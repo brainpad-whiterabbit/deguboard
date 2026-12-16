@@ -5,7 +5,7 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { configFields, type SetupView } from "@deguboard/core";
+import { configFields, decideBranchingSet, defaultConfig, type SetupView } from "@deguboard/core";
 import { App } from "./app.js";
 import { ClientError } from "./client/http.js";
 import { HostProvider, showsSetupBand, type Host } from "./host.js";
@@ -268,6 +268,8 @@ interface Scene {
   /** 描いた後に操作する（吹き出しを開くなど） */
   act?: () => void | Promise<void>;
   client?: () => MockClient;
+  /** 書き出す要素（CSS のセレクター）。省けば画面の全体 */
+  root?: string;
   /** VS Code の拡張ホストの中として描く（推奨の項目の帯が出る。同期の印は出ない） */
   extension?: boolean;
 }
@@ -277,6 +279,38 @@ const SCENES: Scene[] = [
   { name: "サイドバーのバックログ", surface: "sidebar", hash: "#/backlog" },
   { name: "サイドバーの履歴", surface: "sidebar", hash: "#/history" },
   { name: "サイドバーの設定", surface: "sidebar", hash: "#/config" },
+  {
+    // モードを選んで書く欄だけを書き出す（ほかの項目は上の「サイドバーの設定」に出ている）
+    name: "サイドバーの設定で、feature モードと単位を選んで前後を確かめた",
+    surface: "sidebar",
+    hash: "#/config",
+    client: () => {
+      const client = richClient();
+      client.handlers["config.branching.set"] = (input) => {
+        const decision = decideBranchingSet(
+          defaultConfig(),
+          input as Parameters<typeof decideBranchingSet>[1],
+        );
+        if (decision.kind === "reject") throw new Error(decision.message);
+        const { mode, previous, changes } = decision;
+        return { mode, previous, changes, dry_run: true };
+      };
+      return client;
+    },
+    root: ".config-branching-set",
+    act: async () => {
+      const choose = (id: string, value: string) =>
+        fireEvent.change(document.querySelector(`#config-branching-set-${id}`)!, {
+          target: { value },
+        });
+      choose("mode", "feature");
+      choose("unit", "iteration");
+      fireEvent.click(document.querySelector(".config-branching-set button.primary")!);
+      await waitFor(() =>
+        expect(document.querySelector(".config-branching-confirm")).not.toBeNull(),
+      );
+    },
+  },
   { name: "パネルのチケット詳細", surface: "panel", hash: "#/tickets/t2" },
   { name: "パネルの依存のあるチケット詳細", surface: "panel", hash: "#/tickets/t3" },
   { name: "パネルの Epic 詳細", surface: "panel", hash: "#/epics/e1" },
@@ -462,7 +496,8 @@ async function renderScene(scene: Scene, language: Language): Promise<string> {
   }
   const menu = document.body.dataset["menu"];
   delete document.body.dataset["menu"];
-  return menu ? `${menu}\n---\n${screenText()}` : screenText();
+  const text = screenText(scene.root ? document.querySelector(scene.root)! : undefined);
+  return menu ? `${menu}\n---\n${text}` : text;
 }
 
 /** 日本語の文字（かな・漢字・全角の記号） */

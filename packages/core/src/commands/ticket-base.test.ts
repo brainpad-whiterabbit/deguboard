@@ -1,5 +1,5 @@
 // チケットの base をコマンドに通す経路（TK-15）：claim が記録する・update が変える・todo に戻すと記録を消し、abandoned は残す・
-// ラベルの決まりはチームの値だけ・git.base_branch を変える config set が前の値を書き込む。
+// ラベルは base を決めず、前の版が記録した base_from: label は読める・git.base_branch を変える config set が前の値を書き込む。
 // 優先順の組み合わせは model/ticket-base.test.ts が網羅するので、ここは出どころごとの代表だけを通す
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,11 +9,11 @@ import {
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
-import { defaultConfig, overlayLocalConfig } from "../model/config.js";
+import { withWrite } from "../git/write.js";
 import { runCommand } from "./define.js";
 import { epicCreate, epicUpdate } from "./epic.js";
 import { iterationCreate, iterationUpdate } from "./iteration.js";
-import { commit, configSet, configUnset } from "./setup.js";
+import { commit, configSet, configShow, configUnset, sync, validate } from "./setup.js";
 import {
   ticketClaim,
   ticketCreate,
@@ -47,27 +47,23 @@ describe("claim が base を記録する", () => {
     await runCommand(iterationCreate, ctx, { name: "S" });
     await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/e" });
     await runCommand(iterationUpdate, ctx, { iteration: "s1", base: "release/s" });
-    await runCommand(configSet, ctx, { key: "git.label_bases", value: "hotfix=release/1.x" });
 
-    // どれもない：既定
-    const plain = await claim(await create());
+    // どれもない：既定。ラベルは base を決めない
+    const plain = await claim(await create({ labels: ["hotfix"] }));
     expect(plain).toMatchObject({ base: "main", base_from: "default" });
     // Iteration だけ
     const inIteration = await claim(await create({ iteration: "s1" }));
     expect(inIteration).toMatchObject({ base: "release/s", base_from: "iteration" });
     // Epic は Iteration より強い
-    const inEpic = await claim(await create({ iteration: "s1", epic: "e1" }));
+    const inEpic = await claim(await create({ iteration: "s1", epic: "e1", labels: ["hotfix"] }));
     expect(inEpic).toMatchObject({ base: "feature/e", base_from: "epic" });
-    // ラベルの決まりは Epic より強い
-    const labeled = await claim(await create({ iteration: "s1", epic: "e1", labels: ["hotfix"] }));
-    expect(labeled).toMatchObject({ base: "release/1.x", base_from: "label" });
-    // チケットの指定はラベルの決まりより強い
+    // チケットの指定は Epic より強い
     const own = await create({ iteration: "s1", epic: "e1", labels: ["hotfix"] });
     await runCommand(ticketUpdate, ctx, { ticket: own, base: "develop" });
     expect(await claim(own)).toMatchObject({ base: "develop", base_from: "ticket" });
   });
 
-  it("記録した base は、後で config・Epic・Iteration・ラベルの決まりを変えても動かない", async () => {
+  it("記録した base は、後で config・Epic・Iteration を変えても動かない", async () => {
     const { f, ctx, create, claim, baseOf } = await board();
     await runCommand(epicCreate, ctx, { title: "E" });
     await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/e" });
@@ -80,7 +76,6 @@ describe("claim が base を記録する", () => {
 
     await runCommand(epicUpdate, ctx, { epic: "e1", base: "feature/other" });
     await runCommand(configSet, ctx, { key: "git.base_branch", value: "develop" });
-    await runCommand(configSet, ctx, { key: "git.label_bases", value: "core=release" });
 
     expect(await baseOf(byEpic)).toEqual({ base: "feature/e", base_from: "epic" });
     expect(await baseOf(byDefault)).toEqual({ base: "main", base_from: "default" });
@@ -161,6 +156,17 @@ describe("update --base", () => {
     ).rejects.toMatchObject(rejected);
   });
 
+  it("ticket create の --base も、ブランチ名に使えない値を VALIDATION_FAILED で拒み、チケットを作らない", async () => {
+    const { ctx } = await board();
+    await expect(runCommand(ticketCreate, ctx, { title: "A", base: "a..b" })).rejects.toMatchObject(
+      {
+        code: "VALIDATION_FAILED",
+        message: '"a..b" cannot be used as a base branch name',
+      },
+    );
+    expect(ctx.store.tickets.size).toBe(0);
+  });
+
   it("作業中のチケットの base を変えられ、指定を外すと、そのときの決まりで決め直して記録する", async () => {
     const { ctx, create, claim } = await board();
     await runCommand(epicCreate, ctx, { title: "E" });
@@ -178,38 +184,45 @@ describe("update --base", () => {
   });
 });
 
-describe("ラベルの決まり（git.label_bases）はチームの値だけ", () => {
-  it("config set はチームの値を受け付け、--local と形に合わない値を拒む", async () => {
+describe("ラベルの決まり（git.label_bases）は外した", () => {
+  it("config の項目になく、個人の設定では書けない", async () => {
     const { ctx } = await board();
-    const set = (value: string, local?: boolean) =>
-      runCommand(configSet, ctx, { key: "git.label_bases", value, ...(local ? { local } : {}) });
-
-    const written = await set("hotfix=release/1.x,core=develop");
-    expect(written.data.git.label_bases).toEqual(["hotfix=release/1.x", "core=develop"]);
-    await expect(set("hotfix=release/1.x", true)).rejects.toMatchObject({
-      code: "VALIDATION_FAILED",
-      message: "git.label_bases cannot be set in personal settings",
-    });
-    await expect(set("hotfix")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
-    await expect(set("hotfix=a,hotfix=b")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    const shown = await runCommand(configShow, ctx, { fields: true });
+    const fields = (shown.data as { fields: { key: string }[] }).fields;
+    expect(fields.map((f) => f.key)).not.toContain("git.label_bases");
     await expect(
-      runCommand(configUnset, ctx, { key: "git.label_bases", local: true }),
+      runCommand(configSet, ctx, { key: "git.label_bases", value: "hotfix=main", local: true }),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
-    // 拒んだ書き込みは値を変えない
-    expect(ctx.store.teamConfig.git.label_bases).toEqual(["hotfix=release/1.x", "core=develop"]);
   });
 
-  it("個人のファイルに手で書いた値は読まない", () => {
-    const { config, ignored } = overlayLocalConfig(defaultConfig(), {
-      git: { label_bases: ["hotfix=release/1.x"] },
+  it("前の版が base_from: label と記録したチケットを、ticket show と照合（dg sync）がそのまま読む", async () => {
+    const { f, ctx, create, claim } = await board();
+    await git(f.cloneA, ["branch", "release/1.x"]);
+    const t = await create({ labels: ["hotfix"] });
+    await runCommand(ticketUpdate, ctx, { ticket: t, base: "release/1.x" });
+    const claimed = await claim(t);
+    // 前の版の claim がラベルの決まりから記録した形を、dg の書き込みとして直に書く
+    await withWrite(ctx, () => ctx.store.update("ticket", t, { base_from: "label" }), {
+      message: "前の版の base_from を書く",
     });
-    expect(config.git.label_bases).toEqual([]);
-    expect(ignored).toEqual([
-      {
-        key: "git.label_bases",
-        reason: "Team-only setting (change it in the team's config.yaml)",
-      },
-    ]);
+
+    // 開き直して、ファイルから読む
+    const reopened = await reopenInitialized(f);
+    const shown = (await runCommand(ticketShow, reopened, { ticket: t })).data;
+    expect(shown).toMatchObject({ base: "release/1.x", base_from: "label" });
+    expect((await runCommand(validate, reopened, {})).data).toEqual({ ok: true, issues: [] });
+    // 作業ブランチを記録した base（release/1.x）へマージすると、照合が done にする
+    await git(f.cloneA, ["checkout", "-q", "-b", claimed.branch!, "release/1.x"]);
+    await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "作業"]);
+    await git(f.cloneA, ["checkout", "-q", "release/1.x"]);
+    await git(f.cloneA, ["merge", "-q", "--no-ff", "--no-edit", claimed.branch!]);
+    await git(f.cloneA, ["checkout", "-q", "main"]);
+    await runCommand(sync, reopened, {});
+    expect(reopened.store.tickets.get(t)?.data).toMatchObject({
+      status: "done",
+      base: "release/1.x",
+      base_from: "label",
+    });
   });
 });
 
@@ -273,7 +286,7 @@ describe("git.base_branch を変える config set", () => {
   it("同じ値への書き込みとほかの項目の書き込みでは、チケットに書かない", async () => {
     const { ctx, baseOf, inProgress } = await withUnpinned();
     const same = await runCommand(configSet, ctx, { key: "git.base_branch", value: "main" });
-    await runCommand(configSet, ctx, { key: "git.label_bases", value: "core=develop" });
+    await runCommand(configSet, ctx, { key: "merge.method", value: "merge" });
     expect((await baseOf(inProgress)).base).toBeUndefined();
     expect(same.warnings.join("\n")).not.toContain("Recorded the previous");
   });

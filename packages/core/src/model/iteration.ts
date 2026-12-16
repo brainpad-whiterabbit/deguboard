@@ -54,7 +54,10 @@ const iterationFields = z.looseObject({
   name: z.string().min(1),
   goal: z.string().default(""),
   status: z.enum(ITERATION_STATUSES).default("planned"),
-  /** 中のチケットの base（IT-5）。チケットの指定・ラベルの決まり・Epic の base がないときに claim が使う（model/ticket-base.ts） */
+  /**
+   * 中のチケットの base（IT-5）。チケットの指定・Epic の base がないときに claim が使う（model/ticket-base.ts）。人が書くほか、
+   * feature モードで単位が iteration のとき、claim が feature/<ID> を書く
+   */
   base: z.string().min(1).optional(),
   /** base のブランチを dg が作った記録（claim が書く。common.ts の baseCreatedSchema） */
   base_created: baseCreatedSchema.optional(),

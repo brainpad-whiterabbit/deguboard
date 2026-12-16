@@ -4,11 +4,9 @@
 import { describe, expect, it } from "vitest";
 import {
   decideBranchDeletion,
-  epicPromoteTargetOf,
-  parsePromotion,
+  groupPromoteTargetOf,
   promoteBranchKeptWarning,
   promoteProblem,
-  promotionsProblem,
   workHandlingOf,
   type WorkHandling,
 } from "./promote.js";
@@ -135,50 +133,19 @@ describe("promote の値の誤り（promoteProblem）", () => {
   });
 });
 
-describe("統合の流れの宣言の形（parsePromotion・promotionsProblem。config の git.promotions）", () => {
-  it("<from>=<to> を最初の = で分けて読み、前後の空白を落とす", () => {
-    expect(parsePromotion("develop=main")).toEqual(promote);
-    expect(parsePromotion(" feature/x = release/1.x ")).toEqual({
-      from: "feature/x",
-      to: "release/1.x",
-    });
-  });
-
-  it("= がない・片方が空・ブランチ名に使えない値・同じブランチは読まない", () => {
-    for (const entry of ["develop", "=main", "develop=", "-x=main", "develop=a..b", "main=main"])
-      expect(parsePromotion(entry), entry).toBeUndefined();
-  });
-
-  it("一覧は、形に合わない項目と同じ組の 2 つ目を弾く。from が同じで to が違う組は通す", () => {
-    expect(promotionsProblem([])).toBeUndefined();
-    expect(promotionsProblem(["develop=staging", "staging=main", "develop=main"])).toBeUndefined();
-    expect(promotionsProblem(["develop=main", "oops"])).toContain(
-      '"oops" is not in the form <from>=<to>',
-    );
-    expect(promotionsProblem(["develop=main", " develop = main "])).toBe(
-      "develop=main is listed more than once",
-    );
-  });
-});
-
-describe("Epic の base を統合する先（epicPromoteTargetOf。dg next の勧めと config.branching のグラフが読む）", () => {
-  const declared = [{ from: "feature/x", to: "develop" }];
-
-  it("dg が作った base は、宣言があればその to、なければ既定の base へ統合する", () => {
-    expect(
-      epicPromoteTargetOf({ base: "feature/x", baseCreated: "feature/x" }, declared, "main"),
-    ).toBe("develop");
-    expect(
-      epicPromoteTargetOf({ base: "feature/y", baseCreated: "feature/y" }, declared, "main"),
-    ).toBe("main");
+describe("Epic・Iteration の base を統合する先（groupPromoteTargetOf。dg next の勧め・閉じてよいかの判定・config.branching のグラフが読む）", () => {
+  it("dg が作った base は、既定の base へ統合する", () => {
+    const epic = { base: "feature/x", baseCreated: "feature/x" };
+    expect(groupPromoteTargetOf(epic, "main")).toBe("main");
+    expect(groupPromoteTargetOf(epic, "trunk")).toBe("trunk");
   });
 
   it("base がない・人が用意した base・記録と違う base・統合する先が base 自身のときは決めない", () => {
-    expect(epicPromoteTargetOf({}, declared, "main")).toBeUndefined();
-    expect(epicPromoteTargetOf({ base: "feature/x" }, declared, "main")).toBeUndefined();
+    expect(groupPromoteTargetOf({}, "main")).toBeUndefined();
+    expect(groupPromoteTargetOf({ base: "feature/x" }, "main")).toBeUndefined();
     expect(
-      epicPromoteTargetOf({ base: "feature/x", baseCreated: "feature/old" }, declared, "main"),
+      groupPromoteTargetOf({ base: "feature/x", baseCreated: "feature/old" }, "main"),
     ).toBeUndefined();
-    expect(epicPromoteTargetOf({ base: "main", baseCreated: "main" }, [], "main")).toBeUndefined();
+    expect(groupPromoteTargetOf({ base: "main", baseCreated: "main" }, "main")).toBeUndefined();
   });
 });

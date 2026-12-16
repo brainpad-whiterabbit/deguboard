@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { defaultConfig, type BranchingChange } from "@deguboard/core";
+import { decideBranchingSet, defaultConfig, type BranchingChange } from "@deguboard/core";
 import { App } from "../app.js";
 import { ClientError } from "../client/http.js";
 import { setLanguage } from "../l10n.js";
@@ -36,7 +36,7 @@ const FIELDS: ConfigField[] = [
     scope: "local",
     clears_to_default: false,
   },
-  // 5 つの値と関係のない文字の項目（モードを書いても入力中の値が残ることを確かめる）
+  // ブランチ戦略の値と関係のない文字の項目（モードを書いても入力中の値が残ることを確かめる）
   {
     key: "worktree.root",
     type: "string",
@@ -48,34 +48,19 @@ const FIELDS: ConfigField[] = [
   },
 ];
 
-const GIT_FLOW: BranchingMode = {
-  mode: "git-flow",
-  develop: "dev",
-  main: "main",
-  hotfixLabel: "urgent",
-  hotfixPrefix: "fix",
-};
+const GITHUB_DEV: BranchingMode = { mode: "github-flow", base: "dev" };
 
-/** core が返す 5 つの値の前後（画面は core の判定をしないので、データは手で組む） */
-const change = (
-  key: BranchingChange["key"],
-  before: string | string[],
-  after: string | string[],
-): BranchingChange => ({
+/** core が返すブランチ戦略の値の前後（画面は core の判定をしないので、データは手で組む） */
+const change = (key: BranchingChange["key"], before: string, after: string): BranchingChange => ({
   key,
   before,
   after,
-  changed: JSON.stringify(before) !== JSON.stringify(after),
+  changed: before !== after,
 });
 
-/** git-flow（develop が dev）の値から env（main → staging → prod）に書き換える前後 */
-const TO_ENV: BranchingChange[] = [
-  change("git.base_branch", "dev", "main"),
-  change("git.label_bases", ["urgent=main"], []),
-  change("git.label_prefixes", ["urgent=fix"], []),
-  change("git.promotions", ["dev=main"], ["main=staging", "staging=prod"]),
-  change("merge.base_methods", [], ["staging=merge", "prod=merge"]),
-];
+/** github-flow（base が dev）の値から base を main に書き換える前後 */
+const TO_MAIN: BranchingChange[] = [change("git.base_branch", "dev", "main")];
+const GITHUB_MAIN: BranchingMode = { mode: "github-flow", base: "main" };
 
 /**
  * 設定画面の client。config.branching は reading（今の値から読み取ったモード）と、その入れ始めの中の値（starts）を返す。
@@ -105,7 +90,7 @@ function setClient(options: {
       mode: reading,
       graph: { lanes: [], forks: [], merges: [] },
       keys: BRANCHING_KEYS,
-      ...branchingStarts(reading, config.git.base_branch),
+      ...branchingStarts(reading),
     }) satisfies BranchingView;
   client.handlers["config.branching.set"] = (raw) => {
     const input = raw as Record<string, unknown>;
@@ -139,14 +124,12 @@ const modeSelect = (form: HTMLElement) =>
   within(form).getByLabelText<HTMLSelectElement>("モードを選んで書く");
 const choose = (form: HTMLElement, mode: string) =>
   fireEvent.change(modeSelect(form), { target: { value: mode } });
-/** 欄の値：文字の欄はその文字、一覧の欄は札の並び */
+/** 欄の値（文字の欄か選択欄） */
 const shownValues = (form: HTMLElement) =>
   Object.fromEntries(
     [...form.querySelectorAll<HTMLElement>("[data-mode-value]")].map((row) => [
       `${row.getAttribute("data-mode-value")}（${row.querySelector("label")!.textContent}）`,
-      row.querySelector(".config-list")
-        ? [...row.querySelectorAll(".config-list-item code")].map((e) => e.textContent)
-        : row.querySelector<HTMLInputElement>("input")!.value,
+      row.querySelector<HTMLInputElement | HTMLSelectElement>("input, select")!.value,
     ]),
   );
 const confirmBox = () => screen.queryByRole("alertdialog", { name: "ブランチ戦略の保存の確認" });
@@ -156,98 +139,47 @@ const changeRows = () =>
     [...row.querySelectorAll("th, td")].map((cell) => cell.textContent),
   );
 
-describe("設定画面のブランチ戦略の節で、モードと中の値を選んで 5 つの値を書く（t1380）", () => {
-  it("4 つのモードから選べ、選ぶとそのモードの中の値の欄を出す。入れ始めは、読み取ったモードならその値、ほかのモードは core の返した既定", async () => {
-    const { client, sets } = setClient({ reading: GIT_FLOW, base: "dev" });
+describe("設定画面のブランチ戦略の節で、モードと中の値を選んでブランチ戦略の値を書く（t1380）", () => {
+  it("core の返したモードから選べ、選ぶとそのモードの中の値の欄を出す。入れ始めは core の返した今の値", async () => {
+    const { client, sets } = setClient({ reading: GITHUB_DEV, base: "dev" });
     const form = await mount(client);
     expect([...modeSelect(form).options].map((o) => o.value)).toEqual([
       "",
       "github-flow",
-      "long-lived",
-      "git-flow",
-      "env",
+      "feature",
     ]);
     // 選ぶまでは中の値の欄も「変更を確かめる」も出さない
     expect(form.querySelectorAll("[data-mode-value]")).toHaveLength(0);
     expect(within(form).queryByText("変更を確かめる")).toBeNull();
 
-    choose(form, "git-flow");
-    expect(shownValues(form)).toEqual({
-      "develop（集めるブランチ）": "dev",
-      "main（統合先）": "main",
-      "hotfixLabel（hotfix のラベル）": "urgent",
-      "hotfixPrefix（hotfix の接頭辞）": "fix",
-    });
     choose(form, "github-flow");
     expect(shownValues(form)).toEqual({ "base（基準のブランチ）": "dev" });
-    choose(form, "long-lived");
-    expect(shownValues(form)).toEqual({
-      "base（基準のブランチ）": "dev",
-      "branches（長く続くブランチ）": ["feature/*"],
-    });
-    choose(form, "env");
-    expect(shownValues(form)).toEqual({
-      "base（基準のブランチ）": "dev",
-      "envs（環境の並び）": ["staging", "production"],
-    });
     // 選んだだけでは core を呼ばない
     expect(sets()).toEqual([]);
   });
 
-  it("今の値がカスタムなら、どのモードも core の返した既定（今の git.base_branch が base）から入れ始める", async () => {
-    const { client } = setClient({ reading: { mode: "custom" }, base: "trunk" });
-    const form = await mount(client);
-    choose(form, "git-flow");
-    expect(shownValues(form)).toMatchObject({
-      "develop（集めるブランチ）": "trunk",
-      "main（統合先）": "main",
-    });
-    choose(form, "env");
-    expect(shownValues(form)).toEqual({
-      "base（基準のブランチ）": "trunk",
-      "envs（環境の並び）": ["staging", "production"],
-    });
-  });
-
-  it("保存の前に 5 つの値の変更前と変更後を見せ、「保存する」で同じ入力を書いて、設定とモードを読み直す", async () => {
+  it("保存の前にブランチ戦略の値の変更前と変更後を見せ、「保存する」で同じ入力を書いて、設定とモードを読み直す", async () => {
     const { client, sets } = setClient({
-      reading: GIT_FLOW,
+      reading: GITHUB_DEV,
       base: "dev",
-      plan: () => ({
-        mode: { mode: "env", base: "main", envs: ["staging", "prod"] },
-        previous: GIT_FLOW,
-        changes: TO_ENV,
-      }),
+      plan: () => ({ mode: GITHUB_MAIN, previous: GITHUB_DEV, changes: TO_MAIN }),
     });
     const form = await mount(client);
-    choose(form, "env");
-    // 中の値を入れる：base を書き換え、環境の並びから production を外して prod を足す
+    choose(form, "github-flow");
+    // 中の値を入れる：base を書き換える
     const row = (key: string) => form.querySelector<HTMLElement>(`[data-mode-value="${key}"]`)!;
     fireEvent.change(within(row("base")).getByRole("textbox"), { target: { value: "main" } });
-    fireEvent.click(within(row("envs")).getByRole("button", { name: "production を外す" }));
-    const add = within(row("envs")).getByRole("textbox");
-    fireEvent.change(add, { target: { value: "prod" } });
-    fireEvent.click(within(row("envs")).getByRole("button", { name: "足す" }));
     expect(confirmBox()).toBeNull();
 
     fireEvent.click(within(form).getByText("変更を確かめる"));
     await waitFor(() => expect(confirmBox()).toBeTruthy());
     // core には、選んだモードと欄の値を dry_run で渡す（何も書かない）
-    const input = { mode: "env", base: "main", envs: ["staging", "prod"] };
+    const input = { mode: "github-flow", base: "main" };
     expect(sets()).toEqual([{ ...input, dry_run: true }]);
     expect(confirmBox()!.textContent).toContain(
-      "モード env の値で、チームの config.yaml の 5 つの値を置き換える",
+      "モード github-flow の値で、チームの config.yaml のブランチ戦略の値を置き換える",
     );
-    // 選んだモードが使わないキーは、変更後が空になる
-    expect(changeRows()).toEqual([
-      ["git.base_branch", "dev", "main"],
-      ["git.label_bases", "[urgent=main]", "空"],
-      ["git.label_prefixes", "[urgent=fix]", "空"],
-      ["git.promotions", "[dev=main]", "[main=staging, staging=prod]"],
-      ["merge.base_methods", "空", "[staging=merge, prod=merge]"],
-    ]);
-    // 読み取れたモードからの書き換えでは、カスタムの注意は出さない
-    expect(confirmBox()!.querySelector(".config-branching-custom")).toBeNull();
+    expect(changeRows()).toEqual([["git.base_branch", "dev", "main"]]);
 
     const shows = () => client.calls.filter((c) => c.name === "config.show").length;
     const before = shows();
@@ -255,57 +187,118 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     await waitFor(() => expect(sets()).toEqual([{ ...input, dry_run: true }, input]));
     // 書いたら欄を閉じ、設定とモードを読み直して、書いたことを知らせる
     await waitFor(() =>
-      expect(document.querySelector(".config-branching-mode")!.textContent).toContain("env"),
+      expect(document.querySelector(".config-branching-mode")!.textContent).toContain(
+        "基準のブランチ: main",
+      ),
     );
     expect(shows()).toBeGreaterThan(before);
     expect(confirmBox()).toBeNull();
     const after = document.querySelector<HTMLElement>(".config-branching-set")!;
     expect(modeSelect(after).value).toBe("");
     expect(screen.getByRole("status").textContent).toBe(
-      "チームに保存した（全員に届く）: ブランチ戦略の値を env の値にした",
+      "チームに保存した（全員に届く）: ブランチ戦略の値を github-flow の値にした",
     );
-    // モードの名前を config に書く呼び出しはない（書くのは config.branching.set だけ）
+    // 項目を 1 つずつ書く呼び出しはない（モードも中の値も、書くのは config.branching.set だけ）
     expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
   });
 
-  it("モードを書いても、書いた 5 つの値のほかの項目の入力中の値は残す", async () => {
+  it("feature を選ぶと単位の選択欄が出て、選んだ単位を dg config branching set と同じ前後で確かめて書く。github-flow では単位の欄を出さず、渡さない（t1437）", async () => {
+    // 前後は、dg config branching set と同じ core の決定（decideBranchingSet）に、画面が渡した入力をそのまま通して作る
+    const team = { ...defaultConfig(), git: { ...defaultConfig().git, base_branch: "dev" } };
     const { client, sets } = setClient({
-      reading: GIT_FLOW,
+      reading: GITHUB_DEV,
       base: "dev",
-      plan: () => ({
-        mode: { mode: "env", base: "main", envs: ["staging", "production"] },
-        previous: GIT_FLOW,
-        changes: TO_ENV,
-      }),
+      plan: (input) => {
+        const decision = decideBranchingSet(
+          team,
+          input as unknown as Parameters<typeof decideBranchingSet>[1],
+        );
+        if (decision.kind === "reject") throw new Error(decision.message);
+        const { mode, previous, changes } = decision;
+        return { mode, previous, changes };
+      },
+    });
+    const form = await mount(client);
+    choose(form, "github-flow");
+    expect(within(form).queryByLabelText("feature ブランチの単位")).toBeNull();
+
+    choose(form, "feature");
+    expect(shownValues(form)).toEqual({
+      "base（基準のブランチ）": "dev",
+      "unit（feature ブランチの単位）": "epic",
+    });
+    const unit = within(form).getByLabelText<HTMLSelectElement>("feature ブランチの単位");
+    expect([...unit.options].map((o) => [o.value, o.textContent])).toEqual([
+      ["epic", "Epic ごと"],
+      ["iteration", "Iteration ごと"],
+    ]);
+    fireEvent.change(unit, { target: { value: "iteration" } });
+    fireEvent.click(within(form).getByText("変更を確かめる"));
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    const input = { mode: "feature", base: "dev", unit: "iteration" };
+    expect(sets()).toEqual([{ ...input, dry_run: true }]);
+    expect(changeRows()).toEqual([
+      ["git.base_branch", "dev", "dev （変わらない）"],
+      ["git.branching.mode", "github-flow", "feature"],
+      ["git.branching.unit", "epic", "iteration"],
+    ]);
+    // 確かめた後に単位を選び直すと、前の値の前後は古いので枠を閉じる
+    fireEvent.change(unit, { target: { value: "epic" } });
+    expect(confirmBox()).toBeNull();
+    fireEvent.change(unit, { target: { value: "iteration" } });
+    fireEvent.click(within(form).getByText("変更を確かめる"));
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    fireEvent.click(within(confirmBox()!).getByText("保存する"));
+    await waitFor(() => expect(sets().at(-1)).toEqual(input));
+    await waitFor(() =>
+      expect(document.querySelector(".config-branching-mode")!.textContent).toContain(
+        "feature ブランチの単位: iteration",
+      ),
+    );
+
+    // github-flow に替えると単位の欄は消え、core が拒む unit を渡さない
+    const after = document.querySelector<HTMLElement>(".config-branching-set")!;
+    choose(after, "feature");
+    expect(shownValues(after)["unit（feature ブランチの単位）"]).toBe("iteration");
+    choose(after, "github-flow");
+    expect(shownValues(after)).toEqual({ "base（基準のブランチ）": "dev" });
+    fireEvent.click(within(after).getByText("変更を確かめる"));
+    await waitFor(() => expect(confirmBox()).toBeTruthy());
+    expect(sets().at(-1)).toEqual({ mode: "github-flow", base: "dev", dry_run: true });
+  });
+
+  it("モードを書いても、書いたブランチ戦略の値のほかの項目の入力中の値は残す", async () => {
+    const { client, sets } = setClient({
+      reading: GITHUB_DEV,
+      base: "dev",
+      plan: () => ({ mode: GITHUB_MAIN, previous: GITHUB_DEV, changes: TO_MAIN }),
     });
     const form = await mount(client);
     const field = (key: string) =>
       document.querySelector<HTMLInputElement>(`[data-key="${key}"] input.config-text`)!;
-    // 保存の前（欄を離れる前）の入力：書く 5 つの値の 1 つと、関係のない項目
+    // 保存の前（欄を離れる前）の入力：書くブランチ戦略の値の 1 つと、関係のない項目
     fireEvent.change(field("git.base_branch"), { target: { value: "typed" } });
     fireEvent.change(field("worktree.root"), { target: { value: "../typed" } });
 
-    choose(form, "env");
+    choose(form, "github-flow");
     fireEvent.click(within(form).getByText("変更を確かめる"));
     await waitFor(() => expect(confirmBox()).toBeTruthy());
     fireEvent.click(within(confirmBox()!).getByText("保存する"));
     await waitFor(() => expect(sets()).toHaveLength(2));
-    await screen.findByText("チームに保存した（全員に届く）: ブランチ戦略の値を env の値にした");
+    await screen.findByText(
+      "チームに保存した（全員に届く）: ブランチ戦略の値を github-flow の値にした",
+    );
     // 書いたキーの入力中の値は捨てて読み直した値を出し、関係のない項目の入力中の値はそのまま残す
     await waitFor(() => expect(field("git.base_branch").value).toBe("dev"));
     expect(field("worktree.root").value).toBe("../typed");
     expect(client.calls.filter((c) => c.name === "config.set")).toEqual([]);
   });
 
-  it("モードを書いて消す項目の下のメッセージは書いた 5 つの値のキーだけで、ほかの項目の保存のメッセージは残す（t1385）", async () => {
+  it("モードを書いて消す項目の下のメッセージは書いたブランチ戦略の値のキーだけで、ほかの項目の保存のメッセージは残す（t1385）", async () => {
     const { client, sets } = setClient({
-      reading: GIT_FLOW,
+      reading: GITHUB_DEV,
       base: "dev",
-      plan: () => ({
-        mode: { mode: "env", base: "main", envs: ["staging", "production"] },
-        previous: GIT_FLOW,
-        changes: TO_ENV,
-      }),
+      plan: () => ({ mode: GITHUB_MAIN, previous: GITHUB_DEV, changes: TO_MAIN }),
     });
     client.handlers["config.set"] = (raw) => {
       const { key } = raw as { key: string };
@@ -314,7 +307,7 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     const form = await mount(client);
     const row = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
     const input = (key: string) => row(key).querySelector<HTMLInputElement>("input.config-text")!;
-    // 書く 5 つの値の 1 つと、関係のない項目の保存が拒まれて、それぞれの下にメッセージが出ている
+    // 書くブランチ戦略の値の 1 つと、関係のない項目の保存が拒まれて、それぞれの下にメッセージが出ている
     // （どちらも保存の前に確かめる項目なので、欄の下の「保存する」で保存する）
     for (const key of ["git.base_branch", "worktree.root"]) {
       fireEvent.change(input(key), { target: { value: "bad" } });
@@ -325,12 +318,14 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
       );
     }
 
-    choose(form, "env");
+    choose(form, "github-flow");
     fireEvent.click(within(form).getByText("変更を確かめる"));
     await waitFor(() => expect(confirmBox()).toBeTruthy());
     fireEvent.click(within(confirmBox()!).getByText("保存する"));
     await waitFor(() => expect(sets()).toHaveLength(2));
-    await screen.findByText("チームに保存した（全員に届く）: ブランチ戦略の値を env の値にした");
+    await screen.findByText(
+      "チームに保存した（全員に届く）: ブランチ戦略の値を github-flow の値にした",
+    );
     // 書いたキーのメッセージは古いので消し、関係のない項目のメッセージは残す
     expect(within(row("git.base_branch")).queryByRole("alert")).toBeNull();
     expect(within(row("worktree.root")).getByRole("alert").textContent).toBe(
@@ -338,86 +333,20 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     );
   });
 
-  it("今の値がカスタムのときは、手で入れた決まりが消えることを確かめの枠に出す。中の値の名前は core の入力の名前で渡す", async () => {
+  it("確かめの枠で「やめる」か、欄を書き換えると、書かずに確かめをやり直す。変わらない値にはその旨を添え、変わる値がなければ保存のボタンを出さない", async () => {
     const { client, sets } = setClient({
-      reading: { mode: "custom" },
+      reading: GITHUB_MAIN,
       plan: () => ({
-        mode: { ...GIT_FLOW, develop: "develop", hotfixLabel: "hotfix", hotfixPrefix: "hotfix" },
-        previous: { mode: "custom" },
-        changes: [
-          change("git.base_branch", "main", "develop"),
-          change("git.label_bases", ["core=lts"], ["hotfix=main"]),
-          change("git.label_prefixes", [], ["hotfix=hotfix"]),
-          change("git.promotions", [], ["develop=main"]),
-          change("merge.base_methods", ["lts=rebase"], []),
-        ],
-      }),
-    });
-    const form = await mount(client);
-    choose(form, "git-flow");
-    fireEvent.click(within(form).getByText("変更を確かめる"));
-    await waitFor(() => expect(confirmBox()).toBeTruthy());
-    expect(sets()).toEqual([
-      {
-        mode: "git-flow",
-        develop: "develop",
-        main: "main",
-        hotfix_label: "hotfix",
-        hotfix_prefix: "hotfix",
-        dry_run: true,
-      },
-    ]);
-    expect(confirmBox()!.querySelector(".config-branching-custom")!.textContent).toBe(
-      "今の値はカスタム（どのモードの値とも一致しない）。手で入れた決まりは消え、選んだモードの値に置き換わる",
-    );
-    expect(changeRows()).toContainEqual(["git.label_bases", "[core=lts]", "[hotfix=main]"]);
-    expect(changeRows()).toContainEqual(["merge.base_methods", "[lts=rebase]", "空"]);
-  });
-
-  it("確かめの枠で、変わらない値には変わらないことを添える", async () => {
-    const { client } = setClient({
-      reading: { mode: "github-flow", base: "main" },
-      plan: () => ({
-        mode: { mode: "github-flow", base: "trunk" },
-        previous: { mode: "github-flow", base: "main" },
-        changes: [
-          change("git.base_branch", "main", "trunk"),
-          change("git.label_bases", [], []),
-          change("git.label_prefixes", [], []),
-          change("git.promotions", [], []),
-          change("merge.base_methods", [], []),
-        ],
-      }),
-    });
-    const form = await mount(client);
-    choose(form, "github-flow");
-    fireEvent.change(within(form).getByLabelText("基準のブランチ"), { target: { value: "trunk" } });
-    fireEvent.click(within(form).getByText("変更を確かめる"));
-    await waitFor(() => expect(confirmBox()).toBeTruthy());
-    expect(changeRows()).toContainEqual(["git.base_branch", "main", "trunk"]);
-    expect(changeRows()).toContainEqual(["git.label_bases", "空", "空 （変わらない）"]);
-  });
-
-  it("確かめの枠で「やめる」か、欄を書き換えると、書かずに確かめをやり直す。変わる値がなければ保存のボタンを出さない", async () => {
-    const same: BranchingChange[] = BRANCHING_KEYS.map((key) =>
-      change(
-        key as BranchingChange["key"],
-        key === "git.base_branch" ? "main" : [],
-        key === "git.base_branch" ? "main" : [],
-      ),
-    );
-    const { client, sets } = setClient({
-      reading: { mode: "github-flow", base: "main" },
-      plan: () => ({
-        mode: { mode: "github-flow", base: "main" },
-        previous: { mode: "github-flow", base: "main" },
-        changes: same,
+        mode: GITHUB_MAIN,
+        previous: GITHUB_MAIN,
+        changes: [change("git.base_branch", "main", "main")],
       }),
     });
     const form = await mount(client);
     choose(form, "github-flow");
     fireEvent.click(within(form).getByText("変更を確かめる"));
     await waitFor(() => expect(confirmBox()).toBeTruthy());
+    expect(changeRows()).toEqual([["git.base_branch", "main", "main （変わらない）"]]);
     expect(confirmBox()!.textContent).toContain("変わる値はない");
     expect(within(confirmBox()!).queryByText("保存する")).toBeNull();
 
@@ -444,15 +373,17 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
         throw new ClientError({
           code: "VALIDATION_FAILED",
           message: "値が正しくない",
-          detail: "main=main",
+          detail: "git.base_branch",
         });
       },
     });
     const form = await mount(client);
-    choose(form, "git-flow");
+    choose(form, "github-flow");
     fireEvent.click(within(form).getByText("変更を確かめる"));
     await waitFor(() =>
-      expect(within(form).getByText("確かめられない: 値が正しくない（main=main）")).toBeTruthy(),
+      expect(
+        within(form).getByText("確かめられない: 値が正しくない（git.base_branch）"),
+      ).toBeTruthy(),
     );
     expect(confirmBox()).toBeNull();
     expect(sets()).toHaveLength(1);
@@ -462,13 +393,9 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
     setLanguage("en");
     try {
       const { client } = setClient({
-        reading: GIT_FLOW,
+        reading: GITHUB_DEV,
         base: "dev",
-        plan: () => ({
-          mode: { mode: "env", base: "dev", envs: ["staging", "production"] },
-          previous: { mode: "custom" },
-          changes: TO_ENV,
-        }),
+        plan: () => ({ mode: GITHUB_MAIN, previous: GITHUB_DEV, changes: TO_MAIN }),
       });
       window.location.hash = "#/config";
       render(
@@ -477,14 +404,14 @@ describe("設定画面のブランチ戦略の節で、モードと中の値を�
         </StoreProvider>,
       );
       const select = await screen.findByLabelText<HTMLSelectElement>("Choose a mode and write it");
-      fireEvent.change(select, { target: { value: "env" } });
-      expect(screen.getByLabelText("Environments in order")).toBeTruthy();
+      fireEvent.change(select, { target: { value: "github-flow" } });
+      const form = document.querySelector<HTMLElement>(".config-branching-set")!;
+      expect(within(form).getByLabelText("Base branch")).toBeTruthy();
       fireEvent.click(screen.getByText("Review the changes"));
       const box = await screen.findByRole("alertdialog", {
         name: "Confirm saving the branching strategy",
       });
-      expect(box.textContent).toContain("The current values are custom");
-      expect(box.textContent).toContain("Empty");
+      expect(box.textContent).toContain("Replace the branching values in the team's config.yaml");
       expect(within(box).getByText("Save")).toBeTruthy();
     } finally {
       setLanguage("ja");

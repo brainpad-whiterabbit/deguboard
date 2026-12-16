@@ -10,6 +10,8 @@ import { ITERATION_STATUSES, otherActiveMessage, type Iteration } from "../model
 import { progressOf, type Progress, type Ticket } from "../model/ticket.js";
 import type { Doc } from "../storage/documents.js";
 import type { Store } from "../storage/store.js";
+import { closeGroupOf, readCloseBase, requireMergedBase } from "./close-base.js";
+import { CLOSE_BASE_HELP } from "./close-base-judge.js";
 import { defineCommand, ok } from "./define.js";
 import { plansContaining, type PlanBrief } from "./plan.js";
 import type { AskAction } from "./ask.js";
@@ -208,12 +210,7 @@ export const iterationUpdate = defineCommand({
       .min(1)
       .nullable()
       .optional()
-      .describe(
-        groupBaseHelp(
-          "Iteration",
-          "none of the ticket's own base, config's git.label_bases, and its Epic's base",
-        ),
-      ),
+      .describe(groupBaseHelp("Iteration", "neither the ticket's own base nor its Epic's base")),
   }),
   write: true,
   needs: "store",
@@ -347,17 +344,31 @@ export const iterationClose = defineCommand({
   positionals: ["iteration"],
   group: "iteration",
   summary:
-    "Close an Iteration and record the time it closed (closed_at) and the counts of completed and carried-over tickets. Carried-over tickets lose their iteration. The Workflow's flow.release judges closing and reopening an Iteration (dg workflow show gives its value; see dg workflow show --help for the values). When the value asks for a person's approval, an agent passes --approved-by after a person approved it (--auto skips it only when the value is ask_unless_auto), and the approver is recorded in the commit message",
+    "Close an Iteration and record the time it closed (closed_at) and the counts of completed and carried-over tickets. Carried-over tickets lose their iteration. " +
+    CLOSE_BASE_HELP("Iteration") +
+    " The Workflow's flow.release judges closing and reopening an Iteration (dg workflow show gives its value; see dg workflow show --help for the values). When the value asks for a person's approval, an agent passes --approved-by after a person approved it (--auto skips it only when the value is ask_unless_auto), and the approver is recorded in the commit message",
   input: z.object({ iteration: iterationRef, ...permissionFields }),
   write: true,
   needs: "store",
   async run(ctx, input) {
+    const warnings: string[] = [];
+    // base の事実は、リモートから取り込んで読むので書き込みのロックの外で読む。もう閉じた Iteration は読まない
+    const current = ctx.store.require("iteration", input.iteration).data;
+    const before =
+      current.status === "closed"
+        ? undefined
+        : await readCloseBase(ctx, closeGroupOf("iteration", current));
     const result = await withWrite(
       ctx,
       async () => {
+        // 取り込みでやり直すと mutate が再び走るので、警告は毎回作り直す
+        warnings.length = 0;
         const it = ctx.store.require("iteration", input.iteration);
         if (it.data.status === "closed")
           throw new OperationError("REJECTED", `${it.id} is already closed`);
+        // dg が作った base に統合していない変更があれば閉じない（IT-6。Epic と同じ判定）
+        const unchecked = await requireMergedBase(ctx, closeGroupOf("iteration", it.data), before);
+        if (unchecked) warnings.push(unchecked);
         const tickets = ticketsInIteration(ctx.store, it.id);
         const completed = tickets.filter((t) => t.data.status === "done").length;
         const carried = tickets.filter((t) => !isTerminal(t.data.status));
@@ -375,7 +386,7 @@ export const iterationClose = defineCommand({
         immediate: hasRecord(input),
       },
     );
-    return ok(result.value.data, result.write);
+    return ok(result.value.data, result.write, warnings);
   },
 });
 

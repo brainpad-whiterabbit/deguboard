@@ -1,8 +1,8 @@
 // dg config branching set の決定（decideBranchingSet）の組み合わせを、git もファイルも読まずに確かめる。
-// 書く経路（1 回のコミット・権限・base の記録・接頭辞と同じ名前のブランチ）の代表は branching.test.ts が見る
+// 書く経路（1 回のコミット・権限・base の記録）の代表は branching.test.ts が見る
 
 import { describe, expect, it } from "vitest";
-import { BRANCHING_MODES, readBranchingMode } from "../model/branching.js";
+import { BRANCHING_MODES, BRANCHING_UNITS, readBranchingMode } from "../model/branching.js";
 import { configSchema } from "../model/config.js";
 import {
   decideBranchingSet,
@@ -13,9 +13,8 @@ import {
   type BranchingSetRejectionReason,
 } from "./branching-set-judge.js";
 
-/** 今のチームの値（git と merge だけを渡し、ほかは既定） */
-const team = (git: Record<string, unknown> = {}, merge: Record<string, unknown> = {}) =>
-  configSchema.parse({ git, merge });
+/** 今のチームの値（git だけを渡し、ほかは既定） */
+const team = (git: Record<string, unknown> = {}) => configSchema.parse({ git });
 
 const plan = (t: ReturnType<typeof team>, input: BranchingSetInput): BranchingSetPlan => {
   const decision = decideBranchingSet(t, input);
@@ -36,166 +35,123 @@ const reject = (
 };
 
 describe("オプションの形（flagOf・flagsOf）", () => {
-  it("中の値の名前を CLI のオプションにし、一覧は 1 つずつ渡す単数の名前にする", () => {
-    expect(flagOf("hotfixLabel")).toBe("--hotfix-label");
-    expect(flagOf("branches")).toBe("--branch");
-    expect(flagOf("envs")).toBe("--env");
-    expect(BRANCHING_MODES.map(flagsOf)).toEqual([
-      "--base",
-      "--base, --branch",
-      "--develop, --main, --hotfix-label, --hotfix-prefix",
-      "--base, --env",
-    ]);
+  it("中の値の名前を CLI のオプションにする", () => {
+    expect(flagOf("base")).toBe("--base");
+    expect(BRANCHING_MODES.map(flagsOf)).toEqual(["--base", "--base, --unit"]);
   });
 });
 
+/** 前後の表（キーの後ろだけ → [前, 後]。変わらない値は 1 つ） */
+const rows = (decided: BranchingSetPlan) =>
+  Object.fromEntries(
+    decided.changes.map((c) => {
+      expect(c.changed).toBe(c.before !== c.after);
+      return [c.key.split(".").at(-1)!, c.changed ? [c.before, c.after] : [c.before]];
+    }),
+  );
+/** config.yaml に書くキーと値 */
+const writes = (decided: BranchingSetPlan) =>
+  Object.fromEntries(decided.writes.map((w) => [w.key, w.after]));
+
 describe("書く値と前後の決定（decideBranchingSet）", () => {
-  it("どのモードも、値を省けば既定の値で決まり、書いた値は選んだモードとして読み戻せる", () => {
-    for (const mode of BRANCHING_MODES) {
-      const decided = plan(team(), { mode });
-      expect(decided.mode.mode).toBe(mode);
-      expect(readBranchingMode(decided.values)).toEqual(decided.mode);
-      expect(decided.previous).toEqual({ mode: "github-flow", base: "main" });
-      expect(decided.changes.map((c) => c.key)).toEqual([
-        "git.base_branch",
-        "git.label_bases",
-        "git.label_prefixes",
-        "git.promotions",
-        "merge.base_methods",
-      ]);
-    }
+  it("今のモードと単位のどの組からどのモードへも決まり、書いた値は選んだモードとして読み戻せる。前後はいつも 3 つの値を並べる", () => {
+    for (const from of BRANCHING_MODES)
+      for (const unit of BRANCHING_UNITS)
+        for (const mode of BRANCHING_MODES) {
+          const before = team({ base_branch: "trunk", branching: { mode: from, unit } });
+          const decided = plan(before, { mode });
+          // 省いた base と unit は、今のモードによらず今の値
+          expect(decided.mode).toEqual(
+            mode === "feature" ? { mode, base: "trunk", unit } : { mode, base: "trunk" },
+          );
+          expect(decided.previous).toEqual(readBranchingMode(before));
+          expect(readBranchingMode(decided.values)).toEqual(decided.mode);
+          expect(rows(decided)).toEqual({
+            base_branch: ["trunk"],
+            mode: from === mode ? [mode] : [from, mode],
+            unit: [unit],
+          });
+          if (from === mode) expect(decided.writes).toEqual([]);
+        }
   });
 
-  it("省いた中の値は、今の値が同じモードならその値を保ち、違うモードなら既定で base を今の base にする", () => {
-    const github = team({ base_branch: "trunk" });
-    expect(plan(github, { mode: "env", envs: ["qa", "prod"] }).mode).toEqual({
-      mode: "env",
-      base: "trunk",
-      envs: ["qa", "prod"],
+  it("省いた base は今の git.base_branch を保ち、渡した base だけが変わる", () => {
+    const trunk = team({ base_branch: "trunk" });
+    const moved = plan(trunk, { mode: "github-flow", base: "main" });
+    expect(moved.previous).toEqual({ mode: "github-flow", base: "trunk" });
+    expect(rows(moved)).toEqual({
+      base_branch: ["trunk", "main"],
+      mode: ["github-flow"],
+      unit: ["epic"],
     });
-    expect(plan(github, { mode: "long-lived" }).mode).toEqual({
-      mode: "long-lived",
-      base: "trunk",
-      branches: ["feature/*"],
-    });
-
-    // 今の値が env なら、base だけを渡しても環境の並びは今の値のまま
-    const env = team(
-      { base_branch: "trunk", promotions: ["trunk=qa", "qa=prod"] },
-      { base_methods: ["qa=merge", "prod=merge"] },
-    );
-    const moved = plan(env, { mode: "env", base: "main" });
-    expect(moved.previous).toEqual({ mode: "env", base: "trunk", envs: ["qa", "prod"] });
-    expect(moved.mode).toEqual({ mode: "env", base: "main", envs: ["qa", "prod"] });
-    expect(moved.changes.filter((c) => c.changed).map((c) => c.key)).toEqual([
-      "git.base_branch",
-      "git.promotions",
-    ]);
-    // 同じモードを値なしで選ぶと、何も変わらない
-    expect(plan(env, { mode: "env" }).changes.every((c) => !c.changed)).toBe(true);
+    expect(writes(moved)).toEqual({ "git.base_branch": "main" });
   });
 
-  it("今の base が既定のほかのブランチと同じ名前なら、既定のまま始める（git-flow の main）", () => {
-    expect(plan(team(), { mode: "git-flow" }).mode).toEqual({
-      mode: "git-flow",
-      develop: "develop",
-      main: "main",
-      hotfixLabel: "hotfix",
-      hotfixPrefix: "hotfix",
+  it("feature の --unit を省くと、config に unit がなければ epic。どちらでも mode と unit の 2 つを config に書く", () => {
+    const omitted = plan(team(), { mode: "feature" });
+    expect(omitted.mode).toEqual({ mode: "feature", base: "main", unit: "epic" });
+    const both = { "git.branching.mode": "feature", "git.branching.unit": "epic" };
+    expect(writes(omitted)).toEqual(both);
+    expect(writes(plan(team(), { mode: "feature", unit: "epic" }))).toEqual(both);
+
+    const iteration = plan(team(), { mode: "feature", unit: "iteration" });
+    expect(rows(iteration)).toEqual({
+      base_branch: ["main"],
+      mode: ["github-flow", "feature"],
+      unit: ["epic", "iteration"],
     });
-    expect(plan(team({ base_branch: "dev" }), { mode: "git-flow" }).mode).toMatchObject({
-      develop: "dev",
-      main: "main",
+    expect(writes(iteration)).toEqual({ ...both, "git.branching.unit": "iteration" });
+  });
+
+  it("feature のまま単位だけ、feature と一緒に base も替えられる", () => {
+    const feature = team({ branching: { mode: "feature", unit: "iteration" } });
+    expect(rows(plan(feature, { mode: "feature", unit: "epic" }))).toEqual({
+      base_branch: ["main"],
+      mode: ["feature"],
+      unit: ["iteration", "epic"],
+    });
+    const based = plan(team(), { mode: "feature", unit: "iteration", base: "develop" });
+    expect(based.mode).toEqual({ mode: "feature", base: "develop", unit: "iteration" });
+    expect(writes(based)).toEqual({
+      "git.base_branch": "develop",
+      "git.branching.mode": "feature",
+      "git.branching.unit": "iteration",
     });
   });
 
-  it("手で入れた決まり（カスタム）からは、選んだモードの値で置き換え、使わないキーは後を空にする", () => {
-    const custom = team({ label_bases: ["core=lts"] }, { base_methods: ["lts=rebase"] });
-    const decided = plan(custom, { mode: "git-flow", develop: "develop" });
-    expect(decided.previous).toEqual({ mode: "custom" });
-    expect(decided.changes).toEqual([
-      { key: "git.base_branch", before: "main", after: "develop", changed: true },
-      { key: "git.label_bases", before: ["core=lts"], after: ["hotfix=main"], changed: true },
-      { key: "git.label_prefixes", before: [], after: ["hotfix=hotfix"], changed: true },
-      { key: "git.promotions", before: [], after: ["develop=main"], changed: true },
-      { key: "merge.base_methods", before: ["lts=rebase"], after: [], changed: true },
-    ]);
+  it("github-flow に戻すときは unit に触れず、feature に戻すと前の単位になる", () => {
+    const back = plan(team({ branching: { mode: "feature", unit: "iteration" } }), {
+      mode: "github-flow",
+    });
+    expect(writes(back)).toEqual({ "git.branching.mode": "github-flow" });
+    expect(back.values.git.branching).toEqual({ mode: "github-flow", unit: "iteration" });
+    const again = plan(team({ branching: back.values.git.branching }), { mode: "feature" });
+    expect(again.mode).toEqual({ mode: "feature", base: "main", unit: "iteration" });
   });
 
-  it("渡した値は config に書く形にそろえる（前後の空白を除き、ラベルは小文字）", () => {
-    expect(
-      plan(team(), { mode: "git-flow", develop: " dev ", hotfix_label: "HotFix" }).mode,
-    ).toMatchObject({ develop: "dev", hotfixLabel: "hotfix" });
-    expect(plan(team(), { mode: "long-lived", branches: [" release/* "] }).values).toEqual({
-      git: { base_branch: "main" },
-      merge: { base_methods: ["release/*=squash"] },
-    });
+  it("渡した値は config に書く形にそろえる（前後の空白を除く）", () => {
+    for (const mode of BRANCHING_MODES)
+      expect(plan(team(), { mode, base: " dev " }).values.git.base_branch).toBe("dev");
   });
 });
 
 describe("断る決定（decideBranchingSet）", () => {
-  it("モードが使わない中の値は、並びの順にオプションの形で挙げ、ほかを確かめる前に断る", () => {
-    // develop と main が同じ（config の検査を通らない）値も渡すが、使わない値の拒否が先
-    const rejected = reject(
-      team(),
-      { mode: "github-flow", envs: ["staging"], main: "main", develop: "main" },
-      "unused_values",
-    );
-    expect(rejected).toEqual({
-      kind: "reject",
-      reason: "unused_values",
-      message: "The mode github-flow does not take --develop, --main, --env",
-      how: "Its values are --base",
-    });
-  });
-
-  it("long-lived・env の空の一覧は、そのモードのオプションを案内して断る", () => {
-    expect(reject(team(), { mode: "long-lived", branches: [] }, "empty_list").how).toBe(
-      "Give at least one with --branch",
-    );
-    expect(reject(team(), { mode: "env", envs: [] }, "empty_list").how).toBe(
-      "Give at least one with --env",
-    );
-  });
-
   it("config の検査を通らない値は、検査の指摘を添えて断る", () => {
-    // 統合の流れの入れ元と入れ先が同じ（develop=develop）・環境の並びが base に戻る・同じパターンが 2 つ・接頭辞に使えない文字
-    for (const input of [
-      { mode: "git-flow", main: "develop" },
-      { mode: "env", envs: ["main"] },
-      { mode: "long-lived", branches: ["feature/*", "feature/*"] },
-      { mode: "git-flow", hotfix_prefix: "hot/fix" },
-    ] satisfies BranchingSetInput[]) {
-      const rejected = reject(team(), input, "invalid_config");
-      expect(rejected.message).toBe(
-        `The values of the mode ${input.mode} do not make valid settings`,
-      );
+    // 空白だけの base は、そろえると空になり git.base_branch の検査を通らない
+    for (const mode of BRANCHING_MODES) {
+      const rejected = reject(team(), { mode, base: "  " }, "invalid_config");
+      expect(rejected.message).toBe(`The values of the mode ${mode} do not make valid settings`);
       expect(rejected.how).not.toBe("");
     }
   });
 
-  it("config の検査は通るが選んだモードとして読み戻せない値（環境の並びが base を通って輪になる）は断る", () => {
-    // main → x → main。読み取りは輪の手前で並びを切るので、作り直した値と合わずにカスタムと読む
-    const input = { mode: "env", envs: ["x", "main"] } as const;
-    expect(
-      readBranchingMode({
-        git: { base_branch: "main", promotions: ["main=x", "x=main"] },
-        merge: { base_methods: ["x=merge", "main=merge"] },
-      }),
-    ).toEqual({ mode: "custom" });
-    expect(reject(team(), input, "not_read_back")).toEqual({
-      kind: "reject",
-      reason: "not_read_back",
-      message: "The values of the mode env would not read back as env",
-      how: "Check --base, --env (dg config branching set --dry-run shows the values a mode writes)",
-    });
-    // 今の値が同じモードのときも、渡した値が輪を作れば同じに断る
-    const env = team(
-      { base_branch: "main", promotions: ["main=qa"] },
-      { base_methods: ["qa=merge"] },
-    );
-    expect(reject(env, input, "not_read_back").message).toBe(
-      "The values of the mode env would not read back as env",
-    );
+  it("github-flow に渡した unit は、今のモードによらず、黙って捨てずに断る", () => {
+    for (const from of BRANCHING_MODES)
+      for (const unit of BRANCHING_UNITS) {
+        const before = team({ branching: { mode: from } });
+        const rejected = reject(before, { mode: "github-flow", unit }, "unused_value");
+        expect(rejected.message).toBe("The mode github-flow does not take --unit");
+        expect(rejected.how).toBe("Leave --unit out, or choose the mode that takes it (feature)");
+      }
   });
 });

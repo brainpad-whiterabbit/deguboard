@@ -2,7 +2,7 @@
 // 描くだけで、モードの判定も、レーン・分かれ目・合流とその方法の決め方も画面では持たない（core の model/branching-graph.ts）。
 // 画面が決めるのは、レーンの並べ方と座標だけ（branchingLayout）：長く続くレーンを core の順に置き、その base の作業ブランチのレーンを
 // すぐ下に置く。横の位置は、Epic・Iteration の base の分かれ目、作業ブランチ、統合の合流の順に左から並べる（時刻ではなく順番の図）。
-// モードは記録せず値から毎回読むので、節の値を保存したら設定画面が config.branching を読み直してここを描き直す。
+// モード（config の git.branching.mode）もグラフも config の値で決まるので、節の値を保存したら設定画面が config.branching を読み直してここを描き直す。
 // ここは読むだけで、モードを選んで書く欄は別の部品（config-branching-set.tsx）。設定画面がそれを children として図の直下に置く
 
 import type { ReactNode } from "react";
@@ -21,12 +21,7 @@ import type {
  */
 const MODE_VALUE_LABELS: Record<keyof Required<BranchingModeValues>, string> = {
   base: msg("基準のブランチ"),
-  branches: msg("長く続くブランチ"),
-  develop: msg("集めるブランチ"),
-  main: msg("統合先"),
-  hotfixLabel: msg("hotfix のラベル"),
-  hotfixPrefix: msg("hotfix の接頭辞"),
-  envs: msg("環境の並び"),
+  unit: msg("feature ブランチの単位"),
 };
 
 /** モードの中の値の表示名（モードを選んで書く欄の見出しにも使う） */
@@ -35,14 +30,11 @@ export function modeValueLabel(key: string): string {
   return label === undefined ? key : tr(label);
 }
 
-/** モードの中の値を、表示名と値の組にする。環境の並びは統合の順なので矢印でつなぐ */
+/** モードの中の値を、表示名と値の組にする */
 export function modeValues(mode: BranchingView["mode"]): [string, string][] {
   return Object.entries(mode)
     .filter(([key]) => key !== "mode")
-    .map(([key, value]) => {
-      const text = Array.isArray(value) ? value.join(key === "envs" ? " → " : ", ") : String(value);
-      return [modeValueLabel(key), text];
-    });
+    .map(([key, value]) => [modeValueLabel(key), String(value)]);
 }
 
 const ROW = 36;
@@ -85,12 +77,11 @@ function textWidth(text: string, size: number): number {
   return w;
 }
 
-/** レーンの名前の下に出す 1 行：既定の base か・導くラベル・base にする Epic と Iteration */
+/** レーンの名前の下に出す 1 行：既定の base か・base にする Epic と Iteration */
 function noteOf(lane: BranchingLane): string {
   const parts: string[] = [];
   if (lane.kind === "work") parts.push(tr("作業ブランチ"));
   if (lane.default) parts.push(tr("既定の base"));
-  if (lane.labels.length > 0) parts.push(tr("ラベル {0} のチケット", lane.labels.join(", ")));
   const groups = [...lane.epics, ...lane.iterations];
   if (groups.length > 0) parts.push(tr("{0} の base", groups.join(", ")));
   return parts.join(" · ");
@@ -160,7 +151,7 @@ export function branchingLayout(graph: BranchingGraph): BranchingLayout {
     const toY = longY(merge.to);
     if (fromY === undefined || toY === undefined) continue;
     promotes.push({ merge, fromY, toY, x: cursor });
-    cursor += 24 + textWidth(methodText(merge), 10) + 12;
+    cursor += 24 + textWidth(merge.method, 10) + 12;
   }
   const width = cursor + 16;
 
@@ -186,20 +177,15 @@ export function branchingLayout(graph: BranchingGraph): BranchingLayout {
   };
 }
 
-/** 合流の方法の表示。dg merge が拒む方法には印を付ける */
-function methodText(merge: BranchingMerge): string {
-  return merge.refused ? tr("{0}（拒まれる）", merge.method) : merge.method;
-}
-
 /** 2 つの行を結ぶ曲線（x0 の from の行から x1 の to の行へ） */
 function curve(x0: number, y0: number, x1: number, y1: number): string {
   const mid = (x0 + x1) / 2;
   return `M${x0} ${y0} C${mid} ${y0} ${mid} ${y1} ${x1} ${y1}`;
 }
 
-/** 合流の線の飾り（統合か、dg merge が拒むか） */
+/** 合流の線の飾り（統合か） */
 function mergeClass(merge: BranchingMerge): string {
-  return `config-branching-merge${merge.kind === "promote" ? " promote" : ""}${merge.refused ? " refused" : ""}`;
+  return `config-branching-merge${merge.kind === "promote" ? " promote" : ""}`;
 }
 
 /** git のグラフ。名前の列と線の列を 1 つの SVG に描く */
@@ -268,7 +254,7 @@ function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
                   y={r.y - 7}
                   textAnchor="middle"
                 >
-                  {methodText(w.merge)}
+                  {w.merge.method}
                 </text>
               </>
             ) : null}
@@ -280,7 +266,7 @@ function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
           <path className={mergeClass(p.merge)} d={curve(p.x, p.fromY, p.x + 20, p.toY)} />
           <circle className={`${mergeClass(p.merge)} dot`} cx={p.x + 20} cy={p.toY} r={5.5} />
           <text className="config-branching-method" x={p.x + 24} y={(p.fromY + p.toY) / 2 + 4}>
-            {methodText(p.merge)}
+            {p.merge.method}
           </text>
         </g>
       ))}
@@ -288,22 +274,17 @@ function BranchingGraphSvg({ graph }: { graph: BranchingGraph }) {
   );
 }
 
-/** 読み取ったモードの表示名（どのモードの値とも一致しなければカスタム）。節の先頭と、閉じた節の見出し（config.tsx）が出す */
-export function branchingModeName(mode: BranchingView["mode"]): string {
-  return mode.mode === "custom" ? tr("カスタム") : mode.mode;
-}
-
 /**
  * モードの行の下の注記。図より先に目に入るので短くし（狭い幅では折り返して全文を出す。切り詰めない）、
- * 細部（dg の動きはモードで変わらないこと、グラフのデータ）は dg config branching --help に任せる
+ * 細部（モードごとの dg の動き、グラフのデータ）は dg config branching --help に任せる
  */
 const OVERVIEW_NOTE = msg(
-  // 「下の値」とは書かない（値の多くは「個別に調整」に畳むので、下を見ても値が見えない）
-  "モードはこの節の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか",
+  // 「下の値」とは書かない（モードの項目は「個別に調整」に畳むので、下を見ても値が見えない）
+  "モードは設定の git.branching.mode の値。図は dg がどこから切り、どこへどう入れるか",
 );
 
 /**
- * 節の先頭：読み取ったモードと中の値（どのモードの値とも一致しなければカスタム）、git のグラフと合流の一覧、その直下の children。
+ * 節の先頭：読み取ったモードと中の値、git のグラフと合流の一覧、その直下の children。
  * view がまだなければ読み込み中、読めなければその理由を出す（ほかの項目の欄は使える）
  */
 export function BranchingOverview({
@@ -327,16 +308,12 @@ export function BranchingOverview({
     <div className="config-branching">
       <p className="config-branching-mode">
         <strong>{tr("読み取ったモード")}</strong>{" "}
-        <span className="badge config-branching-mode-name">{branchingModeName(mode)}</span>{" "}
-        {mode.mode === "custom" ? (
-          <span className="muted">{tr("どのモードの値とも一致しない")}</span>
-        ) : (
-          values.map(([label, text]) => (
-            <span key={label} className="config-branching-value">
-              {label}: <code>{text}</code>
-            </span>
-          ))
-        )}
+        <span className="badge config-branching-mode-name">{mode.mode}</span>{" "}
+        {values.map(([label, text]) => (
+          <span key={label} className="config-branching-value">
+            {label}: <code>{text}</code>
+          </span>
+        ))}
       </p>
       <p className="config-summary config-branching-line-note muted">{tr(OVERVIEW_NOTE)}</p>
       {error !== null ? (
@@ -355,12 +332,6 @@ export function BranchingOverview({
               <li key={`${i}-${m.from}-${m.to}`} data-merge={`${m.from}>${m.to}`}>
                 <code>{m.from}</code> → <code>{m.to}</code>{" "}
                 {m.kind === "promote" ? tr("統合 {0}", m.method) : m.method}
-                {m.refused ? (
-                  <span className="config-branching-refused">
-                    {" "}
-                    {tr("（review.mode が local の dg merge は squash でないので拒む）")}
-                  </span>
-                ) : null}
               </li>
             ))}
           </ul>

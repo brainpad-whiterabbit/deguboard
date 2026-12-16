@@ -276,9 +276,9 @@ Workflow
 [placeholder] Search settings (name, key, description)
 [aria-label] Filter settings
 All
-39
+37
 Changed by the team
-34
+32
 Changed by me
 2
 I can change
@@ -752,14 +752,14 @@ When empty: Runs nothing
 Argument array of the setup command run first in a work worktree that claim created (e.g. [mise, run, setup]). Empty runs nothing. If it fails, claim still succeeds and the warnings give the failure and the command to run by hand
 When empty: Runs nothing
 Branching strategy
-8 settings
-7 changed
+6 settings
+5 changed
 Mode read from the values
 github-flow
 Base branch
 :
 main
-The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them
+The mode is the value of the setting git.branching.mode. The graph shows where dg cuts branches from and where and how it merges them
 [aria-label] Git graph of the branching strategy
 main
 Default base
@@ -774,10 +774,8 @@ squash
 Choose a mode and write it
 Choose a mode…
 github-flow
-long-lived
-git-flow
-env
-Writes the five branching values together from the chosen mode (the values it does not use are emptied)
+feature
+Writes the branching values together from the chosen mode
 Base branch
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting git.base_branch)
@@ -787,67 +785,42 @@ Default base branch of a ticket
 Details
 git.base_branch
 When empty: Returns to the default (in personal settings, to the team's value)
-Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base
+Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, the Iteration's base, and, when git.branching.mode is feature, the feature branch of the ticket's Epic or Iteration come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base
 Adjust individually
-7 settings
-7 changed
-Base branch by label
-[title] Reset to default Empty
+5 settings
+5 changed
+Branching mode
+[title] Reset to default github-flow
 [aria-label] Reset to Default
 ↺
-[title] Default: Empty
+[title] Default: github-flow
 Modified
 [title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting git.label_bases)
-Empty
-[aria-label] Items
-[placeholder] e.g. hotfix=release/1.x
-Add
-[title] Base branch for tickets that carry a label, as <label>=<branch>
-Base branch for tickets that carry a label, as <label>=<branch>
+[aria-label] Ask Agent (Setting git.branching.mode)
+github-flow
+(default)
+feature
+[title] Branching strategy: where dg ticket claim cuts work branches from
+Branching strategy: where dg ticket claim cuts work branches from
 Details
-git.label_bases
-When empty: No ticket gets its base from a label
-Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is a branch name without the remote name (such as release/1.x) (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change
-When empty: No ticket gets its base from a label
-Work branch prefix by label
-[title] Reset to default Empty
+git.branching.mode
+Branching strategy. github-flow: a ticket's base is git.base_branch, unless the ticket, its Epic, or its Iteration names another base. feature: the tickets of one Epic or one Iteration (git.branching.unit) gather on a branch named feature/<ID> (such as feature/e3 or feature/s5); a claim that cuts a work branch for a ticket whose Epic or Iteration has no base writes that name as its base and, when the branch is not on the code remote, creates it from the tip of git.base_branch (dg ticket claim --help). A base that a person wrote on the ticket, the Epic, or the Iteration comes first, and a ticket outside the unit uses git.base_branch. A base that a claim wrote stays after the mode returns to github-flow, so later tickets of that Epic or Iteration keep gathering there; remove it with dg epic update or dg iteration update (--base none)
+Unit of feature branches
+[title] Reset to default epic
 [aria-label] Reset to Default
 ↺
-[title] Default: Empty
+[title] Default: epic
 Modified
 [title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting git.label_prefixes)
-Empty
-[aria-label] Items
-[placeholder] e.g. hotfix=hotfix
-Add
-[title] Work branch prefix for tickets that carry a label, as <label>=<prefix>
-Work branch prefix for tickets that carry a label, as <label>=<prefix>
+[aria-label] Ask Agent (Setting git.branching.unit)
+epic
+(default)
+iteration
+[title] What gets its own feature branch when git.branching.mode is feature
+What gets its own feature branch when git.branching.mode is feature
 Details
-git.label_prefixes
-When empty: No work branch gets a prefix
-Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is one word in lowercase letters, digits, and hyphens, up to 30 characters, with no / and not in the form of a ticket ID (such as hotfix) (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change
-When empty: No work branch gets a prefix
-Flows between long-lived branches
-[title] Reset to default Empty
-[aria-label] Reset to Default
-↺
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting git.promotions)
-Empty
-[aria-label] Items
-[placeholder] e.g. develop=main
-Add
-[title] Long-lived branches that are merged into another, as <from>=<to>
-Long-lived branches that are merged into another, as <from>=<to>
-Details
-git.promotions
-When empty: dg next suggests a promote ticket only for an Epic's base branch that dg created
-Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are branch names without the remote name (such as develop and main), and they must differ (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed
-When empty: dg next suggests a promote ticket only for an Epic's base branch that dg created
+git.branching.unit
+What gets its own feature branch when git.branching.mode is feature. epic: each Epic (feature/e3), and a ticket in no Epic uses git.base_branch. iteration: each Iteration (feature/s5). Only the chosen unit gets a branch: with epic, an Iteration gets none, and with iteration, an Epic gets none. A closed Epic gets no branch. Not read when git.branching.mode is github-flow
 Merge method
 [title] Reset to default squash
 [aria-label] Reset to Default
@@ -864,26 +837,7 @@ rebase
 Merge method dg pr merge uses by default
 Details
 merge.method
-Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)
-Merge method by base branch
-[title] Reset to default Empty
-[aria-label] Reset to Default
-↺
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting merge.base_methods)
-Empty
-[aria-label] Items
-[placeholder] e.g. [feature/*=squash, main=merge]
-Add
-[title] Merge method by the base branch's name, as <pattern>=<method>
-Merge method by the base branch's name, as <pattern>=<method>
-Details
-merge.base_methods
-When empty: merge.method applies to every base
-Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is a branch name without the remote name, where * stands for any run of characters, / included (such as feature/* or main) and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged
-When empty: merge.method applies to every base
+Merge method dg pr merge uses when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase)
 Delete the work branch after merging
 [title] Reset to default false
 [aria-label] Reset to Default
@@ -1003,6 +957,39 @@ Modified
 [aria-label] Ask Agent (Setting guide.notes.plan)
 [placeholder] e.g. docs/notes.md
 [value] docs/notes/plan.md
+
+## サイドバーの設定で、feature モードと単位を選んで前後を確かめた
+Choose a mode and write it
+Choose a mode…
+github-flow
+feature
+Writes the branching values together from the chosen mode
+Base branch
+[value] main
+Unit of feature branches
+Each Epic
+Each Iteration
+[aria-label] Confirm saving the branching strategy
+Replace the branching values in the team's
+config.yaml
+with the values of the mode
+feature
+Key
+Before
+After
+git.base_branch
+main
+main
+(unchanged)
+git.branching.mode
+github-flow
+feature
+git.branching.unit
+epic
+iteration
+This applies to the whole team. Save?
+Save
+Cancel
 
 ## パネルのチケット詳細
 t2

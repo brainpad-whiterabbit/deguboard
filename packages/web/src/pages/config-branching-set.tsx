@@ -1,8 +1,8 @@
-// 設定画面の「ブランチ戦略」の節の、モードを選んで書く欄（UI-14）。4 つのモードから選び、そのモードの中の値を入れて、
-// config の 5 つの値をまとめて書く。値を作るのも、入れ始めの中の値・書く前後・使わないキーを空にすることを決めるのも
-// core（config.branching の starts と、config.branching.set）で、画面は選んだモードと欄の値を渡し、返った前後を出すだけにする。
-// 保存の前に config.branching.set を dry_run で呼んで 5 つの値の変更前と変更後を見せ、「保存する」で同じ入力を書く。
-// モードの名前は記録しない（書くのは値だけ）。書き先はチームの config.yaml だけ
+// 設定画面の「ブランチ戦略」の節の、モードを選んで書く欄（UI-14）。core の返したモードから選び、そのモードの中の値を入れて、
+// config のブランチ戦略の値をまとめて書く。中の値の欄は、core が選択肢を返したもの（choices。feature の単位）は選択欄、ほかは文字の欄。
+// 値を作るのも、入れ始めの中の値・選択肢・書く前後を決めるのも core（config.branching の starts と choices、config.branching.set）で、画面は選んだモードと欄の値を渡し、返った前後を出すだけにする。
+// 保存の前に config.branching.set を dry_run で呼んで値の変更前と変更後を見せ、「保存する」で同じ入力を書く。
+// 書き先はチームの config.yaml だけ
 
 import { useState } from "react";
 import { failureText } from "../client/http.js";
@@ -13,38 +13,48 @@ import type {
   BranchingMode,
   BranchingModeName,
   BranchingSetResult,
+  BranchingUnit,
   BranchingView,
 } from "../types.js";
 import { modeValueLabel } from "./config-branching.js";
-import { ListInput } from "./config-list.js";
 import { formatValue } from "./config-source.js";
 
 /** モードを選ぶ欄の下の注記 */
-const SET_NOTE = msg(
-  "選んだモードの値で、ブランチ戦略の 5 つの値をまとめて書く（使わない値は空にする）",
-);
+const SET_NOTE = msg("選んだモードの値で、ブランチ戦略の値をまとめて書く");
 
-/** 欄の値。鍵は core の BranchingMode の中の値の名前で、一覧の値（branches・envs）は配列 */
-type ModeDraft = Record<string, string | string[]>;
+/** 単位の選択肢の表示名。鍵は core の BranchingUnit で、単位を足すか変えると型が知らせる。ここにない選択肢は値のまま出す */
+const UNIT_LABELS: Record<BranchingUnit, string> = {
+  epic: msg("Epic ごと"),
+  iteration: msg("Iteration ごと"),
+};
+
+/** 選択肢の表示名 */
+function choiceLabel(value: string): string {
+  const label = (UNIT_LABELS as Record<string, string | undefined>)[value];
+  return label === undefined ? value : tr(label);
+}
+
+/** 欄の値。鍵は core の BranchingMode の中の値の名前（base・unit）で、値は文字 */
+type ModeDraft = Record<string, string>;
 
 /** モードの中の値（mode のほか）を、欄の値にする。並びは core の返したまま */
 function draftOf(mode: BranchingMode): ModeDraft {
   return Object.fromEntries(
     Object.entries(mode)
       .filter(([key]) => key !== "mode")
-      .map(([key, value]) => [key, Array.isArray(value) ? [...value] : String(value)]),
+      .map(([key, value]) => [key, String(value)]),
   );
 }
 
-/** 欄が空（文字が空か、一覧が 0 件）。空の値は core が受け付けないので、確かめる前に埋めてもらう */
-function isBlank(value: string | string[]): boolean {
-  return Array.isArray(value) ? value.length === 0 : value.trim() === "";
+/** 欄が空。空の値は core が受け付けないので、確かめる前に埋めてもらう */
+function isBlank(value: string): boolean {
+  return value.trim() === "";
 }
 
 /**
  * モードを選んで書く欄。view は config.branching の結果（starts がモードごとの入れ始めの中の値、inputs が中の値の名前から
- * config.branching.set の入力の名前）。書けたら onWritten を呼ぶ（設定画面が値とモードを読み直す）。
- * 5 つの値はどれもチーム専用（core の configScopeOf）で個人の上書きがないので、確かめの枠は個人の設定を見ない
+ * config.branching.set の入力の名前、choices が選んで入れる中の値の選択肢）。書けたら onWritten を呼ぶ（設定画面が値とモードを読み直す）。
+ * ブランチ戦略の値はどれもチーム専用（core の configScopeOf）で個人の上書きがないので、確かめの枠は個人の設定を見ない
  */
 export function BranchingSetForm({
   view,
@@ -67,6 +77,8 @@ export function BranchingSetForm({
   const starts = view?.starts;
   const inputs = view?.inputs;
   if (!starts || !inputs) return null;
+  // choices を返さない応答（前の版の core）では、どの中の値も文字の欄で出す
+  const choices: Record<string, readonly string[] | undefined> = view?.choices ?? {};
 
   /** モードを選ぶ。欄はそのモードの入れ始めの中の値にし、確かめの待ちは捨てる */
   const choose = (next: BranchingModeName | "") => {
@@ -76,7 +88,7 @@ export function BranchingSetForm({
     setError(null);
   };
   /** 欄を書き換える。前の値で確かめた前後は古いので捨てる */
-  const edit = (key: string, value: string | string[]) => {
+  const edit = (key: string, value: string) => {
     setValues((v) => ({ ...v, [key]: value }));
     setPreview(null);
     setError(null);
@@ -152,18 +164,23 @@ export function BranchingSetForm({
           <div className="config-branching-set-values">
             {entries.map(([key, value]) => {
               const id = `config-branching-set-${key}`;
+              const options = choices[key];
               return (
                 <div key={key} className="config-branching-set-value" data-mode-value={key}>
                   <label htmlFor={id}>{modeValueLabel(key)}</label>
-                  {Array.isArray(value) ? (
-                    <ListInput
+                  {options ? (
+                    <select
                       id={id}
-                      items={value}
-                      placeholder={undefined}
-                      choices={undefined}
+                      value={value}
                       disabled={locked}
-                      onChange={(items) => edit(key, items)}
-                    />
+                      onChange={(e) => edit(key, e.target.value)}
+                    >
+                      {options.map((o) => (
+                        <option key={o} value={o}>
+                          {choiceLabel(o)}
+                        </option>
+                      ))}
+                    </select>
                   ) : (
                     <input
                       id={id}
@@ -209,7 +226,7 @@ export function BranchingSetForm({
   );
 }
 
-/** 保存の前に出す枠：5 つの値の変更前と変更後。保存するまで config.yaml に書かない */
+/** 保存の前に出す枠：ブランチ戦略の値の変更前と変更後。保存するまで config.yaml に書かない */
 function ConfirmChanges({
   preview,
   busy,
@@ -230,18 +247,11 @@ function ConfirmChanges({
     >
       <p>
         {trNode(
-          "モード {0} の値で、チームの {1} の 5 つの値を置き換える",
+          "モード {0} の値で、チームの {1} のブランチ戦略の値を置き換える",
           <code>{preview.mode.mode}</code>,
           <code>config.yaml</code>,
         )}
       </p>
-      {preview.previous.mode === "custom" ? (
-        <p className="config-branching-custom">
-          {tr(
-            "今の値はカスタム（どのモードの値とも一致しない）。手で入れた決まりは消え、選んだモードの値に置き換わる",
-          )}
-        </p>
-      ) : null}
       <table className="config-branching-changes">
         <thead>
           <tr>

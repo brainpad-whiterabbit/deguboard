@@ -5,99 +5,176 @@ import { describe, expect, it } from "vitest";
 import {
   BASE_SOURCES,
   basesInUse,
+  DECIDED_BASE_SOURCES,
   decideTicketBase,
+  derivedBaseOf,
   designatedBase,
-  labelBasesProblem,
+  featureBranchOf,
   needsBasePin,
-  parseLabelBase,
   releasedBasePatch,
   ticketBaseOf,
-  type BaseSource,
+  type DecidedBaseSource,
+  type DerivedBaseFacts,
 } from "./ticket-base.js";
 
 describe("base を優先順で決める（decideTicketBase）", () => {
-  // 出どころごとの値。ある・ないの 2^5 通りをすべて作り、いちばん強い出どころの値になることを確かめる
+  // 出どころごとの値。ある・ないの 2^4 通りをすべて作り、いちばん強い出どころの値になることを確かめる
   const values = {
     promote: "from-promote",
     ticket: "from-ticket",
-    label: "from-label",
     epic: "from-epic",
     iteration: "from-iteration",
   } as const;
-  const optional = ["promote", "ticket", "label", "epic", "iteration"] as const;
+  const optional = ["promote", "ticket", "epic", "iteration"] as const;
 
-  it("統合チケットの統合する先＞チケットの指定＞ラベルの決まり＞Epic＞Iteration＞既定の順で、ある・ないのすべての組み合わせを決める", () => {
+  it("統合チケットの統合する先＞チケットの指定＞Epic＞Iteration＞既定の順で、ある・ないのすべての組み合わせを決める", () => {
     for (let bits = 0; bits < 1 << optional.length; bits += 1) {
       const present = optional.filter((_, i) => (bits & (1 << i)) !== 0);
-      const has = (source: BaseSource) => (present as readonly BaseSource[]).includes(source);
+      const has = (source: DecidedBaseSource) =>
+        (present as readonly DecidedBaseSource[]).includes(source);
       const decided = decideTicketBase({
         promote: has("promote") ? values.promote : undefined,
         ticket: has("ticket") ? values.ticket : undefined,
-        labels: ["core", "hotfix"],
-        labelBases: has("label") ? [`hotfix=${values.label}`] : [],
         epic: has("epic") ? values.epic : undefined,
         iteration: has("iteration") ? values.iteration : undefined,
         fallback: "main",
       });
-      // BASE_SOURCES の並びが優先順。ある出どころのうち最初のものが勝ち、どれもなければ既定
-      const winner: BaseSource = BASE_SOURCES.find((s) => s !== "default" && has(s)) ?? "default";
+      // DECIDED_BASE_SOURCES の並びが優先順。ある出どころのうち最初のものが勝ち、どれもなければ既定
+      const winner: DecidedBaseSource =
+        DECIDED_BASE_SOURCES.find((s) => s !== "default" && has(s)) ?? "default";
       expect(decided, `ある出どころ: ${present.join(", ") || "なし"}`).toEqual({
         base: winner === "default" ? "main" : values[winner],
         from: winner,
-        ...(winner === "label" ? { label: "hotfix" } : {}),
       });
     }
   });
 
-  it("優先順は BASE_SOURCES の並びと同じ", () => {
+  it("導いた base は、書いてある base がどれもないときだけ使い、出どころは単位になる（ある・ないのすべての組み合わせ）", () => {
+    for (const unit of ["epic", "iteration"] as const) {
+      const derived = { from: unit, id: unit === "epic" ? "e3" : "s5", base: `feature/${unit}` };
+      for (let bits = 0; bits < 1 << optional.length; bits += 1) {
+        const present = optional.filter((_, i) => (bits & (1 << i)) !== 0);
+        const has = (source: DecidedBaseSource) =>
+          (present as readonly DecidedBaseSource[]).includes(source);
+        const written = {
+          promote: has("promote") ? values.promote : undefined,
+          ticket: has("ticket") ? values.ticket : undefined,
+          epic: has("epic") ? values.epic : undefined,
+          iteration: has("iteration") ? values.iteration : undefined,
+          fallback: "main",
+        };
+        const decided = decideTicketBase({ ...written, derived });
+        const name = `単位: ${unit}、ある出どころ: ${present.join(", ") || "なし"}`;
+        // 書いてある base が 1 つでもあれば、導いた base がないときと同じ結果（derived を持たない）
+        if (present.length > 0) expect(decided, name).toEqual(decideTicketBase(written));
+        else expect(decided, name).toEqual({ base: derived.base, from: unit, derived: true });
+        expect("derived" in decided, name).toBe(present.length === 0);
+      }
+    }
+  });
+
+  it("単位が epic で Epic に base がなく、Iteration に人が書いた base があれば、Iteration の base が勝つ（逆も同じ）", () => {
+    expect(
+      decideTicketBase({
+        iteration: "release/1.x",
+        derived: { from: "epic", id: "e3", base: "feature/e3" },
+        fallback: "main",
+      }),
+    ).toEqual({ base: "release/1.x", from: "iteration" });
+    expect(
+      decideTicketBase({
+        epic: "feature/pay",
+        derived: { from: "iteration", id: "s5", base: "feature/s5" },
+        fallback: "main",
+      }),
+    ).toEqual({ base: "feature/pay", from: "epic" });
+  });
+
+  it("claim が決める優先順は DECIDED_BASE_SOURCES の並びで、label は記録済みのチケットを読むためだけに BASE_SOURCES に残る", () => {
+    expect(DECIDED_BASE_SOURCES).toEqual(["promote", "ticket", "epic", "iteration", "default"]);
     expect(BASE_SOURCES).toEqual(["promote", "ticket", "label", "epic", "iteration", "default"]);
-  });
-
-  const withLabels = (labels: string[], labelBases: string[]) =>
-    decideTicketBase({ labels, labelBases, epic: "epic-base", fallback: "main" });
-
-  it("ラベルの決まりは、チケットが持つラベルに当たるものだけを使う", () => {
-    expect(withLabels(["core"], ["hotfix=release"])).toEqual({ base: "epic-base", from: "epic" });
-    expect(withLabels([], ["hotfix=release"])).toEqual({ base: "epic-base", from: "epic" });
-    expect(withLabels(["hotfix"], [])).toEqual({ base: "epic-base", from: "epic" });
-  });
-
-  it("いくつも当たるときは、決まりの並びで最初のものを使う（チケットのラベルの並びは見ない）", () => {
-    const rules = ["hotfix=release/1.x", "core=develop"];
-    const expected = { base: "release/1.x", from: "label", label: "hotfix" };
-    expect(withLabels(["core", "hotfix"], rules)).toEqual(expected);
-    expect(withLabels(["hotfix", "core"], rules)).toEqual(expected);
-    expect(withLabels(["core"], rules)).toEqual({ base: "develop", from: "label", label: "core" });
-  });
-
-  it("ラベルは大文字と小文字を区別せずに当て、形に合わない決まりは読み飛ばす", () => {
-    expect(withLabels(["HotFix"], ["Hotfix=release"])).toMatchObject({ base: "release" });
-    expect(withLabels(["hotfix"], ["hotfix", "hotfix=bad name", "hotfix=release"])).toMatchObject({
-      base: "release",
-      from: "label",
-    });
   });
 });
 
-describe("ラベルの決まりの形（parseLabelBase・labelBasesProblem）", () => {
-  it("<label>=<branch> を最初の = で分け、ラベルを小文字にそろえる", () => {
-    expect(parseLabelBase("hotfix=release/1.x")).toEqual({ label: "hotfix", base: "release/1.x" });
-    expect(parseLabelBase(" Hotfix = release ")).toEqual({ label: "hotfix", base: "release" });
-    expect(parseLabelBase("a=b=c")).toEqual({ label: "a", base: "b=c" });
+describe("feature モードが単位から導く base（derivedBaseOf）", () => {
+  const epic = { id: "e3", open: true };
+  const iteration = { id: "s5", open: true };
+  const facts = (over: Partial<DerivedBaseFacts>): DerivedBaseFacts => ({
+    mode: "feature",
+    unit: "epic",
+    cutsBranch: true,
+    epic,
+    iteration,
+    ...over,
   });
 
-  it("= がない・ラベルが空・ブランチ名に使えない値は読まない", () => {
-    for (const entry of ["hotfix", "=release", "hotfix=", "hotfix=bad name", "hotfix=-x", "h=a..b"])
-      expect(parseLabelBase(entry), entry).toBeUndefined();
+  it("feature/<ID> の名前は固定", () => {
+    expect(featureBranchOf("e3")).toBe("feature/e3");
+    expect(featureBranchOf("s5")).toBe("feature/s5");
   });
 
-  it("一覧は、形に合わない項目と同じラベルの 2 つ目を、その項目を名指しして弾く", () => {
-    expect(labelBasesProblem([])).toBeUndefined();
-    expect(labelBasesProblem(["hotfix=release", "core=develop"])).toBeUndefined();
-    expect(labelBasesProblem(["hotfix=release", "oops"])).toContain('"oops" is not in the form');
-    expect(labelBasesProblem(["hotfix=release", "HOTFIX=develop"])).toBe(
-      "The label hotfix is listed more than once",
+  it("単位が epic なら Epic から、iteration なら Iteration から導き、単位でないほうは見ない", () => {
+    expect(derivedBaseOf(facts({ unit: "epic" }))).toEqual({
+      from: "epic",
+      id: "e3",
+      base: "feature/e3",
+    });
+    expect(derivedBaseOf(facts({ unit: "iteration" }))).toEqual({
+      from: "iteration",
+      id: "s5",
+      base: "feature/s5",
+    });
+  });
+
+  it("チケットが単位に入っていなければ導かない（単位が epic で Epic の外のチケットは、Iteration に入っていても既定の base）", () => {
+    expect(derivedBaseOf(facts({ unit: "epic", epic: undefined }))).toBeUndefined();
+    expect(derivedBaseOf(facts({ unit: "iteration", iteration: undefined }))).toBeUndefined();
+  });
+
+  it("github-flow は、unit が何でも導かない", () => {
+    for (const unit of ["epic", "iteration"] as const)
+      expect(derivedBaseOf(facts({ mode: "github-flow", unit })), unit).toBeUndefined();
+  });
+
+  it("作業ブランチを切らない着手（--without-branch の claim と ticket update --base none）には導かない", () => {
+    for (const unit of ["epic", "iteration"] as const)
+      expect(derivedBaseOf(facts({ unit, cutsBranch: false })), unit).toBeUndefined();
+  });
+
+  it("閉じた Epic・Iteration には導かない。単位でないほうが閉じていても、単位からは導く", () => {
+    expect(derivedBaseOf(facts({ unit: "epic", epic: { id: "e3", open: false } }))).toBeUndefined();
+    expect(
+      derivedBaseOf(facts({ unit: "iteration", iteration: { id: "s5", open: false } })),
+    ).toBeUndefined();
+    expect(derivedBaseOf(facts({ unit: "epic", iteration: { id: "s5", open: false } }))?.base).toBe(
+      "feature/e3",
     );
+  });
+
+  it("モード・単位・切るか・入っているか・閉じているかのすべての組み合わせで、導くのは feature・切る・単位に入っていて開いているときだけ", () => {
+    const groups = [undefined, true, false] as const;
+    for (const mode of ["github-flow", "feature"] as const)
+      for (const unit of ["epic", "iteration"] as const)
+        for (const cutsBranch of [true, false])
+          for (const e of groups)
+            for (const s of groups) {
+              const derived = derivedBaseOf({
+                mode,
+                unit,
+                cutsBranch,
+                epic: e === undefined ? undefined : { id: "e3", open: e },
+                iteration: s === undefined ? undefined : { id: "s5", open: s },
+              });
+              const open = unit === "epic" ? e : s;
+              const expected =
+                mode === "feature" && cutsBranch && open === true
+                  ? { from: unit, id: unit === "epic" ? "e3" : "s5" }
+                  : undefined;
+              expect(
+                derived && { from: derived.from, id: derived.id },
+                JSON.stringify({ mode, unit, cutsBranch, e, s }),
+              ).toEqual(expected);
+            }
   });
 });
 

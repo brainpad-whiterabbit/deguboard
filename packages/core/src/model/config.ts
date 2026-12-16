@@ -9,14 +9,12 @@
 import { z } from "zod";
 import { checkAgentNames, detectableAgentNames } from "../agents/index.js";
 import { GUIDE_TOPICS } from "../guide/topics.js";
+import { BRANCHING_MODES, BRANCHING_UNITS } from "./branching.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
-import { labelPrefixesProblem, PREFIX_VALUE_FORM } from "./branch-prefix.js";
-import { PROMOTE_VALUE_FORM, promotionsProblem } from "./promote.js";
-import { BASE_VALUE_FORM, labelBasesProblem } from "./ticket-base.js";
-import { BASE_PATTERN_FORM, baseMethodsProblem, PR_MERGE_METHODS } from "./merge-method.js";
+import { PR_MERGE_METHODS } from "./merge-method.js";
 
 export { PR_MERGE_METHODS };
 
@@ -351,59 +349,33 @@ export const configSchema = z.looseObject({
       base_branch: described(z.string().min(1).default("main"), {
         summary: "Default base branch of a ticket",
         description:
-          "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, git.label_bases, the Epic's base, and the Iteration's base come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base",
+          "Default base branch of a ticket: the base that dg ticket claim records on a ticket when nothing else gives one (the ticket's own base, the Epic's base, the Iteration's base, and, when git.branching.mode is feature, the feature branch of the ticket's Epic or Iteration come first, in this order), and the base used for a ticket that has no base recorded. A ticket's work branch is cut from the ticket's base, and whether it is merged is decided against that base. Changing it first writes the previous value, as base, to the tickets in progress and in review that have none, so that work already started keeps its base",
       }),
-      // ラベルの決まり（チケットの base を決める 2 番目の出どころ。model/ticket-base.ts）。チーム専用：人ごとに違うと、
-      // 同じチケットの base が claim した人で変わる
-      label_bases: described(
-        z
-          .array(z.string().min(1))
-          .superRefine((entries, ctx) => {
-            const problem = labelBasesProblem(entries);
-            if (problem) ctx.addIssue({ code: "custom", message: problem });
-          })
-          .default([]),
-        {
-          summary: "Base branch for tickets that carry a label, as <label>=<branch>",
-          description: `Rules that give a ticket its base branch by label, one per entry as <label>=<branch>, where <branch> is ${BASE_VALUE_FORM} (e.g. hotfix=release/1.x). When dg ticket claim records the ticket's base, the first entry whose label the ticket carries is used, after the ticket's own base (dg ticket update --base) and before the Epic's base, the Iteration's base, and git.base_branch. A label can be listed once. A base already recorded on a ticket does not change when the rules change`,
-          example: ["hotfix=release/1.x"],
-          empty: "No ticket gets its base from a label",
-        },
-      ),
-      // ラベルの決まり（作業ブランチの名前の接頭辞。model/branch-prefix.ts）。チーム専用：人ごとに違うと、
-      // 同じチケットのブランチの名前の形が claim した人で変わる
-      label_prefixes: described(
-        z
-          .array(z.string().min(1))
-          .superRefine((entries, ctx) => {
-            const problem = labelPrefixesProblem(entries);
-            if (problem) ctx.addIssue({ code: "custom", message: problem });
-          })
-          .default([]),
-        {
-          summary: "Work branch prefix for tickets that carry a label, as <label>=<prefix>",
-          description: `Rules that put a prefix in front of a ticket's work branch name by label, one per entry as <label>=<prefix>, where <prefix> is ${PREFIX_VALUE_FORM} (e.g. hotfix=hotfix). dg ticket claim and dg ticket update --branch record the branch of a ticket that carries the label as <prefix>/<id>-<value> (hotfix/t12-fix-login) instead of <id>-<value>, using the first entry whose label the ticket carries. A label can be listed once. Writing a rule is rejected when a branch with the same name as its prefix exists in the repository or on the code remote (git cannot hold both hotfix and hotfix/t12-fix-login). A branch already recorded on a ticket does not change when the rules change`,
-          example: ["hotfix=hotfix"],
-          empty: "No work branch gets a prefix",
-        },
-      ),
-      // 長く続くブランチどうしの統合の流れの宣言（model/promote.ts の parsePromotion）。dg next が統合チケットの起票を勧める
-      // 根拠にだけ使う（commands/promote-next.ts）。チーム専用：人ごとに違うと、勧める統合が dg next を呼んだ人で変わる
-      promotions: described(
-        z
-          .array(z.string().min(1))
-          .superRefine((entries, ctx) => {
-            const problem = promotionsProblem(entries);
-            if (problem) ctx.addIssue({ code: "custom", message: problem });
-          })
-          .default([]),
-        {
-          summary: "Long-lived branches that are merged into another, as <from>=<to>",
-          description: `Flows between long-lived branches, one per entry as <from>=<to>, where <from> and <to> are ${PROMOTE_VALUE_FORM} (e.g. develop=main). When <from> has changes that <to> does not have and no unfinished promote ticket merges <from> into <to>, dg next of a done ticket suggests filing one (a ticket made with dg ticket create --promote-from <from> --promote-to <to>), and a person decides whether to file it. dg files and merges nothing from this list by itself, and a promote ticket can be filed for branches that are not listed`,
-          example: ["develop=main"],
-          empty: "dg next suggests a promote ticket only for an Epic's base branch that dg created",
-        },
-      ),
+      // ブランチ戦略のモードと、feature の単位（model/branching.ts）。feature のときの base を決めるのは model/ticket-base.ts の derivedBaseOf。
+      // unit に既定（epic）を持たせ、mode だけを feature にした config がそのまま動くようにする。github-flow は unit を読まない
+      branching: z
+        .looseObject({
+          mode: described(z.enum(BRANCHING_MODES).default("github-flow"), {
+            summary: "Branching strategy: where dg ticket claim cuts work branches from",
+            description:
+              "Branching strategy. github-flow: a ticket's base is git.base_branch, unless the ticket, its Epic, or its Iteration names another base. feature: the tickets of one Epic or one Iteration (git.branching.unit) gather on a branch named feature/<ID> (such as feature/e3 or feature/s5); a claim that cuts a work branch for a ticket whose Epic or Iteration has no base writes that name as its base and, when the branch is not on the code remote, creates it from the tip of git.base_branch (dg ticket claim --help). A base that a person wrote on the ticket, the Epic, or the Iteration comes first, and a ticket outside the unit uses git.base_branch. A base that a claim wrote stays after the mode returns to github-flow, so later tickets of that Epic or Iteration keep gathering there; remove it with dg epic update or dg iteration update (--base none)",
+            options: {
+              "github-flow": "Work branches are cut from git.base_branch and merged into it",
+              feature:
+                "Work branches are cut from the feature/<ID> branch of the ticket's Epic or Iteration and merged into it",
+            },
+          }),
+          unit: described(z.enum(BRANCHING_UNITS).default("epic"), {
+            summary: "What gets its own feature branch when git.branching.mode is feature",
+            description:
+              "What gets its own feature branch when git.branching.mode is feature. epic: each Epic (feature/e3), and a ticket in no Epic uses git.base_branch. iteration: each Iteration (feature/s5). Only the chosen unit gets a branch: with epic, an Iteration gets none, and with iteration, an Epic gets none. A closed Epic gets no branch. Not read when git.branching.mode is github-flow",
+            options: {
+              epic: "Each Epic gets feature/<Epic ID>; a ticket in no Epic uses git.base_branch",
+              iteration: "Each Iteration gets feature/<Iteration ID>",
+            },
+          }),
+        })
+        .prefault({}),
     })
     .prefault({}),
   worktree: z
@@ -522,30 +494,13 @@ export const configSchema = z.looseObject({
       method: described(z.enum(PR_MERGE_METHODS).default("squash"), {
         summary: "Merge method dg pr merge uses by default",
         description:
-          "Merge method dg pr merge uses when --method is omitted, the ticket is not a promote ticket (whose pull request always goes in with a merge commit), and no entry of merge.base_methods matches the ticket's base (squash, merge, or rebase)",
+          "Merge method dg pr merge uses when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase)",
         options: {
           squash: "Squash the PR's commits into one commit",
           merge: "Make a merge commit",
           rebase: "Rebase the PR's commits onto the base branch",
         },
       }),
-      // 向き先のパターンごとの方法（model/merge-method.ts）。チーム専用：人ごとに違うと、同じ base へのマージの形が
-      // マージした人で変わる
-      base_methods: described(
-        z
-          .array(z.string().min(1))
-          .superRefine((entries, ctx) => {
-            const problem = baseMethodsProblem(entries);
-            if (problem) ctx.addIssue({ code: "custom", message: problem });
-          })
-          .default([]),
-        {
-          summary: "Merge method by the base branch's name, as <pattern>=<method>",
-          description: `Rules that choose the merge method by the ticket's base branch (the branch the PR merges into), one per entry as <pattern>=<method>, where <pattern> is ${BASE_PATTERN_FORM} and <method> is squash, merge, or rebase (e.g. feature/*=squash, main=merge). When --method is omitted, dg pr merge uses the first entry whose pattern matches the whole base name, and merge.method when none matches; a promote ticket is merged with a merge commit whatever the entries say. A pattern can be listed once. dg merge (review.mode local) always squashes: it refuses a ticket whose base matches an entry with merge or rebase, before anything is judged`,
-          example: ["feature/*=squash", "main=merge"],
-          empty: "merge.method applies to every base",
-        },
-      ),
       delete_branch: described(z.boolean().default(false), {
         summary: "Delete the work branch when dg pr merge merges",
         description:
