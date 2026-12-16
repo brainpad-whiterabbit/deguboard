@@ -1,0 +1,60 @@
+ticket: t1440
+rounds:
+  - at: 2026-12-16T05:53:31Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/base-create-judge.ts
+        line: 141
+        reason: supersededCreatedBase は「同じまとまりに別の名前の base が書いてある」だけで消してよいとするが、その根拠（それより後に push する claim はその base を読む）は、それより前に push した claim を含まない。順序：B が e1-auth を作って push → 同じ値の C が e1-auth を既にあるものとして使い、t3 の base と e1 の base に e1-auth を書いて先に push → 人が e1 の base を別の名前に変えて（または none にした後に別の値の claim が書いて）push → B の push が拒まれてやり直し、e1 の base が別の名前なので真になる → 作業中の t3 が base に記録している e1-auth を、先端が作ったときのままなのでリモートから消す。t3 は PR の向き先と切った元を失う。先端の確かめはコミットの消失だけを防ぎ、使われているかは見ない。競合なのでコードの根拠で指摘し、再現は試していない。
+        fix: 消す前に、やり直しの回で読んだ索引から、そのブランチを base に持つチケット（終わっていないもの）・Epic・Iteration と、base_created に持つまとまりがないことを確かめ、あれば消さない。事実を CreatedBaseFacts に足し（usedBy など）、base-create-judge.test.ts にこの順序の場合を足す。コメントの「消すブランチを base にするものはない」も直す。
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/ticket.ts
+        line: 1846
+        reason: dropCreatedBase が消せない主な理由は、誰かがそのブランチにコミットを載せて先端が動いたこと（期待値つきの --force-with-lease が守る場合）なのに、警告は「Branch ... is not used」と言い切り、期待値のない `git push <remote> --delete <branch>`（リモートなしは `git branch -D`）で消せと案内する。従うと、守ったはずの他人のコミットを消す。しかも理由は firstLine(stderr) で、拒まれた push の stderr の 1 行目は「To <url>」（git で 1 回確かめた。「! [rejected] (delete) ... (stale info)」は 2 行目）なので、警告からは先端が動いたとわからない。消せない経路のテストもない。
+        fix: facts.ts の dropCreatedBase で、createBase と同じに stderr の終わりの数行をまとめて理由にし、先端が動いた（stale info）場合を見分けて返す。その場合の警告は「誰かがコミットを載せたので残した。中身を確かめて人が決める」とし、消すコマンドを無条件に出さない（出すなら期待値つきの形にする）。claim のヘルプの「when it cannot, the warning gives the command」も合わせ、先端が動いた場合のテストを足す。
+      - severity: heavy
+        category: mismatch with documents
+        cause: implementation
+        file: docs/adr/ADR-039-branching.md
+        line: 73
+        reason: ADR-039 の理由に「記録のないブランチは dg が消さない」と残っているが、この PR で dg は、base_created の記録がない feature ブランチ（同時の claim に負けた側が作ったもの）をリモートから消すようになった。判断の例外を足したのに ADR の本文を書き換えていない。同じ文のコメントも packages/core/src/commands/ticket.ts:1586 と packages/core/src/commands/base-create-judge.ts:109・164 に残り、すぐ下の新しい処理と食い違う。
+        fix: ADR-039 のその文を、例外（claim 自身がその場で作り、同時の claim に負けて使われないブランチだけは消す）を含む短い文に直す。細部は base-create-judge.ts に任せる。3 か所のコメントも合わせる。
+      - severity: heavy
+        category: bug
+        cause: ticket
+        file: packages/core/src/commands/ticket.ts
+        line: 1772
+        reason: 名前が固定でなくなったことで、base を none にした後の次の claim が同じブランチに戻らなくなった。e1 に dg が e1-login を作り、チケットがマージされた後に人が `dg epic update e1 --base none` をすると、dg next は「no base yet」として --feature-branch の値を新しく選ばせ、claim は e1-auth を main から作り、e1 の base_created を e1-login から e1-auth に上書きする。e1-login の記録が消えるので、統合の勧め・close の拒否・統合の後の片付けのどれも e1-login を見なくなり、そこにマージした変更が main に入らないまま黙って残る（前は名前が feature/<ID> で固定なので、同じブランチと記録に戻った。同じ値を渡したときだけ戻る今のテストでは見えない）。claim の警告（1824 行）と claim のヘルプ（1467 行）の「the next claim writes it again」、ticket-base.ts:27 の「one removed is written again by the next claim」も、別の名前になりうるので今の振る舞いと違う。
+        fix: feature モードで導くとき、まとまりの base_created.branch があればその名前を先に使い（値は使われなかったと警告し、dg next も --feature-branch を案内しない）、今の約束を保つのが小さい。新しい名前にすることを選ぶなら、前の記録に統合していない変更があることを警告し、3 か所の文を直す。どちらも derivedBaseOf・decideGroupBaseWrite のテストに足す。
+      - severity: light
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/ticket.ts
+        line: 1728
+        reason: やり直しの回で、書かれている base のブランチがまだなく、この claim がそれも作ると、createdBase が上書きされ、前の回に作った feature ブランチ（e1-auth）を忘れる。derived が false になるので superseded も偽で、消さず、警告もなく残る。起きるのは、同時に人が e1 に未作成の base（feature/pay など）を書いたときと、コードのリモートがなくデータのリモートだけがあるとき（相手の e1-login が手元にない）。後者では、claim のヘルプの「負けた側は作ったブランチを消す」も成り立たない。
+        fix: 導いて作った前の回のブランチを、今の回で作ったものと別の変数に持ち、supersededCreatedBase にはそちらを渡す。
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/ticket.ts
+        line: 1842
+        reason: 消すときの警告は「another claim wrote X as the base first」と言い切るが、supersededCreatedBase は、人が dg epic update --base で同時に書いた base でも真になる。そのときは別の claim ではないので、事実と違う。
+        fix: 「another write put X as the base of e1 first」のように、書き手を決めつけない文にする。
+      - severity: light
+        category: behavior
+        cause: implementation
+        file: packages/core/src/commands/ticket.ts
+        line: 1800
+        reason: もう一度の claim（reclaim。PR のあるチケット）に --feature-branch を渡すと、値を使わずに何も知らせない。ヘルプと featureBranchValueUnused のコメントは「使われなかった値は警告で知らせる・黙って捨てない」と書いている（--branch は、違う名前なら decideReclaim が拒む）。
+        fix: reclaim の経路でも、値が渡されていれば使われなかったと警告する。
+      - severity: light
+        category: mismatch with references section
+        cause: ticket
+        file: packages/core/src/git/facts.ts
+        line: 218
+        reason: 参考の節にないファイルにも変更が及んでいる：packages/core/src/git/facts.ts、packages/core/src/commands/claim-judge.ts・ticket-base.ts、packages/core/src/model/branching.ts・epic.ts・iteration.ts とテスト・スナップショット。どれも名前の変更か、値で名前が決まることから出た変更で、範囲の外の変更ではない。
+        fix: 対応は要らない。
