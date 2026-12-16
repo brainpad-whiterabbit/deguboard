@@ -1,0 +1,18 @@
+ticket: t1434
+rounds:
+  - at: 2026-12-16T00:54:10Z
+    findings:
+      - severity: heavy
+        category: procedure not updated
+        cause: implementation
+        file: packages/core/src/guide/guide-check.md
+        line: 30
+        reason: The new row tells the agent to run `config unset <key> --approved-by human` because the row's approval is the approval, but step 4 (line 39) was not updated for it. In a flow started with --auto, where approval.auto_ok of the check stage is true (the default flow.check is ask_unless_auto), rows may be fixed without asking. Step 4 switches to --auto only for the fixes flow.assign judges, and lists only the label axes and vocabulary rows as always asked. Read literally, the config row is then written to the team's config.yaml with --approved-by human although no human approved it, which contradicts `dg guide all` (do not pass --approved-by) and the 'Ask for every change' rule of guide-config.md.
+        fix: "In step 4, say how the removed_config_key row is handled: always ask about it, in a flow started with --auto too, and run config unset with --approved-by human only after that approval (same form as the label axes and vocabulary rows). Update the guide snapshot."
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/model/config.ts
+        line: 1
+        reason: The References section names packages/core/src/model/config.ts, but the diff does not touch it. The list and the check are in the new packages/core/src/storage/removed-config-keys.ts, and the PR also changes guide-check.md, guide-config.md and docs/requirements.md, which the section does not name. The placement itself is reasonable (it returns Issue, which belongs to storage).
+        fix: No code change needed. If wanted, update the References section to the files actually changed.
