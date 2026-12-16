@@ -759,7 +759,7 @@ github-flow
 Base branch
 :
 main
-The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them
+The mode is the value of the setting git.branching.mode. The graph shows where dg cuts branches from and where and how it merges them
 [aria-label] Git graph of the branching strategy
 main
 Default base
@@ -957,6 +957,39 @@ Modified
 [aria-label] Ask Agent (Setting guide.notes.plan)
 [placeholder] e.g. docs/notes.md
 [value] docs/notes/plan.md
+
+## サイドバーの設定で、feature モードと単位を選んで前後を確かめた
+Choose a mode and write it
+Choose a mode…
+github-flow
+feature
+Writes the branching values together from the chosen mode
+Base branch
+[value] main
+Unit of feature branches
+Each Epic
+Each Iteration
+[aria-label] Confirm saving the branching strategy
+Replace the branching values in the team's
+config.yaml
+with the values of the mode
+feature
+Key
+Before
+After
+git.base_branch
+main
+main
+(unchanged)
+git.branching.mode
+github-flow
+feature
+git.branching.unit
+epic
+iteration
+This applies to the whole team. Save?
+Save
+Cancel
 
 ## パネルのチケット詳細
 t2

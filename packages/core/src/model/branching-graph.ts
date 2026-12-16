@@ -9,6 +9,7 @@ import {
   type BranchingModeName,
   type BranchingReadValues,
   branchingStartsOf,
+  MODE_VALUE_CHOICES,
   MODE_VALUE_INPUTS,
   readBranchingMode,
 } from "./branching.js";
@@ -105,6 +106,8 @@ export interface BranchingView {
    * 設定画面は starts の値をこの名前で config.branching.set に渡す
    */
   inputs: typeof MODE_VALUE_INPUTS;
+  /** 決まった選択肢から選ぶ中の値の、選べる値（MODE_VALUE_CHOICES）。設定画面はその欄を選択欄にする */
+  choices: typeof MODE_VALUE_CHOICES;
 }
 
 /** 読み取ったモードとグラフ。どちらも同じ値から作る */
@@ -115,6 +118,7 @@ export function branchingViewOf(facts: BranchingFacts): BranchingView {
     keys: BRANCHING_CONFIG_KEYS,
     starts: branchingStartsOf(facts.values),
     inputs: MODE_VALUE_INPUTS,
+    choices: MODE_VALUE_CHOICES,
   };
 }
 

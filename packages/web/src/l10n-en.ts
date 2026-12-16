@@ -649,8 +649,8 @@ export const EN: Readonly<Record<string, string>> = {
   "ブランチ戦略の git のグラフ": "Git graph of the branching strategy",
   "ブランチ戦略を読めない: {0}": "Cannot read the branching strategy: {0}",
   読み取ったモード: "Mode read from the values",
-  "モードはこの節の値から毎回読み取り、記録しない。図は dg がどこから切り、どこへどう入れるか":
-    "The mode is read from this section's values each time and is not recorded. The graph shows where dg cuts branches from and where and how it merges them",
+  "モードは設定の git.branching.mode の値。図は dg がどこから切り、どこへどう入れるか":
+    "The mode is the value of the setting git.branching.mode. The graph shows where dg cuts branches from and where and how it merges them",
   合流とその方法: "Merges and their methods",
   "統合 {0}": "promote {0}",
   "ブランチ戦略を読み直せない: {0}": "Cannot read the branching strategy again: {0}",
@@ -659,6 +659,8 @@ export const EN: Readonly<Record<string, string>> = {
   "モードを選ぶ…": "Choose a mode…",
   "選んだモードの値で、ブランチ戦略の値をまとめて書く":
     "Writes the branching values together from the chosen mode",
+  "Epic ごと": "Each Epic",
+  "Iteration ごと": "Each Iteration",
   空の欄がある: "A field is empty",
   変更を確かめる: "Review the changes",
   "確かめられない: {0}{1}": "Could not review: {0}{1}",

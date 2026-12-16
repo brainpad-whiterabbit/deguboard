@@ -164,6 +164,14 @@ export const MODE_VALUE_INPUTS = {
   unit: "unit",
 } as const satisfies Record<keyof Required<BranchingModeValues>, string>;
 
+/**
+ * 決まった選択肢から選ぶ中の値の、選べる値（並びは表示の順）。ここにない中の値（base）は自由な文字。
+ * dg config branching が choices として返し、設定画面はこれで欄を選択欄にする
+ */
+export const MODE_VALUE_CHOICES = {
+  unit: BRANCHING_UNITS,
+} as const satisfies Partial<Record<keyof BranchingModeValues, readonly string[]>>;
+
 /** 中の値を渡す入力の名前 */
 export type ModeValueInput = (typeof MODE_VALUE_INPUTS)[keyof typeof MODE_VALUE_INPUTS];
 

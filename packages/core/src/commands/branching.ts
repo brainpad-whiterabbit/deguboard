@@ -46,10 +46,12 @@ export type {
   BranchingMode,
   BranchingModeName,
   BranchingModeValues,
+  BranchingUnit,
   ModeValueInput,
 } from "../model/branching.js";
-// 設定画面のテストが config.branching の starts と inputs を core と同じ決まりで組む
-export { branchingStartsOf, MODE_VALUE_INPUTS } from "../model/branching.js";
+// 設定画面のテストが config.branching の starts・inputs・choices と、config.branching.set の前後を core と同じ決まりで組む
+export { branchingStartsOf, MODE_VALUE_CHOICES, MODE_VALUE_INPUTS } from "../model/branching.js";
+export { decideBranchingSet } from "./branching-set-judge.js";
 
 const groupFacts = (data: {
   id: string;
@@ -73,7 +75,8 @@ export const configBranching = defineCommand({
     `graph.merges: { from, to, kind, method }, where the branch named by from is merged into the one named by to. kind work: a work branch is merged into its base (from is the name of the work lane and to is its base). kind promote: a promote ticket merges the base of an open Epic that dg created (from) into git.base_branch (to), as dg next suggests. method is what the merging command chooses: dg pr merge when --method is omitted (dg pr merge --help), or, with review.mode local, dg merge, which always squashes (dg merge --help). ` +
     `keys lists the config keys that the mode is read from (${BRANCHING_CONFIG_KEYS_TEXT}). ` +
     `starts gives, for each mode, the values that dg config branching set <mode> starts from when a value is omitted: the current git.base_branch and git.branching.unit, whichever mode was read. ` +
-    `inputs maps the name of each mode value (as in mode and starts, such as base) to the name of the input of config.branching.set that takes it`,
+    `inputs maps the name of each mode value (as in mode and starts, such as base) to the name of the input of config.branching.set that takes it. ` +
+    `choices lists, for each mode value that takes one of a fixed set (unit), the values it accepts`,
   input: z.object({}),
   write: false,
   needs: "store",

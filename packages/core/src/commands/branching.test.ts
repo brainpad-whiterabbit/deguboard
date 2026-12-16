@@ -57,6 +57,8 @@ describe("config.branching", () => {
       },
       // 中の値の名前から config.branching.set の入力の名前（設定画面は名前を変換せずにこれで引く）
       inputs: { base: "base", unit: "unit" },
+      // 決まった選択肢から選ぶ中の値の選択肢（設定画面はこれで選択欄を出す）
+      choices: { unit: ["epic", "iteration"] },
     });
     // 返す入力の名前は、どれも config.branching.set が受け付ける
     const accepted = Object.keys(configBranchingSet.input.shape);
