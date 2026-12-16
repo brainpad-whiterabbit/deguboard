@@ -153,17 +153,66 @@ describe("閉じてよいか（judgeCloseBase）", () => {
         });
   });
 
-  it("確かめられなかった（リモートに届かない）ときは、通して警告する", () => {
-    const judged = judgeCloseBase(
-      facts({
-        group: iteration(),
-        read: { kind: "unreadable", reason: "git fetch origin feature/s5 failed: timeout" },
-      }),
-    );
-    expect(judged.kind).toBe("pass");
-    expect(judged.kind === "pass" ? judged.warning : "").toContain(
-      "Could not check whether feature/s5, the base branch that dg created for Iteration s5, has changes that main does not have (git fetch origin feature/s5 failed: timeout), so s5 was closed without that check",
-    );
+  it("確かめられなかった（リモートに届かない・自動マージで git が失敗した）ときは、通して警告し、理由を出す", () => {
+    for (const reason of [
+      "git fetch origin feature/s5 failed: timeout",
+      "git merge failed (exit 128): fatal: unable to write new index file",
+    ]) {
+      const judged = judgeCloseBase(
+        facts({ group: iteration(), read: { kind: "unreadable", reason } }),
+      );
+      expect(judged.kind, reason).toBe("pass");
+      expect(judged.kind === "pass" ? judged.warning : "", reason).toContain(
+        `Could not check whether feature/s5, the base branch that dg created for Iteration s5, has changes that main does not have (${reason}), so s5 was closed without that check`,
+      );
+    }
+  });
+
+  it("終わった統合チケットの PR を読めずに、今の先端どうしの比べで変更があると読んだときは、拒んで、その PR と理由を文に出す。Epic も Iteration も、統合チケットを起票する前も後も同じ", () => {
+    const unread = [
+      { source: "pull request #12 of the done promote ticket t40", reason: "gh is not installed" },
+      { source: "pull request #9 of the done promote ticket t31", reason: "HTTP 502" },
+    ];
+    for (const group of [epic(), iteration()])
+      for (const openPromote of [undefined, "t50"]) {
+        const judged = judgeCloseBase(facts({ group, openPromote, read: { ...unmerged, unread } }));
+        const label = `${group.id} ${openPromote}`;
+        expect(judged.kind, label).toBe("refuse");
+        if (judged.kind !== "refuse") continue;
+        expect(judged.message, label).toBe(
+          `${group.id} cannot be closed: ${group.base}, the base branch that dg created for ${group.kind === "epic" ? "Epic" : "Iteration"} ${group.id}, has changes that main does not have (3 commits). dg could not read pull request #12 of the done promote ticket t40 (gh is not installed), pull request #9 of the done promote ticket t31 (HTTP 502), so it could not tell whether that merge already covered the current tip of ${group.base}`,
+        );
+        // 手順は、読めるようにして閉じ直す道を先に言い、統合の手順はその後に続く
+        expect(judged.how, label).toMatch(
+          new RegExp(
+            `^If that pull request already merged ${group.base}, resolve what kept dg from reading it \\(the reason above\\) and close ${group.id} again\\. Otherwise: Merge it `,
+          ),
+        );
+        expect(judged.how, label).toContain(
+          openPromote === undefined ? "ticket create" : "advance the promote ticket t50 to done",
+        );
+      }
+  });
+
+  it("読めなかった PR があっても、統合した先端と合った（promoted）・変更がないと読んだ事実は通す。読めなかった PR がなければ、拒む文は PR に触れない", () => {
+    const unread = [{ source: "pull request #12 of the done promote ticket t40", reason: "x" }];
+    expect(
+      judgeCloseBase(
+        facts({ read: { kind: "read", commits: 3, changes: false, promoted: false, unread } }),
+      ),
+    ).toEqual({ kind: "pass" });
+    expect(
+      judgeCloseBase(
+        facts({ read: { kind: "read", commits: 3, changes: true, promoted: true, unread } }),
+      ),
+    ).toEqual({ kind: "pass" });
+    for (const read of [unmerged, { ...unmerged, unread: [] }]) {
+      const judged = judgeCloseBase(facts({ read }));
+      expect(judged.kind).toBe("refuse");
+      if (judged.kind !== "refuse") continue;
+      expect(judged.message).not.toContain("could not read");
+      expect(judged.how).toMatch(/^Merge it with a promote ticket first/);
+    }
   });
 
   it("dg の作った base でなければ、変更があると読んだ事実を渡されても通す：人が用意した base・base がない・記録と違う base・既定の base 自身", () => {

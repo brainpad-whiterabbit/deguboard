@@ -80,31 +80,52 @@ describe("品質ゲートの PR の事実の読み取り", () => {
       isDraft: false,
       mergeable: "MERGEABLE",
       headRefOid: "abc123",
+      baseRefName: "main",
       ...over,
     });
+  /** view の既定を読んだ事実 */
+  const read = (over: Record<string, unknown>) => ({
+    pr: {
+      number: 7,
+      state: "OPEN",
+      isDraft: false,
+      mergeable: "MERGEABLE",
+      head: "abc123",
+      base: "main",
+      ...over,
+    },
+  });
 
   it.each<[string, GhReply, unknown]>([
     [
       "読めた PR の事実をそのまま返す",
       { stdout: view({ isDraft: true, mergeable: "CONFLICTING" }) },
-      {
-        pr: { number: 7, state: "OPEN", isDraft: true, mergeable: "CONFLICTING", head: "abc123" },
-      },
+      read({ isDraft: true, mergeable: "CONFLICTING" }),
     ],
     [
-      "番号のほかが欠ければ、state は空・draft でない・mergeable は UNKNOWN・head なし",
+      "番号のほかが欠ければ、state は空・draft でない・mergeable は UNKNOWN・head なし・base なし",
       { stdout: JSON.stringify({ number: 7 }) },
-      { pr: { number: 7, state: "", isDraft: false, mergeable: "UNKNOWN", head: undefined } },
+      read({ state: "", mergeable: "UNKNOWN", head: undefined, base: undefined }),
     ],
     [
       "headRefOid が空なら head なし",
       { stdout: view({ headRefOid: "" }) },
-      { pr: { number: 7, state: "OPEN", isDraft: false, mergeable: "MERGEABLE", head: undefined } },
+      read({ head: undefined }),
     ],
     [
       "headRefOid が文字列でなければ head なし",
       { stdout: view({ headRefOid: null }) },
-      { pr: { number: 7, state: "OPEN", isDraft: false, mergeable: "MERGEABLE", head: undefined } },
+      read({ head: undefined }),
+    ],
+    [
+      "baseRefName が空・文字列でなければ base なし",
+      { stdout: view({ baseRefName: "" }) },
+      read({ base: undefined }),
+    ],
+    [
+      "向き先（baseRefName）は、既定の base でなくてもそのまま返す",
+      { stdout: view({ baseRefName: "develop" }) },
+      read({ base: "develop" }),
     ],
     [
       "PR がない（no pull requests found）なら missing",
