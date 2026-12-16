@@ -116,7 +116,7 @@ flowchart LR
   E -->|ない| I["Iteration の base"]
   I -->|ある| R
   I -->|ない| F["feature モードで、チケットが<br/>単位の Epic か Iteration に入っている"]
-  F -->|はい| W["feature/e3 か feature/s5<br/>（claim がその base に書く）"]
+  F -->|はい| W["e3-login か s5-search<br/>（claim が名前を付けて、その base に書く）"]
   W --> R
   F -->|いいえ| D["git.base_branch"]
   D --> R
@@ -124,7 +124,7 @@ flowchart LR
   C --> U["作業ブランチを切る・品質ゲート・マージ・照合・片付けは、この base を読む"]
 ```
 
-feature モード（`git.branching.mode: feature`）では、作業ブランチを切る claim が、base が書いていないチケットの Epic（`git.branching.unit` によっては Iteration）に `feature/<ID>` を base として与えます。その名前を Epic か Iteration の base に書き、リモートになければ `git.base_branch` からブランチを作ります。後のチケットは書いてある base として読み、モードを `github-flow` に戻しても同じです。
+feature モード（`git.branching.mode: feature`）では、作業ブランチを切る claim が、base が書いていないチケットの Epic（`git.branching.unit` によっては Iteration）に feature ブランチを base として与えます。ブランチの名前は `<ID>-<値>`（`e3-login`）で、値は claim が渡す短い英語です（省くと ID だけ）。claim はその名前を Epic か Iteration の base に書き、リモートになければ `git.base_branch` からブランチを作ります。後のチケットは書いてある base として読み、モードを `github-flow` に戻しても同じです。
 
 チケットのラベルは base を決めません。記録した base は、後で config・Epic・Iteration を変えても動きません。動かすのは `dg ticket update --base` と、下の積み上げた作業の付け替えだけです。
 

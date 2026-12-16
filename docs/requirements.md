@@ -134,7 +134,7 @@ updated_at: 2026-10-31T05:10:00Z
 - EP-3 進捗は保存しない。done の件数と abandoned を除く件数をチケットから都度求める。`epic show` と `iteration show` は同じ形の `progress` を返す
 - EP-4 閉じる・再開するのは Workflow の `governance.epic` で判定し、既定ではエージェントは人の承認があるときだけ行える（WF-7）。done・abandoned 以外のチケットが残るときは、強制の指定がなければ閉じない。dg が作った base に `git.base_branch` にない変更が残る間は、強制でも閉じない（細部は `epic close --help`）。閉じた Epic にはチケットを足せない（TK-6）
 - EP-5 Epic の状態はチケットの遷移を縛らない。Epic に削除はない（閉じて残す）
-- EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外す。claim が使い（優先順は TK-15）、リモートになければ既定の base から作って `base_created` に記録し、作れなければ拒む。feature モード（5.10）では、claim が base のない Epic に `feature/<ID>` を書く。記録済みのチケットの base は変えない（細部は `ticket claim --help`）
+- EP-6 `base` は中のチケットの base のブランチ名で、`epic update --base` で付け外す。claim が使い（優先順は TK-15）、リモートになければ既定の base から作って `base_created` に記録し、作れなければ拒む。feature モード（5.10）では、claim が base のない Epic に `<ID>-<値>`（値は claim が渡す）を書く。記録済みのチケットの base は変えない（細部は `ticket claim --help`）
 
 ### 5.6 Iteration（`iterations/s3.yaml`）
 
@@ -142,7 +142,7 @@ updated_at: 2026-10-31T05:10:00Z
 - IT-2 所属はチケットの `iteration` で表し、Iteration 側にチケットの一覧は持たない。閉じた Iteration には入れられない。閉じるときに done・abandoned 以外のチケットの `iteration` を外し、閉じた後に todo に戻したチケットも外す。進捗は都度求める（EP-3）
 - IT-3 `iteration show` は次の操作 `next` と中のチケットを含む Plan `plans` を返し、画面はこれを読む（形は `packages/core/src/commands/iteration.ts`、並びは `commands/helpers.ts` の `ticketsInIteration`）
 - IT-4 作業中（`in_progress`・`review`）のチケットの Iteration は active に限る（未所属は対象外）。着手は `lint.require_iteration` なら未所属を入れ（入れ先が決まらなければ警告して進む）、planned を開始し、active にできなければ拒む。作業中のものの他への追加は拒み、照合は進めず警告し、lint が指摘し、`dg next` は拒まれる着手を人に問う。`--override` で越えられない（細部は各ヘルプ）
-- IT-5 `base` は中のチケットの base のブランチ名で、`iteration update --base` で付け外しする。claim が使い（優先順は TK-15）、リモートにない base の作成と記録、feature モードで単位が iteration のときに claim が `feature/<ID>` を書くことは Epic と同じ（EP-6）。記録済みのチケットの base は変えない
+- IT-5 `base` は中のチケットの base のブランチ名で、`iteration update --base` で付け外しする。claim が使い（優先順は TK-15）、リモートにない base の作成と記録、feature モードで単位が iteration のときに claim が `<ID>-<値>` を書くことは Epic と同じ（EP-6）。記録済みのチケットの base は変えない
 - IT-6 dg が作った base に `git.base_branch` にない変更が残る間は、Iteration を閉じない。判定は Epic と同じ（EP-4）で、拒むときは統合チケット（TK-16）で統合する手順を返す（細部は `iteration close --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 
 ### 5.7 Plan（`plans/p7.yaml`）
@@ -201,7 +201,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `git.base_branch`：チケットの base の既定（TK-15）。変える `config set`・`config unset` は、base の記録がない in_progress・review のチケットに、前の値を同じ書き込みで記録する（細部は `dg config set --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg pr ready`・`dg pr merge`（EX-6）は `REJECTED` で拒む。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - `merge.method`：`--method` を省いた `dg pr merge` のマージの方法。統合チケット（TK-16）だけは、この値に関わらずマージコミットで入れる。`dg merge`（EX-12）はいつも squash で、この値を見ない（細部は `dg pr merge --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
-- `git.branching.mode`：ブランチ戦略のモード。`github-flow`（既定）か、Epic か Iteration（`git.branching.unit`）ごとの `feature/<ID>` にチケットを集める `feature`（EP-6・IT-5）。チームだけが持つ。claim が書いた base は、モードを戻しても残る（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- `git.branching.mode`：ブランチ戦略のモード。`github-flow`（既定）か、Epic か Iteration（`git.branching.unit`）ごとのブランチ（`<ID>-<値>`）にチケットを集める `feature`（EP-6・IT-5）。チームだけが持つ。claim が書いた base は、モードを戻しても残る（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - 新しいボードの `dg init --branching` は、選んだモード（github-flow か feature。feature は `--unit` で単位）の値を config に書く。省けば github-flow で、base は main（`dg init --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `dg config branching` は、config の今の値から読み取ったブランチ戦略のモードと中の値と、git のグラフのデータ（レーン・分かれ目・合流とその方法。Epic・Iteration の base を含む）を、何も書かずに返す（結果の形は `dg config branching --help`）
 - `dg config branching set <mode>` は、選んだモードと中の値（base と、feature の単位）を、チームの config に 1 回で書く。始めた作業の base は動かさず、権限と base の記録は `config set` と同じで、`--dry-run` は書かずに前後を返す（細部は `dg config branching set --help`）
