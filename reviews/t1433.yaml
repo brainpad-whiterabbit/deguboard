@@ -1,0 +1,25 @@
+ticket: t1433
+rounds:
+  - at: 2026-12-16T00:37:10Z
+    findings:
+      - severity: light
+        category: やめた入力の扱い
+        cause: ticket
+        file: packages/core/src/commands/ticket.ts
+        line: 394
+        reason: HTTP・MCP・import の下書きに backport_of・backport_to があると、黙って捨てて普通のチケットを作る。知らない鍵の一般の扱いとは同じで、受け入れ条件 1（CLI のオプション）は満たすが、やめた入力には CommandDef の retiredInputs（define.ts。zod が黙って捨てるので、渡した人に項目がなくなったことを伝える仕組み）があり、Epic の labels はこれで UsageError にしている。前の手順を覚えたエージェントや古い下書きは、元のチケットとの結びが消えたことに気づけない
+        fix: ticket.create・ticket.update に backport_of・backport_to の retiredInputs（base を指定した普通のチケットで進める、という文）を付ける。retiredInputs は入力の最上位の鍵しか見ないので、import の下書きも知らせるなら draftsSchema の側で別に見る。CLI の誤りの文が unknown option から変わるので suggested-create.test.ts も合わせる。読み捨てを選ぶなら今のままでよい
+      - severity: light
+        category: 文言
+        cause: implementation
+        file: packages/core/src/commands/metrics.ts
+        line: 276
+        reason: metrics sources のヘルプの backport_of の文が、backport チケットを今も記録する欄のように読める（a backport ticket brings into another branch, as recorded on the ticket）。同じ説明の guide-retro.md・コードのコメント・TK-17 は、前の版が記録した欄で dg はもう書かないと直している
+        fix: ヘルプの文を guide-retro.md に合わせ、an earlier dg recorded it and dg no longer writes it の旨を足す
+      - severity: light
+        category: テスト
+        cause: implementation
+        file: packages/core/src/commands/backport-recorded.test.ts
+        line: 91
+        reason: 消した backport.test.ts は、残る機能である ticket create の base にブランチ名に使えない値（a..b）を渡すと VALIDATION_FAILED になることも確かめていた。ticket-base.test.ts にあるのは ticket update・epic update・iteration update の拒否だけで、create の経路のこの検査がなくなった
+        fix: 'ticket-base.test.ts の拒否のテストに、ticketCreate の base: "a..b" の 1 件を足す'
