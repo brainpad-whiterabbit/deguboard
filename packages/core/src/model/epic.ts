@@ -6,7 +6,6 @@ import { epicIdSchema } from "./id.js";
 import { BODY_HEADINGS } from "./ticket.js";
 
 export const EPIC_STATUSES = ["open", "closed"] as const;
-export type EpicStatus = (typeof EPIC_STATUSES)[number];
 
 /**
  * Epic が前に持っていたキー。読むときは値に出さず、書くたびにファイルから消す（Store の retired）。

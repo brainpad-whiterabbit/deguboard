@@ -11,8 +11,8 @@ import {
 import {
   BRANCHING_PRESET_MODES,
   BRANCHING_PRESETS,
-  BRANCHING_VALUES,
   type BranchingReadValues,
+  presetValuesOf,
 } from "./branching.js";
 import { configSchema } from "./config.js";
 
@@ -70,7 +70,7 @@ const promote = (from: string, to: string, method = "merge") => ({
 
 describe("プリセットの値のグラフ", () => {
   it("github-flow：既定の base と、そこから切ってそこへ squash する作業ブランチ", () => {
-    expect(graph(BRANCHING_VALUES["github-flow"])).toEqual({
+    expect(graph(presetValuesOf("github-flow"))).toEqual({
       lanes: [long("main", { default: true }), work("main")],
       forks: [workFork("main")],
       merges: [workMerge("main")],
@@ -80,10 +80,10 @@ describe("プリセットの値のグラフ", () => {
   it.each(BRANCHING_PRESETS)(
     "プリセット %s：config が読んだ値でも同じグラフで、モードはプリセットのもの",
     (preset) => {
-      const parsed = configSchema.parse(BRANCHING_VALUES[preset]);
+      const parsed = configSchema.parse(presetValuesOf(preset));
       const view = branchingViewOf(facts(parsed));
       expect(view.mode).toEqual(BRANCHING_PRESET_MODES[preset]);
-      expect(view.graph).toEqual(graph(BRANCHING_VALUES[preset]));
+      expect(view.graph).toEqual(graph(presetValuesOf(preset)));
     },
   );
 });
@@ -91,7 +91,7 @@ describe("プリセットの値のグラフ", () => {
 describe("読み取ったモード", () => {
   it("Epic・Iteration の base と merge.method・review.mode は、モードの読み取りを変えない", () => {
     const view = branchingViewOf(
-      facts(BRANCHING_VALUES["github-flow"], {
+      facts(presetValuesOf("github-flow"), {
         mergeMethod: "rebase",
         reviewMode: "local",
         epics: [{ id: "e1", base: "feature/x" }],
@@ -104,7 +104,7 @@ describe("読み取ったモード", () => {
 
 describe("Epic・Iteration の base", () => {
   it("まだ作っていない Epic の base：既定の base からの分かれ目（created は false）と作業ブランチを持ち、統合の合流はない", () => {
-    const g = graph(BRANCHING_VALUES["github-flow"], { epics: [{ id: "e3", base: "feature/x" }] });
+    const g = graph(presetValuesOf("github-flow"), { epics: [{ id: "e3", base: "feature/x" }] });
     expect(g).toEqual({
       lanes: [
         long("main", { default: true }),
@@ -122,7 +122,7 @@ describe("Epic・Iteration の base", () => {
   });
 
   it("dg が作った Epic の base は、既定の base へ統合する（方法はマージコミット）", () => {
-    const g = graph(BRANCHING_VALUES["github-flow"], {
+    const g = graph(presetValuesOf("github-flow"), {
       epics: [{ id: "e3", base: "feature/x", baseCreated: "feature/x" }],
     });
     expect(g.forks[0]).toEqual({ from: "main", to: "feature/x", kind: "base", created: true });
@@ -134,7 +134,7 @@ describe("Epic・Iteration の base", () => {
   });
 
   it("base_created が前の base を指す Epic（base を変えた後）は、作ったと数えない", () => {
-    const g = graph(BRANCHING_VALUES["github-flow"], {
+    const g = graph(presetValuesOf("github-flow"), {
       epics: [{ id: "e3", base: "feature/y", baseCreated: "feature/x" }],
     });
     expect(g.forks[0]).toEqual({ from: "main", to: "feature/y", kind: "base", created: false });
@@ -142,7 +142,7 @@ describe("Epic・Iteration の base", () => {
   });
 
   it("Iteration の base は分かれ目と作業ブランチを持ち、dg が作ったものは Epic と同じに既定の base へ統合する。人が用意したものに統合の合流はない", () => {
-    const g = graph(BRANCHING_VALUES["github-flow"], {
+    const g = graph(presetValuesOf("github-flow"), {
       iterations: [{ id: "s4", base: "feature/s4", baseCreated: "feature/s4" }],
     });
     expect(g.lanes).toEqual([
@@ -157,14 +157,14 @@ describe("Epic・Iteration の base", () => {
       workMerge("feature/s4"),
       promote("feature/s4", "main"),
     ]);
-    const byPerson = graph(BRANCHING_VALUES["github-flow"], {
+    const byPerson = graph(presetValuesOf("github-flow"), {
       iterations: [{ id: "s4", base: "release/1.x" }],
     });
     expect(byPerson.merges).toEqual([workMerge("main"), workMerge("release/1.x")]);
   });
 
   it("同じ base の Epic と Iteration は 1 本のレーンにまとめ、分かれ目も 1 つ（どれかが作っていれば created）", () => {
-    const g = graph(BRANCHING_VALUES["github-flow"], {
+    const g = graph(presetValuesOf("github-flow"), {
       epics: [
         { id: "e1", base: "next" },
         { id: "e2", base: "next", baseCreated: "next" },
@@ -184,7 +184,7 @@ describe("Epic・Iteration の base", () => {
   });
 
   it("base が既定の base と同じ Epic と、base のない Epic・Iteration は、レーンも分かれ目も合流も足さない", () => {
-    const g = graph(BRANCHING_VALUES["github-flow"], {
+    const g = graph(presetValuesOf("github-flow"), {
       epics: [{ id: "e1", base: "main", baseCreated: "main" }, { id: "e2" }],
       iterations: [{ id: "s1" }],
     });
@@ -323,7 +323,7 @@ describe("feature モードのグラフ", () => {
       git: { base_branch: "main", branching: { mode: "github-flow", unit: "iteration" } },
     };
     expect(graph(values, { epics: [{ id: "e3" }], iterations: [{ id: "s5" }] })).toEqual(
-      graph(BRANCHING_VALUES["github-flow"]),
+      graph(presetValuesOf("github-flow")),
     );
   });
 });

@@ -7,7 +7,6 @@ import {
   BRANCHING_PRESET_MODES,
   BRANCHING_PRESETS,
   BRANCHING_UNITS,
-  BRANCHING_VALUES,
   type BranchingMode,
   branchingAfter,
   branchingChangesOf,
@@ -160,7 +159,7 @@ describe("モードと config の値の行き来", () => {
   );
 
   it.each(BRANCHING_PRESETS)("プリセット %s の値は、プリセットのモードと中の値に戻る", (preset) => {
-    expect(readBranchingMode(BRANCHING_VALUES[preset])).toEqual(BRANCHING_PRESET_MODES[preset]);
+    expect(readBranchingMode(presetValuesOf(preset))).toEqual(BRANCHING_PRESET_MODES[preset]);
   });
 
   it.each(BRANCHING_PRESETS)(
@@ -176,9 +175,9 @@ describe("モードと config の値の行き来", () => {
     },
   );
 
-  it("中の値を渡さないプリセットの値は、プリセットの値のまま。feature は unit だけも替えられる", () => {
+  it("中の値を渡さないプリセットの値は、プリセットのモードから作る値のまま。feature は unit だけも替えられる", () => {
     for (const preset of BRANCHING_PRESETS)
-      expect(presetValuesOf(preset)).toEqual(BRANCHING_VALUES[preset]);
+      expect(presetValuesOf(preset)).toEqual(branchingValuesOf(BRANCHING_PRESET_MODES[preset]));
     expect(presetValuesOf("feature", { unit: "iteration" })).toEqual({
       git: { base_branch: "main", branching: { mode: "feature", unit: "iteration" } },
     });
@@ -193,12 +192,13 @@ describe("ブランチ戦略のプリセット", () => {
       "github-flow": { git: { base_branch: "main" } },
       feature: { git: { base_branch: "main", branching: { mode: "feature", unit: "epic" } } },
     };
-    expect(BRANCHING_VALUES).toEqual(written);
-    expect(JSON.stringify(BRANCHING_VALUES)).toBe(JSON.stringify(written));
+    const values = Object.fromEntries(BRANCHING_PRESETS.map((p) => [p, presetValuesOf(p)]));
+    expect(values).toEqual(written);
+    expect(JSON.stringify(values)).toBe(JSON.stringify(written));
   });
 
   it.each(BRANCHING_PRESETS)("%s の値は config の検査を通り、書いた値のまま読める", (preset) => {
-    const values = BRANCHING_VALUES[preset];
+    const values = presetValuesOf(preset);
     const parsed = configSchema.safeParse(values);
     expect(parsed.success, parsed.success ? "" : parsed.error.message).toBe(true);
     if (!parsed.success) return;
@@ -207,6 +207,6 @@ describe("ブランチ戦略のプリセット", () => {
 
   it("既定は github-flow で、base を main にするだけ（省いたときの今までの init と同じ）", () => {
     expect(DEFAULT_BRANCHING).toBe("github-flow");
-    expect(BRANCHING_VALUES["github-flow"]).toEqual({ git: { base_branch: "main" } });
+    expect(presetValuesOf("github-flow")).toEqual({ git: { base_branch: "main" } });
   });
 });

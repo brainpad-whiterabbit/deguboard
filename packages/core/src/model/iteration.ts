@@ -5,7 +5,6 @@ import { baseCreatedSchema, isoDateTime, RETIRED_PROJECT_KEYS } from "./common.j
 import { compareIds, iterationIdSchema } from "./id.js";
 
 export const ITERATION_STATUSES = ["planned", "active", "closed"] as const;
-export type IterationStatus = (typeof ITERATION_STATUSES)[number];
 
 /**
  * 関所を持つ流れの段階（dg checkpoint が受ける名前）。plan は Plan の承認の記録（approved_by）が受け持つので、関所を持たない
