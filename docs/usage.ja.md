@@ -96,6 +96,10 @@ dg --json ticket list | jq -c '.data[] | select(.backport_to or .backport_of) | 
 
 ラベルから base やブランチ名の接頭辞を決めること、base ごとにマージの方法を変えること、dg が Epic・Iteration のために作ったもの以外の長く続くブランチの統合を勧めること、backport を勧めることは、もうできない。これらは自分で決めるか、エージェントの指示書に書いておく。
 
+v1.14.0 までの設定画面と `dg config branching` が `long-lived` と呼んだモード（`feature` と `trunk-release` のプリセットは、どちらもこのモードと読まれた）は、上の表の `git.promotions`・`merge.base_methods`（backport を含む）と `feature` プリセットの行にある。
+
+PR を使わない（`review.mode: local`）ボードでは、`dg merge` が統合チケットを毎回 squash でマージする。squash のたびに入れ先のブランチに、元のブランチにないコミットが残る。同じ 2 つのブランチの 2 回目からの統合では、品質ゲートの base の条件を満たさず（`dg gate --help`）、前の統合で変えた所でまた競合しうる。統合チケットの作業ブランチは元のブランチそのものなので、先に入れ先のブランチを、元のブランチを基にした別のチケットで、マージコミットとして元のブランチへ取り込む必要がある（手順は `dg next` が出す）。`dg merge` はそのチケットも squash するので、PR が要る。ボードの `review.mode: pr` を設定する（`dg config set review.mode pr`）。PR を使わない間は `dg pr merge` が拒否されるため。避けるには PR を使う。`dg pr merge --method merge` がマージコミットで履歴を残すので、入れ先のブランチにはマージコミットだけが残り、次の統合は追加の手間なしで base の条件を満たす。
+
 ## Workflow
 
 カンバンの Workflow（`workflow.yaml`）は、カンバンで誰が何をしてよいかを決める。エージェントが自分で行う Status の動き、先に人に聞く場面、人だけが行えること、`--auto` で聞かずに進める段階がここで決まる。Workflow はカンバンに 1 つでチームが共有し、個人の上書きはない。設定（`config.yaml`）とは別のファイルになる。`dg init` が既定の Workflow を置き、ファイルで省いた項目（ファイルがないときはすべて）は既定になる。
@@ -245,6 +249,7 @@ dg init --data-remote git@github.com:acme/kanban.git --data-branch deguboard-api
 - **評価**：指標は評価の基準（良い向き higher / lower と、A と B の境目）を持てる。基準のある指標は、エージェントが値を A / B / C で出す。基準のない指標は評価せず、値だけを出す。観点の評価はその観点の指標で一番悪い段階で、「参考」の印の付いた評価（分母が 5 未満の値と、後の回に増えうる値の評価）は入れない。基準は `dg retro metric --better <higher|lower> --grade-a <n> --grade-b <n>` で書く
 - **指標の決め方**：指標のない観点には、エージェントが dg の持つ推薦の指標を参照して指標を提案する。記録するのは人が承認したものだけ。採用した指標も振り返りのたびに直近の回の値で見直し、役に立たない指標は外すか差し替える案を出す。反映するのは人が承認した案だけで、`dg retro remove` と `dg retro metric` で反映する。トークンを数える指標は、`metrics.read_transcripts` を false にすると空になる（[トークンを数える](#トークンを数える)）
 - **変える**：`dg retro perspective` で観点を足すか名前・問いを変え、`dg retro metric` で承認した指標を記録し、`dg retro remove` で指標か観点ごと消す。`dg config unset retro.perspectives` で既定の観点に戻る。`dg config set` と設定画面では書けない
+- **誰が変えられるか**：これらのコマンドは Workflow の `governance.config` で判定する（[Workflow](#workflow)）
 - **後から足された既定の観点**：チームの一覧は既定の観点を置き換えるので、すでに `retro.perspectives` を持つボードには、後から足された既定の観点（規模）が入らない。振り返りのときにエージェントが足すことを提案し、人が承認したら `dg retro perspective scale --name <name> --question <question>` で足す
 - **見る**：`dg config show` か、設定画面（読むだけ）
 

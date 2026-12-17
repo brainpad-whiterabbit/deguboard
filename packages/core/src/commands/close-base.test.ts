@@ -2,7 +2,7 @@
 // git を通して確かめる。拒むかの組み合わせは close-base-judge.test.ts が網羅するので、ここは経路だけを通す：
 // 変更がある・squash で統合済み・消したブランチ・届かないリモート・もう閉じた・人が用意した base・エージェントの承認つきの close・
 // squash で統合した後に既定の base が同じ行を変えた base（統合した先端の記録を読む）・終わっていないチケットと一緒のとき・
-// 統合 PR を読む順と読めない PR・閉じる途中で別の clone が base を書いたとき。
+// 統合 PR を読む順と読めない PR・閉じる途中で別の clone が base を書いたとき・base が変わり続けたとき。
 // dg が作った base を外す・変える update（EP-6・IT-5）も、Epic と Iteration で 1 つずつ通す
 
 import { readFile, rm, writeFile } from "node:fs/promises";
@@ -19,7 +19,7 @@ import {
 } from "../../test/helpers/commands-context.js";
 import { readPromotion } from "../git/promotion.js";
 import { withWrite } from "../git/write.js";
-import { readBoardPromotion } from "./close-base.js";
+import { closeGroupOf, judgeMergedBase, readBoardPromotion, withCloseBase } from "./close-base.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { epicClose, epicCreate, epicReopen, epicUpdate } from "./epic.js";
@@ -403,6 +403,40 @@ describe("閉じる途中で、別の clone が dg の作った base を書い�
     const closed = await runCommand(epicClose, b, { epic: id });
     expect(closed.data.status).toBe("closed");
     expect(closed.warnings).toEqual([]);
+  });
+
+  it("base が読むたびに変わり続けても、読み直しは 2 回で止まり、最後の回は書き込みの中で読んだ今の base で決める。抜けた回の警告も結果に残る", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    await runCommand(epicCreate, ctx, { title: "E" });
+    // 最後の回の base だけに、統合していない変更を置く（ほかの base はリモートにない）
+    await git(f.cloneA, ["push", "-q", "origin", "main:refs/heads/feature/3"]);
+    await pushFileOn(f, "feature/3", "a.txt", "feature\n");
+    const group = () => closeGroupOf("epic", ctx.store.require("epic", "e1").data);
+
+    const inLocks: boolean[] = [];
+    const result = await withCloseBase(ctx, group, async (before, inLock) => {
+      inLocks.push(inLock);
+      const round = inLocks.length;
+      if (round > 5) throw new Error("読み直しが上限で止まらない");
+      // 外で読んだ後、書き込みの前に base が変わる。まとめ待ちで書くので、次の書き込みが回ごとに警告を 1 つ出す
+      const branch = `feature/${round}`;
+      const base_created = { branch, at: "2026-12-16T00:00:00Z", by: "eiki", ticket: "t1" };
+      await withWrite(ctx, () => ctx.store.update("epic", "e1", { base: branch, base_created }), {
+        message: "base を変える",
+      });
+      return withWrite(ctx, () => judgeMergedBase(ctx, group(), before, inLock), {
+        message: "閉じる",
+        immediate: true,
+      });
+    });
+
+    expect(inLocks).toEqual([false, false, true]);
+    expect(result.value).toMatchObject({
+      kind: "refuse",
+      message: expect.stringContaining("e1 cannot be closed: feature/3,"),
+    });
+    expect(result.write.warnings).toEqual(Array(3).fill("Committed the pending changes first"));
   });
 });
 
