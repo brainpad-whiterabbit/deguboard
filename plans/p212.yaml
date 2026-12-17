@@ -3,7 +3,7 @@ tickets: [t1452, t1454, t1455, t1453, t1456, t1457, t1458]
 after:
   t1458:
     - t1455
-pending_approval: true
+pending_approval: false
 details:
   t1452:
     scope: dg retro perspective・metric・remove を governance.config で判定し、guide と workflow show のヘルプの一覧を合わせる。判定の値や既定は変えない
@@ -33,3 +33,5 @@ details:
     scope: mise.toml の Node を 24.24.0 以上の 24 系に、lock の tldts-core を非推奨でない版に上げる。配布物の engines は変えない
     approach: t1455 の mise.toml の変更の後に行い、lock は tldts 系だけを更新してほかの依存を動かさない
     tier: light
+approved_by: Eiki Kitajima/agent
+approved_at: 2026-12-17T01:42:51Z
