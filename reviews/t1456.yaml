@@ -1,0 +1,11 @@
+ticket: t1456
+rounds:
+  - at: 2026-12-17T01:56:18Z
+    findings:
+      - severity: light
+        category: wording
+        cause: ticket
+        file: docs/usage.md
+        line: 60
+        reason: "Outside the scope, drift from before: dg init --help now says mode, but docs/usage.md still calls the current values presets (`dg init --branching <preset>` on lines 60 and 67, the table heading Preset on line 62), and docs/usage.ja.md uses プリセット at the same places. The ticket limited the wording change to dg init --help. Mentions of the presets of v1.14.0 and earlier (line 80 and README) are history and are correct."
+        fix: In a later document review, change these places in docs/usage.md and docs/usage.ja.md to mode / モード together, and leave the mentions of the old presets.
