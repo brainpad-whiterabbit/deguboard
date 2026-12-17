@@ -10,7 +10,24 @@ import { planScreenRun, SCREEN_PATHS } from "../../scripts/lib/screen-tests.mjs"
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const both = ["test:layout", "test:vscode"];
 
-/** 準備が呼ぶ・検査が画面から動かす core のコマンドの定義と、その判定のファイル（表に載せたもの） */
+/** file（リポジトリの根からのパス）にある相対の import の specifier を、リポジトリの根からの .ts のパスにする。相対でなければ undefined */
+function resolveImport(file: string, specifier: string): string | undefined {
+  if (!specifier.startsWith(".")) return undefined;
+  return path.posix.join(path.posix.dirname(file), specifier).replace(/\.js$/, ".ts");
+}
+
+/** 対象のパスの表のどれかの行に当たるか */
+function isListed(file: string): boolean {
+  return SCREEN_PATHS.some((entry) => entry.pattern.test(file));
+}
+
+/** 設定画面のブランチ戦略のグラフを組む model */
+const graphModels = [
+  "packages/core/src/model/branching.ts",
+  "packages/core/src/model/branching-graph.ts",
+];
+
+/** 準備が呼ぶ・検査が画面から動かす core のコマンドの定義と、その判定と、グラフの中身を決める model のファイル（表に載せたもの） */
 const coreFiles = [
   "packages/core/src/workflow/resolve.ts",
   "packages/core/src/commands/ticket.ts",
@@ -34,8 +51,10 @@ const coreFiles = [
   "packages/core/src/commands/branching-set-judge.ts",
   "packages/core/src/commands/close-base.ts",
   "packages/core/src/commands/close-base-judge.ts",
-  "packages/core/src/model/branching.ts",
-  "packages/core/src/model/branching-graph.ts",
+  ...graphModels,
+  "packages/core/src/model/ticket-base.ts",
+  "packages/core/src/model/promote.ts",
+  "packages/core/src/model/merge-method.ts",
   "packages/core/src/run/record.ts",
   "packages/core/src/git/write.ts",
   "packages/core/test/helpers/git-fixture.ts",
@@ -157,24 +176,34 @@ describe("対象のパスの表（SCREEN_PATHS）", () => {
         if (!name.endsWith(".ts")) continue;
         const source = readFileSync(path.join(repoRoot, dir, name), "utf8");
         for (const match of source.matchAll(/\bfrom\s+["']([^"']+)["']/g)) {
-          const specifier = match[1] ?? "";
-          if (!specifier.startsWith(".")) continue;
-          const file = path
-            .relative(repoRoot, path.resolve(repoRoot, dir, specifier))
-            .split(path.sep)
-            .join("/")
-            .replace(/\.js$/, ".ts");
-          if (file.startsWith("packages/core/")) imported.add(file);
+          const file = resolveImport(`${dir}/${name}`, match[1] ?? "");
+          if (file?.startsWith("packages/core/")) imported.add(file);
         }
       }
     }
     const unlisted = [...imported].filter(
-      (file) =>
-        file !== "packages/core/src/index.ts" &&
-        !SCREEN_PATHS.some((entry) => entry.pattern.test(file)),
+      (file) => file !== "packages/core/src/index.ts" && !isListed(file),
     );
     expect(imported.size).toBeGreaterThan(0);
     expect(unlisted).toEqual([]);
+  });
+
+  it("ブランチ戦略のグラフを組む model が直に使う model は、すべて表にある", () => {
+    // グラフの中身を決める処理を別の model に移したり足したりすると、その変更で画面の検査が回らなくなる。表に足し忘れないように見る。
+    // 型だけの import（import type・export type）は実行時に消え、グラフの中身を変えないので除く
+    const imported = new Set<string>();
+    for (const model of graphModels) {
+      const source = readFileSync(path.join(repoRoot, model), "utf8");
+      for (const match of source.matchAll(
+        /^(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+["']([^"']+)["']/gm,
+      )) {
+        const file = resolveImport(model, match[1] ?? "");
+        if (file !== undefined) imported.add(file);
+      }
+    }
+    // 読み方が壊れて何も見なくなったら気づけるように、今の import を 1 つ確かめる
+    expect([...imported]).toContain("packages/core/src/model/ticket-base.ts");
+    expect([...imported].filter((file) => !isListed(file))).toEqual([]);
   });
 
   it("どの行も、どれかのタスクを回す", () => {
