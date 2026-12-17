@@ -19,9 +19,7 @@ import { PR_MERGE_METHODS } from "./merge-method.js";
 export { PR_MERGE_METHODS };
 
 const COMMIT_MODES = ["each", "batch", "manual"] as const;
-export type CommitMode = (typeof COMMIT_MODES)[number];
 const PUSH_MODES = ["auto", "manual"] as const;
-export type PushMode = (typeof PUSH_MODES)[number];
 /** actions.test を回す時間の上限（品質ゲートの検査）。リポジトリの検査の全体（テストを含む）を回すので長めにとる */
 export const ACTIONS_TEST_TIMEOUT_MS = 30 * 60_000;
 
