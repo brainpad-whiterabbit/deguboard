@@ -1,0 +1,37 @@
+{
+  "id": "r20261217-014855-61f1",
+  "ticket": "t1453",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-17T01:48:55Z",
+  "finished_at": "2026-12-17T01:50:48Z",
+  "result": "success",
+  "error": null,
+  "retries": 3,
+  "retry_reasons": [
+    "英語版の long-lived の版の範囲が日本語版と食い違い、v1.14.0 の利用者に当てはまらない",
+    "review.mode: local の盤で PR を使う手順が要ることを書いていない",
+    "促進チケットの追加の手間の説明が誤り（作業ブランチは元のブランチ自体で、別チケットが要る）"
+  ],
+  "usage": {
+    "input": 26,
+    "output": 14495,
+    "cache_read": 702717,
+    "cache_write": 56277
+  },
+  "tools": {
+    "read": 3,
+    "search": 0,
+    "write": 5,
+    "bash": 9,
+    "other": 1,
+    "read_before_write": 3,
+    "search_before_write": 0,
+    "errors": 2
+  },
+  "session": "7e4e42af-60bf-4fcc-8af6-efa2c7e83bed",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 38
+}
