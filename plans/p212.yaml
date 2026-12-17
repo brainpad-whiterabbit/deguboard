@@ -1,0 +1,35 @@
+id: p212
+tickets: [t1452, t1454, t1455, t1453, t1456, t1457, t1458]
+after:
+  t1458:
+    - t1455
+pending_approval: true
+details:
+  t1452:
+    scope: dg retro perspective・metric・remove を governance.config で判定し、guide と workflow show のヘルプの一覧を合わせる。判定の値や既定は変えない
+    approach: 例外にせず判定を足す。label.ts の writeAxes と同じ形（permissionFields・requireOperation・recordNote）に揃え、guide retro の例に --approved-by human を足し、要件と ADR-035 は約束が変わる所だけ直す
+    tier: standard
+  t1454:
+    scope: 受け入れ条件の 4 つの振る舞いのテストを足し、install-vsix のテストの時間への依存をなくす。製品の振る舞いは変えない
+    approach: 既存のテストの組み立てを使い、判定は代表の経路だけを確かめる。壊すと落ちることを各テストで 1 回確かめる
+    tier: standard
+  t1455:
+    scope: screen-tests の対象の表に ticket-base・promote・merge-method の model を足し、漏れを見つけるテストを足す
+    approach: 表に 3 ファイルを足し、branching-graph.ts の model の import を読んで表と照らすテストを screen-tests.test.ts に置く
+    tier: standard
+  t1453:
+    scope: usage の英語版と日本語版の、外した設定からの移行の節だけを直す
+    approach: dg merge --help と dg gate --help を正本に、繰り返しの統合の手間・競合・避け方と long-lived の行を短く足す
+    tier: light
+  t1456:
+    scope: ADR-031・ADR-009・ADR-040 の言い方と細部、dg init --help の用語だけを直す。判断と理由は変えない
+    approach: ADR-039 と要件 5.10 に合わせて文を直し、ADR-040 はヘルプ・コード・テストに同じ記述があることを確かめた端のケースだけを消す
+    tier: standard
+  t1457:
+    scope: 使われていない export 6 つを消し、テストを presetValuesOf に移す。振る舞いは変えない
+    approach: 参照を検索して消し、テストの期待値は書き下した値のまま保つ
+    tier: standard
+  t1458:
+    scope: mise.toml の Node を 24.24.0 以上の 24 系に、lock の tldts-core を非推奨でない版に上げる。配布物の engines は変えない
+    approach: t1455 の mise.toml の変更の後に行い、lock は tldts 系だけを更新してほかの依存を動かさない
+    tier: light
