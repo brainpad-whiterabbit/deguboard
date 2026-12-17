@@ -43,7 +43,7 @@
 
 ### 定義は専用のコマンドで書く
 
-- 観点と定義は `dg retro perspective`・`dg retro metric`・`dg retro remove` が、スキーマで検査してチームの `config.yaml` に書く。`config set` と設定画面は葉の項目だけを扱い、入れ子の観点は書かない（既定に戻すのは `config unset retro.perspectives`）
+- 観点と定義は `dg retro perspective`・`dg retro metric`・`dg retro remove` が、スキーマで検査してチームの `config.yaml` に書く。チームの設定の変更なので、Workflow の `governance.config` で判定する。`config set` と設定画面は葉の項目だけを扱い、入れ子の観点は書かない（既定に戻すのは `config unset retro.perspectives`）
 
 ### 数字は保存しない
 

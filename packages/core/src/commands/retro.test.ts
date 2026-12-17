@@ -5,11 +5,14 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { git } from "../../test/helpers/git-fixture.js";
 import {
   initializedLocalFixture,
   reopenInitialized,
   runCleanups,
+  writeWorkflowYaml,
 } from "../../test/helpers/commands-context.js";
+import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import { gradeOf, retroMetric, retroPerspective, retroRemove } from "./retro.js";
 import { configSet, configShow, configUnset, type ConfigShowView } from "./setup.js";
@@ -267,5 +270,71 @@ describe("振り返りの観点と指標の定義", () => {
         ),
       });
     expect(ctx.store.localConfig).toEqual({});
+  });
+
+  it("観点と定義を書く操作は Workflow の governance.config で判定する：エージェントは人の承認が要り、承認者が履歴に残る（t1452）", async () => {
+    const f = await initializedLocalFixture();
+    const human = await reopenInitialized(f);
+    const opened = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "claude" } });
+    const agent = { ...human, actor: opened.actor };
+    const governance = (value: string) =>
+      writeWorkflowYaml(human, ["governance:", `  config: ${value}`]);
+    const subject = async () =>
+      (await git(human.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
+    const perspectives = () => human.store.teamConfig.retro.perspectives;
+    // [判定の文の句, コミットメッセージ, 実行]
+    const writes: Array<
+      [string, string, (approval: { approved_by?: string }) => Promise<unknown>]
+    > = [
+      [
+        "changing the retro perspective spec",
+        "Change retro perspective spec",
+        (a) => runCommand(retroPerspective, agent, { id: "spec", name: "チケットの質", ...a }),
+      ],
+      [
+        "defining the retro metric spec.first-pass-rate",
+        "Define retro metric spec.first-pass-rate",
+        (a) => runCommand(retroMetric, agent, { ...metric, definition: "別の数え方", ...a }),
+      ],
+      [
+        "removing the retro metric spec.first-pass-rate",
+        "Remove retro metric spec.first-pass-rate",
+        (a) => runCommand(retroRemove, agent, { perspective: "spec", metric: metric.id, ...a }),
+      ],
+      [
+        "removing the retro perspective slicing",
+        "Remove retro perspective slicing",
+        (a) => runCommand(retroRemove, agent, { perspective: "slicing", ...a }),
+      ],
+    ];
+
+    await governance("human_only");
+    // 人は聞かずに書ける
+    await runCommand(retroMetric, human, metric);
+    const before = perspectives();
+    // human_only は承認者を渡しても通らない
+    for (const [doing, , write] of writes)
+      await expect(write({ approved_by: "human" }), doing).rejects.toMatchObject({
+        code: "TRANSITION_REJECTED",
+        message: `The Workflow limits ${doing} to a person (governance.config: human_only)`,
+      });
+
+    await governance("always_ask");
+    for (const [doing, , write] of writes)
+      await expect(write({}), doing).rejects.toMatchObject({
+        code: "TRANSITION_REJECTED",
+        message: `The Workflow asks for a person's approval for ${doing} (governance.config: always_ask)`,
+      });
+    expect(perspectives()).toEqual(before);
+    for (const [, message, write] of writes) {
+      await write({ approved_by: "human" });
+      expect(await subject()).toBe(`${message} (approved by claude)`);
+    }
+    expect(perspectives()["spec"]).toMatchObject({ name: "チケットの質", metrics: {} });
+    expect(perspectives()).not.toHaveProperty("slicing");
+
+    await governance("anyone");
+    await runCommand(retroMetric, agent, metric);
+    expect(Object.keys(perspectives()["spec"]?.metrics ?? {})).toEqual([metric.id]);
   });
 });
