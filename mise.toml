@@ -2,7 +2,7 @@
 # mise 自体の版はここでは固定しない。公開のワークフローが使う mise の版は .github/workflows/publish-extension.yml の
 # env.MISE_VERSION にだけ書く。このファイルに新しい mise でしか読めない書き方を足したら、その版も上げる
 [tools]
-node = "24.22.2"
+node = "24.24.0"
 pnpm = "12.12.1"
 
 # タスクは pnpm scripts を呼ぶだけにする。人もエージェントも mise run だけを使う
