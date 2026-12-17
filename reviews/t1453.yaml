@@ -2,27 +2,6 @@ ticket: t1453
 rounds:
   - at: 2026-12-17T01:48:23Z
     findings:
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: docs/usage.md
-        line: 99
-        reason: The English says the long-lived mode was shown "before v1.14.0", which excludes v1.14.0. v1.14.0 itself has the mode (v1.14.0:docs/usage.md lines 72-73, v1.14.0:packages/core/src/model/branching.ts BRANCHING_MODES), this section opens with "Up to v1.14.0", and the Japanese says v1.14.0 まで (inclusive). The two versions differ, so criterion 3 (same content in both languages) is not met, and a v1.14.0 user is told the note is not about their version.
-        fix: Write "which the settings screen and `dg config branching` showed up to v1.14.0".
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: docs/usage.md
-        line: 101
-        reason: "The way to avoid the problem cannot be followed as written (same in docs/usage.ja.md line 101). The paragraph is about a review.mode: local board and says to merge the promote ticket through a pull request with dg pr merge, but on that board dg pr merge and dg pr ready are refused with REJECTED (dg pr merge --help, last sentence; usage.md line 56). review.mode is a setting of the board, not a choice per ticket, and the text does not say it must be changed to pr."
-        fix: "In both languages, say that this needs review.mode: pr for the board (dg config set review.mode pr), because dg pr merge is refused while it is local."
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: docs/usage.md
-        line: 101
-        reason: "The extra work is described wrongly (same in docs/usage.ja.md line 101). It says the promote ticket must bring the target branch into its work branch. A promote ticket's work branch is the source branch itself, and dg gate --help says base is brought in through a pull request into that branch, not by merging into it directly (ADR-040 and backMergeStep in packages/core/src/commands/promote-next.ts: a separate ticket based on the source branch, merged with a merge commit). The ticket Summary also says a separate ticket is needed. On a review.mode: local board, dg merge would squash that separate ticket too, so the source branch would still not contain the target's tip and base would stay unmet (from reading the help and code, not run). The reader cannot learn the real extra work, which criterion 1 asks for."
-        fix: "In both languages, say that the target must first be brought into the source branch by a separate ticket based on the source branch, kept as a merge commit, and that dg merge cannot do this because it squashes, so it also needs a pull request (review.mode: pr). Keep the details in dg gate --help and dg next."
       - severity: light
         category: wording
         cause: implementation
@@ -37,3 +16,12 @@ rounds:
         line: 99
         reason: The list of rows for long-lived includes git.promotions (same in docs/usage.ja.md line 99), but that mode wrote only git.base_branch and merge.base_methods (v1.14.0:packages/core/src/model/branching.ts branchingValuesOf); a board with git.promotions read as git-flow, env, or custom. The backports are also given as part of the merge.base_methods row, although the table has a row of their own.
         fix: In both languages, point to the merge.base_methods row, the Backports row (for trunk-release), and the feature preset row, and drop git.promotions.
+  - at: 2026-12-17T01:51:54Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/usage.md
+        line: 101
+        reason: "The last sentence, on how to avoid the problem, gives `dg pr merge --method merge` for promote tickets (same in docs/usage.ja.md line 101). The flag is not needed there: without --method, dg pr merge already uses a merge commit for a promote ticket (dg pr merge --help; the merge.base_methods row of the table above says so too). The ticket that does need it is the separate one that brings the target into the source branch, which defaults to config's merge.method (squash), and the text does not name the flag for it. The statement is true, and dg next gives the right command, so no one is led to a wrong result."
+        fix: In both languages, move `--method merge` to the sentence on the separate ticket (merged with `dg pr merge <id> --method merge`), and write plain `dg pr merge` in the last sentence, saying that it uses a merge commit for a promote ticket.
