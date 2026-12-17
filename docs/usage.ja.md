@@ -96,6 +96,10 @@ dg --json ticket list | jq -c '.data[] | select(.backport_to or .backport_of) | 
 
 ラベルから base やブランチ名の接頭辞を決めること、base ごとにマージの方法を変えること、dg が Epic・Iteration のために作ったもの以外の長く続くブランチの統合を勧めること、backport を勧めることは、もうできない。これらは自分で決めるか、エージェントの指示書に書いておく。
 
+v1.14.0 までの設定画面と `dg config branching` が `long-lived` と呼んだモード（`feature` と `trunk-release` のプリセットは、どちらもこのモードと読まれた）は、上の表の `git.promotions`・`merge.base_methods`（backport を含む）と `feature` プリセットの行にある。
+
+PR を使わない（`review.mode: local`）ボードでは、`dg merge` が統合チケットを毎回 squash でマージする。squash のたびに入れ先のブランチに、元のブランチにないコミットが残る。同じ 2 つのブランチの 2 回目からの統合では、品質ゲートの base の条件を満たさず（`dg gate --help`）、前の統合で変えた所でまた競合しうる。統合チケットの作業ブランチは元のブランチそのものなので、先に入れ先のブランチを、元のブランチを基にした別のチケットで、マージコミットとして元のブランチへ取り込む必要がある（手順は `dg next` が出す）。`dg merge` はそのチケットも squash するので、PR が要る。ボードの `review.mode: pr` を設定する（`dg config set review.mode pr`）。PR を使わない間は `dg pr merge` が拒否されるため。避けるには PR を使う。`dg pr merge --method merge` がマージコミットで履歴を残すので、入れ先のブランチにはマージコミットだけが残り、次の統合は追加の手間なしで base の条件を満たす。
+
 ## Workflow
 
 カンバンの Workflow（`workflow.yaml`）は、カンバンで誰が何をしてよいかを決める。エージェントが自分で行う Status の動き、先に人に聞く場面、人だけが行えること、`--auto` で聞かずに進める段階がここで決まる。Workflow はカンバンに 1 つでチームが共有し、個人の上書きはない。設定（`config.yaml`）とは別のファイルになる。`dg init` が既定の Workflow を置き、ファイルで省いた項目（ファイルがないときはすべて）は既定になる。

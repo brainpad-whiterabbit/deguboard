@@ -30,13 +30,13 @@
 
 ### dg が作った base を統合するまで、Epic・Iteration を閉じない
 
-- dg が作った base（`base` が `base_created` の branch と同じ）に `git.base_branch` にない変更が残る間は、`dg epic close` と `dg iteration close` を拒み、理由と統合チケットで統合する手順を返す。Epic の `--force` でも越えない。統合せずに閉じるのは、人が決めて base を外したときだけ
-- その base を外す・別の base に変える操作（`dg epic update --base`・`dg iteration update --base`）は、エージェントにはいつも人の承認を求める。権限は Core に固定し（[ADR-026](ADR-026-guard-pr-and-data.md)）、`--auto` では越えない。人が行うときも、統合されずに残りうるブランチの名前を警告する。git は読まず、記録した base だけで決める（統合済みのブランチでも同じに求める）
+- dg が作った base に `git.base_branch` にない変更が残る間は、`dg epic close` と `dg iteration close` を拒み、理由と統合チケットで統合する手順を返す。Epic の `--force` でも越えない。統合せずに閉じるのは、人が決めて base を外したときだけ
+- その base を外す・別の base に変える操作（`dg epic update --base`・`dg iteration update --base`）は、エージェントにはいつも人の承認を求める。権限は Core に固定し（[ADR-026](ADR-026-guard-pr-and-data.md)）、`--auto` では越えない。人が行うときも警告する。git は読まず、記録した base だけで決める
 - 対象かは記録した base で決め、今のブランチ戦略のモードは見ない。人が用意した base は、勧めも拒みもしない
-- 変更があるかは、勧めと同じ事実で決める。squash で統合済みの base と、統合の後に消した base は通す。base の先端が、終わった統合チケットの統合した先端（`dg merge` の記録か、統合する先へマージされた PR の先端）のままなら、既定の base が後から同じ行を変えていても統合済みとする。別のブランチへマージされた PR は、統合の事実にしない
-- 今の先端どうしを比べられないとき（リモートに届かない・git がマージに失敗した）は、閉じて警告し、勧めない。競合は失敗ではなく、変更があるとする。統合チケットの PR だけを読めないときは、今の先端どうしの比べで決め、拒む文と勧めの文がその PR と理由を出す
-- 終わっていないチケットも、勧めと同じ数え方で読む（統合チケットと、Iteration のリリースのチケットは数えない）。あれば、拒む文がそれを先に言い、統合はその後にする。Epic は、強制の指定がなければ、終わっていないチケットを理由に拒む
-- リリースの手順（`dg guide release`）は、リリースの準備の前に、Iteration の done のチケットが残るブランチ（Iteration か Epic の base など）を人に知らせ、承認された統合を先に済ませる。`dg next` が勧めないことだけで統合済みとしない
+- 変更があるかは、勧めと同じ事実で決める。今の先端どうしの比べのほかに、終わった統合チケットの統合した先端も読み、base の先端がそれと同じなら統合済みとする
+- 今の先端どうしを比べられないときは、閉じて警告し、勧めない。統合チケットの PR だけを読めないときは、今の先端どうしの比べで決める
+- 終わっていないチケットがあれば、拒む文がそれを先に言い、統合はその後にする
+- リリースの手順（`dg guide release`）は、リリースの準備の前に、Iteration の done のチケットが残るブランチを人に知らせ、承認された統合を先に済ませる
 - 閉じるのを拒むかと、base を外すのに承認が要るかは、Epic と Iteration で同じ git を読まない関数（`packages/core/src/commands/close-base-judge.ts`）とそのテスト、条件は `dg epic close --help`・`dg epic update --help` と Iteration の同じヘルプが正本
 
 ### backport のための欄と勧めは持たない
