@@ -71,7 +71,7 @@ To change only `git.base_branch`, follow "Changing". To change the mode or its u
 
 ## The perspectives of the retrospective
 
-`retro.perspectives` is nested by perspective (ID → name, question, and the approved metric definitions), and `config set` refuses it. Explain it by reading it from `config` (each perspective's ID, name, question, and how many metrics it has). Send every change to `dg retro`: `dg retro perspective` adds a perspective or changes its name or question, `dg retro remove` removes a perspective or one definition, and `dg retro metric` records a metric definition. Run them by the "Perspectives" section of `dg guide retro`, with the same approval of before → after as in "Changing". Metric definitions are proposed and approved in the retrospective itself, so do not make them up here.
+`retro.perspectives` is nested by perspective (ID → name, question, and the approved metric definitions), and `config set` refuses it. Explain it by reading it from `config` (each perspective's ID, name, question, and how many metrics it has). Send every change to `dg retro`: `dg retro perspective` adds a perspective or changes its name or question, `dg retro remove` removes a perspective or one definition, and `dg retro metric` records a metric definition. Run them by the "Perspectives" section of `dg guide retro`, with the same approval of before → after as in "Changing": the Workflow's `governance.config` judges them too, so add `--approved-by human` only after the human approves. Metric definitions are proposed and approved in the retrospective itself, so do not make them up here.
 
 ## The axes of the labels
 
