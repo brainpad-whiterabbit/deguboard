@@ -98,12 +98,6 @@ export const BRANCHING_PRESET_MODES: Record<BranchingPreset, BranchingMode> = {
   feature: { mode: "feature", base: "main", unit: BRANCHING_UNITS[0] },
 };
 
-/** プリセットが書く config の値（プリセットのモードと中の値から作ったもの） */
-export const BRANCHING_VALUES: Record<BranchingPreset, BranchingReadValues> = {
-  "github-flow": branchingValuesOf(BRANCHING_PRESET_MODES["github-flow"]),
-  feature: branchingValuesOf(BRANCHING_PRESET_MODES.feature),
-};
-
 /** 今の unit。書いていなければ既定の単位（github-flow の間も、config に書いてある値を返す） */
 const unitOf = (values: BranchingReadValues): BranchingUnit =>
   values.git.branching?.unit ?? BRANCHING_UNITS[0];

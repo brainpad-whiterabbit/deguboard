@@ -711,7 +711,7 @@ describe("dg guide", () => {
       "**Moves with another metric**",
       "**Stays unmeasured**: half or more of the four values",
       "**Not used for decisions**",
-      '"Remove": with `dg --json --actor agent retro remove <perspective> <metric ID>`',
+      '"Remove": with `dg --json --actor agent retro remove <perspective> <metric ID> --approved-by human`',
       '"Replace": with the new definition written in full',
       "Give in the Basis the values of the four Iterations",
       "whose drop condition reads the metric to remove or replace",
@@ -1677,6 +1677,8 @@ describe("dg guide", () => {
       "`dg retro metric`",
       "`dg guide retro`",
       "approval of before → after",
+      "`governance.config`",
+      "`--approved-by human`",
     ])
       expect(retro, word).toContain(word);
     expect(guide).not.toContain("config set retro");

@@ -1,5 +1,6 @@
 // 振り返りの観点と、承認した指標の定義（config.yaml の retro.perspectives。requirements.md 5.10、ADR-035）。
 // 観点ごとの入れ子は config.set の 1 項目に収まらないので、ここのコマンドがスキーマで検査してチームの config.yaml に書く。
+// チームの設定の変更なので、config.set と同じく Workflow の governance.config で判定する。
 // 読むのは config show（retro.perspectives）。指標の数字は計算も保存もしない（エージェントが定義を読んで計算する）
 
 import { z } from "zod";
@@ -14,25 +15,50 @@ import {
   type RetroPerspective,
 } from "../model/config.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
+import {
+  hasRecord,
+  permissionFields,
+  recordNote,
+  requireOperation,
+  type PermissionInput,
+} from "./permission.js";
+import { TEAM_GOVERNANCE_NOTE } from "./setup.js";
 
 type Perspectives = Record<string, RetroPerspective>;
 
-/** チームの config.yaml の観点を書き換える。個人の設定では上書きできないので、元も書く先もチームの値 */
+/** コミットメッセージの動詞と、判定の文の動詞 */
+const WRITE_VERBS = {
+  "retro.perspective": ["Change", "changing"],
+  "retro.metric": ["Define", "defining"],
+  "retro.remove": ["Remove", "removing"],
+} as const;
+
+/**
+ * チームの config.yaml の観点を書き換える。個人の設定では上書きできないので、元も書く先もチームの値。
+ * 判定は書き込みのロックの中（取り込んだ後の Workflow）で呼び、承認者と強制の理由はその操作のコミットに残す（config.set と同じ）
+ */
 async function writePerspectives(
   ctx: CommandContext,
-  message: string,
+  command: keyof typeof WRITE_VERBS,
+  input: PermissionInput,
+  /** 書くものを指す句（"retro perspective spec"・"retro metric spec.first-pass-rate"）。判定の文とコミットメッセージに使う */
+  target: string,
   change: (perspectives: Perspectives) => Perspectives,
 ) {
+  const [verb, doing] = WRITE_VERBS[command];
   return withWrite(
     ctx,
     async () => {
       const team = ctx.store.teamConfig;
-      const written = await ctx.store.writeConfig({
-        retro: { ...team.retro, perspectives: change({ ...team.retro.perspectives }) },
-      });
+      const perspectives = change({ ...team.retro.perspectives });
+      requireOperation(ctx, { command, governs: "config" }, input, `${doing} the ${target}`);
+      const written = await ctx.store.writeConfig({ retro: { ...team.retro, perspectives } });
       return written.retro.perspectives;
     },
-    { message },
+    {
+      message: `${verb} ${target}${recordNote(ctx, input)}`,
+      ...(hasRecord(input) ? { immediate: true } : {}),
+    },
   );
 }
 
@@ -52,18 +78,22 @@ export const retroPerspective = defineCommand({
   positionals: ["id"],
   group: "retro",
   summary:
-    "Add a perspective of the retrospective to the team's config.yaml (retro.perspectives), or change the name or question of one that exists. A new perspective needs both --name and --question and starts with no metric definitions; an existing one keeps what is not given, and keeps its metric definitions. The first write puts the whole list (the defaults included) into config.yaml. Read the perspectives with dg config show; return to the default perspectives with dg config unset retro.perspectives",
+    "Add a perspective of the retrospective to the team's config.yaml (retro.perspectives), or change the name or question of one that exists. A new perspective needs both --name and --question and starts with no metric definitions; an existing one keeps what is not given, and keeps its metric definitions. The first write puts the whole list (the defaults included) into config.yaml. Read the perspectives with dg config show; return to the default perspectives with dg config unset retro.perspectives. " +
+    TEAM_GOVERNANCE_NOTE,
   input: z.object({
     id: slugSchema.describe("ID of the perspective (a slug, such as outcome)"),
     name: z.string().min(1).optional().describe("Name of the perspective"),
     question: z.string().min(1).optional().describe("The question the perspective answers"),
+    ...permissionFields,
   }),
   write: true,
   needs: "store",
   async run(ctx, input) {
     const result = await writePerspectives(
       ctx,
-      `Change retro perspective ${input.id}`,
+      "retro.perspective",
+      input,
+      `retro perspective ${input.id}`,
       (perspectives) => {
         const current = perspectives[input.id];
         const name = input.name ?? current?.name;
@@ -121,7 +151,8 @@ export const retroMetric = defineCommand({
   positionals: ["perspective", "id"],
   group: "retro",
   summary:
-    "Record a metric definition that a person approved under a perspective of the retrospective, in the team's config.yaml (retro.perspectives.<perspective>.metrics.<id>). A definition is not a formula that dg runs: it is a sentence saying how to count (--definition) and the commands the numbers come from (--source, repeated), which the agent reads and computes from at each retrospective (dg guide retro). The results are not stored. A definition can also carry a grade criterion, which the agent uses to show the value as A, B, or C: the better direction (--better higher or lower) and the inclusive boundaries of A and B (--grade-a, --grade-b), all three together. With --better higher, a value of --grade-a or more is A, of --grade-b or more is B, and anything below is C; with lower, a value of --grade-a or less is A, of --grade-b or less is B, and anything above is C. Boundaries that contradict the direction are refused. A metric with no criterion is not graded and is shown with its value only. An existing metric of the same ID is replaced as a whole. Remove one with dg retro remove",
+    "Record a metric definition that a person approved under a perspective of the retrospective, in the team's config.yaml (retro.perspectives.<perspective>.metrics.<id>). A definition is not a formula that dg runs: it is a sentence saying how to count (--definition) and the commands the numbers come from (--source, repeated), which the agent reads and computes from at each retrospective (dg guide retro). The results are not stored. A definition can also carry a grade criterion, which the agent uses to show the value as A, B, or C: the better direction (--better higher or lower) and the inclusive boundaries of A and B (--grade-a, --grade-b), all three together. With --better higher, a value of --grade-a or more is A, of --grade-b or more is B, and anything below is C; with lower, a value of --grade-a or less is A, of --grade-b or less is B, and anything above is C. Boundaries that contradict the direction are refused. A metric with no criterion is not graded and is shown with its value only. An existing metric of the same ID is replaced as a whole. Remove one with dg retro remove. " +
+    TEAM_GOVERNANCE_NOTE,
   input: z.object({
     perspective: slugSchema.describe(
       "ID of the perspective (see dg config show, retro.perspectives)",
@@ -161,6 +192,7 @@ export const retroMetric = defineCommand({
       .describe(
         "Grade criterion: boundary of B, inclusive, on the worse side of --grade-a. A value worse than it is C",
       ),
+    ...permissionFields,
   }),
   write: true,
   needs: "store",
@@ -168,7 +200,9 @@ export const retroMetric = defineCommand({
     const grade = gradeOf(input);
     const result = await writePerspectives(
       ctx,
-      `Define retro metric ${input.perspective}.${input.id}`,
+      "retro.metric",
+      input,
+      `retro metric ${input.perspective}.${input.id}`,
       (perspectives) => {
         const current = perspectiveOf(perspectives, input.perspective);
         const metric = {
@@ -192,12 +226,14 @@ export const retroRemove = defineCommand({
   positionals: ["perspective", "metric"],
   group: "retro",
   summary:
-    "Remove a metric definition from a perspective of the retrospective, or, when no metric is given, the perspective itself with its definitions (the team's config.yaml, retro.perspectives). Return to the default perspectives with dg config unset retro.perspectives",
+    "Remove a metric definition from a perspective of the retrospective, or, when no metric is given, the perspective itself with its definitions (the team's config.yaml, retro.perspectives). Return to the default perspectives with dg config unset retro.perspectives. " +
+    TEAM_GOVERNANCE_NOTE,
   input: z.object({
     perspective: slugSchema.describe("ID of the perspective"),
     metric: slugSchema
       .optional()
       .describe("ID of the metric to remove. Omit to remove the perspective"),
+    ...permissionFields,
   }),
   write: true,
   needs: "store",
@@ -206,7 +242,9 @@ export const retroRemove = defineCommand({
       input.metric === undefined ? input.perspective : `${input.perspective}.${input.metric}`;
     const result = await writePerspectives(
       ctx,
-      `Remove retro ${input.metric === undefined ? "perspective" : "metric"} ${target}`,
+      "retro.remove",
+      input,
+      `retro ${input.metric === undefined ? "perspective" : "metric"} ${target}`,
       (perspectives) => {
         const current = perspectiveOf(perspectives, input.perspective);
         const next = { ...perspectives };

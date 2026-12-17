@@ -14,7 +14,7 @@ Epic は目的ごとにチケットを束ねる独立したエンティティで
 
 ### Epic は置き、Milestone は置かない
 
-- Epic は目的ごとにチケットを束ねる独立したエンティティ（`epics/e3.md`）。チケットの一種にはせず、claim・ブランチ・5 つの Status を持たない
+- Epic は目的ごとにチケットを束ねる独立したエンティティ（`epics/e3.md`）。チケットの一種にはせず、claim・作業ブランチ・5 つの Status を持たない（中のチケットの base にするブランチは持てる。[ADR-039](ADR-039-branching.md)）
 - 状態は `open` / `closed` で、進捗は保存しない（EP-1・EP-3）。所属はチケット側の `epic` だけで表し、入れ子にせず、Iteration をまたぐ（EP-2）。チケットの遷移は縛らない
 - Milestone は持たず、期間の目標は Iteration で表す。Iteration の所属もチケット側の `iteration` だけで表す（IT-2）
 

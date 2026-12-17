@@ -1,4 +1,4 @@
-// ID の解析・整形・採番（requirements.md 5.2、ADR-034）。
+// ID の解析・採番（requirements.md 5.2、ADR-034）。
 // ID は接頭辞＋連番で、ファイル名もそのまま。ゼロ埋めしない。
 
 import { z } from "zod";
@@ -51,12 +51,6 @@ export function parseId<K extends IdKind>(input: string, kind: K): IdOf<K> | und
   if (NUMBER.test(text)) return `${ID_PREFIX[kind]}${text}` as IdOf<K>;
   if (idPattern(kind).test(text)) return text as IdOf<K>;
   return undefined;
-}
-
-export function formatId<K extends IdKind>(kind: K, n: number): IdOf<K> {
-  if (!Number.isInteger(n) || n < 1)
-    throw new RangeError(`The number must be an integer of 1 or more: ${n}`);
-  return `${ID_PREFIX[kind]}${n}` as IdOf<K>;
 }
 
 /** ID から番号を取り出す。形が違えば NaN */

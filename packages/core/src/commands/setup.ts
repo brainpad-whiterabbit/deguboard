@@ -201,13 +201,13 @@ export const init = defineCommand({
       .string()
       .optional()
       .describe(
-        "Base of work branches (config's git.base_branch) on a new board. It replaces the base of the --branching preset before the preset's values are made. Defaults to the base of the preset (main) when omitted",
+        "Base of the branching mode (config's git.base_branch) on a new board; dg config branching set --help tells what it is in each mode. Defaults to main when omitted",
       ),
     branching: z
       .enum(BRANCHING_PRESETS)
       .optional()
       .describe(
-        `Branching strategy whose settings a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. Change the mode and its values afterwards with dg config branching set (all of them together) or dg config set (one item). --base-branch and --unit, when given, replace the preset's values before they are written. Has no effect when the board already has a config (a warning says so)`,
+        `Mode of the branching strategy, whose values a new board writes to config (${BRANCHING_CONFIG_KEYS_TEXT}). ${BRANCHING_PRESETS.map((p) => `${p}: ${BRANCHING_SUMMARIES[p]}`).join(". ")}. Defaults to ${DEFAULT_BRANCHING}. Change the mode and its values afterwards with dg config branching set (all of them together) or dg config set (one item). --base-branch and --unit, when given, replace the mode's default values before they are written. Has no effect when the board already has a config (a warning says so)`,
       ),
     unit: z
       .enum(BRANCHING_UNITS)

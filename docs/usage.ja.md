@@ -249,6 +249,7 @@ dg init --data-remote git@github.com:acme/kanban.git --data-branch deguboard-api
 - **評価**：指標は評価の基準（良い向き higher / lower と、A と B の境目）を持てる。基準のある指標は、エージェントが値を A / B / C で出す。基準のない指標は評価せず、値だけを出す。観点の評価はその観点の指標で一番悪い段階で、「参考」の印の付いた評価（分母が 5 未満の値と、後の回に増えうる値の評価）は入れない。基準は `dg retro metric --better <higher|lower> --grade-a <n> --grade-b <n>` で書く
 - **指標の決め方**：指標のない観点には、エージェントが dg の持つ推薦の指標を参照して指標を提案する。記録するのは人が承認したものだけ。採用した指標も振り返りのたびに直近の回の値で見直し、役に立たない指標は外すか差し替える案を出す。反映するのは人が承認した案だけで、`dg retro remove` と `dg retro metric` で反映する。トークンを数える指標は、`metrics.read_transcripts` を false にすると空になる（[トークンを数える](#トークンを数える)）
 - **変える**：`dg retro perspective` で観点を足すか名前・問いを変え、`dg retro metric` で承認した指標を記録し、`dg retro remove` で指標か観点ごと消す。`dg config unset retro.perspectives` で既定の観点に戻る。`dg config set` と設定画面では書けない
+- **誰が変えられるか**：これらのコマンドは Workflow の `governance.config` で判定する（[Workflow](#workflow)）
 - **後から足された既定の観点**：チームの一覧は既定の観点を置き換えるので、すでに `retro.perspectives` を持つボードには、後から足された既定の観点（規模）が入らない。振り返りのときにエージェントが足すことを提案し、人が承認したら `dg retro perspective scale --name <name> --question <question>` で足す
 - **見る**：`dg config show` か、設定画面（読むだけ）
 

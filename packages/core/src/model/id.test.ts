@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   compareIds,
   findIdsInText,
-  formatId,
   idFromFileName,
   idKindOf,
   idNumber,
@@ -44,8 +43,6 @@ describe("ID", () => {
   it("採番は最大 + 1 で、空なら 1", () => {
     expect(nextNumber([])).toBe(1);
     expect(nextNumber([3, 9, 2])).toBe(10);
-    expect(formatId("ticket", 10)).toBe("t10");
-    expect(() => formatId("ticket", 0)).toThrow(RangeError);
   });
 
   it("ファイル名から ID を取り出す", () => {
