@@ -972,7 +972,7 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
     expect(await epicOf(ctx, "e1")).toEqual(written);
   });
 
-  it("単位が iteration：claim が、渡した値で <ID>-<値>（s1-search）を Iteration の base に書いて作り、Epic には書かない", async () => {
+  it("単位が iteration：claim が、渡した値で <ID>-<値>（s1-search）を Iteration の base に書いて作り、Epic には書かない。値の誤りと --without-branch との併用は使い方の誤り", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f, { now: () => NOW });
     await featureMode(ctx, "iteration");
@@ -988,6 +988,19 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
       'The feature branch value "e1-x" starts with another ID (e1). Leave the ID out: dg puts s1- in front of the value',
     );
     expect(await remoteHead(f, "s1-e1-x")).toBe("");
+
+    // 作業ブランチを切らない claim は feature ブランチに名前を付けないので、併用は使い方の誤りで、チケットは todo のまま
+    await expect(
+      runCommand(ticketClaim, ctx, {
+        ticket: "t1",
+        without_branch: true,
+        feature_branch: "search",
+      }),
+    ).rejects.toMatchObject({
+      name: "UsageError",
+      message: "feature_branch and without_branch cannot be given together",
+    });
+    expect(ctx.store.require("ticket", "t1").data.status).toBe("todo");
 
     const claimed = await runCommand(ticketClaim, ctx, {
       ticket: "t1",

@@ -168,7 +168,7 @@ describe("統合チケットの claim（TK-16）", () => {
     expect(leftover).toMatchObject({ code: "BRANCH_IN_USE" });
   });
 
-  it("--branch・--without-branch・--worktree-path は使い方の誤りで、update の --branch・--base も拒む。unclaim は branch と base を消して promote を残す", async () => {
+  it("--branch・--feature-branch・--without-branch・--worktree-path は使い方の誤りでチケットは todo のまま、update の --branch・--base も拒む。unclaim は branch と base を消して promote を残す", async () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);
     await git(f.cloneA, ["branch", "develop"]);
@@ -177,7 +177,12 @@ describe("統合チケットの claim（TK-16）", () => {
       promote_from: "develop",
       promote_to: "main",
     });
-    for (const extra of [{ branch: "x" }, { without_branch: true }, { worktree_path: "wt" }]) {
+    for (const extra of [
+      { branch: "x" },
+      { feature_branch: "x" },
+      { without_branch: true },
+      { worktree_path: "wt" },
+    ]) {
       const err = await rejection(runCommand(ticketClaim, ctx, { ticket: "t1", ...extra }));
       expect(err, JSON.stringify(extra)).toBeInstanceOf(UsageError);
       expect(err?.message).toContain("t1 is a promote ticket (develop into main)");
