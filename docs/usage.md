@@ -96,6 +96,10 @@ dg --json ticket list | jq -c '.data[] | select(.backport_to or .backport_of) | 
 
 dg can no longer choose a base or a branch prefix from a label, choose a merge method by base, or suggest merges between long-lived branches other than the ones it created for an Epic or an Iteration, nor can it suggest backports. Decide these yourself, or write them in your agent instructions.
 
+The former `long-lived` mode, which the settings screen and `dg config branching` showed up to v1.14.0 (the `feature` and `trunk-release` presets both read as this mode), is covered by the rows above for `git.promotions`, `merge.base_methods` (with the backports), and the `feature` preset.
+
+Without pull requests (`review.mode: local`), `dg merge` squashes every promote ticket, and each squash leaves on the target branch a commit that the source branch does not have. From the second merge of the same two branches on, the gate's `base` condition is unmet (`dg gate --help`), and the merge can conflict again in the places an earlier merge changed. The promote ticket's work branch is the source branch itself, so the target must first be brought into it by a separate ticket based on the source branch, merged with a merge commit (`dg next` gives the steps). `dg merge` squashes that ticket too, so this needs pull requests: set `review.mode: pr` for the board (`dg config set review.mode pr`), since `dg pr merge` is refused while the board is local. To avoid the problem, use pull requests: `dg pr merge --method merge` keeps the merge commits, so the target branch holds only merge commits and the next promote meets `base` with no extra step.
+
 ## Workflow
 
 The board's Workflow (`workflow.yaml`) decides who may do what on the board: which Status moves an agent makes on its own, where it must ask you first, what only a person may do, and which stages `--auto` passes without asking. There is one Workflow for the whole board, shared by the team, with no personal override. It is separate from the settings (`config.yaml`). `dg init` writes the default Workflow, and an item left out of the file (or a missing file) takes the default.
