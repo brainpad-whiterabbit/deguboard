@@ -3,3 +3,17 @@ name: s55
 goal: Claude Code だけを対象にする形に agent の設定と Adapter を絞り、ブランチ戦略の使い方の文書と metrics の変更行を今の形に合わせる。あわせて、重複したテストを整理し、audit が余分なテストと全体の深い見直しを扱えるようにする
 status: active
 started_at: 2026-12-27T17:59:51Z
+checkpoints:
+  - name: audit
+    at: 2026-12-27T21:39:34Z
+    by: maji/agent
+    approved_by: maji
+    basis:
+      done:
+        - t1461
+        - t1463
+        - t1465
+        - t1466
+        - t1467
+        - t1468
+        - t1469
