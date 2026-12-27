@@ -132,7 +132,7 @@ core の `commands` を commander（`program.ts`）と MCP のツール（`mcp.t
 - `guide-overview.md` の表（トピックの名前・Skill の名前・いつ読むか）
 - `packages/core/src/model/schema.test.ts` の `guide.notes.<トピック>` の一覧
 - Skill を持つトピックは `packages/core/src/commands/ask.ts` の `SKILL_SUMMARY` に ja・en の文を足し、`ask.test.ts` の個数（`toHaveLength`）を合わせる。Skill を持たないトピックは `packages/cli/src/guide.test.ts` の「Skill を持つトピックは対象の決め方・選択肢で聞く節・次の手順を持ち、本文に frontmatter を残さない」のテストで、Skill を持たないトピックの並び（`topic === "overview" || …`）に足す
-- `packages/cli/src/guide.test.ts` の `ENGLISH_TOPICS`（本文が英語のトピックの集合）に足す。guide の出力の snapshot（`packages/cli/src/__snapshots__/guide.test.ts.snap`）は、書き直す手順を「[ビルドとテスト](#ビルドとテスト)」の節から引く
+- guide の出力の snapshot（`packages/cli/src/__snapshots__/guide.test.ts.snap`）に足す。書き直す手順は「[ビルドとテスト](#ビルドとテスト)」の節から引く
 - Skill を持つトピックは `packages/cli/src/skill.test.ts` の Skill の名前の一覧に足す
 - `.claude/.gitignore` に `skills/dg<トピック>/` の行が `dg skill install` で足されるので、その行をコミットに含める
 - 設定の画面の表示（web）: `packages/web/src/pages/config.tsx` の `NAMES`（`guide.notes.<トピック>` の「差し込む文書（…）」）と `NOTE_LABELS`（表の行の名前）、英語の訳は `packages/web/src/l10n-en.ts`、画面の文言の snapshot（`packages/web/src/__snapshots__/l10n-screens.ja.txt`・`.en.txt`）は、書き直す手順を「[ビルドとテスト](#ビルドとテスト)」の節から引き、`l10n-screens.test.tsx` が出す差分を読んでから書き直す
