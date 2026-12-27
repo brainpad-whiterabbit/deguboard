@@ -1230,7 +1230,7 @@ export const validate = defineCommand({
   group: "setup",
   summary:
     "Show unreadable files and inconsistent references. ok is false if there are errors. An unreadable review findings list (reviews/<ticket>.yaml) is a warning. " +
-    `So is an item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml with a value (an empty list and null are not reported): the warning names the item and the command that removes it`,
+    `So is an item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml with a value (an empty list and null are not reported, nor an empty string in an agent's model, which meant models.<tier>): the warning names the item and the command that removes it, and for an agent's model, how to move the value to models.<tier>`,
   input: z.object({}),
   write: false,
   needs: "store",
@@ -1459,7 +1459,7 @@ export const configShow = defineCommand({
   group: "setup",
   summary:
     "Show settings filled in with defaults: the values each command uses, layered as personal overrides (deguboard-local/config.yaml) > team config.yaml > defaults. " +
-    `An item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml with a value (not an empty list or null) is named in a warning with the command that removes it (dg validate shows the same warning)`,
+    `An item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml with a value (not an empty list or null, nor an empty string in an agent's model) is named in a warning with the command that removes it, and for an agent's model, how to move the value to models.<tier> (dg validate shows the same warning)`,
   input: z.object({
     fields: z
       .boolean()

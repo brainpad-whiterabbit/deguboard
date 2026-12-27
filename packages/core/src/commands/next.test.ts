@@ -1106,7 +1106,8 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(await asked({ CODEX_THREAD_ID: "0199a213-81c0-7800-8aa1-bbab2a035a53" })).toBe("opus");
     expect(await asked({ CLAUDECODE: "1" })).toBe("opus");
     expect(await asked({})).toBe("opus");
-    // 個人の config の鍵は、ほかの未知の鍵と同じく無視した項目として validate が警告する。チームの config の鍵は何も言わない
+    // 個人の config の鍵は、ほかの未知の鍵と同じく無視した項目として validate が警告する。チームの config の鍵は、
+    // なくした項目として警告する（文の組み合わせは storage/removed-config-keys.test.ts。t1472）
     const v = await runCommand(validate, await reopen(), {});
     expect(v.data.ok).toBe(true);
     expect(
@@ -1115,7 +1116,14 @@ describe("dg next と ticket show の stage（EX-3）", () => {
       "Ignored the personal setting models.codex.heavy",
       "Ignored the personal setting models.claude-code.heavy",
     ]);
-    expect(v.data.issues.filter((i) => i.path === "config.yaml")).toEqual([]);
+    expect(
+      v.data.issues
+        .filter((i) => i.path === "config.yaml")
+        .map((i) => [i.code, i.message.split(" ")[0]]),
+    ).toEqual([
+      ["removed_config_key", "models.claude-code.heavy"],
+      ["removed_config_key", "models.codex.heavy"],
+    ]);
   });
 
   it("承認待ちの Plan に入った todo は、dg next が着手ではなく人の承認を待つ手（wait_human）と Plan を返し、ticket show も同じ段階を出す。承認すると implement に戻る（PL-5）", async () => {

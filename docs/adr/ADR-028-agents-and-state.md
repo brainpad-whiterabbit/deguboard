@@ -93,5 +93,5 @@ AI エージェント（Claude Code・Codex など）がチケットを処理す
 - **PR の状態を照合の必須条件にする**：`gh` と GitHub に依存し、PR のない業務で使えない
 - **Plan を持たず Iteration だけで進める**：実行順と承認の記録を置く場所がない
 - **段階（`tier`）をチケットに、モデル名を Plan に書く**：難しさは進め方の判断でチケットの約束でない。モデル名は Adapter と世代に縛られるので、計画の記録でなく環境の設定に置く
-- **モデル名の対応を agent ごとにも持つ（`models.<agent>.<tier>`）**：手順を進める agent が Claude Code だけで、全体の対応と重なるだけになる。すでに書かれた鍵は未知の鍵として無視する
+- **モデル名の対応を agent ごとにも持つ（`models.<agent>.<tier>`）**：手順を進める agent が Claude Code だけで、全体の対応と重なるだけになる。前の版が書いた鍵は効かず、チームの config に値が残っていれば、なくした項目として警告する（`packages/core/src/storage/removed-config-keys.ts`）
 - **Plan の順を `depends_on` で表す**：順がチケットに残り、Plan を閉じても別の Plan や Plan の外の着手を止め、順を変えるたびにチケットを書き換える

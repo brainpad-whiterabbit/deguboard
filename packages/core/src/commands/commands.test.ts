@@ -592,7 +592,8 @@ describe("用意", () => {
     expect((await runCommand(validate, writer, {})).data.issues).toEqual([]);
     expect((await runCommand(configShow, writer, {})).warnings).toEqual([]);
     // 前の版の dg が書いた形を、dg の書き込みとして直に書く
-    const { git: gitConfig, merge } = writer.store.teamConfig;
+    const { git: gitConfig, merge, models } = writer.store.teamConfig;
+    const agentModels = { light: "haiku", standard: "sonnet", heavy: "opus" };
     await withWrite(
       writer,
       () =>
@@ -604,6 +605,7 @@ describe("用意", () => {
             promotions: ["develop=main"],
           },
           merge: { ...merge, base_methods: ["main=merge"] },
+          models: { ...models, "claude-code": agentModels, codex: agentModels },
         }),
       { message: "前の版の項目を書く" },
     );

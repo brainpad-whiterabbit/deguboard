@@ -20,9 +20,37 @@ describe("removedConfigIssues", () => {
         severity: "warning",
         code: "removed_config_key",
         path: "config.yaml",
-        message: `${key} is no longer used, and its value has no effect. Remove it with \`dg config unset ${key}\``,
+        message: expect.any(String),
       },
     ]);
+    const head = `${key} is no longer used, and its value has no effect. Remove it with \`dg config unset ${key}\``;
+    expect(issues[0]?.message.startsWith(head)).toBe(true);
+  });
+
+  it("前の版の models.<agent>.<tier> は、消し方に、どの agent にも効く models.<tier> への移し方を添える。移す先のない項目は消し方だけ（t1472）", () => {
+    const messages = removedConfigIssues(
+      configWith({
+        "git.label_bases": ["hotfix=main"],
+        "models.claude-code.heavy": "opus",
+        "models.codex.light": "gpt-light",
+      }),
+    ).map((i) => i.message);
+    expect(messages).toEqual([
+      "git.label_bases is no longer used, and its value has no effect. Remove it with `dg config unset git.label_bases`",
+      "models.claude-code.heavy is no longer used, and its value has no effect. Remove it with `dg config unset models.claude-code.heavy`. To keep using its model, first move the value to models.heavy, which applies to every agent: `dg config set models.heavy <model>`",
+      "models.codex.light is no longer used, and its value has no effect. Remove it with `dg config unset models.codex.light`. To keep using its model, first move the value to models.light, which applies to every agent: `dg config set models.light <model>`",
+    ]);
+    // 移す先は今の項目
+    const current = configFields().map((f) => f.key);
+    for (const tier of ["light", "standard", "heavy"]) expect(current).toContain(`models.${tier}`);
+  });
+
+  it("models.<agent>.<tier> の空の文字列は前の版の既定（models.<tier> を使う）なので警告しない。前の版が節ごと書き戻した形も同じ", () => {
+    const written = configWith({});
+    const models = (written as { models: Record<string, unknown> }).models;
+    models["claude-code"] = { light: "", standard: "", heavy: "" };
+    models["codex"] = { light: "", standard: "", heavy: "" };
+    expect(removedConfigIssues(written)).toEqual([]);
   });
 
   it("残っている項目の数だけ、決まった順に警告する", () => {
