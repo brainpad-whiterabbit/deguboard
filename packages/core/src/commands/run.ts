@@ -128,13 +128,13 @@ export async function usageContext(ctx: CommandContext, local: Iterable<{ data: 
 export function agentFromEnv(
   env: Readonly<Record<string, string | undefined>>,
 ): { agent: string; reason?: undefined } | { agent: null; reason: string } {
-  const { agent, matched } = detectAgent(env);
+  const { agent } = detectAgent(env);
   if (agent) return { agent };
-  const reason =
-    matched.length > 1
-      ? `Cannot decide the agent from the environment variables: they match ${matched.join(", ")}`
-      : `Cannot decide the agent from the environment variables (only an Adapter that sets environment variables can be decided)`;
-  return { agent: null, reason: `${reason}. Pass the agent name with --agent` };
+  return {
+    agent: null,
+    reason:
+      "Cannot decide the agent from the environment variables (only an Adapter that sets environment variables can be decided). Pass the agent name with --agent",
+  };
 }
 
 /**

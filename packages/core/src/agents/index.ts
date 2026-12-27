@@ -108,20 +108,14 @@ export function hookAgentNames(): string[] {
   return ADAPTERS.filter((a) => a.hooks).map((a) => a.name);
 }
 
-/** 環境変数から判定した agent。agent は 1 つの Adapter だけが自分と判定したときの名前で、それ以外は null */
-interface AgentDetection {
-  agent: string | null;
-  /** 自分と判定した Adapter の名前。2 つ以上なら（エージェントの中から別のエージェントを呼んだなど）どれとも決めない */
-  matched: string[];
-}
-
 /**
  * dg を呼んだプロセスの環境変数から agent を判定する（AG-5・RN-1）。run start と ticket claim が --agent を省いたときに使い、
- * 判定できなければ（判定する Adapter がないか、2 つ以上が自分と判定した）agent は null
+ * 自分と判定する Adapter がなければ agent は null。
+ * Adapter は 1 つなので、2 つ以上が自分と判定する場合（エージェントの中から別のエージェントを呼んだなど）は扱わない。
+ * Adapter を足すときは、その場合をどれとも決めない分岐を足す
  */
-export function detectAgent(env: AgentEnv): AgentDetection {
-  const matched = ADAPTERS.filter((a) => a.detect?.(env) === true).map((a) => a.name);
-  return { agent: matched.length === 1 ? matched[0]! : null, matched };
+export function detectAgent(env: AgentEnv): { agent: string | null } {
+  return { agent: ADAPTERS.find((a) => a.detect?.(env) === true)?.name ?? null };
 }
 
 /**
