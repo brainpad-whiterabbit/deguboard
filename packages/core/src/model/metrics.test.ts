@@ -5,6 +5,7 @@ import {
   runActiveSeconds,
   runDurationSeconds,
   summarizeRuns,
+  type LineFacts,
 } from "./metrics.js";
 import { emptyCauseCounts, emptyUsage, type CauseCounts, type Run } from "./run.js";
 import type { Ticket } from "./ticket.js";
@@ -308,36 +309,38 @@ describe("Run の集計", () => {
       t1: { additions: 80, deletions: 20 },
       t3: { additions: 50, deletions: 0 },
     };
-    const m = summarizeRuns(runs, (id) => lines[id]);
+    const m = summarizeRuns(runs, (id) => ({ lines: lines[id] }));
     // 行数は t1 と t3 の合計。t1 は Run が 2 件でも 1 回だけ足す
     expect(m.lines).toEqual({
       tickets: 2,
       additions: 130,
       deletions: 20,
       missing: 1,
+      excluded_promote: 0,
       // t2 のトークンは足さない。値のある Run のない t3 の行数は分母に入れない：output 500 / 100、input+cache 4500 / 100
       per_line: { output: 5, input_cache: 45 },
     });
 
     // 工程ごとの集計でも、その工程の Run のトークンをチケットの行数で割る
     const placed = runs.map((r) => ({ run: r, at: placeRun(r, undefined) }));
-    const byStep = measureRuns(placed, {}, "step", (id) => lines[id]).groups;
+    const byStep = measureRuns(placed, {}, "step", (id) => ({ lines: lines[id] })).groups;
     expect(byStep.map((g) => [g.key, g.lines.per_line.output, g.lines.missing])).toEqual([
       ["fix", 2, 0],
       ["implement", 3, 1],
     ]);
 
-    // 行数のあるチケットがなければ行数も 1 行あたりも null。linesOf を省いても同じ
+    // 行数のあるチケットがなければ行数も 1 行あたりも null。factsOf を省いても同じ
     expect(summarizeRuns([runs[2]!]).lines).toEqual({
       tickets: 0,
       additions: null,
       deletions: null,
       missing: 1,
+      excluded_promote: 0,
       per_line: { output: null, input_cache: null },
     });
     // 行数が 0 の PR（追加も削除もない）では割らない
     expect(
-      summarizeRuns([runs[0]!], () => ({ additions: 0, deletions: 0 })).lines.per_line,
+      summarizeRuns([runs[0]!], () => ({ lines: { additions: 0, deletions: 0 } })).lines.per_line,
     ).toEqual({ output: null, input_cache: null });
     // capture: none の記録のトークンは足さず、小数第 1 位に丸める
     const rounded = summarizeRuns(
@@ -345,8 +348,49 @@ describe("Run の集計", () => {
         run("04", { usage: usage(10, 10) }),
         run("05", { step: "review", capture: "none", usage: usage(999, 999) }),
       ],
-      () => ({ additions: 3, deletions: 0 }),
+      () => ({ lines: { additions: 3, deletions: 0 } }),
     );
     expect(rounded.lines.per_line).toEqual({ output: 3.3, input_cache: 10 });
+  });
+
+  it("promote チケットの行数は、行数があっても変更行数と 1 行あたりのトークンに入れず、excluded_promote に数える。missing には入れず、Run はほかの集計に残す（MT-6）", () => {
+    const usage = (output: number) => ({ input: 10, output, cache_read: null, cache_write: null });
+    const runs = [
+      // t1（+80 -20）：普通のチケット
+      run("00", { usage: usage(300) }),
+      // t2（+8000 -977）：t1 などを入れたブランチを統合する promote チケット。t1 の変更をもう一度運ぶ
+      run("01", { ticket: "t2", usage: usage(900) }),
+      // t3：行数のまだない promote チケット（マージ前）も missing でなく excluded_promote に数える
+      run("02", { ticket: "t3", usage: usage(50) }),
+    ];
+    const facts: Record<string, LineFacts> = {
+      t1: { lines: { additions: 80, deletions: 20 } },
+      t2: {
+        lines: { additions: 8000, deletions: 977 },
+        promote: { from: "feature/x", to: "main" },
+      },
+      t3: { promote: { from: "develop", to: "main" } },
+    };
+    const m = summarizeRuns(runs, (id) => facts[id]);
+    expect(m.lines).toEqual({
+      tickets: 1,
+      additions: 80,
+      deletions: 20,
+      missing: 0,
+      excluded_promote: 2,
+      // t2・t3 のトークンも行数も割り算に入れない：output 300 / 100、input+cache 10 / 100
+      per_line: { output: 3, input_cache: 0.1 },
+    });
+    // Run は使用量の集計に残す
+    expect([m.runs, m.output]).toEqual([3, 1250]);
+
+    // チケットごとの集計では、promote チケットの組は行数を持たない（大きすぎるチケットの割合の分子と分母に入らない）
+    const placed = runs.map((r) => ({ run: r, at: placeRun(r, undefined) }));
+    const byTicket = measureRuns(placed, {}, "ticket", (id) => facts[id]).groups;
+    expect(byTicket.map((g) => [g.key, g.lines.additions, g.lines.excluded_promote])).toEqual([
+      ["t1", 80, 0],
+      ["t2", null, 1],
+      ["t3", null, 1],
+    ]);
   });
 });

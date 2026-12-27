@@ -104,8 +104,10 @@ export const RECOMMENDED_RETRO_METRICS: Readonly<
   slicing: {
     "oversized-ticket-rate": {
       definition:
-        "Of the tickets with one or more changed lines (additions + deletions), the share whose changed lines are more than 500 (a starting limit: write the size the team decides). Give the IDs of those tickets and their changed lines with it",
-      sources: ["dg metrics show --iteration <S> --by ticket (lines.additions, lines.deletions)"],
+        "Of the tickets with one or more changed lines (additions + deletions), the share whose changed lines are more than 500 (a starting limit: write the size the team decides). metrics show leaves out the lines of promote tickets (their PR carries again the changes of the tickets merged into the branch they bring in), so they are in neither count. Give the IDs of those tickets and their changed lines, and the number of promote tickets left out (lines.excluded_promote of the groups added up), with it",
+      sources: [
+        "dg metrics show --iteration <S> --by ticket (lines.additions, lines.deletions, lines.excluded_promote)",
+      ],
       unmeasured: "Whether the large tickets could have been divided, and whether the PRs collided",
       grade: { better: "lower", a: 0.1, b: 0.25 },
     },
@@ -146,9 +148,9 @@ export const RECOMMENDED_RETRO_METRICS: Readonly<
   cost: {
     "tokens-per-line": {
       definition:
-        "The tokens per changed line. Show output and input_cache separately and do not add them together; the grade reads output. Give with it the number of tickets with no changed lines (lines.missing), the active seconds per changed line (total.active_seconds ÷ (lines.additions + lines.deletions); active_seconds also holds the Runs of the tickets with no lines and leaves out the Runs counted in missing.active_seconds, so give both counts), and check_ratio (the share of the active time spent running checks and tests)",
+        "The tokens per changed line. Show output and input_cache separately and do not add them together; the grade reads output. Give with it the number of tickets with no changed lines (lines.missing), the number of promote tickets whose lines and tokens metrics show leaves out of the tokens per changed line (lines.excluded_promote), the active seconds per changed line (total.active_seconds ÷ (lines.additions + lines.deletions); active_seconds also holds the Runs of the tickets with no lines and of the promote tickets, and leaves out the Runs counted in missing.active_seconds, so give both counts), and check_ratio (the share of the active time spent running checks and tests)",
       sources: [
-        "dg metrics show --iteration <S> (total.lines.per_line, total.lines.missing, total.lines.additions, total.lines.deletions, total.active_seconds, total.missing.active_seconds, total.check_ratio)",
+        "dg metrics show --iteration <S> (total.lines.per_line, total.lines.missing, total.lines.excluded_promote, total.lines.additions, total.lines.deletions, total.active_seconds, total.missing.active_seconds, total.check_ratio)",
       ],
       unmeasured: "Whether it was worth the value of the outcome",
       grade: { better: "lower", a: 120, b: 180 },

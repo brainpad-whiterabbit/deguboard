@@ -33,7 +33,7 @@ function only(id: string, grade?: RetroGrade) {
 function group(
   key: string,
   reviews: Record<string, unknown>,
-  lines = { additions: 0, deletions: 0 },
+  lines: Record<string, number | null> = { additions: 0, deletions: 0 },
   over: Record<string, unknown> = {},
 ) {
   return {
@@ -683,6 +683,21 @@ describe("評価する指標の計算", () => {
       numerator: 1,
       denominator: 3,
       tickets: [{ ticket: "t2", lines: 510 }],
+      excluded_promote: 0,
+    });
+  });
+
+  it("oversized-ticket-rate：metrics show が行数を数えない promote チケットの組は分子にも分母にも入れず、その数を添える", () => {
+    const withPromote = [
+      ...byTicket,
+      // promote チケットは additions・deletions が null で、excluded_promote が 1
+      group("t5", { recorded: 0 }, { additions: null, deletions: null, excluded_promote: 1 }),
+    ];
+    expect(value("oversized-ticket-rate", facts({ byTicket: withPromote }))).toMatchObject({
+      value: 0.333,
+      numerator: 1,
+      denominator: 3,
+      excluded_promote: 1,
     });
   });
 
@@ -773,7 +788,7 @@ describe("評価する指標の計算", () => {
     });
   });
 
-  it("tokens-per-line：output と input_cache を分けて出し、lines.missing・変更行あたりの作業秒・check_ratio を添える", () => {
+  it("tokens-per-line：output と input_cache を分けて出し、lines.missing・数えなかった promote チケットの数・変更行あたりの作業秒・check_ratio を添える", () => {
     const total = {
       active_seconds: 300,
       check_ratio: 0.1,
@@ -782,6 +797,7 @@ describe("評価する指標の計算", () => {
         additions: 90,
         deletions: 10,
         missing: 2,
+        excluded_promote: 1,
         per_line: { output: 12.5, input_cache: 900 },
       },
     };
@@ -789,6 +805,7 @@ describe("評価する指標の計算", () => {
       value: { output: 12.5, input_cache: 900 },
       lines: 100,
       lines_missing: 2,
+      lines_excluded_promote: 1,
       active_seconds_per_line: 3,
       missing_active_seconds: 1,
       check_ratio: 0.1,

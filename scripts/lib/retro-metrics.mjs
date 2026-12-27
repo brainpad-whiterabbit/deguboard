@@ -480,6 +480,11 @@ function oversizedTicketRate(f) {
     numerator: over.length,
     denominator: sized.length,
     tickets: over,
+    // promote チケットの組は metrics show が行数を数えない（additions が null）ので、上の分子と分母には入らない
+    excluded_promote: f.byTicket.reduce(
+      (/** @type {number} */ n, /** @type {any} */ g) => n + (g.lines?.excluded_promote ?? 0),
+      0,
+    ),
   };
 }
 
@@ -584,6 +589,7 @@ function tokensPerLine(f) {
   const extra = {
     lines: changed,
     lines_missing: lines?.missing ?? null,
+    lines_excluded_promote: lines?.excluded_promote ?? null,
     active_seconds_per_line:
       typeof f.total.active_seconds === "number" && changed > 0
         ? round(f.total.active_seconds / changed)
