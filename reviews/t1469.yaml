@@ -45,3 +45,5 @@ rounds:
         line: 102
         reason: "A --deep review without an Iteration is now the main untargeted path, but the 'Choosing the next step' choices only fit a target: 'Make a plan' recommends planning the target's todos, and 'Release' would release and close <S>. Nothing says which choice to recommend after an untargeted deep review that filed tickets with the label `audit`. The ticket did not cover this case."
         fix: "In the --deep Target bullet, say what to offer after an untargeted review. For example: recommend planning the tickets filed with the label `audit` (dg guide plan with those IDs), and do not offer Release."
+  - at: 2026-12-27T21:16:08Z
+    findings: []
