@@ -1203,15 +1203,8 @@ describe("使用量の取り込み（MT-2）", () => {
     expect(got.warnings.join("")).not.toContain("secret");
   });
 
-  it("Adapter のない agent は null にして警告し、Adapter のある agent は Run の agent の値で選ぶ", async () => {
-    const { query } = await setup();
-    const got = await collectRunUsage(config(true), query({ run: run({ agent: "someone" }) }));
-    expect(got.usage).toEqual(nulls);
-    expect(got.warnings).toEqual([expect.stringContaining("someone")]);
+  it("Adapter は Run の agent の値で選び、Adapter のない agent（Adapter を消した codex・copilot を含む）の Run は会話記録を読まずに null にして警告する（t1466）", async () => {
     expect(agentNames()).toEqual([claudeCodeAdapter.name]);
-  });
-
-  it("Adapter を消した codex・copilot の Run も、会話記録を読まずに null にして警告する（t1466）", async () => {
     const { projectDir, query } = await setup();
     // 同じ期間に Claude Code の会話記録があっても、Run の agent が違えば取り込まない
     await writeTranscript(path.join(projectDir, "s1.jsonl"), [
@@ -1219,7 +1212,7 @@ describe("使用量の取り込み（MT-2）", () => {
       assistant("m1", 1, [1, 2, 3, 4]),
     ]);
     const spy = vi.spyOn(claudeCodeAdapter, "readTranscriptUsage");
-    for (const agent of ["codex", "copilot"]) {
+    for (const agent of ["codex", "copilot", "someone"]) {
       const got = await collectRunUsage(config(true), query({ run: run({ agent }) }));
       expect(got).toEqual({
         usage: nulls,
@@ -1234,7 +1227,8 @@ describe("使用量の取り込み（MT-2）", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it("検査とテストに数えるコマンドを config から決めて Adapter に渡し、区間を返す。読まなかったときと数えない Adapter は null", async () => {
+  // Adapter のない agent の checks が null になることは、上のテストが確かめる
+  it("検査とテストに数えるコマンドを config から決めて Adapter に渡し、区間を返す。読まなかったときは null", async () => {
     const { projectDir, query } = await setup();
     await writeTranscript(path.join(projectDir, "s1.jsonl"), [
       mention(0),
@@ -1246,8 +1240,6 @@ describe("使用量の取り込み（MT-2）", () => {
     // 既定（actions.test が空で、足したコマンドもない）では、同じコマンドを数えない。0 個の区間は「回さなかった」
     expect((await collectRunUsage(config(true), query())).checks).toEqual([]);
     expect((await collectRunUsage(config(false), query())).checks).toBeNull();
-    const other = await collectRunUsage(config(true), query({ run: run({ agent: "codex" }) }));
-    expect(other.checks).toBeNull();
   });
 });
 

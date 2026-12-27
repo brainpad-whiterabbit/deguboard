@@ -103,7 +103,7 @@ async function rewrite(dir: string, rel: string, from: RegExp, to: string): Prom
 }
 
 // 実際の文書を写したままなら、各検査の指摘が出ないことを 1 回の起動で確かめる（検査ごとに起動し直さない。t1468）。
-// 置き換え済みの ADR の検査は、写したままでは置き換え済みの ADR がないので照らすものがない。架空の OLD_ADR を指す参照は、ここでは「docs/adr にない」の指摘で見つかる
+// 置き換え済みの ADR の検査は、docs/adr に置き換え済みの ADR を置かないので写したままでは照らすものがなく、ここでは見ない（「check-docs の置き換え済みの ADR への参照」で確かめる）
 describe.concurrent("check-docs を写したまま動かす", () => {
   it("写したままなら、どの検査の指摘も出ない", async ({ dir, expect }) => {
     const { stderr } = await run(dir);
@@ -123,9 +123,8 @@ describe.concurrent("check-docs を写したまま動かす", () => {
     expect(stderr).not.toContain("先頭コメント");
     expect(stderr).not.toContain("同じ段落");
     expect(stderr).not.toContain("上限の 250 字を超えている");
-    // dg guide の節の参照・置き換え済みの ADR・Workflow の既定値の書き写し
+    // dg guide の節の参照・Workflow の既定値の書き写し
     expect(stderr).not.toMatch(/dg guide [a-z-]+ に節「.+」がない/);
-    expect(stderr).not.toContain("置き換え済みの ADR");
     expect(stderr).not.toContain(DEFAULT_FOUND);
   });
 });
