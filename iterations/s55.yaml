@@ -1,0 +1,4 @@
+id: s55
+name: s55
+goal: Claude Code だけを対象にする形に agent の設定と Adapter を絞り、ブランチ戦略の使い方の文書と metrics の変更行を今の形に合わせる
+status: planned
