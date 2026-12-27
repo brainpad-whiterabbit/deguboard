@@ -1,0 +1,38 @@
+{
+  "id": "r20261227-215322-e0a7",
+  "ticket": "t1471",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-27T21:53:22Z",
+  "finished_at": "2026-12-27T21:54:54Z",
+  "result": "success",
+  "error": null,
+  "retries": 4,
+  "retry_reasons": [
+    "使い方の文書で、ほかの agent の Run のモデルとトークンの記録の説明が、--model の扱いと合っていなかった",
+    "README.ja のリンク文言が usage.ja の見出しと合っていなかった",
+    "README の記録の範囲の書き方が usage の Count tokens と食い違っていた",
+    "how-it-works の箇条で、Claude Code 以外の agent は --agent が要ることが書かれていなかった"
+  ],
+  "usage": {
+    "input": 20,
+    "output": 9272,
+    "cache_read": 492702,
+    "cache_write": 49518
+  },
+  "tools": {
+    "read": 6,
+    "search": 0,
+    "write": 9,
+    "bash": 8,
+    "other": 1,
+    "read_before_write": 6,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "157c271b-acd6-4497-89b1-fd7a01c8f47f",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 34
+}
