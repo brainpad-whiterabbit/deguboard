@@ -1,0 +1,32 @@
+ticket: t1469
+rounds:
+  - at: 2026-12-27T21:11:10Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-audit.md
+        line: 43
+        reason: The Tests row now says to look only in the diff, while the --deep section (line 65) says to apply each viewpoint to the whole repository regardless of the diff and pass no range. In a deep review the Tests subagent gets two instructions that pull against each other, and it is not stated which one wins for the new redundant-test check.
+        fix: In the --deep Range bullet, add a few words saying that the diff-only limit of the Tests row does not apply (the Accumulated duplication viewpoint covers tests across the repository). Alternatively, scope the Tests row's parenthesis to the usual audit.
+      - severity: light
+        category: wording
+        cause: ticket
+        file: packages/core/src/guide/guide-audit.md
+        line: 102
+        reason: "A --deep review without an Iteration is now the main untargeted path, but the 'Choosing the next step' choices only fit a target: 'Make a plan' recommends planning the target's todos, and 'Release' would release and close <S>. Nothing says which choice to recommend after an untargeted deep review that filed tickets with the label `audit`. The ticket did not cover this case."
+        fix: "In the --deep Target bullet, say what to offer after an untargeted review. For example: recommend planning the tickets filed with the label `audit` (dg guide plan with those IDs), and do not offer Release."
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-overview.md
+        line: 88
+        reason: The overview's row for audit still gives only 'When all tickets in an Iteration are done' as its timing. A --deep review can now run at any time when a human asks, without an Iteration. This is an omission, not a wrong statement, and the discuss row does not mention its --deep either.
+        fix: "Optionally add to the 'When' cell: '/ when asked to review the whole repository deeply (--deep)'."
+      - severity: light
+        category: mismatch with the references section
+        cause: implementation
+        file: packages/cli/src/guide.test.ts
+        line: 238
+        reason: The references section lists packages/cli/src/guide.test.ts, but the diff does not touch it. The new frontmatter (description and argument-hint containing --deep) is not part of the snapshot, so no test pins it. For discuss, the test at line 238 pins the same thing.
+        fix: "Optionally add audit to the frontmatter test at line 238: argument-hint and description contain --deep. Otherwise, leave it as it is."
