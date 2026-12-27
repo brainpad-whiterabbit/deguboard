@@ -3,7 +3,7 @@ tickets: [t1467, t1468, t1469]
 after:
   t1469:
     - t1467
-pending_approval: true
+pending_approval: false
 details:
   t1467:
     scope: guide.test.ts から snapshot と重なる文言の検査を消し、禁止・整合・人の承認の約束の検査は理由のコメント付きで残す。ENGLISH_TOPICS の分岐と development.md の案内も消す。guide 本文と snapshot は変えない
@@ -17,3 +17,5 @@ details:
     scope: guide-audit.md に差分の余分なテストを見る1文と --deep の節を足し、Skill の argument-hint と docs/usage（英日）を直す。CLI と guide-discuss は変えない。guide のほかのトピックの軽量化は含まない
     approach: dgdiscuss --deep の前例にならって guide の文だけで実現し、dg guide audit の出力の増加を 2,000 字以内に収め、snapshot を更新する（t1467 の後の方針で文言の検査は足さない）
     tier: standard
+approved_by: maji
+approved_at: 2026-12-27T20:12:57Z
