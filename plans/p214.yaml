@@ -1,0 +1,13 @@
+id: p214
+tickets: [t1467, t1468]
+after: {}
+pending_approval: true
+details:
+  t1467:
+    scope: guide.test.ts から snapshot と重なる文言の検査を消し、禁止・整合・人の承認の約束の検査は理由のコメント付きで残す。ENGLISH_TOPICS の分岐と development.md の案内も消す。guide 本文と snapshot は変えない
+    approach: 各検査を snapshot で守れるかで仕分けて削り、残すものに理由のコメントを付け、snapshot に差分が出ないことを確かめる
+    tier: standard
+  t1468:
+    scope: check-docs.test.ts の写したままの 12 件を 1 件にまとめ、gate の軽い検査と全体の検査の後の判定を chooseCheck・chooseCheckSince の単体テストに移す。rebase と merge の取り込みの結合テストは残す。製品の振る舞いは変えない
+    approach: 同じ内容の結合テストを単体テストに置き換え、判定の組み合わせと理由の文を単体テストで網羅する
+    tier: standard
