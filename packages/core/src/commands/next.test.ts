@@ -1085,7 +1085,8 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     };
     expect(nextOf(onlyAgent, todo("t1")).model).toBeNull();
 
-    // チームの config.yaml と個人の config.yaml に前の版の鍵が残っていても、読み込めて、呼んだ agent によらず models.<tier> を返す
+    // チームの config.yaml と個人の config.yaml に前の版の鍵が残っていても、読み込めて、models.<tier> を返す。
+    // dg next は環境から agent を判定しないので、環境を変えて呼び分けない
     await runCommand(configSet, asHuman(ctx), { key: "models.heavy", value: "opus" });
     await runCommand(configSet, asHuman(ctx), { key: "models.codex.heavy", value: "gpt-team" });
     await runCommand(configSet, asHuman(ctx), {
@@ -1100,12 +1101,8 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     // 文脈の config は開いたときの値なので、書いた後は開き直す
     const reopen = () =>
       openContext({ cwd: ctx.repo.topLevel, actor: { kind: "agent", user: "eiki" } });
-    const asked = async (env: NodeJS.ProcessEnv) =>
-      ((await runCommand(next, { ...(await reopen()), env }, { ticket: "t1" })).data as NextStep)
-        .model;
-    expect(await asked({ CODEX_THREAD_ID: "0199a213-81c0-7800-8aa1-bbab2a035a53" })).toBe("opus");
-    expect(await asked({ CLAUDECODE: "1" })).toBe("opus");
-    expect(await asked({})).toBe("opus");
+    const asked = await runCommand(next, { ...(await reopen()), env: {} }, { ticket: "t1" });
+    expect((asked.data as NextStep).model).toBe("opus");
     // 個人の config の鍵は、ほかの未知の鍵と同じく無視した項目として validate が警告する。チームの config の鍵は、
     // なくした項目として警告する（文の組み合わせは storage/removed-config-keys.test.ts。t1472）
     const v = await runCommand(validate, await reopen(), {});

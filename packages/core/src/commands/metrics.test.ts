@@ -400,7 +400,8 @@ describe("metrics show", () => {
     await recordBaseline(ctx.repo);
     await runCommand(commit, ctx, {});
 
-    const r = await runCommand(metricsShow, ctx, { by: "ticket" });
+    // チケットの promote を読んで集計に渡す経路だけを見る。--by ticket の組の行数は model/metrics.test.ts の単体テストが確かめる
+    const r = await runCommand(metricsShow, ctx, {});
     expect(r.data.total.runs).toBe(3);
     expect(r.data.total.lines).toEqual({
       tickets: 1,
@@ -410,10 +411,6 @@ describe("metrics show", () => {
       excluded_promote: 1,
       per_line: { output: 2, input_cache: 25 },
     });
-    expect(r.data.groups.map((g) => [g.key, g.lines.additions, g.lines.excluded_promote])).toEqual([
-      ["t1", 40, 0],
-      ["t2", null, 1],
-    ]);
   });
 });
 
