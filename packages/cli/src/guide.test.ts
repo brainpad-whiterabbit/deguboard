@@ -228,11 +228,17 @@ describe("dg guide", () => {
     expect(lineWith(work, "`implement`")).toContain("--no-run");
     const run = await readGuide("run");
     const self = section(run, "## When the parent opens the Run itself");
-    for (const word of ["`ticket claim`", "data.run", "ticket update --pr", "`success`"])
+    // 環境から判定できるのは Claude Code だけなので、ほかの agent は claim に --agent を付けると書く（t1466）
+    for (const word of [
+      "`ticket claim`",
+      "data.run",
+      "ticket update --pr",
+      "`success`",
+      "`--agent <its name>`",
+    ])
       expect(self, word).toContain(word);
-    // サブエージェントの Run の開閉・--agent・開いたままの警告は書かない
-    for (const word of ["--agent", "フック", "--no-run", "run start", "開いたまま"])
-      expect(run, word).not.toContain(word);
+    // サブエージェントの Run の開閉・開いたままの警告は書かない
+    for (const word of ["フック", "--no-run", "開いたまま"]) expect(run, word).not.toContain(word);
     expect(await readGuide("overview")).toContain("`ticket claim` opens");
   });
 
