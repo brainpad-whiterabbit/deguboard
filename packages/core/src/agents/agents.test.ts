@@ -1258,7 +1258,7 @@ describe("環境変数からの agent の判定（AG-5）", () => {
       { AI_AGENT: "claude-code_2-1-310_agent" },
       { AI_AGENT: "claude-code" },
     ]) {
-      expect(detectAgent(env)).toEqual({ agent: "claude-code", matched: ["claude-code"] });
+      expect(detectAgent(env)).toEqual({ agent: "claude-code" });
     }
   });
 
@@ -1272,7 +1272,7 @@ describe("環境変数からの agent の判定（AG-5）", () => {
       { CODEX_HOME: "/tmp/codex", CODEX_SANDBOX: "seatbelt" },
       { COPILOT_MODEL: "gpt-5", COPILOT_HOME: "/tmp/copilot", COPILOT_DEBUG_NONCE: "x" },
     ]) {
-      expect(detectAgent(env)).toEqual({ agent: null, matched: [] });
+      expect(detectAgent(env)).toEqual({ agent: null });
     }
   });
 });

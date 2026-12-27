@@ -3591,7 +3591,8 @@ button.row-label.label-procedure[aria-pressed="true"] {
 }
 /* models.* の表（pages/config.tsx の modelsTable）。行が段階。説明は表の上に 1 つ。
    欄の印はほかの行と同じ左の線（.config-field.modified・.own）で、欄どうしの線と重ならないよう線は分けて引く。
-   幅は列で等分し（狭い左パネルでも欄が幅からはみ出さない）、欄は幅いっぱいにする */
+   列は段階の見出し（th）と欄の 2 つ。見出しの幅を決め、欄の列が残りの幅を取る（table-layout: fixed で、狭い左パネルでも
+   欄が幅からはみ出さない）。欄は幅いっぱいにする */
 .config-models {
   padding: 0.5rem 0.6rem;
 }
@@ -3607,17 +3608,13 @@ button.row-label.label-procedure[aria-pressed="true"] {
   table-layout: fixed;
 }
 .config-models-table th {
-  padding: 0.2rem 0.4rem;
-  font-weight: normal;
-  text-align: left;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-.config-models-table tbody th {
   width: 4.6em;
   padding: 0.55rem 0.2rem 0;
   font-family: var(--vscode-editor-font-family, monospace);
   font-size: 0.85em;
+  font-weight: normal;
+  text-align: left;
+  vertical-align: top;
   white-space: nowrap;
 }
 /* 上書きしていない欄の「自分だけ変える」は、欄にマウスを載せたときとフォーカスがあるときだけ出す（どの欄にも並ぶと表が縦に伸びるため）。
