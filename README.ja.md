@@ -73,7 +73,7 @@ Claude Code では、「s3 を計画して」のように普通の言葉で言�
 
 <img src="https://raw.githubusercontent.com/brainpad-whiterabbit/deguboard/main/packages/vscode/images/retro.ja.gif" alt="指標を承認し、その推移から改善を起票する" width="560">
 
-Claude Code のトークンは、deguboard が既定で読む会話記録から集計されます。記録するのは数だけです。止めるしかたは[トークンを数える](docs/usage.ja.md#トークンを数える)にあります。
+Claude Code では、deguboard が既定で読む会話記録から、トークンの数とモデル名を集計します。記録するのは数とモデル名だけで、会話の中身は記録しません。止めるしかたは[トークンを数える](docs/usage.ja.md#トークンを数える)にあります。
 
 ## 仕組み
 
@@ -86,7 +86,7 @@ Claude Code のトークンは、deguboard が既定で読む会話記録から�
 - **データの置き場所**：カンバンのデータを[別のリポジトリ](docs/usage.ja.md#データを別のリポジトリに置く)に置くか、[手元だけ](docs/usage.ja.md#データを手元だけに置く)に置くか（公開リポジトリにチケットを出したくないときなど）、[1 つのリポジトリに複数のカンバン](docs/usage.ja.md#1-つのリポジトリに複数のカンバンを置く)を置けます。
 - [エージェントへの指示を書く](docs/usage.ja.md#エージェントへの指示を書く)：`CLAUDE.md` か `AGENTS.md` に数行足すと、どの Skill にも当たらない頼みもカンバンに載り、リリースの手順も伝わります。
 - [CLI で使う](docs/usage.ja.md#cli-で使う)・[Claude Desktop から使う（MCP）](docs/usage.ja.md#claude-desktop-から使うmcp)
-- [ほかのエージェントで使う](docs/usage.ja.md#他のエージェントで使う)：シェルを使えるエージェント（Codex・Copilot CLI など）は準備が要りません。「`dg guide` を読んでから `dg` で進めて」と頼みます。
+- [他のエージェントで使う](docs/usage.ja.md#他のエージェントで使う)：シェルを使えるエージェント（Codex・Copilot CLI など）は準備が要りません。「`dg guide` を読んでから `dg` で進めて」と頼みます。
 
 同期の競合・ラベルの軸・承認の通知・チケットへの移動などの残りは、[使い方の細部](docs/usage.ja.md)にあります。
 

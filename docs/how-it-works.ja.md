@@ -97,7 +97,7 @@ sequenceDiagram
 
 - 段（gate）が `low`・`free` のチケットには、見直しと手直しの Run がありません（[品質ゲートの段](usage.ja.md#品質ゲートの段)）
 - フックが届くセッションでは、印で頼んだサブエージェントだけが Run を持ちます。agent の `ticket claim` はそこでは Run を開かず、親が自分で進める作業（PR の要らない作業など）はどの Run にも入りません
-- フックが届かないエージェントでは、印で頼んだサブエージェントの Run は記録されず、親が自分で進める作業は claim が Run を開きます（もう一度の claim と `run start` も開きます）。届いているかは `dg hooks check` で確かめます（[他のエージェントで使う](usage.ja.md#他のエージェントで使う)）
+- フックが届かないエージェントでは、印で頼んだサブエージェントの Run は記録されず、親が自分で進める作業は claim が Run を開きます（もう一度の claim と `run start` も開きます）。Claude Code 以外のエージェントは名前を `--agent` で渡します。渡さないと claim は Run を開かず、`run start` は使い方の誤りになります。届いているかは `dg hooks check` で確かめます（[他のエージェントで使う](usage.ja.md#他のエージェントで使う)）
 - 使用量・ツールの回数・親の依頼を待った秒数・検査とテストを回した秒数は、`metrics.read_transcripts` が false（既定は true）か、`DEGUBOARD_NO_TRANSCRIPTS` の設定があると空のままです。4 つとも Claude Code でだけ数えます（[トークンを数える](usage.ja.md#トークンを数える)）
 - 段が `high`・`low` のチケットの ready の前に、リモートの作業ブランチが今の base を含まないときは、`dg next` が base を取り込んで push する手を返し、Run は開きません（細部は `dg next --help`）
 - 端のケース（落ちたセッションの残り、持ち主のない見直しの結果、次の区切りまで開いたままの手直しの Run など）は、`dg hook --help` と [ADR-025](adr/ADR-025-runs-by-hooks.md) にあります

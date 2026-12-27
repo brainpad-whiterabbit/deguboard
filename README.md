@@ -71,7 +71,7 @@ Choose **Ask Agent** → **Retrospect** on a finished Iteration. The agent shows
 
 <img src="https://raw.githubusercontent.com/brainpad-whiterabbit/deguboard/main/packages/vscode/images/retro.gif" alt="Approving a metric and filing an improvement from its trend" width="560">
 
-In Claude Code, tokens are counted from conversation transcripts, which deguboard reads by default; only the numbers are recorded. [Count tokens](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#count-tokens) in the usage guide explains how to turn it off.
+In Claude Code, deguboard counts the numbers and the model name from conversation transcripts, which it reads by default. Only the numbers and the model name are recorded; the conversation itself is not. [Count tokens](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#count-tokens) in the usage guide explains how to turn it off.
 
 ## How it works
 
