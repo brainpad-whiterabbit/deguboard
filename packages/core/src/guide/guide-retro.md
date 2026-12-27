@@ -143,6 +143,7 @@ Each finding of a review has a `cause`, one of seven kinds (their meanings are i
 
 - `lines` of `metrics show` holds the changed lines of the tickets of the Runs (`additions` and `deletions` of each ticket's merged PR) and the tokens per changed line (`per_line`). It is split into `output` (what was written) and `input_cache` (the context read: `input`, `cache_read`, and `cache_write` together), because `cache_read` is most of the tokens. Read the two separately, and do not add them into one number
 - A ticket with no changed lines (work with no PR, or a PR not merged yet) is left out of `per_line`, and is counted in `lines.missing`. Show that count with the number
+- A promote ticket is left out of `lines` and `per_line` even when it has changed lines, because its PR carries again the changes of the tickets merged into the branch it brings in. It is counted in `lines.excluded_promote`, not in `lines.missing`
 - In `--by step`, a group's `per_line` is the tokens of that step's Runs over the changed lines of their tickets, so it tells which step costs the most per line. In `--by ticket`, a ticket with few changed lines has a high `per_line` whatever the work was, so do not make it a Problem from `per_line` alone
 - Changed lines are a rough measure of the size of the work, not of its value. Use the number to find where to look, and give the ticket IDs as the basis
 

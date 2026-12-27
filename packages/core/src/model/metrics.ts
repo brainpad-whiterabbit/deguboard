@@ -100,16 +100,22 @@ export interface RunMetrics {
 
 /**
  * 変更行数と 1 行あたりのトークン（MT-6）。行数は Run のチケットに記録された、マージされた PR の追加・削除（Ticket の lines）。
- * 同じチケットの Run がいくつあっても、行数は 1 回だけ足す
+ * 同じチケットの Run がいくつあっても、行数は 1 回だけ足す。promote チケット（TK-16）の行数は数えない（excluded_promote）
  */
 export interface LineMetrics {
-  /** 行数のあるチケットの数 */
+  /** 行数を数えたチケットの数（promote チケットを除く） */
   tickets: number;
-  /** 行数のあるチケットの追加・削除の合計。行数のあるチケットがなければ null */
+  /** 行数を数えたチケットの追加・削除の合計。数えたチケットがなければ null */
   additions: number | null;
   deletions: number | null;
   /** 行数がなく（PR の要らない作業・マージ前・見つからないチケット）、1 行あたりのトークンの計算から外したチケットの数 */
   missing: number;
+  /**
+   * 行数があってもなくても数えなかった promote チケットの数。promote チケットの PR は、統合する元のブランチに入った
+   * 各チケットの変更をまとめて運ぶので、その行数を足すと同じ変更を二重に数え、行数と 1 行あたりのトークンを狂わせる。
+   * Run は usage などの集計に入れたまま、行数と 1 行あたりのトークンの計算からだけ外す。missing には入れない
+   */
+  excluded_promote: number;
   /**
    * 1 行（追加 + 削除）あたりのトークン。cache_read が大半を占めるので合計では割らず、output と、読んだ文脈
    * （input + cache_read + cache_write）に分ける。分子は行数のあるチケットの Run のうち値のあるものの合計、
@@ -119,11 +125,8 @@ export interface LineMetrics {
   per_line: { output: number | null; input_cache: number | null };
 }
 
-/** チケットに記録された行数（Ticket の lines と同じ形） */
-export interface TicketLines {
-  additions: number;
-  deletions: number;
-}
+/** 行数の集計に要るチケットの事実（Ticket の lines・promote と同じ形） */
+export type LineFacts = Partial<Pick<Ticket, "lines" | "promote">>;
 
 /** 読んだ文脈のトークン（input + cache_read + cache_write）。3 つとも null なら null、ほかは値のあるものだけを足す */
 function inputCacheOf(run: Run): number | null {
@@ -135,11 +138,14 @@ function inputCacheOf(run: Run): number | null {
 
 function summarizeLines(
   runs: readonly Run[],
-  linesOf: (ticket: string) => TicketLines | undefined,
+  factsOf: (ticket: string) => LineFacts | undefined,
 ): LineMetrics {
-  const tickets = [...new Set(runs.map((r) => r.ticket))];
+  const all = [...new Set(runs.map((r) => r.ticket))];
+  // promote を持つかだけで決める（model/promote.ts の workHandlingOf と同じ）。ブランチ名や base から推し量らない
+  const promoted = all.filter((id) => factsOf(id)?.promote !== undefined);
+  const tickets = all.filter((id) => !promoted.includes(id));
   const withLines = tickets.flatMap((id) => {
-    const lines = linesOf(id);
+    const lines = factsOf(id)?.lines;
     return lines ? [{ id, lines }] : [];
   });
   const perLine = (valueOf: (run: Run) => number | null): number | null => {
@@ -162,6 +168,7 @@ function summarizeLines(
     additions: withLines.length === 0 ? null : withLines.reduce((a, t) => a + t.lines.additions, 0),
     deletions: withLines.length === 0 ? null : withLines.reduce((a, t) => a + t.lines.deletions, 0),
     missing: tickets.length - withLines.length,
+    excluded_promote: promoted.length,
     per_line: { output: perLine((r) => r.usage.output), input_cache: perLine(inputCacheOf) },
   };
 }
@@ -199,10 +206,10 @@ export function runActiveSeconds(run: Run): number | null {
   return Math.max(0, duration - run.waited_seconds);
 }
 
-/** linesOf はチケットの ID から記録された行数を引く。省けばどのチケットも行数なしとして数える */
+/** factsOf はチケットの ID から記録された行数と promote を引く。省けばどのチケットも行数なしとして数える */
 export function summarizeRuns(
   runs: readonly Run[],
-  linesOf: (ticket: string) => TicketLines | undefined = () => undefined,
+  factsOf: (ticket: string) => LineFacts | undefined = () => undefined,
 ): RunMetrics {
   const sums: Record<MetricValue, number | null> = {
     duration_seconds: null,
@@ -302,7 +309,7 @@ export function summarizeRuns(
     missing,
     estimated_runs: estimated,
     reviews,
-    lines: summarizeLines(runs, linesOf),
+    lines: summarizeLines(runs, factsOf),
   };
 }
 
@@ -399,12 +406,12 @@ export function measureRuns(
   placed: readonly { run: Run; at: RunPlacement }[],
   filter: MetricFilter = {},
   by?: MetricUnit,
-  linesOf?: (ticket: string) => TicketLines | undefined,
+  factsOf?: (ticket: string) => LineFacts | undefined,
 ): MetricsReport {
   const matched = filterRuns(placed, filter);
   const total = summarizeRuns(
     matched.map((p) => p.run),
-    linesOf,
+    factsOf,
   );
   if (!by) return { total, groups: [] };
   const buckets = new Map<string | null, Run[]>();
@@ -416,6 +423,6 @@ export function measureRuns(
   }
   const groups = [...buckets.entries()]
     .sort(([a], [b]) => compareKeys(a, b))
-    .map(([key, runs]) => ({ key, ...summarizeRuns(runs, linesOf) }));
+    .map(([key, runs]) => ({ key, ...summarizeRuns(runs, factsOf) }));
   return { total, groups };
 }

@@ -353,6 +353,7 @@ describe("metrics show", () => {
       additions: 40,
       deletions: 10,
       missing: 1,
+      excluded_promote: 0,
       per_line: { output: 2, input_cache: 25 },
     });
     expect(r.data.groups.map((g) => [g.key, g.lines])).toEqual([
@@ -363,6 +364,7 @@ describe("metrics show", () => {
           additions: 40,
           deletions: 10,
           missing: 0,
+          excluded_promote: 0,
           per_line: { output: 2, input_cache: 25 },
         },
       ],
@@ -373,6 +375,7 @@ describe("metrics show", () => {
           additions: null,
           deletions: null,
           missing: 1,
+          excluded_promote: 0,
           per_line: { output: null, input_cache: null },
         },
       ],
@@ -382,6 +385,34 @@ describe("metrics show", () => {
     expect(byStep.data.groups.map((g) => [g.key, g.lines.per_line])).toEqual([
       ["implement", { output: 2, input_cache: 21 }],
       ["review", { output: null, input_cache: 4 }],
+    ]);
+  });
+
+  it("promote チケットの PR の行数は、取り込んだチケットの行数と重なるので lines に足さず、lines.excluded_promote に数える（MT-6）", async () => {
+    const ctx = await scenario();
+    await ctx.store.update("ticket", "t1", { pr: 7, lines: { additions: 40, deletions: 10 } });
+    // t2 は t1 を入れたブランチを main に統合する promote チケットで、その PR は t1 の変更も運ぶ
+    await ctx.store.update("ticket", "t2", {
+      promote: { from: "feature/x", to: "main" },
+      pr: 8,
+      lines: { additions: 900, deletions: 77 },
+    });
+    await recordBaseline(ctx.repo);
+    await runCommand(commit, ctx, {});
+
+    const r = await runCommand(metricsShow, ctx, { by: "ticket" });
+    expect(r.data.total.runs).toBe(3);
+    expect(r.data.total.lines).toEqual({
+      tickets: 1,
+      additions: 40,
+      deletions: 10,
+      missing: 0,
+      excluded_promote: 1,
+      per_line: { output: 2, input_cache: 25 },
+    });
+    expect(r.data.groups.map((g) => [g.key, g.lines.additions, g.lines.excluded_promote])).toEqual([
+      ["t1", 40, 0],
+      ["t2", null, 1],
     ]);
   });
 });
