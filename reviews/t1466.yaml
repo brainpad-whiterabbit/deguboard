@@ -1,0 +1,46 @@
+ticket: t1466
+rounds:
+  - at: 2026-12-27T19:03:49Z
+    findings:
+      - severity: heavy
+        category: docs left stale by a changed behavior
+        cause: implementation
+        file: packages/core/src/guide/guide-run.md
+        line: 12
+        reason: "This PR removes the Codex detection (CODEX_THREAD_ID), so dg can now tell only Claude Code from the environment. For every other agent, ticket claim without --agent opens no Run (it only warns) and run start without --agent is a usage error. docs/usage.md and usage.ja.md now say so ('other agents pass their name with --agent'). But the guides that hook-less agents actually follow still say plainly that `ticket claim` opens the implementation Run and that its ID is in data.run: guide-run.md:12 ('When the parent opens the Run itself'), guide-overview.md:13, and guide-work.md:70 ('Remove --no-run from the claim ... claim opens the implementation Run'). The claim that `dg next` gives (next.ts:586, help at next.ts:994) carries no --agent either. So a Codex session that follows the guide now gets no Run, where before this PR it got one."
+        fix: In guide-run.md 'When the parent opens the Run itself' (and the matching sentences in guide-overview.md:13 and guide-work.md:70), say that dg detects only Claude Code from the environment, so any other agent adds `--agent <its name>` to the claim and the fix claim (and to `run start`). Without it the claim opens no Run. Keep the next.ts help in step with that.
+      - severity: light
+        category: dead code
+        cause: implementation
+        file: packages/core/src/commands/run.ts
+        line: 133
+        reason: With only claudeCodeAdapter in ADAPTERS, detectAgent can never match two Adapters. The `matched.length > 1` message in agentFromEnv, and the 'two or more' wording on AgentDetection.matched and detectAgent (agents/index.ts:97-107), can no longer run. The test that covered that branch was deleted.
+        fix: Either keep the branch for future Adapters and say so in a comment, or simplify agentFromEnv and AgentDetection to the single-Adapter case.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/adr/ADR-029-work-metrics.md
+        line: 47
+        reason: The ADR still says 'if the agent name is omitted, the Adapter detects it from the environment (so the agent does not have to say its name)'. That now holds only for Claude Code. The new line 48 adds that the other agents' values stay null, but it does not say that those agents must name themselves.
+        fix: Add to line 47 or 48 that agents other than Claude Code name themselves with --agent (as ADR-028:36 already says).
+      - severity: light
+        category: older drift / wording
+        cause: documents
+        file: packages/core/src/guide/guide-retro.md
+        line: 154
+        reason: The reasons listed for missing check_seconds and waited_seconds (lines 154-155) say 'a Run of an agent whose Adapter does not count them'. Since this PR, the common case is an agent with no Adapter at all (codex, copilot, and others).
+        fix: Write it as 'a Run of an agent with no Adapter, or whose Adapter does not count them' (and the same on line 155).
+      - severity: light
+        category: older drift / wording
+        cause: documents
+        file: docs/development.md
+        line: 118
+        reason: The package table describes agents/ as 'Agent Adapter（adapters/ に製品ごと）'. Only the Claude Code Adapter is left now.
+        fix: Say that adapters/ holds only the Claude Code Adapter (or simply 'Agent Adapter（adapters/）').
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/web/src/l10n-core.ts
+        line: 845
+        reason: The References section lists only agents/index.ts, agents/adapters/, and docs/usage.md. The diff also reaches the web translations (l10n-core.ts, l10n.test.ts), the test environment filters (vitest.config.ts, test/vscode/host.ts, host.test.ts), commands/run.test.ts, and docs/how-it-works(.ja).md. These all follow from removing the Adapters, so the spread is reasonable. The AC already covers README, the ADRs, and requirements.md.
+        fix: No code change is needed. Next time, list the translation table and the env filters in References.
