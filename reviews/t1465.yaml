@@ -1,0 +1,11 @@
+ticket: t1465
+rounds:
+  - at: 2026-12-27T18:26:19Z
+    findings:
+      - severity: light
+        category: stale comment
+        cause: implementation
+        file: packages/web/src/styles.css
+        line: 3594
+        reason: models の表は段階の見出し（th）と欄（td）1 つの 2 列だけになったが、表の CSS の頭のコメントに「幅は列で等分し（狭い左パネルでも欄が幅からはみ出さない）」が残っている。共通と agent の複数の列を等分していたときの説明で、今の形に合わない
+        fix: 「幅は列で等分し」の部分を、段階の見出しを固定幅にして欄に残りの幅を渡す、という今の形の説明に直すか、要らなければ消す
