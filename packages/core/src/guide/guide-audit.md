@@ -61,8 +61,8 @@ Start one subagent for each viewpoint, and run them side by side. This session o
 
 Use `--deep` only when a human asks for it (`/dgaudit --deep`, or "review the whole repository deeply"). The flow of `dg guide all` never starts it. The audit steps above apply, with these changes:
 
-- **Target**: the Iteration may be omitted. Without one, do not ask which target: go on as a review without a target (step 8 records no checkpoint; the temporary worktree is `audit-deep`). With one, it also serves as the usual audit of `<S>`, and step 8 records the checkpoint
-- **Range**: apply each viewpoint to the whole repository, regardless of the diff since the previous release. Pass no range to look at first
+- **Target**: the Iteration may be omitted. Without one, go on without asking, as a review without a target (no checkpoint in step 8; worktree `audit-deep`), and in the next step recommend planning the filed `audit` tickets by their IDs and do not offer Release. With one, it also serves as the usual audit of `<S>`, and step 8 records the checkpoint
+- **Range**: apply each viewpoint to the whole repository, regardless of the diff (the Tests row's "only in the diff" too). Pass no range to look at first
 - **Viewpoints**: the six above, and these three, one subagent each. Words given with the call (such as "only safety") narrow the viewpoints; give a one-line reason for each one left out
   - **Accumulated duplication**: read through the largest files and the files that grew most often (`git log --numstat`), tests included, for processing, tests, and documents that say the same thing twice
   - **Features and settings that finished their role**: those with little sign of use, or that other features already cover, which still add branches and documents
