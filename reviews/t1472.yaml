@@ -30,3 +30,11 @@ rounds:
         line: 30
         reason: "The diff changes files that are not in the ticket's ## References: packages/core/src/commands/setup.ts (help for validate and config show), packages/core/src/guide/guide-check.md, packages/core/src/guide/guide-config.md, packages/cli/src/__snapshots__/guide.test.ts.snap, and packages/core/src/commands/commands.test.ts. These are the help and guides that state the changed warning, so the spread is justified."
         fix: Nothing to fix in the code. When filing similar tickets, list the help in setup.ts and the guides (guide-check, guide-config) in References.
+    handed:
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: packages/core/src/storage/removed-config-keys.ts
+        line: 49
+        reason: If both models.claude-code.<tier> and models.codex.<tier> hold values (for example opus and a Codex model), each warning tells the user to move its value to the same models.<tier>, and the two pieces of advice conflict. The Codex adapter is gone (t1466), and models.<tier> applies to every agent, including Claude Code. So following the codex warning can put a Codex model name where Claude Code reads it. The ticket's criteria do not cover this case.
+        fix: When the warning is for the codex key, or both agents have a value for the same tier, say which value to move (for example, move only the claude-code value, because Claude Code is the agent that follows the steps), or leave the move advice out of the codex warning. Add the case to removed-config-keys.test.ts.
