@@ -1,0 +1,18 @@
+ticket: t1475
+rounds:
+  - at: 2026-12-27T23:31:15Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: docs/adr/ADR-025-runs-by-hooks.md
+        line: 66
+        reason: ADR-029 から移した実装の Run の開け閉めの理由と細部の正本（claim-judge.ts・ticket.ts）の受け皿として ADR-025 を変えているが、チケットの参考の節には ADR-025 がない。移し先として妥当な小さな広がり
+        fix: 直す必要はない。記録として、参考の節にない ADR-025 へ広がったことを PR の本文に残す
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/adr/ADR-028-agents-and-state.md
+        line: 95
+        reason: 採らなかった案「models.<agent>.<tier>」の理由から「手順を進める agent が Claude Code だけで」を削ったので、「全体の対応と重なるだけになる」が何と重なる理由なのか、この行だけでは読み取れない
+        fix: 「Adapter を置くのが Claude Code だけ（ADR-029）なので、全体の対応と重なるだけになる」のように、根拠を ADR-029 への参照で短く添える
