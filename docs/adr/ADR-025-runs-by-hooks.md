@@ -63,7 +63,7 @@ Run をエージェント自身が `run start`・`ticket claim` で開き `run f
 
 イベントごとの扱い・セッションの取り方・命令の書き方・時刻の補い・区切りの判定・保留の結び付け方など細部は、次のコードとテスト（同じ名前の `.test.ts`）が正本で、「なぜ」はそのコメントとテスト名にある。
 
-- `packages/core/src/commands/` の `hook.ts`（冒頭にイベントごとの扱い）・`hook-settings.ts`（冒頭に命令のパスと書く設定。`dg hooks install --help`）・`run.ts`（`openRun`・`closePreviousFixRun`・`crashedSubagentRunAt`・`run review-result`・`run retry-reason`）・`run-close-judge.ts`・`run-open-judge.ts`・`reconcile-judge.ts`・`setup.ts`・`orphan-review-judge.ts`・`orphan-review.ts`
+- `packages/core/src/commands/` の `hook.ts`（冒頭にイベントごとの扱い）・`hook-settings.ts`（冒頭に命令のパスと書く設定。`dg hooks install --help`）・`run.ts`（`openRun`・`closePreviousFixRun`・`crashedSubagentRunAt`・`run review-result`・`run retry-reason`）・`run-close-judge.ts`・`run-open-judge.ts`・`claim-judge.ts`（もう一度の claim が手直しの始まりとして進むか）・`ticket.ts`（`ticket update --pr`）・`reconcile-judge.ts`・`setup.ts`・`orphan-review-judge.ts`・`orphan-review.ts`
 - `packages/core/src/agents/adapters/` の `claude-code-hooks.ts`（Claude Code のフックの入力と発火の順）・`claude-code.ts`（`sessionFromEnv`）。保留と実行中の記録は `packages/core/src/run/record.ts`
 - 結合テスト：`packages/core/src/commands/commands-flow-reconcile.test.ts`・`commands-flow-reclaim.test.ts`、`packages/core/src/agents/agents.test.ts`
 
@@ -74,7 +74,7 @@ Run をエージェント自身が `run start`・`ticket claim` で開き `run f
 - 親が自分で開く Run は、待った秒数を数えられず、止まって待っている印も付かないので、人を待つ間も実行中に見えて経過時間が増え続ける。そこでフックが届くセッションでは開かせない。claim はチケットを進める操作なので Run を開かずに通し、`run start` は Run を開くだけの操作なので拒む
 - 止まったことは終わったことを表さない。事実で閉じれば、質問で止まった Run を誤って失敗にせず、再開の後の作業も同じ Run に数えられる
 - 見直しの成否を最後の応答の有無で決めると、中身のある結果を出したかが分からない。数で残せば、修正ループとゲートを記録から数えられる
-- フックが届かないセッションの親が自分で直す手直しの Run は、もう一度の claim が開く。手順書の `run start`・`run finish` に頼ると Run が残らないので、チケットの操作から開けるようにする
+- フックが届かないセッションの親が自分で進める実装と手直しの Run をチケットの操作（claim・もう一度の claim・PR の記録）で開け閉めするのは、手順書を通らずに実装すると `run start`・`run finish` が呼ばれず、Run が残らないか開いたままになったため
 - 区切りの事実が起きた場所で閉じれば、照合を待たずに記録と見え方が一致する。照合と同じ判定にするので、どちらが閉じても同じ結果になる
 - 同じセッションの Run はセッションの終わりが閉じ、別のセッションの Run が開いたままなら、そのセッションの終わりが来なかったと見てよい。閉じずに拒み続けると次の作業の記録が失われ、区切りの success にすると中断が終わった作業に見える
 - 記録の新しさで絞らずに落ちた残りとみなすのを見直しと手直しに限るのは、親が自分で開いた実装の Run がセッションをまたいで続き、PR の記録と照合で閉じるため
