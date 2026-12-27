@@ -1,0 +1,26 @@
+id: p213
+tickets: [t1465, t1461, t1466, t1463]
+after:
+  t1466:
+    - t1465
+    - t1461
+  t1463:
+    - t1466
+pending_approval: true
+details:
+  t1465:
+    scope: models.<agent>.<tier> をスキーマ・設定の画面・dg next の引き方・ヘルプ・guide・requirements・ADR-028 から削る。Adapter はこのチケットでは消さない
+    approach: config のスキーマから agent ごとの項目と detectableAgentNames を消し、既存の鍵は未知の鍵として黙って無視されることと dg next の model に効かないことをテストで示す
+    tier: heavy
+  t1461:
+    scope: docs/usage.md と docs/usage.ja.md のブランチ戦略の節と移行の表だけを、受け入れ条件の4点に合わせて直す
+    approach: dg のヘルプとコード（base_created・promote）で今の振る舞いを確かめてから、英語版と日本語版を同じ構成で書き換える
+    tier: light
+  t1466:
+    scope: codex.ts・copilot.ts とそのテスト・使い道を消し、案内は残したまま使用量が取れるのは Claude Code だけと直す。requirements・ADR-028・ADR-029 も直す
+    approach: agents/index.ts の ADAPTERS から外して参照を全体で探して消し、Run の agent に codex・copilot が残るデータを読むテストを足す
+    tier: standard
+  t1463:
+    scope: promote チケットの変更行を metrics の lines と、それを使う retro の推奨指標から除き、出力かヘルプとテストで示す。base を取り込むだけのチケットは扱わない
+    approach: metrics の集計を決める読まない関数で promote を持つチケットを外し、MT-6 と retro-recommended.ts の定義を合わせて直す
+    tier: standard
