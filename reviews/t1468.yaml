@@ -1,0 +1,11 @@
+ticket: t1468
+rounds:
+  - at: 2026-12-27T20:21:24Z
+    findings:
+      - severity: light
+        category: test wording
+        cause: implementation
+        file: test/scripts/check-docs.test.ts
+        line: 128
+        reason: The merged test does not place a superseded ADR in the copy (the old test ran after the describe's beforeEach that adds OLD_FILE), so expect(stderr).not.toContain("置き換え済みの ADR") can never fail. The comment above the describe says a reference to OLD_ADR is caught by the "docs/adr にない" check instead, so coverage is the same, but the line reads as if it checks something.
+        fix: Either drop that line and leave the comment as the explanation, or say on the line itself that it only guards against the finding text appearing at all.
