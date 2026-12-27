@@ -4,7 +4,7 @@
 // - 行を押すとエディタ領域のパネルに詳細が開くこと（Webview → 拡張ホストのやり取り）
 // - ウィンドウ全体（ワークベンチと Webview）に CSP 違反と捕まえていない例外が 1 つもないこと（検出が効くことは、Webview の中でわざと違反と例外を起こして確かめる）
 // - 未 push のコミットがある間はタイトル行の同期のボタンが点付きになり、押して同期すると元に戻ること（UI-6）
-// - ライトとダークのテーマでスクリーンショット（カンバン・バックログ・「表示」のメニュー・行のラベルで絞ったところ・統合済みの名前で絞ったところ・詳細のラベルの語彙の選択・更新日で並べたメニューと行・選んだ行の帯と ID のコピーの形のメニューとコピーした後の帯・頼む小窓とコピーした後のボタン・Epic の札に触れて光らせた行・選んでいる Epic の見出し・Run の丸と回数を出した Done の行・実行計画の依存グラフ・設定画面と見直しとマージの進め方の選択欄とブランチ戦略の節とそのグラフを統合の線まで横に送ったところと選んだモードの図の下見と書き先を出した確かめと保存の通知と「自分だけ変える」と「チームの値を変える」で開いた欄と「自分だけ変える」で空にしたときの知らせと振り返りの節と Workflow のタブ・履歴の見方の切り替え・Walkthrough の「エージェントの指示を書く」ステップ）を test/vscode/screenshots/ に出すこと
+// - ライトとダークのテーマでスクリーンショット（カンバン・バックログ・「表示」のメニュー・行のラベルで絞ったところ・統合済みの名前で絞ったところ・詳細のラベルの語彙の選択・更新日で並べたメニューと行・選んだ行の帯と ID のコピーの形のメニューとコピーした後の帯・頼む小窓とコピーした後のボタン・Epic の札に触れて光らせた行・選んでいる Epic の見出し・Run の丸と回数を出した Done の行・実行計画の依存グラフ・設定画面と見直しとマージの進め方の選択欄と models の表とブランチ戦略の節とそのグラフを統合の線まで横に送ったところと選んだモードの図の下見と書き先を出した確かめと保存の通知と「自分だけ変える」と「チームの値を変える」で開いた欄と「自分だけ変える」で空にしたときの知らせと振り返りの節と Workflow のタブ・履歴の見方の切り替え・Walkthrough の「エージェントの指示を書く」ステップ）を test/vscode/screenshots/ に出すこと
 // - 導入のチェックリストの「アンインストール」の節で、消すものを確かめてから一時リポジトリを外せること（閉じた節・開いた節・確認・外した後の知らせを撮る。
 //   ボードを消すので、ボードの要る検査の後に置く。HOME は一時ディレクトリなので、手元の個人の設定には触れない）
 // VS Code 本体のダウンロードと画面が要るので mise run test には入れず、mise run test:vscode で回す（先に mise run build）
@@ -572,6 +572,16 @@ describe("VS Code の実機の左パネル", () => {
     for (const theme of ["dark", "light"] as const) {
       await host.setTheme(theme);
       const shot = await host.screenshot("config-review-mode", theme);
+      await access(shot.sidebar);
+    }
+    // models の表：行は全体の 3 段階（light・standard・heavy）だけで、agent ごとの列はない（t1465）
+    const models = sidebar.locator(".config-models");
+    expect(await models.locator("tbody tr[data-tier]").count()).toBe(3);
+    expect(await models.locator("td.config-model-cell").count()).toBe(3);
+    await models.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-models", theme);
       await access(shot.sidebar);
     }
     // ブランチ戦略の節の先頭：config.branching が値から読み取ったモードと git のグラフ（描くだけ）。節の見出しから撮る
