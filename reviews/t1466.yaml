@@ -2,13 +2,6 @@ ticket: t1466
 rounds:
   - at: 2026-12-27T19:03:49Z
     findings:
-      - severity: heavy
-        category: docs left stale by a changed behavior
-        cause: implementation
-        file: packages/core/src/guide/guide-run.md
-        line: 12
-        reason: "This PR removes the Codex detection (CODEX_THREAD_ID), so dg can now tell only Claude Code from the environment. For every other agent, ticket claim without --agent opens no Run (it only warns) and run start without --agent is a usage error. docs/usage.md and usage.ja.md now say so ('other agents pass their name with --agent'). But the guides that hook-less agents actually follow still say plainly that `ticket claim` opens the implementation Run and that its ID is in data.run: guide-run.md:12 ('When the parent opens the Run itself'), guide-overview.md:13, and guide-work.md:70 ('Remove --no-run from the claim ... claim opens the implementation Run'). The claim that `dg next` gives (next.ts:586, help at next.ts:994) carries no --agent either. So a Codex session that follows the guide now gets no Run, where before this PR it got one."
-        fix: In guide-run.md 'When the parent opens the Run itself' (and the matching sentences in guide-overview.md:13 and guide-work.md:70), say that dg detects only Claude Code from the environment, so any other agent adds `--agent <its name>` to the claim and the fix claim (and to `run start`). Without it the claim opens no Run. Keep the next.ts help in step with that.
       - severity: light
         category: dead code
         cause: implementation
@@ -44,3 +37,19 @@ rounds:
         line: 845
         reason: The References section lists only agents/index.ts, agents/adapters/, and docs/usage.md. The diff also reaches the web translations (l10n-core.ts, l10n.test.ts), the test environment filters (vitest.config.ts, test/vscode/host.ts, host.test.ts), commands/run.test.ts, and docs/how-it-works(.ja).md. These all follow from removing the Adapters, so the spread is reasonable. The AC already covers README, the ADRs, and requirements.md.
         fix: No code change is needed. Next time, list the translation table and the env filters in References.
+  - at: 2026-12-27T19:18:05Z
+    findings:
+      - severity: heavy
+        category: docs left stale by a changed behavior
+        cause: implementation
+        file: packages/core/src/guide/guide-work.md
+        line: 119
+        reason: The fix added the --agent note to guide-work.md:70, guide-run.md, guide-overview.md and the dg next help. But step 1 of 'Work that needs no PR' in the same guide still says plainly '(... when no dg hook reaches it, claim opens a Run)' for `ticket claim <id> --without-branch`. Since this PR removed the Codex detection, a hook-less agent other than Claude Code that follows this step without --agent gets no Run (the claim only warns; ticket.ts openClaimRun / agentFromEnv). This is the same stale statement the previous heavy finding was about, in another step of a guide that reaches the changed behavior. The new bullet in guide-run.md:11 names only 'the claim, the claim for a fix, and run start', so it does not clearly cover the --without-branch claim either.
+        fix: In guide-work.md:119 write 'when no dg hook reaches it, claim opens a Run (an agent other than Claude Code adds `--agent <its name>`; without it no Run opens)', or point to the first bullet of 'When the parent opens the Run itself' in `dg guide run`. Update the snapshot in packages/cli/src/__snapshots__/guide.test.ts.snap.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/how-it-works.md
+        line: 99
+        reason: The user docs still say, for agents the hooks do not reach, 'work the parent does itself gets its Run from the claim (a repeated claim and `run start` also open one)' (how-it-works.md:99, how-it-works.ja.md:100) and '(a claim opens the implement Run)' (how-it-works.md:199, how-it-works.ja.md:199, a line this PR edited). With the Codex detection gone, that holds for other agents only when they pass --agent. usage.md:421 and usage.ja.md:421, which these lines link to, now say so, so the reader can find it, but the overview no longer matches.
+        fix: Add to how-it-works.md:99 and :199 (and the same lines of how-it-works.ja.md) that agents other than Claude Code pass their name with --agent, or reword them to 'a claim with --agent opens the implement Run'.
