@@ -7,7 +7,7 @@
 // 項目ごとの範囲（scope）もここで決める：local の項目だけが、Git に入らない個人の設定（deguboard-local/config.yaml）で上書きできる
 
 import { z } from "zod";
-import { checkAgentNames, detectableAgentNames } from "../agents/index.js";
+import { checkAgentNames } from "../agents/index.js";
 import { GUIDE_TOPICS } from "../guide/topics.js";
 import { BRANCHING_MODES, BRANCHING_UNITS } from "./branching.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
@@ -147,27 +147,8 @@ const noteField = described(z.string().default(""), {
   empty: "Inserts nothing",
 });
 
-/** Plan の難しさの段階（PL-1）。models.<tier> と models.<agent>.<tier> の鍵 */
+/** Plan の難しさの段階（PL-1）。models.<tier> の鍵 */
 const MODEL_TIERS = ["light", "standard", "heavy"] as const;
-
-/**
- * models.<agent>.<tier> の項目。モデル名は製品ごとに違うので、dg next を呼んだ agent ごとに models.<tier> を上書きできる。
- * どの agent も同じ実体なので、文は段階ごとに 1 つだけ持つ（agent の名前は鍵が示す）
- */
-const agentModelsSchema = z
-  .looseObject(
-    Object.fromEntries(
-      MODEL_TIERS.map((tier) => [
-        tier,
-        described(z.string().default(""), {
-          summary: `Model for Plan tier ${tier} when this agent calls dg next`,
-          description: `Model for Plan tier ${tier} when the agent in this key calls dg next (it overrides models.${tier} for that agent). When empty, models.${tier}`,
-          empty: `models.${tier} is used`,
-        }),
-      ]),
-    ) as Record<(typeof MODEL_TIERS)[number], z.ZodDefault<z.ZodString>>,
-  )
-  .prefault({});
 
 /** 指標の値の良い向き。higher は大きいほど良く、lower は小さいほど良い */
 export const RETRO_GRADE_DIRECTIONS = ["higher", "lower"] as const;
@@ -565,9 +546,6 @@ export const configSchema = z.looseObject({
         example: "opus",
         empty: PARENT_MODEL,
       }),
-      // agent ごとの上書き（models.<agent>.<tier>）。鍵は、呼んだ agent を判定できる Adapter だけから作る。
-      // 判定できない agent（detect を持たない Adapter）の鍵は dg next が決して引かず、設定しても黙って無視されるため
-      ...Object.fromEntries(detectableAgentNames().map((agent) => [agent, agentModelsSchema])),
     })
     .prefault({}),
   guide: z
@@ -685,10 +663,6 @@ const LOCAL_KEYS: ReadonlySet<string> = new Set([
   "commit.mode",
   "push.mode",
   ...MODEL_TIERS.map((tier) => `models.${tier}`),
-  // agent ごとのモデル名も、使えるモデルが人ごとに違うので個人で上書きできる
-  ...detectableAgentNames().flatMap((agent) =>
-    MODEL_TIERS.map((tier) => `models.${agent}.${tier}`),
-  ),
   "notify.approvals",
   // 同時に回せる数はマシンの重さと契約の上限で人ごとに違う
   "work.parallel",

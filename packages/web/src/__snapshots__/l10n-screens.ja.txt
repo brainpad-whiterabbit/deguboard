@@ -276,13 +276,13 @@ Workflow
 [placeholder] 設定を検索（名前・キー・説明）
 [aria-label] 設定を絞り込む
 すべて
-37
-チームで変えた
 31
+チームで変えた
+25
 自分で変えている
 2
 自分で変えられる
-18
+12
 チームの設定と自分の上書き
 欄は今効いている値。直すと deguboard ブランチの
 config.yaml
@@ -335,8 +335,8 @@ manual
 push.mode
 push.mode
 エージェント
-17 項目
-変更 17
+11 項目
+変更 11
 テストのコマンド
 [title] 既定の 空 に戻す
 [aria-label] 既定に戻す
@@ -477,8 +477,8 @@ Iteration に入らずに進んだチケットを dg lint が指摘する
 詳しく
 lint.require_iteration
 lint.require_iteration
-[title] Plan の段階ごとに使うモデル。agent の列は、その agent が dg next を呼んだときに共通の値の代わりに使い、空なら共通の値に従う
-Plan の段階ごとに使うモデル。agent の列は、その agent が dg next を呼んだときに共通の値の代わりに使い、空なら共通の値に従う
+[title] Plan の段階ごとに使うモデル
+Plan の段階ごとに使うモデル
 詳しく
 段階 light のモデル
 models.light
@@ -495,39 +495,6 @@ models.heavy
 Plan の段階 heavy に使うモデル
 models.heavy
 空のとき: 親のモデル
-段階 light のモデル（Claude Code）
-models.claude-code.light
-この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
-models.claude-code.light
-空のとき: models.light を使う
-段階 standard のモデル（Claude Code）
-models.claude-code.standard
-この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
-models.claude-code.standard
-空のとき: models.standard を使う
-段階 heavy のモデル（Claude Code）
-models.claude-code.heavy
-この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
-models.claude-code.heavy
-空のとき: models.heavy を使う
-段階 light のモデル（Codex）
-models.codex.light
-この agent が dg next を呼んだときに、Plan の段階 light に使うモデル
-models.codex.light
-空のとき: models.light を使う
-段階 standard のモデル（Codex）
-models.codex.standard
-この agent が dg next を呼んだときに、Plan の段階 standard に使うモデル
-models.codex.standard
-空のとき: models.standard を使う
-段階 heavy のモデル（Codex）
-models.codex.heavy
-この agent が dg next を呼んだときに、Plan の段階 heavy に使うモデル
-models.codex.heavy
-空のとき: models.heavy を使う
-共通
-Claude Code
-Codex
 light
 [title] 既定の  に戻す
 [aria-label] 既定に戻す
@@ -536,24 +503,6 @@ light
 [aria-label] エージェントに頼む（設定の項目 models.light）
 [aria-label] 段階 light のモデル
 [placeholder] 例 haiku
-[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
-自分だけ変える
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 models.claude-code.light）
-[aria-label] 段階 light のモデル（Claude Code）
-[placeholder] 親のモデル（共通に従う）
-[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
-自分だけ変える
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 models.codex.light）
-[aria-label] 段階 light のモデル（Codex）
-[placeholder] 親のモデル（共通に従う）
 [title] この clone だけの値で上書きする（deguboard-local/config.yaml）
 自分だけ変える
 standard
@@ -566,24 +515,6 @@ standard
 [placeholder] 例 sonnet
 [title] この clone だけの値で上書きする（deguboard-local/config.yaml）
 自分だけ変える
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 models.claude-code.standard）
-[aria-label] 段階 standard のモデル（Claude Code）
-[placeholder] 親のモデル（共通に従う）
-[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
-自分だけ変える
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 models.codex.standard）
-[aria-label] 段階 standard のモデル（Codex）
-[placeholder] 親のモデル（共通に従う）
-[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
-自分だけ変える
 heavy
 [title] 既定の  に戻す
 [aria-label] 既定に戻す
@@ -592,24 +523,6 @@ heavy
 [aria-label] エージェントに頼む（設定の項目 models.heavy）
 [aria-label] 段階 heavy のモデル
 [placeholder] 例 opus
-[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
-自分だけ変える
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 models.claude-code.heavy）
-[aria-label] 段階 heavy のモデル（Claude Code）
-[placeholder] 親のモデル（共通に従う）
-[title] この clone だけの値で上書きする（deguboard-local/config.yaml）
-自分だけ変える
-[title] 既定の  に戻す
-[aria-label] 既定に戻す
-↺
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 models.codex.heavy）
-[aria-label] 段階 heavy のモデル（Codex）
-[placeholder] 親のモデル（共通に従う）
 [title] この clone だけの値で上書きする（deguboard-local/config.yaml）
 自分だけ変える
 計測

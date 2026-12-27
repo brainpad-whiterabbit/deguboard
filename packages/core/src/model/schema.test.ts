@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { agentNames, detectableAgentNames } from "../agents/index.js";
 import { findCommand } from "../commands/registry.js";
 import {
   configFields,
@@ -23,11 +22,6 @@ import { workflowDefinitionSchema } from "./workflow.js";
 
 /** 日本語の文字（かな・漢字・全角の記号）。英語で持つ既定の文に混ざっていないかを確かめる */
 const JAPANESE = /[　-ヿ一-鿿＀-￯]/;
-
-/** agent ごとのモデル名の項目（models.<agent>.<tier>）。呼んだ agent を判定できる Adapter の一覧の順 */
-const AGENT_MODEL_KEYS = ["claude-code", "codex"].flatMap((agent) =>
-  ["light", "standard", "heavy"].map((tier) => `models.${agent}.${tier}`),
-);
 
 describe("スキーマ", () => {
   it("チケットの必須項目が揃えば読め、既定値が入る", () => {
@@ -95,7 +89,6 @@ describe("スキーマ", () => {
       "models.light",
       "models.standard",
       "models.heavy",
-      ...AGENT_MODEL_KEYS,
     ]);
     for (const key of [
       "git.base_branch",
@@ -201,54 +194,35 @@ describe("スキーマ", () => {
     expect(overlayLocalConfig(team, undefined)).toEqual({ config: team, local: {}, ignored: [] });
   });
 
-  it("models.<agent>.<tier> は呼んだ agent を判定できる Adapter ごとの項目で、既定は空。個人の設定で上書きでき、判定できない agent（copilot）と Adapter のない agent の鍵は項目にせず無視する（t898）", () => {
-    const byKey = new Map(configFields().map((f) => [f.key, f]));
-    // 判定できる agent の名前は、Adapter の一覧から detect を持つものだけ
-    expect(detectableAgentNames()).toEqual(["claude-code", "codex"]);
-    expect(agentNames()).toContain("copilot");
-    // copilot は判定できず dg next が決して引かないので、効かない項目を出さない
-    expect([...byKey.keys()].filter((key) => key.startsWith("models.copilot."))).toEqual([]);
-    for (const key of AGENT_MODEL_KEYS) {
-      expect(byKey.get(key), key).toMatchObject({ type: "string", default: "", scope: "local" });
-      // 空のときは models.<tier> を使うと説明する
-      const tier = key.split(".")[2];
-      expect(byKey.get(key)?.empty, key).toBe(`models.${tier} is used`);
-      expect(byKey.get(key)?.description, key).toContain(`models.${tier}`);
-    }
-    expect(defaultConfig().models).toEqual({
-      light: "",
-      standard: "",
-      heavy: "",
-      "claude-code": { light: "", standard: "", heavy: "" },
-      codex: { light: "", standard: "", heavy: "" },
-    });
+  it("models は全体の 3 段階だけで、個人の設定で上書きできる。前の版の models.<agent>.<tier> は項目になく、チームの config では読み込めて効かず、個人の config では ignored として返る（t1465）", () => {
+    const modelKeys = configFields()
+      .filter((f) => f.key.startsWith("models."))
+      .map((f) => [f.key, f.scope, f.default]);
+    expect(modelKeys).toEqual([
+      ["models.light", "local", ""],
+      ["models.standard", "local", ""],
+      ["models.heavy", "local", ""],
+    ]);
+    expect(defaultConfig().models).toEqual({ light: "", standard: "", heavy: "" });
+    // チームの config：未知の鍵として読み込めて、値の形も確かめない（前の版の書き方がどうでも読み込みを壊さない）
     const team = configSchema.parse({
-      models: { heavy: "opus", codex: { heavy: "gpt-team", light: "gpt-mini" } },
+      models: { heavy: "opus", codex: { heavy: "gpt-team" }, "claude-code": { heavy: 1 } },
     });
     expect(team.models.heavy).toBe("opus");
+    // 個人の config：スキーマにない項目として無視し、チームの値のまま
     const { config, local, ignored } = overlayLocalConfig(team, {
       models: {
+        standard: "sonnet",
         codex: { heavy: "gpt-mine" },
         "claude-code": { standard: "sonnet" },
-        copilot: { heavy: "y" },
-        other: { heavy: "x" },
       },
     });
-    expect(config.models).toMatchObject({
-      heavy: "opus",
-      codex: { light: "gpt-mini", standard: "", heavy: "gpt-mine" },
-      "claude-code": { light: "", standard: "sonnet", heavy: "" },
-    });
-    expect(local).toEqual({
-      "models.codex.heavy": "gpt-mine",
-      "models.claude-code.standard": "sonnet",
-    });
+    expect(config.models).toMatchObject({ light: "", standard: "sonnet", heavy: "opus" });
+    expect(local).toEqual({ "models.standard": "sonnet" });
     expect(ignored).toEqual([
-      { key: "models.copilot.heavy", reason: "Not in the schema" },
-      { key: "models.other.heavy", reason: "Not in the schema" },
+      { key: "models.codex.heavy", reason: "Not in the schema" },
+      { key: "models.claude-code.standard", reason: "Not in the schema" },
     ]);
-    // 文字列でない値は弾く
-    expect(configSchema.safeParse({ models: { codex: { heavy: 1 } } }).success).toBe(false);
   });
 
   it("振り返りの観点の既定は Agentic-Agile の評価の枠組みにもとづく 7 つと規模（scale）の 8 つで、どれも名前と問いを持ち、指標の定義は空（t847・t1286）", () => {
@@ -680,7 +654,6 @@ describe("スキーマ", () => {
       "models.light",
       "models.standard",
       "models.heavy",
-      ...AGENT_MODEL_KEYS,
       "guide.notes.overview",
       "guide.notes.import",
       "guide.notes.assign",

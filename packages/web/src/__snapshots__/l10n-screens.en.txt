@@ -276,13 +276,13 @@ Workflow
 [placeholder] Search settings (name, key, description)
 [aria-label] Filter settings
 All
-37
-Changed by the team
 31
+Changed by the team
+25
 Changed by me
 2
 I can change
-18
+12
 The team's settings and your overrides
 Each field shows the value in effect. A change is written to
 config.yaml
@@ -335,8 +335,8 @@ Details
 push.mode
 auto: push on every commit / manual: dg sync pushes (immediate operations push even in manual)
 Agents
-17 settings
-17 changed
+11 settings
+11 changed
 Test command
 [title] Reset to default Empty
 [aria-label] Reset to Default
@@ -477,8 +477,8 @@ Have dg lint flag tickets worked on outside an Iteration
 Details
 lint.require_iteration
 Whether dg lint flags tickets that moved past todo or abandoned without being in an Iteration (except done tickets in closed Epics). When it is true, dg ticket claim, and dg ticket move from todo to in_progress or review, add a ticket with no Iteration to one (see dg ticket claim --help)
-[title] Model for each Plan tier. An agent's column is used instead of the common value when that agent calls dg next, and follows the common value when empty
-Model for each Plan tier. An agent's column is used instead of the common value when that agent calls dg next, and follows the common value when empty
+[title] Model for each Plan tier
+Model for each Plan tier
 Details
 Model for tier light
 models.light
@@ -495,39 +495,6 @@ models.heavy
 Model for Plan tier heavy
 Model for Plan tier heavy (design decisions, data shapes, multiple packages, bugs of unknown cause). When empty, the parent's model
 When empty: The parent's model
-Model for tier light (Claude Code)
-models.claude-code.light
-Model for Plan tier light when this agent calls dg next
-Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
-When empty: models.light is used
-Model for tier standard (Claude Code)
-models.claude-code.standard
-Model for Plan tier standard when this agent calls dg next
-Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
-When empty: models.standard is used
-Model for tier heavy (Claude Code)
-models.claude-code.heavy
-Model for Plan tier heavy when this agent calls dg next
-Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
-When empty: models.heavy is used
-Model for tier light (Codex)
-models.codex.light
-Model for Plan tier light when this agent calls dg next
-Model for Plan tier light when the agent in this key calls dg next (it overrides models.light for that agent). When empty, models.light
-When empty: models.light is used
-Model for tier standard (Codex)
-models.codex.standard
-Model for Plan tier standard when this agent calls dg next
-Model for Plan tier standard when the agent in this key calls dg next (it overrides models.standard for that agent). When empty, models.standard
-When empty: models.standard is used
-Model for tier heavy (Codex)
-models.codex.heavy
-Model for Plan tier heavy when this agent calls dg next
-Model for Plan tier heavy when the agent in this key calls dg next (it overrides models.heavy for that agent). When empty, models.heavy
-When empty: models.heavy is used
-Common
-Claude Code
-Codex
 light
 [title] Reset to default 
 [aria-label] Reset to Default
@@ -536,24 +503,6 @@ light
 [aria-label] Ask Agent (Setting models.light)
 [aria-label] Model for tier light
 [placeholder] e.g. haiku
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.claude-code.light)
-[aria-label] Model for tier light (Claude Code)
-[placeholder] The parent's model (follows common)
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.codex.light)
-[aria-label] Model for tier light (Codex)
-[placeholder] The parent's model (follows common)
 [title] Override with a value for this clone only (deguboard-local/config.yaml)
 Change for me only
 standard
@@ -566,24 +515,6 @@ standard
 [placeholder] e.g. sonnet
 [title] Override with a value for this clone only (deguboard-local/config.yaml)
 Change for me only
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.claude-code.standard)
-[aria-label] Model for tier standard (Claude Code)
-[placeholder] The parent's model (follows common)
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.codex.standard)
-[aria-label] Model for tier standard (Codex)
-[placeholder] The parent's model (follows common)
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
 heavy
 [title] Reset to default 
 [aria-label] Reset to Default
@@ -592,24 +523,6 @@ heavy
 [aria-label] Ask Agent (Setting models.heavy)
 [aria-label] Model for tier heavy
 [placeholder] e.g. opus
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.claude-code.heavy)
-[aria-label] Model for tier heavy (Claude Code)
-[placeholder] The parent's model (follows common)
-[title] Override with a value for this clone only (deguboard-local/config.yaml)
-Change for me only
-[title] Reset to default 
-[aria-label] Reset to Default
-↺
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting models.codex.heavy)
-[aria-label] Model for tier heavy (Codex)
-[placeholder] The parent's model (follows common)
 [title] Override with a value for this clone only (deguboard-local/config.yaml)
 Change for me only
 Metrics

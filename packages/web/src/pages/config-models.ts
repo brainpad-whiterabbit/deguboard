@@ -1,5 +1,5 @@
-// 設定画面（config.tsx）の「エージェント」の節で、models.<tier> と agent ごとの上書き models.<agent>.<tier> を、
-// 行が段階・列が共通と agent の 1 つの表に並べるための分け方。欄ごとの保存・上書き・検索は、ほかの行と同じ処理（config.tsx の rowOf）を使う。
+// 設定画面（config.tsx）の「エージェント」の節で、models.<tier> を段階ごとの行の 1 つの表に並べるための分け方。
+// 欄ごとの保存・上書き・検索は、ほかの行と同じ処理（config.tsx の rowOf）を使う。
 // ここの関数は項目の一覧を読むだけで、何も書かない（組み合わせは config-models.test.ts が確かめる）
 
 import type { ConfigField } from "../types.js";
@@ -10,69 +10,39 @@ import type { ConfigField } from "../types.js";
  */
 const MODEL_TIERS = ["light", "standard", "heavy"] as const;
 
-/** 共通の列（models.<tier>）の ID。agent の名前と重ならないよう、鍵に使えない文字を含める */
-export const COMMON_COLUMN = "*";
-
-/** models の表の欄の位置。column は COMMON_COLUMN か agent の名前（models.<agent>.<tier> の <agent>） */
-export interface ModelCellPlace {
-  tier: string;
-  column: string;
-}
-
-/** 項目のキーが表の欄なら、その位置。models.<tier> と models.<agent>.<tier> で、<tier> が MODEL_TIERS のものだけ */
-export function modelCellOf(key: string): ModelCellPlace | null {
+/** 項目のキーが表の欄（models.<tier> で、<tier> が MODEL_TIERS のもの）なら、その段階 */
+export function modelTierOf(key: string): string | null {
   const parts = key.split(".");
-  if (parts[0] !== "models") return null;
-  const tier = parts[parts.length - 1]!;
-  if (!(MODEL_TIERS as readonly string[]).includes(tier)) return null;
-  if (parts.length === 2) return { tier, column: COMMON_COLUMN };
-  if (parts.length === 3) return { tier, column: parts[1]! };
-  return null;
+  if (parts.length !== 2 || parts[0] !== "models") return null;
+  return (MODEL_TIERS as readonly string[]).includes(parts[1]!) ? parts[1]! : null;
 }
 
-/** models の表。tiers は行、columns は列（共通が先、agent は項目の並び順）、cells は「段階 列」→ 項目 */
-export interface ModelGrid {
-  tiers: string[];
-  columns: string[];
-  cells: ReadonlyMap<string, ConfigField>;
-}
-
-/** 欄を引く鍵 */
-export function cellKey(tier: string, column: string): string {
-  return `${tier} ${column}`;
+/** models の表の行。段階と、その欄の項目 */
+export interface ModelRow {
+  tier: string;
+  field: ConfigField;
 }
 
 /**
- * 項目を表に分ける。表の欄にならない項目は rest に残す。行と列は、渡した項目（検索と絞り込みに当たった項目）にある段階と列だけにし、
- * 当たらなかった欄は空にする（画面は空の欄を出さず、当たった欄だけを出す）。欄が 1 つもなければ grid は null
+ * 項目を表に分ける。表の欄にならない項目は rest に残す。行は、渡した項目（検索と絞り込みに当たった項目）にある段階だけを
+ * 段階の順に並べる。欄が 1 つもなければ rows は空（画面は表を出さない）
  */
-export function modelGrid(fields: readonly ConfigField[]): {
-  grid: ModelGrid | null;
+export function modelRows(fields: readonly ConfigField[]): {
+  rows: ModelRow[];
   rest: ConfigField[];
 } {
   const rest: ConfigField[] = [];
-  const cells = new Map<string, ConfigField>();
-  const tiers = new Set<string>();
-  const agents: string[] = [];
-  let common = false;
+  const byTier = new Map<string, ConfigField>();
   for (const f of fields) {
-    const place = modelCellOf(f.key);
-    if (place === null) {
-      rest.push(f);
-      continue;
-    }
-    cells.set(cellKey(place.tier, place.column), f);
-    tiers.add(place.tier);
-    if (place.column === COMMON_COLUMN) common = true;
-    else if (!agents.includes(place.column)) agents.push(place.column);
+    const tier = modelTierOf(f.key);
+    if (tier === null) rest.push(f);
+    else byTier.set(tier, f);
   }
-  if (cells.size === 0) return { grid: null, rest };
   return {
-    grid: {
-      tiers: MODEL_TIERS.filter((t) => tiers.has(t)),
-      columns: [...(common ? [COMMON_COLUMN] : []), ...agents],
-      cells,
-    },
+    rows: MODEL_TIERS.flatMap((tier) => {
+      const field = byTier.get(tier);
+      return field ? [{ tier, field }] : [];
+    }),
     rest,
   };
 }
