@@ -15,7 +15,7 @@ AI エージェント（Claude Code・Codex など）がチケットを処理す
 ### ツールはエージェントを起動も監視もしない
 
 - `dg`・サーバー・VS Code 拡張は、チケットの作業のためにエージェントを起動しない。実行中のプロセスも監視しない（EX-1）。harness のフックの扱いは [ADR-025](ADR-025-runs-by-hooks.md)・[ADR-026](ADR-026-guard-pr-and-data.md)
-- エージェントは Bash から `dg` を呼んでチケットを読み書きし、手順は `dg guide <topic>` が出す（AG-1）。Claude Code 向けには guide を読む薄い Skill を配り（AG-2）、ほかのエージェントは同じ手順に従う。特定の AI 製品に依存する処理は Adapter（[ADR-033](ADR-033-architecture.md)）に閉じ、Adapter は Claude Code だけに置く（ほかのエージェントは `--agent` で名乗り、使用量は取り込まない。[ADR-029](ADR-029-work-metrics.md)）
+- エージェントは Bash から `dg` を呼んでチケットを読み書きし、手順は `dg guide <topic>` が出す（AG-1）。Claude Code 向けには guide を読む薄い Skill を配り（AG-2）、ほかのエージェントは同じ手順に従う。特定の AI 製品に依存する処理は Adapter（[ADR-033](ADR-033-architecture.md)）に閉じる（Adapter を置く製品は [ADR-029](ADR-029-work-metrics.md)）
 - 主体（human / agent）は Adapter のフックが環境に入れて決め、フックのない製品では申告（`--actor` か `DEGUBOARD_ACTOR`）に従う。申告がなければ human で、その製品では guide の手順が必ず agent を名乗る。こうして Workflow が人に限った遷移をエージェントから遠ざける
 - 権限管理や偽装の防止はしない（同じリポジトリに書ける人を信頼する）
 
@@ -43,8 +43,7 @@ AI エージェント（Claude Code・Codex など）がチケットを処理す
 
 ### Run はチケットの状態を決めない
 
-- Git に入れるのは Run の完了時の集計だけ（RN-3）。ツールが Run を見失っても、チケットの状態はブランチの事実で進む
-- Run の開け閉めは [ADR-025](ADR-025-runs-by-hooks.md)、記録するものは [ADR-029](ADR-029-work-metrics.md)
+- Run は作業の実績の記録で、チケットの状態の判定に使わない。ツールが Run を見失っても、チケットの状態はブランチの事実で進む
 
 ### Plan を第一級のエンティティにする
 
@@ -93,5 +92,5 @@ AI エージェント（Claude Code・Codex など）がチケットを処理す
 - **PR の状態を照合の必須条件にする**：`gh` と GitHub に依存し、PR のない業務で使えない
 - **Plan を持たず Iteration だけで進める**：実行順と承認の記録を置く場所がない
 - **段階（`tier`）をチケットに、モデル名を Plan に書く**：難しさは進め方の判断でチケットの約束でない。モデル名は Adapter と世代に縛られるので、計画の記録でなく環境の設定に置く
-- **モデル名の対応を agent ごとにも持つ（`models.<agent>.<tier>`）**：手順を進める agent が Claude Code だけで、全体の対応と重なるだけになる。前の版が書いた鍵は効かず、チームの config に値が残っていれば、なくした項目として警告する（`packages/core/src/storage/removed-config-keys.ts`）
+- **モデル名の対応を agent ごとにも持つ（`models.<agent>.<tier>`）**：全体の対応と重なるだけになる
 - **Plan の順を `depends_on` で表す**：順がチケットに残り、Plan を閉じても別の Plan や Plan の外の着手を止め、順を変えるたびにチケットを書き換える
