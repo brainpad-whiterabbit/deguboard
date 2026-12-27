@@ -845,26 +845,6 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "Run {0} の会話記録の場所（deguboard-local/transcripts/）のファイルを読めない。使用量は null のまま",
     },
-  "Run {0} not found in the Codex conversation record. Usage is left as null": {
-    ja: "Codex の会話記録に Run {0} が見つからない。使用量は null のまま",
-  },
-  "The Codex conversation record has no usage (token_count) in the period of Run {0}. Usage is left as null":
-    {
-      ja: "Codex の会話記録に、Run {0} の期間の使用量（token_count）がない。使用量は null のまま",
-    },
-  "Cannot get {0} from the Codex conversation record. Left as null": {
-    ja: "Codex の会話記録から {0} を取れない。null のまま",
-  },
-  "Run {0} not found in the Copilot session record. Usage is left as null": {
-    ja: "Copilot のセッションの記録に Run {0} が見つからない。使用量は null のまま",
-  },
-  "The Copilot session record has no usage (session.usage_record) in the period of Run {0}. Usage is left as null":
-    {
-      ja: "Copilot のセッションの記録に、Run {0} の期間の使用量（session.usage_record）がない。使用量は null のまま",
-    },
-  "Cannot get {0} from the Copilot session record. Left as null": {
-    ja: "Copilot のセッションの記録から {0} を取れない。null のまま",
-  },
   // git.data_remote を none にしたときの知らせと拒否（config.set。core の commands/data-remote-none.ts）。{0} の none は値なので訳さない。
   // 共有に戻すコマンド（run {1}）のうち、チームの値に添える括弧の説明は下の鍵で入れ子に訳す
   "The board's data stays on this machine: dg does not fetch or push it (git.data_remote is {0}), and work branches and pull requests still use the code's remote. git push --all and git push --mirror still send the local deguboard branch to a remote, so do not use them in this repository. To share the board later, run {1}, then dg sync: the whole history of the data, including the Run records, is pushed":

@@ -18,6 +18,7 @@
 - 数は公式に提供される使用量の情報（今は会話記録）から取る。エージェントに数字を言わせて書かない
 - 取れない指標は `null` にして警告する。架空の値で補完せず、推定した値には `estimated: true` を付ける（RN-2）
 - エージェントごとに取得方法が違う部分は Adapter が吸収する。Run のエージェント名も、省けば Adapter が dg を呼んだプロセスの環境から判定する（エージェントに名前を言わせずに済む）
+- Adapter は Claude Code だけに置く。ほかのエージェントの Run も記録するが、会話記録から取る値は `null` のまま警告する
 
 ### 記録するもの
 
@@ -84,7 +85,7 @@
 
 エージェント名の判定・ツールの種類の分け方・数える範囲と重なりの分け方・待ちの区間の数え方と数えない Run・検査とテストに数えるコマンド・モデル名の選び方・実装の Run を開け閉めする操作と結果・閉じる時刻・`run refresh` が取り直す値と範囲・抜けの指摘の条件は、次のコードとテスト（同じ名前の `.test.ts`）とヘルプが正本で、「なぜ」はそのコメントとテスト名にある。
 
-- `packages/core/src/agents/index.ts`（`detectAgent`・読む許可）・`packages/core/src/agents/adapters/`（製品ごとの Adapter の冒頭と、`transcript.ts` の `bindFile`・`OverlapClaims`）・`packages/core/src/agents/agents.test.ts`・`packages/core/src/agents/check-commands.ts`
+- `packages/core/src/agents/index.ts`（`detectAgent`・読む許可）・`packages/core/src/agents/adapters/`（Claude Code の Adapter の冒頭と、`transcript.ts` の `bindFile`・`OverlapClaims`）・`packages/core/src/agents/agents.test.ts`・`packages/core/src/agents/check-commands.ts`
 - `packages/core/src/model/run.ts`（Run の形）・`packages/core/src/commands/run.ts`（`run start`・`run finish`・`run refresh` と、その `--help`）・`packages/core/src/run/record.ts`
 - `packages/core/src/commands/ticket.ts`（`ticket update --pr`）・`claim-judge.ts`（claim と reclaim の拒否と、もう一度の claim が手直しの始まりとして進むか）・`run-open-judge.ts`（claim と `run start` が Run を開くか）・`setup.ts`（照合が閉じる Run と `dg lint`）・`reconcile-judge.ts`（照合が閉じる Run の結果と finished_at）・`run-close-judge.ts`（チケットの操作と照合が共に使う、閉じる Run の結果と手直しの finished_at）と、結合テストの `commands-flow-reconcile.test.ts`・`commands-flow-reclaim.test.ts`
 - `packages/core/src/model/metrics.ts`・`packages/core/src/commands/metrics.ts`（`dg metrics show --help`・`dg metrics lines --help`・`dg metrics sources --help`）・`packages/core/src/git/facts.ts`（PR の行数と変えたファイル、`dg merge` の記録のコミットが変えたファイル）
@@ -105,6 +106,7 @@
 - 親の使用量を Run で測るには Run の形と多くのコードを変えることになる。親の分は 2026-11-05 の会話記録で単価の比の重みを付けて全体の約 3 割と小さくないが、それを見たうえでも、今はチケットの粒度とモデルの選び方を決める数があれば足りると判断した
 - 集計値を保存せず、チケットに Run の ID を書き足さないのは、Run を足すたびに複数のファイルを書き換えて衝突させないため。所属を Run に写さないのは、チケットを動かしたときに Run と食い違うため
 - トークンの大半は cache_read なので、合計を行数で割ると読んだ文脈の量だけが見え、書いた量の違いが埋もれる。行数をチケットに持つのは、表示のたびに gh を呼ばずに済み、gh のないマシンでも同じ数になるため
+- Adapter を Claude Code だけに置くのは、会話記録の形は製品の版で黙って変わり、Skill とフックの対象でない製品の記録は確かめ続けられないため。Codex・Copilot の Adapter は 2026-11 の試しのほかに使われなかった
 - 記録のパスはホームのパスとユーザ名を含み、Git に入れると他人に見え、別のマシンでは読めないので、マシンごとのローカルに置き、Git にはセッション ID だけを残す
 
 ## 採らなかった案
@@ -125,4 +127,5 @@
 - **AI に振り返りを書かせて数字を残す**：正確でない
 - **失敗した結果の文を読んで失敗の種類に分ける**：結果の中身を読むことになる
 - **会話の中身を記録する**：個人データと秘密情報が Git に入る
+- **Codex・Copilot CLI の Adapter を置く**：試しのほかに使われず、記録の形を確かめ続けられない
 - **Run の ID が最初に出た会話記録だけで結び付ける**：後から開いた見直しの応答を数えられない。場所がないときの落ち先にだけ残す

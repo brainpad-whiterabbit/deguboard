@@ -828,7 +828,8 @@ describe("run", () => {
       agent: "my-bot",
     });
     expect(given.data).toMatchObject({ agent: "my-bot" });
-    for (const env of [{}, { CLAUDECODE: "1", CODEX_THREAD_ID: "t" }]) {
+    // Adapter のない製品（Codex など）の変数だけでは判定しない
+    for (const env of [{}, { CODEX_THREAD_ID: "t" }]) {
       ctx.env = env;
       await expect(
         runCommand(runStart, ctx, { ticket: "t1", step: "review" }),
@@ -1580,7 +1581,8 @@ describe("run finish の使用量の取り込み（MT-1・MT-2・MT-4）", () =>
     ).data as Run;
     ctx.now = () => t(10);
     const other = await runCommand(runStart, ctx, { ticket: "t2", step: "review", agent: "codex" });
-    expect(other.warnings).toEqual([]);
+    // 違う agent の Run は開いたままと警告しない（codex は Adapter がないので、その警告だけが出る）
+    expect(other.warnings).toEqual([expect.stringContaining("has no Adapter")]);
     const started = await runCommand(runStart, ctx, {
       ticket: "t2",
       step: "implement",
@@ -2195,6 +2197,53 @@ describe("run refresh の取り直し（RN-4・MT-5）", () => {
       ),
     ]);
     expect(await saved(started.id)).toBe(before);
+  });
+
+  it("Adapter を消した codex・copilot の Run（前の版が使用量を取り込んだ記録）も一覧と集計で読め、取り直しは今の値を残す（t1466）", async () => {
+    const { ctx, saved, projectDir } = await closedRuns();
+    const recorded = async (ticket: string, agent: string) => {
+      const s = (await runCommand(runStart, ctx, { ticket, step: "implement", agent })).data as Run;
+      await finishRun(ctx, s.id, {
+        result: "success",
+        usage: { input: 10, output: 20, cache_read: 30, cache_write: 40 },
+        now: new Date(),
+      });
+      return s;
+    };
+    const codex = await recorded("t1", "codex");
+    const copilot = await recorded("t2", "copilot");
+    // 同じ期間に Claude Code の会話記録があっても、codex・copilot の Run には取り込まない
+    await mkdir(projectDir, { recursive: true });
+    await writeFile(
+      path.join(projectDir, "s.jsonl"),
+      JSON.stringify({
+        type: "user",
+        timestamp: codex.started_at,
+        message: { content: codex.id },
+      }) + "\n",
+    );
+    const before = [await saved(codex.id), await saved(copilot.id)];
+    const listed = (await runCommand(runList, ctx, {})).data as RunView[];
+    expect(listed.map((r) => [r.agent, r.usage.input])).toEqual(
+      expect.arrayContaining([
+        ["codex", 10],
+        ["copilot", 10],
+      ]),
+    );
+    const byAgent = await runCommand(metricsShow, ctx, { by: "agent" });
+    expect(byAgent.data.groups.map((g) => [g.key, g.runs, g.input])).toEqual(
+      expect.arrayContaining([
+        ["codex", 1, 10],
+        ["copilot", 1, 10],
+      ]),
+    );
+    const r = await runCommand(runRefresh, ctx, { runs: [codex.id, copilot.id] });
+    expect(r.write).toBeUndefined();
+    expect(r.warnings).toEqual([
+      `Run ${codex.id}: There is no Adapter for agent codex (only claude-code can be imported). Keep the current value`,
+      `Run ${copilot.id}: There is no Adapter for agent copilot (only claude-code can be imported). Keep the current value`,
+    ]);
+    expect([await saved(codex.id), await saved(copilot.id)]).toEqual(before);
   });
 
   it("使用量の 4 つをすべて取り直せたら usage.estimated を外し、一部だけなら残す（RN-2）", async () => {

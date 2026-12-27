@@ -66,7 +66,7 @@ export const timeOf = (entry: Record<string, unknown>): number =>
  * Run の ID が最初に出た時刻が期間の終わり（to）より後のファイルは、その Run の記録でない。
  * 閉じた後に ID を書いた別のセッション（run refresh を呼んだセッションなど）を選ばないために候補から外す。時刻の分からない行（Infinity）は外さない
  */
-export const seenAfterRun = (firstSeen: number, to: number): boolean =>
+const seenAfterRun = (firstSeen: number, to: number): boolean =>
   Number.isFinite(firstSeen) && firstSeen > to;
 
 /** 行の順が少し前後しても読み切るための猶予。期間の終わりからこれだけ過ぎた行で読むのをやめる */
@@ -248,7 +248,7 @@ export async function bindFile(
 /**
  * 選んだファイル（chosen）が譲る相手にしていた Run のうち、読んだほかのファイル（all）で ID が先か同じ時刻に出たものを返す。
  * その Run は Adapter がそちらのファイルに結び付くので、chosen はその Run に譲らず、期間の応答を数える（返した ID は譲る相手から外す）。
- * all は Run を探す範囲と同じ、会話記録の置き場所のすべて（Claude Code は projects/ の下、Codex は sessions/ の下）。
+ * all は Run を探す範囲と同じ、会話記録の置き場所のすべて（Claude Code なら projects/ の下）。
  * all を探す範囲と同じにしておかないと、別の worktree などで始まった Run に譲ってしまう。
  * 同じ時刻のときは、bindFile がパスの順で結び付けるが、ここでは量を落とさない側（譲らない）に倒す。そのため、その時刻の応答は二重に数えられうる
  */

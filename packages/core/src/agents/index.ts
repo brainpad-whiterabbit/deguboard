@@ -4,8 +4,6 @@
 import type { Config } from "../model/config.js";
 import { claudeCodeAdapter } from "./adapters/claude-code.js";
 import { checkCommandsOf } from "./check-commands.js";
-import { codexAdapter } from "./adapters/codex.js";
-import { copilotAdapter } from "./adapters/copilot.js";
 import type {
   AgentAdapter,
   AgentEnv,
@@ -19,7 +17,8 @@ import type {
 
 export type * from "./define.js";
 
-const ADAPTERS: readonly AgentAdapter[] = [claudeCodeAdapter, codexAdapter, copilotAdapter];
+// Adapter は Claude Code だけに置く（理由は先頭のコメントの ADR）。ほかの agent の Run も記録はでき、使用量は null のまま
+const ADAPTERS: readonly AgentAdapter[] = [claudeCodeAdapter];
 
 /** Adapter のある agent の名前 */
 export function agentNames(): string[] {

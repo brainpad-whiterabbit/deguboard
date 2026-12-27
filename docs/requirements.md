@@ -280,7 +280,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - AG-2 `dg skill install` は `dg guide <topic>` を読む英語の薄い Skill を配り、`dg skill uninstall` はそれだけを外す。任意で、スクリプトも許可も持たず、各自が入れる（`.claude/.gitignore` で無視）。古い Skill は dg が警告し、VS Code 拡張が起動時に更新する（新しい版は戻さず、手を加えたものは残す）。足りない Skill は拡張が案内する。細部は `skill-files.ts`
 - AG-3 チケット化（`ticket import`）と、分解・Epic への束ね・依存・Iteration への割り当ては、エージェントが提案して人の承認を得てから行う（手順は `dg guide import`）。起票・着手・マージは人が頼んだ段階までにする（決まりは `dg guide overview`）
 - AG-4 MCP サーバー（`dg mcp`。stdio）は Bash のないクライアントの入口で、ツールを Core のコマンド定義から生成する。CLI と同じ操作ができ（`init` と CLI だけの `guide`・`skill`・`hooks`・`setup`・`uninstall`・`serve`・`open` を除く）、結果は `--json` と同じ形（CL-1）で、主体は常に agent。細部は `packages/cli/src/mcp.ts` とそのテスト
-- AG-5 AI 製品ごとの差（使用量の取得・dg を呼んだエージェントの判定・フックの入力と設定）は Agent Adapter が吸収し、実装は Core の `agents/adapters/` に閉じる（対応する製品はそこのコード）。エージェントの起動と権限は扱わない（EX-1、[ADR-033](adr/ADR-033-architecture.md)）
+- AG-5 AI 製品ごとの差（使用量の取得・dg を呼んだエージェントの判定・フックの入力と設定）は Agent Adapter が吸収し、実装は Core の `agents/adapters/` に閉じる。Adapter は Claude Code だけで、ほかのエージェントは `--agent` で名乗り、その Run の使用量は取り込まない（MT-1）。エージェントの起動と権限は扱わない（EX-1、[ADR-033](adr/ADR-033-architecture.md)）
 - AG-8 `ask` は対象（複数可）・頼むこと・指示・形式から、エージェントに貼る依頼文を返す読み取りだけのコマンドで、人に限られた操作なら人が打つ `dg` のコマンドを返す。`ask-menu` は画面の場所ごとの候補を返す。候補・おすすめ・文の形は `dg ask --help` と `packages/core/src/commands/ask.ts`・そのテストが正本
 - AG-9 `dg hooks install` は追跡しない設定に `dg hook` を呼ぶフックを書き（`.gitignore` に足す）、`uninstall` は外す。届かないフック（SubagentStop だけも）と中の失敗は `check` と印で頼む操作が警告する。届かないと使用量・時間は残らない（RN-9）。主体は agent（RN-7）。細部は `dg hook --help`、理由は [ADR-025](adr/ADR-025-runs-by-hooks.md)
 - AG-10 フック（AG-9）は、データの直接の書き換えと dg を経由しない PR の ready・マージを、字句を読まずに語の有無で粗く拒み、dg の読み書きのコマンドと `dg pr ready`・`dg pr merge`（EX-6）へ案内する。応答の終わりに dg の外の変更（SY-7）があれば、止まらずに続けさせて伝える。細部は `dg hook --help` とそのテスト、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)
@@ -288,7 +288,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 ### 6.6 作業の実績
 
-- MT-1 Run の使用量・ツールの回数（失敗した呼び出しの数を含む）・親の依頼を待った秒数・検査とテストを前景で回した秒数は Adapter が会話記録から取り込み、自己申告の数字は書かない。数えられない Run の秒数は null（RN-2）。Run の時刻は待ちを含む経過のまま残し、作業時間は表示と集計のたびに経過時間から待ちを引いて出す（数え方は `packages/core/src/agents/agents.test.ts`）
+- MT-1 Run の使用量・ツールの回数（失敗した呼び出しの数を含む）・親の依頼を待った秒数・検査とテストを前景で回した秒数は Adapter が会話記録から取り込み、自己申告の数字は書かない。数えられない Run（Adapter のない agent の Run を含む）の値は null（RN-2）。Run の時刻は待ちを含む経過のまま残し、作業時間は表示と集計のたびに経過時間から待ちを引いて出す（数え方は `packages/core/src/agents/agents.test.ts`）
 - MT-2 `metrics.read_transcripts` が true（既定）なら、Run を閉じる操作が Adapter で会話記録から MT-1 の値を補う。Run の記録のパスかセッションの記録がこのマシンになければ、推測に落とさず null で残して警告する。`DEGUBOARD_NO_TRANSCRIPTS` が空でも `0` でもないマシンでは読まない（探し方は `packages/core/src/agents/agents.test.ts`）
 - MT-3 `metrics show` は Run を絞り込んで集計する（軸は `dg metrics show --help`）。null は足さず欠けた数を出す。時間は経過・作業・待ちと、検査とテストの時間と作業時間に対する割合を出す。絞り込みに合う done のうち、エージェントが作業ブランチで着手し実装の Run が 1 件もないチケットは ID を示す。`capture: none` の見直しの記録は見直しの回にだけ数え、使用量・時間とその欠けた数には入れない。集計値は保存しない
 - MT-4 Adapter が会話記録から Run に写すのは数とモデル名だけで、会話の中身・ツールの結果・コマンドの文字列・ファイルのパスは写さない（Git に入るのは RN-1 のセッション ID まで）。`error` と `retry_reasons` は渡した文をそのまま記録するので、`error` には秘密を、`retry_reasons` には秘密・コマンドの文字列・パスを書かない

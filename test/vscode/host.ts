@@ -39,7 +39,7 @@ const VSCODE_VERSION = "1.145.1";
  * ELECTRON_RUN_AS_NODE（Electron を Node として起動する。画面が出ない）、ほかの ELECTRON_*、
  * VSCODE_*（親の VS Code の IPC・言語・作業ディレクトリ。子の VS Code が親の設定を拾う）、NODE_OPTIONS（Electron の Node にも効く）、
  * XDG_CONFIG_HOME・XDG_DATA_HOME・XDG_CACHE_HOME・XDG_STATE_HOME（本物のホームの下を指し、HOME を一時ディレクトリにしても
- * Electron や git がそこを読み書きする）、エージェントと dg の変数（CLAUDE*・CODEX_*・COPILOT_*・AI_AGENT・DEGUBOARD_*。
+ * Electron や git がそこを読み書きする）、エージェントと dg の変数（CLAUDE*・AI_AGENT・DEGUBOARD_*。
  * 外す範囲は vitest.config.ts と同じ）。起動する VS Code は人のものとして動かす：エージェントのセッションのフックが入れた
  * DEGUBOARD_ACTOR=agent が残ると、deguboard のターミナルで実行する人だけの操作（dg uninstall）が拒まれ、エージェントの中で
  * 回したときだけ「アンインストール」の検査が落ちる（t1083）。DISPLAY は渡された値で上書きし、extra は外した後に足す
@@ -53,7 +53,7 @@ export function cleanEnv(
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined) continue;
     if (
-      /^(ELECTRON_|VSCODE_|XDG_(CONFIG|DATA|CACHE|STATE)_HOME$|CLAUDE|CODEX_|COPILOT_|AI_AGENT$|DEGUBOARD_)/.test(
+      /^(ELECTRON_|VSCODE_|XDG_(CONFIG|DATA|CACHE|STATE)_HOME$|CLAUDE|AI_AGENT$|DEGUBOARD_)/.test(
         key,
       ) ||
       key === "NODE_OPTIONS"
