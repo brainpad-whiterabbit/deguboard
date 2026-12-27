@@ -408,9 +408,15 @@ describe("スキーマ", () => {
     const tickets = scale?.["tickets-and-lines"];
     expect(tickets?.sources).toEqual([
       "dg iteration show <S> (progress.by_status.done, progress.by_status.abandoned, carried_over)",
-      "dg ticket list --iteration <S> --include-abandoned (status, lines.additions, lines.deletions)",
+      "dg ticket list --iteration <S> --include-abandoned (status, promote, lines.additions, lines.deletions)",
     ]);
     expect(tickets?.definition).toContain("done, abandoned, and carried over");
+    // promote チケットの PR は取り込んだチケットの変更をもう一度運ぶので、行数を足さず外した数を添える（MT-6）
+    for (const word of [
+      "Leave out the lines of promote tickets",
+      "the number of promote tickets left out",
+    ])
+      expect(tickets?.definition, word).toContain(word);
     // 変更行はマージされた PR からだけ記録するので、PR を使わない形では測れない
     expect(tickets?.unmeasured).toContain("when config's review.mode is local");
     // リードタイムは branch_at からマージまで。マージの時刻は PR の mergedAt、PR を使わない形ではチケットの merged.at
@@ -430,12 +436,14 @@ describe("スキーマ", () => {
     const labels = scale?.["label-breakdown"];
     expect(labels?.sources).toEqual([
       "dg label list (state, axes[].name, axes[].labels[].name)",
-      "dg ticket list --iteration <S> --include-abandoned (id, labels, lines.additions, lines.deletions)",
+      "dg ticket list --iteration <S> --include-abandoned (id, labels, promote, lines.additions, lines.deletions)",
       "dg metrics show --iteration <S> --by ticket (groups[].key, groups[].output, groups[].input, groups[].cache_read, groups[].cache_write)",
     ]);
     for (const word of [
       "For each axis of the labels",
       "When the board has no axes (state is undecided or off), make one breakdown by each label",
+      "Leave the lines of promote tickets",
+      "of promote tickets left out of the lines",
     ])
       expect(labels?.definition, word).toContain(word);
   });
