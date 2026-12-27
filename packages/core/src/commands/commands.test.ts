@@ -624,10 +624,14 @@ describe("用意", () => {
     expect(ctx.store.issues).toEqual([]);
 
     // 警告の文が案内するコマンドの項目をそのまま渡すと、その項目だけが消える
+    // （codex の警告の移し方は同じ tier の claude-code の値の有無で変わるので、残る項目の名前で比べる）
+    const keyOf = (warning: string) => warning.split(" ")[1];
     for (const [index, issue] of found.issues.entries()) {
       const key = /`dg config unset ([^`]+)`/.exec(issue.message)![1]!;
       await runCommand(configUnset, ctx, { key });
-      expect((await runCommand(configShow, ctx, {})).warnings).toEqual(texts.slice(index + 1));
+      expect((await runCommand(configShow, ctx, {})).warnings.map(keyOf)).toEqual(
+        texts.slice(index + 1).map(keyOf),
+      );
     }
     const text = await readFile(path.join(ctx.repo.dataDir, "config.yaml"), "utf8");
     for (const key of REMOVED_CONFIG_KEYS) expect(text).not.toContain(key.split(".")[1]);

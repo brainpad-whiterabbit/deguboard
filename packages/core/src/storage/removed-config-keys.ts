@@ -9,7 +9,7 @@ import { CONFIG_FILE } from "./paths.js";
 /**
  * agent ごとのモデル名（models.<agent>.<tier>）。t1465 でなくし、models.<tier> だけがどの agent にも効く。
  * 鍵を作れたのは、呼んだ agent を判定できた Adapter（claude-code・codex）だけだった。値を models.<tier> へ移せば同じモデルを使い続けられるので、
- * 警告は消し方に移し方を添える。空の文字列は前の版の既定（models.<tier> を使う）で、今と動きが同じなので知らせない
+ * 警告は消し方に移し方を添える（codex の値の扱いは moveNote）。空の文字列は前の版の既定（models.<tier> を使う）で、今と動きが同じなので知らせない
  */
 const REMOVED_AGENT_MODEL_KEYS: readonly string[] = ["claude-code", "codex"].flatMap((agent) =>
   ["light", "standard", "heavy"].map((tier) => `models.${agent}.${tier}`),
@@ -39,15 +39,26 @@ export function removedConfigIssues(teamConfig: unknown): Issue[] {
     severity: "warning",
     code: "removed_config_key",
     path: CONFIG_FILE,
-    message: `${key} is no longer used, and its value has no effect. Remove it with \`dg config unset ${key}\`${moveNote(key)}`,
+    message: `${key} is no longer used, and its value has no effect. Remove it with \`dg config unset ${key}\`${moveNote(key, teamConfig)}`,
   }));
 }
 
-/** 値を移せる項目への案内。移す先のない項目は空 */
-function moveNote(key: string): string {
+/**
+ * 値を移せる項目への案内。移す先のない項目は空。
+ * models.<tier> は Claude Code にも効くので、codex の値をそのまま移すと Codex のモデル名を Claude Code に渡しうる。
+ * 手順を進めるのは Claude Code だけ（ADR-028）なので、同じ tier に claude-code の値があれば codex の警告はそちらを移すよう案内し、
+ * codex の値しかなければ、Claude Code が受け付けるモデル名のときだけ移すよう添える
+ */
+function moveNote(key: string, teamConfig: unknown): string {
   if (!REMOVED_AGENT_MODEL_KEYS.includes(key)) return "";
-  const to = `models.${key.split(".")[2]}`;
-  return `. To keep using its model, first move the value to ${to}, which applies to every agent: \`dg config set ${to} <model>\``;
+  const [, agent, tier] = key.split(".");
+  const to = `models.${tier}`;
+  if (agent === "claude-code")
+    return `. To keep using its model, first move the value to ${to}, which applies to every agent: \`dg config set ${to} <model>\``;
+  const claudeKey = `models.claude-code.${tier}`;
+  if (hasEffect(claudeKey, valueAt(teamConfig, claudeKey.split("."))))
+    return `. Do not move this value: ${to} applies to every agent, including Claude Code, so move the ${claudeKey} value there instead`;
+  return `. ${to} applies to every agent, including Claude Code, so move the value there only if Claude Code accepts that model name: \`dg config set ${to} <model>\``;
 }
 
 /** 人が決めた値として知らせるか。models.<agent>.<tier> の空の文字列は前の版の既定（REMOVED_AGENT_MODEL_KEYS） */

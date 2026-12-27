@@ -38,11 +38,27 @@ describe("removedConfigIssues", () => {
     expect(messages).toEqual([
       "git.label_bases is no longer used, and its value has no effect. Remove it with `dg config unset git.label_bases`",
       "models.claude-code.heavy is no longer used, and its value has no effect. Remove it with `dg config unset models.claude-code.heavy`. To keep using its model, first move the value to models.heavy, which applies to every agent: `dg config set models.heavy <model>`",
-      "models.codex.light is no longer used, and its value has no effect. Remove it with `dg config unset models.codex.light`. To keep using its model, first move the value to models.light, which applies to every agent: `dg config set models.light <model>`",
+      "models.codex.light is no longer used, and its value has no effect. Remove it with `dg config unset models.codex.light`. models.light applies to every agent, including Claude Code, so move the value there only if Claude Code accepts that model name: `dg config set models.light <model>`",
     ]);
     // 移す先は今の項目
     const current = configFields().map((f) => f.key);
     for (const tier of ["light", "standard", "heavy"]) expect(current).toContain(`models.${tier}`);
+  });
+
+  it("同じ tier に claude-code と codex の両方の値があれば、codex の警告は自分の値でなく claude-code の値を移すよう案内する。claude-code の値が空の文字列なら codex だけのときと同じ（t1472）", () => {
+    const messages = removedConfigIssues(
+      configWith({
+        "models.claude-code.heavy": "opus",
+        "models.codex.heavy": "gpt-heavy",
+        "models.claude-code.light": "",
+        "models.codex.light": "gpt-light",
+      }),
+    ).map((i) => i.message);
+    expect(messages).toEqual([
+      "models.claude-code.heavy is no longer used, and its value has no effect. Remove it with `dg config unset models.claude-code.heavy`. To keep using its model, first move the value to models.heavy, which applies to every agent: `dg config set models.heavy <model>`",
+      "models.codex.light is no longer used, and its value has no effect. Remove it with `dg config unset models.codex.light`. models.light applies to every agent, including Claude Code, so move the value there only if Claude Code accepts that model name: `dg config set models.light <model>`",
+      "models.codex.heavy is no longer used, and its value has no effect. Remove it with `dg config unset models.codex.heavy`. Do not move this value: models.heavy applies to every agent, including Claude Code, so move the models.claude-code.heavy value there instead",
+    ]);
   });
 
   it("models.<agent>.<tier> の空の文字列は前の版の既定（models.<tier> を使う）なので警告しない。前の版が節ごと書き戻した形も同じ", () => {
