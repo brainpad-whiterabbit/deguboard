@@ -183,6 +183,14 @@ function linesOf(/** @type {any} */ lines) {
   return (lines.additions ?? 0) + (lines.deletions ?? 0);
 }
 
+/**
+ * promote チケット（TK-16）か。ticket list の要素の promote の有無だけで決める（metrics show の行数の集計と同じ）。
+ * その PR は統合する元のブランチに入った各チケットの変更をもう一度運ぶので、行数を足すと同じ変更を二重に数える
+ */
+function isPromote(/** @type {any} */ t) {
+  return t?.promote != null;
+}
+
 /** input_cache = input + cache_read + cache_write。どれかが null なら null */
 function inputCache(/** @type {any} */ g) {
   if (g?.input == null || g?.cache_read == null || g?.cache_write == null) return null;
@@ -233,8 +241,11 @@ function ticketsAndLines(f) {
   let additions = 0;
   let deletions = 0;
   let doneNoLines = 0;
+  let excludedPromote = 0;
   for (const t of f.tickets) {
-    if (t.lines) {
+    // promote チケットは行数があってもなくても和に入れず、lines のない done にも数えない（metrics show の excluded_promote と同じ）
+    if (isPromote(t)) excludedPromote++;
+    else if (t.lines) {
       additions += t.lines.additions ?? 0;
       deletions += t.lines.deletions ?? 0;
     } else if (t.status === "done") doneNoLines++;
@@ -249,6 +260,7 @@ function ticketsAndLines(f) {
       lines: additions + deletions,
     },
     done_no_lines: doneNoLines,
+    excluded_promote: excludedPromote,
   };
 }
 
@@ -296,6 +308,7 @@ function labelBreakdown(f, ctx) {
     id: t.id,
     labels: new Set((t.labels ?? []).map((/** @type {string} */ l) => l.toLowerCase())),
     group: groups.get(t.id) ?? null,
+    promote: isPromote(t),
     lines: linesOf(t.lines),
   }));
   /** @param {string} label @param {typeof tickets} members */
@@ -304,12 +317,13 @@ function labelBreakdown(f, ctx) {
     let ic = 0;
     let lines = 0;
     for (const m of members) {
-      // Run のないチケットのトークン・lines のないチケットの変更行は 0 にせず和から除く（数は全体の no_run・no_lines に添える）
+      // Run のないチケットのトークン・lines のないチケットの変更行は 0 にせず和から除く（数は全体の no_run・no_lines に添える）。
+      // promote チケットの変更行も和から除く（数は全体の excluded_promote に添える）。トークンとチケットの数には入れたまま
       if (m.group) {
         output += m.group.output ?? 0;
         ic += inputCache(m.group) ?? 0;
       }
-      if (m.lines !== null) lines += m.lines;
+      if (!m.promote && m.lines !== null) lines += m.lines;
     }
     return { label, tickets: members.length, output, input_cache: ic, lines };
   };
@@ -337,7 +351,8 @@ function labelBreakdown(f, ctx) {
   return {
     value: { axes },
     no_run: tickets.filter((t) => t.group === null).length,
-    no_lines: tickets.filter((t) => t.lines === null).length,
+    no_lines: tickets.filter((t) => !t.promote && t.lines === null).length,
+    excluded_promote: tickets.filter((t) => t.promote).length,
   };
 }
 

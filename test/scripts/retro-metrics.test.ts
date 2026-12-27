@@ -411,6 +411,28 @@ describe("規模（scale）の指標", () => {
     expect(value("tickets-and-lines", facts({ show, tickets }))).toMatchObject({
       value: { done: 3, abandoned: 1, carried_over: 2, additions: 11, deletions: 5, lines: 16 },
       done_no_lines: 1,
+      excluded_promote: 0,
+    });
+  });
+
+  it("tickets-and-lines：promote チケットの行数は、あってもなくても和に入れず lines のない done にも数えず、外した数を添える（MT-6）", () => {
+    const show = { carried_over: 0, progress: { by_status: { done: 3, abandoned: 0 } } };
+    const tickets = [
+      { id: "t1", status: "done", lines: { additions: 10, deletions: 5 } },
+      // t2 は t1 を入れたブランチを main に統合する promote チケットで、その PR は t1 の変更をもう一度運ぶ
+      {
+        id: "t2",
+        status: "done",
+        promote: { from: "feature/x", to: "main" },
+        lines: { additions: 10, deletions: 5 },
+      },
+      // 行数のない promote チケットも、lines のない done ではなく外した数に入る
+      { id: "t3", status: "done", promote: { from: "develop", to: "main" } },
+    ];
+    expect(value("tickets-and-lines", facts({ show, tickets }))).toMatchObject({
+      value: { done: 3, additions: 10, deletions: 5, lines: 15 },
+      done_no_lines: 0,
+      excluded_promote: 2,
     });
   });
 
@@ -484,9 +506,46 @@ describe("規模（scale）の指標", () => {
       },
       no_run: 1,
       no_lines: 1,
+      excluded_promote: 0,
       grade: "—",
       marks: [],
       reference: false,
+    });
+  });
+
+  it("label-breakdown：promote チケットは変更行の和から外し、チケットの数とトークンには入れたまま、外した数を添える（MT-6）", () => {
+    const labels = { state: "on", axes: [{ name: "area", labels: [{ name: "core" }] }] };
+    const tickets = [
+      { id: "t1", labels: ["core"], lines: { additions: 10, deletions: 0 } },
+      // promote チケットの PR は t1 の変更をもう一度運ぶ。行数のない promote チケットも no_lines に数えない
+      {
+        id: "t2",
+        labels: ["core"],
+        promote: { from: "feature/x", to: "main" },
+        lines: { additions: 10, deletions: 0 },
+      },
+      { id: "t3", labels: [], promote: { from: "develop", to: "main" } },
+    ];
+    const byTicket = [
+      group("t1", {}, undefined, { output: 5, input: 1, cache_read: 0, cache_write: 0 }),
+      group("t2", {}, undefined, { output: 3, input: 1, cache_read: 0, cache_write: 0 }),
+      group("t3", {}, undefined, { output: 2, input: 0, cache_read: 0, cache_write: 1 }),
+    ];
+    expect(value("label-breakdown", facts({ tickets, byTicket }), { labels })).toMatchObject({
+      value: {
+        axes: [
+          {
+            axis: "area",
+            rows: [
+              { label: "core", tickets: 2, output: 8, input_cache: 2, lines: 10 },
+              { label: "(none)", tickets: 1, output: 2, input_cache: 1, lines: 0 },
+            ],
+          },
+        ],
+      },
+      no_run: 0,
+      no_lines: 0,
+      excluded_promote: 2,
     });
   });
 
