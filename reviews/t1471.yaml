@@ -2,34 +2,6 @@ ticket: t1471
 rounds:
   - at: 2026-12-27T21:52:12Z
     findings:
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: docs/usage.md
-        line: 427
-        reason: "AC2 asks that 'Use other agents' and 'Count tokens' state the model of other agents' Runs the same way as `dg run start --help`. The help says `--model` records the model name when finish cannot read it from the transcript, so other agents' Runs can hold a model. The PR did not touch this: usage.md:427 still says 'Usage (tokens) and the model ... The Runs of other agents keep them empty', and Count tokens (usage.md:289) still says 'these values stay empty'. usage.ja.md:424 and :289 are the same. The ticket's AC2 is also still unchecked, but the PR body says it was done."
-        fix: "In both usage.md and usage.ja.md, 'Use other agents' and 'Count tokens': say that usage (tokens) is taken in only for Claude Code, and that another agent's Run records the model only when it is passed with `dg run start --model` (otherwise it stays empty). Say it the same way as the --model help."
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: README.ja.md
-        line: 89
-        reason: AC3 asks that the link text in README.ja.md match the usage.ja.md heading. The heading is '他のエージェントで使う' (usage.ja.md:419), but the link at README.ja.md:89 still reads '[ほかのエージェントで使う]'. The PR body says it checked that they match, but they do not.
-        fix: Change the link text at README.ja.md:89 to '他のエージェントで使う'.
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: README.md
-        line: 74
-        reason: "AC3 asks that README describe what is recorded the same way as usage. The ticket names the conflict: README says only the numbers are recorded, while usage says the numbers and the model name. The PR only added 'In Claude Code' and kept 'only the numbers are recorded' (README.md:74) and '記録するのは数だけです' (README.ja.md:76). These still conflict with Count tokens ('Only the numbers and the model name are recorded')."
-        fix: In both README.md and README.ja.md, change it to say the numbers and the model name are recorded and the conversation itself is not, matching Count tokens in usage(.ja).
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: docs/how-it-works.md
-        line: 100
-        reason: "AC1 asks that how-it-works say, the same way as the code, that agents other than Claude Code get no Run from claim unless they pass `--agent`. The PR fixed only the closing paragraph (line 199). The bullet under 'Cases the diagram does not show' (how-it-works.md:100, how-it-works.ja.md:100) still says that where the hooks do not reach, the claim opens the Run, and a repeated claim and `run start` also open one. This bullet is the one the ticket body quotes. Per `ticket claim --help` (--agent: if the agent cannot be detected, no Run is opened) and `dg run start --help` (usage error), an agent other than Claude Code that omits --agent gets no Run."
-        fix: In the bullet at line 100 of both how-it-works.md and how-it-works.ja.md, add that agents other than Claude Code must pass their name with `--agent` (without it, claim opens no Run and `run start` is a usage error), matching the wording in usage.
       - severity: light
         category: wording
         cause: implementation
@@ -37,3 +9,12 @@ rounds:
         line: 282
         reason: The ticket body points out that the Count tokens table has 'Claude Code' in all 4 rows, so a table adds nothing. The PR left it as is (usage.ja.md:282 is the same). The acceptance criteria do not name it explicitly.
         fix: Replace the table with a list of the 4 values and one sentence saying that only Claude Code's transcripts give them. Change usage.md and usage.ja.md the same way.
+  - at: 2026-12-27T21:56:33Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: README.md
+        line: 21
+        reason: The fix changed the 'Use other agents' bullet in usage(.ja) from 'Usage (tokens) and the model are taken in only for Claude Code' to 'Usage (tokens) is taken in only for Claude Code' and added that another agent's Run records the model when it is passed with --model. The Agent bullet at README.md:21 ('token usage and the model are taken in only for Claude Code') and README.ja.md:23 ('使用量（トークン）とモデルを取り込めるのは Claude Code だけです') still use the old wording, so README reads as if other agents can never have a model.
+        fix: "In README.md:21 and README.ja.md:23, say it the way usage now does: token usage is taken in only for Claude Code (other agents can pass the model with --model), or drop 'and the model' and leave the detail to Use other agents."
