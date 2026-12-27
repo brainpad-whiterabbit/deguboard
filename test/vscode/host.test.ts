@@ -17,8 +17,6 @@ describe("cleanEnv", () => {
         CLAUDECODE: "1",
         CLAUDE_CODE_SESSION_ID: "s1",
         AI_AGENT: "claude-code",
-        CODEX_THREAD_ID: "t1",
-        COPILOT_HOME: "/home/me/.copilot",
         PATH: "/usr/bin",
       },
       ":99",

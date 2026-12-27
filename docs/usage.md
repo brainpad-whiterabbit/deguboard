@@ -275,12 +275,14 @@ The arguments and what is rejected are in `dg label --help` and the help of each
 
 Some values of a Run are counted from the agent's conversation transcript, which deguboard reads by default as the Run closes. Only the numbers and the model name are recorded, never the conversation itself. When the transcript is not read, these values stay empty:
 
-| Value                                                  | Agents whose transcripts give it    |
-| ------------------------------------------------------ | ----------------------------------- |
-| Usage (tokens) and the model                           | Claude Code, Codex, and Copilot CLI |
-| Tool counts, including the failed calls                | Claude Code                         |
-| Seconds the Run waited for a request from its parent   | Claude Code                         |
-| Seconds the Run ran checks and tests in the foreground | Claude Code                         |
+| Value                                                  | Agents whose transcripts give it |
+| ------------------------------------------------------ | -------------------------------- |
+| Usage (tokens) and the model                           | Claude Code                      |
+| Tool counts, including the failed calls                | Claude Code                      |
+| Seconds the Run waited for a request from its parent   | Claude Code                      |
+| Seconds the Run ran checks and tests in the foreground | Claude Code                      |
+
+The Runs of other agents are recorded too, but these values stay empty and closing the Run warns that they could not be taken in.
 
 To stop reading transcripts for your team:
 
@@ -416,9 +418,9 @@ deguboard's hooks record Runs and guard the data and the merges without the agen
 
 Where the hooks do not reach the agent:
 
-- Runs are recorded only from the ticket operations and the agent's own `dg run` calls. A `ticket claim` opens the implement Run, and a second claim (for a fix) opens a fix Run; the Run closes when its step's fact exists. Sub-agents' Runs are not recorded, so the parent agent may implement and fix the ticket itself. The guides say so.
+- Runs are recorded only from the ticket operations and the agent's own `dg run` calls. A `ticket claim` opens the implement Run, and a second claim (for a fix) opens a fix Run; the Run closes when its step's fact exists. dg tells only Claude Code from the environment, so other agents pass their name with `--agent` (without it, `ticket claim` opens no Run and `dg run start` is refused). Sub-agents' Runs are not recorded, so the parent agent may implement and fix the ticket itself. The guides say so.
 - The guard against direct edits to the data and against ready or merge without `dg` does not work. Nothing stops a direct edit of `.git/deguboard/` or a `gh pr merge` that skips `dg pr merge`, and at the end of a response, a change made outside `dg` is not reported.
-- Tokens are counted only for agents that can read their conversation records: Claude Code, Codex, and Copilot CLI today (see [Count tokens](#count-tokens)).
+- Usage (tokens) and the model are taken in only for Claude Code. The Runs of other agents keep them empty (see [Count tokens](#count-tokens)).
 - An agent that cannot start a reviewer asks a person to review the PR, and writes in the PR body that the PR was not reviewed by a reviewer.
 
 ## Use it from Claude Desktop (MCP)

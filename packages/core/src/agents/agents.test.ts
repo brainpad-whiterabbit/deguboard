@@ -1138,7 +1138,7 @@ describe("待ちの取り込み（RN-1）", () => {
   const config = (read: boolean) => ({ metrics: { read_transcripts: read } });
   const none = { intervals: null, warnings: [] };
 
-  it("待ちを数えない Adapter・Adapter のない agent・読む許可のないときは、警告なしで null にする", async () => {
+  it("Adapter のない agent（Adapter を消した codex・copilot を含む）・読む許可のないときは、警告なしで null にする", async () => {
     const { query } = await setup();
     const spy = vi.spyOn(claudeCodeAdapter, "readTranscriptWaits");
     for (const agent of ["codex", "copilot", "someone"])
@@ -1208,7 +1208,30 @@ describe("使用量の取り込み（MT-2）", () => {
     const got = await collectRunUsage(config(true), query({ run: run({ agent: "someone" }) }));
     expect(got.usage).toEqual(nulls);
     expect(got.warnings).toEqual([expect.stringContaining("someone")]);
-    expect(agentNames()).toContain(claudeCodeAdapter.name);
+    expect(agentNames()).toEqual([claudeCodeAdapter.name]);
+  });
+
+  it("Adapter を消した codex・copilot の Run も、会話記録を読まずに null にして警告する（t1466）", async () => {
+    const { projectDir, query } = await setup();
+    // 同じ期間に Claude Code の会話記録があっても、Run の agent が違えば取り込まない
+    await writeTranscript(path.join(projectDir, "s1.jsonl"), [
+      mention(0),
+      assistant("m1", 1, [1, 2, 3, 4]),
+    ]);
+    const spy = vi.spyOn(claudeCodeAdapter, "readTranscriptUsage");
+    for (const agent of ["codex", "copilot"]) {
+      const got = await collectRunUsage(config(true), query({ run: run({ agent }) }));
+      expect(got).toEqual({
+        usage: nulls,
+        model: null,
+        tools: null,
+        checks: null,
+        warnings: [
+          `There is no Adapter for agent ${agent} (only claude-code can be imported). Usage is left as null`,
+        ],
+      });
+    }
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("検査とテストに数えるコマンドを config から決めて Adapter に渡し、区間を返す。読まなかったときと数えない Adapter は null", async () => {
@@ -1239,32 +1262,18 @@ describe("環境変数からの agent の判定（AG-5）", () => {
     }
   });
 
-  it("Codex は CODEX_THREAD_ID が空でなければ判定する", () => {
-    expect(detectAgent({ CODEX_THREAD_ID: "0199a213-81c0-7800-8aa1-bbab2a035a53" })).toEqual({
-      agent: "codex",
-      matched: ["codex"],
-    });
-    expect(detectAgent({ CODEX_THREAD_ID: "" })).toEqual({ agent: null, matched: [] });
-  });
-
-  it("似た名前の変数や、判定しない Adapter（Copilot）の製品の変数だけでは判定しない", () => {
+  it("似た名前の変数や、Adapter のない製品（Codex・Copilot など）の変数だけでは判定しない", () => {
     for (const env of [
       {},
       { CLAUDECODE: "0" },
       { AI_AGENT: "claude-codex" },
       { AI_AGENT: "github_copilot_vscode_agent" },
+      { CODEX_THREAD_ID: "0199a213-81c0-7800-8aa1-bbab2a035a53" },
       { CODEX_HOME: "/tmp/codex", CODEX_SANDBOX: "seatbelt" },
       { COPILOT_MODEL: "gpt-5", COPILOT_HOME: "/tmp/copilot", COPILOT_DEBUG_NONCE: "x" },
     ]) {
       expect(detectAgent(env)).toEqual({ agent: null, matched: [] });
     }
-  });
-
-  it("2 つ以上の Adapter が自分と判定したら（エージェントの中から別のエージェントを呼んだなど）どれとも決めない", () => {
-    expect(detectAgent({ CLAUDECODE: "1", CODEX_THREAD_ID: "t" })).toEqual({
-      agent: null,
-      matched: ["claude-code", "codex"],
-    });
   });
 });
 
