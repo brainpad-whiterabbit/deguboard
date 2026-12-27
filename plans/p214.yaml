@@ -11,3 +11,4 @@ details:
     scope: check-docs.test.ts の写したままの 12 件を 1 件にまとめ、gate の軽い検査と全体の検査の後の判定を chooseCheck・chooseCheckSince の単体テストに移す。rebase と merge の取り込みの結合テストは残す。製品の振る舞いは変えない
     approach: 同じ内容の結合テストを単体テストに置き換え、判定の組み合わせと理由の文を単体テストで網羅する
     tier: standard
+closed_at: 2026-12-27T20:12:36Z
