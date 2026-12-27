@@ -23,3 +23,7 @@ checkpoints:
     approved_by: maji
     basis:
       facts: e8e630ca316adc91
+  - name: release.enter
+    at: 2026-12-27T23:58:05Z
+    by: maji/agent
+    approved_by: maji/agent
