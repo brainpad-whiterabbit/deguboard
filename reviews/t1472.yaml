@@ -3,20 +3,6 @@ rounds:
   - at: 2026-12-27T22:09:15Z
     findings:
       - severity: light
-        category: missing acceptance criteria
-        cause: ticket
-        file: packages/core/src/storage/removed-config-keys.ts
-        line: 49
-        reason: If both models.claude-code.<tier> and models.codex.<tier> hold values (for example opus and a Codex model), each warning tells the user to move its value to the same models.<tier>, and the two pieces of advice conflict. The Codex adapter is gone (t1466), and models.<tier> applies to every agent, including Claude Code. So following the codex warning can put a Codex model name where Claude Code reads it. The ticket's criteria do not cover this case.
-        fix: When the warning is for the codex key, or both agents have a value for the same tier, say which value to move (for example, move only the claude-code value, because Claude Code is the agent that follows the steps), or leave the move advice out of the codex warning. Add the case to removed-config-keys.test.ts.
-      - severity: light
-        category: missing acceptance criteria
-        cause: ticket
-        file: packages/core/src/storage/removed-config-keys.ts
-        line: 32
-        reason: Before t1465, models.<agent>.<tier> had local scope, so it could also be set in the personal deguboard-local/config.yaml. A value left there gets only the existing 'Ignored the personal setting models.claude-code.heavy' warning. That warning gives neither the move to models.<tier> (--local) nor a way to remove the key, and `dg config unset --local models.claude-code.heavy` is refused by splitKey because the key is not in the schema. The ticket says only 'in config', so it is unclear whether the personal file is covered.
-        fix: Decide in a follow-up ticket whether the personal-file case also needs the move advice (`dg config set --local models.<tier> <model>`) and a way to remove the key, either by allowing `config unset --local` for removed keys or by telling the user to edit the file.
-      - severity: light
         category: wording
         cause: implementation
         file: packages/core/src/commands/setup.ts
@@ -38,3 +24,12 @@ rounds:
         line: 49
         reason: If both models.claude-code.<tier> and models.codex.<tier> hold values (for example opus and a Codex model), each warning tells the user to move its value to the same models.<tier>, and the two pieces of advice conflict. The Codex adapter is gone (t1466), and models.<tier> applies to every agent, including Claude Code. So following the codex warning can put a Codex model name where Claude Code reads it. The ticket's criteria do not cover this case.
         fix: When the warning is for the codex key, or both agents have a value for the same tier, say which value to move (for example, move only the claude-code value, because Claude Code is the agent that follows the steps), or leave the move advice out of the codex warning. Add the case to removed-config-keys.test.ts.
+  - at: 2026-12-27T22:28:40Z
+    findings:
+      - severity: light
+        category: bug
+        cause: implementation
+        file: packages/core/src/storage/removed-config-keys.ts
+        line: 59
+        reason: "The codex warning's advice depends on whether models.claude-code.<tier> still exists. When a user follows the claude-code warning (sets models.<tier> to the claude-code value, then unsets models.claude-code.<tier>), the codex warning changes from 'Do not move this value' to 'move the value there only if Claude Code accepts that model name: dg config set models.<tier> <model>'. That message no longer says models.<tier> already holds the value just moved from claude-code, so it invites overwriting it. The condition 'only if Claude Code accepts that model name' limits the harm, so this is light. commands.test.ts:627-634 compares only the key names because the wording changes with the order of unsetting."
+        fix: In moveNote, also check models.<tier> in teamConfig. When it is non-empty and the claude-code value is gone, tell the codex warning not to move its value (models.<tier> is already set) and just remove it. Add a case to removed-config-keys.test.ts with models.<tier> set and only codex remaining.
