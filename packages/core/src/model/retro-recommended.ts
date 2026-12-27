@@ -25,10 +25,10 @@ export const RECOMMENDED_RETRO_METRICS: Readonly<
     },
     "tickets-and-lines": {
       definition:
-        "The number of tickets of <S> by how they ended: done, abandoned, and carried over (the tickets taken out of <S> when it was closed), and the changed lines of the tickets of <S> that have lines (the sum of lines.additions and the sum of lines.deletions, with their total). Give the number of done tickets with no lines with it",
+        "The number of tickets of <S> by how they ended: done, abandoned, and carried over (the tickets taken out of <S> when it was closed), and the changed lines of the tickets of <S> that have lines (the sum of lines.additions and the sum of lines.deletions, with their total). Leave out the lines of promote tickets (the tickets with promote: their PR carries again the changes of the tickets merged into the branch they bring in), whether they have lines or not. Give the number of done tickets with no lines (promote tickets not counted) and the number of promote tickets left out with it",
       sources: [
         "dg iteration show <S> (progress.by_status.done, progress.by_status.abandoned, carried_over)",
-        "dg ticket list --iteration <S> --include-abandoned (status, lines.additions, lines.deletions)",
+        "dg ticket list --iteration <S> --include-abandoned (status, promote, lines.additions, lines.deletions)",
       ],
       unmeasured:
         "The changed lines of work with no merged PR (lines are recorded only from a merged PR, so every ticket has none when config's review.mode is local), the work done on the carried-over tickets, and how much of the lines is generated or moved text",
@@ -45,10 +45,10 @@ export const RECOMMENDED_RETRO_METRICS: Readonly<
     },
     "label-breakdown": {
       definition:
-        "For each axis of the labels (axes[] of label list, when its state is on), the breakdown of the tickets of <S> by the labels of that axis: per label, the number of tickets that carry it (names compared in lowercase), the tokens of those tickets (output, and input_cache = input + cache_read + cache_write, shown separately), and their changed lines (lines.additions + lines.deletions). A ticket with two labels of one axis counts in both, and the tickets with no label of the axis are one row of their own. When the board has no axes (state is undecided or off), make one breakdown by each label that the tickets carry. Give the number of tickets with no Run and with no lines with it",
+        "For each axis of the labels (axes[] of label list, when its state is on), the breakdown of the tickets of <S> by the labels of that axis: per label, the number of tickets that carry it (names compared in lowercase), the tokens of those tickets (output, and input_cache = input + cache_read + cache_write, shown separately), and their changed lines (lines.additions + lines.deletions). Leave the lines of promote tickets (the tickets with promote: their PR carries again the changes of the tickets merged into the branch they bring in) out of the changed lines, and keep them in the number of tickets and the tokens. A ticket with two labels of one axis counts in both, and the tickets with no label of the axis are one row of their own. When the board has no axes (state is undecided or off), make one breakdown by each label that the tickets carry. Give the number of tickets with no Run, with no lines (promote tickets not counted), and of promote tickets left out of the lines with it",
       sources: [
         "dg label list (state, axes[].name, axes[].labels[].name)",
-        "dg ticket list --iteration <S> --include-abandoned (id, labels, lines.additions, lines.deletions)",
+        "dg ticket list --iteration <S> --include-abandoned (id, labels, promote, lines.additions, lines.deletions)",
         "dg metrics show --iteration <S> --by ticket (groups[].key, groups[].output, groups[].input, groups[].cache_read, groups[].cache_write)",
       ],
       unmeasured:
