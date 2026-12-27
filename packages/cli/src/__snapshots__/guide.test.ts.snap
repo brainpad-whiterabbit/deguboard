@@ -176,6 +176,7 @@ After all tickets of an Iteration are done, and before release, reviews the whol
 - Iteration (\`s3\`): the place to put the tickets to fix, and the unit for deciding whether the review is finished (the audit checkpoint is recorded on it). The range reviewed is always the whole repository. An Epic is not a target
 - No target given: suggests the active Iteration and asks to confirm it. If there is none, asks which one. If the answer is to review without deciding a target, the findings are filed without putting them anywhere
 - If the target still has tickets that are neither done nor abandoned, confirm whether the review may start
+- \`--deep\` is an option, not a target. With \`--deep\`, follow the "Deep review (\`--deep\`)" section
 
 Below, the target's ID is written as \`<S>\`.
 
@@ -203,7 +204,7 @@ Running the review (subagents, read-only commands, the temporary worktree) proce
 | Viewpoint                    | What to check                                                                                                                                                                                                          |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Documents and implementation | Mismatches between the sources of truth and the implementation. Decided work with neither an implementation nor a follow-up ticket. The length and organization of ADRs (for filing, see the "Filing tickets" section) |
-| Tests                        | Missing tests for the specs and acceptance criteria, flaky tests, skips without a reason, failures of the checks in step 2                                                                                             |
+| Tests                        | Missing tests for the specs and acceptance criteria, flaky tests, skips without a reason, failures of the checks in step 2. Tests the diff added that only check what existing tests or snapshots check (look only in the diff) |
 | Architecture                 | Violations of the structure, dependency direction, or code conventions in the rules. Unused code, duplicated processing                                                                                                |
 | README                       | Whether the steps, commands, and options for users match the current implementation. Broken links                                                                                                                      |
 | Dependencies                 | Known vulnerabilities; dependencies that are far behind, stopped being updated, or unused; missing license notices                                                                                                     |
@@ -220,10 +221,23 @@ Start one subagent for each viewpoint, and run them side by side. This session o
 - **What it must not do**: install dependencies, rebuild, run the whole check, or delete generated files (they share one worktree, so they would break each other). Fix files. Write with \`dg\`
 - **What it returns**: for each finding, the target (file and line), both sides of the mismatch, the basis (the output or the place in the document), a severity proposal, and a fix proposal. If there are no findings, the range it looked at
 
+## Deep review (\`--deep\`)
+
+Use \`--deep\` only when a human asks for it (\`/dgaudit --deep\`, or "review the whole repository deeply"). The flow of \`dg guide all\` never starts it. The audit steps above apply, with these changes:
+
+- **Target**: the Iteration may be omitted. Without one, do not ask which target: go on as a review without a target (step 8 records no checkpoint; the temporary worktree is \`audit-deep\`). With one, it also serves as the usual audit of \`<S>\`, and step 8 records the checkpoint
+- **Range**: apply each viewpoint to the whole repository, regardless of the diff since the previous release. Pass no range to look at first
+- **Viewpoints**: the six above, and these three, one subagent each. Words given with the call (such as "only safety") narrow the viewpoints; give a one-line reason for each one left out
+  - **Accumulated duplication**: read through the largest files and the files that grew most often (\`git log --numstat\`), tests included, for processing, tests, and documents that say the same thing twice
+  - **Features and settings that finished their role**: those with little sign of use, or that other features already cover, which still add branches and documents
+  - **Safety of the repository's own code**: values that come from outside, running commands, and handling secrets
+- **Proposals to remove**: give what protects in their place (another test, a check, or a feature) and who is in trouble once they are gone. Do not file a feature whose use the repository cannot tell; ask the human about it in the table
+- **Report**: every subagent returns the range it looked at, also with findings. In step 10, report the range seen and the range not seen (with the reason)
+
 ## Not repeating the same findings
 
 - **Unfinished tickets**: if a ticket with the same target and the same mismatch exists, do not file it. Make it a \`ticket update\` proposal, or remove it
-- **done tickets**: if a record of handling the same target exists, remove it. If it came back after being fixed, file it as new, and write the original ticket in the body
+- **done tickets**: remove a finding only when a done ticket handled both the same target and the same mismatch (the same file with another mismatch is not handled). If it came back after being fixed, file it as new, and write the original ticket in the body
 - **Items not to fix because of the intended design**: put them under "Do not fix", and propose filing a ticket that holds the intent in tests or comments (do not add it to an ADR; show it in tests or comments). The next review reads it from the tests or comments and removes it
 
 ## Severity and where to put it

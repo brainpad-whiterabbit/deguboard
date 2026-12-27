@@ -37,6 +37,10 @@ In Claude Code, pass an Iteration or tickets such as `/dgall s3 --auto`, and the
 - You can follow the progress on the Board. Click the Plan's row in the band to open the dependency graph.
 - For agents other than Claude Code, ask them to "read `dg guide all` and carry on to the end with `--auto`."
 
+## Review the whole repository deeply
+
+The audit before each release looks first at what changed since the previous release. To review the whole repository regardless of the changes, ask for `/dgaudit --deep` ("Review the whole repository deeply"). Besides the usual viewpoints, it looks for duplication that has built up (tests included), features and settings that no longer earn their place, and the safety of the repository's own code. Add words to narrow it, such as `/dgaudit --deep only safety`. Without an Iteration, it starts without asking and does not count as the audit of an Iteration; with one, such as `/dgaudit s3 --deep`, it also serves as that Iteration's audit. `/dgall` never starts it. It reports which parts it looked at and which it did not, and asks you before filing the removal of a feature whose use it cannot tell.
+
 ## Quality gate levels
 
 The conditions checked before a PR becomes ready or is merged depend on the ticket's gate level (`gate`).
