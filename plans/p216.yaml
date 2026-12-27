@@ -7,7 +7,7 @@ after:
     - t1472
   t1475:
     - t1473
-pending_approval: true
+pending_approval: false
 details:
   t1470:
     scope: hono と parse5 の脆弱性を直った版にし、mise run audit を通す。ほかの依存の更新は t1478 に任せる
@@ -35,3 +35,5 @@ details:
     scope: ADR-029 を 8000 字以内にし、ADR-028 との重なりを整理する。決定は変えない
     approach: t1472・t1473 で ADR が変わった後の本文で、分割か重なりを削るかを決める
     tier: standard
+approved_by: maji
+approved_at: 2026-12-27T21:44:48Z
