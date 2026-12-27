@@ -422,7 +422,7 @@ deguboard's hooks record Runs and guard the data and the merges without the agen
 
 Where the hooks do not reach the agent:
 
-- Runs are recorded only from the ticket operations and the agent's own `dg run` calls. A `ticket claim` opens the implement Run, and a second claim (for a fix) opens a fix Run; the Run closes when its step's fact exists. dg tells only Claude Code from the environment, so other agents pass their name with `--agent` (without it, `ticket claim` opens no Run and `dg run start` is refused). Sub-agents' Runs are not recorded, so the parent agent may implement and fix the ticket itself. The guides say so.
+- Runs are recorded only from the ticket operations and the agent's own `dg run` calls. A `ticket claim` opens the implement Run, and a second claim (for a fix) opens a fix Run; the Run closes when its step's fact exists. dg tells only Claude Code from the environment, so other agents pass their name with `--agent` (without it, `ticket claim` opens no Run and `dg run start` is refused as a usage error). Sub-agents' Runs are not recorded, so the parent agent may implement and fix the ticket itself. The guides say so.
 - The guard against direct edits to the data and against ready or merge without `dg` does not work. Nothing stops a direct edit of `.git/deguboard/` or a `gh pr merge` that skips `dg pr merge`, and at the end of a response, a change made outside `dg` is not reported.
 - Usage (tokens) and the model are taken in only for Claude Code. The Runs of other agents keep them empty (see [Count tokens](#count-tokens)).
 - An agent that cannot start a reviewer asks a person to review the PR, and writes in the PR body that the PR was not reviewed by a reviewer.
