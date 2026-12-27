@@ -46,7 +46,7 @@ export function removedConfigIssues(teamConfig: unknown): Issue[] {
 /**
  * 値を移せる項目への案内。移す先のない項目は空。
  * models.<tier> は Claude Code にも効くので、codex の値をそのまま移すと Codex のモデル名を Claude Code に渡しうる。
- * 手順を進めるのは Claude Code だけ（ADR-028）なので、同じ tier に claude-code の値があれば codex の警告はそちらを移すよう案内し、
+ * 手順を進めるのは Claude Code だけなので、同じ tier に claude-code の値があれば codex の警告はそちらを移すよう案内し、
  * codex の値しかなければ、Claude Code が受け付けるモデル名のときだけ移すよう添える
  */
 function moveNote(key: string, teamConfig: unknown): string {
