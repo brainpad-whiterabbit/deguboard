@@ -6,7 +6,7 @@ after:
     - t1461
   t1463:
     - t1466
-pending_approval: true
+pending_approval: false
 details:
   t1465:
     scope: models.<agent>.<tier> をスキーマ・設定の画面・dg next の引き方・ヘルプ・guide・requirements・ADR-028 から削る。Adapter はこのチケットでは消さない
@@ -24,3 +24,5 @@ details:
     scope: promote チケットの変更行を metrics の lines と、それを使う retro の推奨指標から除き、出力かヘルプとテストで示す。base を取り込むだけのチケットは扱わない
     approach: metrics の集計を決める読まない関数で promote を持つチケットを外し、MT-6 と retro-recommended.ts の定義を合わせて直す
     tier: standard
+approved_by: maji
+approved_at: 2026-12-27T17:59:09Z
