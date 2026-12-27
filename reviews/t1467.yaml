@@ -1,0 +1,18 @@
+ticket: t1467
+rounds:
+  - at: 2026-12-27T20:21:19Z
+    findings:
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: packages/cli/src/guide.test.ts
+        line: 83
+        reason: "Which removed-wording prohibitions stay is not consistent. The PR keeps some checks that an old rule must not come back (closing only on a human's instruction, removed config keys), but drops others of the same kind: review Fix loop must not contain `gh pr edit` (the parent does not edit the PR body itself), retro causes must not contain `gh pr view` (the old procedure of reading causes from comments), retro proposing must not keep the old candidates (`no retry and no heavy finding`, `--by step`), `the parent decides to pass to the fix`, and the import rule must not name `uninstall`/`init`. The comment at lines 43-48 says the snapshot cannot stop prohibited words that come in with a rewrite, which applies to these too. AC 2 says only 'prohibition checks (ADR numbers, Workflow defaults, etc.)', so it does not say where the line is."
+        fix: Either bring back the dropped prohibitions that guard a behavior (at least `gh pr edit` in the review Fix loop and `gh pr view` in the retro causes) into the prohibition describe block, or add a line to the comment at lines 43-48 saying which kinds of prohibitions are kept (behaviors and content kinds) and which are left to the snapshot (residue of one-time rewording).
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: packages/cli/src/guide.test.ts
+        line: 354
+        reason: Approval promises other than the merge are now checked for fewer topics. The claim test used to check work, run, parallel, plan, and all for 'claim as next's commands give it' (passing `--approved-by human` only with a human's approval). Now it checks only work. The approval steps of change (show before → after and ask; on TRANSITION_REJECTED hand the command to a human) and assign's `iteration add ... --approved-by human` are no longer checked. AC 2 asks only for the promise not to merge without approval, so this does not break it. But the comment's third category ('the promise of human approval') reads as covering every approval promise.
+        fix: Add run, parallel, plan, and all back to the claim test, and add one approval check for change (step 3 'ask with choices' and step 5 'TRANSITION_REJECTED'/'exact command'). Or narrow the third category in the comment to the approval promises the tests name.
