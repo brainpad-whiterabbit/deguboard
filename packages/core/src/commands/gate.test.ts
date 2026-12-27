@@ -11,7 +11,15 @@ import {
 import { resetGhCache } from "../git/facts.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
-import { chooseCheck, fullCheckToRecord, matchesAnyGlob, planCheck } from "./gate-check.js";
+import {
+  chooseCheck,
+  chooseCheckSince,
+  fullCheckToRecord,
+  matchesAnyGlob,
+  planCheck,
+  type ChangesSince,
+  type FullCheck,
+} from "./gate-check.js";
 import { gate, mergeableTiming } from "./gate.js";
 import type { GateView } from "./gate-judge.js";
 import { next, nextOf, stageFactsOf, stageOf, withBaseFact } from "./next.js";
@@ -696,13 +704,13 @@ describe("dg gate の検査（actions.test。t601）", () => {
     expect(await runs()).toBe(1);
   });
 
+  // 差分から軽い検査と全体のどちらを選ぶか（判定の組み合わせと理由の文）は chooseCheck・chooseCheckSince の単体テストが見る。
+  // ここでは、git の事実を読んで選び、選んだ検査を回して覚える経路の代表（軽い検査・全体の後の軽い検査・rebase・main の merge）だけを確かめる（t1468）
   describe("軽い検査（actions.light_test・actions.light_paths。t632）", () => {
     /** 差分のない今のコミットで全体の検査を 1 回通し（actions.test を回す）、そのコミットの短い SHA を返す（t741） */
     const passFull = async (ctx: CommandContext, cloneA: string, at: number) => {
       await review(ctx, at, 0);
-      expect(check(await judge(ctx, "ready")).detail).toContain(
-        "Ran actions.test because there are no files changed from base",
-      );
+      expect(check(await judge(ctx, "ready")).detail).toContain("The check (actions.test: sh ");
       return (await git(cloneA, ["rev-parse", "HEAD"])).stdout.trim().slice(0, 8);
     };
 
@@ -759,30 +767,6 @@ describe("dg gate の検査（actions.test。t601）", () => {
       expect(await lines()).toEqual(["light"]);
     });
 
-    it("差分に対象のパスの外のファイルが 1 つでもあれば actions.test を回し、外のファイルを detail に出す", async () => {
-      const { ctx, lines, commit } = await withLight();
-      // docs/ の下と最上位の md に加えて、docs の外の md（* は / をまたがない）とコードを変える
-      await commit("docs/a.md", "README.md", "src/a.ts");
-      await review(ctx, 1, 0);
-      const view = await judge(ctx, "ready");
-      expect(view.passed).toBe(true);
-      expect(check(view).detail).toContain("The check (actions.test: sh ");
-      expect(check(view).detail).toContain(
-        "Ran actions.test because the diff has files outside actions.light_paths (src/a.ts; 1 files)",
-      );
-      expect(await lines()).toEqual(["run"]);
-    });
-
-    it("差分のファイルがない（空のコミットだけ）なら actions.test を回す", async () => {
-      const { ctx, lines } = await withLight();
-      await review(ctx, 1, 0);
-      const view = await judge(ctx, "ready");
-      expect(check(view).detail).toContain(
-        "Ran actions.test because there are no files changed from base",
-      );
-      expect(await lines()).toEqual(["run"]);
-    });
-
     it("全体の検査が通ったコミットの後に light_paths だけを足すと、そのコミットからの差分で軽い検査を選び、全体の記録は残る（t741）", async () => {
       const { ctx, f, lines, commit } = await withLight();
       const base = await passFull(ctx, f.cloneA, 1);
@@ -799,23 +783,6 @@ describe("dg gate の検査（actions.test。t601）", () => {
       await review(ctx, 3, 0);
       expect(check(await judge(ctx, "ready")).detail).toContain(`since commit ${base}`);
       expect(await lines()).toEqual(["run", "light", "light"]);
-    });
-
-    it("全体の検査が通ったコミットの後にコードを変えたら、全体を回す（t741）", async () => {
-      const { ctx, f, lines, commit } = await withLight();
-      await passFull(ctx, f.cloneA, 1);
-      await commit("docs/a.md");
-      await review(ctx, 2, 0);
-      expect(check(await judge(ctx, "ready")).detail).toContain("Ran the light check");
-      await commit("src/a.ts");
-      await review(ctx, 3, 0);
-      const view = await judge(ctx, "ready");
-      expect(view.passed).toBe(true);
-      expect(check(view).detail).toContain("Ran actions.test because the changes since commit");
-      expect(check(view).detail).toContain(
-        "include files outside actions.light_paths (src/a.ts; 1 files)",
-      );
-      expect(await lines()).toEqual(["run", "light", "run"]);
     });
 
     it("全体の検査が通ったコミットが HEAD の祖先でなければ（rebase・force push）、差分が軽くても全体を回す（t741）", async () => {
@@ -852,27 +819,6 @@ describe("dg gate の検査（actions.test。t601）", () => {
       const view = await judge(ctx, "ready");
       expect(check(view).detail).toContain("because a merge commit came after commit");
       expect(await lines()).toEqual(["run", "run"]);
-    });
-
-    it("全体の検査が通ったあとに actions.test を変えたら、差分が軽くても全体を回す（t741）", async () => {
-      const { ctx, f, lines, commit } = await withLight();
-      await passFull(ctx, f.cloneA, 1);
-      await commit("docs/a.md");
-      await review(ctx, 2, 0);
-      expect(check(await judge(ctx, "ready")).detail).toContain("Ran the light check");
-      const other = path.join(f.root, "check-other-t741.sh");
-      await writeFile(
-        other,
-        `#!/bin/sh\necho run >> '${path.join(f.root, "check-count")}'\necho 別の検査\nexit 0\n`,
-        { mode: 0o755 },
-      );
-      await runCommand(configSet, asHuman(ctx), { key: "actions.test", value: `sh, ${other}` });
-      const changed = await openContext({ cwd: f.cloneA, actor: ctx.actor });
-      await review(changed, 3, 0);
-      expect(check(await judge(changed, "ready")).detail).toContain(
-        "Ran actions.test because actions.test changed since commit",
-      );
-      expect(await lines()).toEqual(["run", "light", "run"]);
     });
 
     it("覚える結果は直近 5 件と全体の検査の基準のコミットの結果だけを残し、古い結果は消す（t741）", async () => {
@@ -1002,14 +948,118 @@ describe("回す検査の選び方（chooseCheck。t632）", () => {
     expect(chooseCheck({ ...actions, light_paths: [] }, ["docs/a.md"]).light).toBe(false);
   });
 
-  it("差分を読めない・空・外のファイルがあれば actions.test、すべて対象なら軽い検査", () => {
-    expect(chooseCheck(actions, undefined).command).toEqual(["full"]);
-    expect(chooseCheck(actions, []).command).toEqual(["full"]);
-    expect(chooseCheck(actions, ["docs/a.md", "src/b.ts"]).command).toEqual(["full"]);
-    expect(chooseCheck(actions, ["docs/a.md", "README.md"])).toMatchObject({
+  it("差分を読めない・空・外のファイルがあれば actions.test、すべて対象なら軽い検査で、どれも選んだ理由を出す", () => {
+    expect(chooseCheck(actions, undefined)).toEqual({
+      command: ["full"],
+      light: false,
+      why: "Ran actions.test because the files changed from base could not be read",
+    });
+    expect(chooseCheck(actions, [])).toEqual({
+      command: ["full"],
+      light: false,
+      why: "Ran actions.test because there are no files changed from base",
+    });
+    // docs の外の md（* は / をまたがない）とコードは外のファイル
+    expect(chooseCheck(actions, ["docs/a.md", "README.md", "src/a.ts", "src/b.md"])).toEqual({
+      command: ["full"],
+      light: false,
+      why: "Ran actions.test because the diff has files outside actions.light_paths (src/a.ts, src/b.md; 2 files)",
+    });
+    expect(chooseCheck(actions, ["docs/a/b.md", "NOTE.md"])).toEqual({
       command: ["light"],
       light: true,
+      why: "Ran the light check because all 2 changed files are in actions.light_paths",
     });
+  });
+
+  it("外のファイルは先頭の 3 つだけを出し、残りは and others にまとめて数は全部を出す", () => {
+    const outside = ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"];
+    expect(chooseCheck(actions, ["docs/a.md", ...outside]).why).toBe(
+      "Ran actions.test because the diff has files outside actions.light_paths (src/a.ts, src/b.ts, src/c.ts and others; 4 files)",
+    );
+    expect(chooseCheck(actions, outside.slice(0, 3)).why).toBe(
+      "Ran actions.test because the diff has files outside actions.light_paths (src/a.ts, src/b.ts, src/c.ts; 3 files)",
+    );
+  });
+});
+
+describe("全体の検査が通った後の検査の選び方（chooseCheckSince。t741）", () => {
+  const actions = { test: ["full"], light_test: ["light"], light_paths: ["docs/**", "*.md"] };
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const full = { sha, command: ["full"] };
+  const at = "01234567";
+  /** 祖先のまま merge がなく、文書だけを変えた（軽い検査になる）変化 */
+  const light = { ancestor: true, merged: false, files: ["docs/a.md"] };
+
+  it("コマンドが変わらず、祖先のまま merge がなく、差分がすべて対象のパスなら軽い検査で、基準のコミットを出す", () => {
+    expect(chooseCheckSince(actions, full, { ...light, files: ["docs/a.md", "NOTE.md"] })).toEqual({
+      command: ["light"],
+      light: true,
+      why: `Ran the light check because all 2 changed files since commit ${at}, the last commit whose actions.test passed, are in actions.light_paths`,
+    });
+  });
+
+  it("actions.test・祖先・merge・差分のどれかが軽い検査の条件に合わなければ、全体を回して理由を出す", () => {
+    const cases: Array<[string, FullCheck, ChangesSince, string]> = [
+      [
+        "actions.test の変更",
+        { sha, command: ["other"] },
+        light,
+        `Ran actions.test because actions.test changed since commit ${at}, the last commit whose actions.test passed`,
+      ],
+      [
+        "rebase・force push",
+        full,
+        { ...light, ancestor: false },
+        `Ran actions.test because commit ${at}, the last commit whose actions.test passed, is not an ancestor of the latest commit (rebased or force-pushed)`,
+      ],
+      [
+        "main の取り込み",
+        full,
+        { ...light, merged: true },
+        `Ran actions.test because a merge commit came after commit ${at}, the last commit whose actions.test passed (for example, main was merged in)`,
+      ],
+      [
+        "差分を読めない",
+        full,
+        { ...light, files: undefined },
+        `Ran actions.test because the files changed since commit ${at} could not be read`,
+      ],
+      [
+        "差分のファイルがない",
+        full,
+        { ...light, files: [] },
+        `Ran actions.test because there are no files changed since commit ${at}, the last commit whose actions.test passed`,
+      ],
+      [
+        "コードの変更",
+        full,
+        { ...light, files: ["docs/a.md", "README.md", "src/a.ts"] },
+        `Ran actions.test because the changes since commit ${at} include files outside actions.light_paths (src/a.ts; 1 files)`,
+      ],
+      [
+        "外のファイルが 4 つ",
+        full,
+        { ...light, files: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"] },
+        `Ran actions.test because the changes since commit ${at} include files outside actions.light_paths (src/a.ts, src/b.ts, src/c.ts and others; 4 files)`,
+      ],
+    ];
+    for (const [name, last, since, why] of cases)
+      expect(chooseCheckSince(actions, last, since), name).toEqual({
+        command: ["full"],
+        light: false,
+        why,
+      });
+  });
+
+  it("合わない条件が重なれば、actions.test の変更・祖先でない・merge・差分の順に先のものを理由にする", () => {
+    const changed = { sha, command: ["other"] };
+    const all = { ancestor: false, merged: true, files: ["src/a.ts"] };
+    expect(chooseCheckSince(actions, changed, all).why).toContain("actions.test changed since");
+    expect(chooseCheckSince(actions, full, all).why).toContain("is not an ancestor");
+    expect(chooseCheckSince(actions, full, { ...all, ancestor: true }).why).toContain(
+      "a merge commit came after",
+    );
   });
 });
 

@@ -56,6 +56,13 @@ const KNOWN_ID = ["TK", "9"].join("-");
 // 置き換え済みの ADR（ADR-028 に置き換えた 004 番の架空のファイル）。本リポジトリのテストが置き換え済みの ADR を指すと検査が落ちるので組み立てて書く
 const OLD_ADR = ["ADR", "004"].join("-");
 const OLD_FILE = "ADR-004-old-agents-and-state.md";
+// 英日の節の構成を照らす docs の対（README.md と README.ja.md の対は別に確かめる）
+const PAIRS: [string, string][] = [
+  ["docs/usage.md", "docs/usage.ja.md"],
+  ["docs/how-it-works.md", "docs/how-it-works.ja.md"],
+];
+// Workflow の既定値の書き写しの指摘の文
+const DEFAULT_FOUND = "Workflow の既定値を書き写している";
 
 // 1 件ごとに check-docs.mjs を node で起動し直すので（1 件 0.2 秒ほど）、順に回すとファイルで 20 秒を超える。
 // 件ごとに別の一時ディレクトリを作る fixture にして、describe.concurrent で件を並べて回す（並べる数は vitest の maxConcurrency）。
@@ -95,6 +102,34 @@ async function rewrite(dir: string, rel: string, from: RegExp, to: string): Prom
   await writeFile(file, text.replace(from, to));
 }
 
+// 実際の文書を写したままなら、各検査の指摘が出ないことを 1 回の起動で確かめる（検査ごとに起動し直さない。t1468）。
+// 置き換え済みの ADR の検査は、写したままでは置き換え済みの ADR がないので照らすものがない。架空の OLD_ADR を指す参照は、ここでは「docs/adr にない」の指摘で見つかる
+describe.concurrent("check-docs を写したまま動かす", () => {
+  it("写したままなら、どの検査の指摘も出ない", async ({ dir, expect }) => {
+    const { stderr } = await run(dir);
+    // ADR 番号の実在と位置・最後に使った番号
+    expect(stderr).not.toContain("docs/adr にない");
+    expect(stderr).not.toContain("先頭のコメントの外");
+    expect(stderr).not.toContain("異なる ADR 番号");
+    expect(stderr).not.toContain("最後に使った番号");
+    // 英日の節の構成
+    expect(stderr).not.toContain("階層が README.md とずれている");
+    for (const [en] of PAIRS) expect(stderr).not.toContain(`階層が ${en} とずれている`);
+    // 拡張と Walkthrough が指す README と docs/usage の見出しアンカー
+    expect(stderr).not.toContain("README.md に見出しがない");
+    expect(stderr).not.toMatch(/docs\/usage(\.ja)?\.md に見出しがない/);
+    // 要件 ID・先頭コメント・段落の重複・要件の 1 項の上限
+    expect(stderr).not.toContain("要件 ID");
+    expect(stderr).not.toContain("先頭コメント");
+    expect(stderr).not.toContain("同じ段落");
+    expect(stderr).not.toContain("上限の 250 字を超えている");
+    // dg guide の節の参照・置き換え済みの ADR・Workflow の既定値の書き写し
+    expect(stderr).not.toMatch(/dg guide [a-z-]+ に節「.+」がない/);
+    expect(stderr).not.toContain("置き換え済みの ADR");
+    expect(stderr).not.toContain(DEFAULT_FOUND);
+  });
+});
+
 describe.concurrent("check-docs の README.ja.md", () => {
   it("相対リンクを壊すと落ちる", async ({ dir, expect }) => {
     await rewrite(dir, "README.ja.md", /\]\(README\.md\)/, "](NOPE.md)");
@@ -132,11 +167,6 @@ describe.concurrent("check-docs の ADR 番号の実在（t634）", () => {
   async function append(dir: string, rel: string, text: string): Promise<void> {
     await writeFile(join(dir, rel), `${await readFile(join(dir, rel), "utf8")}\n${text}\n`);
   }
-
-  it("写したままなら実在しない ADR 番号の指摘は出ない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toContain("docs/adr にない");
-  });
 
   it("文書・CLAUDE.md・packages の .ts の文字列・scripts のコメントの実在しない番号は、場所を出して落ちる", async ({
     dir,
@@ -218,12 +248,6 @@ describe.concurrent("check-docs の ADR 番号の実在（t634）", () => {
 describe.concurrent("check-docs の ADR 番号の位置（t641）", () => {
   // 本リポジトリに存在する ADR の番号（位置だけを見るので、実在は問わない）
   const KNOWN_ADR = "ADR-008";
-
-  it("写したままなら先頭のコメントの外の ADR 番号の指摘は出ない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toContain("先頭のコメントの外");
-    expect(stderr).not.toContain("異なる ADR 番号");
-  });
 
   it("packages・scripts・test の本文の ADR 番号は、ファイルと行を出して落ちる", async ({
     dir,
@@ -337,11 +361,6 @@ function adrId(n: number): string {
 }
 
 describe.concurrent("check-docs の最後に使った番号（t634）", () => {
-  it("写したままなら最後に使った番号の指摘は出ない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toContain("最後に使った番号");
-  });
-
   it("実在の最大より小さい番号を書くと、その ADR を出して落ちる", async ({ dir, expect }) => {
     const last = await lastAdr(dir);
     await rewrite(
@@ -401,11 +420,6 @@ describe.concurrent("check-docs の ADR の長さの警告（t634）", () => {
 });
 
 describe.concurrent("check-docs の README.md と README.ja.md の節の構成", () => {
-  it("写したままなら構成のずれは指摘しない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toContain("階層が README.md とずれている");
-  });
-
   it("README.ja.md の見出しの階層を変えると、位置と両方の見出しを出して落ちる", async ({
     dir,
     expect,
@@ -436,16 +450,7 @@ describe.concurrent("check-docs の README.md と README.ja.md の節の構成",
 });
 
 describe.concurrent("check-docs の docs/usage と docs/how-it-works の英日の節の構成（t1002）", () => {
-  const PAIRS: [string, string][] = [
-    ["docs/usage.md", "docs/usage.ja.md"],
-    ["docs/how-it-works.md", "docs/how-it-works.ja.md"],
-  ];
   const esc = (s: string) => s.replace(/[./]/g, "\\$&");
-
-  it("写したままなら構成のずれは指摘しない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    for (const [en] of PAIRS) expect(stderr).not.toContain(`階層が ${en} とずれている`);
-  });
 
   it.for(PAIRS)(
     "%s の日本語版の見出しの階層を変えると、位置と両方の見出しを出して落ちる",
@@ -484,11 +489,6 @@ describe.concurrent("check-docs の docs/images の SVG の ADR 番号（t1002�
 });
 
 describe.concurrent("check-docs の拡張と Walkthrough が指す README の見出しアンカー（t524）", () => {
-  it("写したままならアンカーの指摘は出ない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toContain("README.md に見出しがない");
-  });
-
   it("Walkthrough（英語と日本語）が指す見出しのアンカーを壊すと落ちる", async ({ dir, expect }) => {
     // 本物の Walkthrough は README の見出しを指していないので、指す行を足して確かめる
     const link = `\n[README](https://github.com/brainpad-whiterabbit/deguboard#nope)\n`;
@@ -519,11 +519,6 @@ describe.concurrent("check-docs の拡張と Walkthrough が指す README の見
 });
 
 describe.concurrent("check-docs の Walkthrough が指す docs/usage の見出しアンカー（t1294）", () => {
-  it("写したままならアンカーの指摘は出ない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toMatch(/docs\/usage(\.ja)?\.md に見出しがない/);
-  });
-
   it("docs/usage.md と docs/usage.ja.md の見出しを変えると、そこを指す Walkthrough の URL が切れて落ちる", async ({
     dir,
     expect,
@@ -547,13 +542,6 @@ describe.concurrent("check-docs の Walkthrough が指す docs/usage の見出�
 });
 
 describe.concurrent("check-docs の要件 ID・先頭コメント・guide の重複（t536）", () => {
-  it("写したままなら要件 ID・先頭コメント・guide の重複は指摘しない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toContain("要件 ID");
-    expect(stderr).not.toContain("先頭コメント");
-    expect(stderr).not.toContain("同じ段落");
-  });
-
   it("requirements.md にない要件 ID を参照すると、場所を出して落ちる", async ({ dir, expect }) => {
     await writeFile(join(dir, "packages/cli/src/zz-probe.ts"), `// 要件 ${UNKNOWN_ID} の確かめ\n`);
     const { code, stderr } = await run(dir);
@@ -757,11 +745,6 @@ describe.concurrent("check-docs の dg guide の節の参照（t561）", () => {
   async function append(dir: string, rel: string, text: string): Promise<void> {
     await writeFile(join(dir, rel), `${await readFile(join(dir, rel), "utf8")}\n${text}\n`);
   }
-
-  it("写したままなら節の参照の指摘は出ない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toMatch(/dg guide [a-z-]+ に節「.+」がない/);
-  });
 
   it("文書の「dg guide <topic> の「<節>」」が guide の節に無いと、場所を出して落ちる", async ({
     dir,
@@ -1034,11 +1017,6 @@ describe.concurrent("check-docs の要件の 1 項の上限（t580）", () => {
     );
   }
 
-  it("写したままなら上限の指摘は出ない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toContain("上限の 250 字を超えている");
-  });
-
   it("251 字の項は、行と ID と字数を出して落ちる", async ({ dir, expect }) => {
     await setTk1(dir, 251);
     const { code, stderr } = await run(dir);
@@ -1118,11 +1096,6 @@ describe.concurrent("check-docs の置き換え済みの ADR への参照（t580
       `# ${OLD_ADR} 旧\n\n- ステータス：置き換え（ADR-028）\n`,
     );
     await appendFile(join(dir, "docs/adr/README.md"), `\n| [${OLD_ADR}](${OLD_FILE}) | 旧 |\n`);
-  });
-
-  it("写したままなら置き換え済みの ADR の指摘は出ない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toContain("置き換え済みの ADR");
   });
 
   it("コメント・テスト名・文字列の置き換え済みの ADR は、ファイルと行と置き換えた先を出して落ちる", async ({
@@ -1222,8 +1195,6 @@ describe.concurrent("check-docs の置き換え済みの ADR への参照（t580
 });
 
 describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147）", () => {
-  const FOUND = "Workflow の既定値を書き写している";
-
   async function append(dir: string, rel: string, text: string): Promise<void> {
     await writeFile(join(dir, rel), `${await readFile(join(dir, rel), "utf8")}\n${text}\n`);
   }
@@ -1231,11 +1202,6 @@ describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147
   async function lineCount(dir: string, rel: string): Promise<number> {
     return (await readFile(join(dir, rel), "utf8")).split("\n").length;
   }
-
-  it("写したままなら書き写しの指摘は出ない", async ({ dir, expect }) => {
-    const { stderr } = await run(dir);
-    expect(stderr).not.toContain(FOUND);
-  });
 
   it("英語の default と日本語の既定を権限の値と同じ文に書くと、ファイルと行を出して落ちる", async ({
     dir,
@@ -1251,9 +1217,9 @@ describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147
     await append(dir, guide, "| `flow.release` | `always_ask` | Default |");
     const { code, stderr } = await run(dir);
     expect(code).toBe(1);
-    expect(stderr).toContain(`docs/usage.md:${usageLine}: ${FOUND}`);
-    expect(stderr).toContain(`README.ja.md:${readmeLine}: ${FOUND}`);
-    expect(stderr).toContain(`${guide}:${guideLine}: ${FOUND}`);
+    expect(stderr).toContain(`docs/usage.md:${usageLine}: ${DEFAULT_FOUND}`);
+    expect(stderr).toContain(`README.ja.md:${readmeLine}: ${DEFAULT_FOUND}`);
+    expect(stderr).toContain(`${guide}:${guideLine}: ${DEFAULT_FOUND}`);
   });
 
   it("ADR の「採らなかった案」の外は落ち、その節の中は落とさない", async ({ dir, expect }) => {
@@ -1272,7 +1238,7 @@ describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147
     expect(code).toBe(1);
     const found = findingsOf(stderr)
       .split("\n")
-      .filter((l) => l.includes(FOUND));
+      .filter((l) => l.includes(DEFAULT_FOUND));
     expect(found).toHaveLength(1);
     expect(found[0]).toContain("割り当ての既定を `always_ask` にする");
   });
@@ -1287,8 +1253,8 @@ describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147
     );
     const { code, stderr } = await run(dir);
     expect(code).toBe(1);
-    expect(stderr).toContain(`docs/usage.md:${firstRow}: ${FOUND}`);
-    expect(stderr).toContain(`docs/usage.md:${firstRow + 1}: ${FOUND}`);
+    expect(stderr).toContain(`docs/usage.md:${firstRow}: ${DEFAULT_FOUND}`);
+    expect(stderr).toContain(`docs/usage.md:${firstRow + 1}: ${DEFAULT_FOUND}`);
   });
 
   it("見出しの行に既定の語のない表と、空行で切れた次の表の値は落とさない", async ({
@@ -1301,7 +1267,7 @@ describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147
       "| Key | Default |\n| --- | --- |\n| `flow.release` | see `dg workflow show` |\n\n| Value | Meaning |\n| --- | --- |\n| `always_ask` | Ask a person every time |",
     );
     const { stderr } = await run(dir);
-    expect(stderr).not.toContain(FOUND);
+    expect(stderr).not.toContain(DEFAULT_FOUND);
   });
 
   it("既定の語のない値の説明と、既定の語と別の文の値は落とさない", async ({ dir, expect }) => {
@@ -1311,7 +1277,7 @@ describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147
       "With `always_ask`, the agent asks you first. By default, the agent asks you. To keep it to a person, set `human_only`.",
     );
     const { stderr } = await run(dir);
-    expect(stderr).not.toContain(FOUND);
+    expect(stderr).not.toContain(DEFAULT_FOUND);
   });
 
   it("packages のテスト以外の文字列（ヘルプの文）に既定の語と値を同じ文に書くと、ファイルと行を出して落ちる（t1156）", async ({
@@ -1328,8 +1294,8 @@ describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147
     );
     const { code, stderr } = await run(dir);
     expect(code).toBe(1);
-    expect(stderr).toContain(`packages/cli/src/zz-probe.ts:2: 文字列が ${FOUND}`);
-    expect(stderr).toContain(`packages/cli/src/zz-probe.ts:3: 文字列が ${FOUND}`);
+    expect(stderr).toContain(`packages/cli/src/zz-probe.ts:2: 文字列が ${DEFAULT_FOUND}`);
+    expect(stderr).toContain(`packages/cli/src/zz-probe.ts:3: 文字列が ${DEFAULT_FOUND}`);
   });
 
   it("コメントとテストのファイル、値と既定の語が別の文の文字列は、コードでも落とさない（t1156）", async ({
@@ -1349,7 +1315,7 @@ describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147
       'it("always_ask by default", () => {});\n',
     );
     const { stderr } = await run(dir);
-    expect(stderr).not.toContain(FOUND);
+    expect(stderr).not.toContain(DEFAULT_FOUND);
   });
 
   it("権限の値は正本の DECISIONS から読み、正本に足した値も既定の語と同じ文なら落ちる（t1175）", async ({
@@ -1366,7 +1332,7 @@ describe.concurrent("check-docs の Workflow の既定値の書き写し（t1147
     await append(dir, "docs/usage.md", "Merging is `zz_probe_only` (the default).");
     const { code, stderr } = await run(dir);
     expect(code).toBe(1);
-    expect(stderr).toContain(`docs/usage.md:${usageLine}: ${FOUND}`);
+    expect(stderr).toContain(`docs/usage.md:${usageLine}: ${DEFAULT_FOUND}`);
   });
 
   it("正本の DECISIONS の配列を読めないと、正本の場所を出して落ちる（t1175）", async ({
