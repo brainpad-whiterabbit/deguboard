@@ -1,0 +1,37 @@
+id: p216
+tickets: [t1470, t1471, t1472, t1474, t1477, t1473, t1476, t1475]
+after:
+  t1473:
+    - t1472
+  t1476:
+    - t1472
+  t1475:
+    - t1473
+pending_approval: true
+details:
+  t1470:
+    scope: hono と parse5 の脆弱性を直った版にし、mise run audit を通す。ほかの依存の更新は t1478 に任せる
+    tier: standard
+  t1471:
+    scope: how-it-works・usage・README（英語版と日本語版）の、Adapter を消した後の言い方のずれだけを直す
+    tier: light
+  t1472:
+    scope: 前の版の models.<agent>.<tier> の扱いを、removed-config-keys.ts・ADR-028・テストで揃える
+    approach: 警告を出すか黙って無視するかを先に決め、決めた側に ADR-028 とテストを合わせる
+    tier: standard
+  t1474:
+    scope: guide.test.ts に、承認の規則・release の承認・audit の --deep の frontmatter の名指しの検査を足す
+    tier: standard
+  t1477:
+    scope: 通らない複数の Adapter の分岐と、styles.css・host.ts の古いコメントを片付ける
+    tier: standard
+  t1473:
+    scope: tickets-and-lines と label-breakdown で promote チケットの行数を外し、件数を添える
+    tier: standard
+  t1476:
+    scope: s55 で足したテストの重複と、何も確かめない行を減らす。確かめる約束は落とさない
+    tier: standard
+  t1475:
+    scope: ADR-029 を 8000 字以内にし、ADR-028 との重なりを整理する。決定は変えない
+    approach: t1472・t1473 で ADR が変わった後の本文で、分割か重なりを削るかを決める
+    tier: standard
