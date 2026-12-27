@@ -1,0 +1,4 @@
+id: s56
+name: s56
+goal: 設定画面の Workflow のタブを縦の図にし、流れの段階とチケットの Status と、どこで誰が決めるかを 1 枚で読めるようにする
+status: planned
