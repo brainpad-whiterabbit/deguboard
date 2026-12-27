@@ -79,6 +79,20 @@ export function agentSkillPlaceGroups(query: {
 /** dg skill install が Skill を書くエージェント（core の commands/skill-files.ts の installSkill。汎用部分は製品の名前を書かないので、ここから引く） */
 export const DEFAULT_SKILL_AGENT = "claude-code";
 
+/**
+ * 前の版が agent ごとのモデル名（models.<agent>.<tier>）を読んだ agent。t1465 でその鍵をなくし、残った値を
+ * なくした config の項目として知らせるのに使う（core の storage/removed-config-keys.ts。汎用部分は製品の名前を書かないので、ここから引く）。
+ * 鍵を作れたのは、呼んだ agent を判定できた Adapter だけだった。lead は手順を進める agent で、その値は models.<tier> へそのまま移せる。
+ * others の値は lead が受け付けないモデル名でありうる。label は警告の文に出す名前
+ */
+export const FORMER_MODEL_AGENTS: {
+  readonly lead: { readonly name: string; readonly label: string };
+  readonly others: readonly string[];
+} = {
+  lead: { name: "claude-code", label: "Claude Code" },
+  others: ["codex"],
+};
+
 /** agent の Skill の置き場所。dg skill install が書く先を決めるのに使う。Skill のない agent は undefined */
 export function skillDirsOf(agent: string): SkillDirs | undefined {
   return findAdapter(agent)?.skillDirs;
