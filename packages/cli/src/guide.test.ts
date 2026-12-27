@@ -234,14 +234,23 @@ describe("dg guide と config・コードの整合", () => {
     }
   });
 
-  it("discuss と all の frontmatter は、引数（--deep・--auto）と Skill の雛形に写る", async () => {
+  it("discuss・audit・all の frontmatter は、引数（--deep・--auto）と Skill の雛形に写る（t1474）", async () => {
     // frontmatter は snapshot に入らない（snapshot は本文だけ）。Skill の説明と引数の案内はここから作る
-    const meta = await readGuideMeta("discuss");
-    expect(meta.description).toContain("--deep");
-    expect(meta["argument-hint"]).toContain("--deep");
-    const dgdiscuss = (await buildSkills()).find((s) => s.name === "dgdiscuss");
-    expect(dgdiscuss?.content.split("\n---\n")[0]).toContain("--deep");
-    expect(dgdiscuss?.content).toContain("With --deep, checks every viewpoint");
+    const skills = await buildSkills();
+    for (const { topic, sentence } of [
+      { topic: "discuss", sentence: "With --deep, checks every viewpoint" },
+      {
+        topic: "audit",
+        sentence: "With --deep (only when a human asks), reviews the whole repository",
+      },
+    ]) {
+      const meta = await readGuideMeta(topic);
+      expect(meta.description, topic).toContain(sentence);
+      expect(meta["argument-hint"], topic).toContain("--deep");
+      const frontmatter = skills.find((s) => s.name === `dg${topic}`)?.content.split("\n---\n")[0];
+      expect(frontmatter, topic).toContain(sentence);
+      expect(frontmatter, topic).toMatch(/argument-hint: .*--deep/);
+    }
     expect(await readGuideMeta("all")).toMatchObject({
       "argument-hint": expect.stringContaining("--auto"),
       description: expect.stringContaining(
@@ -328,6 +337,54 @@ describe("dg guide と config・コードの整合", () => {
 });
 
 describe("dg guide の人の承認の約束", () => {
+  it("overview の承認の規則は、dg が返した形のまま走らせ、--approved-by human は人の承認か指示のときだけ渡し、拒否の応答に従うと書き、ほかの guide は the approval rule of で overview を指す（t1474）", async () => {
+    // 規則の見出しが 1 か所だけにあることは上の検査が見る。ここは規則の中身と、ほかの guide からの参照を見る
+    const rule = section(
+      await readGuide("overview"),
+      "## Operations that may be limited to humans",
+    );
+    for (const word of [
+      "**A command that dg gave is run as given.**",
+      "An entry that carries `--approved-by human` is run only after a human approved or instructed it",
+      "**A human's instruction or approval is passed with `--approved-by human`**",
+      "Never pass `--approved-by` when no human approved or instructed it",
+      "read what applies before you run it**: `dg --json --actor agent workflow show`",
+      "**A refusal says what to do.**",
+      "`TRANSITION_REJECTED`",
+    ])
+      expect(rule, word).toContain(word);
+    // 参照はどれも overview（か、その規則の節）を指す。参照先を変えたり別の guide を指したりすると、規則が読まれない
+    for (const topic of GUIDE_TOPICS.filter((t) => t !== "overview")) {
+      const guide = await readGuide(topic);
+      for (const [ref] of guide.matchAll(/the approval rule of [^:.;)]*/g))
+        expect(ref, topic).toMatch(
+          /^the approval rule of (the "Operations that may be limited to humans" section of )?`dg guide overview`/,
+        );
+    }
+    for (const topic of [
+      "work",
+      "plan",
+      "assign",
+      "import",
+      "change",
+      "release",
+      "check",
+      "audit",
+      "retro",
+    ])
+      expect(await readGuide(topic), topic).toContain("the approval rule of");
+  });
+
+  it("release は、リリースの PR のマージと公開のそれぞれの前に承認を得ると書く（t1474）", async () => {
+    const steps = section(await readGuide("release"), "## Release steps");
+    expect(step(steps, 3)).toContain(
+      "**Get approval before doing**: merging the release PR, and publishing operations (pushing a tag, publishing to a destination). Ask before each one.",
+    );
+    expect((await readGuideMeta("release")).description).toContain(
+      "Asks for approval before merging the release PR and publishing",
+    );
+  });
+
   it("work・all・done は、人がマージを承認したときだけ承認者を渡してマージし、断られたらマージせずに待つと書く。--auto で聞かずにマージするときは承認者を渡さず --auto を渡し、approval.auto_ok のときだけにする（t883）", async () => {
     const merging = section(await readGuide("work"), "## Merging after approval");
     for (const word of [
