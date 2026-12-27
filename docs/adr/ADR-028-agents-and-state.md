@@ -50,7 +50,7 @@ AI エージェント（Claude Code・Codex など）がチケットを処理す
 
 - どのチケットをどの順で進めるかと承認・範囲・方針を Plan に持つ（requirements の 5.7）
 - 進捗は Plan に書かず、チケットの状態から都度求める（PL-2）。Plan は残ったチケットがあっても閉じられる（立て直しで閉じるため。PL-4）
-- チケットの難しさの段階（`tier`）を Plan に、段階からモデル名への対応を `config.yaml` の `models.*` に置く。対応は全体（`models.<tier>`）と agent ごと（`models.<agent>.<tier>`）に持ち、`dg next` は呼んだ agent の対応を先に引く。そのモデルで起動するのは手順
+- チケットの難しさの段階（`tier`）を Plan に、段階からモデル名への対応を `config.yaml` の `models.*` に置く。対応は全体の 1 つ（`models.<tier>`）だけを持つ。そのモデルで起動するのは手順
 - Plan を進める手続き（並列実行・修正ループ・自動マージ）は [ADR-011](ADR-011-procedure-in-code.md)
 - Plan の中の待ち（`after`）はチケットの `depends_on` と別に Plan に持つ。`after` は Plan の中だけの順で、Plan を閉じれば待ちをやめる（PL-1・PL-3）
 
@@ -61,7 +61,7 @@ AI エージェント（Claude Code・Codex など）がチケットを処理す
 - `packages/core/src/git/facts.ts`（`collectBranchFacts`・`findMergedLeftover`）・`packages/core/src/git/facts-judge.ts`（branch_merged と前の作業の PR の判定。組み合わせは `facts-judge.test.ts`）・`packages/core/src/workflow/reconcile.ts`・`packages/core/src/commands/setup.ts`（照合。事実を集めて、決めた列を行う）・`packages/core/src/commands/reconcile-judge.ts`（照合が対象のチケットごとに行うことと、その後も開いたままの Run の閉じ方の決定。組み合わせは `reconcile-judge.test.ts`）・`packages/core/src/commands/ticket.ts`（`requireBranchAvailable`・claim・unclaim）
 - `packages/core/src/model/actor.ts`・`packages/core/src/git/repo.ts`（ユーザ名）・`packages/core/src/git/lock.ts`
 - `packages/core/src/commands/claim-sessions.ts`（claim のセッションの記録）・`packages/core/src/commands/reservations.ts`（予約）・`packages/core/src/commands/claim-judge.ts`（記録が効くか・拒むかの判定）
-- `packages/core/src/model/plan.ts`・`packages/core/src/commands/plan.ts`・`packages/core/src/model/config.ts`（`models.*`）・`packages/core/src/commands/next.ts`（`modelOf`。モデル名を引く順）
+- `packages/core/src/model/plan.ts`・`packages/core/src/commands/plan.ts`・`packages/core/src/model/config.ts`（`models.*`）・`packages/core/src/commands/next.ts`（`modelOf`）
 - `packages/core/src/commands/commands-flow-reconcile.test.ts`・`commands-flow-ticket.test.ts`・`commands-plan.test.ts`
 
 ## 理由
@@ -75,7 +75,7 @@ AI エージェント（Claude Code・Codex など）がチケットを処理す
 - ID にホスト名を含めないのは、同じ人が別の PC から操作しても同じ人であるため。種別を ID に含めるのは、同じマシンで人と AI が動くと区別がつかず、AI がどれだけ起票・作業したかを後から数えられないため。起票者と担当者を分けるのは、AI が起票して人が進める、人が起票して AI が進める、のどちらも普通にあるため
 - Plan を分けるのは、Epic は目的の範囲、Iteration は期間、Plan は実行順、Run は実績と役割が違うため。進捗を書かないのは、push の衝突を減らすため
 - 段階を Plan に書くのは、難しさが範囲・方針と一緒に計画で決まり、承認の表で人が確かめられるため
-- モデル名の対応を agent ごとにも持つのは、モデル名が AI 製品ごとに違い、1 つの対応では別の製品で進める人がその製品にない名前を受け取るため。agent を判定できないときは全体の対応を使う。agent ごとの鍵は、呼んだ agent を判定できる Adapter にだけ置く（判定できない agent の鍵は効かないのに設定できてしまうため）
+- モデル名の対応を全体の 1 つだけにするのは、Skill と hooks の対象が Claude Code だけで、段階のモデルで起動する手順を進める agent が 1 つのため。使えるモデルが人ごとに違う分は、個人の設定での上書きで足りる
 - `after` を `depends_on` と別に持つのは、順が 1 つの Plan の中の判断で、閉じた後もチケットに残ると別の Plan や Plan の外の着手を止めるため
 
 ## 採らなかった案
@@ -93,4 +93,5 @@ AI エージェント（Claude Code・Codex など）がチケットを処理す
 - **PR の状態を照合の必須条件にする**：`gh` と GitHub に依存し、PR のない業務で使えない
 - **Plan を持たず Iteration だけで進める**：実行順と承認の記録を置く場所がない
 - **段階（`tier`）をチケットに、モデル名を Plan に書く**：難しさは進め方の判断でチケットの約束でない。モデル名は Adapter と世代に縛られるので、計画の記録でなく環境の設定に置く
+- **モデル名の対応を agent ごとにも持つ（`models.<agent>.<tier>`）**：手順を進める agent が Claude Code だけで、全体の対応と重なるだけになる。すでに書かれた鍵は未知の鍵として無視する
 - **Plan の順を `depends_on` で表す**：順がチケットに残り、Plan を閉じても別の Plan や Plan の外の着手を止め、順を変えるたびにチケットを書き換える

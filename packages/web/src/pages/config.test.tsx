@@ -1837,14 +1837,14 @@ describe("設定画面の絞り込みと範囲の説明の行（t1390）", () =>
 });
 
 describe("設定画面の models の表（t1392）", () => {
-  /** config（入れ子）のキー（models.codex.light）に値を書く */
+  /** config（入れ子）のキー（models.light）に値を書く */
   const setAt = (config: Record<string, unknown>, key: string, value: unknown) => {
     const parts = key.split(".");
     let cursor = config;
     for (const k of parts.slice(0, -1)) cursor = cursor[k] as Record<string, unknown>;
     cursor[parts[parts.length - 1]!] = value;
   };
-  /** core の models.* の 9 項目だけを返す設定。team はチームの config.yaml に書いた値、local は個人の上書き */
+  /** core の models.* の 3 項目だけを返す設定。team はチームの config.yaml に書いた値、local は個人の上書き */
   function modelsClient(team: Record<string, unknown>, local: Record<string, unknown> = {}) {
     const client = mockClient();
     const config = defaultConfig() as unknown as Record<string, unknown>;
@@ -1875,8 +1875,7 @@ describe("設定画面の models の表（t1392）", () => {
     return { client, config, local };
   }
   const table = () => document.querySelector<HTMLTableElement>(".config-models-table")!;
-  const columns = () => [...table().querySelectorAll("thead th")].map((th) => th.textContent);
-  /** 段階の行ごとの、欄の項目のキー（当たらなかった欄は null） */
+  /** 段階の行ごとの、段階と欄の項目のキー */
   const grid = () =>
     [...table().querySelectorAll("tbody tr[data-tier]")].map((tr) => [
       tr.querySelector("th")!.textContent,
@@ -1884,114 +1883,75 @@ describe("設定画面の models の表（t1392）", () => {
     ]);
   const inputOf = (key: string) => within(fieldOf(key)).getByRole<HTMLInputElement>("textbox");
 
-  it("9 項目を、行が light・standard・heavy、列が共通・Claude Code・Codex の 1 つの表に出し、ほかの行には出さない", async () => {
+  it("3 項目を、行が light・standard・heavy の 1 つの表に出し、ほかの行には出さない。agent ごとの列はない（t1465）", async () => {
     const { client } = modelsClient({ "models.standard": "sonnet" });
     mount(client);
     await waitFor(() => expect(document.querySelector(".config-models-table")).toBeTruthy());
-    expect(columns()).toEqual(["共通", "Claude Code", "Codex"]);
-    expect(grid()).toEqual(
-      ["light", "standard", "heavy"].map((t) => [
-        t,
-        `models.${t}`,
-        `models.claude-code.${t}`,
-        `models.codex.${t}`,
-      ]),
-    );
+    expect(table().querySelector("thead")).toBeNull();
+    expect(grid()).toEqual(["light", "standard", "heavy"].map((t) => [t, `models.${t}`]));
     // 表の外に項目の行はない。欄は項目の名前を入力欄の名前にする
     expect(document.querySelectorAll("[data-key]:not(td)")).toHaveLength(0);
-    expect(
-      screen.getByRole("textbox", { name: "段階 heavy のモデル（Codex）" }).closest("td"),
-    ).toBe(fieldOf("models.codex.heavy"));
+    expect(screen.getByRole("textbox", { name: "段階 heavy のモデル" }).closest("td")).toBe(
+      fieldOf("models.heavy"),
+    );
+    // 空の欄は例を出す
+    expect(inputOf("models.heavy").placeholder).toBe("例 opus");
   });
 
   it("欄ごとに値を書け、既定から変えた欄は印と「既定に戻す」で既定に戻せる", async () => {
-    const { client, config } = modelsClient({ "models.claude-code.light": "haiku" });
+    const { client, config } = modelsClient({ "models.light": "haiku" });
     mount(client);
-    await waitFor(() => expect(fieldOf("models.codex.light")).toBeTruthy());
-    const codex = inputOf("models.codex.light");
-    fireEvent.change(codex, { target: { value: "gpt-5-mini" } });
-    fireEvent.blur(codex);
-    await waitFor(() =>
-      expect(setCalls(client)).toEqual([{ key: "models.codex.light", value: "gpt-5-mini" }]),
-    );
-    expect(valueAt(config, "models.codex.light")).toBe("gpt-5-mini");
+    await waitFor(() => expect(fieldOf("models.heavy")).toBeTruthy());
+    const heavy = inputOf("models.heavy");
+    fireEvent.change(heavy, { target: { value: "opus" } });
+    fireEvent.blur(heavy);
+    await waitFor(() => expect(setCalls(client)).toEqual([{ key: "models.heavy", value: "opus" }]));
+    expect(valueAt(config, "models.heavy")).toBe("opus");
     // 既定から変えた欄はほかの行と同じ左の線と、欄の上の「既定に戻す」を持つ（狭いので「変更あり」の札は置かない）
-    const claude = fieldOf("models.claude-code.light");
-    expect(claude.classList.contains("modified")).toBe(true);
-    expect(within(claude).queryByText("変更あり")).toBeNull();
-    fireEvent.click(within(claude).getByRole("button", { name: "既定に戻す" }));
+    const light = fieldOf("models.light");
+    expect(light.classList.contains("modified")).toBe(true);
+    expect(within(light).queryByText("変更あり")).toBeNull();
+    fireEvent.click(within(light).getByRole("button", { name: "既定に戻す" }));
     await waitFor(() =>
-      expect(setCalls(client)).toContainEqual({ key: "models.claude-code.light", value: "" }),
+      expect(setCalls(client)).toContainEqual({ key: "models.light", value: "" }),
     );
-    await waitFor(() =>
-      expect(fieldOf("models.claude-code.light").classList.contains("modified")).toBe(false),
-    );
-  });
-
-  it("agent の列の空の欄は、従う共通の値（自分の上書きがあれば自分の値）を薄く出す", async () => {
-    const { client } = modelsClient(
-      { "models.light": "haiku", "models.codex.light": "gpt-5-mini" },
-      { "models.standard": "sonnet" },
-    );
-    mount(client);
-    await waitFor(() => expect(fieldOf("models.codex.light")).toBeTruthy());
-    const claude = fieldOf("models.claude-code.light");
-    expect(claude.classList.contains("config-model-inherit")).toBe(true);
-    expect(inputOf("models.claude-code.light").placeholder).toBe("haiku（共通に従う）");
-    // 値のある欄は従わない
-    expect(fieldOf("models.codex.light").classList.contains("config-model-inherit")).toBe(false);
-    // 共通の欄を自分で上書きしていれば、効いている自分の値に従う
-    expect(inputOf("models.codex.standard").placeholder).toBe("sonnet（共通に従う）");
-    // 共通の値も空なら、共通が空のときの動きを出す
-    expect(inputOf("models.codex.heavy").placeholder).toBe("親のモデル（共通に従う）");
-    // 共通の列は従う先がないので、例を出す
-    expect(fieldOf("models.heavy").classList.contains("config-model-inherit")).toBe(false);
-    expect(inputOf("models.heavy").placeholder).toBe("例 opus");
-    // 打って空でなくなれば、薄い印を外す
-    fireEvent.change(inputOf("models.claude-code.light"), { target: { value: "x" } });
-    expect(fieldOf("models.claude-code.light").classList.contains("config-model-inherit")).toBe(
-      false,
-    );
+    await waitFor(() => expect(fieldOf("models.light").classList.contains("modified")).toBe(false));
   });
 
   it("自分で上書きしている欄はほかの行と同じ印（左の線と「自分」）を持ち、「自分だけ変える」「外す」も欄ごとに効く", async () => {
     const { client, local } = modelsClient(
       { "models.heavy": "opus" },
-      { "models.claude-code.heavy": "claude-opus" },
+      { "models.heavy": "my-opus" },
     );
     mount(client);
-    await waitFor(() => expect(fieldOf("models.claude-code.heavy")).toBeTruthy());
-    const own = fieldOf("models.claude-code.heavy");
+    await waitFor(() => expect(fieldOf("models.heavy")).toBeTruthy());
+    const own = fieldOf("models.heavy");
     expect(own.classList.contains("own")).toBe(true);
     expect(within(own).getByText("自分")).toBeTruthy();
-    expect(inputOf("models.claude-code.heavy").value).toBe("claude-opus");
+    expect(inputOf("models.heavy").value).toBe("my-opus");
     fireEvent.click(within(own).getByRole("button", { name: /の自分の値を外す$/ }));
     // 外すと効く値が変わるので、段階の行の下で確かめる
-    await waitFor(() => expect(belowOf("models.claude-code.heavy")).toBeTruthy());
+    await waitFor(() => expect(belowOf("models.heavy")).toBeTruthy());
     fireEvent.click(
-      within(within(belowOf("models.claude-code.heavy")!).getByRole("alertdialog")).getByText(
-        "外す",
-      ),
+      within(within(belowOf("models.heavy")!).getByRole("alertdialog")).getByText("外す"),
     );
-    await waitFor(() =>
-      expect(unsetCalls(client)).toEqual([{ key: "models.claude-code.heavy", local: true }]),
-    );
-    expect(local["models.claude-code.heavy"]).toBeUndefined();
+    await waitFor(() => expect(unsetCalls(client)).toEqual([{ key: "models.heavy", local: true }]));
+    expect(local["models.heavy"]).toBeUndefined();
     // 上書きしていない欄の「自分だけ変える」は、段階の行の下に欄を開き、自分の設定に書く
     fireEvent.click(
-      within(fieldOf("models.codex.heavy")).getByRole("button", { name: "自分だけ変える" }),
+      within(fieldOf("models.standard")).getByRole("button", { name: "自分だけ変える" }),
     );
     const text = within(
-      within(belowOf("models.codex.heavy")!).getByRole("group", { name: "自分だけ変える" }),
+      within(belowOf("models.standard")!).getByRole("group", { name: "自分だけ変える" }),
     ).getByRole<HTMLInputElement>("textbox");
-    fireEvent.change(text, { target: { value: "o3" } });
+    fireEvent.change(text, { target: { value: "sonnet" } });
     fireEvent.blur(text);
     await waitFor(() =>
-      expect(setCalls(client)).toEqual([{ key: "models.codex.heavy", value: "o3", local: true }]),
+      expect(setCalls(client)).toEqual([{ key: "models.standard", value: "sonnet", local: true }]),
     );
   });
 
-  it("検索で項目の名前やキーに当たると、当たった欄の行と列だけを出し、表の「詳しく」を開いて当たった名前と文を見せる", async () => {
+  it("検索で項目の名前やキーに当たると、当たった段階の行だけを出し、表の「詳しく」を開いて当たった名前と文を見せる", async () => {
     const { client } = modelsClient({ "models.light": "haiku" });
     mount(client);
     await waitFor(() => expect(fieldOf("models.light")).toBeTruthy());
@@ -1999,38 +1959,31 @@ describe("設定画面の models の表（t1392）", () => {
     const more = () => document.querySelector<HTMLDetailsElement>(".config-models > details")!;
     // 検索していなければ畳む
     expect(more().open).toBe(false);
-    // 名前に当たる：Codex の列だけ。表は名前を出さないので、「詳しく」を開いて当たった名前を見せる（t1392）
-    fireEvent.change(search, { target: { value: "（Codex）" } });
-    expect(columns()).toEqual(["Codex"]);
-    expect(grid()).toEqual(["light", "standard", "heavy"].map((t) => [t, `models.codex.${t}`]));
+    // 名前に当たる：その段階の行だけ。表は名前を出さないので、「詳しく」を開いて当たった名前を見せる（t1392）
+    fireEvent.change(search, { target: { value: "段階 heavy" } });
+    expect(grid()).toEqual([["heavy", "models.heavy"]]);
     expect(more().open).toBe(true);
-    expect([...more().querySelectorAll(".config-models-name")].map((e) => e.textContent)).toEqual(
-      ["light", "standard", "heavy"].map((t) => nameOf(`models.codex.${t}`)),
-    );
+    expect([...more().querySelectorAll(".config-models-name")].map((e) => e.textContent)).toEqual([
+      nameOf("models.heavy"),
+    ]);
     // 要約に当たる：当たった要約の文を「詳しく」に出す
-    const summary = "が dg next を呼んだときに、Plan の段階 light";
+    const summary = "Plan の段階 light と調べもの";
     fireEvent.change(search, { target: { value: summary } });
-    expect(grid()).toEqual([["light", "models.claude-code.light", "models.codex.light"]]);
+    expect(grid()).toEqual([["light", "models.light"]]);
     expect(more().open).toBe(true);
     expect(more().querySelector(".config-models-detail")!.textContent).toContain(summary);
     // キーに当たる：その欄だけ。キーは表の「詳しく」にあるので開く
-    fireEvent.change(search, { target: { value: "models.claude-code.standard" } });
-    expect(columns()).toEqual(["Claude Code"]);
-    expect(grid()).toEqual([["standard", "models.claude-code.standard"]]);
+    fireEvent.change(search, { target: { value: "models.standard" } });
+    expect(grid()).toEqual([["standard", "models.standard"]]);
     expect(document.querySelector<HTMLDetailsElement>(".config-models > details")!.open).toBe(true);
-    // 名前が段階に当たる：その段階の行だけ（当たらない欄は空）
-    fireEvent.change(search, { target: { value: "段階 heavy" } });
-    expect(grid()).toEqual([
-      ["heavy", "models.heavy", "models.claude-code.heavy", "models.codex.heavy"],
-    ]);
   });
 
-  it("絞り込みは欄ごとに当て、当たらない欄は空にする", async () => {
-    const { client } = modelsClient({ "models.light": "haiku" }, { "models.codex.heavy": "o3" });
+  it("絞り込みは欄ごとに当て、当たらない段階の行は出さない", async () => {
+    const { client } = modelsClient({ "models.light": "haiku" }, { "models.heavy": "o3" });
     mount(client);
     await waitFor(() => expect(fieldOf("models.light")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /^自分で変えている/ }));
-    expect(grid()).toEqual([["heavy", "models.codex.heavy"]]);
+    expect(grid()).toEqual([["heavy", "models.heavy"]]);
     fireEvent.click(screen.getByRole("button", { name: /^チームで変えた/ }));
     expect(grid()).toEqual([["light", "models.light"]]);
   });

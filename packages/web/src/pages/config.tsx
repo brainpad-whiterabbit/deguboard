@@ -28,8 +28,8 @@
 // 保存済みのデータのリモートは core が決めた data_remotes。remoteHintOf）。
 // guide.notes.* は同じ説明の項目なので、説明を節の頭に 1 つだけ出し、値のある差し込み先だけを行の表にする。値のない差し込み先は
 // 説明の下の「差し込み先を足す」で選ぶと行が開き、空にして保存すると候補に戻る。検索語があるときは当たった差し込み先をすべて行に出す。
-// models.<tier> と agent ごとの models.<agent>.<tier> は、行が段階・列が共通と agent の 1 つの表にする（分け方は config-models.ts、描くのは modelsTable）。
-// 欄ごとの保存・上書き・既定に戻す・検索と絞り込みはほかの行と同じで、agent の列の空の欄は従う共通の値を薄く出す。
+// models.<tier> は、行が段階の 1 つの表にする（分け方は config-models.ts、描くのは modelsTable）。
+// 欄ごとの保存・上書き・既定に戻す・検索と絞り込みはほかの行と同じ。
 // 表は項目の名前と要約を出さないので、検索語があるときは表の上の「詳しく」を開き、当たった項目の名前と文をそこで見せる。
 // 検索は表示名・キー・要約・詳しい説明に当て、畳んだ文（キー・詳しい説明）だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
 // 節（まとまり・振り返り・ラベル）は見出しを押して開け閉めし、見出しに項目の数・チームが既定から変えた数・自分で上書きしている数を出す。
@@ -90,7 +90,7 @@ import { useUiState } from "../host.js";
 import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
 import { BranchingSection, CHOOSER_KEYS } from "./config-branching-set.js";
 import { ListInput } from "./config-list.js";
-import { cellKey, COMMON_COLUMN, modelGrid, type ModelGrid } from "./config-models.js";
+import { modelRows, type ModelRow } from "./config-models.js";
 import {
   configSections,
   fieldFilterCounts,
@@ -216,17 +216,10 @@ const NAMES: Record<string, string> = {
   "review.mode": msg("見直しとマージの進め方"),
   "review.heavy_categories": msg("重いとみなす見直しの指摘の種類"),
   "lint.require_iteration": msg("Iteration に入れてから進める"),
-  // models.* の 9 項目は表（modelsTable）の欄に出し、名前は欄の入力欄の名前と、保存の確かめ・メッセージの見出しに使う
+  // models.* の 3 項目は表（modelsTable）の欄に出し、名前は欄の入力欄の名前と、保存の確かめ・メッセージの見出しに使う
   "models.light": msg("段階 light のモデル"),
   "models.standard": msg("段階 standard のモデル"),
   "models.heavy": msg("段階 heavy のモデル"),
-  // agent ごとの上書き。core の、呼んだ agent を判定できる Adapter の一覧を写すので、そういう Adapter を足したらここにも足す（どの項目にも名前があることをテストが確かめる）
-  "models.claude-code.light": msg("段階 light のモデル（Claude Code）"),
-  "models.claude-code.standard": msg("段階 standard のモデル（Claude Code）"),
-  "models.claude-code.heavy": msg("段階 heavy のモデル（Claude Code）"),
-  "models.codex.light": msg("段階 light のモデル（Codex）"),
-  "models.codex.standard": msg("段階 standard のモデル（Codex）"),
-  "models.codex.heavy": msg("段階 heavy のモデル（Codex）"),
   "metrics.read_transcripts": msg("会話記録から使用量を読む"),
   "metrics.check_commands": msg("検査とテストに数えるコマンドに足すもの"),
   "notify.approvals": msg("承認待ちが増えたら通知する"),
@@ -290,31 +283,8 @@ const NOTE_LABELS: Record<string, string> = {
 
 const NOTE_PREFIX = "guide.notes.";
 
-/**
- * models の表（config-models.ts）の agent の列の見出し。製品名なので訳さない。ないものは agent の名前をそのまま出す。
- * core の、呼んだ agent を判定できる Adapter の一覧を写すので、そういう Adapter を足したらここにも足す（どの列にも名前があることをテストが確かめる）
- */
-const AGENT_LABELS: Record<string, string> = {
-  "claude-code": "Claude Code",
-  codex: "Codex",
-};
-
 /** models の表の上に出す要約（「詳しく」を兼ねる） */
-const MODELS_SUMMARY = msg(
-  "Plan の段階ごとに使うモデル。agent の列は、その agent が dg next を呼んだときに共通の値の代わりに使い、空なら共通の値に従う",
-);
-
-/** models の表の列の見出し */
-function modelColumnLabel(column: string): string {
-  return column === COMMON_COLUMN ? tr("共通") : (AGENT_LABELS[column] ?? column);
-}
-
-/** models の表の欄に出すもの（FieldRow の cell）。placeholder は agent の列の空の欄に出す、従う共通の値 */
-interface CellInfo {
-  placeholder?: string;
-  /** 欄の値が空で、共通の値に従っている（agent の列だけ） */
-  inherits: boolean;
-}
+const MODELS_SUMMARY = msg("Plan の段階ごとに使うモデル");
 
 /** guide.notes.* の項目か（説明を 1 つにまとめて表で出す） */
 function isNoteKey(key: string): boolean {
@@ -764,8 +734,8 @@ export function ConfigPage() {
         ) : null}
         {groups.map((g) => {
           const notes = g.fields.filter((f) => isNoteKey(f.key));
-          // models.* の段階ごとのモデルは、行が段階・列が共通と agent の 1 つの表にする（config-models.ts）
-          const { grid, rest } = modelGrid(g.fields.filter((f) => !isNoteKey(f.key)));
+          // models.* の段階ごとのモデルは、行が段階の 1 つの表にする（config-models.ts）
+          const { rows, rest } = modelRows(g.fields.filter((f) => !isNoteKey(f.key)));
           const open = isOpen(g.id, g.changed + g.own);
           return (
             <ConfigFold
@@ -792,7 +762,7 @@ export function ConfigPage() {
               ) : (
                 rest.map((f) => rowOf(f, "block"))
               )}
-              {grid ? modelsTable(grid) : null}
+              {rows.length > 0 ? modelsTable(rows) : null}
               {notes.length > 0 ? notesTable(notes) : null}
             </ConfigFold>
           );
@@ -1003,22 +973,18 @@ export function ConfigPage() {
   }
 
   /**
-   * models の表（config-models.ts の modelGrid。行が段階、列が共通と agent）。欄はほかの行と同じ rowOf で描き、保存・上書き・
+   * models の表（config-models.ts の modelRows。行が段階）。欄はほかの行と同じ rowOf で描き、保存・上書き・
    * 既定に戻すも同じ処理を通る。説明は表の上に 1 つの「詳しく」にまとめ（各項目の名前・キー・要約・詳しい説明・空のときの動き）、
-   * 検索語があれば開く（表は項目の名前と要約を出さないので、どこに当たっても当たった文はここでしか見えない）。agent の列の空の欄は、従う共通の値（効いている値）をプレースホルダに薄く出す。
+   * 検索語があれば開く（表は項目の名前と要約を出さないので、どこに当たっても当たった文はここでしか見えない）。
    * 欄の下の確かめ・行の下に開いた欄・保存のメッセージは、欄の幅では狭いので、段階の行の下に表の幅の行を足して出す
    */
-  function modelsTable(grid: ModelGrid) {
-    const fields = [...grid.cells.values()];
-    const commonOf = (tier: string) => {
-      const common = config.fieldFor(`models.${tier}`);
-      return common ? { field: common, ...fieldSource(common, view!.team, view!.local) } : null;
-    };
+  function modelsTable(rows: readonly ModelRow[]) {
+    const fields = rows.map((r) => r.field);
     return (
       <div className="config-models">
         <details
           className="config-more config-field-more"
-          // 表は項目の名前と要約を出さない（見出しは段階と列、要約は表で 1 つ）ので、検索語があるときは当たった文
+          // 表は項目の名前と要約を出さない（見出しは段階、要約は表で 1 つ）ので、検索語があるときは当たった文
           // （名前・要約・キー・詳しい説明のどれか）が見えるよう、「詳しく」を開いて項目ごとに出す。表の欄は検索に当たった項目だけ
           open={query.trim() !== "" || fields.some((f) => detailHits.has(f.key))}
         >
@@ -1048,70 +1014,25 @@ export function ConfigPage() {
           </dl>
         </details>
         <table className="config-models-table">
-          <thead>
-            <tr>
-              <td />
-              {grid.columns.map((c) => (
-                <th key={c} scope="col" data-column={c}>
-                  {modelColumnLabel(c)}
-                </th>
-              ))}
-            </tr>
-          </thead>
           <tbody>
-            {grid.tiers.map((tier) => {
-              const cells = grid.columns.map((c) => grid.cells.get(cellKey(tier, c)));
-              const below = cells.flatMap((f) => {
-                if (f === undefined) return [];
-                const { confirm, openedNode } = partsOf(f);
-                const message = messages[f.key];
-                return confirm || openedNode || message
-                  ? [{ f, confirm, openedNode, message }]
-                  : [];
-              });
-              const common = commonOf(tier);
-              const commonText = common
-                ? isEmptyValue(common.value)
-                  ? common.field.empty !== undefined
-                    ? configDescription(common.field.empty)
-                    : ""
-                  : valueText(common.field, common.value)
-                : "";
+            {rows.map(({ tier, field: f }) => {
+              const parts = partsOf(f);
+              const { confirm, openedNode } = parts;
+              const message = messages[f.key];
               return [
                 <tr key={tier} data-tier={tier}>
                   <th scope="row">{tier}</th>
-                  {grid.columns.map((c, i) => {
-                    const f = cells[i];
-                    if (f === undefined) return <td key={c} className="config-model-none" />;
-                    const parts = partsOf(f);
-                    const inherits =
-                      c !== COMMON_COLUMN && isEmptyValue(drafts[f.key] ?? parts.source.value);
-                    return rowOf(
-                      f,
-                      "cell",
-                      c === COMMON_COLUMN
-                        ? { inherits: false }
-                        : {
-                            inherits,
-                            placeholder: commonText
-                              ? tr("{0}（共通に従う）", commonText)
-                              : tr("共通に従う"),
-                          },
-                      parts,
-                    );
-                  })}
+                  {rowOf(f, "cell", parts)}
                 </tr>,
-                below.length > 0 ? (
+                confirm || openedNode || message ? (
                   <tr key={`${tier}-below`} className="config-model-below">
-                    <td colSpan={grid.columns.length + 1}>
-                      {below.map(({ f, confirm, openedNode, message }) => (
-                        <div key={f.key} className="config-model-below-item" data-below={f.key}>
-                          <p className="config-model-below-name">{nameOf(f.key)}</p>
-                          {openedNode}
-                          {confirm}
-                          {message ? <FieldMessageLine message={message} /> : null}
-                        </div>
-                      ))}
+                    <td colSpan={2}>
+                      <div className="config-model-below-item" data-below={f.key}>
+                        <p className="config-model-below-name">{nameOf(f.key)}</p>
+                        {openedNode}
+                        {confirm}
+                        {message ? <FieldMessageLine message={message} /> : null}
+                      </div>
                     </td>
                   </tr>
                 ) : null,
@@ -1127,12 +1048,7 @@ export function ConfigPage() {
    * 項目の行。block は説明つきの 1 項目、note は guide.notes.* の表の 1 行（説明は表の上に 1 つだけ出す）、
    * cell は models の表の 1 つの欄（説明は表の上に、確かめと開いた欄は表の行の下に modelsTable が出す）
    */
-  function rowOf(
-    f: ConfigField,
-    layout: "block" | "note" | "cell",
-    cell?: CellInfo,
-    parts = partsOf(f),
-  ) {
+  function rowOf(f: ConfigField, layout: "block" | "note" | "cell", parts = partsOf(f)) {
     const { source, locked, open, toggleLocked, confirm, openedNode } = parts;
     const { value, modified } = source;
     const own = source.layer === "local";
@@ -1210,13 +1126,11 @@ export function ConfigPage() {
           ) : null
         }
         opened={openedNode}
-        inherits={cell?.inherits ?? false}
       >
         <FieldInput
           field={f}
           // 表の欄は名前の label を置かないので、欄に項目の名前を付ける
           label={layout === "cell" ? nameOf(f.key) : undefined}
-          placeholder={cell?.placeholder}
           value={value}
           draft={drafts[f.key]}
           disabled={locked || open !== null}
@@ -1301,17 +1215,14 @@ function FieldRow({
   lead,
   opened,
   remote,
-  inherits,
   children,
 }: {
   field: ConfigField;
   /**
    * block は名前と欄の 1 行・要約の 1 行（「詳しく」を兼ねる）の 1 項目、note は guide.notes.* の表の 1 行（説明は表の上の NotesTable が出す）、
-   * cell は models の表の 1 つの欄（名前は表の見出しが示し、説明は表の上に、欄の下に出すもの（opened・confirm・message）は表の行の下に modelsTable が出す）
+   * cell は models の表の 1 つの欄（名前は欄の入力欄の名前が示し、説明は表の上に、欄の下に出すもの（opened・confirm・message）は表の行の下に modelsTable が出す）
    */
   layout: "block" | "note" | "cell";
-  /** 表の欄の値が空で、共通の値に従っている（cell だけ。欄を薄く出す） */
-  inherits?: boolean;
   /** 検索が畳んだ文（キー・詳しい説明）にだけ当たったので「詳しく」を開いて出す */
   detailOpen: boolean;
   /** 欄に出している値（入力中の値があればそれ）。選択肢の説明と空のときの 1 行はこの値で決める */
@@ -1376,7 +1287,7 @@ function FieldRow({
   if (layout === "cell")
     return (
       <td
-        className={`config-field config-model-cell${marked ? ` ${marked}` : ""}${inherits ? " config-model-inherit" : ""}`}
+        className={`config-field config-model-cell${marked ? ` ${marked}` : ""}`}
         data-key={field.key}
       >
         {/* 頼める場所は欄の上の小さな見出し（既定に戻す・札・保存中）。欄ごとにその項目のキーを渡す */}
@@ -2100,7 +2011,6 @@ function FieldInput({
   field,
   id = inputId(field.key),
   label,
-  placeholder,
   value,
   draft,
   disabled,
@@ -2110,8 +2020,6 @@ function FieldInput({
   field: ConfigField;
   id?: string;
   label?: string | undefined;
-  /** 文字の欄のプレースホルダ。渡さなければ例（exampleText。models の表の agent の列は従う共通の値） */
-  placeholder?: string | undefined;
   value: unknown;
   draft: unknown;
   disabled: boolean;
@@ -2180,7 +2088,7 @@ function FieldInput({
           aria-label={label}
           type={field.type === "number" ? "number" : "text"}
           className="config-text"
-          placeholder={placeholder ?? exampleText(field)}
+          placeholder={exampleText(field)}
           value={String(draft ?? shownDefault(value, field.default) ?? "")}
           disabled={disabled}
           onChange={(e) => onDraft(e.target.value)}

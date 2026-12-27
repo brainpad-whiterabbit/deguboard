@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   asHuman,
@@ -25,7 +27,7 @@ import { iterationAdd, iterationCreate, iterationStart } from "./iteration.js";
 import { planApprove, planCreate } from "./plan.js";
 import { findCommand } from "./registry.js";
 import { runStart } from "./run.js";
-import { configSet } from "./setup.js";
+import { configSet, validate } from "./setup.js";
 import { ticketCreate, ticketMove, ticketShow, ticketUpdate, type TicketDetail } from "./ticket.js";
 import { workflowSet } from "./workflow.js";
 import { wipOverOf } from "../workflow/wip.js";
@@ -1049,41 +1051,31 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(step).toMatchObject({ kind: "implement", model: null, plan: { tier: "heavy" } });
   });
 
-  it("model は呼んだ agent の models.<agent>.<tier> を先に引き、指定がなければ models.<tier>、agent を判定できなければ models.<tier> を使う（t898）", async () => {
+  it("前の版が書いた models.<agent>.<tier> は未知の鍵で、config の読み込みを壊さず、チームの config でも個人の config でも dg next の model に効かない（t1465）", async () => {
     const ctx = await prepared();
     const created = await runCommand(planCreate, ctx, {
       tickets: ["t1", "t2"],
       tier: { t1: "heavy", t2: "light" },
     });
     await runCommand(planApprove, ctx, { plan: created.data.id, approved_by: "human" });
+    // 前の版の形の config（agent ごとの入れ子）をそのまま渡しても、models.<tier> だけを引く。手直しも同じ
     const models = {
       ...ctx.config.models,
       light: "haiku",
-      standard: "sonnet",
       heavy: "opus",
       codex: { light: "", standard: "", heavy: "gpt-heavy" },
+      "claude-code": { light: "claude-light", standard: "", heavy: "claude-heavy" },
     };
     const withModels = { ...ctx, config: { ...ctx.config, models } };
     const todo = (id: string) =>
       facts({ ticket: { id: id as TicketFacts["id"], status: "todo", pr: undefined } });
-    const modelFor = (id: string, agent?: string | null) =>
-      nextOf(withModels, todo(id), agent === undefined ? {} : { agent }).model;
-    // 呼んだ agent の指定があればそれを返す。手直しも同じ
-    expect(modelFor("t1", "codex")).toBe("gpt-heavy");
-    expect(
-      nextOf(withModels, facts({ runs: [review(6, heavy)] }), { agent: "codex" }),
-    ).toMatchObject({ kind: "fix", model: "gpt-heavy" });
-    // その agent の段階の指定が空なら models.<tier>
-    expect(modelFor("t2", "codex")).toBe("haiku");
-    // 指定のない agent は models.<tier>
-    expect(modelFor("t1", "claude-code")).toBe("opus");
-    // agent を判定できない（Copilot CLI のように判定の手がかりがない、2 つ以上が当たった）ときは models.<tier>
-    expect(modelFor("t1", null)).toBe("opus");
-    expect(modelFor("t1")).toBe("opus");
-    // Adapter のない名前や、段階と同じ名前を agent に渡しても、models.<tier> に落ちる
-    expect(modelFor("t1", "unknown")).toBe("opus");
-    expect(modelFor("t1", "light")).toBe("opus");
-    // agent の指定だけがあり models.<tier> が空でも、その agent には返す。ほかは親のモデル（null）
+    expect(nextOf(withModels, todo("t1")).model).toBe("opus");
+    expect(nextOf(withModels, todo("t2")).model).toBe("haiku");
+    expect(nextOf(withModels, facts({ runs: [review(6, heavy)] }))).toMatchObject({
+      kind: "fix",
+      model: "opus",
+    });
+    // agent ごとの鍵だけがあり models.<tier> が空なら、親のモデル（null）
     const onlyAgent = {
       ...ctx,
       config: {
@@ -1091,31 +1083,39 @@ describe("dg next と ticket show の stage（EX-3）", () => {
         models: { ...ctx.config.models, codex: { light: "", standard: "", heavy: "gpt-heavy" } },
       },
     };
-    expect(nextOf(onlyAgent, todo("t1"), { agent: "codex" }).model).toBe("gpt-heavy");
-    expect(nextOf(onlyAgent, todo("t1"), { agent: null }).model).toBeNull();
+    expect(nextOf(onlyAgent, todo("t1")).model).toBeNull();
 
-    // dg next は、呼んだプロセスの環境変数から agent を判定して引く（個人の設定の上書きも効く）
+    // チームの config.yaml と個人の config.yaml に前の版の鍵が残っていても、読み込めて、呼んだ agent によらず models.<tier> を返す
     await runCommand(configSet, asHuman(ctx), { key: "models.heavy", value: "opus" });
     await runCommand(configSet, asHuman(ctx), { key: "models.codex.heavy", value: "gpt-team" });
+    await runCommand(configSet, asHuman(ctx), {
+      key: "models.claude-code.heavy",
+      value: "claude-team",
+    });
+    await mkdir(ctx.repo.localDir, { recursive: true });
+    await writeFile(
+      path.join(ctx.repo.localDir, "config.yaml"),
+      "models:\n  codex:\n    heavy: gpt-mine\n  claude-code:\n    heavy: claude-mine\n",
+    );
     // 文脈の config は開いたときの値なので、書いた後は開き直す
-    const asked = async (env: NodeJS.ProcessEnv) => {
-      const fresh = await openContext({
-        cwd: ctx.repo.topLevel,
-        actor: { kind: "agent", user: "eiki" },
-      });
-      return ((await runCommand(next, { ...fresh, env }, { ticket: "t1" })).data as NextStep).model;
-    };
-    expect(await asked({ CODEX_THREAD_ID: "0199a213-81c0-7800-8aa1-bbab2a035a53" })).toBe(
-      "gpt-team",
-    );
+    const reopen = () =>
+      openContext({ cwd: ctx.repo.topLevel, actor: { kind: "agent", user: "eiki" } });
+    const asked = async (env: NodeJS.ProcessEnv) =>
+      ((await runCommand(next, { ...(await reopen()), env }, { ticket: "t1" })).data as NextStep)
+        .model;
+    expect(await asked({ CODEX_THREAD_ID: "0199a213-81c0-7800-8aa1-bbab2a035a53" })).toBe("opus");
     expect(await asked({ CLAUDECODE: "1" })).toBe("opus");
-    // 判定できない環境（Copilot CLI など）と、2 つ以上が当たった環境は models.<tier>
     expect(await asked({})).toBe("opus");
-    expect(await asked({ CLAUDECODE: "1", CODEX_THREAD_ID: "t" })).toBe("opus");
-    await runCommand(configSet, ctx, { key: "models.codex.heavy", value: "gpt-mine", local: true });
-    expect(await asked({ CODEX_THREAD_ID: "0199a213-81c0-7800-8aa1-bbab2a035a53" })).toBe(
-      "gpt-mine",
-    );
+    // 個人の config の鍵は、ほかの未知の鍵と同じく無視した項目として validate が警告する。チームの config の鍵は何も言わない
+    const v = await runCommand(validate, await reopen(), {});
+    expect(v.data.ok).toBe(true);
+    expect(
+      v.data.issues.filter((i) => i.code === "local_config_ignored").map((i) => i.message),
+    ).toEqual([
+      "Ignored the personal setting models.codex.heavy",
+      "Ignored the personal setting models.claude-code.heavy",
+    ]);
+    expect(v.data.issues.filter((i) => i.path === "config.yaml")).toEqual([]);
   });
 
   it("承認待ちの Plan に入った todo は、dg next が着手ではなく人の承認を待つ手（wait_human）と Plan を返し、ticket show も同じ段階を出す。承認すると implement に戻る（PL-5）", async () => {

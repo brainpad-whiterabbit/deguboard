@@ -3589,7 +3589,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-note th .config-name {
   margin-right: 0.3em;
 }
-/* models.* の表（pages/config.tsx の modelsTable）。行が段階、列が共通と agent。説明は表の上に 1 つ。
+/* models.* の表（pages/config.tsx の modelsTable）。行が段階。説明は表の上に 1 つ。
    欄の印はほかの行と同じ左の線（.config-field.modified・.own）で、欄どうしの線と重ならないよう線は分けて引く。
    幅は列で等分し（狭い左パネルでも欄が幅からはみ出さない）、欄は幅いっぱいにする */
 .config-models {
@@ -3613,21 +3613,14 @@ button.row-label.label-procedure[aria-pressed="true"] {
   vertical-align: top;
   overflow-wrap: anywhere;
 }
-.config-models-table thead th {
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
-}
-.config-models-table thead td,
 .config-models-table tbody th {
   width: 4.6em;
-}
-.config-models-table tbody th {
   padding: 0.55rem 0.2rem 0;
   font-family: var(--vscode-editor-font-family, monospace);
   font-size: 0.85em;
   white-space: nowrap;
 }
-/* 上書きしていない欄の「自分だけ変える」は、欄にマウスを載せたときとフォーカスがあるときだけ出す（9 つの欄に並ぶと表が縦に伸びるため）。
+/* 上書きしていない欄の「自分だけ変える」は、欄にマウスを載せたときとフォーカスがあるときだけ出す（どの欄にも並ぶと表が縦に伸びるため）。
    開いている間と、タッチの画面では常に出す。見えない間も display: none にせず、場所を取らない形で隠す（読み上げで表を読み進めて
    この操作に届き、Tab の順にも残る。フォーカスが来たら :focus-within で出る。t1402） */
 .config-model-cell {
@@ -3650,9 +3643,6 @@ button.row-label.label-procedure[aria-pressed="true"] {
   border-top: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
   vertical-align: top;
 }
-.config-models-table td.config-model-none {
-  border-top: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
-}
 .config-models-table .config-control,
 .config-models-table .config-text {
   width: 100%;
@@ -3662,10 +3652,6 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-model-head {
   min-height: 22px;
   font-size: 0.85em;
-}
-/* agent の列の空の欄：従う共通の値をプレースホルダで薄く出す */
-.config-model-inherit .config-text::placeholder {
-  font-style: italic;
 }
 .config-models-table .config-own,
 .config-models-table .config-own-start {

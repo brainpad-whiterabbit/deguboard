@@ -2,7 +2,6 @@
 // 段階を返すだけで、エージェントを起動も監視もしない（EX-1）。親は dg next の 1 手を行い、終えたらもう一度 dg next を呼ぶ
 
 import { z } from "zod";
-import { detectAgent } from "../agents/index.js";
 import type { TipMerge } from "../git/facts-judge.js";
 import {
   baseContainment,
@@ -124,7 +123,7 @@ export interface NextStep {
   pr: number | null;
   /** Plan の段階・範囲・方針（開いた Plan に入っていれば） */
   plan: { id: string; tier: string | null; scope: string | null; approach: string | null } | null;
-  /** サブエージェントを起動するモデル（implement・fix の手。plan.tier を、呼んだ agent の models.<agent>.<tier>、なければ models.<tier> に対応させ、空なら null は親のモデル）。ほかの手は null */
+  /** サブエージェントを起動するモデル（implement・fix の手。plan.tier を models.<tier> に対応させ、空なら null は親のモデル）。ほかの手は null */
   model: string | null;
   /** この手で、親かエージェントが呼ぶ dg・gh のコマンド（順に） */
   commands: string[];
@@ -148,21 +147,14 @@ const BRIEF_ROLE_OF: Partial<Record<NextKind, BriefRole>> = {
 const MODEL_KINDS: readonly NextKind[] = ["implement", "fix"];
 
 /**
- * plan.tier を config の models.* のモデル名に対応させる。tier を省いた段階は standard（guide-plan の `--tier` と同じ）。
- * モデル名は製品ごとに違うので、dg next を呼んだ agent の models.<agent>.<tier> を先に引き、空なら models.<tier>。
- * agent を判定できないとき（null）は models.<tier> だけを引く。どちらも空なら null（親のモデル）
+ * plan.tier を config の models.<tier> のモデル名に対応させる。tier を省いた段階は standard（guide-plan の `--tier` と同じ）。
+ * 空なら null（親のモデル）
  */
 export function modelOf(
   tier: PlanTier | null | undefined,
   models: Config["models"],
-  agent: string | null = null,
 ): string | null {
-  const key = tier ?? "standard";
-  // 鍵は判定できる Adapter の一覧から作るので、型には agent の名前が出ない
-  const own = agent ? (models as Record<string, unknown>)[agent] : undefined;
-  const ownModel =
-    typeof own === "object" && own !== null ? (own as Record<string, unknown>)[key] : undefined;
-  return (typeof ownModel === "string" && ownModel) || models[key] || null;
+  return models[tier ?? "standard"] || null;
 }
 
 /** 実行中の Run を待つ（新しく起動しない）手。ほかの手（done・wait_deps・wait_merge など）は待たない */
@@ -563,8 +555,6 @@ export interface NextOptions {
    * 印で頼む手（implement・review・fix）はこれを待たず、印で頼み直す（起動のフックが interrupted で閉じる。t765）
    */
   crashed?: ReadonlyMap<string, string>;
-  /** dg next を呼んだ agent（detectAgent）。モデル名を models.<agent>.<tier> から引く。判定できなければ null で、models.<tier> を引く */
-  agent?: string | null;
 }
 
 /**
@@ -739,9 +729,7 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
             `Wait for the running Run ${awaited} to end (do not start another. For a sub-agent asked with the mark, wait for its completion notice. The hook closes the Run, so do not close it with run finish)`,
           ]
         : [...leftNotes, ...commands],
-      model: MODEL_KINDS.includes(kind)
-        ? modelOf(details?.tier, ctx.config.models, opts.agent ?? null)
-        : null,
+      model: MODEL_KINDS.includes(kind) ? modelOf(details?.tier, ctx.config.models) : null,
       ask_human: ask,
       brief: null,
     };
@@ -1011,7 +999,7 @@ export const next = defineCommand({
     "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) that merges the base branch of the ticket's open Epic, or of its Iteration that is not closed, into config's git.base_branch, when dg created that branch (base equal to base_created.branch of dg epic show or dg iteration show, whatever config's git.branching.mode is now), every ticket of that Epic or Iteration is done (abandoned tickets and promote tickets aside, and for an Iteration also the release tickets labeled release-<S>), and the branch has changes that git.base_branch does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto), which puts the ticket in that Epic or Iteration. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be compared (a branch is missing, the fetch fails, or git fails to merge them; a conflict is not a failure and counts as changes), one whose merge would not change <to>, one whose tip is still the tip that a done promote ticket with the same branches merged (as dg epic close --help says), and one that an unfinished promote ticket already merges are not suggested. When the pull request of such a done promote ticket cannot be read (gh is missing or fails), the two tips alone decide, and ask_human names the pull request and the reason, as the rejection of dg epic close and dg iteration close does. While such a branch has changes that git.base_branch does not have, dg epic close and dg iteration close are rejected (see their help). " +
     "For a promote ticket that has a pull request, when the tip of its branch (from) conflicts with the current tip of its base (to), the step is wait_human whatever the stage after claimed: ask_human asks a person whether to file a ticket whose base is from, and commands give the steps (create it and set its base to from, merge to into its work branch and resolve the conflict there, and merge its pull request into from with a merge commit, because a squash would bring the conflict back). from is never merged into or pushed to directly. The merge_base step of a promote ticket gives the same steps with ask_human, without a conflict to resolve; it is not returned when from lacks only merge commits of to that carry no changes of their own (an earlier promote merged with a merge commit), because the gate's base condition is then met as it is (dg gate --help). With review.mode local, the conflict is not read. " +
     "For implement, review, and fix steps it includes the text to paste into a sub-agent (brief, the same as dg brief). " +
-    "For implement and fix steps it includes the model to launch (model) (the Plan's tier maps to config's models.<agent>.<tier> of the agent that called dg, detected from the environment, and when that is empty or the agent cannot be detected, to models.<tier>; a ticket with no tier is standard. When the mapping is empty, and for review and other steps, it is null, meaning the parent's model). " +
+    "For implement and fix steps it includes the model to launch (model) (the Plan's tier maps to config's models.<tier>; a ticket with no tier is standard. When the mapping is empty, and for review and other steps, it is null, meaning the parent's model). " +
     "A ticket in the waiting_human stage is wait_human. Read it after bringing in the work branch. A ticket in the awaiting_approval stage is wait_human too (a person approves its Plan). " +
     "A todo ticket that claim would refuse because of its Iteration (planned while another is active, or closed; a ticket in progress or in review must be in the active Iteration) is wait_human too, and ask_human gives the reason and the ways out. " +
     "When a column has more tickets than its WIP limit (wip in workflow.yaml; dg workflow show), it warns, and the step that starts a todo ticket puts first in commands a step to advance tickets in the columns further along (for that step, in_progress at its limit counts as over, since claiming adds one). Starting is not refused, and config's work.parallel is a separate setting. " +
@@ -1042,7 +1030,6 @@ export const next = defineCommand({
     const found = nextOf(ctx, facts, {
       promoteSuggestion: ticket.status === "done" ? await promoteSuggestionOf(ctx, ticket) : null,
       hooksReach: await hooksReachSession(ctx.repo.localDir, env),
-      agent: detectAgent(env).agent,
       crashed: await crashedSubagentRuns(ctx, facts.runs, sessionOf(ctx, undefined)),
     });
     // 別のセッションが予約したチケット（予約した Plan のチケットを含む）は、進める手を返さない（PL-7。reservations.ts）。
