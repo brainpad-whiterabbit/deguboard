@@ -1,0 +1,25 @@
+ticket: t1491
+rounds:
+  - at: 2026-12-28T03:01:21Z
+    findings:
+      - severity: light
+        category: code clarity
+        cause: implementation
+        file: packages/web/src/pages/config-workflow.tsx
+        line: 146
+        reason: lookup() は中で tr() を通した文を返すのに、targetsNote がその結果をもう一度 tr() に渡している。英語では訳した後の文を鍵として引き直す（表にないのでそのまま返り、今の表示は正しい）。ほかの lookup の呼び出しは訳し直していない。
+        fix: 'targetsNote は lookup の戻り値をそのまま返す（targets ? lookup(TARGETS_NOTES, targets.join(",")) : undefined）。'
+      - severity: light
+        category: screen test selection
+        cause: implementation
+        file: scripts/lib/screen-tests.mjs
+        line: 49
+        reason: 図の targets は commands/flow.ts の assignTargetKinds と commands/flow-records.ts の assignCandidatesOf が決めるようになったが、t1490 が図の中身を決める core のファイルを揃えた SCREEN_PATHS にこの 2 つはない。値を引数で渡す形なので、diagram.ts の直の import を見るテストも漏れに気づかない。この 2 つだけを変えた PR では test:layout と test:vscode が選ばれない（文の追従は config-workflow.test.tsx が見るので、受け入れ条件は満たす。PR の本文にも書いてある）。
+        fix: 表に commands/flow.ts と commands/flow-records.ts を足すか、足さない理由（添え書きの文だけに効き、単体のテストが見る）を表のコメントに 1 文で書く。
+      - severity: light
+        category: robustness with cached data
+        cause: implementation
+        file: packages/web/src/pages/config-workflow.tsx
+        line: 409
+        reason: named(e.to)・named(e.from) は from・to が必ずあるとして map する。store の cache（store.snapshot.v4）に t1479〜t1481 の間のビルドが残した diagram（from・to なし）があると、読み直しが済む前に Workflow のタブを描いたとき例外になる。WorkflowPanel の守りは diagram の有無しか見ず、画面に ErrorBoundary もない。diagram は v2.1.0 より後に入ったので公開済みの版の利用者には起きず、開発中のビルドを使った手元だけの問題。コードを読んだ根拠で、動かして確かめてはいない。
+        fix: store.tsx の SNAPSHOT_KEY の番号を上げ、v4 を OLD_SNAPSHOT_KEYS に足す（コメントの「形が変わったら番号を上げて」のとおり）。未公開の形なので直さない判断でもよい。
