@@ -977,7 +977,7 @@ promote merge
 The board's flow and permissions (read-only)
 The values in effect from
 workflow.yaml
-on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a value in an opened row or on a section heading
+on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the speech bubble on a value in an opened row or on a section heading
 Flow stages and ticket Statuses
 flow
 [title] Ask Agent (Shift+F10)
