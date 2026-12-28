@@ -1,0 +1,11 @@
+ticket: t1493
+rounds:
+  - at: 2026-12-28T04:00:53Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/web/src/pages/config-workflow.test.tsx
+        line: 718
+        reason: '受け入れ条件 4（英語の表示のテストが Core の既定を変えても落ちない）を満たしていない。["WIP limits", ["status-in_progress", "status-review"]] の status-review は Core の既定に頼る。wip は項目ごと替わるので WRITTEN_OVER_BASE の wip は { in_progress: 5 } だけで、wip.review の行は wipRowStatuses（packages/core/src/workflow/resolve.ts の 299 行）が DEFAULT_WORKFLOW.wip.review を見て足している。DEFAULT_WIP から review を外すと status-review が当たらなくなり、todo か done に既定の上限を足すとその行も当たって、どちらでもこのテストが落ちる。'
+        fix: 'このテストに渡す定義の wip に全部の列の上限を書き（例：workflowView({ ...WRITTEN_OVER_BASE, wip: { todo: 9, in_progress: 5, review: 3, done: 9, abandoned: 9 } })）、期待を exception-abandon を含む上限の行のある行にする。または節の名前の確認を、行の有無が既定で変わらない節（Board management など）に替える。日本語の検索のテスト（"WIP の上限"）も前から同じ頼り方なので、合わせて直すとよい。PR の本文の「値はすべて書いた土台の定義を使う」も合わせる。'
