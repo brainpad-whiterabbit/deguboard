@@ -1,0 +1,25 @@
+ticket: t1514
+rounds:
+  - at: 2026-12-28T07:13:04Z
+    findings:
+      - severity: light
+        category: tests
+        cause: implementation
+        file: test/scripts/screen-tests.test.ts
+        line: 94
+        reason: defineCommand を通らない関数（setupFunctions）は手の一覧なので、拡張がこの種の core の関数を新しく動かしても、足し忘れでは落ちない（PR の本文には書いてある）。一方 scripts/lib/screen-tests.mjs の 31〜32 行のコメントは「コマンドの定義の漏れはテストが見る」と言い切っていて、この例外が読めない。
+        fix: screen-tests.mjs のコメントに、defineCommand を通らない操作はテストの setupFunctions に手で足す、と 1 句足す。
+      - severity: light
+        category: tests
+        cause: implementation
+        file: test/scripts/screen-tests.test.ts
+        line: 264
+        reason: test:vscode だけを選ぶ core の行が表に加わったが、直の import の漏れを見る既存のテストは isListed（どれかの行に当たるか）だけで見ている。test/layout の準備が skill-files.ts などを直に import しても、test:layout が選ばれないまま通る。今そのような import はない。
+        fix: import 元のディレクトリごとに、planScreenRun([file]).suites がその検査（test/layout なら test:layout）を含むかで確かめる。
+      - severity: light
+        category: tests
+        cause: ticket
+        file: scripts/lib/screen-tests.mjs
+        line: 47
+        reason: commands/history.ts は薄い定義で、履歴の画面に出す中身は git/history.ts の readHistory が組む。git/history.ts だけを変えても画面の検査は選ばれない。チケットの受け入れ条件は定義のファイルだけを求めているので、条件の未達ではない。
+        fix: git/history.ts を同じ行に足すか、読み取りの処理は対象にしないと決めてコメントに残す。
