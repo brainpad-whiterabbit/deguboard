@@ -1,0 +1,95 @@
+id: p219
+tickets: [t1499, t1500, t1486, t1485, t1515, t1504, t1501, t1505, t1502, t1506, t1507, t1508, t1514, t1525, t1496, t1503, t1519, t1478]
+after:
+  t1505:
+    - t1500
+  t1502:
+    - t1500
+  t1506:
+    - t1500
+    - t1504
+    - t1505
+    - t1515
+  t1503:
+    - t1496
+  t1519:
+    - t1501
+    - t1504
+    - t1506
+  t1478:
+    - t1507
+    - t1508
+pending_approval: true
+details:
+  t1499:
+    scope: docs/guide-notes/work.md の検索の決まりと根拠の行だけ。guide の本文と検査は変えない
+    approach: 直し漏れ 4 件を、探した語に当たらなかったものと、当たったのに変えなかったものに分け、その原因ごとの探し方と確かめ方に決まりを書き換える
+    tier: standard
+  t1500:
+    scope: Walkthrough・usage の英日と dgdone の説明の文だけ。画面・コマンドの動きと dg ask の既定の言語は変えない
+    approach: カンバンに出る条件とブランチが消える条件を文に足し、英語版の dg ask に --language en を付け、同期ボタンの作用は短く書いて細部を dg sync --help に任せる
+    tier: standard
+  t1486:
+    scope: docs/guide-notes/plan.md の tier の決まりと根拠の行だけ
+    approach: 今の「言い方の直しは light」の文を、直す文書が 4 ファイル以上なら standard とする形に書き換え、t1471 を根拠にする
+    tier: light
+  t1485:
+    scope: docs/guide-notes/import.md の参考の節の決まりと根拠の行だけ。ほかの起票の決まりは変えない
+    approach: s55 と s56 の指摘 15 件を抜けたファイルの種類で分け、挙げる種類を足し続けるのでなく、コマンド名や文言で検索して当たったファイルから節を作る形に書き換える
+    tier: standard
+  t1515:
+    scope: 閉じた Epic・Iteration の拒否のテストと、epic add の検査の置き場所。拒否の条件と文は変えない
+    approach: epic add を ticket の側と同じ検査の関数に寄せ、入口を並べた 1 つの表のテストで、拒否と何も書かれないことを確かめる
+    tier: standard
+  t1504:
+    scope: dg sync での期限切れの記録の片付けと、RN-3・ヘルプ。残す日数、消す条件、dg run prune-transcripts の動きは変えない
+    approach: sync の終わりに今の pruneTranscripts を呼び、失敗は警告にする。コマンドと同じ関数を使い、判定を足さない
+    tier: standard
+  t1501:
+    scope: dg serve の起動時の警告とヘルプ。認証や要求の検査は足さず、待ち受けの既定も変えない
+    approach: 渡されたアドレスがループバックかを読まない関数で決め、外なら標準エラーと --json の warnings に同じ警告を出す
+    tier: standard
+  t1505:
+    scope: flow next の作業の段階が返す節と、漏れを見るテスト、guide-all の説明。ほかの段階の節は変えない
+    approach: 2 節を FLOW_GUIDE に足し、統合チケットの節は dg guide work --section の案内にする。テストは引用符の節の名前を guide の見出しと照らし、入れない節は理由つきの例外にする
+    tier: standard
+  t1502:
+    scope: usage と README の英日の文だけ。config を取り込む仕組みと ADR-033 の判断は変えない
+    approach: データを別のリポジトリに置く節に理由を 1 か所だけ書き、共有の節と README からはそこへつなぐ
+    tier: standard
+  t1506:
+    scope: CL-3・guide-overview・ADR-027 と commit.mode・push.mode の説明。即座に push する動きは変えない
+    approach: 即座になる操作を個別に並べ切らず「承認などを記録する操作と、関所・Workflow・マージの記録」とまとめ、正本を CL-3 に置いてほかはそれに合わせる
+    tier: standard
+  t1507:
+    scope: .oxlintrc.json の依存の向きの制限と見本のテスト。テストのファイルからの相対パスの import は止めない
+    approach: web の paths に fast-hook を足し、cli・server・vscode・web に core と同じ形の相対パスの制限を足して、違反の見本を 1 つずつ lint にかける
+    tier: standard
+  t1508:
+    scope: tsc の増分の記録の置き場所と dist の片付け、cli/bin の型検査の扱い。ビルドの順番は変えない
+    approach: 記録を dist の中に置いて dist と一緒に消えるようにし、prune-dist が残す名前に足す。ビルド中も dg が動き続けることを保つ
+    tier: standard
+  t1514:
+    scope: 画面のテストを選ぶ表とそのテストだけ。画面のテストの中身は変えない
+    approach: ask・history・uninstall・setup-check を表に足し、検査が画面から動かすコマンドの一覧をテストに置いて、定義のファイルが表にあるかを照らす
+    tier: standard
+  t1525:
+    scope: setup check の文、案内のコマンドの引用、dg serve の静的な応答のヘッダー。fix のコマンドの URL は伏せない
+    approach: 今ある displayRemoteUrl と shellQuote を通すだけにし、サーバは静的な応答にだけ埋め込みを断るヘッダーを付ける
+    tier: standard
+  t1496:
+    scope: publish-extension.yml の mise と mise-action の版だけ。公開の手順と権限は変えない
+    approach: 間の版の変更点を読んで入力に影響がないかを確かめ、mise-action はコミットの SHA で固定し、次の公開で確かめることをリリースのチケットからわかる場所に書く
+    tier: standard
+  t1503:
+    scope: 公開の job の environment の指定・テスト・リリースの手順の文。GitHub と Marketplace の管理画面の設定は人が行う
+    approach: job に environment を付け、防ぐものと防がないものはワークフローのコメントに書き、人が先に environment と承認者を作ってからマージする順を development.md に書く
+    tier: standard
+  t1519:
+    scope: ヘルプ・エラー・config の説明・ADR-008・コメントの文だけ。コマンドの動きは変えない
+    approach: PR のコマンド用に承認者と強制の理由の説明を差し替え、空白の抜けは同じ形のつなぎ目を検索してほかにないかも見る
+    tier: standard
+  t1478:
+    scope: t1478 に並ぶ依存と minimatch の上書き、pnpm の版。@types/vscode と Node 24 の系列は留め置く
+    approach: lint と型検査への影響を分けて見られるよう依存の組ごとにコミットし、メジャーの test-electron は変更点を読んでから上げる
+    tier: standard
