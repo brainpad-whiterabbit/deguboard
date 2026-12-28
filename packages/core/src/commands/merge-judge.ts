@@ -1,10 +1,11 @@
 // dg merge（PR を使わない形の手元のマージ。merge.ts、ADR-038）の決定。事実を受け取って決めるだけで、git・ファイルを読まない
-// （import は型と、同じく読まない gate-judge.ts の baseMet だけ）。事実を集めて git を動かすのは merge.ts と git/squash.ts。
+// （import は型と、同じく読まない gate-judge.ts の baseMet と shell-quote.ts だけ）。事実を集めて git を動かすのは merge.ts と git/squash.ts。
 // 決定の組み合わせは merge-judge.test.ts が git なしで確かめ、git を通すテスト（merge.test.ts）は経路の代表だけを見る
 
 import type { PromoteBaseRead } from "../git/promotion.js";
 import type { SquashRead } from "../git/squash.js";
 import type { MergeRecord } from "../model/ticket.js";
+import { shellQuote as q } from "../shell-quote.js";
 import { baseMet } from "./gate-judge.js";
 
 const short = (sha: string) => sha.slice(0, 8);
@@ -174,6 +175,6 @@ export function pushRefused(f: {
 }): { message: string; detail: string } {
   return {
     message: `The work branch of ${f.ticket} is merged into local ${f.baseBranch} (${short(f.commit)}) and recorded on the ticket, but pushing ${f.baseBranch} to ${f.remote} was refused`,
-    detail: `${f.reason}\nThe local merge and the record stand: do not merge again, and do not undo them. Resolve what refused the push and run dg merge ${f.ticket} again, which only pushes ${f.baseBranch} and cleans up (nothing is judged or merged again). If ${f.baseBranch} moved on at ${f.remote}, first bring it into local ${f.baseBranch} with a merge, not a rebase (git pull --no-rebase ${f.remote} ${f.baseBranch} in the worktree of ${f.baseBranch}; a rebase would replace the recorded commit, and reconcile would no longer find it). Until ${f.baseBranch} is pushed, dg sync does not move ${f.ticket} to done, and the work branch and its worktree are kept`,
+    detail: `${f.reason}\nThe local merge and the record stand: do not merge again, and do not undo them. Resolve what refused the push and run dg merge ${f.ticket} again, which only pushes ${f.baseBranch} and cleans up (nothing is judged or merged again). If ${f.baseBranch} moved on at ${f.remote}, first bring it into local ${f.baseBranch} with a merge, not a rebase (git pull --no-rebase ${q(f.remote)} ${q(f.baseBranch)} in the worktree of ${f.baseBranch}; a rebase would replace the recorded commit, and reconcile would no longer find it). Until ${f.baseBranch} is pushed, dg sync does not move ${f.ticket} to done, and the work branch and its worktree are kept`,
   };
 }

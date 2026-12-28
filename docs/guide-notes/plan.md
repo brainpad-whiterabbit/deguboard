@@ -1,2 +1,5 @@
-A ticket that changes a judgment or the reasons written in an ADR or in requirements.md is a decision change even when it edits only documents, so give it tier standard, not light. Documents-only tickets that change wording, links, or settings stay light.
+A ticket that changes a judgment or the reasons written in an ADR or in requirements.md is a decision change even when it edits only documents, so give it tier standard, not light.
 Basis: in s49, t1307 (a docs-only ticket that rewrote decisions and their reasons in ADRs and requirements) ran at tier light and got 3 heavy findings, all with cause implementation; heavy-per-reviewed rose from 0.28 to 0.417. Drop this rule when heavy-per-reviewed stays at or below 0.28 for 3 Iterations in a row.
+
+A documents-only ticket that changes wording, links, or settings gets tier standard, not light, when it changes 4 or more files (count the English and the Japanese versions separately); with fewer than 4 files it stays light.
+Basis: in s55, heavy-per-reviewed was 0.375 (6 heavy findings over 16 reviewed tickets), and the wording-only docs ticket t1471 (README, usage, and how-it-works in English and Japanese, 6 files) ran at tier light, missed 4 places, and was redone 4 times, the most in s55. Drop the 4-file rule when heavy-per-reviewed stays at grade A (0.2 or lower) for 3 Iterations in a row.

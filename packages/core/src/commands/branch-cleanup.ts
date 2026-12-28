@@ -19,6 +19,7 @@ import {
   type BranchDeletion,
 } from "../model/promote.js";
 import type { Ticket } from "../model/ticket.js";
+import { shellQuote as q } from "../shell-quote.js";
 import type { CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
 import { prBaseEditHow } from "./pr-base.js";
@@ -51,6 +52,27 @@ export interface MergedWork {
    * （チケットの merged.head）。どちらもない・読めないときは undefined（base に入っているかだけで判定する）
    */
   mergedHead?: string | undefined;
+}
+
+/** 手で消すコマンド。どれも、名前とパスをシェルにそのまま打てる形に囲む */
+const deleteLocalBranch = (branch: string): string => `git branch -D ${q(branch)}`;
+const deleteRemoteBranch = (remote: string, branch: string): string =>
+  `git push ${q(remote)} --delete ${q(branch)}`;
+
+/** 作業ブランチの残りを手で消すコマンドの列（worktree・ローカル・リモートの順）。残っていないものは null を渡す */
+export function cleanupByHand(left: {
+  worktree: { dir: string; force: boolean } | null;
+  localBranch: string | null;
+  remoteBranch: { remote: string; branch: string } | null;
+}): string {
+  const { worktree, localBranch, remoteBranch } = left;
+  return [
+    ...(worktree
+      ? [`git worktree remove ${worktree.force ? "--force " : ""}${q(worktree.dir)}`]
+      : []),
+    ...(localBranch !== null ? [deleteLocalBranch(localBranch)] : []),
+    ...(remoteBranch ? [deleteRemoteBranch(remoteBranch.remote, remoteBranch.branch)] : []),
+  ].join(", ");
 }
 
 /**
@@ -106,11 +128,11 @@ export async function keptForStackedWork(
   if (stacked.length === 0) return false;
   const dir = await findBranchWorktree(ctx.repo, branch);
   const remote = ctx.repo.codeRemote;
-  const byHand = [
-    ...(dir !== null ? [`git worktree remove ${dir}`] : []),
-    `git branch -D ${branch}`,
-    ...(remote ? [`git push ${remote} --delete ${branch}`] : []),
-  ].join(", ");
+  const byHand = cleanupByHand({
+    worktree: dir !== null ? { dir, force: false } : null,
+    localBranch: branch,
+    remoteBranch: remote ? { remote, branch } : null,
+  });
   warnings.push(warn(ticket.id, branch, stacked, byHand));
   return true;
 }
@@ -236,31 +258,31 @@ export async function removeMergedWork(
   const dir = await findBranchWorktree(ctx.repo, branch);
   const tips = await branchTips(ctx, branch);
   // PR が向いたままのリモートのブランチは、ないものとして扱う（消さず、手で消すコマンドにも入れず、先端も確かめない）
-  const keepRemote = leftPrs.length > 0 && typeof tips.remote === "string" && remote !== "";
+  const keepRemote = leftPrs.length > 0 && typeof tips.remote === "string" && !!remote;
   if (keepRemote)
     warnings.push(
       remoteBranchKeptWarning(
         id,
         `${remote}/${branch}`,
         leftPrs.map(({ pr, to }) => ({ pr, how: prBaseEditHow(pr, to) })),
-        `git push ${remote} --delete ${branch}`,
+        deleteRemoteBranch(remote, branch),
       ),
     );
   const remoteTip = typeof tips.remote === "string" && !keepRemote ? tips.remote : undefined;
   // リモートを読めなかったときは、残っているかもしれないことを伝える（リモートのないリポジトリでは言わない）。手元の分は続けて片付ける
   if (remote && tips.remote === undefined) {
     warnings.push(
-      `${id}: could not read the remote to see whether work branch ${branch} remains. If it does, delete it with git push ${remote} --delete ${branch}`,
+      `${id}: could not read the remote to see whether work branch ${branch} remains. If it does, delete it with ${deleteRemoteBranch(remote, branch)}`,
     );
   }
   if (dir === null && tips.local === undefined && remoteTip === undefined) return removed;
 
   // 手で消すコマンド（残っているものだけ）
-  const byHand = [
-    ...(dir !== null ? [`git worktree remove --force ${dir}`] : []),
-    ...(tips.local !== undefined ? [`git branch -D ${branch}`] : []),
-    ...(remoteTip !== undefined && remote ? [`git push ${remote} --delete ${branch}`] : []),
-  ].join(", ");
+  const byHand = cleanupByHand({
+    worktree: dir !== null ? { dir, force: true } : null,
+    localBranch: tips.local !== undefined ? branch : null,
+    remoteBranch: remoteTip !== undefined && remote ? { remote, branch } : null,
+  });
 
   const base = await baseTip(onBase(ctx.repo, work.base));
   /** 先端がマージ済みか（マージされた PR の先端と同じか、base に入っている）。消しても失うコミットがない */
@@ -317,7 +339,7 @@ export async function removeMergedWork(
     if (r.code === 0) removed.local_branch = branch;
     else
       warnings.push(
-        `${id}: could not delete local branch ${branch} (${firstLine(r.stderr)}). Delete it by hand: git branch -D ${branch}`,
+        `${id}: could not delete local branch ${branch} (${firstLine(r.stderr)}). Delete it by hand: ${deleteLocalBranch(branch)}`,
       );
   }
   if (remoteTip !== undefined && remote) {
@@ -336,7 +358,7 @@ export async function removeMergedWork(
     if (r.code === 0) removed.remote_branch = `${remote}/${branch}`;
     else
       warnings.push(
-        `${id}: could not delete remote branch ${remote}/${branch} (${firstLine(r.stderr)}). Delete it by hand: git push ${remote} --delete ${branch}`,
+        `${id}: could not delete remote branch ${remote}/${branch} (${firstLine(r.stderr)}). Delete it by hand: ${deleteRemoteBranch(remote, branch)}`,
       );
   }
   return removed;

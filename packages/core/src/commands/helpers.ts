@@ -1,8 +1,15 @@
 // コマンドの実装で共通に使う小さな関数
 
 import { z } from "zod";
-import { UsageError } from "../errors.js";
-import { compareIds, parseId, type IdKind, type IdOf, type TicketId } from "../model/id.js";
+import { OperationError, UsageError } from "../errors.js";
+import {
+  compareIds,
+  parseId,
+  type EpicId,
+  type IdKind,
+  type IdOf,
+  type TicketId,
+} from "../model/id.js";
 import { toIsoDateTime } from "../model/common.js";
 import { shellQuote } from "../shell-quote.js";
 import type { Plan } from "../model/plan.js";
@@ -61,6 +68,21 @@ export function sortedDocs<T extends { id: string }>(docs: Iterable<Doc<T>>): Do
 
 export function ticketsInEpic(store: Store, epicId: string): Doc<Ticket>[] {
   return sortedDocs([...store.tickets.values()].filter((t) => t.data.epic === epicId));
+}
+
+/**
+ * チケットを入れる Epic を引き、閉じていれば拒否する（TK-6）。epic add と、ticket create・import・update の epic の
+ * どの入口もここだけを通る。subject は拒否の文の頭（epic add は Epic を主語に取るコマンドなので ID だけを出す）
+ */
+export function requireOpenEpic(
+  store: Store,
+  ref: string,
+  subject: (id: EpicId) => string = (id) => `Epic ${id}`,
+): EpicId {
+  const { id, status } = store.require("epic", ref).data;
+  if (status === "closed")
+    throw new OperationError("REJECTED", `${subject(id)} is closed, so tickets cannot be added`);
+  return id;
 }
 
 const PRIORITY_RANK: Record<Ticket["priority"], number> = { high: 0, medium: 1, low: 2 };

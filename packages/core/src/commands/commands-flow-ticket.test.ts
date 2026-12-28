@@ -1215,6 +1215,83 @@ describe("Epic と Iteration", () => {
     expect(reopened.data.closed_at).toBeUndefined();
   });
 
+  it("閉じた Epic と Iteration には、どの入口からもチケットを入れられず、何も書かれない（TK-6・IT-2）", async () => {
+    const f = await initializedLocalFixture();
+    let clock = new Date("2026-11-03T00:00:00Z");
+    const ctx = await reopenInitialized(f, { now: () => clock });
+    await runCommand(epicCreate, ctx, { title: "E" });
+    await runCommand(iterationCreate, ctx, { name: "Sprint 1" });
+    for (const title of ["A", "B"]) await runCommand(ticketCreate, ctx, { title });
+    await runCommand(epicClose, ctx, { epic: "e1", force: true });
+    await runCommand(iterationClose, ctx, { iteration: "s1" });
+    // まとめ待ちの変更を残すと、即時の操作（create・import）が先にそれをコミットし、拒否された操作の書き込みと見分けられない
+    await runCommand(sync, ctx, {});
+    // 書けば updated_at が変わるように時刻を進める
+    clock = new Date("2026-11-04T00:00:00Z");
+    const state = async () => ({
+      head: (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout,
+      changes: (await git(ctx.repo.dataDir, ["status", "--porcelain", "-uall"])).stdout,
+      tickets: [...ctx.store.tickets.values()].map((t) => t.data),
+    });
+    const before = await state();
+    expect(before.changes).toBe("");
+
+    const tickets = ["t1", "t2"];
+    const epicMessage = "Epic e1 is closed, so tickets cannot be added";
+    const iterationMessage = "Iteration s1 is closed";
+    // [入口, 呼び出し, 拒否の文]。チケットを Epic か Iteration に入れる入口を足したら、ここに行を足す
+    const entries: [string, () => Promise<unknown>, string][] = [
+      [
+        "epic add",
+        () => runCommand(epicAdd, ctx, { epic: "e1", tickets }),
+        "e1 is closed, so tickets cannot be added",
+      ],
+      [
+        "ticket create の epic",
+        () => runCommand(ticketCreate, ctx, { title: "C", epic: "e1" }),
+        epicMessage,
+      ],
+      [
+        "ticket import の epic",
+        () =>
+          runCommand(ticketImport, ctx, { drafts: [{ title: "C" }, { title: "D", epic: "e1" }] }),
+        epicMessage,
+      ],
+      [
+        "ticket update の epic",
+        () => runCommand(ticketUpdate, ctx, { ticket: "t1", title: "変えた", epic: "e1" }),
+        epicMessage,
+      ],
+      [
+        "iteration add",
+        () => runCommand(iterationAdd, ctx, { iteration: "s1", tickets }),
+        "s1 is closed",
+      ],
+      [
+        "ticket create の iteration",
+        () => runCommand(ticketCreate, ctx, { title: "C", iteration: "s1" }),
+        iterationMessage,
+      ],
+      [
+        "ticket import の iteration",
+        () =>
+          runCommand(ticketImport, ctx, {
+            drafts: [{ title: "C" }, { title: "D", iteration: "s1" }],
+          }),
+        iterationMessage,
+      ],
+      [
+        "ticket update の iteration",
+        () => runCommand(ticketUpdate, ctx, { ticket: "t1", title: "変えた", iteration: "s1" }),
+        iterationMessage,
+      ],
+    ];
+    for (const [entry, run, message] of entries) {
+      await expect(run(), entry).rejects.toMatchObject({ code: "REJECTED", message });
+      expect(await state(), entry).toEqual(before);
+    }
+  });
+
   it("Iteration は開始・終了でき、閉じるときに完了と持ち越しを数える", async () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);

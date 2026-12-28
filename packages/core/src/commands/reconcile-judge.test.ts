@@ -1053,6 +1053,13 @@ describe("base の付け替え（積み上げた作業。TK-15）", () => {
     ).toBe(
       `${lead}, and main was merged into origin/t2-two, but local t2-two was not fast-forwarded to it (local t2-two has other commits). Before working on it again: in the worktree of t2-two, run git merge origin/t2-two`,
     );
+    // $ を含むブランチ名は、そのまま打てるように囲む（t1525）
+    const odd = { ...facts, mergeRef: "origin/rel/$x" };
+    expect(retargetConflictWarning(odd)).toContain("run git merge 'origin/rel/$x', resolve");
+    expect(retargetNotMergedWarning(odd, "x")).toContain("run git merge 'origin/rel/$x', then");
+    expect(retargetLocalBehindWarning(odd, "x", "origin/t2-$y")).toContain(
+      "run git merge 'origin/t2-$y'",
+    );
     expect(
       retargetPrWarning(retarget, 12, "gh is not installed", "gh pr edit 12 --base main"),
     ).toBe(

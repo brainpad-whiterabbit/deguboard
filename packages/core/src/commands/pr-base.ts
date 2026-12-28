@@ -3,6 +3,8 @@
 // --base を渡さずに作った PR は GitHub の既定のブランチへ向くので、チケットの base が既定のブランチでないときは、
 // 見直しへ出す前（dg pr ready）に止めないと、品質ゲートを通した変更が別のブランチへマージされる
 
+import { shellQuote as q } from "../shell-quote.js";
+
 /** gh で読んだ PR の向き先。読めなければ理由 */
 export type PrBaseRead = { base: string } | { reason: string };
 
@@ -14,7 +16,7 @@ export type PrBaseJudgement = { ok: true } | { ok: false; message: string; detai
  * gh pr edit は環境によって GraphQL の projectCards で失敗する（pr.ts の noteUnfixedLight。t637）ので、REST の手も添える
  */
 export function prBaseEditHow(pr: number, base: string): string {
-  return `gh pr edit ${pr} --base ${base} (or gh api --method PATCH repos/{owner}/{repo}/pulls/${pr} -f base=${base})`;
+  return `gh pr edit ${pr} --base ${q(base)} (or gh api --method PATCH repos/{owner}/{repo}/pulls/${pr} -f ${q(`base=${base}`)})`;
 }
 
 /**
@@ -38,6 +40,6 @@ export function judgePrBase(
   return {
     ok: false,
     message: `PR #${pr} targets ${read.base}, not ${base} (the base of ${ticket}), so it was not made ready`,
-    detail: `A PR made without --base targets the repository's default branch. Point it at ${base} with ${edit}, then run dg pr ready again. If ${read.base} is where the work is to go, a person changes the ticket's base instead (dg ticket update ${ticket} --base ${read.base})`,
+    detail: `A PR made without --base targets the repository's default branch. Point it at ${base} with ${edit}, then run dg pr ready again. If ${read.base} is where the work is to go, a person changes the ticket's base instead (dg ticket update ${ticket} --base ${q(read.base)})`,
   };
 }

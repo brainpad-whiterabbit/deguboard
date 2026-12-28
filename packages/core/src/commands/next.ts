@@ -25,6 +25,7 @@ import { BRANCH_VALUE_FORM, gateLevelOf, gateScopeOf, type Ticket } from "../mod
 import type { Config } from "../model/config.js";
 import type { PlanTier } from "../model/plan.js";
 import { readRunningRuns } from "../run/record.js";
+import { shellQuote } from "../shell-quote.js";
 import { autoApplies, judgeDecisions } from "../workflow/conditions.js";
 import { DEFAULT_WORKFLOW, operationPolicy } from "../workflow/resolve.js";
 import { wipAdvanceStepOf, wipOverOf, wipWarningsOf } from "../workflow/wip.js";
@@ -866,7 +867,7 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
           "merge_base",
           null,
           [
-            `In the worktree of the work branch (worktree of ${dg(`ticket show ${id}`)}), with no uncommitted changes and at the pushed tip, run git merge --no-ff ${ref} -m "<message by the repository's convention>" (dg next has just fetched it; give the message with -m, because a merge with no terminal takes git's default message)`,
+            `In the worktree of the work branch (worktree of ${dg(`ticket show ${id}`)}), with no uncommitted changes and at the pushed tip, run git merge --no-ff ${facts.base ? shellQuote(ref) : ref} -m "<message by the repository's convention>" (dg next has just fetched it; give the message with -m, because a merge with no terminal takes git's default message)`,
             `If the merge stops on a conflict, run git merge --abort and do not resolve it here: ask a sub-agent to fix it (${marker(fixStep)}, and tell it to merge ${ref} into the work branch, resolve the conflict, and push). A merge resolved by hand does not keep the review`,
             local
               ? "When the merge is made with no conflict, push the work branch when the code has a remote (git push); with no remote, the local tip is judged"
