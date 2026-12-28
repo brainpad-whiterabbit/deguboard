@@ -2,20 +2,6 @@ ticket: t1487
 rounds:
   - at: 2026-12-28T02:34:16Z
     findings:
-      - severity: heavy
-        category: mismatch with the documents
-        cause: implementation
-        file: packages/core/src/guide/guide-done.md
-        line: 21
-        reason: この PR で work・parallel・all は「approval.required が false のマージは、--auto で始めた流れかによらず wait_merge ですぐ聞かずにマージする」手順に変わったが、同じ wait_merge に届くほかの段階の手順が前のまま残っている。guide-done.md の手順 2 は「do not merge it on your own. Ask a human whether to merge it, and only when approved」と、承認の要らないマージも必ず聞く。しかも括弧で work の「Merging after approval」を手順の正本として指すので、指した先と逆のことを書いている。guide-review.md の 3 行目も、マージの前提を「after a human's approval, or without asking under `--auto`」の 2 つだけで書いている。PR の本文は「前からあるずれ」とするが、変更前の guide-all・guide-parallel は聞かないマージを auto_ok のときだけと書いていて、guide どうしの食い違いはこの PR の手順の変更で広がった。
-        fix: "guide-done.md の手順 2 を、承認の要るマージだけ人に聞き、要らないマージは work の「Merging after approval」のとおりすぐマージする形にする（review.mode: local の文も同じ）。guide-review.md の 3 行目は「after a human's approval when the merge needs one」のように直す。条件は書き写さず work の節を指す。"
-      - severity: heavy
-        category: mismatch with the documents
-        cause: implementation
-        file: docs/usage.md
-        line: 35
-        reason: 利用者向けの約束と ADR が、この PR の手順と逆のまま残っている。docs/usage.md:35 は「It is merged without asking only with `--auto`, while the value of the review → done boundary is `ask_unless_auto`」、README.md:64 も「It merges without asking only with `--auto`」とあり、docs/usage.ja.md:35 と README.ja.md:66 も同じ文を持つ。docs/adr/ADR-026-guard-pr-and-data.md:25 も、聞かずにマージするのは --auto の流れで値が ask_unless_auto のときだけと書く。guide は承認を求めない値のボードで --auto なしでも聞かずにマージすると明記したので、利用者は聞かれると読み、エージェントは聞かずにマージする。dg の判定（flow.ts の judgedApproval、permission.ts の requirePermission）は前から guide の新しい文のとおりで、直すのは文書だけ。
-        fix: 4 つの利用者向け文書を「承認を求めない値のときか、--auto で値がそれを通すときは聞かずにマージする」に直す（英語版と日本語版を同じ PR で揃える）。ADR-026 の 25 行目は、聞くかは review → done の値が決めると直し、細部は足さない。チケットの範囲に入れないと決めるなら、人に確かめて別のチケットにする。
       - severity: light
         category: wording
         cause: documents
@@ -30,3 +16,5 @@ rounds:
         line: 64
         reason: 定義の「no ticket has a step left that the parent can advance without a human's answer」の後のコロンの列挙が merge_base・ready・実行中の dg pr ready・マージだけなので、これで全部と読める。サブエージェントが返った直後で、次の review や fix をまだ頼んでいないチケットは、動いているサブエージェントがなく列挙にもないため、列挙だけを見ると「何も残っていない」に当たる。前半の一般の文では残りに数えられるので、実害は小さい。
         fix: 列挙を例だとわかる形（such as）にするか、「an implement, review, or fix step to ask a subagent for」を足す。
+  - at: 2026-12-28T02:38:16Z
+    findings: []
