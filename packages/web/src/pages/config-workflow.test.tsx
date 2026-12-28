@@ -11,9 +11,9 @@ import {
   WORKFLOW_ROW_KINDS,
   decisionEffects,
   resolveWorkflow,
-  workflowDiagram,
   workflowDiagramKeys,
   workflowSections,
+  workflowShowDiagram,
   type WorkflowDefinition,
 } from "@deguboard/core";
 import { overTestWorkflow } from "../../../core/test/helpers/workflow.js";
@@ -69,7 +69,7 @@ function workflowView(def: WorkflowDefinition, over: Partial<WorkflowView> = {})
     moves: [],
     exists: true,
     sections: workflowSections(resolved),
-    diagram: workflowDiagram(resolved),
+    diagram: workflowShowDiagram(resolved),
     effects: decisionEffects(),
     ...over,
   };

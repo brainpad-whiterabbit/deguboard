@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   decisionEffects,
   resolveWorkflow,
-  workflowDiagram,
+  workflowShowDiagram,
   workflowSections,
 } from "@deguboard/core";
 import { printHuman, type Streams } from "./output.js";
@@ -95,7 +95,7 @@ describe("printHuman の dg workflow show", () => {
       data: {
         path: "workflow.yaml",
         sections: workflowSections(wf),
-        diagram: workflowDiagram(wf),
+        diagram: workflowShowDiagram(wf),
         effects: decisionEffects(),
       },
       warnings: [],

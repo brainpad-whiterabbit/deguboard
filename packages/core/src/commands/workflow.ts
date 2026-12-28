@@ -8,16 +8,26 @@ import { RUN_STEPS } from "../model/run.js";
 import { pathExists } from "../storage/exists.js";
 import { formatIssue } from "../storage/issue.js";
 import { RETIRED_WORKFLOWS_DIR, WORKFLOW_FILE } from "../storage/paths.js";
-import { decisionEffects, workflowDiagram } from "../workflow/diagram.js";
+import { decisionEffects, workflowDiagram, type WorkflowDiagram } from "../workflow/diagram.js";
 import {
   CORE_FIXED,
   DEFAULT_WORKFLOW,
   movePermissions,
   workflowSections,
   writtenForm,
+  type ResolvedWorkflow,
 } from "../workflow/resolve.js";
 import { defineCommand, ok } from "./define.js";
+import { assignTargetKinds } from "./flow.js";
 import { permissionFields, recordNote } from "./permission.js";
+
+/**
+ * dg workflow show が返す図の並び。割り当てを通る流れの対象の種類は、段階の決め方（flow.ts の assignTargetKinds）から求めて渡す
+ * （workflow/diagram.ts は commands/ を引かない）。画面と CLI のテストも、core の実物の図をここから作る
+ */
+export function workflowShowDiagram(wf: ResolvedWorkflow): WorkflowDiagram {
+  return workflowDiagram(wf, assignTargetKinds());
+}
 
 export const workflowShow = defineCommand({
   name: "workflow.show",
@@ -36,7 +46,7 @@ export const workflowShow = defineCommand({
       // 項目ごとの行（値の種類・今の値・既定・既定と違うか）。設定画面の Workflow のタブが写すだけで出す（UI-14。既定との比べは画面でしない）
       sections: workflowSections(w.resolved),
       // 図の並び（段階・Status・境目・外した段階）。sections の行のキーだけを指し、画面は並びを自分で決めずに描く
-      diagram: workflowDiagram(w.resolved),
+      diagram: workflowShowDiagram(w.resolved),
       // 権限の値ごとの効き方。画面は値から印を自分で決めず、判定の関数から引いたこの表を読む
       effects: decisionEffects(),
       labels: w.resolved.labels,

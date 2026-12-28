@@ -2,23 +2,23 @@
 // 設定画面の Workflow のタブは、ここが決めた並びを描くだけにする（並びと判定を画面に持たせない。ブランチ戦略のグラフと同じ）。
 // 値は持たず、sections の行のキー（WorkflowRow の key）だけを指す：値・既定・既定と違うかは、行から引く
 
-import { assignTargetKinds } from "../commands/flow.js";
-import { FLOW_TARGET_KINDS, type FlowTargetKind } from "../commands/flow-records.js";
-import { STATUSES, type Status } from "../model/common.js";
+import type { Status } from "../model/common.js";
 import {
   BOUNDARIES,
   DECISIONS,
   EXCEPTION_MOVES,
   FLOW_BUNDLED_STAGES,
+  FLOW_TARGET_KINDS,
   GOVERNANCE_OPERATIONS,
   type Decision,
   type ExceptionMove,
+  type FlowTargetKind,
   type GovernanceOperation,
 } from "../model/workflow.js";
 import { judgeDecision, type Permission } from "./conditions.js";
 import {
   WORKFLOW_ROW_KEYS as K,
-  exceptionMoveOf,
+  exceptionMoveEnds,
   wipRowStatuses,
   type ResolvedWorkflow,
 } from "./resolve.js";
@@ -54,7 +54,7 @@ export interface DiagramStage {
   decide: string | null;
   /**
    * dg flow next がこの段階を返す流れの対象の種類。対象の種類を選ばない段階は null。
-   * 割り当ては、対象が Iteration の流れでは返らない（commands/flow.ts の assignTargetKinds が規則から求める）
+   * 割り当ては、対象が Iteration の流れでは返らない（値は呼ぶ側が渡す。commands/flow.ts の assignTargetKinds が規則から求める）
    */
   targets: FlowTargetKind[] | null;
   /** 実装の段階（work）だけが持つ：チケットの Status と境目を、進む順に交互に並べたもの */
@@ -63,7 +63,7 @@ export interface DiagramStage {
 
 /**
  * 流れの外の動き。decide は決める人の行のキー。from は動かす元になれる Status、to は行き先になれる Status
- * （動きの種類の判定 exceptionMoveOf から求める）。行き先に流れの外の列（abandoned）がある動き（abandon）は、
+ * （resolve.ts の exceptionMoveEnds が、動きの種類の判定 exceptionMoveOf から求める）。行き先に流れの外の列（abandoned）がある動き（abandon）は、
  * その列の表示名と上限の行のキーも持つ
  */
 export interface DiagramException {
@@ -97,21 +97,14 @@ export interface WorkflowDiagram {
 const FORWARD_STATUSES: readonly Status[] = [BOUNDARIES[0].from, ...BOUNDARIES.map((b) => b.to)];
 
 /**
- * 動きの種類ごとの、元になれる Status と行き先になれる Status（Status の並びの順）。
- * 写しを持たず、Status のすべての組を動きの種類の判定（exceptionMoveOf）に当てて求めるので、判定を変えればここも変わる
+ * 補った Workflow から図の並びを作る（git・ファイルを読まない）。
+ * assignKinds は割り当ての段階を返す流れの対象の種類。段階の決め方は commands/ にあり、workflow/ からは引けないので、
+ * 呼ぶ側（commands/workflow.ts の workflowShowDiagram）が規則から求めて渡す
  */
-function exceptionEnds(move: ExceptionMove): Pick<DiagramException, "from" | "to"> {
-  const pairs = STATUSES.flatMap((from) =>
-    STATUSES.filter((to) => exceptionMoveOf(from, to) === move).map((to) => ({ from, to })),
-  );
-  return {
-    from: STATUSES.filter((s) => pairs.some((p) => p.from === s)),
-    to: STATUSES.filter((s) => pairs.some((p) => p.to === s)),
-  };
-}
-
-/** 補った Workflow から図の並びを作る（git・ファイルを読まない） */
-export function workflowDiagram(wf: ResolvedWorkflow): WorkflowDiagram {
+export function workflowDiagram(
+  wf: ResolvedWorkflow,
+  assignKinds: readonly FlowTargetKind[],
+): WorkflowDiagram {
   const withWip = new Set(wipRowStatuses(wf));
   const statusOf = (status: Status): Omit<DiagramStatus, "kind"> => ({
     status,
@@ -137,8 +130,9 @@ export function workflowDiagram(wf: ResolvedWorkflow): WorkflowDiagram {
   });
   const skipped = (id: string) => wf.flow.skip.includes(id);
   // どの種類の対象でも通るなら、添えることがないので null
-  const assignKinds = assignTargetKinds();
-  const assignTargets = assignKinds.length === FLOW_TARGET_KINDS.length ? null : assignKinds;
+  const assignTargets = FLOW_TARGET_KINDS.every((kind) => assignKinds.includes(kind))
+    ? null
+    : FLOW_TARGET_KINDS.filter((kind) => assignKinds.includes(kind));
   const stages = FLOW_BUNDLED_STAGES.flatMap((id): DiagramStage[] => [
     {
       id,
@@ -164,7 +158,7 @@ export function workflowDiagram(wf: ResolvedWorkflow): WorkflowDiagram {
   return {
     stages,
     exceptions: EXCEPTION_MOVES.map((move) => {
-      const ends = exceptionEnds(move);
+      const ends = exceptionMoveEnds(move);
       // 進む順の Status（境目がつなぐ 4 つ）に入らない列（abandoned）は図の線に載らないので、そこへ動かす動きに付ける
       const outside = ends.to.find((s) => !FORWARD_STATUSES.includes(s));
       return {

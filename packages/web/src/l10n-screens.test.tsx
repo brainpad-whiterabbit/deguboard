@@ -12,7 +12,7 @@ import {
   decisionEffects,
   defaultConfig,
   resolveWorkflow,
-  workflowDiagram,
+  workflowShowDiagram,
   workflowSections,
   type SetupView,
   type WorkflowDefinition,
@@ -364,7 +364,7 @@ const SCENES: Scene[] = [
         ...(show(input) as WorkflowView),
         exists: true,
         sections: workflowSections(resolved),
-        diagram: workflowDiagram(resolved),
+        diagram: workflowShowDiagram(resolved),
         effects: decisionEffects(),
       });
       return client;

@@ -18,13 +18,10 @@ import {
 } from "../model/iteration.js";
 import { releaseLabeled } from "../model/labels.js";
 import type { Ticket } from "../model/ticket.js";
+import type { FlowTargetKind } from "../model/workflow.js";
 import { writeFileAtomic } from "../storage/atomic.js";
 import type { Store } from "../storage/store.js";
 import { sortedDocs, ticketsInIteration } from "./helpers.js";
-
-/** 流れの対象の種類（dg workflow show の diagram が、段階を返す対象の種類をこの順に並べる） */
-export const FLOW_TARGET_KINDS = ["tickets", "plan", "iteration"] as const;
-export type FlowTargetKind = (typeof FLOW_TARGET_KINDS)[number];
 
 /** 流れの対象。Iteration 1 つ、Plan 1 つ、チケット 1 つ以上のどれか */
 export interface FlowTarget {

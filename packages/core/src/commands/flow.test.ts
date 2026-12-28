@@ -11,7 +11,7 @@ import { composeGuide } from "../guide/guide.js";
 import { findGuideSection, guideSections } from "../guide/sections.js";
 import { configSchema } from "../model/config.js";
 import { countedCheckpoints, enterCheckpointName, type Checkpoint } from "../model/iteration.js";
-import { FLOW_ENTER_STAGES, type Decision } from "../model/workflow.js";
+import { FLOW_ENTER_STAGES, FLOW_TARGET_KINDS, type Decision } from "../model/workflow.js";
 import { TEST_WORKFLOW } from "../../test/helpers/workflow.js";
 import { DEFAULT_WORKFLOW, type CustomStage } from "../workflow/resolve.js";
 import { runCommand, type CommandContext } from "./define.js";
@@ -96,6 +96,13 @@ describe("割り当ての候補（assignCandidatesOf）と、割り当てを通�
 
   it("割り当てを通るのは、チケットか Plan から始めた流れだけ（Iteration から始めた流れは割り当てを返さない）", () => {
     expect(assignTargetKinds()).toEqual(["tickets", "plan"]);
+    // 求めた種類は、Iteration に入っていない todo が候補になる種類と同じ（候補の決め方を変えれば、ここも変わる）
+    const loose = { id: "t1", status: "todo" } as const;
+    expect(assignTargetKinds()).toEqual(
+      FLOW_TARGET_KINDS.filter(
+        (kind) => assignCandidatesOf({ kind, tickets: [loose] }, false).length > 0,
+      ),
+    );
   });
 });
 

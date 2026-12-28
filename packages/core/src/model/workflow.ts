@@ -67,6 +67,9 @@ export const FLOW_BUNDLED_STAGES = [
   "release",
   "retro",
 ] as const;
+/** 流れの対象の種類（dg flow next の引数が指すもの。dg workflow show の diagram が、段階を返す対象の種類をこの順に並べる） */
+export const FLOW_TARGET_KINDS = ["tickets", "plan", "iteration"] as const;
+export type FlowTargetKind = (typeof FLOW_TARGET_KINDS)[number];
 /** flow の中で段階の名前でない鍵 */
 export const FLOW_SKIP_KEY = "skip";
 

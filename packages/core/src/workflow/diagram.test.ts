@@ -1,13 +1,19 @@
 // Workflow の図の並び（dg workflow show の diagram）と、権限の値ごとの効き方（effects）
 
 import { describe, expect, it } from "vitest";
-import { assignTargetKinds } from "../commands/flow.js";
-import { assignCandidatesOf, FLOW_TARGET_KINDS } from "../commands/flow-records.js";
 import { STATUSES } from "../model/common.js";
-import { DECISIONS, EXCEPTION_MOVES } from "../model/workflow.js";
+import {
+  DECISIONS,
+  EXCEPTION_MOVES,
+  FLOW_TARGET_KINDS,
+  type FlowTargetKind,
+} from "../model/workflow.js";
 import { judgeDecision } from "./conditions.js";
 import { decisionEffects, workflowDiagram, workflowDiagramKeys } from "./diagram.js";
 import { DEFAULT_WORKFLOW, exceptionMoveOf, resolveWorkflow, workflowSections } from "./resolve.js";
+
+/** 図に渡す、割り当てを通る流れの対象の種類（ここでは決まった値を渡す。規則から求めた値は commands/workflow.test.ts が見る） */
+const ASSIGN_KINDS: readonly FlowTargetKind[] = ["tickets", "plan"];
 
 /** 独自の段階（同じ after に 2 つ、別の after に 1 つ。1 つは requires という名前）と skip のある Workflow */
 const CUSTOM = resolveWorkflow({
@@ -23,7 +29,7 @@ const CUSTOM = resolveWorkflow({
 
 describe("図の並び（workflowDiagram）", () => {
   it("既定の Workflow は、同梱の段階を進む順に返し、値を持たない場所（plan の enter、work の enter と decide）は null", () => {
-    const { stages } = workflowDiagram(DEFAULT_WORKFLOW);
+    const { stages } = workflowDiagram(DEFAULT_WORKFLOW, ASSIGN_KINDS);
     expect(stages.map(({ steps: _steps, ...s }) => s)).toEqual([
       {
         id: "assign",
@@ -74,7 +80,9 @@ describe("図の並び（workflowDiagram）", () => {
   });
 
   it("実装の段階は、チケットの Status と 3 つの境目を進む順に交互に返し、表示名・WIP の上限・条件・決める人の行のキーを持つ。上限の行のない列の wip は null", () => {
-    const work = workflowDiagram(DEFAULT_WORKFLOW).stages.find((s) => s.id === "work");
+    const work = workflowDiagram(DEFAULT_WORKFLOW, ASSIGN_KINDS).stages.find(
+      (s) => s.id === "work",
+    );
     expect(work?.steps).toEqual([
       { kind: "status", status: "todo", label: "states.todo.label", wip: null },
       {
@@ -109,27 +117,23 @@ describe("図の並び（workflowDiagram）", () => {
     ]);
   });
 
-  it("割り当ての targets は、候補の決め方と段階の決め方から求めた対象の種類（assignTargetKinds）と同じで、独自の段階は対象の種類を選ばない", () => {
-    const kinds = assignTargetKinds();
+  it("割り当ての targets は、渡された対象の種類を対象の種類の並びの順にしたもので、どの種類でも通るなら null。独自の段階は対象の種類を選ばない", () => {
+    // 値は持たない：呼ぶ側（commands/workflow.ts の workflowShowDiagram）が段階の決め方から求めて渡す
+    const targetsOf = (kinds: readonly FlowTargetKind[]) =>
+      workflowDiagram(DEFAULT_WORKFLOW, kinds).stages.find((s) => s.id === "assign")?.targets;
+    expect(targetsOf(["plan", "tickets"])).toEqual(["tickets", "plan"]);
+    expect(targetsOf(["iteration"])).toEqual(["iteration"]);
+    expect(targetsOf([])).toEqual([]);
+    expect(targetsOf([...FLOW_TARGET_KINDS])).toBeNull();
     expect(
-      workflowDiagram(DEFAULT_WORKFLOW).stages.find((s) => s.id === "assign")?.targets,
-    ).toEqual(kinds);
-    // 求めた種類は、Iteration に入っていない todo が候補になる種類と同じ（候補の決め方を変えれば、ここも変わる）
-    const loose = { id: "t1", status: "todo" } as const;
-    expect(kinds).toEqual(
-      FLOW_TARGET_KINDS.filter(
-        (kind) => assignCandidatesOf({ kind, tickets: [loose] }, false).length > 0,
-      ),
-    );
-    expect(
-      workflowDiagram(CUSTOM)
+      workflowDiagram(CUSTOM, ASSIGN_KINDS)
         .stages.filter((s) => s.targets)
         .map((s) => s.id),
     ).toEqual(["assign"]);
   });
 
   it("流れの外の動きの from と to は、Status のどの組でも動きの種類の判定（exceptionMoveOf）と合う", () => {
-    const { exceptions } = workflowDiagram(DEFAULT_WORKFLOW);
+    const { exceptions } = workflowDiagram(DEFAULT_WORKFLOW, ASSIGN_KINDS);
     expect(exceptions.map((e) => [e.move, e.from, e.to])).toEqual([
       ["abandon", ["todo", "in_progress", "review", "done"], ["abandoned"]],
       ["back", ["in_progress", "review"], ["todo", "in_progress"]],
@@ -147,7 +151,7 @@ describe("図の並び（workflowDiagram）", () => {
   });
 
   it("流れの外の動き・カンバンの管理・外す段階は、段階の並びの外に返す。abandoned の表示名と上限は abandon に付く", () => {
-    const d = workflowDiagram(DEFAULT_WORKFLOW);
+    const d = workflowDiagram(DEFAULT_WORKFLOW, ASSIGN_KINDS);
     expect(d.exceptions.map(({ from: _from, to: _to, ...e }) => e)).toEqual([
       {
         move: "abandon",
@@ -164,11 +168,11 @@ describe("図の並び（workflowDiagram）", () => {
       ]),
     );
     expect(d.skip).toBe("flow.skip");
-    expect(workflowDiagram(CUSTOM).exceptions[0]?.status?.wip).toBe("wip.abandoned");
+    expect(workflowDiagram(CUSTOM, ASSIGN_KINDS).exceptions[0]?.status?.wip).toBe("wip.abandoned");
   });
 
   it("独自の段階は after の段階の後に書いた順で入り、skip にある段階（同梱・実装・独自）は落とさずに skipped: true で返す", () => {
-    const { stages } = workflowDiagram(CUSTOM);
+    const { stages } = workflowDiagram(CUSTOM, ASSIGN_KINDS);
     expect(stages.map((s) => [s.id, s.after, s.skipped])).toEqual([
       ["assign", null, false],
       ["check", null, false],
@@ -201,7 +205,7 @@ describe("図の並び（workflowDiagram）", () => {
       const rows = workflowSections(wf)
         .flatMap((s) => s.rows)
         .map((r) => r.key);
-      const keys = workflowDiagramKeys(workflowDiagram(wf));
+      const keys = workflowDiagramKeys(workflowDiagram(wf, ASSIGN_KINDS));
       // 同じキーが 2 か所に出ない
       expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
       expect([...keys].sort()).toEqual([...rows].sort());
