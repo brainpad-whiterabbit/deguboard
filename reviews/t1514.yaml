@@ -1,6 +1,6 @@
 ticket: t1514
 rounds:
-  - at: 2026-12-28T07:13:04Z
+  - at: 2026-12-28T07:13:13Z
     findings:
       - severity: light
         category: tests
@@ -13,7 +13,7 @@ rounds:
         category: tests
         cause: implementation
         file: test/scripts/screen-tests.test.ts
-        line: 264
+        line: 278
         reason: test:vscode だけを選ぶ core の行が表に加わったが、直の import の漏れを見る既存のテストは isListed（どれかの行に当たるか）だけで見ている。test/layout の準備が skill-files.ts などを直に import しても、test:layout が選ばれないまま通る。今そのような import はない。
         fix: import 元のディレクトリごとに、planScreenRun([file]).suites がその検査（test/layout なら test:layout）を含むかで確かめる。
       - severity: light
