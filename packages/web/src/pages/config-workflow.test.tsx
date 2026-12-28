@@ -28,7 +28,6 @@ import { createUiState, memoryBackend } from "../ui-state.js";
 import {
   WORKFLOW_ITEM_PREFIX,
   workflowMarkOf,
-  workflowMatches,
   workflowRowName,
   workflowSectionName,
   workflowValueWord,
@@ -104,27 +103,21 @@ async function mountFlow(c: ReturnType<typeof mockClient>) {
 const panel = () => screen.getByRole("tabpanel");
 const sectionOf = (key: string) =>
   document.querySelector<HTMLElement>(`section[data-section="${key}"]`)!;
-/** 図の下の一覧の行 */
-const rowOf = (key: string) =>
-  document.querySelector<HTMLElement>(`tr[data-key="workflow.${key}"]`)!;
-/** 一覧の行の左（名前とキー）と右（値と札）の文 */
-const cells = (key: string) => [
-  rowOf(key).querySelector("th .config-name")!.textContent,
-  rowOf(key).querySelector("th .config-key")!.textContent,
-  rowOf(key).querySelector("td .config-workflow-value")!.textContent,
-];
-/** 図の行（data-row）と、出ている行の並び */
+/** 行（data-row）と、出ている行の並び（節を渡せばその節の中だけ） */
 const flowRow = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
-const flowRows = () =>
-  [...document.querySelectorAll("[data-row]")].map((r) => r.getAttribute("data-row"));
-/** 図の行の頭（値のある行はボタン） */
+const flowRows = (root: ParentNode = document) =>
+  [...root.querySelectorAll("[data-row]")].map((r) => r.getAttribute("data-row"));
+/** 検索に当たった（薄くない）行の並び */
+const litRows = () =>
+  [...document.querySelectorAll("[data-row]:not(.dim)")].map((r) => r.getAttribute("data-row"));
+/** 行の頭（値のある行はボタン） */
 const head = (id: string) => flowRow(id).querySelector<HTMLElement>(".config-flow-head")!;
 /** 行の右の列ごとの、印の種類（印がなければ文） */
 const marks = (id: string) =>
   [...head(id).querySelectorAll(".config-flow-cell")].map(
     (c) => c.querySelector("[data-mark]")?.getAttribute("data-mark") ?? c.textContent,
   );
-/** 図の行を開き、値ごとの [種類, キー, 値（既定の添え書きを含む）] を返す */
+/** 行を開き、値ごとの [種類, キー, 値（既定の添え書きを含む）] を返す */
 const openRow = (id: string) => {
   if (head(id).getAttribute("aria-expanded") === "false") fireEvent.click(head(id));
   return [...flowRow(id).querySelectorAll(".config-flow-value")].map((v) =>
@@ -138,7 +131,7 @@ const toggleAll = (name: "すべて開く" | "すべて閉じる") =>
 const jaOf = (text: string) => DEFAULT_VALUES[text]?.ja ?? text;
 
 describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで出す。UI-14）", () => {
-  it("2 つ目のタブ「Workflow」に、流れの図と、その下に例外とカンバンの管理の一覧を出し、入力欄と保存の操作を置かない", async () => {
+  it("2 つ目のタブ「Workflow」に、流れの図と、その下に流れの外の動きとカンバンの管理を出し、入力欄と保存の操作を置かない", async () => {
     await mountFlow(client(workflowView(WRITTEN_OVER_BASE)));
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["設定", "Workflow"]);
     expect(screen.getByRole("tab", { name: "Workflow" }).getAttribute("aria-selected")).toBe(
@@ -156,51 +149,14 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       ]),
     ).toEqual([
       ["流れの段階とチケットの Status", "flow"],
-      ["例外", "exceptions"],
+      ["流れの外の動き", "exceptions"],
       ["カンバンの管理", "governance"],
     ]);
     expect(screen.getByRole("region", { name: "流れの段階とチケットの Status" })).toBe(
       sectionOf("flow"),
     );
-    // 一覧の値は表示言語の言葉と元の値（code）を並べる
-    expect(cells("exceptions.abandon")).toEqual([
-      "やめる（abandoned へ動かす）",
-      "exceptions.abandon",
-      expect.stringMatching(/^エージェントはいつも人に聞く always_ask/),
-    ]);
-    expect(
-      [...rowOf("exceptions.abandon").querySelectorAll(".config-workflow-item > *")].map((e) => [
-        e.tagName,
-        e.textContent,
-      ]),
-    ).toEqual([
-      ["SPAN", "エージェントはいつも人に聞く"],
-      ["CODE", "always_ask"],
-    ]);
-    // 流れの線に載らない列（abandoned）の表示名は、そこへ動かす行の次に出す
-    expect(
-      [...sectionOf("exceptions").querySelectorAll("tr[data-key]")].map((r) =>
-        r.getAttribute("data-key"),
-      ),
-    ).toEqual(
-      ["exceptions.abandon", "states.abandoned.label", "exceptions.back", "exceptions.reopen"].map(
-        (k) => `workflow.${k}`,
-      ),
-    );
-    // governance は「操作｜だれが」の列の見出しを付けた 2 列の表。例外に列の見出しはない
-    const who = sectionOf("governance").querySelector("table")!;
-    expect(
-      within(who)
-        .getAllByRole("columnheader")
-        .map((h) => h.textContent),
-    ).toEqual(["操作", "だれが"]);
-    expect(
-      [...who.querySelectorAll("tbody tr")].map((r) => r.querySelectorAll("th, td").length),
-    ).toEqual(Array(6).fill(2));
-    expect(within(who).getByRole("row", { name: /チケットの削除/ })).toBe(
-      rowOf("governance.delete"),
-    );
-    expect(document.querySelectorAll("thead")).toHaveLength(1);
+    // どの節も図と同じ形の行で、表は残っていない
+    expect(document.querySelector("table")).toBeNull();
     // 入力欄は検索だけで、保存の操作はない
     expect([...panel().querySelectorAll("input, select, textarea")]).toEqual([
       screen.getByLabelText("設定を検索"),
@@ -217,7 +173,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(
       [...document.querySelectorAll("[data-stage]")].map((s) => s.getAttribute("data-stage")),
     ).toEqual(stages.map((s) => s.id));
-    expect(flowRows()).toEqual([
+    expect(flowRows(sectionOf("flow"))).toEqual([
       "stage-assign",
       "stage-check",
       "stage-plan",
@@ -245,10 +201,56 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     ).toEqual(["DIV", "curve", "OL", "curve"]);
     // どの行にも流れの線が通り、値の行（流れから外す段階）にだけ線がない
     expect(
-      [...document.querySelectorAll("[data-row]")]
+      [...sectionOf("flow").querySelectorAll("[data-row]")]
         .filter((r) => !r.querySelector(".config-flow-trunk"))
         .map((r) => r.getAttribute("data-row")),
     ).toEqual(["skip"]);
+  });
+
+  it("流れの外の動きとカンバンの管理の操作を、図の下に線のない同じ形の行で並べ、決める人を図と同じ印で出す", async () => {
+    const c = client(
+      workflowView({
+        ...WRITTEN_OVER_BASE,
+        states: { done: { label: "Shipped" }, abandoned: { label: "Dropped" } },
+        exceptions: { abandon: "always_ask", back: "anyone", reopen: "agent_only" },
+        wip: { abandoned: 7 },
+      }),
+    );
+    await mountFlow(c);
+    const outside = [
+      "exception-abandon",
+      "exception-back",
+      "exception-reopen",
+      ...c.data.workflow.diagram!.governance.map((g) => `governance-${g.operation}`),
+    ];
+    expect([...flowRows(sectionOf("exceptions")), ...flowRows(sectionOf("governance"))]).toEqual(
+      outside,
+    );
+    expect(outside.filter((id) => flowRow(id).querySelector(".config-flow-rail"))).toEqual([]);
+    // 名前と、行き先か元の Status（表示名）
+    expect(
+      outside
+        .slice(0, 3)
+        .map((id) =>
+          [".config-name", ".config-flow-note"].map((s) => head(id).querySelector(s)!.textContent),
+        ),
+    ).toEqual([
+      ["やめる", "→ Dropped"],
+      ["前へ戻す", "↑ 前の Status へ"],
+      ["終わりから戻す", "↑ Shipped・Dropped から"],
+    ]);
+    expect(outside.slice(0, 3).map(marks)).toEqual([["ask"], ["free"], ["agent"]]);
+    expect(head("governance-delete").textContent).toBe("チケットの削除決める人 人だけ");
+    // 流れの線に載らない列（abandoned）の表示名と上限は、そこへ動かす「やめる」の行を開くと読める
+    expect(openRow("exception-abandon").map(([part, key]) => [part, key])).toEqual([
+      ["決める人", "exceptions.abandon"],
+      ["表示名", "states.abandoned.label"],
+      ["上限", "wip.abandoned"],
+    ]);
+    expect(openRow("exception-abandon")[1]![2]).toMatch(/^Dropped/);
+    expect(openRow("governance-delete")).toEqual([
+      ["決める人", "governance.delete", "人だけ human_only"],
+    ]);
   });
 
   it("外した段階は並びに残して破線で出し、印の代わりに「外した段階」と出す。外す段階の値はその行からも読める", async () => {
@@ -409,8 +411,6 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       ["skip", ["変更あり"]],
     ]);
     expect(document.querySelectorAll("[data-row]:not(.modified) .badge")).toHaveLength(0);
-    // 一覧の行は、変えていないので印がない
-    expect(document.querySelectorAll("tr.modified")).toHaveLength(0);
   });
 
   it("独自の段階を開くと、値と一緒に after・guide が出る。独自の段階の enter を変えると「変更あり」も付く", async () => {
@@ -462,9 +462,8 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       "人だけ human_onlyafter plan guide docs/flow/requires.md",
     ]);
     // 値の言葉での検索にも当たる
-    expect(
-      workflowMatches(c.data.workflow.sections!, "人だけ").flatMap((s) => s.rows.map((r) => r.key)),
-    ).toContain("flow.requires");
+    fireEvent.change(screen.getByLabelText("設定を検索"), { target: { value: "人だけ" } });
+    expect(litRows()).toContain("stage-requires");
   });
 
   it("割り当ての行に、チケットか Plan から始めたときだけ通ることを出し、流れの audit は「リポジトリの見直し」、境目は「見直しに出す」と出す", async () => {
@@ -492,7 +491,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(document.querySelector("section[data-section]")).toBeNull();
   });
 
-  it("図の値と一覧の行と節の見出しの吹き出しから、workflow.<key> を core の ask に渡して /dgconfig の依頼文を開く。画面は workflow.yaml を書かない", async () => {
+  it("開いた行の値と節の見出しの吹き出しから、workflow.<key> を core の ask に渡して /dgconfig の依頼文を開く。画面は workflow.yaml を書かない", async () => {
     expect(WORKFLOW_ITEM_PREFIX).toBe(ASK_WORKFLOW_KEY);
     const c = client();
     await mountFlow(c);
@@ -564,46 +563,80 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     );
   });
 
-  it("検索で名前・キー・値から図の行と一覧の行を絞り、当たらない節は出さない", async () => {
+  it("検索に当たらない行は消さずに薄くし、線と節を残す。1 つも当たらなければそう知らせる", async () => {
     await mountFlow(client());
     const input = screen.getByLabelText("設定を検索");
     expect(input.getAttribute("placeholder")).toBe("Workflow を検索（名前・キー・値）");
     const search = (value: string) => fireEvent.change(input, { target: { value } });
-    const shownRows = () =>
-      [...document.querySelectorAll("tr[data-key]")].map((r) =>
-        r.getAttribute("data-key")!.slice("workflow.".length),
-      );
-    // 名前。図の行は閉じたまま出す
+    const all = flowRows();
+    const rails = () => document.querySelectorAll(".config-flow-rail").length;
+    const lines = rails();
+    expect(litRows()).toEqual(all);
     search("リリース");
-    expect(flowRows()).toEqual(["stage-release"]);
-    expect(shownRows()).toEqual([]);
+    expect(litRows()).toEqual(["stage-release"]);
+    // 当たった行も閉じたまま
     expect(head("stage-release").getAttribute("aria-expanded")).toBe("false");
-    // 中の行だけに当たったときも、実装の段階の下に出す（キーは大文字小文字を区別しない）
-    search("REVIEW.DONE");
-    expect(flowRows()).toEqual(["stage-work", "boundary-review-done"]);
-    // workflow. を付けたキー
-    search("workflow.exceptions.back");
-    expect(flowRows()).toEqual([]);
-    expect(sectionOf("flow")).toBeNull();
-    expect(shownRows()).toEqual(["exceptions.back"]);
-    // 節の名前：その節の行をすべて（図が兼ねる節も、前の節の名前で当たる）
-    search("カンバンの管理");
-    expect(shownRows()).toEqual(
-      ["delete", "config", "reassign", "epic", "create", "labels"].map((o) => `governance.${o}`),
-    );
-    search("WIP の上限");
-    expect(flowRows()).toEqual(["stage-work", "status-in_progress", "status-review"]);
-    // 独自の段階は名前（ID）と guide でも当たる
-    search("docs/flow");
-    expect(flowRows()).toEqual(["stage-deploy-staging"]);
-    // 値の言葉
-    search("人だけ");
-    expect(flowRows()).toEqual(["stage-work", "boundary-review-done", "stage-release"]);
-    expect(shownRows()).toEqual(["governance.delete"]);
-    // どれにも当たらない
+    expect(screen.queryByText("該当する設定がない")).toBeNull();
+    // 当たらない行も開ける
+    expect(openRow("stage-audit")).toHaveLength(2);
     search("当たらない語");
-    expect([...flowRows(), ...shownRows()]).toEqual([]);
+    expect(litRows()).toEqual([]);
     expect(screen.getByText("該当する設定がない")).toBeTruthy();
+    // どの検索でも、行・線・節は同じだけ残る
+    expect(flowRows()).toEqual(all);
+    expect(rails()).toBe(lines);
+    expect(document.querySelectorAll("section[data-section]")).toHaveLength(3);
+    // 空白だけなら検索していないのと同じ
+    search("  ");
+    expect(litRows()).toEqual(all);
+  });
+
+  it("検索は、行に見えている名前・印の言葉・添えた文と、中の値の名前・キー・値のどれでも当たる", async () => {
+    const exceptions = { abandon: "always_ask", back: "anyone", reopen: "agent_only" } as const;
+    await mountFlow(client(workflowView({ ...WRITTEN_OVER_BASE, exceptions })));
+    const input = screen.getByLabelText("設定を検索");
+    const governance = ["delete", "config", "reassign", "epic", "create", "labels"].map(
+      (o) => `governance-${o}`,
+    );
+    const withMark = (mark: string) =>
+      flowRows().filter((id) => flowRow(id!).querySelector(`[data-mark="${mark}"]`));
+    for (const [query, rows] of [
+      // 図に見えている名前。値を持たない実装の段階にも当たる
+      ["実装", ["stage-work"]],
+      ["完了にする", ["boundary-review-done"]],
+      ["やめる", ["exception-abandon"]],
+      ["依存先が終わった", ["boundary-todo-in_progress"]],
+      ["Client Review", ["status-review"]],
+      // 右の列の言葉
+      ["上限 5", ["status-in_progress"]],
+      ["外した段階", ["stage-retro"]],
+      // キー（大文字小文字は区別しない。workflow. を付けた形でも当たる）
+      ["REVIEW.DONE", ["boundary-review-done"]],
+      ["workflow.exceptions.back", ["exception-back"]],
+      // どのキーにも付く workflow. の中の文字では当てない
+      ["work", ["stage-work"]],
+      ["workflow", flowRows().filter((id) => id !== "stage-work")],
+      // 節の名前：その節の行をすべて（図が兼ねる節も）
+      ["カンバンの管理", governance],
+      ["流れの外の動き", ["exception-abandon", "exception-back", "exception-reopen"]],
+      ["WIP の上限", ["status-in_progress", "status-review"]],
+      // 独自の段階の guide
+      ["docs/flow", ["stage-deploy-staging"]],
+      // 印の短い言葉。外した段階は印を出さないが、中の値（振り返りに入る：だれでも）に当たる
+      [
+        "聞かない",
+        flowRows().filter((id) => withMark("free").includes(id) || id === "stage-retro"),
+      ],
+      ["auto 以外", withMark("auto")],
+      ["AI だけ", ["exception-reopen"]],
+      ["人だけ", ["boundary-review-done", "stage-release", "governance-delete"]],
+      ["human_only", ["boundary-review-done", "stage-release", "governance-delete"]],
+    ] as const) {
+      fireEvent.change(input, { target: { value: query } });
+      expect(litRows(), query).toEqual(rows);
+    }
+    expect(withMark("free").length).toBeGreaterThan(0);
+    expect(withMark("auto").length).toBeGreaterThan(0);
   });
 
   it("英語の表示では、名前・印・札を英語の訳で出し、既定のままの表示名は core の英語の文のまま出す", async () => {
@@ -623,12 +656,13 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       expect(head("stage-audit").textContent).toBe(
         "Audit audit ModifiedEnter Always askEnd Always ask",
       );
-      expect(cells("governance.delete")[2]).toBe("People only human_only");
-      expect(
-        within(sectionOf("governance"))
-          .getAllByRole("columnheader")
-          .map((h) => h.textContent),
-      ).toEqual(["Operation", "Who"]);
+      // 「やめる」は、操作の取り消し（Cancel）でなくチケットをやめる動きの訳で出す
+      expect(head("exception-abandon").textContent).toBe(
+        "Abandon→ AbandonedWho decides Always ask",
+      );
+      expect(openRow("governance-delete")).toEqual([
+        ["Who decides", "governance.delete", "People only human_only"],
+      ]);
       expect(head("stage-deploy-staging").querySelector(".config-custom-stage")!.textContent).toBe(
         "Your own stage",
       );
@@ -704,24 +738,5 @@ describe("Workflow のタブの部品", () => {
     for (const r of rows)
       for (const v of Array.isArray(r.value) ? r.value : r.value === null ? [] : [String(r.value)])
         expect(workflowValueWord(r.kind, v) !== undefined, `${r.key} ${v}`).toBe(worded[r.kind]);
-  });
-
-  it("workflowMatches は値の言葉でも当たる", () => {
-    const sections = workflowSections(resolveWorkflow(WRITTEN_OVER_BASE));
-    expect(workflowMatches(sections, "人だけ").flatMap((s) => s.rows.map((r) => r.key))).toEqual(
-      workflowMatches(sections, "human_only").flatMap((s) => s.rows.map((r) => r.key)),
-    );
-  });
-
-  it("workflowMatches は検索語が空ならすべてを返し、行に当たった節は当たった行だけにする", () => {
-    const sections = workflowSections(resolveWorkflow(WRITTEN_OVER_BASE));
-    expect(workflowMatches(sections, "  ")).toEqual(sections);
-    expect(
-      workflowMatches(sections, "human_only").map((s) => [s.key, s.rows.map((r) => r.key)]),
-    ).toEqual([
-      ["boundaries", ["boundaries.review.done.decide"]],
-      ["flow", ["flow.release"]],
-      ["governance", ["governance.delete"]],
-    ]);
   });
 });

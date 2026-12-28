@@ -1,6 +1,7 @@
-// 設定画面の Workflow のタブの図（t1480）。独自の段階・外した段階・変えた値のある Workflow の dg serve を Chromium で開き、
-// 左パネルの幅と広い幅、ライトとダーク、日本語と英語で、行をすべて閉じたときとすべて開いたときに横へはみ出さないこと、
-// 線が途切れず、チケットの線が流れの線の右に分かれること、広い画面で図の幅が上限で止まることを確かめる。
+// 設定画面の Workflow のタブの図と、その下の行（t1480・t1481）。独自の段階・外した段階・変えた値のある Workflow の dg serve を
+// Chromium で開き、左パネルの幅と広い幅、ライトとダーク、日本語と英語で、行をすべて閉じたときとすべて開いたときに横へはみ出さないこと、
+// 線が途切れず、チケットの線が流れの線の右に分かれること、広い画面で図の幅が上限で止まること、検索で行を薄くしても線は薄くならず
+// 途切れないことを確かめる。
 // 並びと文言・開け閉めの組み合わせは packages/web/src/pages/config-workflow.test.tsx が見る。
 // 節の画像を .playwright-mcp/ に出す。
 // ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
@@ -95,6 +96,7 @@ async function measure(page: Page) {
       nameWidth: Math.min(
         ...[...flow.querySelectorAll(".config-flow-name")].map((el) => rect(el).width),
       ),
+      trunks: trunks.map((r) => [r.top, r.bottom]),
       trunkGaps: gaps(trunks),
       ticketGaps: gaps(tickets),
       ticketRight: tickets.every((t) => t.left > trunks[0]!.right),
@@ -163,6 +165,23 @@ it.each([
       expect(await row.getAttribute("aria-expanded")).toBe("true");
       await page.keyboard.press("Space");
       expect(await row.getAttribute("aria-expanded")).toBe("false");
+
+      // 検索：当たらない行も同じ場所に残り、文字だけが薄くなる
+      const search = page.locator('.config-tools input[type="search"]');
+      await search.fill("flow.release");
+      await flow.locator('[data-row="stage-assign"].dim').waitFor();
+      await shoot("search");
+      const searched = await measure(page);
+      check(searched, "検索した図");
+      expect(searched.trunks, "検索しても流れの線の場所は同じ").toEqual(closed.trunks);
+      const opacity = (row: string, part: string) =>
+        flow
+          .locator(`[data-row="${row}"] > ${part}`)
+          .evaluate((el) => Number(getComputedStyle(el).opacity));
+      expect(await opacity("stage-release", ".config-flow-head")).toBe(1);
+      expect(await opacity("stage-audit", ".config-flow-head")).toBeLessThan(1);
+      expect(await opacity("stage-audit", ".config-flow-rail")).toBe(1);
+      await search.fill("");
 
       await flow.locator(".config-flow-legend > summary").click();
       await flow.locator(".config-flow-all").click();

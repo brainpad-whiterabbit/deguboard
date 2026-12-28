@@ -3663,7 +3663,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
   font-size: 0.9em;
   font-weight: 600;
 }
-/* Workflow のタブ（pages/config-workflow.tsx。読むだけ）。節の見出しは名前とキーを並べ、下の線は見出しの行に引く。図の下の一覧の行は guide.notes.* の表と同じ */
+/* Workflow のタブ（pages/config-workflow.tsx。読むだけ）。節の見出しは名前とキーを並べ、下の線は見出しの行に引く */
 .config-section-head {
   display: flex;
   flex-wrap: wrap;
@@ -3676,41 +3676,19 @@ button.row-label.label-procedure[aria-pressed="true"] {
   margin-bottom: 0;
   border-bottom: none;
 }
-/* 長いキー（boundaries.in_progress.review.requires）と値（guide のパス）は、左パネルの幅でもはみ出さないよう途中で折り返す */
-.config-workflow-value,
-.config-workflow-custom,
-.config-workflow-group .config-key {
-  overflow-wrap: anywhere;
-}
 .config-workflow-missing {
   margin: 0.5rem 0;
 }
-/* 値は言葉と元の値（code）を並べ、リストの値どうしは間を空ける。元の値は言葉の補いなので小さく出す */
-.config-workflow-value {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.15rem 0.6rem;
-}
+/* 値は言葉と元の値（code）を並べる。元の値は言葉の補いなので小さく出す */
 .config-workflow-item code {
   font-size: 0.85em;
 }
-/* 権限（governance）の表の列の見出し（操作｜だれが） */
-.config-workflow-who thead th {
-  width: auto;
-  border-top: none;
-  font-size: 0.85em;
-  font-weight: 600;
-  color: var(--vscode-descriptionForeground);
-}
 /* 設定のタブでは「保存した」の行が範囲の説明との間を空ける。Workflow のタブにはその行がないので、ここで空ける */
-.config-scope + .config-workflow-group,
 .config-scope + .config-flow,
-.config-scope + .config-workflow-missing,
-.config-scope + .empty {
+.config-scope + .config-workflow-missing {
   margin-top: 0.75rem;
 }
-/* Workflow のタブの図。名前と印が離れすぎないよう幅に上限を置き、詰め方は画面の配置でなく図の幅で変える（@container） */
+/* Workflow のタブの図と、その下の行。名前と印が離れすぎないよう幅に上限を置き、詰め方は画面の配置でなく図の幅で変える（@container） */
 .config-flow {
   max-width: 640px;
   container-type: inline-size;
@@ -3754,10 +3732,19 @@ button.row-label.label-procedure[aria-pressed="true"] {
   padding-left: 54px;
   border-left: 3px solid transparent;
 }
+/* 線のない行。続けて並ぶので、行の間に線を引く */
 .config-flow-row.no-rail {
-  margin-top: 0.4rem;
   padding-left: 7px;
   border-top: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
+}
+.config-flow-stages + .config-flow-row {
+  margin-top: 0.4rem;
+}
+/* 検索に当たらない行。文字だけを薄くし、流れの線（.config-flow-rail）はつながりが読めるよう薄くしない。
+   当たらない行も押せるので、キーボードで選んだ間は枠が見えるよう薄くしない */
+.config-flow-row.dim > .config-flow-head:not(:focus-visible),
+.config-flow-row.dim > .config-flow-values:not(:focus-within) {
+  opacity: 0.35;
 }
 .config-flow-row.modified {
   border-left-color: var(--vscode-focusBorder);
@@ -3867,10 +3854,10 @@ button.config-flow-head:focus-visible {
   background: var(--vscode-foreground);
 }
 /* 流れの線は、最初の段階の点から最後の段階の点まで */
-.config-flow-stages > li:first-child > .config-flow-row:first-child .config-flow-trunk {
+.config-flow-stages > li:first-child .config-flow-trunk {
   top: 15px;
 }
-.config-flow-stages > li:last-child > .config-flow-row:only-child .config-flow-trunk {
+.config-flow-stages > li:last-child .config-flow-trunk {
   bottom: auto;
   height: 15px;
 }
@@ -4263,7 +4250,7 @@ button.config-flow-head:focus-visible {
   flex: 1;
   min-width: 0;
 }
-/* 左パネルでは表の行（guide.notes.* と Workflow のタブ）を、名前の下に値を置く縦の並びにする。
+/* 左パネルでは表の行（guide.notes.*）を、名前の下に値を置く縦の並びにする。
    変更した行の印は th の影でなく、名前と入力欄にかかる行の左の線にする */
 [data-surface="sidebar"] .config-notes {
   padding: 0.45rem 0.3rem 0.45rem 0.45rem;
@@ -4309,30 +4296,6 @@ button.config-flow-head:focus-visible {
 }
 [data-surface="sidebar"] .config-notes-fields td {
   flex: 1 1 12rem;
-}
-/* Workflow のタブのキーは長いので、左パネルでも名前の下の行に置く（名前の横に並べると語の途中で折れる） */
-[data-surface="sidebar"] .config-workflow-group th .config-key {
-  display: block;
-  margin-left: 0;
-}
-/* 権限（governance）の表は、左パネルでも「操作｜だれが」の 2 列の表のままにする。変更した行の印は広い画面と同じ th の影 */
-[data-surface="sidebar"] .config-workflow-who tr {
-  display: table-row;
-  padding: 0;
-  border-left: none;
-}
-[data-surface="sidebar"] .config-workflow-who th,
-[data-surface="sidebar"] .config-workflow-who td {
-  display: table-cell;
-  width: 50%;
-  padding: 0.3rem 0.4rem;
-  border-top: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
-}
-[data-surface="sidebar"] .config-workflow-who thead th {
-  border-top: none;
-}
-[data-surface="sidebar"] .config-workflow-who tr.config-field.modified th {
-  box-shadow: inset 3px 0 var(--vscode-focusBorder);
 }
 
 /* エージェントに頼む入力欄（UI-15）。ページの下に出し、一番上が見出しの行（頼む・対象の札・×）、その下が頼むことの候補、

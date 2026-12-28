@@ -569,15 +569,12 @@ export const EN: Readonly<Record<string, string>> = {
   "担当 {0} の絞り込みを外す": "Remove filter assignee {0}",
   "状態の節 {0}": "Status section {0}",
   // pages/config-workflow.tsx
-  状態: "States",
+  "チケットの Status": "Ticket Statuses",
   境目: "Boundaries",
-  例外: "Exceptions",
-  "流れの外の動き（やめる・前へ戻す・終わったものを戻す）を決める人":
-    "Who decides the moves outside the flow (abandon, move back, reopen a finished ticket)",
+  流れの外の動き: "Moves outside the flow",
   "WIP の上限": "WIP limits",
   流れの段階: "Flow stages",
   カンバンの管理: "Board management",
-  カンバンを管理する操作を決める人: "Who decides the operations that manage the board",
   "todo の表示名": "Display name of todo",
   "in_progress の表示名": "Display name of in_progress",
   "review の表示名": "Display name of review",
@@ -591,9 +588,10 @@ export const EN: Readonly<Record<string, string>> = {
     "Who decides to send to review (in_progress → review)",
   "完了（review → done）の条件": "Conditions to finish (review → done)",
   "完了（review → done）を決める人": "Who decides to finish (review → done)",
-  "やめる（abandoned へ動かす）": "Abandon (move to abandoned)",
-  "前の Status へ戻す": "Move back to an earlier Status",
-  終わったチケットを戻す: "Reopen a finished ticket",
+  前へ戻す: "Move back",
+  終わりから戻す: "Reopen",
+  "↑ 前の Status へ": "↑ To an earlier Status",
+  "↑ {0}・{1} から": "↑ From {0} or {1}",
   "todo の列の上限": "Limit of the todo column",
   "in_progress の列の上限": "Limit of the in_progress column",
   "review の列の上限": "Limit of the review column",
@@ -659,8 +657,6 @@ export const EN: Readonly<Record<string, string>> = {
   "上限 {0}": "Limit {0}",
   値なし: "No value",
   印の意味: "What the marks mean",
-  操作: "Operation",
-  だれが: "Who",
   "workflow.yaml がないので、どの値も既定の値":
     "There is no workflow.yaml, so every value is the default",
   "Workflow の節 {0}": "Workflow section {0}",
@@ -814,8 +810,8 @@ export const EN: Readonly<Record<string, string>> = {
   "欄は今効いている値。直すと deguboard ブランチの {0} に書き、push すると全員に効く。「自分」の印の項目は、直すと Git に入らない {1} に書く":
     'Each field shows the value in effect. A change is written to {0} on the deguboard branch and, once pushed, applies to everyone. A change to a setting marked "Mine" is written to {1}, which is not in Git',
   "カンバンの流れと権限（読むだけ）": "The board's flow and permissions (read-only)",
-  "deguboard ブランチの {0} の今効いている値（省いた値は既定）。変えるには、図の行を開いて出る値か、一覧の行・節の見出しの吹き出しからエージェントに頼む":
-    "The values in effect from {0} on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a value in an opened row of the diagram, on a row of a list, or on a section heading",
+  "deguboard ブランチの {0} の今効いている値（省いた値は既定）。変えるには、行を開いて出る値か、節の見出しの吹き出しからエージェントに頼む":
+    "The values in effect from {0} on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a value in an opened row or on a section heading",
   "例 {0}": "e.g. {0}",
   "Workflow を検索（名前・キー・値）": "Search the Workflow (name, key, value)",
   "設定を検索（名前・キー・説明）": "Search settings (name, key, description)",
