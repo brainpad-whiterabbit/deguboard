@@ -2,13 +2,36 @@ ticket: t1506
 rounds:
   - at: 2026-12-28T09:59:59Z
     findings:
-      - severity: heavy
-        category: mismatch with the documents
+      - severity: light
+        category: wording
         cause: implementation
-        file: docs/usage.md
-        line: 162
-        reason: この PR で例示（such as）を言い切りの列挙に変え、競合の間に失敗するのは起票・claim・Iteration の開始と再開だけで、ほかの書き込みは手元に残る（other writes stay on your machine）と書いた。実装では cas の操作がすべて SYNC_CONFLICT で失敗し、何も残らない。列挙にないのは、チケットを着手に動かして Iteration に入れるか開始する ticket move（packages/core/src/commands/ticket.ts:1173 の exclusive。要件 SY-3 にもある）と、Epic・Iteration・Plan の作成（epic.ts:63、iteration.ts:52、plan.ts:140）。画面で Status を変える人は、残ったと思った変更を失う。docs/usage.ja.md:162 も同じ。
-        fix: 英日とも、失敗する側を SY-3 と合わせる。例：Creating anything (a ticket, an Epic, an Iteration, or a Plan), claiming a ticket, starting or reopening an Iteration, and moving a ticket in a way that puts it in an Iteration or starts one fail, and other writes stay on your machine。日本語版も同じ範囲にする。
+        file: packages/core/src/model/config.ts
+        line: 380
+        reason: commit.mode の説明の即時の操作の列挙が recording an approval だけで、CL-3 と guide-overview にある強制の理由（--override）と --auto の記録がない。hasRecord はこの 3 つのどれでも即時にする。push.mode の説明もこの列挙を指している。
+        fix: recording an approval, an override, or --auto のように足し、packages/web/src/l10n-core.ts の鍵と訳、スナップショットも合わせる。
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-overview.md
+        line: 12
+        reason: operations that take a number or a turn と a forced reason は意味が取りにくい（後者は強制された理由と読める）。
+        fix: operations that take a new ID or must be exclusive、the reason of an --override のように書く。スナップショットも更新する。
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/requirements.md
+        line: 221
+        reason: 承認者・強制の理由・--auto を記録する操作は即座に、と言い切るが、dg pr ready と dg pr merge はこれらを PR のコメントに記録し、データの書き込み（full_check、保留の見直し）は immediate でない（pr.ts:313、advance.ts:124）。承認付きの dg pr merge もためた変更を送ると読める。guide-overview.md:12 も同じ。
+        fix: データのコミットに記録する操作とわかる語を足す（例：承認者・強制の理由・--auto をコミットに記録する操作）。細部は書き足さない。
+      - severity: light
+        category: drift from before
+        cause: documents
+        file: packages/core/src/guide/guide-overview.md
+        line: 21
+        reason: 前からのずれ。競合で失敗して止まる操作の列挙（filing, claim, or starting or reopening an Iteration）に、Iteration に入れるか開始する ticket move がない（要件 SY-3 にはある）。27 行目（PUSH_FAILED）と 29 行目（届かないとき）も同じ。
+        fix: Iteration の文書の見直しで、3 か所の列挙に ticket move を足す。
+  - at: 2026-12-28T10:08:10Z
+    findings:
       - severity: light
         category: wording
         cause: implementation
