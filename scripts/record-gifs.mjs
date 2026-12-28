@@ -147,9 +147,9 @@ const TEXT = {
       start: "● Plan p1 is approved. t1, t2 and t3 can start",
       parallel: "● Working on t1, t2 and t3 in parallel (worktrees)…",
       ready: (id, pr) => `● PR #${pr} for ${id} is ready (gate passed)`,
-      ask: (id, pr) => `? Merge PR #${pr} (${id})?`,
-      merge: "Merge",
-      wait: "Leave it waiting",
+      canMerge: "  I can merge it once you approve",
+      meanwhile: (ids) => `● Meanwhile, still working on ${list(ids, "en")}…`,
+      approve: (pr) => `OK, merge PR #${pr}`,
       merged: (id, pr) => `✓ ${id} merged (PR #${pr}, approved by you)`,
       unblocked: (id, ids) => `● ${id} is unblocked. Working on ${list(ids, "en")}…`,
       finished: "✓ Plan p1 finished: 7/7 done",
@@ -299,9 +299,9 @@ const TEXT = {
       start: "● Plan p1 は承認済みです。t1・t2・t3 を始められます",
       parallel: "● t1・t2・t3 を並列に進めています（worktree）…",
       ready: (id, pr) => `● ${id} の PR #${pr} が ready になりました（ゲート通過）`,
-      ask: (id, pr) => `? PR #${pr}（${id}）をマージしますか？`,
-      merge: "マージする",
-      wait: "待たせておく",
+      canMerge: "  承認をもらえればマージできます",
+      meanwhile: (ids) => `● その間も ${list(ids, "ja")} を進めています…`,
+      approve: (pr) => `PR #${pr} をマージして`,
       merged: (id, pr) => `✓ ${id} をマージしました（PR #${pr}、承認済み）`,
       unblocked: (id, ids) => `● ${id} の待ちが済みました。${list(ids, "ja")} を進めています…`,
       finished: "✓ Plan p1 が終わりました：7/7 done",
@@ -1050,8 +1050,9 @@ async function recordRun(work, id, step, result = "success") {
 /**
  * カンバンの上の帯の Plan から Run Plan（/dgwork p1）を頼み、依存グラフを開いたまま、待ちのないチケットが並列に In Progress になって
  * すべて Done になるまでを見せる（グラフのノードの色と、下のカンバンの列が一緒に変わる。Done の行には Run の丸と回数が出る）。
- * 最初の PR（t1）は ready になったところでマージしてよいかを人に聞き、承認を受けてからマージする（既定の流れでは review → done の
- * マージは人の承認が要る。dg guide work の「Merging after approval」）。残りの PR は承認を受けた形で早送りで流す
+ * 最初の PR（t1）は ready になったところで、マージできることを文章で知らせ、人が文章で承認してからマージする。t2 と t3 が進行中なので
+ * 選択肢では聞かない（dg guide work の「Merging after approval」。選択肢で聞くのは、ほかに進めるものも待つものもないときだけ）。
+ * 残りの PR は承認を受けた形で早送りで流す
  */
 async function workFlow(rec, app, { work, t }) {
   await setupAgent(rec, { file: "claude", code: "", term: "auto" });
@@ -1100,19 +1101,20 @@ async function workFlow(rec, app, { work, t }) {
   // 3 人のエージェントで進める。待ちが済んだチケットから着手する（t4 は t1、t5 は t2 と t3、t6 は t3 と t4、t7 は t5 のあと）
   await start("t1", "t2", "t3");
   await termSay(rec, "dot", t.work.parallel, 900);
-  // 最初の PR はマージの前に人に聞く。承認を選ぶまで早送りを止める
+  // 最初の PR は、ほかの 2 件を進めたままマージできると知らせ、人が承認を打つまでを早送りせずに見せる
   await ready("t1", 1);
   await termBlock(
     rec,
     [
       ["dot", t.work.ready("t1", 1)],
-      ["ask", t.work.ask("t1", 1)],
-      ["sel", `  ❯ 1. ${t.work.merge}`],
-      ["dim", `    2. ${t.work.wait}`],
+      ["ask", t.work.canMerge],
+      ["dot", t.work.meanwhile(["t2", "t3"])],
     ],
-    1300,
+    1600,
   );
-  await termChoose(rec, "1");
+  await termType(rec, t.work.approve(1));
+  await rec.hold(400);
+  await termEnter(rec);
   await dgSteps(rec, work, [["ticket", "move", "t1", "done"]]);
   await termSay(rec, "ok", t.work.merged("t1", 1), 500);
   await fastForward(true);
