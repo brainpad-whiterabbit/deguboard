@@ -1,0 +1,25 @@
+ticket: t1488
+rounds:
+  - at: 2026-12-28T03:17:46Z
+    findings:
+      - severity: heavy
+        category: 文書のずれ（この PR が変えた振る舞いに届く手順）
+        cause: implementation
+        file: packages/core/src/guide/guide-release.md
+        line: 34
+        reason: リリースの PR のマージは、review → done の値によらず人に聞く決まり（Get approval before doing … Ask before each one）。この PR で、review → done が anyone・agent_only のボードでは、リリースの PR チケットの dg next も「Do not ask a person about the merge … run dg pr merge at once」と承認の引数のないコマンドを返すようになった（nextOf はリリースのチケットを区別しない）。dg guide overview の承認の規則 1 は「commands はそのまま実行し、--approved-by も --auto もない行は聞かずに実行する」なので、guide release の手順と正面から食い違い、next に従うとリリースの PR を聞かずにマージする。今までは next がいつも承認の形を返していたので、この食い違いは出なかった。PR の本文は「いつも承認を得る決まりなので、そのまま」としているが、next の返す形との優先は guide のどこにも書いていない
+        fix: guide-release.md のこの項に、リリースの PR のマージは wait_merge の commands が承認の引数のない形を返しても先に人に聞く（next の Do not ask はリリースの PR に当てない）と 1 文足す。review.mode が local の次の項にも効く書き方にし、guide.test.ts で確かめる
+      - severity: light
+        category: 文書のずれ（前からのもの）
+        cause: documents
+        file: packages/core/src/guide/guide-all.md
+        line: 66
+        reason: approval.required が true の場合は human_only も含むが、承認されたらエージェントが dg pr merge <id> --approved-by human でマージすると読める。79 行目のゲートを満たさないマージ、guide-release.md 34 行目、guide-work.md 63 行目（the agent merges a PR only after a human approves）も同じ。guide-work の手順 3 を指しているので実際の手順には着けるが、この PR が work・review・done に足した『人だけがマージできるときは人が打つ』がここにはない。human_only で拒否されるのは PR の前からの動き
+        fix: human_only のときは wait_merge の commands が示すコマンドを人に打ってもらう、と短く添えるか、括弧の中のコマンドを外して guide work の節に任せる
+      - severity: light
+        category: 参考の節との食い違い
+        cause: ticket
+        file: packages/core/src/guide/guide-work.md
+        line: 58
+        reason: チケットの参考の節は next.ts・next.test.ts などだけだが、差分は guide-work.md・guide-review.md・guide-done.md、packages/cli/src/guide.test.ts とスナップショット、新しい wait-merge.ts・wait-merge.test.ts に及ぶ。next の返す形に合わせた guide の直しと、読まない関数への切り出しで、範囲の外の変更ではない
+        fix: 直しは要らない（記録だけ）
