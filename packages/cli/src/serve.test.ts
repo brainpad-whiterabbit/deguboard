@@ -1,8 +1,9 @@
+import { createServer } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { Command } from "commander";
 import { init, openContext, runCommand } from "@deguboard/core";
 import { createFixture, type Fixture } from "../../core/test/helpers/git-fixture.js";
-import { addServeCommands } from "./serve.js";
+import { addServeCommands, isLoopbackHost, serveWarnings } from "./serve.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -14,6 +15,82 @@ async function fixture(): Promise<Fixture> {
   cleanups.push(f.cleanup);
   return f;
 }
+
+describe("外に開く dg serve の警告", () => {
+  it.each([
+    "127.0.0.1",
+    "127.0.1.1",
+    "::1",
+    "0:0:0:0:0:0:0:1",
+    "::ffff:127.0.0.1",
+    "localhost",
+    "LOCALHOST",
+  ])("%s はループバックなので警告しない", (host) => {
+    expect(isLoopbackHost(host)).toBe(true);
+    expect(serveWarnings(host)).toEqual([]);
+  });
+
+  it.each([
+    "0.0.0.0",
+    "::",
+    "",
+    "192.168.1.10",
+    "::ffff:192.168.1.10",
+    "my-host",
+    "localhost.example.com",
+  ])("%j は外に開くので警告する", (host) => {
+    expect(isLoopbackHost(host)).toBe(false);
+    expect(serveWarnings(host)).toEqual([
+      expect.stringContaining("anyone who can reach it can run any command on this machine"),
+    ]);
+  });
+
+  // 実際には待ち受けない。起動を差し替え、渡した --host から出力までだけを見る
+  async function serve(args: string[]): Promise<{ out: string[]; err: string[] }> {
+    const out: string[] = [];
+    const err: string[] = [];
+    const program = new Command("dg").option("--json").exitOverride();
+    addServeCommands(program, {
+      streams: { out: (t) => out.push(t), err: (t) => err.push(t) },
+      resolveCwd: () => ".",
+      startServer: async ({ host = "", port = 0 }) => ({
+        server: createServer(),
+        host,
+        port,
+        url: `http://${host}:${port}/`,
+        close: async () => {},
+      }),
+      onListening: async () => {},
+    });
+    await program.parseAsync(args, { from: "user" });
+    return { out, err };
+  }
+
+  it("外のアドレスなら標準エラーに、--json では warnings に出す", async () => {
+    const human = await serve(["serve", "--host", "0.0.0.0"]);
+    expect(human.out).toHaveLength(1);
+    expect(human.err.join("\n")).toContain(serveWarnings("0.0.0.0")[0]);
+
+    const json = await serve(["--json", "serve", "--host", "0.0.0.0"]);
+    expect(JSON.parse(json.out[0]!).warnings).toEqual(serveWarnings("0.0.0.0"));
+    expect(json.err).toEqual([]);
+  });
+
+  it("既定のアドレスなら何も出さない", async () => {
+    expect((await serve(["serve"])).err).toEqual([]);
+    expect(JSON.parse((await serve(["--json", "serve"])).out[0]!).warnings).toEqual([]);
+  });
+
+  it("--help は --host に危険を、説明に共有のマシンでの注意を書く", () => {
+    const program = new Command("dg");
+    addServeCommands(program, { streams: { out: () => {}, err: () => {} }, resolveCwd: () => "." });
+    const command = program.commands.find((c) => c.name() === "serve")!;
+    expect(command.options.find((o) => o.long === "--host")!.description).toContain(
+      "anyone who can reach it can run any command on this machine",
+    );
+    expect(command.description()).toContain("On a shared machine");
+  });
+});
 
 describe("dg serve / dg open", () => {
   it("serve と open の --help は開発用と書く（画面は VS Code 拡張で開く。UI-12）", () => {
