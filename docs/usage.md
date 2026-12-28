@@ -138,7 +138,7 @@ When a column is over its `wip`, dg warns and returns first a step that advances
 
 ![What each value means for an agent: under anyone it goes ahead without asking; under ask_unless_auto it asks first, and goes ahead without asking in a flow started with --auto; under always_ask it asks first even with --auto; under human_only it is refused and gives you the command to run; a person goes ahead under every value except agent_only, where a person needs --override and an agent goes ahead](images/workflow-values.svg)
 
-When an agent goes ahead with your approval, dg records you as the approver (`dg history` shows it). Moves that `dg sync` makes from Git facts count as the agent's side. A person can pass an unmet `requires` with `--override "<reason>"`.
+When an agent goes ahead with your approval, dg records you as the approver (`dg history` shows it; `dg pr ready` and `dg pr merge` record it as a comment on the PR). Moves that `dg sync` makes from Git facts count as the agent's side. A person can pass an unmet `requires` with `--override "<reason>"`.
 
 The defaults follow the weight of each operation. An agent makes the moves that are easy to undo on its own. It asks you before the decisions inside the work you asked for, and `--auto` passes these; your instruction to advance a ticket or your approval of its Plan counts as the approval to start it. It always asks before what is hard to undo or decides what to build and what ships, such as filing and assigning tickets, the release, and changing the team's settings. Only what cannot be undone, such as deleting a ticket, is left to a person. The value and the default of each item are in `dg workflow show` (see below).
 

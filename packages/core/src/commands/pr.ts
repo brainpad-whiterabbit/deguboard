@@ -39,7 +39,7 @@ import { baseOfTicket } from "./ticket-base.js";
 import {
   approverOf,
   autoOf,
-  permissionFields,
+  prPermissionFields,
   rejectAgentOverride,
   requirePermission,
   type Granted,
@@ -273,7 +273,7 @@ export const prReady = defineCommand({
   group: "pr",
   summary:
     "Take a ticket's PR out of draft with gh pr ready, only when it meets the quality gate (dg gate <ticket> --for ready). The conditions follow the ticket's gate level (a ticket with no gate is high; see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not call gh. After the gate passes, it reads the PR's base branch and refuses with REJECTED, without calling gh pr ready, when the base is not the ticket's base (base of dg ticket show; config's git.base_branch for a ticket with none recorded) or cannot be read (the detail gives gh pr edit <pr> --base <base> to fix it). This is the right way for an agent to open a PR; gh pr ready run outside dg is rejected by the hook. Opening it outside the conditions of the level is a person's decision, and a person runs gh pr ready. Before opening, it adds to the PR body the light findings in the review list (shared on the data branch; see dg run review-result --help) that were not passed to the fix (including differences from the reference section) (the original body is kept; the count is in noted). A review result held with no Run that the gate counted as a review is first written as a closed review Run marked capture: none, as dg sync does (data.reviews_recorded); changes made outside dg stop it with OUTSIDE_CHANGES only when it writes such a record, and otherwise are a warning. It does not move the ticket (moving to review happens at the next sync); the only ticket data it writes is full_check, when the gate ran config's actions.test here and it passed (the seconds that run took; see dg ticket show --help), and if that cannot be written (changes made outside dg, for example) the call goes on and warnings say so. After the gate passes, the decide value of the Workflow's in_progress → review boundary judges the call (dg workflow show gives its value; see dg ticket move --help for the values): when it asks for a person's approval, an agent passes --approved-by (or --auto, in a flow that a person started with --auto, only when the value is ask_unless_auto), and a person passes a value of agent_only with --override; each is recorded as a comment on the PR. The boundary's requires are not judged here (reconcile moves the ticket). When config's review.mode is local, it is refused with REJECTED before anything is judged",
-  input: z.object({ ticket: ticketRef, ...permissionFields }),
+  input: z.object({ ticket: ticketRef, ...prPermissionFields }),
   // 持ち主のない保留を見直しの記録として書く（orphan-review.ts）。dg の外の変更は、書くときだけ withWrite のロックの中の検査で止め、
   // 書く保留がなければ読むだけのコマンドと同じく警告で済ませる（書く前は警告だけで PR を開けた）
   write: true,
@@ -362,8 +362,8 @@ export const prMerge = defineCommand({
       .describe(
         "The person who approved this merge: human (yourself, the user) or a user name. Pass it only when a person approved the merge of this PR; an agent's ID is rejected. With it, unmet check, review, fix_rounds, and acceptance do not stop the merge. Leave it out for a merge made without asking (pass --auto instead)",
       ),
-    override: permissionFields.override,
-    auto: permissionFields.auto,
+    override: prPermissionFields.override,
+    auto: prPermissionFields.auto,
   }),
   // 全体の検査を回して通ったときだけ、その秒数をチケットに書く（TK-18。gh pr merge の後か、マージせずに止めるとき）。書けなくてもマージは
   // 止めないので、dg の外の変更は、読むだけのコマンドと同じく警告で済ませる（計測の値のためにマージを止めない。advance.ts の recordFullCheck）

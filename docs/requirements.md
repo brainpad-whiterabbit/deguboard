@@ -207,7 +207,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `dg config branching set <mode>` は、選んだモードと中の値（base と、feature の単位）を、チームの config に 1 回で書く。始めた作業の base は動かさず、権限と base の記録は `config set` と同じで、`--dry-run` は書かずに前後とグラフを返す（細部は `dg config branching set --help`）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
 - `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
-- `actions.pre_review_test`：`dg gate --only check`（見直しの前と手直しの後）が `actions.test` の代わりに回す検査。通っても `dg pr ready`・`dg pr merge` の検査（EX-6）には数えず、省けば `actions.test` を回す（選び方は `dg gate --help`）
+- `actions.pre_review_test`：`dg gate --only check`（見直しの前と手直しの後）が `actions.test` の代わりに回す検査。通っても ready と merge のコマンドの検査（EX-6・EX-12）には数えず、省けば `actions.test` を回す（選び方は `dg gate --help`）
 - `models.*`：Plan の段階（PL-1）に対応するモデル名。`dg next` が implement・fix の手の `model` に返す（EX-5）
 - `retro.perspectives`：振り返りの観点（MT-7）。観点ごとに名前・問い・承認した指標の定義（数え方の文と出どころ、任意で評価の基準）の入れ子で、チームだけが持つ。`config set` では書かず、`dg retro` のコマンドが検査し、`governance.config` の判定で書く。設定画面は読むだけで出す（UI-14。細部は `dg retro --help`、理由は [ADR-035](adr/ADR-035-retro-perspectives.md)）
 - `labels.axes`：ラベルの軸（名前と説明の一覧）で、チームだけが持つ。書いていない（まだ決めていない。既定）・`[]`（使わない）・一覧の 3 つの状態を読み分ける。`dg label axis` のコマンドが `governance.config` の判定で書き、設定画面は読むだけで出す（UI-14。候補と細部は `dg label axis list --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）

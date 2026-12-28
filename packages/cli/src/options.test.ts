@@ -114,7 +114,7 @@ describe("Zod → オプション", () => {
     expect(parse("ticket.list", ["--status", "todo,review"])).toEqual({
       status: ["todo", "review"],
     });
-    expect(() => parse("ticket.list", ["--status", "nope"])).toThrow();
+    expect(() => parse("ticket.list", ["--status", "nope"])).toThrow("Specify one of: todo, ");
   });
 
   it("ches・shes・xes で終わる配列は es を落とした単数形になる（branches → --branch）", () => {
@@ -186,5 +186,35 @@ describe("オプションの説明", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it("すべてのコマンドの要約と入力の説明に、句読点の後の空白の抜けがない（t1519）", () => {
+    // 文を + でつなぐときに末尾の空白を落としやすい。句点の後の大文字か --、読点などの後の 2 語以上を抜けとみなす
+    const abutted = /[a-z)`"]\.(?=[A-Z][a-z]+ |--[a-z])|[a-z)`"][,;:](?=[A-Za-z]{2,} [a-z])/g;
+    const found = commands.flatMap((def) =>
+      [def.summary, ...shapesOf(def).map((s) => s.description)].flatMap((text) =>
+        [...text.matchAll(abutted)].map(
+          (m) => `${def.name}: ${text.slice(Math.max(0, m.index - 30), m.index + 30)}`,
+        ),
+      ),
+    );
+    expect(found).toEqual([]);
+    // 見つけ方が壊れて 0 件で通らないように、直した形を見つけることも確かめる
+    for (const text of [
+      "in data.conflicts.--resolve remote",
+      "done),the step to",
+      "branch.Otherwise it",
+    ])
+      expect(text.match(abutted), text).toHaveLength(1);
+  });
+
+  it("dg pr ready・dg pr merge の --override と --approved-by は、残す先をコミットメッセージでなく PR のコメントと案内する（t1519）", () => {
+    for (const name of ["pr.ready", "pr.merge"]) {
+      const shapes = shapesOf(findCommand(name)!);
+      const text = (key: string) => shapes.find((s) => s.key === key)!.description;
+      expect(text("override"), name).toContain("recorded as a comment on the PR");
+      for (const key of ["override", "approved_by"])
+        expect(text(key), `${name} ${key}`).not.toContain("commit message");
+    }
   });
 });
