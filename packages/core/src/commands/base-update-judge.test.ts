@@ -95,4 +95,22 @@ describe("ローカルの base を早送りするか（decideBaseUpdate。t1315�
       /by hand: git fetch origin main:main$/,
     );
   });
+
+  it("空白や $ を含むパスとブランチ名は、そのまま打てるように囲む（t1525）", () => {
+    const f = { branch: "rel/$x", remote: "origin" };
+    const dir = "/my repo";
+    expect(baseUpdateWarning({ ...f, worktree: dir }, "refused")).toContain(
+      "by hand: git -C '/my repo' merge --ff-only 'origin/rel/$x'",
+    );
+    expect(baseUpdateWarning({ ...f, worktree: null }, "refused")).toContain(
+      "by hand: git fetch origin 'rel/$x:rel/$x'",
+    );
+    expect(warning({ ...f, rebasing: dir })).toContain(
+      "git -C '/my repo' merge --ff-only 'origin/rel/$x'",
+    );
+    expect(warning({ ...f, behind: false, worktree: dir })).toContain(
+      "git -C '/my repo' rebase 'origin/rel/$x' (",
+    );
+    expect(warning({ ...f, behind: false })).toContain("git rebase 'origin/rel/$x' 'rel/$x' (");
+  });
 });

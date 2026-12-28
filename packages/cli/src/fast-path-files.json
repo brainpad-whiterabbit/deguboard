@@ -18,6 +18,7 @@
   "core/src/git/repo.ts",
   "core/src/git/run.ts",
   "core/src/errors.ts",
+  "core/src/shell-quote.ts",
   "core/src/storage/atomic.ts",
   "core/src/storage/exists.ts",
   "core/src/commands/pr-approval.ts"

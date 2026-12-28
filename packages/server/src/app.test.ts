@@ -428,6 +428,20 @@ describe("HTTP サーバー", () => {
     expect(s.host).toBe("127.0.0.1");
   });
 
+  it("画面の応答は、どのパスで開いてもほかのサイトの枠への埋め込みを断るヘッダーを持つ（同じオリジンの枠は GIF の録画が使うので許す。t1525）", async () => {
+    const f = await fixture();
+    const web = path.join(f.root, "web");
+    await mkdir(web, { recursive: true });
+    await writeFile(path.join(web, "index.html"), "<!doctype html><title>deguboard</title>");
+    const s = await serve(f.cloneA, web);
+    for (const pathname of ["", "index.html", "tickets/t1"]) {
+      const res = await fetch(`${s.url}${pathname}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-security-policy")).toBe("frame-ancestors 'self'");
+      expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    }
+  });
+
   it("POST /api/commands/flow.next はプロセス内で呼んだ dg flow next と同じ結果を返す", async () => {
     const f = await fixture();
     await runCommand(init, await openContext({ cwd: f.cloneA, initialize: {} }), {});

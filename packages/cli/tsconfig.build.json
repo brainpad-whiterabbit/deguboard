@@ -5,6 +5,7 @@
     "declaration": true,
     "rootDir": "src",
     "outDir": "dist",
+    "tsBuildInfoFile": "dist/tsconfig.build.tsbuildinfo",
     "customConditions": []
   },
   "include": ["src"],

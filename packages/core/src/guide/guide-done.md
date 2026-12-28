@@ -1,5 +1,5 @@
 ---
-description: Checks merged tickets against their PRs to confirm they are done (dg deletes the work branch and worktree that remain), confirms the remaining acceptance criteria, and closes a finished Plan. Use when asked「t12 を完了にして」「マージしたので片付けて」「Plan を閉じて」.
+description: Checks merged tickets against their PRs to confirm they are done (dg deletes the work branch and worktree that remain only when merge.delete_branch is true, and keeps them by default), confirms the remaining acceptance criteria, and closes a finished Plan. Use when asked「t12 を完了にして」「マージしたので片付けて」「Plan を閉じて」.
 argument-hint: "[ticket ID...|Plan ID|Iteration]"
 ---
 
