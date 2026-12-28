@@ -1,14 +1,15 @@
 // 設定画面の「Workflow」のタブ（UI-14）。今効いている workflow.yaml を読むだけで出す。入力欄も保存の操作も置かない。
-// 流れの段階とチケットの Status・境目は縦の図にし、その下に例外とカンバンの管理の一覧（表）を置く。
-// 図の並びは workflow.show の diagram、値は sections の行（core が省いた値を既定で埋め、値の種類と既定と違うかを決めたもの）、
+// 流れの段階とチケットの Status・境目は縦の図にし、その下に流れの外の動きとカンバンの管理を、同じ形の線のない行で置く。
+// 行の並びは workflow.show の diagram、値は sections の行（core が省いた値を既定で埋め、値の種類と既定と違うかを決めたもの）、
 // 誰が決めるかの印は effects から引くだけで、画面は Workflow を解釈しない（値の言葉をどの表で引くかも、キーの形でなく行の種類 kind で決める）。
-// 図の行は最初すべて閉じ、開くとその場所の値ごとに種類・キー・値と頼む吹き出しを出す（FlowRowBox）。
+// 行は最初すべて閉じ、開くとその場所の値ごとに種類・キー・値と頼む吹き出しを出す（FlowRowBox）。
+// 検索は行を消さず、当たらない行を薄くする（図の線のつながりを残すため）。
 // 値は表示言語の言葉（権限の値・条件の事実・段階）と元の値を並べて出し、既定と違う行には左の線と「変更あり」を、独自の段階には「独自の段階」の札を付ける。
 // 変更は画面でしない：値と節の見出しの頼む吹き出しから、workflow.<key> を core の ask に渡して /dgconfig に頼む
 // （エージェントが前と後の差を見せ、人の承認を得てから dg workflow set で書く。値の意味も頼んで聞く）
 
 import { useState, type ReactNode } from "react";
-import { msg, shownDefaultText, tr } from "../l10n.js";
+import { msg, shownDefaultText, tr, trCore } from "../l10n.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import type {
   DecisionEffect,
@@ -26,24 +27,18 @@ export const WORKFLOW_ITEM_PREFIX = "workflow.";
  * ない節は key をそのまま出す（どの節にも名前があることをテストが確かめる）
  */
 const SECTION_NAMES: Record<string, string> = {
-  states: msg("状態"),
+  states: msg("チケットの Status"),
   boundaries: msg("境目"),
-  exceptions: msg("例外"),
+  exceptions: msg("流れの外の動き"),
   wip: msg("WIP の上限"),
   flow: msg("流れの段階"),
   governance: msg("カンバンの管理"),
 };
 
-/** 図の下に一覧で出す節の要約 */
-const SECTION_SUMMARIES: Record<"exceptions" | "governance", string> = {
-  exceptions: msg("流れの外の動き（やめる・前へ戻す・終わったものを戻す）を決める人"),
-  governance: msg("カンバンを管理する操作を決める人"),
-};
-
 /**
- * 行の名前。鍵は core の workflowSections の行の key。flow の段階の行は終わりの関所の値（decide）で、.enter の行は段階に入る値。
- * ない行（独自の段階）は key の最後の部分をそのまま出す
- * （core が返すどの行にも名前があることをテストが確かめる）
+ * 値の名前。鍵は core の workflowSections の行の key。流れの外の動き・カンバンの管理・流れから外す段階では画面の行の名前になり、
+ * ほかの値（図の行が段階や Status の名前で出すもの）では検索だけが使う。flow の段階の値は終わりの関所（decide）で、.enter は段階に入る値。
+ * ない値（独自の段階）は key の最後の部分をそのまま出す（core が返すどの値にも名前があることをテストが確かめる）
  */
 const ROW_NAMES: Record<string, string> = {
   "states.todo.label": msg("todo の表示名"),
@@ -57,9 +52,8 @@ const ROW_NAMES: Record<string, string> = {
   "boundaries.in_progress.review.decide": msg("見直しに出す（in_progress → review）を決める人"),
   "boundaries.review.done.requires": msg("完了（review → done）の条件"),
   "boundaries.review.done.decide": msg("完了（review → done）を決める人"),
-  "exceptions.abandon": msg("やめる（abandoned へ動かす）"),
-  "exceptions.back": msg("前の Status へ戻す"),
-  "exceptions.reopen": msg("終わったチケットを戻す"),
+  "exceptions.back": msg("前へ戻す"),
+  "exceptions.reopen": msg("終わりから戻す"),
   "wip.todo": msg("todo の列の上限"),
   "wip.in_progress": msg("in_progress の列の上限"),
   "wip.review": msg("review の列の上限"),
@@ -93,8 +87,10 @@ export function workflowSectionName(key: string): string {
 /** 独自の段階の enter の行（flow.<名前>.enter）。段階の名前には . が入らない */
 const CUSTOM_ENTER_ROW = /^flow\.([^.]+)\.enter$/;
 
-/** 行の名前（今の言語）。知らない行（独自の段階）は key の最後の部分で、その enter の行は「<名前> に入る」 */
+/** 値の名前（今の言語）。知らない値（独自の段階）は key の最後の部分で、その enter は「<名前> に入る」 */
 export function workflowRowName(key: string): string {
+  // 画面の文の「やめる」は操作の取り消し（Cancel）の訳を持つので、チケットをやめる動きは core の候補の名前（Abandon）の訳で出す
+  if (key === "exceptions.abandon") return trCore("Abandon");
   const name = Object.hasOwn(ROW_NAMES, key) ? ROW_NAMES[key] : undefined;
   if (name !== undefined) return tr(name);
   const stage = CUSTOM_ENTER_ROW.exec(key)?.[1];
@@ -173,6 +169,12 @@ export function workflowMarkOf(effect: DecisionEffect | undefined): WorkflowMark
   return effect.agent_auto === "allow" ? "auto" : "ask";
 }
 
+/** 行の値の印。権限の値でない行と、効き方のない値は undefined */
+function markOfRow(row: WorkflowRow, effects: readonly DecisionEffect[]): WorkflowMark | undefined {
+  if (row.kind !== "decision") return undefined;
+  return workflowMarkOf(effects.find((e) => e.decision === row.value));
+}
+
 /** 表から言葉を引く（今の言語）。表にない値は undefined */
 function lookup(table: Record<string, string>, value: string): string | undefined {
   const word = Object.hasOwn(table, value) ? table[value] : undefined;
@@ -229,30 +231,45 @@ function shownValue(row: WorkflowRow): string {
   return valueText(row.kind, shownRaw(row));
 }
 
+/** 画面の行 1 つの中身 */
+interface FlowItem {
+  id: string;
+  /** その行に見えている言葉：名前と、右の列の印でない言葉。検索が当てる */
+  names: readonly (string | undefined)[];
+  /** 名前の下に小さく添える文 */
+  note?: string | undefined;
+  values: readonly FlowValue[];
+}
+
 /**
- * 検索語で節と行を絞る（大文字小文字は区別しない）。節の名前か key に当たればその節の行をすべて、
- * そうでなければ名前・key（workflow. を付けた形でも）・値・独自の段階の after と guide に当たった行だけを出す。行のない節は出さない。検索語が空ならすべて
+ * 検索語が行に当たるか（大文字小文字は区別しない。検索語が空ならどの行も当たる）。行に見えている言葉と、中の値の種類・節の名前・名前・キー・値・
+ * 印の短い言葉・独自の段階の after と guide を見る
  */
-export function workflowMatches(
-  sections: readonly WorkflowSection[],
-  query: string,
-): WorkflowSection[] {
+function itemMatches(item: FlowItem, query: string, effects: readonly DecisionEffect[]): boolean {
   const q = query.trim().toLowerCase();
-  if (!q) return [...sections];
+  if (!q) return true;
   const hit = (s: string | undefined) => s !== undefined && s.toLowerCase().includes(q);
-  return sections.flatMap((section) => {
-    if (hit(workflowSectionName(section.key)) || hit(section.key)) return [section];
-    const rows = section.rows.filter((r) =>
-      [
-        workflowRowName(r.key),
-        `${WORKFLOW_ITEM_PREFIX}${r.key}`,
-        shownValue(r),
-        r.custom?.after,
-        r.custom?.guide,
-      ].some(hit),
-    );
-    return rows.length > 0 ? [{ ...section, rows }] : [];
-  });
+  // どのキーにも付く workflow. の中の文字（flow・work など）で全行に当てないよう、頭から打ったときだけ付けた形で比べる
+  const hitKey = (key: string) =>
+    hit(key) || (q.startsWith("workflow") && hit(`${WORKFLOW_ITEM_PREFIX}${key}`));
+  return (
+    [...item.names, item.note].some(hit) ||
+    item.values.some(({ part, row }) => {
+      const mark = markOfRow(row, effects);
+      return (
+        hitKey(row.key) ||
+        [
+          part,
+          workflowSectionName(row.key.split(".")[0]!),
+          workflowRowName(row.key),
+          shownValue(row),
+          mark && tr(MARK_WORDS[mark].short),
+          row.custom?.after,
+          row.custom?.guide,
+        ].some(hit)
+      );
+    })
+  );
 }
 
 /** Workflow のタブの中身。workflow は store が読んだ workflow.show（読み終えるまでと、図の並びを持たない前の版の cache では読み込み中を出す） */
@@ -265,12 +282,6 @@ export function WorkflowPanel({
 }) {
   const { sections, diagram, effects } = workflow ?? {};
   if (!sections || !diagram || !effects) return <p className="muted">{tr("読み込み中…")}</p>;
-  /** 検索に当たった行。図も一覧も、並びは diagram から引き、ここに当たった行だけを出す */
-  const rows = new Map(
-    workflowMatches(sections, query).flatMap((s) => s.rows.map((r) => [r.key, r] as const)),
-  );
-  const listed = (keys: (string | null | undefined)[]) =>
-    keys.flatMap((k) => (k ? (rows.get(k) ?? []) : []));
   return (
     <>
       {workflow!.exists === false ? (
@@ -278,19 +289,7 @@ export function WorkflowPanel({
           {tr("workflow.yaml がないので、どの値も既定の値")}
         </p>
       ) : null}
-      {rows.size === 0 ? <p className="empty">{tr("該当する設定がない")}</p> : null}
-      <WorkflowFlow
-        sections={sections}
-        diagram={diagram}
-        effects={effects}
-        shown={query.trim() ? new Set(rows.keys()) : null}
-      />
-      <WorkflowTable
-        id="exceptions"
-        // 流れの外の列（abandoned）の表示名と上限は図の線に載らないので、そこへ動かす行の下に出す
-        rows={listed(diagram.exceptions.flatMap((e) => [e.decide, e.status?.label, e.status?.wip]))}
-      />
-      <WorkflowTable id="governance" rows={listed(diagram.governance.map((g) => g.decide))} />
+      <WorkflowFlow sections={sections} diagram={diagram} effects={effects} query={query} />
     </>
   );
 }
@@ -311,48 +310,8 @@ function SectionHead({ id, title }: { id: string; title: string }) {
   );
 }
 
-/** 図の下の一覧（例外・カンバンの管理）。行がなければ何も出さない */
-function WorkflowTable({
-  id,
-  rows,
-}: {
-  id: keyof typeof SECTION_SUMMARIES;
-  rows: readonly WorkflowRow[];
-}) {
-  if (rows.length === 0) return null;
-  const who = id === "governance";
-  return (
-    <section
-      className="config-group config-workflow-group"
-      aria-labelledby={`config-workflow-${id}`}
-      data-section={id}
-    >
-      <SectionHead id={id} title={workflowSectionName(id)} />
-      <div className="config-notes">
-        <p className="config-summary muted">{tr(SECTION_SUMMARIES[id])}</p>
-        {/* 権限（governance）は、どの行も「操作」と「だれが」の組なので、列の見出しを付けた 2 列の表にする（左パネルでも 2 列のまま） */}
-        <table className={`config-notes-table${who ? " config-workflow-who" : ""}`}>
-          {who ? (
-            <thead>
-              <tr>
-                <th scope="col">{tr("操作")}</th>
-                <th scope="col">{tr("だれが")}</th>
-              </tr>
-            </thead>
-          ) : null}
-          <tbody>
-            {rows.map((row) => (
-              <WorkflowRowView key={row.key} row={row} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-/** 図の行を開くと出る値 1 つ。part はその場所での値の種類（入る・終わり・条件・決める人など） */
-export interface FlowValue {
+/** 行を開くと出る値 1 つ。part はその場所での値の種類（入る・終わり・条件・決める人など） */
+interface FlowValue {
   part: string;
   row: WorkflowRow;
 }
@@ -367,19 +326,19 @@ interface FlowRail {
 }
 
 /**
- * 流れの図：段階を縦の 1 本の線に並べ、実装の下にチケットの Status と境目を、分かれて戻るもう 1 本の線で出す。
- * shown は検索に当たった行のキー（検索していなければ null）で、どの値も当たらない行は出さない
+ * 流れの図と、その下の行。図は段階を縦の 1 本の線に並べ、実装の下にチケットの Status と境目を、分かれて戻るもう 1 本の線で出す。
+ * 決まった順番のない流れの外の動きと、カンバンの管理の操作は、同じ形の線のない行にする
  */
 function WorkflowFlow({
   sections,
   diagram,
   effects,
-  shown,
+  query,
 }: {
   sections: readonly WorkflowSection[];
   diagram: WorkflowDiagram;
   effects: readonly DecisionEffect[];
-  shown: ReadonlySet<string> | null;
+  query: string;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const byKey = new Map(sections.flatMap((s) => s.rows.map((r) => [r.key, r] as const)));
@@ -388,54 +347,92 @@ function WorkflowFlow({
       const row = key === null ? undefined : byKey.get(key);
       return row ? [{ part, row }] : [];
     });
-  const visible = (r: { values: readonly FlowValue[] }) =>
-    shown === null || r.values.some((v) => shown.has(v.row.key));
+  /** 値の行。行を持たない場所（null）は undefined */
+  const rowOf = (key: string | null | undefined) => (key ? byKey.get(key) : undefined);
   /** 決める人の印と短い言葉。値を持たない場所は「—」 */
   const gate = (title: string, key: string | null) => (
-    <GateCell title={title} row={key === null ? undefined : byKey.get(key)} effects={effects} />
+    <GateCell title={title} row={rowOf(key)} effects={effects} />
   );
 
-  const skip = {
+  const stages = diagram.stages.map((stage) => ({
+    stage,
+    id: `stage-${stage.id}`,
+    names: [lookup(STAGE_WORDS, stage.id), stage.id, stage.skipped ? tr("外した段階") : undefined],
+    // 割り当てには、通る場合を添える（Iteration から始めた流れは割り当てを返さない）
+    note: stage.id === "assign" ? tr("チケットか Plan から始めたときだけ通る") : undefined,
+    values: values(
+      [tr("入る"), stage.enter],
+      [tr("終わり"), stage.decide],
+      // 外した段階は、外している値もその行から読めて頼めるようにする
+      ...(stage.skipped ? [[tr("外す段階"), diagram.skip] as [string, string]] : []),
+    ),
+    steps: (stage.steps ?? []).map((step) =>
+      step.kind === "status"
+        ? {
+            step,
+            id: `status-${step.status}`,
+            names: [statusName(rowOf(step.label)), limitText(rowOf(step.wip)), tr("チケットごと")],
+            values: values([tr("表示名"), step.label], [tr("上限"), step.wip]),
+          }
+        : {
+            step,
+            id: `boundary-${step.from}-${step.to}`,
+            names: [boundaryName(step.from, step.to), tr("チケットごと")],
+            note: conditionText(rowOf(step.requires)),
+            values: values([tr("決める人"), step.decide], [tr("条件"), step.requires]),
+          },
+    ),
+  }));
+  const skip: FlowItem = {
     id: "skip",
+    names: [workflowRowName(diagram.skip), skipText(rowOf(diagram.skip))],
     values: values([tr("外す段階"), diagram.skip]),
   };
-  const stages = diagram.stages
-    .map((stage) => ({
-      stage,
-      id: `stage-${stage.id}`,
-      values: values(
-        [tr("入る"), stage.enter],
-        [tr("終わり"), stage.decide],
-        // 外した段階は、外している値もその行から読めて頼めるようにする
-        ...(stage.skipped ? [[tr("外す段階"), diagram.skip] as [string, string]] : []),
-      ),
-      steps: (stage.steps ?? [])
-        .map((step) =>
-          step.kind === "status"
-            ? {
-                step,
-                id: `status-${step.status}`,
-                values: values([tr("表示名"), step.label], [tr("上限"), step.wip]),
-              }
-            : {
-                step,
-                id: `boundary-${step.from}-${step.to}`,
-                values: values([tr("決める人"), step.decide], [tr("条件"), step.requires]),
-              },
-        )
-        .filter(visible),
-    }))
-    .filter((s) => visible(s) || s.steps.length > 0);
-  const skipShown = visible(skip);
-  if (stages.length === 0 && !skipShown) return null;
+  /** Status の表示名。流れの外の動きに、行き先か元の Status を添えるのに使う */
+  const labels = new Map(
+    [
+      ...diagram.stages.flatMap((s) => s.steps ?? []).filter((s) => s.kind === "status"),
+      ...diagram.exceptions.flatMap((e) => e.status ?? []),
+    ].map((s) => [s.status, statusName(rowOf(s.label))] as const),
+  );
+  const moveNotes: Record<WorkflowDiagram["exceptions"][number]["move"], string> = {
+    abandon: `→ ${labels.get("abandoned")}`,
+    back: tr("↑ 前の Status へ"),
+    reopen: tr("↑ {0}・{1} から", labels.get("done"), labels.get("abandoned")),
+  };
+  const exceptions = diagram.exceptions.map((e) => ({
+    decide: e.decide,
+    id: `exception-${e.move}`,
+    names: [workflowRowName(e.decide)],
+    note: moveNotes[e.move],
+    // 流れの外の列（abandoned）の表示名と上限は図の線に載らないので、そこへ動かす行の中に出す
+    values: values(
+      [tr("決める人"), e.decide],
+      [tr("表示名"), e.status?.label ?? null],
+      [tr("上限"), e.status?.wip ?? null],
+    ),
+  }));
+  const governance = diagram.governance.map((g) => ({
+    decide: g.decide,
+    id: `governance-${g.operation}`,
+    names: [workflowRowName(g.decide)],
+    values: values([tr("決める人"), g.decide]),
+  }));
 
-  const ids = [...stages.flatMap((s) => [s, ...s.steps]), ...(skipShown ? [skip] : [])]
-    .filter((r) => r.values.length > 0)
-    .map((r) => r.id);
+  const items: FlowItem[] = [
+    ...stages.flatMap((s) => [s, ...s.steps]),
+    skip,
+    ...exceptions,
+    ...governance,
+  ];
+  const hits = new Set(items.filter((i) => itemMatches(i, query, effects)).map((i) => i.id));
+  const ids = items.filter((i) => i.values.length > 0).map((i) => i.id);
   const allOpen = ids.every((id) => open.has(id));
-  const box = (r: { id: string; values: readonly FlowValue[] }) => ({
+  const box = (r: FlowItem) => ({
     id: r.id,
+    note: r.note,
     values: r.values,
+    dim: !hits.has(r.id),
     open: open.has(r.id),
     onToggle: () =>
       setOpen((now) => {
@@ -445,13 +442,25 @@ function WorkflowFlow({
       }),
   });
 
-  return (
-    <section
-      className="config-group config-flow"
-      aria-labelledby="config-workflow-flow"
-      data-section="flow"
-    >
-      <SectionHead id="flow" title={tr("流れの段階とチケットの Status")} />
+  /** 図の下の節。列の見出しと、線のない行 */
+  const list = (id: string, rows: readonly (FlowItem & { decide: string })[]) => (
+    <FlowSection id={id} title={workflowSectionName(id)}>
+      <FlowHeads name="" end={tr("決める人")} />
+      <ul>
+        {rows.map((r) => (
+          <li key={r.id}>
+            <FlowRowBox
+              {...box(r)}
+              name={<span className="config-name">{r.names[0]}</span>}
+              end={gate(tr("決める人"), r.decide)}
+            />
+          </li>
+        ))}
+      </ul>
+    </FlowSection>
+  );
+  const tools = (
+    <>
       <div className="config-flow-tools">
         <span className="muted">{tr("エージェントがそこで人に聞くか")}</span>
         <button
@@ -472,7 +481,13 @@ function WorkflowFlow({
       <p className="config-hint muted">
         {tr("行を押すと値とキーが開く。承認した Plan のチケットの着手は聞き直さない")}
       </p>
-      <div className="config-flow-body">
+    </>
+  );
+
+  return (
+    <div className="config-flow">
+      {hits.size === 0 ? <p className="empty">{tr("該当する設定がない")}</p> : null}
+      <FlowSection id="flow" title={tr("流れの段階とチケットの Status")} tools={tools}>
         <FlowHeads name="" enter={tr("入る")} end={tr("終わり")} />
         <ol className="config-flow-stages">
           {stages.map(({ stage, steps, ...r }) => {
@@ -483,10 +498,6 @@ function WorkflowFlow({
                   {...box(r)}
                   rail={{ trunk, node: "trunk" }}
                   name={<StageName id={stage.id} />}
-                  // 割り当てには、通る場合を添える（Iteration から始めた流れは割り当てを返さない）
-                  note={
-                    stage.id === "assign" ? tr("チケットか Plan から始めたときだけ通る") : undefined
-                  }
                   {...(stage.skipped
                     ? { end: <span className="muted">{tr("外した段階")}</span> }
                     : {
@@ -508,12 +519,14 @@ function WorkflowFlow({
                             <FlowRowBox
                               {...box(s)}
                               rail={{ trunk, ticket: true, node: "ticket" }}
-                              name={<StatusName row={byKey.get(step.label)} />}
+                              name={
+                                <span className="config-name">{statusName(rowOf(step.label))}</span>
+                              }
                               end={
                                 step.wip === null ? (
                                   <NoValue />
                                 ) : (
-                                  <LimitText row={byKey.get(step.wip)} />
+                                  <span className="muted">{limitText(rowOf(step.wip))}</span>
                                 )
                               }
                             />
@@ -521,11 +534,7 @@ function WorkflowFlow({
                             <FlowRowBox
                               {...box(s)}
                               rail={{ trunk, ticket: true }}
-                              name={
-                                lookup(BOUNDARY_NAMES, `${step.from}.${step.to}`) ??
-                                `${step.from} → ${step.to}`
-                              }
-                              note={conditionText(byKey.get(step.requires))}
+                              name={boundaryName(step.from, step.to)}
                               end={gate(tr("決める人"), step.decide)}
                             />
                           )}
@@ -544,24 +553,46 @@ function WorkflowFlow({
             );
           })}
         </ol>
-        {skipShown ? (
-          <FlowRowBox
-            {...box(skip)}
-            name={<span className="muted">{workflowRowName(diagram.skip)}</span>}
-            end={<SkipText row={byKey.get(diagram.skip)} />}
-          />
-        ) : null}
-      </div>
+        <FlowRowBox
+          {...box(skip)}
+          name={<span className="muted">{workflowRowName(diagram.skip)}</span>}
+          end={<span className="muted">{skipText(rowOf(diagram.skip))}</span>}
+        />
+      </FlowSection>
+      {list("exceptions", exceptions)}
+      {list("governance", governance)}
+    </div>
+  );
+}
+
+/** 節 1 つ：見出し（節の全体を頼む吹き出しつき）と、その下の行。tools は見出しと行の間に置く */
+function FlowSection({
+  id,
+  title,
+  tools,
+  children,
+}: {
+  id: string;
+  title: string;
+  tools?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="config-group" aria-labelledby={`config-workflow-${id}`} data-section={id}>
+      <SectionHead id={id} title={title} />
+      {tools}
+      <div className="config-flow-body">{children}</div>
     </section>
   );
 }
 
 /**
- * 図の行 1 つ：左に線、名前と右の列（enter と end。enter がなければ名前が 2 列を取る）、押すと下に値を開く。
- * 値のない行は押せない。rail を渡さない行は線を引かない（流れの線に載らない値の行）。
- * 印は中の値から決める：既定と違う値があれば左の線と「変更あり」、独自の段階なら「独自の段階」で、どちらも閉じたまま見える
+ * 行 1 つ：左に線、名前と右の列（enter と end。enter がなければ名前が 2 列を取る）、押すと下に値を開く。
+ * 値のない行は押せない。rail を渡さない行は線を引かない（流れの線に載らない行）。
+ * 印は中の値から決める：既定と違う値があれば左の線と「変更あり」、独自の段階なら「独自の段階」で、どちらも閉じたまま見える。
+ * dim（検索に当たらない行）は文字だけを薄くし、流れの線はそのまま残す
  */
-export function FlowRowBox({
+function FlowRowBox({
   id,
   name,
   note,
@@ -569,6 +600,7 @@ export function FlowRowBox({
   end,
   values,
   rail,
+  dim,
   open,
   onToggle,
 }: {
@@ -580,6 +612,7 @@ export function FlowRowBox({
   end: ReactNode;
   values: readonly FlowValue[];
   rail?: FlowRail;
+  dim: boolean;
   open: boolean;
   onToggle(): void;
 }) {
@@ -611,7 +644,7 @@ export function FlowRowBox({
   const listId = `config-flow-values-${id}`;
   return (
     <div
-      className={`config-flow-row${rail ? "" : " no-rail"}${custom || modified ? " modified" : ""}`}
+      className={`config-flow-row${rail ? "" : " no-rail"}${custom || modified ? " modified" : ""}${dim ? " dim" : ""}`}
       data-row={id}
     >
       {rail ? <Rail {...rail} /> : null}
@@ -733,8 +766,13 @@ function StageName({ id }: { id: string }) {
   );
 }
 
-function StatusName({ row }: { row: WorkflowRow | undefined }) {
-  return <span className="config-name">{row ? shownValue(row) : ""}</span>;
+/** Status の表示名（表示名の行の値） */
+function statusName(row: WorkflowRow | undefined): string {
+  return row ? shownValue(row) : "";
+}
+
+function boundaryName(from: string, to: string): string {
+  return lookup(BOUNDARY_NAMES, `${from}.${to}`) ?? `${from} → ${to}`;
 }
 
 /** 境目を越える条件の文。条件がなければ undefined */
@@ -744,26 +782,18 @@ function conditionText(requires: WorkflowRow | undefined): string | undefined {
   return tr("条件：{0}", facts.map((f) => workflowValueWord("fact", f) ?? f).join(tr("、")));
 }
 
-/** 列の上限 */
-function LimitText({ row }: { row: WorkflowRow | undefined }) {
-  if (!row) return <NoValue />;
-  return (
-    <span className="muted">
-      {row.value === null ? tr("上限なし") : tr("上限 {0}", String(row.value))}
-    </span>
-  );
+/** 列の上限の文。上限の行のない列は undefined */
+function limitText(row: WorkflowRow | undefined): string | undefined {
+  if (!row) return undefined;
+  return row.value === null ? tr("上限なし") : tr("上限 {0}", String(row.value));
 }
 
 /** 流れから外す段階の名前の並び */
-function SkipText({ row }: { row: WorkflowRow | undefined }) {
+function skipText(row: WorkflowRow | undefined): string {
   const ids = Array.isArray(row?.value) ? row.value : [];
-  return (
-    <span className="muted">
-      {ids.length === 0
-        ? tr("なし")
-        : ids.map((id) => workflowValueWord("stage", id) ?? id).join(tr("、"))}
-    </span>
-  );
+  return ids.length === 0
+    ? tr("なし")
+    : ids.map((id) => workflowValueWord("stage", id) ?? id).join(tr("、"));
 }
 
 /** 値を持たない場所 */
@@ -786,7 +816,7 @@ function GateCell({
   row: WorkflowRow | undefined;
   effects: readonly DecisionEffect[];
 }) {
-  const mark = row && workflowMarkOf(effects.find((e) => e.decision === row.value));
+  const mark = row && markOfRow(row, effects);
   return (
     <>
       <span className="config-flow-sr">{title} </span>
@@ -891,37 +921,5 @@ function CustomStage({ row }: { row: WorkflowRow }) {
       <code className="config-key">after</code> <code>{row.custom.after}</code>{" "}
       <code className="config-key">guide</code> <code>{row.custom.guide}</code>
     </p>
-  );
-}
-
-/** 図の下の一覧の行。左に名前とキー（頼む吹き出しつき）、右に値と札。読むだけで入力欄は置かない */
-function WorkflowRowView({ row }: { row: WorkflowRow }) {
-  return (
-    <tr
-      className={`config-field config-note${row.modified ? " modified" : ""}`}
-      data-key={`${WORKFLOW_ITEM_PREFIX}${row.key}`}
-    >
-      <AskSpotBox
-        as="th"
-        scope="row"
-        targets={[]}
-        label={tr("Workflow の項目 {0}", row.key)}
-        section={ASK_SECTIONS.configRow}
-        item={`${WORKFLOW_ITEM_PREFIX}${row.key}`}
-      >
-        <span className="config-name">{workflowRowName(row.key)}</span>
-        <code className="config-key">{row.key}</code>
-      </AskSpotBox>
-      <td>
-        <div className="config-field-head config-workflow-value">
-          <RowValue row={row} />
-          {row.modified ? (
-            <span className="badge config-modified" title={defaultText(row)}>
-              {tr("変更あり")}
-            </span>
-          ) : null}
-        </div>
-      </td>
-    </tr>
   );
 }

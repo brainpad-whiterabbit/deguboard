@@ -977,7 +977,7 @@ promote merge
 The board's flow and permissions (read-only)
 The values in effect from
 workflow.yaml
-on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a value in an opened row of the diagram, on a row of a list, or on a section heading
+on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a value in an opened row or on a section heading
 Flow stages and ticket Statuses
 flow
 [title] Ask Agent (Shift+F10)
@@ -1255,77 +1255,105 @@ retro
 Default: Empty
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item flow.skip)
-Exceptions
+Moves outside the flow
 exceptions
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow section exceptions)
-Who decides the moves outside the flow (abandon, move back, reopen a finished ticket)
-Abandon (move to abandoned)
+Who decides
+Abandon
+→ Abandoned
+Who decides
+Always ask
+Who decides
 exceptions.abandon
+Agents always ask a person
+always_ask
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item exceptions.abandon)
-Agents always ask a person
-always_ask
-Display name of abandoned
+Name
 states.abandoned.label
+Abandoned
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item states.abandoned.label)
-Abandoned
-Move back to an earlier Status
+Move back
+↑ To an earlier Status
+Who decides
+No ask
+Who decides
 exceptions.back
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Workflow item exceptions.back)
 Anyone
 anyone
-Reopen a finished ticket
-exceptions.reopen
 [title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Workflow item exceptions.reopen)
+[aria-label] Ask Agent (Workflow item exceptions.back)
+Reopen
+↑ From Done or Abandoned
+Who decides
+Always ask
+Who decides
+exceptions.reopen
 Agents always ask a person
 always_ask
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item exceptions.reopen)
 Board management
 governance
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow section governance)
-Who decides the operations that manage the board
-Operation
-Who
+Who decides
 Deleting a ticket
+Who decides
+People only
+Who decides
 governance.delete
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Workflow item governance.delete)
 People only
 human_only
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item governance.delete)
 Changing the team's settings
+Who decides
+Always ask
+Who decides
 governance.config
+Agents always ask a person
+always_ask
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item governance.config)
+Changing another user's assignee
+Who decides
+Always ask
+Who decides
+governance.reassign
 Agents always ask a person
 always_ask
-Changing another user's assignee
-governance.reassign
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item governance.reassign)
+Closing or reopening an Epic
+Who decides
+Always ask
+Who decides
+governance.epic
 Agents always ask a person
 always_ask
-Closing or reopening an Epic
-governance.epic
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item governance.epic)
+Creating tickets
+Who decides
+Always ask
+Who decides
+governance.create
 Agents always ask a person
 always_ask
-Creating tickets
-governance.create
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item governance.create)
+Changing the vocabulary of the labels
+Who decides
+Always ask
+Who decides
+governance.labels
 Agents always ask a person
 always_ask
-Changing the vocabulary of the labels
-governance.labels
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item governance.labels)
-Agents always ask a person
-always_ask
 
 ## パネルのチケット詳細
 t2

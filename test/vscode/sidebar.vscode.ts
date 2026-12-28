@@ -907,29 +907,33 @@ describe("VS Code の実機の左パネル", () => {
       await access(shot.sidebar);
     }
     // Workflow のタブ（読むだけ）：図の頭と、既定と違う行と独自の段階のある図の下の方と、行を開いたところと、
-    // 「操作｜だれが」の 2 列の表の権限の節を撮る。入力欄は検索だけ
+    // 図の下の流れの外の動きとカンバンの管理の行と、検索で当たらない行を薄くしたところを撮る。入力欄は検索だけ
     await sidebar.locator("#config-tab-workflow").click();
     const flow = sidebar.locator('section[data-section="flow"]');
     await flow.locator('[data-row="stage-deploy-staging"] .config-custom-stage').waitFor();
     await flow.locator('[data-row="stage-release"].modified').waitFor();
     expect(await sidebar.locator("#config-panel input, #config-panel select").count()).toBe(1);
-    // 左パネルの幅でも、権限の表は 2 列のまま（操作の th と、だれがの td が横に並ぶ）
+    // 左パネルの幅でも、図の下の行は操作の名前と決める人の印が横に並ぶ
     const who = sidebar.locator(
-      'section[data-section="governance"] tr[data-key="workflow.governance.delete"]',
+      'section[data-section="governance"] [data-row="governance-delete"]',
     );
     const [op, by] = await Promise.all([
-      who.locator("th").boundingBox(),
-      who.locator("td").boundingBox(),
+      who.locator(".config-flow-name").boundingBox(),
+      who.locator(".config-flow-cell").boundingBox(),
     ]);
     expect(op!.y).toBe(by!.y);
     expect(by!.x).toBeGreaterThan(op!.x);
-    for (const [name, selector, block, open] of [
-      ["config-workflow", 'section[data-section="flow"]', "start", null],
-      ["config-workflow-flow", '[data-row="skip"]', "end", null],
-      ["config-workflow-open", '[data-row="stage-deploy-staging"]', "center", "stage-release"],
-      ["config-workflow-governance", 'section[data-section="governance"]', "end", null],
+    const search = sidebar.locator('#config-panel input[type="search"]');
+    for (const [name, selector, block, open, query] of [
+      ["config-workflow", 'section[data-section="flow"]', "start", null, ""],
+      ["config-workflow-flow", '[data-row="skip"]', "end", null, ""],
+      ["config-workflow-open", '[data-row="stage-deploy-staging"]', "center", "stage-release", ""],
+      ["config-workflow-governance", 'section[data-section="governance"]', "end", null, ""],
+      ["config-workflow-search", '[data-row="status-done"]', "center", null, "release"],
     ] as const) {
       const target = sidebar.locator(selector);
+      await search.fill(query);
+      if (query) await sidebar.locator('[data-row="status-done"].dim').waitFor();
       if (open) {
         await target.locator("button.config-flow-head").click();
         await flow.locator(`[data-row="${open}"] button.config-flow-head`).click();

@@ -978,7 +978,7 @@ main
 カンバンの流れと権限（読むだけ）
 deguboard ブランチの
 workflow.yaml
-の今効いている値（省いた値は既定）。変えるには、図の行を開いて出る値か、一覧の行・節の見出しの吹き出しからエージェントに頼む
+の今効いている値（省いた値は既定）。変えるには、行を開いて出る値か、節の見出しの吹き出しからエージェントに頼む
 流れの段階とチケットの Status
 flow
 [title] エージェントに頼む（Shift+F10）
@@ -1256,77 +1256,105 @@ retro
 既定は 空
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 flow.skip）
-例外
+流れの外の動き
 exceptions
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の節 exceptions）
-流れの外の動き（やめる・前へ戻す・終わったものを戻す）を決める人
-やめる（abandoned へ動かす）
+決める人
+やめる
+→ 中止
+決める人
+人に聞く
+決める人
 exceptions.abandon
+エージェントはいつも人に聞く
+always_ask
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 exceptions.abandon）
-エージェントはいつも人に聞く
-always_ask
-abandoned の表示名
+表示名
 states.abandoned.label
+中止
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 states.abandoned.label）
-中止
-前の Status へ戻す
+前へ戻す
+↑ 前の Status へ
+決める人
+聞かない
+決める人
 exceptions.back
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（Workflow の項目 exceptions.back）
 だれでも
 anyone
-終わったチケットを戻す
-exceptions.reopen
 [title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（Workflow の項目 exceptions.reopen）
+[aria-label] エージェントに頼む（Workflow の項目 exceptions.back）
+終わりから戻す
+↑ 完了・中止 から
+決める人
+人に聞く
+決める人
+exceptions.reopen
 エージェントはいつも人に聞く
 always_ask
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 exceptions.reopen）
 カンバンの管理
 governance
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の節 governance）
-カンバンを管理する操作を決める人
-操作
-だれが
+決める人
 チケットの削除
+決める人
+人だけ
+決める人
 governance.delete
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（Workflow の項目 governance.delete）
 人だけ
 human_only
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 governance.delete）
 チームの設定の変更
+決める人
+人に聞く
+決める人
 governance.config
+エージェントはいつも人に聞く
+always_ask
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 governance.config）
+ほかのユーザの担当の変更
+決める人
+人に聞く
+決める人
+governance.reassign
 エージェントはいつも人に聞く
 always_ask
-ほかのユーザの担当の変更
-governance.reassign
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 governance.reassign）
+Epic を閉じる・再開する
+決める人
+人に聞く
+決める人
+governance.epic
 エージェントはいつも人に聞く
 always_ask
-Epic を閉じる・再開する
-governance.epic
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 governance.epic）
+チケットを起票する
+決める人
+人に聞く
+決める人
+governance.create
 エージェントはいつも人に聞く
 always_ask
-チケットを起票する
-governance.create
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 governance.create）
+ラベルの語彙の変更
+決める人
+人に聞く
+決める人
+governance.labels
 エージェントはいつも人に聞く
 always_ask
-ラベルの語彙の変更
-governance.labels
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 governance.labels）
-エージェントはいつも人に聞く
-always_ask
 
 ## パネルのチケット詳細
 t2
