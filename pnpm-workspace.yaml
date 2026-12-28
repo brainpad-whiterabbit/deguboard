@@ -12,4 +12,4 @@ allowBuilds:
 # 依存の版の上書き。@vscode/vsce 4.1.1 の minimatch ^10.2.6 は GHSA-c859-jr93-m5j4 などに当たり、10 系に修正がない
 # （修正は 11.0.8 から）ので、vsce の範囲が修正された版を許すまで 11 の修正された版に上げる（VSIX を作る dev 用の道具だけが使う）
 overrides:
-  "@vscode/vsce>minimatch": "11.0.10"
+  "@vscode/vsce>minimatch": "11.0.28"
