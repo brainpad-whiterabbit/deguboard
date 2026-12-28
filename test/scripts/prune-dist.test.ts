@@ -91,6 +91,24 @@ describe("prune-dist.mjs", () => {
     }
   });
 
+  it.each(["core", "server", "cli"])(
+    "%s の tsc -b の増分の記録は dist の中にあり、片付けても残る（t1508）",
+    async (name) => {
+      const config = JSON.parse(
+        await readFile(join(ROOT, "packages", name, "tsconfig.build.json"), "utf8"),
+      );
+      const record: string = config.compilerOptions.tsBuildInfoFile;
+      // dist の外にあると、dist だけを消したあとの tsc -b が最新と判断して何も出さない
+      expect(record).toMatch(/^dist\//);
+      await touch("src/a.ts", "dist/a.js", "dist/gone.js", record);
+
+      expect(await run(pkg)).toBe(0);
+
+      expect(existsSync(join(pkg, record))).toBe(true);
+      expect(existsSync(join(pkg, "dist/gone.js"))).toBe(false);
+    },
+  );
+
   it("dist がなければ何もせずに終わる", async () => {
     await touch("src/a.ts");
     expect(await run(pkg)).toBe(0);
