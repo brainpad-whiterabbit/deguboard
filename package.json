@@ -31,18 +31,18 @@
     "audit": "pnpm audit --prod"
   },
   "devDependencies": {
-    "@playwright/mcp": "0.0.87",
+    "@playwright/mcp": "0.0.88",
     "@types/node": "24.19.5",
-    "@vscode/test-electron": "3.1.0",
+    "@vscode/test-electron": "4.0.0",
     "gifenc": "1.0.3",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
-    "playwright-core": "1.66.0-alpha-2026-12-10",
-    "typescript": "7.0.2",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "playwright-core": "1.67.0-alpha-2026-12-17",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@12.12.1"
+  "packageManager": "pnpm@12.31.0"
 }
