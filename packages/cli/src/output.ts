@@ -5,6 +5,7 @@ import {
   type AskView,
   type CommandResult,
   type Issue,
+  type WorkflowDiagram,
   type WorkflowSection,
   type WriteOutcome,
 } from "@deguboard/core";
@@ -61,7 +62,14 @@ export function printHuman(
     if (run) streams.out(`run: ${run}`);
   } else if (commandName === "workflow.show" && isWorkflowView(data)) {
     // sections は項目ごとに rows を入れ子に持ち、表のセルに入らない。鍵ごとの 1 行に開いて 1 つの表にする
-    streams.out(record({ ...data, sections: sectionRows(data.sections) }));
+    // diagram は段階の中に実装の steps を入れ子に持つので、同じく表に開く
+    streams.out(
+      record({
+        ...data,
+        sections: sectionRows(data.sections),
+        ...(isDiagram(data["diagram"]) ? { diagram: diagramTables(data["diagram"]) } : {}),
+      }),
+    );
   } else if (isIssueReport(data)) {
     if (data.issues.length === 0) streams.out("No issues");
     for (const issue of data.issues) streams.out(formatIssue(issue));
@@ -108,6 +116,63 @@ function sectionRows(sections: WorkflowSection[]): Row[] {
       custom: r.custom ? `after: ${r.custom.after}, guide: ${r.custom.guide}` : undefined,
     })),
   );
+}
+
+function isDiagram(data: unknown): data is WorkflowDiagram {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    Array.isArray((data as { stages?: unknown }).stages)
+  );
+}
+
+/** 行のキー。値を持たない場所（null）は、空のセルと分けて - と出す */
+function rowKey(key: string | null): string {
+  return key ?? "-";
+}
+
+/**
+ * dg workflow show の diagram を表にする：段階の表（進む順。外した段階も skipped: true で残る）、実装の段階の中の
+ * Status と境目の表（work_steps。境目は from → to）、流れの外の動きの表、カンバンの管理の表。セルは sections の行のキー
+ */
+function diagramTables(diagram: WorkflowDiagram): Row {
+  return {
+    stages: diagram.stages.map((s) => ({
+      id: s.id,
+      after: s.after ?? "-",
+      skipped: s.skipped,
+      enter: rowKey(s.enter),
+      decide: rowKey(s.decide),
+    })),
+    work_steps: diagram.stages
+      .flatMap((s) => s.steps ?? [])
+      .map((step) =>
+        step.kind === "status"
+          ? {
+              kind: step.kind,
+              at: step.status,
+              label: step.label,
+              wip: rowKey(step.wip),
+              // 表の列は最初の行の鍵で決まるので、Status の行も境目の列を（空で）持つ
+              requires: undefined,
+              decide: undefined,
+            }
+          : {
+              kind: step.kind,
+              at: `${step.from} → ${step.to}`,
+              requires: step.requires,
+              decide: step.decide,
+            },
+      ),
+    exceptions: diagram.exceptions.map((e) => ({
+      move: e.move,
+      decide: e.decide,
+      label: rowKey(e.status?.label ?? null),
+      wip: rowKey(e.status?.wip ?? null),
+    })),
+    governance: diagram.governance,
+    skip: diagram.skip,
+  };
 }
 
 function rowValue(v: unknown): string {

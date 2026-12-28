@@ -1,7 +1,12 @@
 // 人向けの出力の形を確かめる（printHuman）
 
 import { describe, expect, it } from "vitest";
-import { resolveWorkflow, workflowSections } from "@deguboard/core";
+import {
+  decisionEffects,
+  resolveWorkflow,
+  workflowDiagram,
+  workflowSections,
+} from "@deguboard/core";
 import { printHuman, type Streams } from "./output.js";
 
 function capture(): Streams & { text(): string } {
@@ -75,6 +80,73 @@ describe("printHuman の dg workflow show", () => {
       "always_ask",
       "true",
       "after: plan, guide: docs/design.md",
+    ]);
+  });
+
+  it("diagram を行のキーの表に開く：外した段階は skipped: true で残り、値を持たない場所は -、実装の中の Status と境目は work_steps", () => {
+    const wf = resolveWorkflow({
+      flow: {
+        design: { decide: "always_ask", after: "plan", guide: "docs/design.md" },
+        skip: ["audit"],
+      },
+    });
+    const streams = capture();
+    printHuman(streams, "workflow.show", {
+      data: {
+        path: "workflow.yaml",
+        sections: workflowSections(wf),
+        diagram: workflowDiagram(wf),
+        effects: decisionEffects(),
+      },
+      warnings: [],
+    });
+    const lines = streams.text().split("\n");
+    /** 見出しの次の表の行を、セルに分けて返す（次の見出しまで） */
+    const tableOf = (title: string) => {
+      const at = lines.indexOf(`${title}:`);
+      expect(at, title).toBeGreaterThanOrEqual(0);
+      const rest = lines.slice(at + 1);
+      const end = rest.findIndex((l) => !l.startsWith("  "));
+      return rest.slice(0, end === -1 ? rest.length : end).map((l) => l.trim().split(/\s{2,}/));
+    };
+
+    expect(streams.text()).not.toContain("[object Object]");
+    expect(streams.text()).not.toContain('{"');
+    expect(lines).toContain("diagram.skip: flow.skip");
+    expect(tableOf("diagram.stages")).toEqual([
+      ["id", "after", "skipped", "enter", "decide"],
+      ["assign", "-", "false", "flow.assign.enter", "flow.assign"],
+      ["check", "-", "false", "flow.check.enter", "flow.check"],
+      ["plan", "-", "false", "-", "flow.plan"],
+      ["design", "plan", "false", "flow.design.enter", "flow.design"],
+      ["work", "-", "false", "-", "-"],
+      ["audit", "-", "true", "flow.audit.enter", "flow.audit"],
+      ["release", "-", "false", "flow.release.enter", "flow.release"],
+      ["retro", "-", "false", "flow.retro.enter", "flow.retro"],
+    ]);
+    const steps = tableOf("diagram.work_steps");
+    expect(steps[0]).toEqual(["kind", "at", "label", "wip", "requires", "decide"]);
+    expect(steps.slice(1, 4)).toEqual([
+      ["status", "todo", "states.todo.label", "-"],
+      // 境目の行は label と wip のセルが空で、続く 2 つが条件と決める人のキー
+      [
+        "boundary",
+        "todo → in_progress",
+        "boundaries.todo.in_progress.requires",
+        "boundaries.todo.in_progress.decide",
+      ],
+      ["status", "in_progress", "states.in_progress.label", "wip.in_progress"],
+    ]);
+    expect(tableOf("diagram.exceptions")[1]).toEqual([
+      "abandon",
+      "exceptions.abandon",
+      "states.abandoned.label",
+      "-",
+    ]);
+    expect(tableOf("diagram.governance")[1]).toEqual(["delete", "governance.delete"]);
+    expect(tableOf("effects")).toEqual([
+      ["decision", "human", "agent", "agent_auto"],
+      ...decisionEffects().map((e) => [e.decision, e.human, e.agent, e.agent_auto]),
     ]);
   });
 });
