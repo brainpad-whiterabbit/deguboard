@@ -531,6 +531,32 @@ describe("dg guide の人の承認の約束", () => {
     );
   });
 
+  it("done・review は、マージを聞くのは承認の要るときだけと書き、要否と手順は work の節を指す（review.mode: local も同じ。t1487）", async () => {
+    // wait_merge にはほかの段階からも届く。ここだけ「いつも聞く」「--auto のときだけ聞かない」に戻ると、指す先の work と逆になる
+    const pointer = '"Merging after approval" section of `dg guide work`';
+    const waiting = step(section(await readGuide("done"), "## Steps"), 2)
+      .split("\n")
+      .find((line) => line.includes("`wait_merge`"));
+    for (const word of [
+      pointer,
+      "When it needs no approval, merge it at once without asking",
+      "When it needs approval, ask a human whether to merge it, and only when approved",
+      "the same applies with `dg merge` in place of `dg pr merge`",
+    ])
+      expect(waiting, word).toContain(word);
+    expect(waiting).not.toContain("do not merge it on your own");
+
+    const review = await readGuide("review");
+    const intro = review.split("\n## ")[0];
+    expect(intro).toContain("after a human's approval when the merge needs one");
+    expect(intro).toContain(pointer);
+    expect(intro).not.toContain("without asking under `--auto`");
+    const local = section(review, "## Quality gate")
+      .split("\n")
+      .find((line) => line.includes("When `review.mode` is `local`"));
+    expect(local).toContain(`for a merge that needs no approval, the ${pointer} gives the form`);
+  });
+
   it("エージェントの claim は dg next の commands が返す形のまま行い、承認がなければ人に聞き、--approved-by human は人の指示か承認があるときだけ渡す（ST-2・t1051）", async () => {
     const work = await readGuide("work");
     const before = section(work, "## Before and after claim");
