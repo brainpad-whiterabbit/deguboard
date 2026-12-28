@@ -174,7 +174,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - RN-1 1 Run 1 ファイル。チケット・step・エージェント・モデル・時刻・結果（RN-6）・使用量・ツールの回数・待ち・検査とテストの秒数・やり直しの理由・セッション ID と、見直しの Run は見直しの結果を持つ（保留からの記録だけ `capture: none`。RN-9）。会話記録のパスは Adapter の置き場所の下だけ受ける（RN-3）。項目は `packages/core/src/model/run.ts`、値の決め方は `dg run start --help`
 - RN-2 取れなかった値は `null`。推定した値は `estimated: true` を付ける。費用は持たない（[ADR-029](adr/ADR-029-work-metrics.md)）
-- RN-3 Run のうち Git に入れるのは完了時の集計だけで、チケットには書き足さない。実行中の記録・会話記録のパス・見直しの回と Run の結び付き・保留の見直しの結果とやり直しの理由・フックの入力の有無は、このマシンの `deguboard-local/` に置く（`packages/core/src/run/record.ts`）。会話記録のパスは終了から 30 日残し `dg run prune-transcripts` が消す
+- RN-3 Run のうち Git に入れるのは完了時の集計だけで、チケットには書き足さない。実行中の記録・会話記録のパス・見直しの回と Run の結び付き・保留の見直しの結果とやり直しの理由・フックの入力の有無は、このマシンの `deguboard-local/` に置く（`packages/core/src/run/record.ts`）。会話記録のパスは終了から 30 日残し、`dg sync` と `dg run prune-transcripts` が消す
 - RN-4 閉じた Run で書き換えるのは、`run refresh`（MT-5）が取り直す値、結果のない閉じた見直しの Run（チケットの最新の Run のとき）に 1 回だけ書く見直しの結果（記録がなく `failure` だった Run は `success` に直す）、前景の見直し役の戻りにフックが引き取る記録（`capture: none` を外して数え直す）だけ。細部は `dg run review-result --help` と `dg hook --help`
 - RN-5 フックが届くセッション（AG-9）で Run を持つのは印で頼んだサブエージェントだけ（RN-7）。agent の claim は Run を開かずに警告し、agent の `run start` は拒む。届かないセッションでは agent の claim が実装の Run を、もう一度の claim（ST-9）が手直しの Run を開く（開けなくても成功）。人の claim・`--no-run` は開かない。細部は両コマンドの `--help`
 - RN-6 実装の Run は PR の記録（照合を含む）と PR なしで終えた作業の前進で、手直しの Run は次の開始・前進・チケットの終了で `success`。落ちたサブエージェントの残りは、次の開始が記録の最後の更新の時刻で `interrupted`。`unclaim`・`abandoned` の Run と、照合で戻った・取られたチケットの実装の Run は `failure`。照合は残りも閉じる。先に閉じられた Run は警告だけで止めない。細部は各 `--help` とテスト

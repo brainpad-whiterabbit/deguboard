@@ -7,7 +7,7 @@
 //   - 見直しの指摘の一覧は Run に書かず、データのブランチの reviews/<ticket>.yaml に置く（review-list.ts）。ここには回と Run の結び付きだけを置く
 //   - 会話記録のパスは Run に書かず、deguboard-local/transcripts/<id>.json に置く（RN-3）。ホームのパスとユーザ名を含み、
 //     別のマシンでは読めないので Git に入れない。閉じた後の run refresh も同じファイルから数えるので、Run を閉じても消さず、
-//     終了の時刻（finished_at）から TRANSCRIPT_RETENTION_DAYS を過ぎたものと Run のない ID のものを run prune-transcripts が消す
+//     終了の時刻（finished_at）から TRANSCRIPT_RETENTION_DAYS を過ぎたものと Run のない ID のものを sync と run prune-transcripts が消す
 
 import { mkdir, readdir, readFile, stat, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -575,14 +575,19 @@ export interface PrunedTranscript {
  * 実行中の記録も runs/ の集計もない ID のもの。期間の中の Run・実行中の Run と同じファイルを指すものは、その Run の数え始め
  * （同じファイルを先に使った Run の終わり。Adapter が others で見る）に要るので残す。start・finish と同じロックの中で、実行中の記録を見てから集計のファイルを見る
  * （finish は集計を書いてから実行中の記録を消すので、間に閉じた Run を集計のないものと取り違えない）。
- * closed は索引の閉じた Run。集計のファイルがあって索引にない Run（読んだ後に閉じたもの）は期間の中として残す
+ * closed は索引の閉じた Run。集計のファイルがあって索引にない Run（読んだ後に閉じたもの）は期間の中として残す。
+ * failed は removed のうちファイルを消せなかったもの（既になかったものは含まない）
  */
 export async function pruneTranscripts(
   repo: RunDirs,
   closed: (id: string) => Pick<Run, "finished_at"> | undefined,
   now: Date,
   dryRun = false,
-): Promise<{ removed: PrunedTranscript[]; kept: number }> {
+): Promise<{
+  removed: PrunedTranscript[];
+  kept: number;
+  failed: { id: string; error: unknown }[];
+}> {
   const dir = path.join(repo.localDir, TRANSCRIPTS_DIR);
   return withRunLock(repo, async () => {
     const ids = (await readdir(dir).catch(() => [] as string[]))
@@ -612,12 +617,17 @@ export async function pruneTranscripts(
     const removed = candidates.filter(
       (c) => c.reason === "orphan" || !keptPaths.has(paths.get(c.id) ?? ""),
     );
+    const failed: { id: string; error: unknown }[] = [];
     if (!dryRun) {
       for (const { id } of removed) {
-        await unlink(path.join(repo.localDir, transcriptPath(id))).catch(() => undefined);
+        try {
+          await unlink(path.join(repo.localDir, transcriptPath(id)));
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") failed.push({ id, error });
+        }
       }
     }
-    return { removed, kept: ids.length - removed.length };
+    return { removed, kept: ids.length - removed.length, failed };
   });
 }
 

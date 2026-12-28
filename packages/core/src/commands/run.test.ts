@@ -39,7 +39,7 @@ import {
   type TicketRunsView,
 } from "./run.js";
 import { fixRunFinishedAt, STALE_SESSION_ERROR } from "./run-close-judge.js";
-import { commit, configSet, init, validate } from "./setup.js";
+import { commit, configSet, init, sync, validate } from "./setup.js";
 import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
 import { workflowValidate } from "./workflow.js";
 import { metricsShow } from "./metrics.js";
@@ -2539,6 +2539,55 @@ describe("run prune-transcripts（会話記録の場所の片付け。RN-3・MT-
     const r = await runCommand(runPruneTranscripts, ctx, {});
     expect(r.data).toEqual({ removed: [], kept: 1 });
     expect(await entries()).toEqual([`${broken.id}.json`]);
+  });
+
+  it("sync は期間を過ぎた Run の場所を消し、実行中の Run と期間の中の Run の場所は残す", async () => {
+    const { ctx, startAt, finish, entries } = await located();
+    const old = await finish(await startAt("t1", "implement", "s1/subagents/agent-a.jsonl"));
+    ctx.now = () =>
+      new Date(Date.parse(old.finished_at!) + TRANSCRIPT_RETENTION_DAYS * 86400_000 - 1000);
+    const recent = await finish(await startAt("t1", "review", "s1/subagents/agent-b.jsonl"));
+    const running = await startAt("t2", "implement", "s1/subagents/agent-c.jsonl");
+
+    // 期間の直前の sync は何も消さない
+    await runCommand(sync, ctx, {});
+    expect(await entries()).toEqual(
+      [old.id, recent.id, running.id].map((id) => `${id}.json`).sort(),
+    );
+
+    ctx.now = () => new Date(Date.parse(old.finished_at!) + TRANSCRIPT_RETENTION_DAYS * 86400_000);
+    const r = await runCommand(sync, ctx, {});
+    expect(await entries()).toEqual([recent.id, running.id].map((id) => `${id}.json`).sort());
+    expect(r.warnings.filter((w) => w.includes("transcripts"))).toEqual([]);
+  });
+
+  it("sync は消せない場所があっても止まらず、ほかを消して警告する", async () => {
+    const { ctx, dir, startAt, finish, entries } = await located();
+    const stuck = await finish(await startAt("t1", "implement", "s1/subagents/agent-a.jsonl"));
+    const old = await finish(await startAt("t1", "review", "s1/subagents/agent-b.jsonl"));
+    // ディレクトリは unlink できない（権限で消せない形は root で動かすと消せてしまう）
+    await rm(path.join(dir, `${stuck.id}.json`));
+    await mkdir(path.join(dir, `${stuck.id}.json`));
+    ctx.now = () => new Date(Date.parse(old.finished_at!) + TRANSCRIPT_RETENTION_DAYS * 86400_000);
+    const r = await runCommand(sync, ctx, {});
+    expect(await entries()).toEqual([`${stuck.id}.json`]);
+    expect(r.warnings).toContainEqual(
+      expect.stringMatching(
+        new RegExp(`^Cannot delete 1 expired conversation record paths .*\\(${stuck.id}: `),
+      ),
+    );
+  });
+
+  it("sync は片付けそのものが失敗しても、結果を返して警告する", async () => {
+    const { ctx } = await located();
+    ctx.now = () => {
+      throw new Error("片付けの失敗");
+    };
+    const r = await runCommand(sync, ctx, {});
+    expect(r.data.conflicts).toEqual([]);
+    expect(r.warnings).toContainEqual(
+      expect.stringContaining("deguboard-local/transcripts/: 片付けの失敗"),
+    );
   });
 
   it("場所のディレクトリがなければ何もしない", async () => {
