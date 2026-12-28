@@ -10,7 +10,7 @@ after:
     - t1489
   t1493:
     - t1492
-pending_approval: true
+pending_approval: false
 details:
   t1487:
     scope: guide の work・parallel・all の文と guide のテスト。承認の判定、品質ゲート、dg next の出力は変えない
@@ -48,3 +48,5 @@ details:
     scope: development.md の表の 1 行、コメント 1 つ、テストだけが使う export 1 つ。振る舞いは変えない
     approach: 表とコメントを実装に合わせ、projectDirName は本番のコードから外して要るならテストの側に置く
     tier: standard
+approved_by: maji
+approved_at: 2026-12-28T02:26:28Z
