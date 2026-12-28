@@ -27,3 +27,7 @@ checkpoints:
     at: 2026-12-27T23:58:05Z
     by: maji/agent
     approved_by: maji/agent
+  - name: release
+    at: 2026-12-28T00:21:41Z
+    by: maji/agent
+    approved_by: maji
