@@ -457,6 +457,20 @@ export function exceptionMoveOf(from: Status, to: Status): ExceptionMove | undef
   return isForward(from, to) ? undefined : "back";
 }
 
+/**
+ * 動きの種類ごとの、元になれる Status と行き先になれる Status（STATUSES の順。dg workflow show の diagram.exceptions の from・to）。
+ * 写しを持たず、Status のすべての組を exceptionMoveOf に当てて求めるので、判定を変えればここも変わる
+ */
+export function exceptionMoveEnds(move: ExceptionMove): { from: Status[]; to: Status[] } {
+  const pairs = STATUSES.flatMap((from) =>
+    STATUSES.filter((to) => exceptionMoveOf(from, to) === move).map((to) => ({ from, to })),
+  );
+  return {
+    from: STATUSES.filter((s) => pairs.some((p) => p.from === s)),
+    to: STATUSES.filter((s) => pairs.some((p) => p.to === s)),
+  };
+}
+
 /** from から to へ前へ進むときに越える境目（飛ばす動きは間の境目をすべて）。前へ進まなければ空 */
 export function crossedBoundaries(wf: ResolvedWorkflow, from: Status, to: Status): Boundary[] {
   if (!isForward(from, to)) return [];

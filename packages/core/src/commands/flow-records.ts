@@ -18,13 +18,14 @@ import {
 } from "../model/iteration.js";
 import { releaseLabeled } from "../model/labels.js";
 import type { Ticket } from "../model/ticket.js";
+import type { FlowTargetKind } from "../model/workflow.js";
 import { writeFileAtomic } from "../storage/atomic.js";
 import type { Store } from "../storage/store.js";
 import { sortedDocs, ticketsInIteration } from "./helpers.js";
 
 /** 流れの対象。Iteration 1 つ、Plan 1 つ、チケット 1 つ以上のどれか */
 export interface FlowTarget {
-  kind: "iteration" | "plan" | "tickets";
+  kind: FlowTargetKind;
   /** 対象の鍵。解決した ID で、チケットは並べ替える（t1 t2 と t2 t1 を同じ対象にする）。dg に渡す引数としても使える */
   key: string;
   /** 対象の Iteration（<S>）。チケットか Plan の指定で、Iteration が 1 つに決まらなければ null */
@@ -74,16 +75,30 @@ const allTickets = (store: Store): Ticket[] =>
  * 割り当ての候補。チケットか Plan の指定で、対象のうち Iteration に入っていない、終わっていないチケット
  * （todo に限らない。着手済みでも、関所の記録を置く Iteration を決める）。
  * Iteration の指定では候補はない。流れは Iteration の中のチケットを進めるもので、ほかの todo を Iteration に
- * 入れるかは、人が頼んだときに dgassign で決める。閉じた Iteration には入れられないので、候補はない
+ * 入れるかは、人が頼んだときに dgassign で決める。閉じた Iteration には入れられないので、候補はない（iterationClosed）。
+ * store を読まない：割り当てを通る対象の種類（flow.ts の assignTargetKinds）も、ここから求める
  */
-export function flowCandidates(store: Store, target: FlowTarget): string[] {
-  if (target.kind === "iteration") return [];
-  const s = target.iteration;
-  if (s !== null && store.iterations.get(s as IterationId)?.data.status === "closed") return [];
+export function assignCandidatesOf(
+  target: {
+    kind: FlowTargetKind;
+    tickets: readonly Pick<Ticket, "id" | "status" | "iteration">[];
+  },
+  iterationClosed: boolean,
+): string[] {
+  if (target.kind === "iteration" || iterationClosed) return [];
   return target.tickets
     .filter((t) => !isTerminal(t.status) && t.iteration === undefined)
     .map((t) => t.id)
     .sort(compareIds);
+}
+
+/** 割り当ての候補（assignCandidatesOf）を、対象の Iteration が閉じているかを store から読んで求める */
+export function flowCandidates(store: Store, target: FlowTarget): string[] {
+  const s = target.iteration;
+  return assignCandidatesOf(
+    target,
+    s !== null && store.iterations.get(s as IterationId)?.data.status === "closed",
+  );
 }
 
 /**
