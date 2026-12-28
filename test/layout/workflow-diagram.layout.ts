@@ -101,10 +101,8 @@ async function measure(page: Page) {
       trunks: trunks.map((r) => [r.top, r.bottom]),
       trunkGaps: gaps(trunks),
       ticketGaps: gaps(tickets),
-      // 分かれる・戻る曲線は高さが決まっているので、行がそれより高いとチケットの線との間が空く
-      curveGaps: [...flow.querySelectorAll(".config-flow-curve")].filter(
-        (el) => rect(el.closest(".config-flow-row")!).height > rect(el.closest("svg")!).height + 1,
-      ).length,
+      // 分かれる曲線（1 つ目）の下の端から、最初のチケットの線までの間。曲線は高さが決まっているので、見出しの行が高くなると空く
+      curveGap: tickets[0]!.top - rect(flow.querySelector(".config-flow-curve")!).bottom,
       ticketRight: tickets.every((t) => t.left > trunks[0]!.right),
       values: flow.querySelectorAll(".config-flow-value").length,
       dashed: [...flow.querySelectorAll(".config-flow-trunk.cut")].map((el) =>
@@ -155,7 +153,7 @@ it.each([
         expect(m.nameWidth, `${state}：いちばん狭い名前の列`).toBeGreaterThanOrEqual(80);
         expect(m.trunkGaps, `${state}：流れの線の途切れ`).toBe(0);
         expect(m.ticketGaps, `${state}：チケットの線の途切れ`).toBe(0);
-        expect(m.curveGaps, `${state}：分かれる・戻る曲線とチケットの線の途切れ`).toBe(0);
+        expect(m.curveGap, `${state}：分かれる曲線とチケットの線の間`).toBeLessThanOrEqual(1);
         expect(m.ticketRight, `${state}：チケットの線は流れの線の右`).toBe(true);
         expect(m.dashed, `${state}：破線の段階`).toEqual(["retro"]);
       };

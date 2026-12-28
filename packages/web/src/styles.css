@@ -3771,7 +3771,7 @@ button.config-flow-head:focus-visible {
 .config-flow-head.wide > :first-child {
   grid-column: 1 / 3;
 }
-/* 見出しは左パネルの幅の列で 2 行に折り返しうる。分かれる・戻る曲線（Rail）は 30px なので、2 行でも行を 30px に収めて線を途切れさせない */
+/* 見出しは左パネルの幅の列で 2 行に折り返しうる。分かれる曲線（Rail）は 30px なので、2 行でも行を 30px に収めて、次の行のチケットの線とつなげる */
 .config-flow-heads .config-flow-head {
   align-items: center;
   padding-block: 1px;
