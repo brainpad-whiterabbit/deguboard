@@ -3,3 +3,14 @@ name: s56
 goal: 設定画面の Workflow のタブを縦の図にし、流れの段階とチケットの Status と、どこで誰が決めるかを 1 枚で読めるようにする
 status: active
 started_at: 2026-12-28T00:42:38Z
+checkpoints:
+  - name: audit
+    at: 2026-12-28T02:21:44Z
+    by: maji/agent
+    approved_by: maji
+    basis:
+      done:
+        - t1479
+        - t1480
+        - t1481
+        - t1482
