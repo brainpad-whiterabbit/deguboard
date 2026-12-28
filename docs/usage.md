@@ -18,7 +18,7 @@ The Skills are for Claude Code. Say the request in plain words, or type the comm
 | `dgall`     | Carries an Iteration or tickets from assignment to release in one flow                                                                                       | "Carry s3 through to release automatically" | `/dgall s3 --auto`      |
 | `dgaudit`   | Reviews the whole repository by viewpoint before release, and files findings                                                                                 | "Review the repository before the release"  | `/dgaudit s3`           |
 | `dgrelease` | Checks that an Iteration is done, prepares the release, and closes the Iteration after asking you                                                            | "Release s3"                                | `/dgrelease s3`         |
-| `dgdone`    | Confirms merged tickets are done and cleans up their branches and worktrees                                                                                  | "t12 is merged, clean it up"                | `/dgdone t12`           |
+| `dgdone`    | Confirms merged tickets are done. dg keeps their branches and worktrees by default, and deletes them only when `merge.delete_branch` is true                 | "t12 is merged, clean it up"                | `/dgdone t12`           |
 | `dgretro`   | Looks back on a closed Iteration by the team's perspectives                                                                                                  | "Look back on s3"                           | `/dgretro s3`           |
 | `dgchange`  | Carries out one change a human asked for (edit, close, reopen, abandon, undo)                                                                                | "Close s3"                                  | `/dgchange s3 close it` |
 | `dgdiscuss` | Settles the open points of tickets, an Epic, or an Iteration with a human                                                                                    | "Let's discuss t12"                         | `/dgdiscuss t12`        |
@@ -384,7 +384,7 @@ The Settings tab shows the value in effect for each setting. A change is saved t
 - **Branching strategy**: under "Choose a mode and write it", you choose a mode and write its values together, and see each one before and after. Below it, the section draws a graph of where work branches are cut from and how they and the base branches of Epics and Iterations are merged. The mode is read from `git.branching.mode`; while you choose, the graph is a preview of the chosen values, marked "Not saved yet". The mode and its unit (`git.branching.mode` and `git.branching.unit`) are changed only here: a value that differs from the default is marked and has a button that resets it, which also shows before and after first. `git.base_branch` sits below the graph, and `merge.method`, `merge.delete_branch`, and `merge.update_base` are under "Merge settings". `dg config branching` gives the same mode.
 - **Notifications**: approval notifications are turned off here (see [Approval notifications](#approval-notifications)).
 - **Read only**: the axes of the labels and the retrospective perspectives are shown here but changed with the commands in [Label axes and vocabulary](#label-axes-and-vocabulary) and [Retrospective perspectives and metrics](#retrospective-perspectives-and-metrics).
-- **Ask an agent**: the callout on a row or a heading asks an agent to explain a setting or change it (`dg ask`).
+- **Ask Agent**: the speech bubble on a row or a heading asks an agent to explain a setting or change it (`dg ask`).
 
 ## Use the CLI
 
@@ -396,7 +396,7 @@ dg ticket list                # --json for machine-readable output
 dg --help                     # the list of commands
 ```
 
-For an agent that does not have the Skill installed, paste the text made by `dg ask --format text` and ask with it.
+For an agent that does not have the Skill installed, paste the text made by `dg ask --format text --language en` and ask with it (without `--language en`, the text is in Japanese).
 
 ## Write the agent instructions
 
@@ -460,8 +460,16 @@ It does not install a Skill that is not already there by itself. Where some dg S
 
 The extension itself starts only `git`, `gh`, and `dg --version`, and only in trusted folders. Other commands and text go into a terminal, and only when you press a button:
 
-- The buttons of the Setup checklist type their commands into the deguboard terminal and press Enter: `git init`, `dg init`, the `dg skill install` and `dg hooks install` that the checklist shows, or `dg uninstall` (`dg uninstall --personal`). The line first changes to the folder (`cd`), joins the commands with `&&`, and stops at the first one that fails. `dg` is called by the launcher's absolute path, not from your PATH. The extension opens this terminal only when you press one of these buttons.
+- The buttons of the setup checklist type their commands into the deguboard terminal and press Enter: `git init`, `dg init`, the `dg skill install` and `dg hooks install` that the checklist shows, or `dg uninstall` (`dg uninstall --personal`). The line first changes to the folder (`cd`), joins the commands with `&&`, and stops at the first one that fails. `dg` is called by the launcher's absolute path, not from your PATH. The extension opens this terminal only when you press one of these buttons.
 - Sending a request from **Ask Agent** on a row or heading puts the request text (the same text as `dg ask`) into an open terminal that you choose, without pressing Enter. A multi-line request is pasted through the clipboard, which is restored afterwards. It does not open a terminal or start an agent.
+
+The sync button does the same as `dg sync`. Besides syncing the board data, it moves a ticket to done when it finds that the ticket's PR or work branch is merged. It can then change your code repository:
+
+- **Working tree**: on a board that uses pull requests, it fast-forwards your local base branch (such as `main`) to the remote, and the files change if you have that branch checked out. `merge.update_base: false` stops this.
+- **Branches**: when `merge.delete_branch` is true, it deletes the ticket's worktree and its local and remote work branch. By default they stay.
+- **PRs**: when another ticket's work is stacked on the finished one, it points that ticket's PR at the new base branch, merges the new base into its work branch, and pushes it.
+
+It does not delete a worktree that has uncommitted changes. When it cannot do one of these steps, it warns you with the reason. The details are in `dg sync --help`.
 
 The Skills only tell the agent to read `dg guide`. The hooks only call `dg hook <event>`, which records Runs and refuses to mark a PR ready, merge it, or write to the data outside `dg`. See the Skills with `dg skill install --dry-run` and the hooks with `dg hooks install --dry-run`. Remove the dg Skills with `dg skill uninstall` (your own Skills and `.claude/.gitignore` stay). To remove all of deguboard, see [Uninstall](#uninstall).
 
@@ -493,13 +501,13 @@ dg uninstall
 - `--dry-run` lists what it would remove, what stays (with the command that removes each one by hand), and what stops it.
 - It removes nothing and stops when something exists only in this clone (data not pushed, changes to the data made outside dg or not committed by dg, or worktrees of tickets in progress or in review), when a rebase is in progress, or when the data cannot be read. `--dry-run` shows each reason with what to do next (for example `dg sync`, `dg adopt`, or `dg commit`); do that, then run it again. `--force` removes them anyway, and they are lost.
 
-In VS Code, open the **Uninstall** section at the end of the Setup checklist (the checklist icon in the sidebar's title bar), or run "deguboard: Uninstall from This Repository" from the Command Palette.
+In VS Code, open the **Uninstall** section at the end of the setup checklist (the checklist icon in the sidebar's title bar), or run "deguboard: Uninstall from This Repository" from the Command Palette.
 
 1. Choose **This repository only**, or **Personal Skills and hooks too** (the same as `--personal`).
 2. Check the **Removed** and **Kept** lists, which come from `dg uninstall --dry-run`. While something blocks the removal, the button is disabled; press **Sync** to push the data.
 3. Press **Remove…**, then **Remove**. It runs `dg uninstall` (or `dg uninstall --personal`) in the deguboard terminal.
 
-Once it is removed, the view goes back to the getting-started checklist, and a notice reminds you to uninstall the extension last.
+Once it is removed, the view goes back to the setup checklist, and a notice reminds you to uninstall the extension last.
 
 ### Stop as a team
 

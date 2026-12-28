@@ -1205,7 +1205,7 @@ describe("VS Code の実機の左パネル", () => {
     await confirm.scrollIntoViewIfNeeded();
     await shoot("setup-uninstall-confirm");
     await confirm.locator(".setup-danger").click();
-    // ボードがなくなり、始めるときのチェックリストに戻って、その上に知らせが出る。待つのはテストの上限（120 秒）より短くし、
+    // ボードがなくなり、導入のチェックリストに戻って、その上に知らせが出る。待つのはテストの上限（120 秒）より短くし、
     // 外れなかったとき（dg が断った）に、時間切れではなくこの行で落ちるようにする
     const notice = sidebar.locator(".setup-uninstalled");
     await notice.waitFor({ timeout: 60_000 });
