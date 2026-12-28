@@ -84,6 +84,8 @@ async function measure(page: Page) {
       pageScroll: main.scrollWidth - main.clientWidth,
       docScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       flowScroll: flow.scrollWidth - flow.clientWidth,
+      // 図の下端が、縦に送らずに見える範囲から出た長さ。出た分は画像に写らない
+      below: Math.max(0, rect(flow).bottom - Math.min(rect(main).bottom, window.innerHeight)),
       // 読み上げにだけ渡す文は見た目の幅を持たないので除く
       outside: [...flow.querySelectorAll("*:not(.config-flow-sr)")]
         .filter((el) => rect(el).right > right + 0.5)
@@ -99,6 +101,10 @@ async function measure(page: Page) {
       trunks: trunks.map((r) => [r.top, r.bottom]),
       trunkGaps: gaps(trunks),
       ticketGaps: gaps(tickets),
+      // 分かれる・戻る曲線は高さが決まっているので、行がそれより高いとチケットの線との間が空く
+      curveGaps: [...flow.querySelectorAll(".config-flow-curve")].filter(
+        (el) => rect(el.closest(".config-flow-row")!).height > rect(el.closest("svg")!).height + 1,
+      ).length,
       ticketRight: tickets.every((t) => t.left > trunks[0]!.right),
       values: flow.querySelectorAll(".config-flow-value").length,
       dashed: [...flow.querySelectorAll(".config-flow-trunk.cut")].map((el) =>
@@ -122,8 +128,8 @@ it.each([
   "$surface の幅 $width（$scheme, $language）で、Workflow の図は行を閉じても開いても横にはみ出さず、線がつながる",
   async ({ surface, width, scheme, language }) => {
     const context = await browser.newContext({
-      // 開いた図の全体が 1 枚の画像に入る高さにする
-      viewport: { width, height: 3_200 },
+      // 開いた図の全体が 1 枚の画像に入る高さにする（いちばん長いのは幅 240。収まらなくなると check の「下端」で落ちる）
+      viewport: { width, height: 6_500 },
       colorScheme: scheme,
     });
     await useLanguage(context, language);
@@ -144,10 +150,12 @@ it.each([
           { page: m.pageScroll, doc: m.docScroll, flow: m.flowScroll },
           `${state}：横スクロール`,
         ).toEqual({ page: 0, doc: 0, flow: 0 });
+        expect(m.below, `${state}：画像に写らない図の下端`).toBe(0);
         expect(m.width, `${state}：図の幅の上限`).toBeLessThanOrEqual(MAX_WIDTH);
         expect(m.nameWidth, `${state}：いちばん狭い名前の列`).toBeGreaterThanOrEqual(80);
         expect(m.trunkGaps, `${state}：流れの線の途切れ`).toBe(0);
         expect(m.ticketGaps, `${state}：チケットの線の途切れ`).toBe(0);
+        expect(m.curveGaps, `${state}：分かれる・戻る曲線とチケットの線の途切れ`).toBe(0);
         expect(m.ticketRight, `${state}：チケットの線は流れの線の右`).toBe(true);
         expect(m.dashed, `${state}：破線の段階`).toEqual(["retro"]);
       };

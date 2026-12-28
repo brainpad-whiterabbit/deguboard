@@ -281,7 +281,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(work.querySelectorAll(".config-flow-node.ticket.cut")).toHaveLength(0);
   });
 
-  it("誰が決めるかを、入る・終わりの列に印と言葉で出し、値のない場所は「—」にする", async () => {
+  it("誰が決めるかを、入る・終わりの列に印と言葉で出し、決める人のない場所は「—」、上限のない列は「上限なし」にする", async () => {
     await mountFlow(client(workflowView(WRITTEN_OVER_BASE)));
     expect(marks("stage-assign")).toEqual(["free", "ask"]);
     expect(marks("stage-check")).toEqual(["free", "auto"]);
@@ -294,10 +294,16 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     const none = expect.stringMatching(/—値なし$/) as string;
     expect(marks("stage-plan")).toEqual([none, "auto"]);
     expect(marks("stage-work")).toEqual([none, none]);
-    // Status の行の右には列の上限を出す
-    expect(marks("status-todo")).toEqual([none]);
+    // Status の行の右には列の上限を出す。上限の行のない列（todo）も、既定の上限を外した列（review）も同じ「上限なし」
     expect(marks("status-in_progress")).toEqual(["上限 5"]);
-    expect(marks("status-review")).toEqual(["上限なし"]);
+    expect(["status-todo", "status-review", "status-done"].map(marks)).toEqual([
+      ["上限なし"],
+      ["上限なし"],
+      ["上限なし"],
+    ]);
+    // 列の見出しは、上限（Status の行）と決める人（境目の行）の両方を言う
+    const heads = document.querySelector('[data-stage="work"] > .config-flow-heads')!;
+    expect(heads.textContent).toBe("チケットごと上限・決める人");
     // 読み上げの名前に、名前・条件・列の見出し・印の言葉が入る
     expect(head("boundary-todo-in_progress").textContent).toBe(
       "着手条件：依存先が終わった決める人 auto 以外",
@@ -702,34 +708,22 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(withMark("auto").length).toBeGreaterThan(0);
   });
 
-  it("英語の表示では、名前・印・札を英語の訳で出し、既定のままの表示名は core の英語の文のまま出す", async () => {
+  // 画面に出る英語の文は l10n-screens の snapshot が見るので、ここでは画面に出ない（検索だけが使う）名前を確かめる
+  it("英語の表示では、検索だけが使う節・値・段階に入る値の名前も英語で当たる", async () => {
     setLanguage("en");
     try {
-      await mountFlow(client());
-      expect(sectionOf("flow").querySelector("h3")!.textContent).toBe(
-        "Flow stages and ticket Statuses",
-      );
-      expect(openRow("status-todo")).toEqual([["Name", "states.todo.label", "Todo"]]);
-      expect(openRow("status-review")[1]).toEqual(["Limit", "wip.review", "No limitDefault: 3"]);
-      expect(openRow("boundary-todo-in_progress")[1]).toEqual([
-        "Conditions",
-        "boundaries.todo.in_progress.requires",
-        "Dependencies are done deps_done",
-      ]);
-      expect(head("stage-audit").textContent).toBe(
-        "Audit audit ModifiedEnter Always askEnd Always ask",
-      );
-      // 「やめる」は、操作の取り消し（Cancel）でなくチケットをやめる動きの訳で出す
-      expect(head("exception-abandon").textContent).toBe(
-        "Abandon→ AbandonedWho decides Always ask",
-      );
-      expect(openRow("governance-delete")).toEqual([
-        ["Who decides", "governance.delete", "People only human_only"],
-      ]);
-      expect(head("stage-deploy-staging").querySelector(".config-custom-stage")!.textContent).toBe(
-        "Your own stage",
-      );
-      expect(within(panel()).getByRole("note").textContent).toContain("read-only");
+      await mountFlow(client(workflowView(WRITTEN_OVER_BASE)));
+      const input = within(panel()).getByRole("searchbox");
+      for (const [query, rows] of [
+        ["WIP limits", ["status-in_progress", "status-review"]],
+        ["Display name of todo", ["status-todo"]],
+        ["Who decides to finish", ["boundary-review-done"]],
+        ["Entering release", ["stage-release"]],
+        ["Entering deploy-staging", ["stage-deploy-staging"]],
+      ] as const) {
+        fireEvent.change(input, { target: { value: query } });
+        expect(litRows(), query).toEqual(rows);
+      }
     } finally {
       setLanguage("ja");
     }
@@ -746,12 +740,14 @@ describe("Workflow のタブの部品", () => {
       expect(workflowSectionName(s.key), s.key).not.toBe(s.key);
       for (const r of s.rows) {
         expect(workflowRowName(r.key), r.key).not.toBe(r.key);
-        // 同梱の段階の enter の行は、鍵の最後の部分や独自の段階の形でなく、その行の名前を持つ
+        // 同梱の段階の enter の行は、鍵の最後の部分や独自の段階の形でなく、段階の名前から作った名前を持つ
         expect(workflowRowName(r.key), r.key).not.toBe("enter");
         expect(workflowRowName(r.key), r.key).not.toBe(`${r.key.split(".")[1]} に入る`);
       }
     }
     expect(workflowSectionName("unknown")).toBe("unknown");
+    expect(workflowRowName("flow.release")).toBe("リリース");
+    expect(workflowRowName("flow.release.enter")).toBe("リリースに入る");
     expect(workflowRowName("flow.deploy-staging")).toBe("deploy-staging");
     expect(workflowRowName("flow.deploy-staging.enter")).toBe("deploy-staging に入る");
   });

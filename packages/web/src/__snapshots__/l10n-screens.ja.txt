@@ -1063,11 +1063,10 @@ work
 —
 値なし
 チケットごと
-決める人
+上限・決める人
 [aria-label] チケットごと
 未着手
-—
-値なし
+上限なし
 表示名
 states.todo.label
 未着手
@@ -1151,8 +1150,7 @@ pr_merged
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 boundaries.review.done.requires）
 完了
-—
-値なし
+上限なし
 表示名
 states.done.label
 完了
