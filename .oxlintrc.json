@@ -65,6 +65,10 @@
               {
                 "group": ["@deguboard/*", "!@deguboard/core", "deguboard-vscode"],
                 "message": "server と vscode は core だけに依存する（ADR-033）"
+              },
+              {
+                "regex": "^\\.\\.?/(\\.\\./)*(core|cli|server|web|vscode)(/|$)",
+                "message": "ほかのパッケージは相対パスでなくパッケージの名前で import する（ADR-033）"
               }
             ]
           }
@@ -86,13 +90,55 @@
                   "deguboard-vscode"
                 ],
                 "message": "cli は core と server だけに依存する（ADR-033）"
+              },
+              {
+                "regex": "^\\.\\.?/(\\.\\./)*(core|server|web|vscode)(/|$)",
+                "message": "ほかのパッケージは相対パスでなくパッケージの名前で import する（ADR-033）"
               }
             ]
           }
         ]
       }
     },
-    // web の core の制限は patterns でなく paths に書く。oxlint は patterns のどれかの否定（!@deguboard/core）に当たると、ほかの patterns でも制限しないため。効いていることは test/lint/oxlint-restriction.test.ts が確かめる
+    // server・vscode・cli のテストは core のテストのヘルパーなどを相対パスで読むので、相対パスの制限だけを外す。残りの patterns は上の写し（ずれは test/lint/oxlint-copies.test.ts が捕まえる）
+    {
+      "files": ["packages/server/**/*.test.ts", "packages/vscode/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@deguboard/*", "!@deguboard/core", "deguboard-vscode"],
+                "message": "server と vscode は core だけに依存する（ADR-033）"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/cli/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@deguboard/*",
+                  "!@deguboard/core",
+                  "!@deguboard/server",
+                  "deguboard-vscode"
+                ],
+                "message": "cli は core と server だけに依存する（ADR-033）"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    // web の core の制限は patterns でなく paths に、core の入口（package.json の exports）ごとに書く。oxlint は patterns のどれかの否定（!@deguboard/core。下のパスにも当たる）に当たると、ほかの patterns でも制限しないため。効いていることは test/lint/oxlint-restriction.test.ts が確かめる
     {
       "files": ["packages/web/**"],
       "rules": {
@@ -104,19 +150,28 @@
                 "name": "@deguboard/core",
                 "allowTypeImports": true,
                 "message": "web は core から型だけを取り込む。実行時のコードは Vite が node のモジュールを束ねないので禁止（ADR-033）"
+              },
+              {
+                "name": "@deguboard/core/fast-hook",
+                "allowTypeImports": true,
+                "message": "web は core から型だけを取り込む。実行時のコードは Vite が node のモジュールを束ねないので禁止（ADR-033）"
               }
             ],
             "patterns": [
               {
                 "group": ["@deguboard/*", "!@deguboard/core", "deguboard-vscode"],
                 "message": "web は core だけに依存する（ADR-033）"
+              },
+              {
+                "regex": "^\\.\\.?/(\\.\\./)*(core|cli|server|vscode)(/|$)",
+                "message": "ほかのパッケージは相対パスでなくパッケージの名前で import する（ADR-033）"
               }
             ]
           }
         ]
       }
     },
-    // web のテストとテスト用の CommandClient（test-helpers.ts。本番のコードからは読まない）は Vitest が node で動かすので、core の実行時のコード（期待値を作る progressOf、plan.list の応答を作る planReadiness など）を取り込んでよい。上の packages/web/** の patterns を写している。上を変えたらここも揃える（ずれは test/lint/oxlint-copies.test.ts が捕まえる）
+    // web のテストとテスト用の CommandClient（test-helpers.ts。本番のコードからは読まない）は Vitest が node で動かすので、core の実行時のコード（期待値を作る progressOf、plan.list の応答を作る planReadiness など）と、core のテストのヘルパー（相対パス）を取り込んでよい。上の packages/web/** の patterns を、相対パスの制限を除いて写している。上を変えたらここも揃える（ずれは test/lint/oxlint-copies.test.ts が捕まえる）
     {
       "files": [
         "packages/web/**/*.test.ts",
