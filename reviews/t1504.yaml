@@ -1,0 +1,18 @@
+ticket: t1504
+rounds:
+  - at: 2026-12-28T07:06:09Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/run.ts
+        line: 1363
+        reason: run refresh のヘルプは、期間を過ぎた Run の会話記録の場所を片付けるものとして「(run prune-transcripts)」だけを挙げる。この PR からはふだん消すのは dg sync なので、RN-3・record.ts の先頭のコメントとそろっていない。取り直さない約束自体は正しく、読んだ人が誤った操作をすることはないので軽い指摘にした
+        fix: 括弧の中を「(by dg sync or run prune-transcripts)」のように直す
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/commands-flow-reconcile.test.ts
+        line: 1
+        reason: 参考の節にあるが、差分は触れていない。sync のテストは、会話記録の場所を用意する補助がある run.test.ts に足されていて、受け入れ条件の検証は足りている
+        fix: コードの直しは要らない。参考の節との違いとして記録するだけでよい
