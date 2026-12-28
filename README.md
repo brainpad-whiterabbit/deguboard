@@ -92,6 +92,7 @@ Everything else, such as resolving sync conflicts, label axes, approval notifica
 
 - The extension sends no telemetry and starts no HTTP server. Its only network access is `git` connecting to your remotes and `gh` connecting to GitHub.
 - What the extension writes, which commands it runs itself, what it types into a terminal when you press a button, and what the Skills and hooks do are in [What it writes and runs](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#what-it-writes-and-runs) in the usage guide.
+- Anyone who can push to the kanban's data branch can run commands on the machines of teammates who use the board, because `dg` runs the commands in the shared config without asking. Give that write access only to people who may also push to the code, above all when you [keep the data in another repository](https://github.com/brainpad-whiterabbit/deguboard/blob/main/docs/usage.md#keep-the-data-in-another-repository).
 - See [SECURITY.md](https://github.com/brainpad-whiterabbit/deguboard/blob/main/SECURITY.md) for how to report vulnerabilities.
 
 ## Documentation
