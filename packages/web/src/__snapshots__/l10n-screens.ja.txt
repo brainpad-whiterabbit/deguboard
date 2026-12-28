@@ -972,6 +972,362 @@ squash
 main
 統合 merge
 
+## サイドバーの設定の Workflow のタブで、図の行をすべて開いた
+[aria-label] 設定を検索
+[placeholder] Workflow を検索（名前・キー・値）
+カンバンの流れと権限（読むだけ）
+deguboard ブランチの
+workflow.yaml
+の今効いている値（省いた値は既定）。変えるには、図の行を開いて出る値か、一覧の行・節の見出しの吹き出しからエージェントに頼む
+流れの段階とチケットの Status
+flow
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の節 flow）
+エージェントがそこで人に聞くか
+すべて閉じる
+印の意味
+人だけ
+人だけができる
+human_only
+人に聞く
+エージェントはいつも人に聞く
+always_ask
+auto 以外
+人に聞く。--auto で始めた流れでは聞かない
+ask_unless_auto
+聞かない
+だれでも聞かずにできる
+anyone
+AI だけ
+エージェントだけ（人は --override で越える）
+agent_only
+行を押すと値とキーが開く。承認した Plan のチケットの着手は聞き直さない
+入る
+終わり
+割り当て
+assign
+チケットか Plan から始めたときだけ通る
+入る
+聞かない
+終わり
+人に聞く
+入る
+flow.assign.enter
+だれでも
+anyone
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.assign.enter）
+終わり
+flow.assign
+エージェントはいつも人に聞く
+always_ask
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.assign）
+点検
+check
+入る
+聞かない
+終わり
+auto 以外
+入る
+flow.check.enter
+だれでも
+anyone
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.check.enter）
+終わり
+flow.check
+エージェントは --auto のほかは人に聞く
+ask_unless_auto
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.check）
+計画
+plan
+入る
+—
+値なし
+終わり
+auto 以外
+終わり
+flow.plan
+エージェントは --auto のほかは人に聞く
+ask_unless_auto
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.plan）
+実装
+work
+入る
+—
+値なし
+終わり
+—
+値なし
+チケットごと
+決める人
+[aria-label] チケットごと
+未着手
+—
+値なし
+表示名
+states.todo.label
+未着手
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 states.todo.label）
+着手
+条件：依存先が終わった
+決める人
+auto 以外
+決める人
+boundaries.todo.in_progress.decide
+エージェントは --auto のほかは人に聞く
+ask_unless_auto
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 boundaries.todo.in_progress.decide）
+条件
+boundaries.todo.in_progress.requires
+依存先が終わった
+deps_done
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 boundaries.todo.in_progress.requires）
+作業中
+上限 5
+表示名
+states.in_progress.label
+作業中
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 states.in_progress.label）
+上限
+wip.in_progress
+5
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 wip.in_progress）
+見直しに出す
+変更あり
+条件：否定：PR が下書き
+決める人
+AI だけ
+決める人
+boundaries.in_progress.review.decide
+エージェントだけ（人は --override で越える）
+agent_only
+既定は だれでも（anyone）
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 boundaries.in_progress.review.decide）
+条件
+boundaries.in_progress.review.requires
+否定：PR が下書き
+!pr_draft
+既定は 空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 boundaries.in_progress.review.requires）
+見直し
+変更あり
+上限なし
+表示名
+states.review.label
+見直し
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 states.review.label）
+上限
+wip.review
+上限なし
+既定は 3
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 wip.review）
+完了にする
+条件：PR がマージされた
+決める人
+auto 以外
+決める人
+boundaries.review.done.decide
+エージェントは --auto のほかは人に聞く
+ask_unless_auto
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 boundaries.review.done.decide）
+条件
+boundaries.review.done.requires
+PR がマージされた
+pr_merged
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 boundaries.review.done.requires）
+完了
+—
+値なし
+表示名
+states.done.label
+完了
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 states.done.label）
+流れに戻る
+入る
+終わり
+リポジトリの見直し
+audit
+変更あり
+入る
+聞かない
+終わり
+人に聞く
+入る
+flow.audit.enter
+だれでも
+anyone
+既定は エージェントは --auto のほかは人に聞く（ask_unless_auto）
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.audit.enter）
+終わり
+flow.audit
+エージェントはいつも人に聞く
+always_ask
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.audit）
+deploy-staging
+独自の段階
+入る
+聞かない
+終わり
+人だけ
+入る
+flow.deploy-staging.enter
+だれでも
+anyone
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.deploy-staging.enter）
+終わり
+flow.deploy-staging
+人だけ
+human_only
+after
+audit
+guide
+docs/deploy.md
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.deploy-staging）
+リリース
+release
+変更あり
+入る
+聞かない
+終わり
+人に聞く
+入る
+flow.release.enter
+だれでも
+anyone
+既定は エージェントは --auto のほかは人に聞く（ask_unless_auto）
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.release.enter）
+終わり
+flow.release
+エージェントはいつも人に聞く
+always_ask
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.release）
+振り返り
+retro
+変更あり
+外した段階
+入る
+flow.retro.enter
+だれでも
+anyone
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.retro.enter）
+終わり
+flow.retro
+エージェントはいつも人に聞く
+always_ask
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.retro）
+外す段階
+flow.skip
+振り返り
+retro
+既定は 空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.skip）
+流れから外す段階
+変更あり
+振り返り
+外す段階
+flow.skip
+振り返り
+retro
+既定は 空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 flow.skip）
+例外
+exceptions
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の節 exceptions）
+流れの外の動き（やめる・前へ戻す・終わったものを戻す）を決める人
+やめる（abandoned へ動かす）
+exceptions.abandon
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 exceptions.abandon）
+エージェントはいつも人に聞く
+always_ask
+abandoned の表示名
+states.abandoned.label
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 states.abandoned.label）
+中止
+前の Status へ戻す
+exceptions.back
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 exceptions.back）
+だれでも
+anyone
+終わったチケットを戻す
+exceptions.reopen
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 exceptions.reopen）
+エージェントはいつも人に聞く
+always_ask
+カンバンの管理
+governance
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の節 governance）
+カンバンを管理する操作を決める人
+操作
+だれが
+チケットの削除
+governance.delete
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 governance.delete）
+人だけ
+human_only
+チームの設定の変更
+governance.config
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 governance.config）
+エージェントはいつも人に聞く
+always_ask
+ほかのユーザの担当の変更
+governance.reassign
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 governance.reassign）
+エージェントはいつも人に聞く
+always_ask
+Epic を閉じる・再開する
+governance.epic
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 governance.epic）
+エージェントはいつも人に聞く
+always_ask
+チケットを起票する
+governance.create
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 governance.create）
+エージェントはいつも人に聞く
+always_ask
+ラベルの語彙の変更
+governance.labels
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 governance.labels）
+エージェントはいつも人に聞く
+always_ask
+
 ## パネルのチケット詳細
 t2
 API

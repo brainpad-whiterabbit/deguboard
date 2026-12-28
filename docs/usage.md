@@ -148,7 +148,7 @@ Some operations are fixed in Core, and `workflow.yaml` cannot loosen them: chang
 
 ### See and change it
 
-- **See**: `dg workflow show` gives every value with its default and whether it was changed, and its `moves` tell what each Status move means for a person and for an agent. The Workflow tab of the [settings screen](#settings-screen) shows the same rows (read only), and you can ask the agent about a row from there.
+- **See**: `dg workflow show` gives every value with its default and whether it was changed, and its `moves` tell what each Status move means for a person and for an agent. The Workflow tab of the [settings screen](#settings-screen) draws the stages of the flow and the Statuses of a ticket as one vertical diagram (read only), with a mark for who decides at each place. Open a row to read its values and keys and to ask the agent about one of them. The moves outside the flow and the board management are listed below the diagram.
 - **Change**: ask `/dgconfig`, for example "What does flow.release do?" or "Let only me close an Iteration". The agent shows each value that changes, before → after, and writes the file with `dg workflow set` only after you approve. Without the Skill, write the `definition` from `dg --json workflow show` to a file, change the values, and run `dg workflow set --file <file>`. Do not edit `workflow.yaml` in the data branch directly.
 - **Validate**: `dg workflow validate` finds the errors in the file. A Workflow with errors is not used.
 

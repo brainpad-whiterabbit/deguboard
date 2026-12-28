@@ -906,14 +906,12 @@ describe("VS Code の実機の左パネル", () => {
       const shot = await host.screenshot("config-guide-notes-add", theme);
       await access(shot.sidebar);
     }
-    // Workflow のタブ（読むだけ）：頭（検索・範囲の説明・状態の節）と、既定と違う行と独自の段階のある流れの段階の節と、
+    // Workflow のタブ（読むだけ）：図の頭と、既定と違う行と独自の段階のある図の下の方と、行を開いたところと、
     // 「操作｜だれが」の 2 列の表の権限の節を撮る。入力欄は検索だけ
     await sidebar.locator("#config-tab-workflow").click();
     const flow = sidebar.locator('section[data-section="flow"]');
-    await flow
-      .locator('tr[data-key="workflow.flow.deploy-staging"] .config-custom-stage')
-      .waitFor();
-    await flow.locator('tr[data-key="workflow.flow.release"].modified').waitFor();
+    await flow.locator('[data-row="stage-deploy-staging"] .config-custom-stage').waitFor();
+    await flow.locator('[data-row="stage-release"].modified').waitFor();
     expect(await sidebar.locator("#config-panel input, #config-panel select").count()).toBe(1);
     // 左パネルの幅でも、権限の表は 2 列のまま（操作の th と、だれがの td が横に並ぶ）
     const who = sidebar.locator(
@@ -925,14 +923,20 @@ describe("VS Code の実機の左パネル", () => {
     ]);
     expect(op!.y).toBe(by!.y);
     expect(by!.x).toBeGreaterThan(op!.x);
-    for (const [name, key, block] of [
-      ["config-workflow", "states", "end"],
-      ["config-workflow-flow", "flow", "center"],
-      ["config-workflow-governance", "governance", "end"],
+    for (const [name, selector, block, open] of [
+      ["config-workflow", 'section[data-section="flow"]', "start", null],
+      ["config-workflow-flow", '[data-row="skip"]', "end", null],
+      ["config-workflow-open", '[data-row="stage-deploy-staging"]', "center", "stage-release"],
+      ["config-workflow-governance", 'section[data-section="governance"]', "end", null],
     ] as const) {
-      await sidebar
-        .locator(`section[data-section="${key}"]`)
-        .evaluate((el, at) => el.scrollIntoView({ block: at }), block);
+      const target = sidebar.locator(selector);
+      if (open) {
+        await target.locator("button.config-flow-head").click();
+        await flow.locator(`[data-row="${open}"] button.config-flow-head`).click();
+        // 独自の段階とリリースの、入る値と終わりの値
+        expect(await flow.locator(".config-flow-value").count()).toBe(4);
+      }
+      await target.evaluate((el, at) => el.scrollIntoView({ block: at }), block);
       for (const theme of ["dark", "light"] as const) {
         await host.setTheme(theme);
         const shot = await host.screenshot(name, theme);

@@ -570,20 +570,12 @@ export const EN: Readonly<Record<string, string>> = {
   "状態の節 {0}": "Status section {0}",
   // pages/config-workflow.tsx
   状態: "States",
-  "Status の表示名。Status は 5 つで、増やせない":
-    "Display names of the Statuses. There are five Statuses, and no more can be added",
   境目: "Boundaries",
-  "前へ進む 3 つの境目ごとの、越える条件（requires）と決める人（decide）":
-    "For each of the three forward boundaries, the conditions to cross it (requires) and who decides (decide)",
   例外: "Exceptions",
   "流れの外の動き（やめる・前へ戻す・終わったものを戻す）を決める人":
     "Who decides the moves outside the flow (abandon, move back, reopen a finished ticket)",
   "WIP の上限": "WIP limits",
-  "列ごとのチケットの数の上限。超えると知らせるだけで、着手は止めない":
-    "The most tickets per column. Going over only gives a notice; it does not stop a ticket from starting",
   流れの段階: "Flow stages",
-  "流れの段階ごとの、終わりの関所を決める人と段階に入るのを決める人（enter）、流れから外す段階（skip）。独自の段階も足せる":
-    "For each stage of the flow, who decides at its checkpoint and who decides entering it (enter), and the stages left out of the flow (skip). You can add stages of your own",
   カンバンの管理: "Board management",
   カンバンを管理する操作を決める人: "Who decides the operations that manage the board",
   "todo の表示名": "Display name of todo",
@@ -633,8 +625,40 @@ export const EN: Readonly<Record<string, string>> = {
   "PR が下書き": "The PR is a draft",
   "PR がマージされた": "The PR is merged",
   実装: "Work",
+  着手: "Start",
+  見直しに出す: "Send to review",
+  完了にする: "Finish",
+  人だけができる: "Only a person can do it",
+  人に聞く: "Always ask",
+  "auto 以外": "Unless auto",
+  "人に聞く。--auto で始めた流れでは聞かない":
+    "Agents ask a person, except in a flow started with --auto",
+  聞かない: "No ask",
+  だれでも聞かずにできる: "Anyone can do it without asking",
+  "AI だけ": "Agents only",
   "否定：{0}": "Not: {0}",
   上限なし: "No limit",
+  外す段階: "Skip",
+  入る: "Enter",
+  終わり: "End",
+  表示名: "Name",
+  上限: "Limit",
+  決める人: "Who decides",
+  条件: "Conditions",
+  "流れの段階とチケットの Status": "Flow stages and ticket Statuses",
+  エージェントがそこで人に聞くか: "Whether an agent asks a person there",
+  すべて開く: "Open all",
+  すべて閉じる: "Close all",
+  "行を押すと値とキーが開く。承認した Plan のチケットの着手は聞き直さない":
+    "Press a row to open its values and keys. Starting a ticket of an approved Plan is not asked again",
+  外した段階: "Left out",
+  チケットごと: "Per ticket",
+  流れに戻る: "Back to the flow",
+  "チケットか Plan から始めたときだけ通る": "Only in a flow started from tickets or a Plan",
+  "条件：{0}": "Conditions: {0}",
+  "上限 {0}": "Limit {0}",
+  値なし: "No value",
+  印の意味: "What the marks mean",
   操作: "Operation",
   だれが: "Who",
   "workflow.yaml がないので、どの値も既定の値":
@@ -790,8 +814,8 @@ export const EN: Readonly<Record<string, string>> = {
   "欄は今効いている値。直すと deguboard ブランチの {0} に書き、push すると全員に効く。「自分」の印の項目は、直すと Git に入らない {1} に書く":
     'Each field shows the value in effect. A change is written to {0} on the deguboard branch and, once pushed, applies to everyone. A change to a setting marked "Mine" is written to {1}, which is not in Git',
   "カンバンの流れと権限（読むだけ）": "The board's flow and permissions (read-only)",
-  "deguboard ブランチの {0} の今効いている値（省いた値は既定）。変えるには、行か節の見出しの吹き出しからエージェントに頼む":
-    "The values in effect from {0} on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a row or a section heading",
+  "deguboard ブランチの {0} の今効いている値（省いた値は既定）。変えるには、図の行を開いて出る値か、一覧の行・節の見出しの吹き出しからエージェントに頼む":
+    "The values in effect from {0} on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a value in an opened row of the diagram, on a row of a list, or on a section heading",
   "例 {0}": "e.g. {0}",
   "Workflow を検索（名前・キー・値）": "Search the Workflow (name, key, value)",
   "設定を検索（名前・キー・説明）": "Search settings (name, key, description)",

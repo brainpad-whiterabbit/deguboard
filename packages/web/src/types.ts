@@ -22,6 +22,7 @@ import type {
   ConfigScope,
   ConfigShowView,
   DataRemoteView,
+  DecisionEffect,
   Epic,
   EpicDetail,
   EpicRow,
@@ -49,6 +50,7 @@ import type {
   TicketRow,
   TicketRunsView,
   WhoamiView,
+  WorkflowDiagram,
   WorkflowRow,
   WorkflowSection,
 } from "@deguboard/core";
@@ -76,6 +78,7 @@ export type {
   ConfigScope,
   ConfigShowView,
   DataRemoteView,
+  DecisionEffect,
   Epic,
   EpicDetail,
   EpicRow,
@@ -102,6 +105,7 @@ export type {
   TicketRow,
   TicketRunsView,
   WhoamiView,
+  WorkflowDiagram,
   WorkflowRow,
   WorkflowSection,
 };
@@ -218,6 +222,10 @@ export interface WorkflowView {
    * 前の版の画面が残した cache の Workflow にはないので省けるようにし、ないときは読み直しを待つ
    */
   sections?: readonly WorkflowSection[];
+  /** 設定画面の Workflow のタブの図の並び（sections の行のキーだけを持つ）。前の版の cache にはないので省けるようにし、ないときは読み直しを待つ */
+  diagram?: WorkflowDiagram;
+  /** 権限の値ごとの、人・エージェント・--auto の流れのエージェントへの効き方。図の印を決めるのに使う。前の版の cache にはない */
+  effects?: readonly DecisionEffect[];
 }
 
 /**
