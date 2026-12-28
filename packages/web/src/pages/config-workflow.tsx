@@ -38,8 +38,8 @@ const SECTION_NAMES: Record<string, string> = {
 
 /**
  * 値の名前。鍵は core の workflowSections の行の key。流れの外の動き・カンバンの管理・流れから外す段階では画面の行の名前になり、
- * ほかの値（図の行が段階や Status の名前で出すもの）では検索だけが使う。flow の段階の値は終わりの関所（decide）で、.enter は段階に入る値。
- * ない値（独自の段階）は key の最後の部分をそのまま出す（core が返すどの値にも名前があることをテストが確かめる）
+ * ほかの値（図の行が Status や境目の名前で出すもの）では検索だけが使う。段階の値（flow.<段階>）はここに置かず、STAGE_WORDS から作る
+ * （core が返すどの値にも名前があることをテストが確かめる）
  */
 const ROW_NAMES: Record<string, string> = {
   "states.todo.label": msg("todo の表示名"),
@@ -60,17 +60,6 @@ const ROW_NAMES: Record<string, string> = {
   "wip.review": msg("review の列の上限"),
   "wip.done": msg("done の列の上限"),
   "wip.abandoned": msg("abandoned の列の上限"),
-  "flow.assign": msg("割り当て"),
-  "flow.assign.enter": msg("割り当てに入る"),
-  "flow.check": msg("点検"),
-  "flow.check.enter": msg("点検に入る"),
-  "flow.plan": msg("計画"),
-  "flow.audit": msg("リポジトリの見直し"),
-  "flow.audit.enter": msg("リポジトリの見直しに入る"),
-  "flow.release": msg("リリース"),
-  "flow.release.enter": msg("リリースに入る"),
-  "flow.retro": msg("振り返り"),
-  "flow.retro.enter": msg("振り返りに入る"),
   "flow.skip": msg("流れから外す段階"),
   "governance.delete": msg("チケットの削除"),
   "governance.config": msg("チームの設定の変更"),
@@ -85,17 +74,20 @@ export function workflowSectionName(key: string): string {
   return lookup(SECTION_NAMES, key) ?? key;
 }
 
-/** 独自の段階の enter の行（flow.<名前>.enter）。段階の名前には . が入らない */
-const CUSTOM_ENTER_ROW = /^flow\.([^.]+)\.enter$/;
+/** 段階の値の行。flow.<段階> は終わりの関所（decide）、flow.<段階>.enter は段階に入る値。段階の名前には . が入らない */
+const STAGE_ROW = /^flow\.([^.]+)(\.enter)?$/;
 
-/** 値の名前（今の言語）。知らない値（独自の段階）は key の最後の部分で、その enter は「<名前> に入る」 */
+/** 値の名前（今の言語）。段階の値は段階の名前（独自の段階は ID）で、その enter は「<名前>に入る」。ほかの知らない値は key の最後の部分 */
 export function workflowRowName(key: string): string {
   // 画面の文の「やめる」は操作の取り消し（Cancel）の訳を持つので、チケットをやめる動きは core の候補の名前（Abandon）の訳で出す
   if (key === "exceptions.abandon") return trCore("Abandon");
-  const name = Object.hasOwn(ROW_NAMES, key) ? ROW_NAMES[key] : undefined;
-  if (name !== undefined) return tr(name);
-  const stage = CUSTOM_ENTER_ROW.exec(key)?.[1];
-  return stage === undefined ? (key.split(".").at(-1) ?? key) : tr("{0} に入る", stage);
+  const name = lookup(ROW_NAMES, key);
+  if (name !== undefined) return name;
+  const [, stage, enter] = STAGE_ROW.exec(key) ?? [];
+  if (stage === undefined) return key.split(".").at(-1) ?? key;
+  const word = lookup(STAGE_WORDS, stage);
+  if (enter === undefined) return word ?? stage;
+  return word === undefined ? tr("{0} に入る", stage) : tr("{0}に入る", word);
 }
 
 /**
@@ -122,7 +114,7 @@ const FACT_WORDS: Record<string, string> = {
   pr_merged: msg("PR がマージされた"),
 };
 
-/** 流れから外す段階（skip）に書ける同梱の段階の言葉。鍵は core の FLOW_BUNDLED_STAGES。独自の段階は名前のまま */
+/** 同梱の段階の名前。図の行・流れから外す段階（skip）の値・段階の値の名前（workflowRowName）が使う。鍵は core の FLOW_BUNDLED_STAGES。独自の段階は ID のまま */
 const STAGE_WORDS: Record<string, string> = {
   assign: msg("割り当て"),
   check: msg("点検"),
@@ -142,8 +134,7 @@ const TARGETS_NOTES: Record<string, string> = {
 };
 
 function targetsNote(targets: readonly string[] | null): string | undefined {
-  const note = targets && lookup(TARGETS_NOTES, targets.join(","));
-  return note ? tr(note) : undefined;
+  return targets ? lookup(TARGETS_NOTES, targets.join(",")) : undefined;
 }
 
 /** 境目の名前。鍵は「前の Status.次の Status」（core の BOUNDARIES）。どの境目にも名前があることをテストが確かめる */
@@ -536,7 +527,8 @@ function WorkflowFlow({
                     <FlowHeads
                       rail={{ trunk, curve: "out" }}
                       name={tr("チケットごと")}
-                      end={tr("決める人")}
+                      // Status の行は列の上限、境目の行は決める人を同じ列に出す
+                      end={tr("上限・決める人")}
                     />
                     <ol className="config-flow-steps" aria-label={tr("チケットごと")}>
                       {steps.map(({ step, ...s }) => (
@@ -548,13 +540,7 @@ function WorkflowFlow({
                               name={
                                 <span className="config-name">{statusName(rowOf(step.label))}</span>
                               }
-                              end={
-                                step.wip === null ? (
-                                  <NoValue />
-                                ) : (
-                                  <span className="muted">{limitText(rowOf(step.wip))}</span>
-                                )
-                              }
+                              end={<span className="muted">{limitText(rowOf(step.wip))}</span>}
                             />
                           ) : (
                             <FlowRowBox
@@ -808,10 +794,11 @@ function conditionText(requires: WorkflowRow | undefined): string | undefined {
   return tr("条件：{0}", facts.map((f) => workflowValueWord("fact", f) ?? f).join(tr("、")));
 }
 
-/** 列の上限の文。上限の行のない列は undefined */
-function limitText(row: WorkflowRow | undefined): string | undefined {
-  if (!row) return undefined;
-  return row.value === null ? tr("上限なし") : tr("上限 {0}", String(row.value));
+/** 列の上限の文。上限の行のない列も、既定の上限を外した列（null）も、効き方は同じなので「上限なし」 */
+function limitText(row: WorkflowRow | undefined): string {
+  return row === undefined || row.value === null
+    ? tr("上限なし")
+    : tr("上限 {0}", String(row.value));
 }
 
 /** 流れから外す段階の名前の並び */
@@ -822,7 +809,7 @@ function skipText(row: WorkflowRow | undefined): string {
     : ids.map((id) => workflowValueWord("stage", id) ?? id).join(tr("、"));
 }
 
-/** 値を持たない場所 */
+/** 決める人の値を持たない場所 */
 function NoValue() {
   return (
     <span className="muted">

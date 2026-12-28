@@ -1062,11 +1062,10 @@ End
 —
 No value
 Per ticket
-Who decides
+Limit / Who decides
 [aria-label] Per ticket
 Todo
-—
-No value
+No limit
 Name
 states.todo.label
 Todo
@@ -1150,8 +1149,7 @@ pr_merged
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item boundaries.review.done.requires)
 Done
-—
-No value
+No limit
 Name
 states.done.label
 Done
