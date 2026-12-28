@@ -4,6 +4,7 @@ import {
   dataRemoteMissingText,
   decideDataRemote,
   looksLikeRemoteUrl,
+  redactUrlCredentials,
   remoteRepoKey,
   remoteUrlHasCredentials,
   sameRemoteRepo,
@@ -135,6 +136,38 @@ describe("リモートの URL の比べ方", () => {
       expect(looksLikeRemoteUrl(name), name).toBe(false);
     for (const url of ["/srv/data.git", "git@github.com:acme/kanban.git", "https://h/a/b", "a/b"])
       expect(looksLikeRemoteUrl(url), url).toBe(true);
+  });
+});
+
+describe("文の中の URL の認証情報を落とす（redactUrlCredentials。t1525）", () => {
+  it.each([
+    // 利用者名の位置に書いたトークン（git は認証の失敗の文に残す）
+    [
+      "fatal: could not read Password for 'https://dummy-token@example.com': terminal prompts disabled",
+      "fatal: could not read Password for 'https://example.com': terminal prompts disabled",
+    ],
+    // パスワードの中の @、複数の行と URL
+    [
+      "remote: denied\nfatal: 'http://user:p@ss@example.com:8443/a/b.git/' and https://dummy@example.org/c",
+      "remote: denied\nfatal: 'http://example.com:8443/a/b.git/' and https://example.org/c",
+    ],
+    // ssh は利用者名を残し、パスワードだけを落とす
+    [
+      "ssh://git:dummy@host/a.git and ssh://git@host/a.git",
+      "ssh://git@host/a.git and ssh://git@host/a.git",
+    ],
+  ])("%s", (text, want) => {
+    expect(redactUrlCredentials(text)).toBe(want);
+  });
+
+  it("認証情報のない URL・パスの中の @・scp 形式は書いたまま返す", () => {
+    for (const text of [
+      "fatal: unable to access 'https://example.com/@scope/a.git/': Failed to connect",
+      "git@github.com: Permission denied (publickey).",
+      "see https://example.com or mail admin@example.com",
+      "",
+    ])
+      expect(redactUrlCredentials(text)).toBe(text);
   });
 });
 
@@ -306,6 +339,10 @@ describe("データのリモートが使えないときの文（dataRemoteMissin
       expect(text).toContain("carries credentials");
       expect(text).toContain("dg config set git.data_remote https://github.com/acme/kanban.git");
     }
+    // 空白を含むパスは、そのまま打てるように囲む（t1525）
+    const spaced = dataRemoteMissingText("/my repos/kanban.git");
+    for (const text of [spaced.stopped, spaced.warning])
+      expect(text).toContain("git remote add <name> '/my repos/kanban.git'");
     // エラーは止めたことを、警告は同期していないことを伝える
     for (const text of [name, url, secret]) {
       expect(text.stopped).toContain("so the data cannot be fetched or pushed");

@@ -21,6 +21,7 @@ import type { Iteration } from "../model/iteration.js";
 import { workHandlingOf } from "../model/promote.js";
 import { ticketBaseOf } from "../model/ticket-base.js";
 import type { Ticket } from "../model/ticket.js";
+import { shellQuote as q } from "../shell-quote.js";
 import {
   reconcileStatus,
   regressionWarnings,
@@ -592,14 +593,14 @@ const retargetLead = (r: RetargetStepFacts["retarget"]): string =>
   `${r.ticket}: its base was changed from ${r.from} to ${r.to} (${r.via.join(", ")} became done)`;
 
 const mergeByHand = (f: RetargetStepFacts): string =>
-  `in the worktree of ${f.branch}, run git merge ${f.mergeRef}, then push`;
+  `in the worktree of ${f.branch}, run git merge ${q(f.mergeRef)}, then push`;
 
 /**
  * 新しい base を競合なしに取り込めなかったときの警告。何も取り込まず、競合を解く作業を人か作業のエージェントに渡す
  * （照合は競合を解かない：どちらの変更を残すかは、その作業を知る側が決める）
  */
 export function retargetConflictWarning(f: RetargetStepFacts): string {
-  return `${retargetLead(f.retarget)}, but ${f.retarget.to} could not be merged into work branch ${f.branch} automatically (the changes conflict), so nothing was merged into it. Hand this to a person or to the agent working on ${f.retarget.ticket}: in the worktree of ${f.branch}, run git merge ${f.mergeRef}, resolve the conflicts, commit, and push`;
+  return `${retargetLead(f.retarget)}, but ${f.retarget.to} could not be merged into work branch ${f.branch} automatically (the changes conflict), so nothing was merged into it. Hand this to a person or to the agent working on ${f.retarget.ticket}: in the worktree of ${f.branch}, run git merge ${q(f.mergeRef)}, resolve the conflicts, commit, and push`;
 }
 
 /** 新しい base を取り込めなかった（base を読めない・コミットを作れない・push を拒まれた）ときの警告 */
@@ -613,7 +614,7 @@ export function retargetLocalBehindWarning(
   reason: string,
   remoteBranch: string,
 ): string {
-  return `${retargetLead(f.retarget)}, and ${f.retarget.to} was merged into ${remoteBranch}, but local ${f.branch} was not fast-forwarded to it (${reason}). Before working on it again: in the worktree of ${f.branch}, run git merge ${remoteBranch}`;
+  return `${retargetLead(f.retarget)}, and ${f.retarget.to} was merged into ${remoteBranch}, but local ${f.branch} was not fast-forwarded to it (${reason}). Before working on it again: in the worktree of ${f.branch}, run git merge ${q(remoteBranch)}`;
 }
 
 /** PR の向き先を変えられなかったときの警告。how は手で変えるコマンド（pr-base.ts の prBaseEditHow） */

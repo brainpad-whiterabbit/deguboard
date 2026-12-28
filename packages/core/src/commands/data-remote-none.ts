@@ -3,6 +3,7 @@
 // 判定の組み合わせは data-remote-none.test.ts で網羅し、git を通す結合テスト（commands-no-data-remote.test.ts）は経路の代表だけにする
 
 import { NO_DATA_REMOTE } from "../model/config.js";
+import { shellQuote as q } from "../shell-quote.js";
 
 /** データを共有に戻す操作（文に入れる）。個人の設定でなしにしたなら上書きを消し、チームの値でなしにしたなら空か、リモートの名前か URL にする */
 function shareAgain(scope: "team" | "local"): string {
@@ -96,7 +97,7 @@ export function initNotes(facts: {
   if (!facts.newConfig || facts.pushedTo === null) return [];
   const { remote, branch } = facts.pushedTo;
   return [
-    `The new board was pushed to ${remote}/${branch}: anyone who can read ${remote} can read its tickets and Run records. To keep a board on this machine only, start it with dg init --no-data-remote (for this board: delete the pushed branch with git push ${remote} --delete ${branch}, then run dg config set git.data_remote ${NO_DATA_REMOTE})`,
+    `The new board was pushed to ${remote}/${branch}: anyone who can read ${remote} can read its tickets and Run records. To keep a board on this machine only, start it with dg init --no-data-remote (for this board: delete the pushed branch with git push ${q(remote)} --delete ${q(branch)}, then run dg config set git.data_remote ${NO_DATA_REMOTE})`,
   ];
 }
 

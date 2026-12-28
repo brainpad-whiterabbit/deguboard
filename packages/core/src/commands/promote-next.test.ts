@@ -500,4 +500,15 @@ describe("from に to を入れる手順（backMergeStep）", () => {
     expect(step.commands[1]).toContain("git merge --no-ff origin/main");
     expect(step.commands[1]).not.toContain("resolve the conflict");
   });
+
+  it("$ を含むブランチ名は、そのまま打てるように囲む（t1525）", () => {
+    const step = backMergeStep({
+      id: "t5",
+      promote: { from: "dev/$x", to: "rel/$y" },
+      ref: "origin/rel/$y",
+      conflict: false,
+    });
+    expect(step.commands[1]).toContain("git merge --no-ff 'origin/rel/$y' -m");
+    expect(step.commands[1]).toContain("--base 'dev/$x'");
+  });
 });

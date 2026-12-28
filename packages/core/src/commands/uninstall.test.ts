@@ -125,6 +125,10 @@ describe("送っていないデータの次にすること（unpushedNext）", (
       `dg cannot add a remote for ${url} (config's git.data_remote), because the name it would use (${DATA_REMOTE_NAME}) is already a remote with another URL that dg did not add. Add it under another name, then sync.`,
     );
     expect(next.commands).toEqual([`git remote add <name> ${url}`, "dg sync"]);
+    // 空白を含むパスは、そのまま打てるように囲む（t1525）
+    expect(
+      unpushedNext("/my repos/data.git", { kind: "taken", name: DATA_REMOTE_NAME }).commands,
+    ).toEqual(["git remote add <name> '/my repos/data.git'", "dg sync"]);
   });
 
   it("認証情報を含む URL は、足せない理由と、認証情報を落とした URL に書き直す直し方を案内する（文に認証情報を出さない）", () => {

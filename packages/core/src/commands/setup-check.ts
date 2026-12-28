@@ -19,7 +19,7 @@ import {
   type RepoPaths,
 } from "../git/index.js";
 import { dataBranchProblem, DEFAULT_DATA_BRANCH, DEFAULT_REMOTE } from "../model/config.js";
-import { looksLikeRemoteUrl } from "../model/remote-url.js";
+import { displayRemoteUrl, looksLikeRemoteUrl } from "../model/remote-url.js";
 import { shellQuote } from "../shell-quote.js";
 import { pathExists } from "../storage/exists.js";
 import { hookInstallStateOf, type HookInstallState } from "./hook-settings.js";
@@ -179,11 +179,17 @@ async function checkBoard(paths: RepoPaths, options: SetupCheckOptions): Promise
     !looksLikeRemoteUrl(dataRemote)
   )
     return unmet(
-      `This clone has no remote named ${dataRemote} (the value of --data-remote), so dg init would stop without creating a board. Add it with git remote add ${dataRemote} <URL of the data repository>, or pass the URL itself to --data-remote, and check again`,
+      `This clone has no remote named ${dataRemote} (the value of --data-remote), so dg init would stop without creating a board. Add it with git remote add ${shellQuote(dataRemote)} <URL of the data repository>, or pass the URL itself to --data-remote, and check again`,
       [],
       { state: "data_remote_missing" },
     );
   const init = initCommandLine(options);
+  // 状態の文（文の中のコマンドも）には、URL の認証情報を落とした値を出す。直すコマンド（init）は、落とすとリモートに届かないので渡された値のまま
+  const shown = {
+    ...options,
+    remote: options.remote && displayRemoteUrl(options.remote),
+    dataRemote: dataRemote && displayRemoteUrl(dataRemote),
+  };
   if (await hasLocalDataBranch(paths))
     return unmet(
       "This clone has a deguboard branch but no worktree for it. dg init sets up the worktree from that branch",
@@ -195,26 +201,27 @@ async function checkBoard(paths: RepoPaths, options: SetupCheckOptions): Promise
   const branch = options.dataBranch ?? DEFAULT_DATA_BRANCH;
   if (remote === undefined)
     return unmet(
-      `This repository has no remote named ${codeRemote}, so there is no team board to take in. dg init creates a board here and pushes it to the code's remote once one is added. To keep the board on this machine only and never push it, run ${initCommandLine({ remote: options.remote, noDataRemote: true })}. If the code's remote has another name, pass it with --remote <name>. If the team's board is in another repository, pass it with dg init --data-remote <name or URL>`,
+      `This repository has no remote named ${displayRemoteUrl(codeRemote)}, so there is no team board to take in. dg init creates a board here and pushes it to the code's remote once one is added. To keep the board on this machine only and never push it, run ${initCommandLine({ remote: shown.remote, noDataRemote: true })}. If the code's remote has another name, pass it with --remote <name>. If the team's board is in another repository, pass it with dg init --data-remote <name or URL>`,
       [init],
       { state: "no_remote" },
     );
+  const shownRemote = displayRemoteUrl(remote);
   const found = await probeRemoteBoard(paths.topLevel, remote, branch);
   if (found.state === "board")
     return unmet(
-      `${remote} has the team's board (the ${branch} branch), and this clone has not taken it in yet. dg init takes it in`,
+      `${shownRemote} has the team's board (the ${branch} branch), and this clone has not taken it in yet. dg init takes it in`,
       [init],
       { state: "remote_board" },
     );
   if (found.state === "no_board")
     return unmet(
-      `${remote} has no board (no ${branch} branch). dg init creates a new board and pushes it. If the team's board is in another repository, pass it with dg init --data-remote <name or URL>`,
+      `${shownRemote} has no board (no ${branch} branch). dg init creates a new board and pushes it. If the team's board is in another repository, pass it with dg init --data-remote <name or URL>`,
       [init],
       { state: "remote_no_board" },
     );
   // 届かないときは直すコマンドを返さない：直すのは接続で、dg init --new-board はチームのボードと別のボードを作りうるので、人が選んだときだけにする（SY-1）
   return unmet(
-    `Cannot reach ${remote}, so whether the team has a board is unknown, and no board was created. Fix the connection (network, credentials, or the remote's URL) and check again. Only if you know the team has no board, ${initCommandLine({ ...options, newBoard: true })} starts a board now and pushes it once ${remote} can be reached. To keep the board on this machine only and never push it, run ${initCommandLine({ remote: options.remote, noDataRemote: true })}`,
+    `Cannot reach ${shownRemote}, so whether the team has a board is unknown, and no board was created. Fix the connection (network, credentials, or the remote's URL) and check again. Only if you know the team has no board, ${initCommandLine({ ...shown, newBoard: true })} starts a board now and pushes it once ${shownRemote} can be reached. To keep the board on this machine only and never push it, run ${initCommandLine({ remote: shown.remote, noDataRemote: true })}`,
     [],
     { state: "remote_unreachable", ...(found.detail ? { detail: found.detail } : {}) },
   );
