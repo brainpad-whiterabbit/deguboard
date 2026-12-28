@@ -1,0 +1,50 @@
+id: p218
+tickets: [t1487, t1489, t1490, t1491, t1495, t1488, t1492, t1494, t1493]
+after:
+  t1488:
+    - t1487
+  t1492:
+    - t1489
+    - t1491
+  t1494:
+    - t1489
+  t1493:
+    - t1492
+pending_approval: true
+details:
+  t1487:
+    scope: guide の work・parallel・all の文と guide のテスト。承認の判定、品質ゲート、dg next の出力は変えない
+    approach: 「始めるものも待つものもない」の定義を 1 か所に置いてほかから指し、マージを「承認が要らない」「承認が要る」の 2 つに分けて approval の項目で書く。Workflow の値ごとの場合分けは書かない
+    tier: standard
+  t1488:
+    scope: dg next の wait_merge の commands・ask_human・ヘルプ。マージの判定と品質ゲートは変えない
+    approach: claimCommandsOf と同じく judgeDecisions で拒否・承認・許可に分ける純粋な関数にし、値と形（PR・local）とゲートの組み合わせを関数のテストで網羅する。「何も残っていない」の言い回しは t1487 に揃える
+    tier: standard
+  t1489:
+    scope: usage・README の英日と ADR-026 の文だけ。Workflow の既定値は書き写さず、コードは変えない
+    approach: マージの知らせと承認の時期を usage に足し、聞かずにマージする場合を dg pr merge --help に合わせて言い換え、Workflow のタブの説明は Workflow の節へリンクする
+    tier: standard
+  t1490:
+    scope: 画面のテストを選ぶ対象の表とそのテストだけ
+    approach: 対象に conditions.ts と model/workflow.ts を足し、diagram.ts が実行時に直に import する core のファイルが対象にあるかを見るテストを、ブランチ戦略のグラフのテストに倣って足す
+    tier: standard
+  t1491:
+    scope: 割り当ての行と、やめる・終わりから戻すの添え書きの元。画面に出る文は変えない
+    approach: core の workflow show の diagram が、割り当てを通る場合と動きの戻し元・行き先を規則の関数から求めて返し、画面はその値を文にするだけにする
+    tier: heavy
+  t1492:
+    scope: Workflow のタブの検索の、当たった行の数の表示。設定のタブの検索は変えない
+    approach: 検索の判定は今の関数を使い、当たった行を数えて検索欄の近くに role=status の 1 文で出し、0 件の今の知らせと 1 つにまとめる
+    tier: standard
+  t1493:
+    scope: Workflow のタブの列の見出しと上限の言い方、CSS・名前の表・テストの重複、layout の画像の高さ。行の並びは変えない
+    approach: 見出しを値に合う言葉に直して上限のない列の言い方を 1 つにし、使わない CSS と重複を消し、layout の検査に図の下端が収まる確認を足す
+    tier: standard
+  t1494:
+    scope: work.gif と work.ja.gif の台本のマージの場面と録り直し。ほかの 4 本と README の文は変えない
+    approach: 選択肢の場面を、文章の知らせと人の文章の承認に替え、同じ台本から英日を録り直す
+    tier: standard
+  t1495:
+    scope: development.md の表の 1 行、コメント 1 つ、テストだけが使う export 1 つ。振る舞いは変えない
+    approach: 表とコメントを実装に合わせ、projectDirName は本番のコードから外して要るならテストの側に置く
+    tier: standard
