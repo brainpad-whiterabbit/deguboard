@@ -21,6 +21,14 @@ jobs:
     # pre-release の Release は出さない
     if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
+    # 承認者が GitHub の画面で承認するまで、この job は始まらない（t1503）。承認者は公開した本人でもよい。
+    # 防ぐもの：誤って公開した Release が、そのまま全利用者に届くこと。
+    # 防がないもの：承認者か admin のアカウントから漏れたトークン（同じアカウントで承認や設定の変更ができる）と、
+    # GitHub の Release の公開そのもの（承認の前から VSIX を落とせる）。
+    # 承認者は environment の側の設定で、ここからは見えない。environment が無いまま走ると、GitHub が承認者のない
+    # 同じ名前の environment を作り、承認なしで出る。名前は Marketplace の policy の Environment とも揃える
+    # （設定のしかたは docs/development.md の「リリース」）
+    environment: marketplace
     permissions:
       # checkout と、gh で Release の添付を落とす
       contents: read

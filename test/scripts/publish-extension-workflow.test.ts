@@ -13,7 +13,12 @@ const workflowPath = path.join(root, ".github", "workflows", "publish-extension.
 const text = readFileSync(workflowPath, "utf8");
 
 type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
-type Job = { if?: string; permissions?: Record<string, string>; steps: Step[] };
+type Job = {
+  if?: string;
+  environment?: unknown;
+  permissions?: Record<string, string>;
+  steps: Step[];
+};
 type Workflow = { on: unknown; permissions: unknown; jobs: Record<string, Job> };
 
 const { value, errors } = parseYamlValue(text);
@@ -84,6 +89,11 @@ describe("公開のワークフロー（publish-extension.yml）", () => {
 
   it("secret を使わない（Marketplace へは OIDC のトークンだけで出す）", () => {
     expect(text).not.toMatch(/\bsecrets\b/);
+  });
+
+  it("Marketplace の job は environment の marketplace を指定する（外れると人の承認なしに公開される。t1503）", () => {
+    // 名前は GitHub の environment と Marketplace の policy の Environment に登録したものと同じでなければならない
+    expect(workflow.jobs.marketplace?.environment).toBe("marketplace");
   });
 
   it("既定の権限は空で、Marketplace の job は contents: read と id-token: write だけを持つ", () => {
