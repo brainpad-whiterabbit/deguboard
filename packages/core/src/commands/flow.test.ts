@@ -11,7 +11,7 @@ import { composeGuide } from "../guide/guide.js";
 import { findGuideSection, guideSections } from "../guide/sections.js";
 import { configSchema } from "../model/config.js";
 import { countedCheckpoints, enterCheckpointName, type Checkpoint } from "../model/iteration.js";
-import { FLOW_ENTER_STAGES, type Decision } from "../model/workflow.js";
+import { FLOW_ENTER_STAGES, FLOW_TARGET_KINDS, type Decision } from "../model/workflow.js";
 import { TEST_WORKFLOW } from "../../test/helpers/workflow.js";
 import { DEFAULT_WORKFLOW, type CustomStage } from "../workflow/resolve.js";
 import { runCommand, type CommandContext } from "./define.js";
@@ -21,6 +21,7 @@ import {
   ENTER_GUIDE,
   FLOW_GUIDE,
   approvalOf,
+  assignTargetKinds,
   enterApprovalOf,
   flowNext,
   flowStageOf,
@@ -31,7 +32,7 @@ import {
   type FlowNext,
   type FlowStageName,
 } from "./flow.js";
-import { enteredStages, flowLocalPath, passedStages } from "./flow-records.js";
+import { assignCandidatesOf, enteredStages, flowLocalPath, passedStages } from "./flow-records.js";
 import { history } from "./history.js";
 import { iterationAdd, iterationClose, iterationCreate, iterationReopen } from "./iteration.js";
 import { planApprove, planClose, planCreate } from "./plan.js";
@@ -69,6 +70,40 @@ const finished = (): Partial<FlowFacts> => ({
     { id: "t1", status: "done" },
     { id: "t2", status: "abandoned" },
   ],
+});
+
+describe("割り当ての候補（assignCandidatesOf）と、割り当てを通る対象の種類（assignTargetKinds）", () => {
+  const tickets = [
+    { id: "t3", status: "in_progress" },
+    { id: "t1", status: "todo" },
+    { id: "t2", status: "todo", iteration: "s1" },
+    { id: "t4", status: "done" },
+    { id: "t5", status: "abandoned" },
+  ] as const;
+
+  it.each(["tickets", "plan"] as const)(
+    "%s の指定：Iteration に入っていない、終わっていないチケット（着手済みも）を ID の順に返す",
+    (kind) => {
+      expect(assignCandidatesOf({ kind, tickets }, false)).toEqual(["t1", "t3"]);
+    },
+  );
+
+  it("Iteration の指定と、閉じた Iteration に決まった対象では、候補はない", () => {
+    expect(assignCandidatesOf({ kind: "iteration", tickets }, false)).toEqual([]);
+    expect(assignCandidatesOf({ kind: "tickets", tickets }, true)).toEqual([]);
+    expect(assignCandidatesOf({ kind: "plan", tickets }, true)).toEqual([]);
+  });
+
+  it("割り当てを通るのは、チケットか Plan から始めた流れだけ（Iteration から始めた流れは割り当てを返さない）", () => {
+    expect(assignTargetKinds()).toEqual(["tickets", "plan"]);
+    // 求めた種類は、Iteration に入っていない todo が候補になる種類と同じ（候補の決め方を変えれば、ここも変わる）
+    const loose = { id: "t1", status: "todo" } as const;
+    expect(assignTargetKinds()).toEqual(
+      FLOW_TARGET_KINDS.filter(
+        (kind) => assignCandidatesOf({ kind, tickets: [loose] }, false).length > 0,
+      ),
+    );
+  });
 });
 
 describe("flowStageOf（流れの 8 つの規則）", () => {

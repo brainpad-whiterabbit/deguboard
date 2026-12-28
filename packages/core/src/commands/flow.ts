@@ -17,12 +17,18 @@ import {
   type GateLevel,
   type Ticket,
 } from "../model/ticket.js";
-import type { Decision, FlowDecidedStage } from "../model/workflow.js";
+import {
+  FLOW_TARGET_KINDS,
+  type Decision,
+  type FlowDecidedStage,
+  type FlowTargetKind,
+} from "../model/workflow.js";
 import { autoApplies, judgeDecisions, type Permission } from "../workflow/conditions.js";
 import { DEFAULT_WORKFLOW, type CustomStage, type ResolvedWorkflow } from "../workflow/resolve.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import {
   askedCandidates,
+  assignCandidatesOf,
   auditDoneOf,
   auditedWith,
   checkFactsOf,
@@ -299,6 +305,35 @@ export function flowStageOf(
       : "There are no target tickets",
     open,
   );
+}
+
+/**
+ * 割り当て（規則 1）を返しうる流れの対象の種類（dg workflow show が diagram に渡し、設定画面の割り当ての行の添え書きの元になる）。
+ * 写しを持たず、候補の決め方（assignCandidatesOf）と段階の決め方（flowStageOf）に、Iteration に入っていない todo 1 件を
+ * 対象の種類ごとに当てて求めるので、どちらかの規則を変えればここも変わる
+ */
+export function assignTargetKinds(): FlowTargetKind[] {
+  const loose = { id: "t1", status: "todo" } as const;
+  return FLOW_TARGET_KINDS.filter((kind) => {
+    const facts: FlowFacts = {
+      iteration: null,
+      iterationClosed: false,
+      targets: [loose],
+      releaseScope: [],
+      candidates: assignCandidatesOf({ kind, tickets: [loose] }, false),
+      asked: [],
+      checked: false,
+      audited: false,
+      releasePassed: false,
+      passedStages: [],
+      entered: [],
+      pendingPlans: [],
+      approvedPlans: [],
+      unplanned: [],
+      noAssign: false,
+    };
+    return flowStageOf(facts).name === "assign";
+  });
 }
 
 /**

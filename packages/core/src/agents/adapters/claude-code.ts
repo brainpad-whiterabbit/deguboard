@@ -74,11 +74,6 @@ type Counts = CollectedUsage["usage"];
 
 const configDir = claudeConfigDir;
 
-/** 作業ディレクトリから projects/ の下のディレクトリ名を作る（英数字以外を - にする） */
-export function projectDirName(dir: string): string {
-  return dir.replace(/[^A-Za-z0-9]/g, "-");
-}
-
 /** projects/ の下の 1 つのディレクトリの会話記録と、そのサブエージェントの会話記録 */
 async function projectFiles(dir: string): Promise<string[]> {
   const files: string[] = [];

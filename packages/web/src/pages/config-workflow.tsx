@@ -3,7 +3,7 @@
 // 行の並びは workflow.show の diagram、値は sections の行（core が省いた値を既定で埋め、値の種類と既定と違うかを決めたもの）、
 // 誰が決めるかの印は effects から引くだけで、画面は Workflow を解釈しない（値の言葉をどの表で引くかも、キーの形でなく行の種類 kind で決める）。
 // 行は最初すべて閉じ、開くとその場所の値ごとに種類・キー・値と頼む吹き出しを出す（FlowRowBox）。
-// 検索は行を消さず、当たらない行を薄くする（図の線のつながりを残すため）。
+// 検索は行を消さず、当たらない行を薄くし（図の線のつながりを残すため）、当たった行の数を図の上に 1 文で出す。
 // 値は表示言語の言葉（権限の値・条件の事実・段階）と元の値を並べて出し、既定と違う行には左の線と「変更あり」を、独自の段階には「独自の段階」の札を付ける。
 // 変更は画面でしない：値と節の見出しの頼む吹き出しから、workflow.<key> を core の ask に渡して /dgconfig に頼む
 // （エージェントが前と後の差を見せ、人の承認を得てから dg workflow set で書く。値の意味も頼んで聞く）
@@ -13,6 +13,7 @@ import { msg, shownDefaultText, tr, trCore } from "../l10n.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import type {
   DecisionEffect,
+  Status,
   WorkflowDiagram,
   WorkflowRow,
   WorkflowSection,
@@ -131,6 +132,19 @@ const STAGE_WORDS: Record<string, string> = {
   release: msg("リリース"),
   retro: msg("振り返り"),
 };
+
+/**
+ * 段階を通る流れの対象の種類の添え書き。鍵は core が返す種類（diagram の段階の targets）を「,」でつないだもの。
+ * どの場合に通るかは core が段階の規則から求める。core の返す組み合わせに文があることを、テストが core の値で確かめる
+ */
+const TARGETS_NOTES: Record<string, string> = {
+  "tickets,plan": msg("チケットか Plan から始めたときだけ通る"),
+};
+
+function targetsNote(targets: readonly string[] | null): string | undefined {
+  const note = targets && lookup(TARGETS_NOTES, targets.join(","));
+  return note ? tr(note) : undefined;
+}
 
 /** 境目の名前。鍵は「前の Status.次の Status」（core の BOUNDARIES）。どの境目にも名前があることをテストが確かめる */
 const BOUNDARY_NAMES: Record<string, string> = {
@@ -358,8 +372,8 @@ function WorkflowFlow({
     stage,
     id: `stage-${stage.id}`,
     names: [lookup(STAGE_WORDS, stage.id), stage.id, stage.skipped ? tr("外した段階") : undefined],
-    // 割り当てには、通る場合を添える（Iteration から始めた流れは割り当てを返さない）
-    note: stage.id === "assign" ? tr("チケットか Plan から始めたときだけ通る") : undefined,
+    // 対象の種類を選ぶ段階（割り当て）には、通る場合を添える。種類は core が段階の規則から求めて返す
+    note: targetsNote(stage.targets),
     values: values(
       [tr("入る"), stage.enter],
       [tr("終わり"), stage.decide],
@@ -388,23 +402,27 @@ function WorkflowFlow({
     names: [workflowRowName(diagram.skip), skipText(rowOf(diagram.skip))],
     values: values([tr("外す段階"), diagram.skip]),
   };
-  /** Status の表示名。流れの外の動きに、行き先か元の Status を添えるのに使う */
+  /** Status の表示名。流れの外の動きに、行き先か元の Status（core が動きの種類の判定から求めて返す）を添えるのに使う */
   const labels = new Map(
     [
       ...diagram.stages.flatMap((s) => s.steps ?? []).filter((s) => s.kind === "status"),
       ...diagram.exceptions.flatMap((e) => e.status ?? []),
     ].map((s) => [s.status, statusName(rowOf(s.label))] as const),
   );
-  const moveNotes: Record<WorkflowDiagram["exceptions"][number]["move"], string> = {
-    abandon: `→ ${labels.get("abandoned")}`,
-    back: tr("↑ 前の Status へ"),
-    reopen: tr("↑ {0}・{1} から", labels.get("done"), labels.get("abandoned")),
-  };
+  /** Status の表示名を「・」（英語は or）で並べる */
+  const named = (statuses: readonly Status[]) =>
+    statuses.map((s) => labels.get(s) ?? s).reduce((a, b) => tr("{0}・{1}", a, b));
+  const moveNote = (e: WorkflowDiagram["exceptions"][number]): string =>
+    ({
+      abandon: `→ ${named(e.to)}`,
+      back: tr("↑ 前の Status へ"),
+      reopen: tr("↑ {0} から", named(e.from)),
+    })[e.move];
   const exceptions = diagram.exceptions.map((e) => ({
     decide: e.decide,
     id: `exception-${e.move}`,
     names: [workflowRowName(e.decide)],
-    note: moveNotes[e.move],
+    note: moveNote(e),
     // 流れの外の列（abandoned）の表示名と上限は図の線に載らないので、そこへ動かす行の中に出す
     values: values(
       [tr("決める人"), e.decide],
@@ -486,7 +504,15 @@ function WorkflowFlow({
 
   return (
     <div className="config-flow">
-      {hits.size === 0 ? <p className="empty">{tr("該当する設定がない")}</p> : null}
+      {/* 検索の結果の 1 文。後から足した role=status は読み上げられないことがあるので、検索していない間も空のまま置く
+          （高さも空けておき、検索を始めても図が下がらないようにする） */}
+      <p className="config-flow-hits" role="status">
+        {query.trim() === ""
+          ? null
+          : hits.size === 0
+            ? tr("該当する設定がない")
+            : tr("{0} 行が当たった", hits.size)}
+      </p>
       <FlowSection id="flow" title={tr("流れの段階とチケットの Status")} tools={tools}>
         <FlowHeads name="" enter={tr("入る")} end={tr("終わり")} />
         <ol className="config-flow-stages">
