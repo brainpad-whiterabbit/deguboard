@@ -246,5 +246,15 @@ describe("記録の済んだマージの残り（decideResume）", () => {
     expect(detail).toContain("do not merge again");
     expect(detail).toContain("with a merge, not a rebase (git pull --no-rebase origin main");
     expect(detail).toContain("dg sync does not move t1 to done");
+    // $ を含むブランチ名は、そのまま打てるように囲む（t1525）
+    expect(
+      pushRefused({
+        ticket: "t1",
+        baseBranch: "rel/$x",
+        remote: "origin",
+        commit: COMMIT,
+        reason: "x",
+      }).detail,
+    ).toContain("git pull --no-rebase origin 'rel/$x' in");
   });
 });

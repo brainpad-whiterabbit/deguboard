@@ -3,6 +3,8 @@
 // 決定の組み合わせは base-update-judge.test.ts が git なしで確かめ、git を通すテスト（pr.test.ts・commands-flow-reconcile.test.ts）は
 // 経路の代表だけを見る
 
+import { shellQuote as q } from "../shell-quote.js";
+
 const short = (sha: string) => sha.slice(0, 8);
 
 /** ローカルの base に触れてよいか（git を読む前に決める）を決める事実 */
@@ -55,8 +57,8 @@ export type BaseUpdateDecision =
  */
 function baseUpdateByHand(f: Pick<BaseUpdateFacts, "branch" | "remote" | "worktree">): string {
   return f.worktree !== null
-    ? `git -C ${f.worktree} merge --ff-only ${f.remote}/${f.branch}`
-    : `git fetch ${f.remote} ${f.branch}:${f.branch}`;
+    ? `git -C ${q(f.worktree)} merge --ff-only ${q(`${f.remote}/${f.branch}`)}`
+    : `git fetch ${q(f.remote)} ${q(`${f.branch}:${f.branch}`)}`;
 }
 
 /** 進めなかったときの警告の文。マージと照合は済んでいるので、マージし直さないように言う */
@@ -88,7 +90,7 @@ export function decideBaseUpdate(f: BaseUpdateFacts): BaseUpdateDecision {
   if (f.rebasing !== null)
     return warn(
       `${f.branch} is being rebased in ${f.rebasing}`,
-      `finish or abort the rebase, then git -C ${f.rebasing} merge --ff-only ${f.remote}/${f.branch}`,
+      `finish or abort the rebase, then git -C ${q(f.rebasing)} merge --ff-only ${q(`${f.remote}/${f.branch}`)}`,
     );
   if (f.behind === undefined)
     return warn(
@@ -98,8 +100,8 @@ export function decideBaseUpdate(f: BaseUpdateFacts): BaseUpdateDecision {
     return warn(
       `local ${f.branch} (${short(f.localTip)}) has commits that ${f.remote}/${f.branch} (${short(f.remoteTip)}) does not have (unpushed commits), so it cannot be fast-forwarded`,
       f.worktree !== null
-        ? `git -C ${f.worktree} rebase ${f.remote}/${f.branch} (or merge ${f.remote}/${f.branch} there)`
-        : `git rebase ${f.remote}/${f.branch} ${f.branch} (it checks out ${f.branch}; or merge ${f.remote}/${f.branch} into it)`,
+        ? `git -C ${q(f.worktree)} rebase ${q(`${f.remote}/${f.branch}`)} (or merge ${f.remote}/${f.branch} there)`
+        : `git rebase ${q(`${f.remote}/${f.branch}`)} ${q(f.branch)} (it checks out ${f.branch}; or merge ${f.remote}/${f.branch} into it)`,
     );
   return { kind: "advance", to: f.remoteTip };
 }

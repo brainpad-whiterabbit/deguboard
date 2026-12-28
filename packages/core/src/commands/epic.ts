@@ -8,7 +8,15 @@ import { progressOf, type Progress, type Ticket } from "../model/ticket.js";
 import { closeGroupOf, judgeMergedBase, requireBaseChange, withCloseBase } from "./close-base.js";
 import { CLOSE_BASE_HELP, dropBaseHelp, judgeEpicClose } from "./close-base-judge.js";
 import { defineCommand, ok } from "./define.js";
-import { epicRef, nowIso, sortedDocs, ticketRef, ticketsInEpic, withBody } from "./helpers.js";
+import {
+  epicRef,
+  nowIso,
+  requireOpenEpic,
+  sortedDocs,
+  ticketRef,
+  ticketsInEpic,
+  withBody,
+} from "./helpers.js";
 import { ASSIGN_NOTE, hasRecord, permissionFields, recordNote } from "./permission.js";
 import { basePatchValue, groupBaseHelp } from "./ticket-base.js";
 
@@ -169,16 +177,14 @@ export const epicAdd = defineCommand({
     const result = await withWrite(
       ctx,
       async () => {
-        const epic = ctx.store.require("epic", input.epic);
-        if (epic.data.status === "closed")
-          throw new OperationError("REJECTED", `${epic.id} is closed, so tickets cannot be added`);
+        const epic = requireOpenEpic(ctx.store, input.epic, (id) => id);
         const ids: string[] = [];
         for (const ref of input.tickets) {
           const t = ctx.store.require("ticket", ref);
-          await ctx.store.update("ticket", t.id, { epic: epic.id, updated_at: nowIso(ctx) });
+          await ctx.store.update("ticket", t.id, { epic, updated_at: nowIso(ctx) });
           ids.push(t.id);
         }
-        return { epic: epic.id, tickets: ids };
+        return { epic, tickets: ids };
       },
       {
         message: (r) => `Add ${r.tickets.join(", ")} to ${r.epic}${recordNote(ctx, input)}`,

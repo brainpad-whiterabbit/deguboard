@@ -7,6 +7,7 @@ import path from "node:path";
 import { dataRemoteRef, ensureLocalDir, type RepoPaths } from "./repo.js";
 import { pathExists } from "../storage/exists.js";
 import { OperationError } from "../errors.js";
+import { redactUrlCredentials } from "../model/remote-url.js";
 import { GitError, runGit } from "./run.js";
 
 /** 手元のデータの worktree が checkout するブランチの名前（データのリモートでの名前は repo.dataBranch） */
@@ -115,7 +116,7 @@ export function hasLocalDataBranch(paths: RepoPaths): Promise<boolean> {
 
 /**
  * データのリモートにボード（データのブランチ）があるか。board は届いてある、no_board は届いてない、
- * unreachable は届かなかった（接続・認証・時間切れ。detail は git の標準エラー）
+ * unreachable は届かなかった（接続・認証・時間切れ。detail は URL の認証情報を落とした git の標準エラー）
  */
 export type RemoteBoard =
   | { state: "board" }
@@ -148,7 +149,7 @@ export async function probeRemoteBoard(
   // --exit-code の 2 は「届いて、そのブランチがない」。それ以外の失敗は届かなかった（接続・認証・時間切れ）
   if (remoteHas.code === 0) return { state: "board" };
   if (remoteHas.code === 2) return { state: "no_board" };
-  return { state: "unreachable", detail: remoteHas.stderr.trim() };
+  return { state: "unreachable", detail: redactUrlCredentials(remoteHas.stderr.trim()) };
 }
 
 /**
