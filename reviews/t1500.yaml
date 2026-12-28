@@ -1,0 +1,18 @@
+ticket: t1500
+rounds:
+  - at: 2026-12-28T07:34:38Z
+    findings:
+      - severity: light
+        category: 文書の細部の漏れ
+        cause: implementation
+        file: docs/usage.md
+        line: 470
+        reason: 積み上げたチケットの base の取り込みでは、作業ブランチへの push のほかに、手元の作業ブランチも早送りし、それを checkout した worktree のファイルも変わる（packages/core/src/commands/base-retarget.ts の takeInBase の終わりの advanceLocalBase）。文書の「作業ツリー」の項は base の早送りだけを挙げ、PR の項もリモートへの push までしか書かないので、進行中の worktree が進むことが読み取れない（docs/usage.ja.md:470 も同じ）
+        fix: PR の項に「手元の作業ブランチも、早送りできれば進める（その worktree のファイルも変わる）」を英日で一言足す
+      - severity: light
+        category: 参考の節との食い違い
+        cause: ticket
+        file: packages/web/src/l10n-en.ts
+        line: 351
+        reason: 参考の節にない packages/web/src/l10n-en.ts・components/setup-uninstall.tsx・__snapshots__/l10n-screens.en.txt・test/vscode/sidebar.vscode.ts を変えている。受け入れ条件 5（文書と画面の呼び方を揃える）に要る語の差し替えで、範囲の外ではない。節にある packages/cli/src/__snapshots__/guide.test.ts.snap は変えていないが、guide の description はそこに出ないので変更は要らない
+        fix: 直しは要らない（参考の節に画面の文のファイルを挙げていなかったことの記録）
