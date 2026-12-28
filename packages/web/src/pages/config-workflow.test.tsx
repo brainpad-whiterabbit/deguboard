@@ -622,6 +622,38 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(litRows()).toEqual(all);
   });
 
+  it.each([
+    { language: "ja", one: "1 行が当たった", many: "行が当たった", none: "該当する設定がない" },
+    { language: "en", one: "1 row matches", many: "rows match", none: "No matching settings" },
+  ] as const)(
+    "検索している間だけ、当たった行の数か、当たらない知らせのどちらか 1 文を、初めからある role=status に出す（$language）",
+    async ({ language, one, many, none }) => {
+      setLanguage(language);
+      try {
+        await mountFlow(client());
+        const input = within(panel()).getByRole("searchbox");
+        const search = (value: string) => fireEvent.change(input, { target: { value } });
+        // 文が変わる前から同じ要素がないと、読み上げられないことがある
+        const status = within(panel()).getByRole("status");
+        expect(status.textContent).toBe("");
+        search("flow.release");
+        expect(litRows()).toHaveLength(1);
+        expect(status.textContent).toBe(one);
+        search("flow");
+        expect(litRows().length).toBeGreaterThan(1);
+        expect(status.textContent).toBe(`${litRows().length} ${many}`);
+        search("zzz");
+        expect(status.textContent).toBe(none);
+        expect(within(panel()).getAllByText(none)).toEqual([status]);
+        search("  ");
+        expect(status.textContent).toBe("");
+        expect(within(panel()).getAllByRole("status")).toEqual([status]);
+      } finally {
+        setLanguage("ja");
+      }
+    },
+  );
+
   it("検索は、行に見えている名前・印の言葉・添えた文と、中の値の名前・キー・値のどれでも当たる", async () => {
     const exceptions = { abandon: "always_ask", back: "anyone", reopen: "agent_only" } as const;
     await mountFlow(client(workflowView({ ...WRITTEN_OVER_BASE, exceptions })));

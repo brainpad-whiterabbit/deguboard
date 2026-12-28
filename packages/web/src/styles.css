@@ -3275,7 +3275,9 @@ button.row-label.label-procedure[aria-pressed="true"] {
   font-size: 0.9em;
   font-variant-numeric: tabular-nums;
 }
-.config-saved {
+/* 後から文が入る知らせの行（保存した・Workflow の検索の結果）。空のときも高さを取り、文が出ても下を動かさない */
+.config-saved,
+.config-flow-hits {
   min-height: 1.4em;
   margin: 0.35rem 0;
 }
@@ -3683,8 +3685,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .config-workflow-item code {
   font-size: 0.85em;
 }
-/* 設定のタブでは「保存した」の行が範囲の説明との間を空ける。Workflow のタブにはその行がないので、ここで空ける */
-.config-scope + .config-flow,
+/* 範囲の説明との間は、設定のタブでは「保存した」の行が、Workflow のタブでは検索の結果の行が空ける。その間にこの知らせが入るときは、ここで空ける */
 .config-scope + .config-workflow-missing {
   margin-top: 0.75rem;
 }
