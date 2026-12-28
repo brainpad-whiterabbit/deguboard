@@ -12,8 +12,9 @@ permissions: {}
 
 env:
   # job が mise-action で入れる mise の版。mise 自体の版は mise.toml の [tools] では固定できないので、
-  # 手元の mise の版とは揃えない。mise.toml が新しい mise の書き方に頼るようになったら、それを読める版にここを上げる
-  MISE_VERSION: 2026.10.17
+  # 手元の mise の版とは揃えない。mise.toml が新しい mise の書き方に頼るようになったら、それを読める版にここを上げる。
+  # 上げた版で公開が通ることは、次の Release でしか確かめられない（docs/development.md の「リリース」の、タグと公開のチケット）
+  MISE_VERSION: 2026.12.19
 
 jobs:
   marketplace:
@@ -31,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
       # node と pnpm は mise.toml の版。公開の権限（OIDC のトークン）を持つ job なので、他の実行が書いたキャッシュは読まない
-      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: ${{ env.MISE_VERSION }}
           cache: false
