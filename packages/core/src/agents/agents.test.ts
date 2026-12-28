@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultConfig } from "../model/config.js";
 import { waitedSeconds, type Run } from "../model/run.js";
-import { claudeCodeAdapter, inSession, projectDirName } from "./adapters/claude-code.js";
+import { claudeCodeAdapter, inSession } from "./adapters/claude-code.js";
 import { bindFile, sightings } from "./adapters/transcript.js";
 import {
   agentNames,
@@ -134,6 +134,14 @@ async function writeTranscript(file: string, lines: unknown[]): Promise<void> {
   await writeFile(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 }
 
+/**
+ * Claude Code が作業ディレクトリから作る projects/ の下のディレクトリ名（英数字以外を - にしたもの）。
+ * Adapter は projects/ の下をすべて探し、この名前を使わない
+ */
+function projectDirName(dir: string): string {
+  return dir.replace(/[^A-Za-z0-9]/g, "-");
+}
+
 /** HOME を一時ディレクトリにした問い合わせ。作業ツリーは HOME の下の repo */
 async function setup(env: Record<string, string> = {}) {
   const home = await tempDir();
@@ -170,12 +178,6 @@ describe("Claude Code の Adapter", () => {
     await writeFile(empty, "");
     expect(await hooks.firstLineTime(empty)).toBeUndefined();
     expect(await hooks.firstLineTime(path.join(dir, "missing.jsonl"))).toBeUndefined();
-  });
-
-  it("projects/ の下の名前は作業ディレクトリの英数字以外を - にしたもの", () => {
-    expect(projectDirName("/home/a_b/deguboard.worktrees/feat/x")).toBe(
-      "-home-a-b-deguboard-worktrees-feat-x",
-    );
   });
 
   it("Run の ID を含む会話記録の、期間内の応答の使用量を message.id で重ねずに足す", async () => {

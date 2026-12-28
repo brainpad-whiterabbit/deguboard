@@ -40,7 +40,7 @@ export const BOUNDARIES = [
   { from: "review", to: "done" },
 ] as const;
 
-/** 流れの外の動き。abandon はどこからでも abandoned へ、back は前の Status へ戻す、reopen は done を戻す */
+/** 流れの外の動き。abandon はどこからでも abandoned へ、back は前の Status へ戻す、reopen は終わった Status（done・abandoned）から戻す */
 export const EXCEPTION_MOVES = ["abandon", "back", "reopen"] as const;
 export type ExceptionMove = (typeof EXCEPTION_MOVES)[number];
 
