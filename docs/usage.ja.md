@@ -159,7 +159,7 @@ v1.10.0 までの dg は `enter` を読めない。そのため `enter` を書�
 同じチケットの同じ項目を二人が違う値に変えると、同期は push の前で止まり、通知に競合した項目の remote と local の値が並ぶ。
 
 - 通知の「remote を採る」か「local を採る」を押すと、競合した項目だけがその側の値になる（ほかの変更は残る）。ターミナルでは `dg sync --resolve remote` か `dg sync --resolve local`
-- 解くまで、push と、起票・claim のようにすぐ push する書き込みは待つ
+- 解くまで何も push しない。チケット・Epic・Iteration・Plan の作成、claim、Iteration の開始と再開、チケットを Iteration に入れるか Iteration を開始する Status の変更は失敗し、何も残らない。ほかの書き込みは手元に残る
 - `config.yaml` や Workflow（`workflow.yaml`）の競合にはボタンが出ない。`dg sync` の警告にある手順で、人が手で解く
 
 エージェント向けの手順は `dg guide overview` の「When sync stops」、細部は `dg sync --help`。

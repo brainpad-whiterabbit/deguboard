@@ -119,14 +119,14 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "claim が作った作業 worktree で最初に回す準備のコマンドの引数配列（例 [mise, run, setup]）。空なら何も回さない。失敗しても claim は成功し、warnings に失敗と手で回すコマンドを出す",
     },
   // commit.mode
-  "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations":
+  "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations. Immediate operations (creating, claiming, starting or reopening an Iteration, recording an approval, a checkpoint, the Workflow, or a merge by dg merge, and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree":
     {
-      ja: "each: 書き込みのたびにコミット / batch: 作業ツリーに残し、dg commit・dg sync・即時の操作がまとめてコミット / manual: dg commit と即時の操作だけ",
+      ja: "each: 書き込みのたびにコミット / batch: 作業ツリーに残し、dg commit・dg sync・即時の操作がまとめてコミット / manual: dg commit と即時の操作だけ。即時の操作（作成・claim・Iteration の開始と再開、承認・関所・Workflow・dg merge のマージの記録、データの置き場所の変更）は、どの値でもすぐコミットして push し、作業ツリーに残した変更も一緒に送る",
     },
   // push.mode
-  "auto: push on every commit / manual: dg sync pushes (immediate operations push even in manual)":
+  "auto: push on every commit / manual: dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)":
     {
-      ja: "auto: コミットのたびに push / manual: dg sync が push する（即時の操作は manual でも push する）",
+      ja: "auto: コミットのたびに push / manual: dg sync が push する（即時の操作（commit.mode の説明にある）は manual でも、まだ push していないコミットと一緒に push する）",
     },
   // metrics.read_transcripts
   "Whether run finish and run refresh read conversation transcripts through the Adapter to fill in usage. Machines with DEGUBOARD_NO_TRANSCRIPTS never read them, even when true":
@@ -387,14 +387,16 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Commit on every write": { ja: "書き込みのたびにコミットする" },
   "Leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together":
     { ja: "作業ツリーに残し、dg commit・dg sync・即時の操作でまとめてコミットする" },
-  "Commit only on dg commit and immediate operations": {
-    ja: "dg commit と即時の操作のときだけコミットする",
-  },
+  "Commit only on dg commit and immediate operations, which also commit the changes left in the working tree":
+    {
+      ja: "dg commit と即時の操作のときだけコミットする（作業ツリーに残した変更も一緒にコミットする）",
+    },
   // push.mode（auto・manual）
   "Push on every commit": { ja: "コミットのたびに push する" },
-  "dg sync pushes (immediate operations push even in manual)": {
-    ja: "dg sync が push する（即時の操作は manual でも push する）",
-  },
+  "dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)":
+    {
+      ja: "dg sync が push する（即時の操作（commit.mode の説明にある）は manual でも、まだ push していないコミットと一緒に push する）",
+    },
   // merge.method（squash・merge・rebase）
   "Squash the PR's commits into one commit": { ja: "PR のコミットを 1 つにまとめる" },
   "Make a merge commit": { ja: "マージコミットを作る" },
