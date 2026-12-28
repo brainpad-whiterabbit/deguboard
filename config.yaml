@@ -41,7 +41,6 @@ actions:
     - mise
     - run
     - check:pre-review
-  shell: false
 worktree:
   root: ../<repo>.worktrees
   setup:
