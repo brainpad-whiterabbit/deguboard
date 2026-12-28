@@ -2,13 +2,6 @@ ticket: t1482
 rounds:
   - at: 2026-12-28T00:49:00Z
     findings:
-      - severity: heavy
-        category: documents not updated with the changed procedure
-        cause: implementation
-        file: packages/core/src/commands/next.ts
-        line: 916
-        reason: "ask_human of wait_merge still says, unconditionally, to ask a person whether to merge with the choices \"merge it, or not yet\". This PR changed the procedure: at wait_merge the agent tells the human in plain text and goes on, and asks with choices only when nothing is left to start or wait for. Before this PR, step 2 of \"Merging after approval\" (ask with the choices) matched this text; now guide-work.md:70 cites the same ask_human as the plain-text notice, so the two contradict. The agent reads this text exactly when next returns wait_merge, and asking with choices there stops the flow until the human answers, which is the waiting this ticket removes. The PR body lists next.ts as checked and says it does not state the timing, but it does tell the agent to ask with choices at that step. The ticket's References also name wait_merge of dg next."
-        fix: 'Reword ask_human so it follows the guide: tell the person in plain text that the PR (or work branch) can be merged, go on with other tickets without waiting, and ask with the choices (merge it, or not yet) only when nothing is left to start or wait for. Do the same for the sentence for a PR that does not meet the gate. Align the wait_merge sentence of the help (next.ts:996, "ask_human always asks whether to merge the PR"), and update the assertion at next.test.ts:422 so it checks the timing.'
       - severity: light
         category: wording
         cause: implementation
@@ -22,6 +15,29 @@ rounds:
         file: packages/core/src/guide/guide-parallel.md
         line: 15
         reason: '"Nothing is left to start or wait for" is defined as `ready` of the Plan being empty and no subagent running. With dg pr ready now limited to one at a time, reviewed tickets can queue for their own ready or merge_base step while both conditions hold, so read literally the agent would ask with choices while PRs still wait to be put out. The same definition is in guide-work.md:63 and 143.'
+        fix: Add to the definition that no ticket has a step left that the parent can do (merge_base, ready, or a running dg pr ready), in the three places.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-parallel.md
+        line: 12
+        reason: The two sub-items cover only a flow started with --auto (approval.auto_ok) and a merge that needs approval. On a board whose review to done value is anyone, a merge needs no asking without --auto, and auto_ok is false, so neither item covers it. guide-work.md:62 covers it with "A merge that needs no asking".
+        fix: Start the item from "When a merge needs no asking" and give the --auto flow with approval.auto_ok as one case of it.
+  - at: 2026-12-28T00:52:53Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-work.md
+        line: 36
+        reason: The paragraph after the list of kinds says that for wait_merge with no Plan the agent goes to "Choosing the next step" and asks with its choices "instead". The changed wait_merge item (line 30) says to merge at once when the merge needs no asking. For a ticket with no Plan whose merge needs no asking, the two give different steps.
+        fix: 'Limit the paragraph to a merge that needs approval, for example: "For wait_merge (when the merge needs approval), wait_human, ...".'
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/guide/guide-parallel.md
+        line: 15
+        reason: '"Nothing is left to start or wait for" is defined as `ready` of the Plan being empty and no subagent running. With dg pr ready now limited to one at a time, reviewed tickets can queue for their own ready or merge_base step while both conditions hold, so read literally the agent would ask with choices while PRs still wait to be put out. The same definition is in guide-work.md:63 and 143. The ask_human of dg next now uses the same phrase and relies on this definition.'
         fix: Add to the definition that no ticket has a step left that the parent can do (merge_base, ready, or a running dg pr ready), in the three places.
       - severity: light
         category: wording
