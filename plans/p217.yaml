@@ -5,7 +5,7 @@ after:
     - t1479
   t1481:
     - t1480
-pending_approval: true
+pending_approval: false
 details:
   t1479:
     scope: workflow.show に図の並び（段階・Status・境目・外した段階）と権限の値ごとの効き方を足し、ヘルプとテキスト出力も直す。sections の行の形と画面は変えない
@@ -23,3 +23,5 @@ details:
     scope: guide の parallel・work・all で、マージの承認を知らせる時期、--auto のマージの時期、マージと ready の順番を決めて揃える。承認の要否の判定と品質ゲートの条件は変えない
     approach: 3 つの guide の食い違う記述を書き換え、決めた手順を guide.test.ts が名指しで確かめる。スナップショットも更新する
     tier: standard
+approved_by: maji
+approved_at: 2026-12-28T00:42:28Z
