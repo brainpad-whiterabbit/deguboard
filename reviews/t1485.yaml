@@ -1,0 +1,11 @@
+ticket: t1485
+rounds:
+  - at: 2026-12-28T06:58:38Z
+    findings:
+      - severity: light
+        category: 文言（根拠の言い過ぎ）
+        cause: implementation
+        file: docs/guide-notes/import.md
+        line: 8
+        reason: 根拠の行は、t1488 で抜けた guide・guide のテスト・snapshot が `wait_merge` の検索ですべて当たると書くが、t1488 の PR（#1390）が変えた guide-release.md も参考の節になく、分岐元（e06c6ff2c の親）では `wait_merge` に当たらない。当たるのは見直しの指摘が挙げた guide-work.md・guide-review.md・guide-done.md だけなので、検索だけで全部見つかると読めて効き目を大きく見せる
+        fix: 「the guides ... that t1488 missed all come up」を、見直しの指摘が挙げたものに限る言い方（例：the three guides, the guide test, and the snapshot that the review of t1488 reported missing all come up in a search for `wait_merge`）にする
