@@ -93,10 +93,10 @@ retro:
             - dg metrics show --iteration <S> (total.output, total.input, total.cache_read, total.cache_write, total.runs, total.missing, total.estimated_runs)
           unmeasured: The tokens of the Runs with no count, of work done with no Run, and of the tickets carried over (their Runs follow the ticket's current Iteration)
         tickets-and-lines:
-          definition: "The number of tickets of <S> by how they ended: done, abandoned, and carried over (the tickets taken out of <S> when it was closed), and the changed lines of the tickets of <S> that have lines (the sum of lines.additions and the sum of lines.deletions, with their total). Give the number of done tickets with no lines with it"
+          definition: "The number of tickets of <S> by how they ended: done, abandoned, and carried over (the tickets taken out of <S> when it was closed), and the changed lines of the tickets of <S> that have lines (the sum of lines.additions and the sum of lines.deletions, with their total). Leave out the lines of promote tickets (the tickets with promote: their PR carries again the changes of the tickets merged into the branch they bring in), whether they have lines or not. Give the number of done tickets with no lines (promote tickets not counted) and the number of promote tickets left out with it"
           sources:
             - dg iteration show <S> (progress.by_status.done, progress.by_status.abandoned, carried_over)
-            - dg ticket list --iteration <S> --include-abandoned (status, lines.additions, lines.deletions)
+            - dg ticket list --iteration <S> --include-abandoned (status, promote, lines.additions, lines.deletions)
           unmeasured: The changed lines of work with no merged PR (lines are recorded only from a merged PR, so every ticket has none when config's review.mode is local), the work done on the carried-over tickets, and how much of the lines is generated or moved text
         lead-time:
           definition: "The lead time of each done ticket of <S> that has both a branch_at and a merge time: the hours from branch_at to the merge (mergedAt of the ticket's PR; for a ticket with no PR and a merge record, merged.at of the ticket, which is what dg merge records when config's review.mode is local). Give the median and the maximum, the ID of the ticket with the maximum, and the number of done tickets left out (no branch_at, or no merge time) with it. Treat an Iteration where every done ticket is left out as unmeasured"
