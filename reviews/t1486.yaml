@@ -23,3 +23,25 @@ rounds:
         line: 1
         reason: 'Two rules with separate Basis lines and drop conditions now share one paragraph, so "Drop this rule" on line 2 does not say which of them it drops (development.md: one rule is 1-2 sentences plus one Basis line; import.md separates rules with a blank line). The last clause, "a ticket that changes fewer than 4 files stays light", also lost the documents-only limit when read alone.'
         fix: Split into two blocks separated by a blank line, each with its rule and its Basis line (the decision-change rule with t1307, the 4-file rule with t1471), and write "with fewer than 4 files it stays light".
+    handed:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/guide-notes/plan.md
+        line: 3
+        reason: '"0.375 (6 of 16 reviewed tickets)" reads as if 6 of the 16 tickets had heavy findings. The metric is heavy findings divided by reviewed tickets: 6 findings over 16 tickets, and 4 of the 6 were in t1471 alone.'
+        fix: Write "0.375 (6 heavy findings over 16 reviewed tickets)".
+      - severity: light
+        category: drop condition
+        cause: implementation
+        file: docs/guide-notes/plan.md
+        line: 3
+        reason: The drop threshold (0.375) is the very value that led to the rule, so the rule would be dropped after 3 Iterations with no improvement at all. The existing heavy-per-reviewed rules (plan.md line 2, work.md) use the value before the rise, and other rules use grade A.
+        fix: Use a value better than s55, such as grade A of heavy-per-reviewed (0.2 or lower), for 3 Iterations in a row.
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/guide-notes/plan.md
+        line: 1
+        reason: 'Two rules with separate Basis lines and drop conditions now share one paragraph, so "Drop this rule" on line 2 does not say which of them it drops (development.md: one rule is 1-2 sentences plus one Basis line; import.md separates rules with a blank line). The last clause, "a ticket that changes fewer than 4 files stays light", also lost the documents-only limit when read alone.'
+        fix: Split into two blocks separated by a blank line, each with its rule and its Basis line (the decision-change rule with t1307, the 4-file rule with t1471), and write "with fewer than 4 files it stays light".
