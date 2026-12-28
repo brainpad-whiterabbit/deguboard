@@ -21,16 +21,39 @@ function isListed(file: string): boolean {
   return SCREEN_PATHS.some((entry) => entry.pattern.test(file));
 }
 
+/**
+ * files が実行時に直に使うファイル（相対の import と re-export の先）。
+ * 型だけの import（import type・export type）は実行時に消え、画面の中身を変えないので除く
+ */
+function runtimeImports(files: readonly string[]): string[] {
+  const imported = new Set<string>();
+  for (const from of files) {
+    const source = readFileSync(path.join(repoRoot, from), "utf8");
+    for (const match of source.matchAll(
+      /^(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+["']([^"']+)["']/gm,
+    )) {
+      const file = resolveImport(from, match[1] ?? "");
+      if (file !== undefined) imported.add(file);
+    }
+  }
+  return [...imported];
+}
+
 /** 設定画面のブランチ戦略のグラフを組む model */
 const graphModels = [
   "packages/core/src/model/branching.ts",
   "packages/core/src/model/branching-graph.ts",
 ];
 
-/** 準備が呼ぶ・検査が画面から動かす core のコマンドの定義と、その判定と、グラフの中身を決める model のファイル（表に載せたもの） */
+/** 設定画面の Workflow のタブの図の並びと印の元を決めるファイル */
+const workflowDiagram = "packages/core/src/workflow/diagram.ts";
+
+/** 準備が呼ぶ・検査が画面から動かす core のコマンドの定義と、その判定と、グラフと Workflow の図の中身を決めるファイル（表に載せたもの） */
 const coreFiles = [
   "packages/core/src/workflow/resolve.ts",
-  "packages/core/src/workflow/diagram.ts",
+  workflowDiagram,
+  "packages/core/src/workflow/conditions.ts",
+  "packages/core/src/model/workflow.ts",
   "packages/core/src/commands/ticket.ts",
   "packages/core/src/commands/iteration.ts",
   "packages/core/src/commands/epic.ts",
@@ -108,7 +131,7 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
     { name: "表にない core のコマンド", file: "packages/core/src/commands/gate-check.ts" },
     {
       name: "表にない Workflow のファイル",
-      file: "packages/core/src/workflow/conditions.ts",
+      file: "packages/core/src/workflow/reconcile.ts",
     },
     { name: "表にない core のモデル", file: "packages/core/src/model/ticket.ts" },
     { name: "core のテスト", file: "packages/core/src/commands/ticket.test.ts" },
@@ -190,21 +213,18 @@ describe("対象のパスの表（SCREEN_PATHS）", () => {
   });
 
   it("ブランチ戦略のグラフを組む model が直に使う model は、すべて表にある", () => {
-    // グラフの中身を決める処理を別の model に移したり足したりすると、その変更で画面の検査が回らなくなる。表に足し忘れないように見る。
-    // 型だけの import（import type・export type）は実行時に消え、グラフの中身を変えないので除く
-    const imported = new Set<string>();
-    for (const model of graphModels) {
-      const source = readFileSync(path.join(repoRoot, model), "utf8");
-      for (const match of source.matchAll(
-        /^(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+["']([^"']+)["']/gm,
-      )) {
-        const file = resolveImport(model, match[1] ?? "");
-        if (file !== undefined) imported.add(file);
-      }
-    }
+    // グラフの中身を決める処理を別の model に移したり足したりすると、その変更で画面の検査が回らなくなる。表に足し忘れないように見る
+    const imported = runtimeImports(graphModels);
     // 読み方が壊れて何も見なくなったら気づけるように、今の import を 1 つ確かめる
-    expect([...imported]).toContain("packages/core/src/model/ticket-base.ts");
-    expect([...imported].filter((file) => !isListed(file))).toEqual([]);
+    expect(imported).toContain("packages/core/src/model/ticket-base.ts");
+    expect(imported.filter((file) => !isListed(file))).toEqual([]);
+  });
+
+  it("Workflow の図の中身を決める workflow/diagram.ts が直に使う core のファイルは、すべて表にある", () => {
+    // 図の並びや印の元を決める処理をほかのファイルに移すと、その変更で画面の検査が回らなくなる（グラフの model と同じ）
+    const imported = runtimeImports([workflowDiagram]);
+    expect(imported).toContain("packages/core/src/model/workflow.ts");
+    expect(imported.filter((file) => !isListed(file))).toEqual([]);
   });
 
   it("どの行も、どれかのタスクを回す", () => {
