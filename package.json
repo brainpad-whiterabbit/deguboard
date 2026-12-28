@@ -35,8 +35,8 @@
     "@types/node": "24.19.5",
     "@vscode/test-electron": "3.1.0",
     "gifenc": "1.0.3",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
     "playwright-core": "1.66.0-alpha-2026-12-10",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
