@@ -385,6 +385,29 @@ describe("dg guide の人の承認の約束", () => {
     );
   });
 
+  it("release は、wait_merge が承認の引数のない形を返しても、リリースの PR のマージ（review.mode: local も）は先に人に聞くと書き、overview の承認の規則 1 と work はそこを指す（t1488）", async () => {
+    // dg next はリリースのチケットを区別しないので、規則 1 のとおりに commands を実行すると、聞かずにマージしてしまう
+    const approval = step(section(await readGuide("release"), "## Release steps"), 3)
+      .split("\n")
+      .find((line) => line.includes("**Get approval before doing**"));
+    for (const word of [
+      "ask first also when `wait_merge` of `dg next` gives a command with no approval flag",
+      "or `dg merge <id>` with `review.mode: local`",
+      "this bullet comes before rule 1 of the approval rule of `dg guide overview`",
+    ])
+      expect(approval, word).toContain(word);
+    const pointer = '"Get approval before doing" in `dg guide release`';
+    const rule = (await readGuide("overview"))
+      .split("\n")
+      .find((line) => line.includes("**A command that dg gave is run as given.**"));
+    expect(rule).toContain(
+      `The one exception is the merge of a release PR, which follows ${pointer}`,
+    );
+    expect(section(await readGuide("work"), "## Merging after approval")).toContain(
+      `follows ${pointer} instead, whatever form \`commands\` give`,
+    );
+  });
+
   it("work・all・done は、人がマージを承認したときだけ承認者を渡してマージし、断られたらマージせずに待つと書く。--auto で聞かずにマージするときは承認者を渡さず --auto を渡し、approval.auto_ok のときだけにする（t883）", async () => {
     const merging = section(await readGuide("work"), "## Merging after approval");
     for (const word of [
@@ -525,10 +548,16 @@ describe("dg guide の人の承認の約束", () => {
     expect(section(all, "## Going ahead without asking with `--auto`")).toContain(
       "When `approval.required` and `approval.auto_ok` are both false, the merge needs no approval and `--auto` would be refused: merge in the same way without `--auto`",
     );
-    // dg next はいつも承認の要る形を返すので、承認のない --approved-by を渡させない
+  });
+
+  it("work は、wait_merge の commands が値に合う形（承認の引数なし・--approved-by human・人に頼む文）を返すと書き、人だけがマージできるボードではエージェントに打たせない（t1488）", async () => {
+    const work = section(await readGuide("work"), "## Merging after approval");
     expect(work).toContain(
-      "Leave out the `--approved-by human` that `commands` of `wait_merge` carry",
+      "`commands` of `wait_merge` give the merge in the form that fits: with no approval flag, with `--approved-by human`, or, where only a human can merge, as a sentence asking a human to run it",
     );
+    expect(work).toContain("Where only a human can merge, do not run it, even after an approval");
+    // dg next がいつも承認の要る形を返していたときの、引数を外させる文を戻さない
+    expect(work).not.toContain("Leave out the `--approved-by human`");
   });
 
   it("done・review は、マージを聞くのは承認の要るときだけと書き、要否と手順は work の節を指す（review.mode: local も同じ。t1487）", async () => {
@@ -554,7 +583,9 @@ describe("dg guide の人の承認の約束", () => {
     const local = section(review, "## Quality gate")
       .split("\n")
       .find((line) => line.includes("When `review.mode` is `local`"));
-    expect(local).toContain(`for a merge that needs no approval, the ${pointer} gives the form`);
+    expect(local).toContain(
+      `in the form that fits whether the merge needs approval on this board (the ${pointer})`,
+    );
   });
 
   it("エージェントの claim は dg next の commands が返す形のまま行い、承認がなければ人に聞き、--approved-by human は人の指示か承認があるときだけ渡す（ST-2・t1051）", async () => {
