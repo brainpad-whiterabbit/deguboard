@@ -159,7 +159,7 @@ The meaning of each item is in `dg workflow show --help`, and stages of your own
 When two people change the same field of a ticket to different values, sync stops before the push. The notification shows the remote and local values of the conflicting field side by side.
 
 - Press "Take remote" or "Take local" in the notification, and only the conflicting field takes that side's value (other changes stay). In a terminal, use `dg sync --resolve remote` or `dg sync --resolve local`.
-- Until the conflict is resolved, the push waits, and so do writes that push right away, such as creating tickets and claims.
+- Until the conflict is resolved, nothing is pushed. Creating a ticket, claiming one, and starting or reopening an Iteration fail, and other writes stay on your machine.
 - Conflicts in `config.yaml` or in the Workflow (`workflow.yaml`) get no buttons. Resolve them by hand, following the warning from `dg sync`.
 
 For agents, see the "When sync stops" section of `dg guide overview`. For details, see `dg sync --help`.

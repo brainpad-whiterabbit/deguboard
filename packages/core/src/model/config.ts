@@ -377,12 +377,13 @@ export const configSchema = z.looseObject({
       mode: described(z.enum(COMMIT_MODES).default("batch"), {
         summary: "When ticket writes are committed",
         description:
-          "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations",
+          "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations. Immediate operations (creating, claiming, starting or reopening an Iteration, recording an approval, a checkpoint, the Workflow, or a merge by dg merge, and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree",
         options: {
           each: "Commit on every write",
           batch:
             "Leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together",
-          manual: "Commit only on dg commit and immediate operations",
+          manual:
+            "Commit only on dg commit and immediate operations, which also commit the changes left in the working tree",
         },
       }),
     })
@@ -392,10 +393,11 @@ export const configSchema = z.looseObject({
       mode: described(z.enum(PUSH_MODES).default("auto"), {
         summary: "When commits are pushed",
         description:
-          "auto: push on every commit / manual: dg sync pushes (immediate operations push even in manual)",
+          "auto: push on every commit / manual: dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)",
         options: {
           auto: "Push on every commit",
-          manual: "dg sync pushes (immediate operations push even in manual)",
+          manual:
+            "dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)",
         },
       }),
     })

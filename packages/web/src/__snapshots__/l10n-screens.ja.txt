@@ -314,7 +314,7 @@ manual
 commit.mode
 [aria-label] 選んでいる値の説明
 manual
-dg commit と即時の操作のときだけコミットする
+dg commit と即時の操作のときだけコミットする（作業ツリーに残した変更も一緒にコミットする）
 commit.mode
 push の仕方
 [title] 既定の auto に戻す
