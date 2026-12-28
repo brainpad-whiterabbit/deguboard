@@ -109,7 +109,15 @@ import {
   requirePermission,
   type Granted,
 } from "./permission.js";
-import { dependents, nowIso, openPlanOf, sortedDocs, ticketRef, withBody } from "./helpers.js";
+import {
+  dependents,
+  nowIso,
+  openPlanOf,
+  requireOpenEpic,
+  sortedDocs,
+  ticketRef,
+  withBody,
+} from "./helpers.js";
 import {
   agentFromEnv,
   closeOpenedRunUnlessClosed,
@@ -357,13 +365,6 @@ function buildTicket(
     created_at: now,
     updated_at: now,
   };
-}
-
-function requireOpenEpic(store: Store, ref: string) {
-  const epic = store.require("epic", ref);
-  if (epic.data.status === "closed")
-    throw new OperationError("REJECTED", `Epic ${epic.id} is closed, so tickets cannot be added`);
-  return epic.id;
 }
 
 function requireIteration(store: Store, ref: string) {

@@ -18,6 +18,16 @@ const TYPES: Record<string, string> = {
   ".map": "application/json",
 };
 
+/**
+ * ほかのサイトの枠（iframe など）への埋め込みを断る：画面は認証を持たないので、透明にして重ねたページに人の操作を横取りさせない。
+ * 同じオリジンには許す（scripts/record-gifs.mjs が外枠のページに画面を iframe で入れて録る）。
+ * x-frame-options は frame-ancestors を読まない古いブラウザのため
+ */
+const FRAME_HEADERS = {
+  "content-security-policy": "frame-ancestors 'self'",
+  "x-frame-options": "SAMEORIGIN",
+};
+
 /** root の下のファイルを返す。root の外に出るパスは拒否する。返せたら true */
 export async function serveStatic(
   root: string,
@@ -34,7 +44,10 @@ export async function serveStatic(
       ? path.join(root, "index.html")
       : undefined;
   if (!file) return false;
-  res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+  res.writeHead(200, {
+    "content-type": TYPES[path.extname(file)] ?? "application/octet-stream",
+    ...FRAME_HEADERS,
+  });
   await new Promise<void>((resolve, reject) => {
     createReadStream(file).on("error", reject).on("end", resolve).pipe(res);
   });

@@ -19,6 +19,14 @@ describe("judgePrBase（PR の向き先とチケットの base の一致）", ()
     expect(judged.detail).toContain("dg ticket update t12 --base main");
   });
 
+  it("直し方のコマンドは、$ を含むブランチ名をそのまま打てるように囲む（t1525）", () => {
+    const judged = judgePrBase(7, { base: "old/$y" }, { ticket: "t12", base: "rel/$x" });
+    if (judged.ok) throw new Error("拒まない");
+    expect(judged.detail).toContain("gh pr edit 7 --base 'rel/$x' (");
+    expect(judged.detail).toContain("pulls/7 -f 'base=rel/$x')");
+    expect(judged.detail).toContain("dg ticket update t12 --base 'old/$y'");
+  });
+
   it("名前は大文字と小文字を区別する（Git のブランチ名として別のもの）", () => {
     expect(judgePrBase(7, { base: "Main" }, { ticket: "t12", base: "main" }).ok).toBe(false);
   });

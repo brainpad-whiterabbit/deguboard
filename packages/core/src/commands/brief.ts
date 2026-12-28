@@ -18,6 +18,7 @@ import {
 } from "../model/ticket.js";
 import { findingKey, findingText, latestRoundSince, splitFindings } from "../run/findings.js";
 import { readReviewFindings } from "../run/review-list.js";
+import { shellQuote as q } from "../shell-quote.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { openPlanOf, ticketRef } from "./helpers.js";
 import { hooksSilentWarning, takeHookWarnings } from "./hook-sessions.js";
@@ -67,6 +68,10 @@ export interface Brief {
   /** サブエージェントに貼る文。先頭の行が印 */
   text: string;
 }
+
+/** git diff に渡す範囲。作業ブランチがまだなければ、読み手が埋める <branch> を囲まずに置く */
+const diffRange = (base: string, branch: string | undefined): string =>
+  branch === undefined ? `${q(base)}...<branch>` : q(`${base}...${branch}`);
 
 /** 文の事実から、役の文を組む（純粋な関数。文の形の正本はテストのスナップショット） */
 export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string): string {
@@ -144,7 +149,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         "Base",
         f.local
           ? `${f.baseBranch} (the ticket's base branch: \`dg merge\` merges ${promote.from} into it).`
-          : `${f.baseBranch} (the ticket's base branch: make the PR with \`gh pr create --draft --base ${f.baseBranch} --head ${promote.from}\`).`,
+          : `${f.baseBranch} (the ticket's base branch: make the PR with \`gh pr create --draft --base ${q(f.baseBranch)} --head ${q(promote.from)}\`).`,
       ),
       ...plan,
       item(
@@ -187,7 +192,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         "Base",
         f.local
           ? `${f.baseBranch} (the ticket's base branch: the work branch was cut from it and \`dg merge\` merges into it).`
-          : `${f.baseBranch} (the ticket's base branch: the work branch was cut from it, so make the PR with \`--base ${f.baseBranch}\`).`,
+          : `${f.baseBranch} (the ticket's base branch: the work branch was cut from it, so make the PR with \`--base ${q(f.baseBranch)}\`).`,
       ),
       ...plan,
       // local の形では、Run の開始より後の作業ブランチのコミットでフックが実装の Run を success で閉じる（t1305）。
@@ -230,8 +235,8 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         // コードのリモートがなければ取り込む先がないので、手元の base と作業ブランチの差分を読ませる（t1239）
         // 統合チケットの from は手元で checkout しないので、取り込んだリモートの from と比べる（t1345）
         f.remote
-          ? `After \`git fetch ${f.remote}\`, look at \`git diff ${f.remote}/${f.baseBranch}...${promote ? `${f.remote}/${promote.from}` : (f.branch ?? "<branch>")}\`.`
-          : `The code has no remote, so do not fetch; look at \`git diff ${f.baseBranch}...${f.branch ?? "<branch>"}\`.`,
+          ? `After \`git fetch ${q(f.remote)}\`, look at \`git diff ${diffRange(`${f.remote}/${f.baseBranch}`, promote ? `${f.remote}/${promote.from}` : f.branch)}\`.`
+          : `The code has no remote, so do not fetch; look at \`git diff ${diffRange(f.baseBranch, f.branch)}\`.`,
       ),
       item(
         "Ticket body",
