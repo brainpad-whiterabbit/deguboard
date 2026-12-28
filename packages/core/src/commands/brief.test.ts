@@ -121,6 +121,21 @@ describe("サブエージェントに渡す文の形（brief）", () => {
     expect(text).not.toContain("git fetch");
   });
 
+  it("文の中のコマンドは、$ を含むブランチ名をそのまま打てるように囲む。まだないブランチの <branch> は囲まない（t1525）", () => {
+    const over = { baseBranch: "rel/$x", branch: "t12-$y" };
+    expect(composeBrief("implement", facts(over))).toContain("`--base 'rel/$x'`");
+    const promote = { from: "dev/$z", to: "rel/$x" };
+    expect(composeBrief("implement", facts({ ...over, promote }))).toContain(
+      "--base 'rel/$x' --head 'dev/$z'`",
+    );
+    const review = (more: Partial<BriefFacts>) =>
+      composeBrief("review", facts({ ...over, step: "review", ...more }));
+    expect(review({})).toContain("`git diff 'origin/rel/$x...t12-$y'`");
+    expect(review({ promote })).toContain("`git diff 'origin/rel/$x...origin/dev/$z'`");
+    expect(review({ remote: null })).toContain("`git diff 'rel/$x...t12-$y'`");
+    expect(review({ branch: undefined })).toContain("`git diff 'origin/rel/$x'...<branch>`");
+  });
+
   it("PR を使わない形（local）では、どの役の文も PR を作らせず、作業ブランチを渡し、ready を dg ready と書く（t1244）", () => {
     const implement = composeBrief("implement", facts({ local: true, pr: undefined }));
     expect(implement).toContain(

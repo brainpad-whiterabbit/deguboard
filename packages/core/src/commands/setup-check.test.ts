@@ -288,6 +288,35 @@ describe("checkSetup：ボード", () => {
     expect((await git(f.cloneB, ["remote"])).stdout.trim()).toBe("origin");
   });
 
+  it("データのリモートの URL の認証情報は、どの状態の文にも git の出力にも出さず、直すコマンドにだけ残す（t1525）", async () => {
+    const f = await fixture();
+    const env = await emptyEnv();
+    const dataRemote = "https://user:s3cret@example.com/team/kanban.git";
+    // 認証情報つきの URL を、手元の bare リポジトリに読み替えて届かせる
+    await git(f.cloneB, ["config", `url.${f.remoteDir}.insteadOf`, dataRemote]);
+    const board = async (url: string) =>
+      byId(await checkSetup({ cwd: f.cloneB, env, dataRemote: url })).board;
+
+    const none = await board(dataRemote);
+    expect(none.state).toBe("remote_no_board");
+    await initAndPush(f.cloneA);
+    const team = await board(dataRemote);
+    expect(team.state).toBe("remote_board");
+    // 届かない：文の中の dg init --new-board も落とした URL で出す
+    const lost = await board("https://user:s3cret@127.0.0.1:1/team/kanban.git");
+    expect(lost.state).toBe("remote_unreachable");
+    expect(lost.message).toContain(
+      "dg init --new-board --data-remote https://127.0.0.1:1/team/kanban.git",
+    );
+    for (const item of [none, team, lost]) {
+      expect(item.message).toMatch(/https:\/\/(example\.com|127\.0\.0\.1:1)\/team\/kanban\.git/);
+      expect(`${item.message}\n${item.detail ?? ""}`).not.toMatch(/s3cret|user:/);
+    }
+    // URL がないと動かないので、直すコマンドは伏せない
+    expect(none.fix).toEqual([`dg init --data-remote ${dataRemote}`]);
+    expect(team.fix).toEqual([`dg init --data-remote ${dataRemote}`]);
+  });
+
   it("コードのリモートが origin でないときは、渡した名前のリモートを確かめ、直すコマンドにも同じ引数を付ける", async () => {
     const f = await fixture();
     await initAndPush(f.cloneA);

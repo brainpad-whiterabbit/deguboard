@@ -41,6 +41,7 @@ import {
   displayRemoteUrl,
   type DataRemoteDecision,
 } from "../model/remote-url.js";
+import { shellQuote as q } from "../shell-quote.js";
 import { pathExists } from "../storage/exists.js";
 import { readDataTarget } from "../storage/remote-name.js";
 import { Store } from "../storage/store.js";
@@ -136,20 +137,20 @@ export function unpushedNext(
     case "add":
       return { reason: null, commands: ["dg sync"] };
     case "missing":
-      return { reason: null, commands: [`git remote add ${configured} <URL>`, "dg sync"] };
+      return { reason: null, commands: [`git remote add ${q(configured)} <URL>`, "dg sync"] };
     // dg がリモートを足せないので、dg sync も DATA_REMOTE_MISSING で止まる。足せない理由と直し方を案内する
     case "taken": {
       const url = displayRemoteUrl(configured);
       return {
         reason: `dg cannot add a remote for ${url} (config's git.data_remote), because the name it would use (${bound.name}) is already a remote with another URL that dg did not add. Add it under another name, then sync.`,
-        commands: [`git remote add <name> ${url}`, "dg sync"],
+        commands: [`git remote add <name> ${q(url)}`, "dg sync"],
       };
     }
     case "credentials": {
       const url = displayRemoteUrl(configured);
       return {
         reason: `dg does not add a remote from ${url} (config's git.data_remote), because the URL carries credentials. Write the URL without them and keep them in git's credential helper, then sync.`,
-        commands: [`dg config set git.data_remote ${url}`, "dg sync"],
+        commands: [`dg config set git.data_remote ${q(url)}`, "dg sync"],
       };
     }
   }
@@ -309,7 +310,7 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
       target: `${remote}/${target.branch}`,
       reason:
         "The board data stays on the remote: the team shares it, and deleting it cannot be undone. dg init takes it in again. Without dg it is still readable with git show",
-      commands: [`git push ${remote} --delete ${target.branch}`],
+      commands: [`git push ${q(remote!)} --delete ${q(target.branch)}`],
     });
   // データ専用のリモート（コードのリモートと別の名前）と、dg が足したリモート。dg が足すのは deguboard-data と、チームの URL を
   // 変えた後の番号を付けた名前（印で見分ける）。印を付ける前の dg が足した deguboard-data は印がないので、名前でも拾う
@@ -322,7 +323,7 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
       kind: "data_remote",
       target: name,
       reason: "The registration of the data remote stays, so dg init can take the board in again",
-      commands: [`git remote remove ${name}`],
+      commands: [`git remote remove ${q(name)}`],
     });
   const ignoreFile = path.join(path.dirname(localHooks.file), ".gitignore");
   if (await pathExists(ignoreFile))

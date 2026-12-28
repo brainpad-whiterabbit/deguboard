@@ -1,6 +1,8 @@
 // リモートの URL の見分け方・読み方（ホストとパスは remoteRepoKey だけが読む）・比べ方と、データのリモートの値（名前か URL）を手元のリモートに結ぶ判定。
 // git もファイルも読まない（事実は呼び出し側の git/repo.ts が読んで渡す。ADR-033）。
-// Stop のフックの速い経路（git/repo.ts）も読むので、何も import しない
+// Stop のフックの速い経路（git/repo.ts）も読むので、何も読まない shell-quote.ts のほかは import しない
+
+import { shellQuote as q } from "../shell-quote.js";
 
 /** URL で書いたデータのリモートが手元になくて dg が足すときの名前（ふさがっていれば DATA_REMOTE_NAME-2、-3 と続ける） */
 export const DATA_REMOTE_NAME = "deguboard-data";
@@ -158,17 +160,17 @@ export function decideDataRemote(
 export function dataRemoteMissingText(value: string): { stopped: string; warning: string } {
   if (!looksLikeRemoteUrl(value))
     return {
-      stopped: `The data remote ${value} (config's git.data_remote) is not in this clone, so the data cannot be fetched or pushed. Add it with git remote add ${value} <URL of the data repository>, then run the command again`,
-      warning: `The data remote ${value} (config's git.data_remote) is not in this clone, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it with git remote add ${value} <URL of the data repository>`,
+      stopped: `The data remote ${value} (config's git.data_remote) is not in this clone, so the data cannot be fetched or pushed. Add it with git remote add ${q(value)} <URL of the data repository>, then run the command again`,
+      warning: `The data remote ${value} (config's git.data_remote) is not in this clone, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it with git remote add ${q(value)} <URL of the data repository>`,
     };
   const url = displayRemoteUrl(value);
   if (remoteUrlHasCredentials(value))
     return {
-      stopped: `No remote of this clone points to ${url} (config's git.data_remote), and dg does not add a remote from a URL that carries credentials, so the data cannot be fetched or pushed. Write the URL without the credentials (dg config set git.data_remote ${url}) and keep them in git's credential helper, then run the command again`,
-      warning: `No remote of this clone points to ${url} (config's git.data_remote), and dg does not add a remote from a URL that carries credentials, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Write the URL without the credentials (dg config set git.data_remote ${url}) and keep them in git's credential helper`,
+      stopped: `No remote of this clone points to ${url} (config's git.data_remote), and dg does not add a remote from a URL that carries credentials, so the data cannot be fetched or pushed. Write the URL without the credentials (dg config set git.data_remote ${q(url)}) and keep them in git's credential helper, then run the command again`,
+      warning: `No remote of this clone points to ${url} (config's git.data_remote), and dg does not add a remote from a URL that carries credentials, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Write the URL without the credentials (dg config set git.data_remote ${q(url)}) and keep them in git's credential helper`,
     };
   return {
-    stopped: `No remote of this clone points to ${url} (config's git.data_remote), and dg did not add one because the name it would use (${DATA_REMOTE_NAME}, or the next numbered one) is already a remote with another URL that dg did not add, so the data cannot be fetched or pushed. Add it under another name with git remote add <name> ${url}, then run the command again`,
-    warning: `No remote of this clone points to ${url} (config's git.data_remote), and dg did not add one because the name it would use (${DATA_REMOTE_NAME}, or the next numbered one) is already a remote with another URL that dg did not add, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it under another name with git remote add <name> ${url}`,
+    stopped: `No remote of this clone points to ${url} (config's git.data_remote), and dg did not add one because the name it would use (${DATA_REMOTE_NAME}, or the next numbered one) is already a remote with another URL that dg did not add, so the data cannot be fetched or pushed. Add it under another name with git remote add <name> ${q(url)}, then run the command again`,
+    warning: `No remote of this clone points to ${url} (config's git.data_remote), and dg did not add one because the name it would use (${DATA_REMOTE_NAME}, or the next numbered one) is already a remote with another URL that dg did not add, so the data here is not synced (nothing is fetched or pushed, and commands that push stop). Add it under another name with git remote add <name> ${q(url)}`,
   };
 }

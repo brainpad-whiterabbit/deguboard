@@ -306,6 +306,10 @@ describe("データのリモートが使えないときの文（dataRemoteMissin
       expect(text).toContain("carries credentials");
       expect(text).toContain("dg config set git.data_remote https://github.com/acme/kanban.git");
     }
+    // 空白を含むパスは、そのまま打てるように囲む（t1525）
+    const spaced = dataRemoteMissingText("/my repos/kanban.git");
+    for (const text of [spaced.stopped, spaced.warning])
+      expect(text).toContain("git remote add <name> '/my repos/kanban.git'");
     // エラーは止めたことを、警告は同期していないことを伝える
     for (const text of [name, url, secret]) {
       expect(text.stopped).toContain("so the data cannot be fetched or pushed");

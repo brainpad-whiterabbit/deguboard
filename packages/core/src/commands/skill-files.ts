@@ -26,6 +26,7 @@ import { coreVersion } from "../bundle-layout.js";
 import { ensureIgnoreLines, resolveRepoPaths, trackedFiles } from "../git/index.js";
 import { readGuide, readGuideMeta } from "../guide/guide.js";
 import { GUIDE_TOPICS, type GuideTopic } from "../guide/topics.js";
+import { shellQuote } from "../shell-quote.js";
 import { stringify as stringifyYaml } from "yaml";
 import { DG_PATH_NOTE_EN, skillSummary } from "./ask.js";
 
@@ -583,7 +584,7 @@ export function skillInstallWarnings(result: SkillInstallResult): string[] {
       ? []
       : [
           `${result.tracked.length} dg Skill file(s) are tracked by git, so the ignore lines in .gitignore do not apply to them. ` +
-            `Each person installs the Skills with dg skill install. Stop tracking them at the repository root with git rm -r --cached ${trackedDirs.join(" ")} and commit (the files stay on disk)`,
+            `Each person installs the Skills with dg skill install. Stop tracking them at the repository root with git rm -r --cached ${trackedDirs.map(shellQuote).join(" ")} and commit (the files stay on disk)`,
         ]),
     ...result.conflicts.map(
       (name) =>

@@ -16,6 +16,7 @@ import {
   type DataRemoteDecision,
   type KnownRemote,
 } from "../model/remote-url.js";
+import { shellQuote } from "../shell-quote.js";
 import { pathExists } from "../storage/exists.js";
 import { GitError, runGit } from "./run.js";
 
@@ -312,7 +313,7 @@ export async function ensureDataRemote(
   const url = displayRemoteUrl(nameOrUrl);
   throw new OperationError(
     "GIT_ERROR",
-    `The remote ${bound.name} already exists with another URL, so ${url} cannot be added under that name. Add it under another name with git remote add <name> ${url}, then pass that name to --data-remote`,
+    `The remote ${bound.name} already exists with another URL, so ${url} cannot be added under that name. Add it under another name with git remote add <name> ${shellQuote(url)}, then pass that name to --data-remote`,
   );
 }
 

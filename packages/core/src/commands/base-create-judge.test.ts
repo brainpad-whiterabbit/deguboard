@@ -103,6 +103,15 @@ describe("Epic・Iteration の base を作るかの決定（decideBaseCreation�
     );
   });
 
+  it("手で作るコマンドは、$ を含むブランチ名をそのまま打てるように囲む（t1525）", () => {
+    expect(baseCreationHow(facts({ base: "feature/$pay" }))).toContain(
+      "(git push origin 'origin/main:refs/heads/feature/$pay')",
+    );
+    expect(baseCreationHow(facts({ base: "feature/$pay", remote: undefined }))).toContain(
+      "(git branch 'feature/$pay' main)",
+    );
+  });
+
   it("base が既定の base と同じ名前なら、元にするブランチがないので作れない（先端が読めていても）", () => {
     const decision = cannot({ base: "main" });
     expect(decision.reason).toBe(
