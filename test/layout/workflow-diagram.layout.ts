@@ -91,6 +91,10 @@ async function measure(page: Page) {
       cramped: [...flow.querySelectorAll<HTMLElement>(".config-flow-cell, .config-flow-name")]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent),
+      // はみ出さなくても、名前の列が狭すぎると 1 字ずつ折れて読めない
+      nameWidth: Math.min(
+        ...[...flow.querySelectorAll(".config-flow-name")].map((el) => rect(el).width),
+      ),
       trunkGaps: gaps(trunks),
       ticketGaps: gaps(tickets),
       ticketRight: tickets.every((t) => t.left > trunks[0]!.right),
@@ -103,6 +107,11 @@ async function measure(page: Page) {
 }
 
 it.each([
+  // 240 は VS Code の既定の幅の左パネルで Webview の中身が使える幅
+  { surface: "sidebar", width: 240, scheme: "light", language: "en" },
+  { surface: "sidebar", width: 240, scheme: "dark", language: "ja" },
+  // 300 は、名前と 2 つの列を 1 行に並べる幅の下限の近く
+  { surface: "sidebar", width: 300, scheme: "light", language: "en" },
   { surface: "sidebar", width: 320, scheme: "light", language: "ja" },
   { surface: "sidebar", width: 320, scheme: "dark", language: "en" },
   { surface: "panel", width: 960, scheme: "light", language: "en" },
@@ -124,7 +133,7 @@ it.each([
       await flow.waitFor();
       const shoot = (name: string) =>
         flow.screenshot({
-          path: `.playwright-mcp/workflow-${name}-${surface}-${scheme}-${language}.png`,
+          path: `.playwright-mcp/workflow-${name}-${surface}-${width}-${scheme}-${language}.png`,
         });
       const check = (m: Awaited<ReturnType<typeof measure>>, state: string) => {
         expect(m.outside, `${state}：図からはみ出した部品`).toEqual([]);
@@ -134,6 +143,7 @@ it.each([
           `${state}：横スクロール`,
         ).toEqual({ page: 0, doc: 0, flow: 0 });
         expect(m.width, `${state}：図の幅の上限`).toBeLessThanOrEqual(MAX_WIDTH);
+        expect(m.nameWidth, `${state}：いちばん狭い名前の列`).toBeGreaterThanOrEqual(80);
         expect(m.trunkGaps, `${state}：流れの線の途切れ`).toBe(0);
         expect(m.ticketGaps, `${state}：チケットの線の途切れ`).toBe(0);
         expect(m.ticketRight, `${state}：チケットの線は流れの線の右`).toBe(true);

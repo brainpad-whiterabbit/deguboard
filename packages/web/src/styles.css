@@ -3947,6 +3947,21 @@ button.config-flow-head:focus-visible {
     grid-area: 1 / 3 / 3;
   }
 }
+/* 既定の幅の左パネル（図は 230px ほど）では、2 つの列を引くと名前が 1 字ずつ折れる。名前を 1 行目に広げ、列を見出しに揃えて 2 行目に置く */
+@container (max-width: 290px) {
+  .config-flow-head:not(.wide) > :first-child {
+    grid-column: 1 / -1;
+  }
+  .config-flow-head:not(.wide) > :first-child:empty {
+    display: none;
+  }
+  .config-flow-head:not(.wide) > :nth-child(2) {
+    grid-area: 2 / 2;
+  }
+  .config-flow-head:not(.wide) > :nth-child(3) {
+    grid-area: 2 / 3;
+  }
+}
 /* ブランチ戦略の節の先頭（pages/config-branching-set.tsx の欄と、その下の pages/config-branching.tsx の図）。グラフは横に長くなるので、節の幅で横に送る */
 .config-branching {
   padding: 0.5rem 0.6rem;
