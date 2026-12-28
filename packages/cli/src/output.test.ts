@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   decisionEffects,
   resolveWorkflow,
-  workflowDiagram,
+  workflowShowDiagram,
   workflowSections,
 } from "@deguboard/core";
 import { printHuman, type Streams } from "./output.js";
@@ -95,7 +95,7 @@ describe("printHuman の dg workflow show", () => {
       data: {
         path: "workflow.yaml",
         sections: workflowSections(wf),
-        diagram: workflowDiagram(wf),
+        diagram: workflowShowDiagram(wf),
         effects: decisionEffects(),
       },
       warnings: [],
@@ -114,15 +114,16 @@ describe("printHuman の dg workflow show", () => {
     expect(streams.text()).not.toContain('{"');
     expect(lines).toContain("diagram.skip: flow.skip");
     expect(tableOf("diagram.stages")).toEqual([
-      ["id", "after", "skipped", "enter", "decide"],
-      ["assign", "-", "false", "flow.assign.enter", "flow.assign"],
-      ["check", "-", "false", "flow.check.enter", "flow.check"],
-      ["plan", "-", "false", "-", "flow.plan"],
-      ["design", "plan", "false", "flow.design.enter", "flow.design"],
-      ["work", "-", "false", "-", "-"],
-      ["audit", "-", "true", "flow.audit.enter", "flow.audit"],
-      ["release", "-", "false", "flow.release.enter", "flow.release"],
-      ["retro", "-", "false", "flow.retro.enter", "flow.retro"],
+      ["id", "after", "skipped", "enter", "decide", "targets"],
+      // 割り当てだけが、返す流れの対象の種類を持つ
+      ["assign", "-", "false", "flow.assign.enter", "flow.assign", "tickets, plan"],
+      ["check", "-", "false", "flow.check.enter", "flow.check", "-"],
+      ["plan", "-", "false", "-", "flow.plan", "-"],
+      ["design", "plan", "false", "flow.design.enter", "flow.design", "-"],
+      ["work", "-", "false", "-", "-", "-"],
+      ["audit", "-", "true", "flow.audit.enter", "flow.audit", "-"],
+      ["release", "-", "false", "flow.release.enter", "flow.release", "-"],
+      ["retro", "-", "false", "flow.retro.enter", "flow.retro", "-"],
     ]);
     const steps = tableOf("diagram.work_steps");
     expect(steps[0]).toEqual(["kind", "at", "label", "wip", "requires", "decide"]);
@@ -137,11 +138,25 @@ describe("printHuman の dg workflow show", () => {
       ],
       ["status", "in_progress", "states.in_progress.label", "wip.in_progress"],
     ]);
-    expect(tableOf("diagram.exceptions")[1]).toEqual([
-      "abandon",
-      "exceptions.abandon",
-      "states.abandoned.label",
-      "-",
+    expect(tableOf("diagram.exceptions")).toEqual([
+      ["move", "decide", "from", "to", "label", "wip"],
+      [
+        "abandon",
+        "exceptions.abandon",
+        "todo, in_progress, review, done",
+        "abandoned",
+        "states.abandoned.label",
+        "-",
+      ],
+      ["back", "exceptions.back", "in_progress, review", "todo, in_progress", "-", "-"],
+      [
+        "reopen",
+        "exceptions.reopen",
+        "done, abandoned",
+        "todo, in_progress, review, done",
+        "-",
+        "-",
+      ],
     ]);
     expect(tableOf("diagram.governance")[1]).toEqual(["delete", "governance.delete"]);
     expect(tableOf("effects")).toEqual([
