@@ -18,6 +18,7 @@ import type { Ticket } from "../model/ticket.js";
 import { unfixedLightLines, withUnfixedLight } from "../run/findings.js";
 import { readRunningRuns } from "../run/record.js";
 import { readReviewFindings } from "../run/review-list.js";
+import { shellQuote } from "../shell-quote.js";
 import { withWrite, type WriteOutcome } from "../git/write.js";
 import type { RunId } from "../model/run.js";
 import {
@@ -191,7 +192,7 @@ async function restoreBranchWorktree(
   if (back.code !== 0) {
     const reason = firstLine(back.stderr);
     const then = setup.length > 0 ? ` and run ${command} in ${dir}` : "";
-    return `The merge failed and the deleted worktree ${dir} could not be restored (${reason}). Restore it with git worktree add ${dir} ${branch}${then}`;
+    return `The merge failed and the deleted worktree ${dir} could not be restored (${reason}). Restore it with git worktree add ${shellQuote(dir)} ${shellQuote(branch)}${then}`;
   }
   const head = `The merge failed, so the deleted worktree ${dir} was restored (you can continue working)`;
   if (setup.length === 0) return head;

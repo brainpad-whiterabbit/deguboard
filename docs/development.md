@@ -80,7 +80,7 @@ mise run dg -- guide done      # マージ後の後始末
 ## ビルドとテスト
 
 - TypeScript は ESM（`"type": "module"`）で、相対 import は `.js` の拡張子で書く。`mise run typecheck` は `noEmit` で検査する
-- `mise run build` が `tsconfig.build.json`（プロジェクト参照）で `core`・`server`・`cli` を、Vite で `web` と `vscode` を `dist/` に出す。tsc は消えたソースの出力を消さないので、増分の `tsc -b` のあとで `scripts/prune-dist.mjs` が `core`・`server`・`cli` の `dist/` から今のソースに対応しない出力を消す（`dist/` を先に消さないのは、ビルド中もフックが呼ぶ `dg` を動かし続けるため）。最後に `scripts/write-build-info.mjs` が、ビルドしたコミットを `packages/cli/dist/build-info.json` に書く（比べるのは `packages/cli/bin/build-info.mjs`）。`dg` をリポジトリの外のディレクトリに対して動かすときは `-C <dir>` を付ける
+- `mise run build` が `tsconfig.build.json`（プロジェクト参照）で `core`・`server`・`cli` を、Vite で `web` と `vscode` を `dist/` に出す。tsc は消えたソースの出力を消さないので、増分の `tsc -b` のあとで `scripts/prune-dist.mjs` が `core`・`server`・`cli` の `dist/` から今のソースに対応しない出力を消す（`dist/` を先に消さないのは、ビルド中もフックが呼ぶ `dg` を動かし続けるため）。増分の記録も `dist/` の中に置くので、`dist/` を消せば次のビルドが作り直す。最後に `scripts/write-build-info.mjs` が、ビルドしたコミットを `packages/cli/dist/build-info.json` に書く（比べるのは `packages/cli/bin/build-info.mjs`）。`dg` をリポジトリの外のディレクトリに対して動かすときは `-C <dir>` を付ける
 - `@deguboard/core` と `@deguboard/server` の `exports` は条件つきで、テストと型検査・vscode のビルド（`development` 条件）は `src/` を、ビルド済みの `dg` は `dist/` を見る。テストの前にビルドは要らない
 - テストはソースの隣の `*.test.ts`（画面は `*.test.tsx`）に置き、ルートの `vitest.config.ts` が `packages/*/src/**/*.test.{ts,tsx}` と `test/**/*.test.ts` をまとめて走らせる。パッケージごとの設定ファイルは作らない
 - snapshot（`toMatchSnapshot`・`toMatchFileSnapshot`・`toMatchInlineSnapshot` の期待値）を書き直すのは `mise run test -- <ファイル> -u` で行う（`-u` は vitest の `--update` で値を取れるので、ファイルを先に書く。後ろに書くと `-u` の値になり、全テストが更新モードで走る）。書き直すのは本文や画面の文言を意図して変えたときだけで、できた差分を読んでからコミットする
@@ -189,7 +189,7 @@ Release の本文（`<本文>`）は、[CLAUDE.md の「コードの規約」](.
 リリースのチケットを 2 つに分けて起票し進める手順（起票の時期は Iteration の確認である `dg guide release` の手順 1「Check that all are done」のあと、分け方と進め方は手順 3）は `dg guide release` に従う。ここには、このリポジトリで受け入れ条件に入れるものだけを書く。
 
 - **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、`mise run check`・`mise run audit`・`mise run test:layout`・`mise run test:vscode` が PR の先端で通る。
-- **タグと公開のチケット**（PR を持たない）：マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が [CLAUDE.md](../CLAUDE.md) の Release の本文の規約に沿う、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。
+- **タグと公開のチケット**（PR を持たない）：マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が [CLAUDE.md](../CLAUDE.md) の Release の本文の規約に沿う、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。前の Release のタグから `publish-extension.yml` が変わっているとき（`git diff v<前の版> -- .github/workflows/publish-extension.yml` で見る。mise や action の版を上げたときなど）は、変えた後の公開が通ることも、ここで初めて確かめることとして受け入れ条件に書く。
 
 VSIX を添付してから公開する。公開したときだけ `.github/workflows/publish-extension.yml` が走り、その Release に添付した `deguboard-vscode.vsix` を落として、版がタグと合えば Marketplace に出す（`vsce publish --oidc`）。build と検査はしないので、上の検査を通した VSIX を添付する（判断は [ADR-008](adr/ADR-008-tech-stack.md)）。pre-release の Release は出さず、あとで正式な Release に変えても出ない（出すなら、その Release を消して下書きから作り直して公開する）。
 

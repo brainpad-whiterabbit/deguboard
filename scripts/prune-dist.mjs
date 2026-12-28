@@ -5,6 +5,9 @@
 // dist/x.js・x.d.ts・x.js.map・x.d.ts.map は src/x.ts か src/x.tsx（テストの *.test.ts(x) を除く）があれば残す。
 // dist/guide/ は src/guide/ の guide-*.md にあるものだけを残す。dist/build-info.json（ビルドの最後に
 // scripts/write-build-info.mjs が書く、ビルドしたコミット。t973）は残す。消すと、途中で失敗したビルドのあとに古いと分からなくなる。
+// dist/tsconfig.build.tsbuildinfo（tsc -b の増分の記録。置き場所は各パッケージの tsconfig.build.json の tsBuildInfoFile）も残す。
+// 消すと毎回すべてを作り直す。記録を dist/ の外に置かないのは、dist/ だけを消したときに記録が残ると、
+// tsc -b が最新と判断して何も出さず、dg が案内する mise run build で直らないため（t1508）。
 // それ以外のファイルと空になったディレクトリは消す。
 // 引数でパッケージのディレクトリを変えられる（テスト用。既定は packages/core・server・cli）
 
@@ -22,14 +25,17 @@ const packages =
 
 const OUTPUT_EXTENSIONS = [".d.ts.map", ".js.map", ".d.ts", ".js"];
 
+/** ソースはないが、dist/ の直下に残すビルドの記録 */
+const BUILD_RECORDS = [BUILD_INFO_FILE, "tsconfig.build.tsbuildinfo"];
+
 /**
- * dist/ の中の相対パスが、今のソースから作る出力かを返す
+ * dist/ の中の相対パスが、今のソースから作る出力か、残すビルドの記録かを返す
  * @param {string} pkg
  * @param {string} rel
  */
-function hasSource(pkg, rel) {
+function shouldKeep(pkg, rel) {
   const src = path.join(pkg, "src");
-  if (rel === BUILD_INFO_FILE) return true;
+  if (BUILD_RECORDS.includes(rel)) return true;
   if (rel.startsWith(`guide${path.sep}`) && rel.endsWith(".md")) {
     const name = rel.slice("guide".length + 1);
     return /^guide-[^/\\]*\.md$/.test(name) && existsSync(path.join(src, "guide", name));
@@ -55,7 +61,7 @@ async function prune(pkg, dist, dir) {
     if (entry.isDirectory()) {
       if (await prune(pkg, dist, full)) await rmdir(full);
       else empty = false;
-    } else if (hasSource(pkg, path.relative(dist, full))) {
+    } else if (shouldKeep(pkg, path.relative(dist, full))) {
       empty = false;
     } else {
       await rm(full, { force: true });

@@ -14,6 +14,7 @@ import { DEFAULT_HOOK_AGENT } from "../agents/fast-hooks.js";
 import { hooksOf, type AgentEnv, type HookSupport } from "../agents/index.js";
 import { OperationError, UsageError } from "../errors.js";
 import type { ActorKind } from "../model/actor.js";
+import { shellQuote } from "../shell-quote.js";
 import { judgeDecision } from "../workflow/conditions.js";
 import { CORE_FIXED } from "../workflow/resolve.js";
 import {
@@ -259,7 +260,7 @@ async function installWarnings(
     if (tracked !== undefined)
       warnings.push(
         `${tracked} is tracked by git, so the ignore line in .gitignore does not apply to it. It holds this machine's paths to node and dg. ` +
-          `Stop tracking it at the repository root with git rm --cached ${tracked} and commit (the file stays on disk)`,
+          `Stop tracking it at the repository root with git rm --cached ${shellQuote(tracked)} and commit (the file stays on disk)`,
       );
   }
   const shared = hooks.settings.project(topLevel);

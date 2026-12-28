@@ -6,6 +6,7 @@
 
 import type { BasePresence } from "../git/facts.js";
 import type { BaseSource } from "../model/ticket-base.js";
+import { shellQuote as q } from "../shell-quote.js";
 
 /**
  * claim が base を作る対象か（git を読む前に決める）。対象は、作業ブランチを持つ claim の、出どころが Epic・Iteration の base だけ。
@@ -50,8 +51,8 @@ type HowFacts = Pick<BaseCreationFacts, "base" | "group" | "fallback" | "remote"
 /** 手で base を作る方法と、base を変える逃げ道の案内（作れないときと、作る git が拒まれたときに同じ文を使う） */
 export function baseCreationHow(f: HowFacts): string {
   const command = f.remote
-    ? `git push ${f.remote} ${f.remote}/${f.fallback}:refs/heads/${f.base}`
-    : `git branch ${f.base} ${f.fallback}`;
+    ? `git push ${q(f.remote)} ${q(`${f.remote}/${f.fallback}:refs/heads/${f.base}`)}`
+    : `git branch ${q(f.base)} ${q(f.fallback)}`;
   // 既定の base と同じ名前の base は、元にするブランチがないのでコマンドを示せない
   const create =
     f.base === f.fallback
