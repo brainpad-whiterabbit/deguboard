@@ -17,3 +17,5 @@ rounds:
         line: 171
         reason: The last sentence, "Give read access only to people who just need to see the board", can be read as limiting who may have read access (only viewers), which is not the intent. The Japanese version says that people who only view the board get read access and nothing more.
         fix: 'Reword it, for example: "People who only need to see the board should get read access, not write access."'
+  - at: 2026-12-28T09:43:52Z
+    findings: []
