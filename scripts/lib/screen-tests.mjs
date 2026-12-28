@@ -26,8 +26,10 @@ const SCREEN_SUITES = ["test:layout", "test:vscode"];
  *   レーンの名前・統合の線・マージの方法を決めるモデル（model/ticket-base.ts・promote.ts・merge-method.ts。t1455）と、
  *   Workflow のタブの図の並びと印の元を決める workflow/diagram.ts（t1480）と、それが直に使って印の元になる効き方と
  *   段階・境目・動きの並びを決める workflow/conditions.ts・model/workflow.ts（t1490）も入れる。
- *   準備が呼ぶコマンドや検査が画面から動かすコマンドを増やしたら、その定義のファイルをここに足す（準備の直の import と、
- *   グラフを組むモデルと workflow/diagram.ts の直の import の漏れは test/scripts/screen-tests.test.ts が見る）
+ *   頼むことの候補（ask.ts）と履歴（history.ts）も入れる。導入のチェックリストとアンインストールの節が動かす
+ *   setup-check.ts・uninstall.ts・skill-files.ts・hook-settings.ts は、VS Code の実機だけが開くので test:vscode だけ（t1514）。
+ *   準備が呼ぶコマンドや検査が画面から動かすコマンドを増やしたら、その定義のファイルをここに足す（コマンドの定義と、
+ *   準備の直の import と、グラフを組むモデルと workflow/diagram.ts の直の import の漏れは test/scripts/screen-tests.test.ts が見る）
  * - それぞれの検査のファイルと vitest の設定
  */
 export const SCREEN_PATHS = [
@@ -42,8 +44,13 @@ export const SCREEN_PATHS = [
   },
   {
     pattern:
-      /^packages\/core\/src\/(?:workflow\/(?:resolve|diagram|conditions)\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge|branching|branching-set-judge|close-base|close-base-judge)\.ts|model\/(?:branching|branching-graph|ticket-base|promote|merge-method|workflow)\.ts|run\/record\.ts|git\/write\.ts)$/,
+      /^packages\/core\/src\/(?:workflow\/(?:resolve|diagram|conditions)\.ts|commands\/(?:ticket|iteration|epic|plan|run|setup|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge|branching|branching-set-judge|close-base|close-base-judge|ask|history)\.ts|model\/(?:branching|branching-graph|ticket-base|promote|merge-method|workflow)\.ts|run\/record\.ts|git\/write\.ts)$/,
     suites: ["test:layout", "test:vscode"],
+  },
+  {
+    pattern:
+      /^packages\/core\/src\/commands\/(?:setup-check|uninstall|skill-files|hook-settings)\.ts$/,
+    suites: ["test:vscode"],
   },
   { pattern: /^packages\/server\/src\//, suites: ["test:layout"] },
   {

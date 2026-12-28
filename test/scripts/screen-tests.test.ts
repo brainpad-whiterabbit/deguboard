@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { commands } from "../../packages/core/src/index.js";
 import { planScreenRun, SCREEN_PATHS } from "../../scripts/lib/screen-tests.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -75,6 +76,8 @@ const coreFiles = [
   "packages/core/src/commands/branching-set-judge.ts",
   "packages/core/src/commands/close-base.ts",
   "packages/core/src/commands/close-base-judge.ts",
+  "packages/core/src/commands/ask.ts",
+  "packages/core/src/commands/history.ts",
   ...graphModels,
   "packages/core/src/model/ticket-base.ts",
   "packages/core/src/model/promote.ts",
@@ -83,6 +86,66 @@ const coreFiles = [
   "packages/core/src/git/write.ts",
   "packages/core/test/helpers/git-fixture.ts",
 ];
+
+/**
+ * test/vscode が導入のチェックリストとアンインストールの節から動かす、defineCommand を通らないコマンド（CLI だけの操作）の本体の関数と、
+ * その定義のファイル（表に載せたもの）。画面のソースにコマンドの名前が出ないので、手で並べる
+ */
+const setupFunctions = [
+  { name: "checkSetup", file: "packages/core/src/commands/setup-check.ts" },
+  { name: "uninstall", file: "packages/core/src/commands/uninstall.ts" },
+  { name: "installSkill", file: "packages/core/src/commands/skill-files.ts" },
+  { name: "installHooks", file: "packages/core/src/commands/hook-settings.ts" },
+];
+
+/** dirs（リポジトリの根からのパス）の下にある、単体のテストとその補助を除く .ts・.tsx の中身 */
+function sourcesIn(...dirs: readonly string[]): string[] {
+  return dirs.flatMap((dir) =>
+    readdirSync(path.join(repoRoot, dir), { recursive: true, encoding: "utf8" })
+      .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$|test-helpers\.ts$/.test(name))
+      .map((name) => readFileSync(path.join(repoRoot, dir, name), "utf8")),
+  );
+}
+
+/** core のコマンドの定義（defineCommand）。id は export の名前、name はコマンドの名前 */
+const definitions = readdirSync(path.join(repoRoot, "packages/core/src/commands"))
+  .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+  .flatMap((name) => {
+    const file = `packages/core/src/commands/${name}`;
+    const source = readFileSync(path.join(repoRoot, file), "utf8");
+    return [...source.matchAll(/^export const (\w+) = defineCommand\(\{\s*name: "([^"]+)"/gm)].map(
+      (match) => ({ id: match[1] ?? "", name: match[2] ?? "", file }),
+    );
+  });
+
+/** sources が文字列の名前で呼ぶコマンド（画面と拡張の client.run・store.run・useCommandData と、test/layout の準備の call） */
+function calledCommands(sources: readonly string[]): string[] {
+  const names = sources.flatMap((source) =>
+    [...source.matchAll(/\b(?:run|useCommandData|call)(?:<[^()]*?>)?\(\s*"([a-z][a-z.-]*)"/g)].map(
+      (match) => match[1] ?? "",
+    ),
+  );
+  return [...new Set(names)];
+}
+
+/** sources が runCommand に定義を渡して呼ぶコマンド（test/layout と test/vscode の準備） */
+function preparedCommands(sources: readonly string[]): string[] {
+  const names = sources.flatMap((source) =>
+    [...source.matchAll(/\brunCommand\(\s*(\w+)/g)].flatMap((match) =>
+      definitions.filter((d) => d.id === match[1]).map((d) => d.name),
+    ),
+  );
+  return [...new Set(names)];
+}
+
+/** names のコマンドのうち、定義のファイルだけを変えたときに suites がすべては選ばれないもの（定義が見つからないものも含む） */
+function missedCommands(names: readonly string[], suites: readonly string[]): string[] {
+  return names.filter((name) => {
+    const file = definitions.find((d) => d.name === name)?.file;
+    const planned = file === undefined ? [] : planScreenRun([file]).suites;
+    return !suites.every((suite) => planned.includes(suite));
+  });
+}
 
 describe("test:screens が回すタスクの選び方（planScreenRun）", () => {
   it.each([
@@ -113,6 +176,11 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
     { name: "test/vscode の起動", file: "test/vscode/host.ts", suites: ["test:vscode"] },
     { name: "test:vscode の設定", file: "vitest.vscode.config.ts", suites: ["test:vscode"] },
     ...coreFiles.map((file) => ({ name: `core の ${file}`, file, suites: both })),
+    ...setupFunctions.map(({ file }) => ({
+      name: `core の ${file}`,
+      file,
+      suites: ["test:vscode"],
+    })),
   ])("$name を変えたら、関わるタスクを回す", ({ file, suites }) => {
     expect(planScreenRun([file])).toEqual({
       suites,
@@ -182,6 +250,7 @@ describe("対象のパスの表（SCREEN_PATHS）", () => {
   it("表に載せた core のファイルと検査のファイルはリポジトリにある", () => {
     const listed = [
       ...coreFiles,
+      ...setupFunctions.map(({ file }) => file),
       "packages/web/index.html",
       "packages/web/vite.config.ts",
       "packages/vscode/package.json",
@@ -210,6 +279,46 @@ describe("対象のパスの表（SCREEN_PATHS）", () => {
     );
     expect(imported.size).toBeGreaterThan(0);
     expect(unlisted).toEqual([]);
+  });
+
+  it("コマンドの定義の読み方は、登録したコマンドをすべて見つける", () => {
+    // 下の検査が定義のファイルを引く元。定義の書き方が変わって読み落としたら、ここで気づく
+    expect(definitions.map((d) => d.name).sort()).toEqual(commands.map((c) => c.name).sort());
+  });
+
+  it("画面が呼ぶコマンドの定義のファイルを変えたら、test:layout と test:vscode の両方を回す", () => {
+    // どちらの検査も同じ画面を開くので、画面のソースから呼ぶコマンドを集めて漏れを見る（ask.ts と history.ts が漏れていた。t1514）
+    const called = calledCommands(sourcesIn("packages/web/src"));
+    // 読み方が壊れて何も見なくなったら気づけるように、呼び方ごとに今の呼び出しを 1 つずつ確かめる
+    expect(called).toEqual(
+      expect.arrayContaining(["ask", "ask-menu", "history", "ticket.check", "ticket.move"]),
+    );
+    expect(missedCommands(called, both)).toEqual([]);
+  });
+
+  it("拡張が呼ぶコマンドと、それぞれの検査の準備が呼ぶコマンドの定義のファイルを変えたら、その検査を回す", () => {
+    const layout = sourcesIn("test/layout");
+    const vscode = sourcesIn("test/vscode");
+    const forLayout = [...calledCommands(layout), ...preparedCommands(layout)];
+    const forVscode = [
+      ...calledCommands(sourcesIn("packages/vscode/src")),
+      ...preparedCommands(vscode),
+    ];
+    expect(forLayout).toEqual(expect.arrayContaining(["ticket.create", "workflow.set"]));
+    expect(forVscode).toEqual(expect.arrayContaining(["sync", "label.add"]));
+    expect(missedCommands(forLayout, ["test:layout"])).toEqual([]);
+    expect(missedCommands(forVscode, ["test:vscode"])).toEqual([]);
+  });
+
+  it("導入のチェックリストとアンインストールの節が動かす関数は、表に載せたファイルが定義する", () => {
+    // 関数を別のファイルに移すと、その変更で test:vscode が回らなくなる
+    const moved = setupFunctions.filter(
+      ({ name, file }) =>
+        !new RegExp(`^export async function ${name}\\(`, "m").test(
+          readFileSync(path.join(repoRoot, file), "utf8"),
+        ),
+    );
+    expect(moved).toEqual([]);
   });
 
   it("ブランチ戦略のグラフを組む model が直に使う model は、すべて表にある", () => {
