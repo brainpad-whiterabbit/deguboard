@@ -81,7 +81,7 @@
 - **ESLint + Prettier**：設定と plugin が多く、遅い
 - **Biome**：oxc の方が速く、Prettier との互換が高い
 - **npm scripts を直接使う**：ツールの版が揃わず、入口が `npm run` と `mise` の 2 つになる
-- **Hono や Fastify**：エンドポイントが 3 つの用途では依存が増えるだけ
+- **Hono や Fastify**：コマンドの呼び出しと静的ファイルの配信が主な用途では依存が増えるだけ
 - **Turborepo や Nx**：パッケージが 5 つで、pnpm workspace の `-r` で足りる
 - **Tailwind**：Webview のテーマは CSS 変数で渡るので、変数を直接使う自前の CSS の方が短い
 - **react-router**：Webview では遷移できず、画面が少ないのでハッシュの解析で足りる

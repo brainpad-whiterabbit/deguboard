@@ -433,7 +433,7 @@ export const configSchema = z.looseObject({
       test: described(z.array(z.string().min(1)).default([]), {
         summary: "Command run by the quality gate's check",
         description:
-          "Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)",
+          "Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge, and dg ready and dg merge when review.mode is local) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)",
         example: ["mise", "run", "check"],
         empty: "The gate's check does not judge",
       }),
@@ -455,7 +455,7 @@ export const configSchema = z.looseObject({
       pre_review_test: described(z.array(z.string().min(1)).default([]), {
         summary: "Check run by dg gate --only check, before the review, instead of actions.test",
         description:
-          "Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either",
+          "Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either",
         example: ["mise", "run", "check:pre-review"],
         empty: "dg gate --only check runs actions.test",
       }),
@@ -483,9 +483,9 @@ export const configSchema = z.looseObject({
         },
       }),
       delete_branch: described(z.boolean().default(false), {
-        summary: "Delete the work branch when dg pr merge merges",
+        summary: "Delete the work branch and its worktree when dg pr merge or dg merge merges",
         description:
-          "Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done",
+          "Whether dg pr merge (dg merge when review.mode is local) also deletes the worktree and the local and remote work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done",
       }),
       // 個人で上書きできる：触れるのはその人の clone のローカルの base だけで、PR の流れと記録は変わらない（LOCAL_KEYS）
       update_base: described(z.boolean().default(true), {

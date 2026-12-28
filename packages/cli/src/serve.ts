@@ -14,7 +14,7 @@ import { printError, printJsonError, type Streams } from "./output.js";
 export interface ServeDeps {
   streams: Streams;
   resolveCwd: (c: string | undefined) => string;
-  /** web のビルド結果。web パッケージができたら既定を入れる */
+  /** web のビルド結果。既定は呼び出し側（program.ts の webDist）が入れ、なければ API だけ */
   staticDir?: string | undefined;
   /** マージドライバとして登録する、dg を呼ぶ argv の前置 */
   mergeDriver?: readonly string[] | undefined;
@@ -54,7 +54,9 @@ export async function openInBrowser(url: string): Promise<void> {
   const cmd = process.platform === "darwin" ? "open" : "xdg-open";
   await new Promise<void>((resolve, reject) => {
     execFile(cmd, [url], (error) =>
-      error ? reject(new Error(`Cannot open the browser with ${cmd}:${error.message}`)) : resolve(),
+      error
+        ? reject(new Error(`Cannot open the browser with ${cmd}: ${error.message}`))
+        : resolve(),
     );
   });
 }
