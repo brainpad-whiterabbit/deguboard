@@ -26,11 +26,25 @@ export function displayRemoteUrl(url: string): string {
   const m = /^([a-z][a-z0-9+.-]*:\/\/)([^/]*)@(.*)$/i.exec(trimmed);
   if (!m) return trimmed;
   const [, scheme, userinfo, rest] = m as unknown as [string, string, string, string];
-  if (/ssh/i.test(scheme)) {
-    const user = userinfo.split(":")[0]!;
-    return user ? `${scheme}${user}@${rest}` : `${scheme}${rest}`;
-  }
-  return `${scheme}${rest}`;
+  return `${scheme}${shownUser(scheme, userinfo)}${rest}`;
+}
+
+/** 利用者の部分（@ の前）のうち出してよいもの。ssh の利用者名だけを @ を付けて返し、ほかは空 */
+function shownUser(scheme: string, userinfo: string): string {
+  const user = /ssh/i.test(scheme) ? userinfo.split(":")[0]! : "";
+  return user ? `${user}@` : "";
+}
+
+/**
+ * git の出力など、文の中にある URL の認証情報を displayRemoteUrl と同じ決まりで落とす。
+ * git は接続の失敗では URL を自分で伏せるが、認証の失敗では利用者名を残す
+ * （could not read Password for 'https://<token>@host'）ため、出力をそのまま出さずにこれを通す（t1525）
+ */
+export function redactUrlCredentials(text: string): string {
+  return text.replace(
+    /([a-z][a-z0-9+.-]*:\/\/)([^/\s]*)@/gi,
+    (_, scheme: string, userinfo: string) => `${scheme}${shownUser(scheme, userinfo)}`,
+  );
 }
 
 /** URL が認証情報を含むか（displayRemoteUrl が落とすものがあるか）。config に書かせず、config の値からはリモートとして足さない（init の --data-remote はそのまま足す。decideDataRemote） */

@@ -317,6 +317,38 @@ describe("checkSetup：ボード", () => {
     expect(team.fix).toEqual([`dg init --data-remote ${dataRemote}`]);
   });
 
+  it("利用者名の位置のトークンは、認証を求められて失敗したときの git の出力にも出さない（t1525）", async () => {
+    const f = await fixture();
+    const env = await emptyEnv();
+    // ls-remote だけ、サーバーが 401 を返したときの git の文で失敗させ、ほかは本物の git に渡す
+    // （core は HTTP のモジュールを import しないので、テストでもサーバーを立てない）。接続の失敗と違い、git はこの文の利用者名を伏せない
+    const bin = await tempDir();
+    const fake = path.join(bin, "git");
+    await writeFile(
+      fake,
+      `#!/bin/sh
+if [ "$1" = ls-remote ]; then
+  echo "fatal: could not read Password for 'https://dummy-token@example.com': terminal prompts disabled" >&2
+  exit 128
+fi
+PATH='${process.env["PATH"]}' exec git "$@"
+`,
+    );
+    await chmod(fake, 0o755);
+    const { board } = byId(
+      await withPath(bin, () =>
+        checkSetup({
+          cwd: f.cloneB,
+          env,
+          dataRemote: "https://dummy-token@example.com/team/kanban.git",
+        }),
+      ),
+    );
+    expect(board.state).toBe("remote_unreachable");
+    expect(board.detail).toContain("could not read Password for 'https://example.com'");
+    expect(`${board.message}\n${board.detail}`).not.toContain("dummy-token");
+  });
+
   it("コードのリモートが origin でないときは、渡した名前のリモートを確かめ、直すコマンドにも同じ引数を付ける", async () => {
     const f = await fixture();
     await initAndPush(f.cloneA);
