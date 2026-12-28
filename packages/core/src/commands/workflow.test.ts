@@ -24,6 +24,7 @@ import {
 } from "../workflow/resolve.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
+import { assignTargetKinds } from "./flow.js";
 import { commands } from "./registry.js";
 import { commit, configSet, init } from "./setup.js";
 import { ticketClaim, ticketCreate, ticketMove, ticketShow } from "./ticket.js";
@@ -432,6 +433,9 @@ describe("workflow show", () => {
       "release",
       "retro",
     ]);
+    // 割り当てを通る対象の種類は、段階の決め方から求めた値（flow.ts の assignTargetKinds）がそのまま図に出る
+    expect(assignTargetKinds()).not.toHaveLength(0);
+    expect(diagram.stages.find((s) => s.id === "assign")?.targets).toEqual(assignTargetKinds());
     expect(workflowDiagramKeys(diagram).sort()).toEqual(
       sections
         .flatMap((s) => s.rows)
@@ -443,6 +447,7 @@ describe("workflow show", () => {
     for (const item of [
       "diagram.stages",
       "skipped",
+      "targets",
       "steps",
       "diagram.exceptions",
       "diagram.governance",

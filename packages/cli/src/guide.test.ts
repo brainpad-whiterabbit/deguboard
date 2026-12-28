@@ -408,7 +408,7 @@ describe("dg guide の人の承認の約束", () => {
     expect(done).toContain("When declined, do not merge");
   });
 
-  it("work・parallel・all は、マージの承認を知らせる時期・--auto のマージの時期・マージと ready の順番・dg pr ready を 1 件ずつ動かすことを、食い違わずに書く（t1482）", async () => {
+  it("work・parallel・all は、マージの承認を知らせる時期・承認の要らないマージの時期・マージと ready の順番・dg pr ready を 1 件ずつ動かすことを、食い違わずに書く（t1482）", async () => {
     // どれかが消えるか食い違うと、マージできる PR がほかのチケットの終わりまで待つか、base が進んで全体の検査をやり直す
     const work = section(await readGuide("work"), "## Merging after approval");
     const parallel = section(await readGuide("parallel"), "## Advancing in parallel");
@@ -420,23 +420,23 @@ describe("dg guide の人の承認の約束", () => {
     };
     // 知らせる時期：wait_merge ですぐ文章で知らせ、答えを待たない。選択肢で聞くのは残りがなくなったときだけ
     expectAll(work, "work", [
-      "as soon as `next` returns `wait_merge`, tell the human in plain text",
+      "As soon as `next` returns `wait_merge`, tell the human in plain text",
       "without waiting for the answer. When the human approves, merge it at once",
       "Ask with choices only when nothing is left to start or wait for",
     ]);
     expectAll(parallel, "parallel", [
       "tell the human in plain text right away",
       "without waiting for the answer. When the human approves, merge it at once",
-      "**When nothing is left to start or wait for** (`ready` is empty and no subagent is running): only now ask with choices",
+      '**When nothing is left to start or wait for** (defined in the "Merging after approval" section of `dg guide work`): only now ask with choices',
     ]);
     expectAll(between, "all", [
       "tell a human in plain text as soon as `next` returns `wait_merge`",
       "without waiting for the answer, and merge it only when approved, at once",
       "Ask with choices only when nothing is left to start or wait for",
     ]);
-    // --auto のマージの時期：ほかのチケットの終わりを待たない
+    // 承認の要らないマージの時期：ほかのチケットの終わりを待たない
     expectAll(work, "work", [
-      "merge the PR as soon as `next` returns `wait_merge`. Do not wait for other tickets to finish",
+      "merge the PR as soon as `next` returns `wait_merge`, with `dg --json --actor agent pr merge <id>`. Do not wait for other tickets to finish",
     ]);
     expectAll(parallel, "parallel", [
       "merge a PR that meets the quality gate as soon as `next` returns `wait_merge`. Do not wait for other tickets to finish",
@@ -446,13 +446,13 @@ describe("dg guide の人の承認の約束", () => {
     ]);
     // マージと ready の順番：マージしてよい PR が先で、返事のない PR は待たない。dg pr ready は同時に 1 件だけ
     expectAll(work, "work", [
-      "merge every PR that may be merged (approved, or needing no asking) before you run `dg pr ready` for another ticket",
+      "merge every PR that may be merged (approved, or needing no approval) before you run `dg pr ready` for another ticket",
       "Do not hold `dg pr ready` for a PR whose approval has not been answered",
       "**One `dg pr ready` at a time**: never run two at once",
       "merge that PR first, and only then call `next` of the next ticket again, merge base into it (`merge_base`), and run its `dg pr ready`",
     ]);
     expectAll(parallel, "parallel", [
-      "merge every PR that may be merged (approved, or needing no asking) before the next PR's `dg pr ready`",
+      "merge every PR that may be merged (approved, or needing no approval) before the next PR's `dg pr ready`",
       "do not wait for a PR whose approval has not been answered",
       "Run only one `dg pr ready` at a time",
       "merge that PR first, and only then merge base into the next ticket and start its `dg pr ready`",
@@ -460,6 +460,101 @@ describe("dg guide の人の承認の約束", () => {
     // 「承認が必要なとき」にマージが入るかを迷わせる前の文を戻さない
     for (const topic of ["work", "parallel", "all"])
       expect(await readGuide(topic), topic).not.toContain("only when approval is needed");
+  });
+
+  it("work は、Plan のないチケットの wait_merge も、承認の要るマージだけを選択肢で聞き、要らないマージはすぐすると書く（t1487）", async () => {
+    const work = await readGuide("work");
+    expect(section(work, "## Flow")).toContain(
+      "A `wait_merge` whose merge needs no approval is still merged at once, without asking. For a `wait_merge` whose merge needs approval, and for `wait_human`, `wait_deps`, and `wait_session`, go to",
+    );
+    const next = section(work, "## Choosing the next step");
+    expect(next).toContain(
+      "Merge at once a PR whose merge needs no approval, with or without a Plan",
+    );
+    expect(next).toContain("wait for a merge that needs approval, and meet the quality gate");
+    // Plan がなければ何でも選択肢で聞く、と読める前の文を戻さない
+    expect(work).not.toContain("goes straight to the choices");
+  });
+
+  it("「始めるものも待つものもない」の定義は work の 1 か所だけにあり、親が進められる手の残るチケットがないことを含み、ほかはそこを指す（t1487）", async () => {
+    const work = await readGuide("work");
+    const definition = section(work, "## Merging after approval")
+      .split("\n")
+      .find((line) => line.startsWith("- **When nothing is left to start or wait for**"));
+    for (const word of [
+      "`ready` of `plan show` is empty",
+      "no subagent is running",
+      "no ticket has a step left that the parent can advance without a human's answer",
+      "a `merge_base` or `ready` step of `next`",
+      "a `dg pr ready` that is still running",
+      "a merge that needs no approval or is already approved",
+    ])
+      expect(definition, word).toContain(word);
+    // 定義の条件を書き写すと、片方だけが古くなる
+    const all = await readGuide("all");
+    const parallel = await readGuide("parallel");
+    const texts = [work, parallel, all].join("\n");
+    expect(texts.match(/no subagent is running/g)).toHaveLength(1);
+    expect(section(work, "## Choosing the next step")).toContain(
+      'only when nothing is left to start or wait for, as "Merging after approval" defines it',
+    );
+    expect(parallel).toContain(
+      '(defined in the "Merging after approval" section of `dg guide work`)',
+    );
+    expect(section(all, "## Between stages")).toContain(
+      "defines when nothing is left to start or wait for",
+    );
+  });
+
+  it("work・parallel・all は、マージを承認が要らないものと要るものに approval の項目で分け、--auto は approval.auto_ok が true のときだけ付け、Workflow の値を書き写さない（t1487）", async () => {
+    const work = section(await readGuide("work"), "## Merging after approval");
+    const parallel = section(await readGuide("parallel"), "## Advancing in parallel");
+    const all = await readGuide("all");
+    const between = section(all, "## Between stages");
+    for (const [name, text] of Object.entries({ work, parallel, between })) {
+      expect(text, name).toMatch(/needs no approval/);
+      expect(text, name).toMatch(/`approval\.required`[^.]* is false/);
+      expect(text, name).toMatch(/`approval\.required` is true/);
+      expect(text, name).toMatch(/only when `approval\.auto_ok` is true/);
+      // 値ごとの場合分けは dg workflow show と dg flow next に任せる
+      for (const value of ["ask_unless_auto", "always_ask", "human_only", "anyone", "agent_only"])
+        expect(text, `${name}: ${value}`).not.toContain(value);
+    }
+    // 承認の要らないマージは --auto で始めた流れに限らない
+    expect(between).toContain("whether or not the flow was started with `--auto`");
+    expect(section(all, "## Going ahead without asking with `--auto`")).toContain(
+      "When `approval.required` and `approval.auto_ok` are both false, the merge needs no approval and `--auto` would be refused: merge in the same way without `--auto`",
+    );
+    // dg next はいつも承認の要る形を返すので、承認のない --approved-by を渡させない
+    expect(work).toContain(
+      "Leave out the `--approved-by human` that `commands` of `wait_merge` carry",
+    );
+  });
+
+  it("done・review は、マージを聞くのは承認の要るときだけと書き、要否と手順は work の節を指す（review.mode: local も同じ。t1487）", async () => {
+    // wait_merge にはほかの段階からも届く。ここだけ「いつも聞く」「--auto のときだけ聞かない」に戻ると、指す先の work と逆になる
+    const pointer = '"Merging after approval" section of `dg guide work`';
+    const waiting = step(section(await readGuide("done"), "## Steps"), 2)
+      .split("\n")
+      .find((line) => line.includes("`wait_merge`"));
+    for (const word of [
+      pointer,
+      "When it needs no approval, merge it at once without asking",
+      "When it needs approval, ask a human whether to merge it, and only when approved",
+      "the same applies with `dg merge` in place of `dg pr merge`",
+    ])
+      expect(waiting, word).toContain(word);
+    expect(waiting).not.toContain("do not merge it on your own");
+
+    const review = await readGuide("review");
+    const intro = review.split("\n## ")[0];
+    expect(intro).toContain("after a human's approval when the merge needs one");
+    expect(intro).toContain(pointer);
+    expect(intro).not.toContain("without asking under `--auto`");
+    const local = section(review, "## Quality gate")
+      .split("\n")
+      .find((line) => line.includes("When `review.mode` is `local`"));
+    expect(local).toContain(`for a merge that needs no approval, the ${pointer} gives the form`);
   });
 
   it("エージェントの claim は dg next の commands が返す形のまま行い、承認がなければ人に聞き、--approved-by human は人の指示か承認があるときだけ渡す（ST-2・t1051）", async () => {

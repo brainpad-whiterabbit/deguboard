@@ -40,7 +40,7 @@ export const BOUNDARIES = [
   { from: "review", to: "done" },
 ] as const;
 
-/** 流れの外の動き。abandon はどこからでも abandoned へ、back は前の Status へ戻す、reopen は done を戻す */
+/** 流れの外の動き。abandon はどこからでも abandoned へ、back は前の Status へ戻す、reopen は終わった Status（done・abandoned）から戻す */
 export const EXCEPTION_MOVES = ["abandon", "back", "reopen"] as const;
 export type ExceptionMove = (typeof EXCEPTION_MOVES)[number];
 
@@ -67,6 +67,9 @@ export const FLOW_BUNDLED_STAGES = [
   "release",
   "retro",
 ] as const;
+/** 流れの対象の種類（dg flow next の引数が指すもの。dg workflow show の diagram が、段階を返す対象の種類をこの順に並べる） */
+export const FLOW_TARGET_KINDS = ["tickets", "plan", "iteration"] as const;
+export type FlowTargetKind = (typeof FLOW_TARGET_KINDS)[number];
 /** flow の中で段階の名前でない鍵 */
 export const FLOW_SKIP_KEY = "skip";
 
