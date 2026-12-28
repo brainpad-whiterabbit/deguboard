@@ -12,7 +12,9 @@ import {
 } from "../../test/helpers/git-fixture.js";
 import { TEST_WORKFLOW_FILE } from "../../test/helpers/workflow.js";
 import { recordBaseline } from "../git/outside.js";
+import { DECISIONS } from "../model/workflow.js";
 import { pathExists } from "../storage/exists.js";
+import { decisionEffects, workflowDiagramKeys } from "../workflow/diagram.js";
 import {
   DEFAULT_WORKFLOW,
   WORKFLOW_ROW_KINDS,
@@ -405,6 +407,50 @@ describe("workflow show", () => {
     expect(after.row("flow.skip")).toMatchObject({ value: ["retro"], default: [], modified: true });
     // 既定と同じ値を書いた行は、既定と違わない
     expect(after.row("governance.create")).toMatchObject({ value: "always_ask", modified: false });
+  });
+
+  // 並びの組み合わせは workflow/diagram.test.ts が網羅する。ここは書いた workflow.yaml が show の diagram と effects に出る経路だけ
+  it("diagram は書いた独自の段階と skip を並びに入れて sections の行をすべて指し、effects は権限の 5 つの値の効き方を返す。ヘルプが足した項目を説明する", async () => {
+    const f = await eachFixture();
+    const ctx = await openAgent(f);
+    await runCommand(workflowSet, asHuman(ctx), {
+      definition: {
+        flow: {
+          verify: { decide: "anyone", after: "work", guide: "docs/verify.md" },
+          skip: ["audit"],
+        },
+      },
+    });
+    const { diagram, effects, sections } = (await runCommand(workflowShow, ctx, {})).data;
+    expect(diagram.stages.map((s) => `${s.id}${s.skipped ? " (skipped)" : ""}`)).toEqual([
+      "assign",
+      "check",
+      "plan",
+      "work",
+      "verify",
+      "audit (skipped)",
+      "release",
+      "retro",
+    ]);
+    expect(workflowDiagramKeys(diagram).sort()).toEqual(
+      sections
+        .flatMap((s) => s.rows)
+        .map((r) => r.key)
+        .sort(),
+    );
+    expect(effects).toEqual(decisionEffects());
+    expect(effects.map((e) => e.decision)).toEqual([...DECISIONS]);
+    for (const item of [
+      "diagram.stages",
+      "skipped",
+      "steps",
+      "diagram.exceptions",
+      "diagram.governance",
+      "diagram.skip",
+      "effects",
+      "agent_auto",
+    ])
+      expect(workflowShow.summary, item).toContain(item);
   });
 
   it("Run の step の語彙と表示名は Core の固定で、workflow.yaml に書いても変わらない", async () => {

@@ -1,0 +1,181 @@
+// Workflow の図の並び（dg workflow show の diagram）と、権限の値ごとの効き方（effects）。
+// 設定画面の Workflow のタブは、ここが決めた並びを描くだけにする（並びと判定を画面に持たせない。ブランチ戦略のグラフと同じ）。
+// 値は持たず、sections の行のキー（WorkflowRow の key）だけを指す：値・既定・既定と違うかは、行から引く
+
+import type { Status } from "../model/common.js";
+import {
+  BOUNDARIES,
+  DECISIONS,
+  EXCEPTION_MOVES,
+  FLOW_BUNDLED_STAGES,
+  GOVERNANCE_OPERATIONS,
+  type Decision,
+  type ExceptionMove,
+  type GovernanceOperation,
+} from "../model/workflow.js";
+import { judgeDecision, type Permission } from "./conditions.js";
+import { WORKFLOW_ROW_KEYS as K, wipRowStatuses, type ResolvedWorkflow } from "./resolve.js";
+
+/** 実装の段階の中の Status。label は表示名の行のキー、wip は WIP の上限の行のキー（上限の行のない列は null） */
+export interface DiagramStatus {
+  kind: "status";
+  status: Status;
+  label: string;
+  wip: string | null;
+}
+
+/** 実装の段階の中の境目。requires は条件の行のキー、decide は決める人の行のキー */
+export interface DiagramBoundary {
+  kind: "boundary";
+  from: Status;
+  to: Status;
+  requires: string;
+  decide: string;
+}
+
+/** 流れの段階 1 つ */
+export interface DiagramStage {
+  /** 段階の名前（同梱の段階か、独自の段階の名前） */
+  id: string;
+  /** 独自の段階が続く同梱の段階（workflow.yaml の after）。同梱の段階は null */
+  after: string | null;
+  /** flow.skip にあって、dg flow next が返さない段階。並びからは落とさない */
+  skipped: boolean;
+  /** 「入る」の値の行のキー。値を持たない段階（plan・work）は null */
+  enter: string | null;
+  /** 「終わり」の値の行のキー。値を持たない段階（work）は null */
+  decide: string | null;
+  /** 実装の段階（work）だけが持つ：チケットの Status と境目を、進む順に交互に並べたもの */
+  steps?: (DiagramStatus | DiagramBoundary)[];
+}
+
+/** 流れの外の動き。decide は決める人の行のキー。行き先の列が流れの外にある動き（abandon）は、その列の表示名と上限の行のキーも持つ */
+export interface DiagramException {
+  move: ExceptionMove;
+  decide: string;
+  status: Omit<DiagramStatus, "kind"> | null;
+}
+
+/** カンバンの管理の操作。decide は決める人の行のキー */
+export interface DiagramGovernance {
+  operation: GovernanceOperation;
+  decide: string;
+}
+
+/**
+ * Workflow の図の並び。sections のどの行のキーも、stages（段階の enter・decide と、実装の steps）・exceptions・governance・skip の
+ * どれか 1 か所にだけ出る（workflowDiagramKeys が並べ、テストが独自の段階と skip のある Workflow で確かめる）
+ */
+export interface WorkflowDiagram {
+  /** 流れの段階を進む順に。独自の段階は after の段階の後に、書いた順で入る */
+  stages: DiagramStage[];
+  exceptions: DiagramException[];
+  governance: DiagramGovernance[];
+  /** 流れから外す段階の行のキー */
+  skip: string;
+}
+
+/** 境目がつなぐ Status を進む順に（todo → in_progress → review → done） */
+const FORWARD_STATUSES: readonly Status[] = [BOUNDARIES[0].from, ...BOUNDARIES.map((b) => b.to)];
+
+/** 補った Workflow から図の並びを作る（git・ファイルを読まない） */
+export function workflowDiagram(wf: ResolvedWorkflow): WorkflowDiagram {
+  const withWip = new Set(wipRowStatuses(wf));
+  const statusOf = (status: Status): Omit<DiagramStatus, "kind"> => ({
+    status,
+    label: K.label(status),
+    wip: withWip.has(status) ? K.wip(status) : null,
+  });
+  const steps: (DiagramStatus | DiagramBoundary)[] = FORWARD_STATUSES.flatMap((s, i) => {
+    const b = BOUNDARIES[i];
+    return [
+      { kind: "status" as const, ...statusOf(s) },
+      ...(b
+        ? [
+            {
+              kind: "boundary" as const,
+              from: b.from,
+              to: b.to,
+              requires: K.requires(b),
+              decide: K.boundaryDecide(b),
+            },
+          ]
+        : []),
+    ];
+  });
+  const skipped = (id: string) => wf.flow.skip.includes(id);
+  const stages = FLOW_BUNDLED_STAGES.flatMap((id): DiagramStage[] => [
+    {
+      id,
+      after: null,
+      skipped: skipped(id),
+      enter: K.hasEnter(id) ? K.enter(id) : null,
+      decide: K.hasDecide(id) ? K.stage(id) : null,
+      ...(id === "work" ? { steps } : {}),
+    },
+    // 同じ after の独自の段階は書いた順（dg flow next が返す順と同じ。commands/flow.ts の flowStageOf）
+    ...wf.flow.custom
+      .filter((c) => c.after === id)
+      .map((c) => ({
+        id: c.id,
+        after: c.after,
+        skipped: skipped(c.id),
+        enter: K.enter(c.id),
+        decide: K.stage(c.id),
+      })),
+  ]);
+  return {
+    stages,
+    // abandoned は進む順の Status（境目がつなぐ 4 つ）に入らない列なので、そこへ動かす abandon に付ける
+    exceptions: EXCEPTION_MOVES.map((move) => ({
+      move,
+      decide: K.exception(move),
+      status: move === "abandon" ? statusOf("abandoned") : null,
+    })),
+    governance: GOVERNANCE_OPERATIONS.map((operation) => ({
+      operation,
+      decide: K.governance(operation),
+    })),
+    skip: K.skip,
+  };
+}
+
+/** 図が指す行のキーを、出る順にすべて並べる（null は入れない）。sections の行と突き合わせるのに使う */
+export function workflowDiagramKeys(diagram: WorkflowDiagram): string[] {
+  const ofStatus = (s: Omit<DiagramStatus, "kind">) => [s.label, s.wip];
+  const keys: (string | null)[] = [
+    ...diagram.stages.flatMap((stage) => [
+      stage.enter,
+      stage.decide,
+      ...(stage.steps ?? []).flatMap((step) =>
+        step.kind === "status" ? ofStatus(step) : [step.requires, step.decide],
+      ),
+    ]),
+    diagram.skip,
+    ...diagram.exceptions.flatMap((e) => [e.decide, ...(e.status ? ofStatus(e.status) : [])]),
+    ...diagram.governance.map((g) => g.decide),
+  ];
+  return keys.filter((k): k is string => k !== null);
+}
+
+/** 権限の値 1 つを、人・エージェント・--auto の流れのエージェントに当てた結果 */
+export interface DecisionEffect {
+  decision: Decision;
+  human: Permission;
+  agent: Permission;
+  /** 人が --auto で始めた流れの中のエージェント */
+  agent_auto: Permission;
+}
+
+/**
+ * 権限の 5 つの値の効き方（dg workflow show の effects）。画面は値から効き方の印を自分で決めず、ここから引く。
+ * 結果は判定の関数（judgeDecision）から引くので、判定を変えればここも変わる
+ */
+export function decisionEffects(): DecisionEffect[] {
+  return DECISIONS.map((decision) => ({
+    decision,
+    human: judgeDecision(decision, "human"),
+    agent: judgeDecision(decision, "agent"),
+    agent_auto: judgeDecision(decision, "agent", true),
+  }));
+}

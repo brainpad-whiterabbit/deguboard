@@ -276,50 +276,71 @@ function workflowRow(
 }
 
 /**
+ * sections の行のキーの作り方。行（workflowSections）と、行を指す図（workflow/diagram.ts）が同じ作り方から引く
+ */
+export const WORKFLOW_ROW_KEYS = {
+  label: (s: Status) => `states.${s}.label`,
+  requires: (b: Pick<Boundary, "from" | "to">) => `boundaries.${b.from}.${b.to}.requires`,
+  boundaryDecide: (b: Pick<Boundary, "from" | "to">) => `boundaries.${b.from}.${b.to}.decide`,
+  exception: (m: ExceptionMove) => `exceptions.${m}`,
+  wip: (s: Status) => `wip.${s}`,
+  /** 段階の行（decide の値）。同梱の段階では、hasDecide の段階だけが行を持つ */
+  stage: (id: string) => `flow.${id}`,
+  /** 段階に入る値の行。同梱の段階では、hasEnter の段階だけが行を持つ */
+  enter: (id: string) => `flow.${id}.enter`,
+  hasDecide: (id: string): id is FlowDecidedStage =>
+    (FLOW_DECIDED_STAGES as readonly string[]).includes(id),
+  hasEnter: isEnterStage,
+  skip: `flow.${FLOW_SKIP_KEY}`,
+  governance: (o: GovernanceOperation) => `governance.${o}`,
+} as const;
+
+/** wip の行を持つ列：今か既定のどちらかで上限のある列（STATUSES の順） */
+export function wipRowStatuses(wf: ResolvedWorkflow): Status[] {
+  return STATUSES.filter((s) => wf.wip[s] !== undefined || DEFAULT_WORKFLOW.wip[s] !== undefined);
+}
+
+/**
  * 補った Workflow を、項目ごとの行にする（writtenForm と同じ 6 つの項目、同じ順）。どの行も今の値と Core の既定と、違うかを持つ。
  * wip は今か既定のどちらかで上限のある列を行にする（書けば書いた列だけに上限が付くので、既定の列の上限を外すと null になる）
  */
 export function workflowSections(wf: ResolvedWorkflow): WorkflowSection[] {
   const d = DEFAULT_WORKFLOW;
+  const K = WORKFLOW_ROW_KEYS;
   const rows: Record<string, WorkflowRow[]> = {
-    states: STATUSES.map((s) =>
-      workflowRow(`states.${s}.label`, "name", wf.labels[s], d.labels[s]),
-    ),
-    boundaries: wf.boundaries.flatMap((b, i) => {
-      const key = `boundaries.${b.from}.${b.to}`;
-      return [
-        workflowRow(`${key}.requires`, "fact", [...b.requires], [...d.boundaries[i]!.requires]),
-        workflowRow(`${key}.decide`, "decision", b.decide, d.boundaries[i]!.decide),
-      ];
-    }),
+    states: STATUSES.map((s) => workflowRow(K.label(s), "name", wf.labels[s], d.labels[s])),
+    boundaries: wf.boundaries.flatMap((b, i) => [
+      workflowRow(K.requires(b), "fact", [...b.requires], [...d.boundaries[i]!.requires]),
+      workflowRow(K.boundaryDecide(b), "decision", b.decide, d.boundaries[i]!.decide),
+    ]),
     exceptions: EXCEPTION_MOVES.map((m) =>
-      workflowRow(`exceptions.${m}`, "decision", wf.exceptions[m], d.exceptions[m]),
+      workflowRow(K.exception(m), "decision", wf.exceptions[m], d.exceptions[m]),
     ),
-    wip: STATUSES.filter((s) => wf.wip[s] !== undefined || d.wip[s] !== undefined).map((s) =>
-      workflowRow(`wip.${s}`, "limit", wf.wip[s] ?? null, d.wip[s] ?? null),
+    wip: wipRowStatuses(wf).map((s) =>
+      workflowRow(K.wip(s), "limit", wf.wip[s] ?? null, d.wip[s] ?? null),
     ),
     flow: [
       ...FLOW_DECIDED_STAGES.flatMap((s) => [
-        workflowRow(`flow.${s}`, "decision", wf.flow.stages[s], d.flow.stages[s]),
+        workflowRow(K.stage(s), "decision", wf.flow.stages[s], d.flow.stages[s]),
         ...(isEnterStage(s)
-          ? [workflowRow(`flow.${s}.enter`, "decision", wf.flow.enter[s], d.flow.enter[s])]
+          ? [workflowRow(K.enter(s), "decision", wf.flow.enter[s], d.flow.enter[s])]
           : []),
       ]),
       ...wf.flow.custom.flatMap((c) => [
         {
-          key: `flow.${c.id}`,
+          key: K.stage(c.id),
           kind: "decision" as const,
           value: c.decide,
           modified: true,
           custom: { after: c.after, guide: c.guide },
         },
         // 独自の段階も enter には既定がある（省ける）
-        workflowRow(`flow.${c.id}.enter`, "decision", c.enter, DEFAULT_ENTER),
+        workflowRow(K.enter(c.id), "decision", c.enter, DEFAULT_ENTER),
       ]),
-      workflowRow(`flow.${FLOW_SKIP_KEY}`, "stage", [...wf.flow.skip], [...d.flow.skip]),
+      workflowRow(K.skip, "stage", [...wf.flow.skip], [...d.flow.skip]),
     ],
     governance: GOVERNANCE_OPERATIONS.map((o) =>
-      workflowRow(`governance.${o}`, "decision", wf.governance[o], d.governance[o]),
+      workflowRow(K.governance(o), "decision", wf.governance[o], d.governance[o]),
     ),
   };
   return Object.entries(rows).map(([key, list]) => ({

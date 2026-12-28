@@ -1,0 +1,168 @@
+// Workflow の図の並び（dg workflow show の diagram）と、権限の値ごとの効き方（effects）
+
+import { describe, expect, it } from "vitest";
+import { DECISIONS } from "../model/workflow.js";
+import { judgeDecision } from "./conditions.js";
+import { decisionEffects, workflowDiagram, workflowDiagramKeys } from "./diagram.js";
+import { DEFAULT_WORKFLOW, resolveWorkflow, workflowSections } from "./resolve.js";
+
+/** 独自の段階（同じ after に 2 つ、別の after に 1 つ。1 つは requires という名前）と skip のある Workflow */
+const CUSTOM = resolveWorkflow({
+  // 既定で上限のある in_progress を外し、流れの外の列（abandoned）と上限のなかった列（todo）に付ける
+  wip: { todo: 9, review: 2, abandoned: 4 },
+  flow: {
+    security: { decide: "always_ask", after: "audit", guide: "docs/security.md" },
+    design: { decide: "anyone", after: "plan", guide: "docs/design.md" },
+    requires: { enter: "human_only", decide: "agent_only", after: "plan", guide: "docs/r.md" },
+    skip: ["retro", "work", "design"],
+  },
+});
+
+describe("図の並び（workflowDiagram）", () => {
+  it("既定の Workflow は、同梱の段階を進む順に返し、値を持たない場所（plan の enter、work の enter と decide）は null", () => {
+    const { stages } = workflowDiagram(DEFAULT_WORKFLOW);
+    expect(stages.map(({ steps: _steps, ...s }) => s)).toEqual([
+      {
+        id: "assign",
+        after: null,
+        skipped: false,
+        enter: "flow.assign.enter",
+        decide: "flow.assign",
+      },
+      { id: "check", after: null, skipped: false, enter: "flow.check.enter", decide: "flow.check" },
+      { id: "plan", after: null, skipped: false, enter: null, decide: "flow.plan" },
+      { id: "work", after: null, skipped: false, enter: null, decide: null },
+      { id: "audit", after: null, skipped: false, enter: "flow.audit.enter", decide: "flow.audit" },
+      {
+        id: "release",
+        after: null,
+        skipped: false,
+        enter: "flow.release.enter",
+        decide: "flow.release",
+      },
+      { id: "retro", after: null, skipped: false, enter: "flow.retro.enter", decide: "flow.retro" },
+    ]);
+    // steps を持つのは実装の段階だけ
+    expect(stages.filter((s) => s.steps).map((s) => s.id)).toEqual(["work"]);
+  });
+
+  it("実装の段階は、チケットの Status と 3 つの境目を進む順に交互に返し、表示名・WIP の上限・条件・決める人の行のキーを持つ。上限の行のない列の wip は null", () => {
+    const work = workflowDiagram(DEFAULT_WORKFLOW).stages.find((s) => s.id === "work");
+    expect(work?.steps).toEqual([
+      { kind: "status", status: "todo", label: "states.todo.label", wip: null },
+      {
+        kind: "boundary",
+        from: "todo",
+        to: "in_progress",
+        requires: "boundaries.todo.in_progress.requires",
+        decide: "boundaries.todo.in_progress.decide",
+      },
+      {
+        kind: "status",
+        status: "in_progress",
+        label: "states.in_progress.label",
+        wip: "wip.in_progress",
+      },
+      {
+        kind: "boundary",
+        from: "in_progress",
+        to: "review",
+        requires: "boundaries.in_progress.review.requires",
+        decide: "boundaries.in_progress.review.decide",
+      },
+      { kind: "status", status: "review", label: "states.review.label", wip: "wip.review" },
+      {
+        kind: "boundary",
+        from: "review",
+        to: "done",
+        requires: "boundaries.review.done.requires",
+        decide: "boundaries.review.done.decide",
+      },
+      { kind: "status", status: "done", label: "states.done.label", wip: null },
+    ]);
+  });
+
+  it("流れの外の動き・カンバンの管理・外す段階は、段階の並びの外に返す。abandoned の表示名と上限は abandon に付く", () => {
+    const d = workflowDiagram(DEFAULT_WORKFLOW);
+    expect(d.exceptions).toEqual([
+      {
+        move: "abandon",
+        decide: "exceptions.abandon",
+        status: { status: "abandoned", label: "states.abandoned.label", wip: null },
+      },
+      { move: "back", decide: "exceptions.back", status: null },
+      { move: "reopen", decide: "exceptions.reopen", status: null },
+    ]);
+    expect(d.governance.map((g) => [g.operation, g.decide])).toEqual(
+      ["delete", "config", "reassign", "epic", "create", "labels"].map((o) => [
+        o,
+        `governance.${o}`,
+      ]),
+    );
+    expect(d.skip).toBe("flow.skip");
+    expect(workflowDiagram(CUSTOM).exceptions[0]?.status?.wip).toBe("wip.abandoned");
+  });
+
+  it("独自の段階は after の段階の後に書いた順で入り、skip にある段階（同梱・実装・独自）は落とさずに skipped: true で返す", () => {
+    const { stages } = workflowDiagram(CUSTOM);
+    expect(stages.map((s) => [s.id, s.after, s.skipped])).toEqual([
+      ["assign", null, false],
+      ["check", null, false],
+      ["plan", null, false],
+      // 同じ after の 2 つは書いた順（security より後に書いたが、after が先の段階なので先に来る）
+      ["design", "plan", true],
+      ["requires", "plan", false],
+      ["work", null, true],
+      ["audit", null, false],
+      ["security", "audit", false],
+      ["release", null, false],
+      ["retro", null, true],
+    ]);
+    // 独自の段階はどれも enter と decide の行を持つ。外した実装の段階も steps を持つ
+    expect(stages.find((s) => s.id === "requires")).toMatchObject({
+      enter: "flow.requires.enter",
+      decide: "flow.requires",
+    });
+    expect(stages.find((s) => s.id === "work")?.steps).toHaveLength(7);
+  });
+
+  it.each([
+    ["既定", DEFAULT_WORKFLOW],
+    ["独自の段階と skip のある", CUSTOM],
+    // 上限を 1 つも書かない（既定で上限のある列の行は null で残る）
+    ["wip を空にした", resolveWorkflow({ wip: {} })],
+  ])(
+    "%s Workflow で、sections のどの行も図のちょうど 1 か所に当たり、図は sections にないキーを指さない",
+    (_name, wf) => {
+      const rows = workflowSections(wf)
+        .flatMap((s) => s.rows)
+        .map((r) => r.key);
+      const keys = workflowDiagramKeys(workflowDiagram(wf));
+      // 同じキーが 2 か所に出ない
+      expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+      expect([...keys].sort()).toEqual([...rows].sort());
+    },
+  );
+});
+
+describe("権限の値ごとの効き方（decisionEffects）", () => {
+  it("5 つの値を、人・エージェント・--auto の流れのエージェントに当てた結果を返す", () => {
+    expect(decisionEffects().map((e) => [e.decision, e.human, e.agent, e.agent_auto])).toEqual([
+      ["human_only", "allow", "reject", "reject"],
+      ["always_ask", "allow", "approval", "approval"],
+      ["ask_unless_auto", "allow", "approval", "allow"],
+      ["anyone", "allow", "allow", "allow"],
+      ["agent_only", "override", "allow", "allow"],
+    ]);
+  });
+
+  it("どの値の結果も、値の判定の関数（judgeDecision）と同じ", () => {
+    const effects = decisionEffects();
+    expect(effects.map((e) => e.decision)).toEqual([...DECISIONS]);
+    for (const e of effects) {
+      expect(e.human, e.decision).toBe(judgeDecision(e.decision, "human"));
+      expect(e.agent, e.decision).toBe(judgeDecision(e.decision, "agent"));
+      expect(e.agent_auto, e.decision).toBe(judgeDecision(e.decision, "agent", true));
+    }
+  });
+});
