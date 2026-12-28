@@ -19,7 +19,7 @@ after:
   t1478:
     - t1507
     - t1508
-pending_approval: true
+pending_approval: false
 details:
   t1499:
     scope: docs/guide-notes/work.md の検索の決まりと根拠の行だけ。guide の本文と検査は変えない
@@ -93,3 +93,5 @@ details:
     scope: t1478 に並ぶ依存と minimatch の上書き、pnpm の版。@types/vscode と Node 24 の系列は留め置く
     approach: lint と型検査への影響を分けて見られるよう依存の組ごとにコミットし、メジャーの test-electron は変更点を読んでから上げる
     tier: standard
+approved_by: maji
+approved_at: 2026-12-28T06:51:23Z
