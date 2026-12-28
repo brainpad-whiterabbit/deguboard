@@ -1,0 +1,25 @@
+ticket: t1525
+rounds:
+  - at: 2026-12-28T07:34:29Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: tests
+        file: packages/core/src/commands/setup-check.ts
+        line: 226
+        reason: dg setup check の結果の detail は probeRemoteBoard が返す git の標準エラーをそのまま出すので、トークンを利用者名の位置に書いた URL（https://<token>@host/...。displayRemoteUrl のコメントが想定している形）で認証が要ると、git の could not read Password for 'https://<token>@host' の文でトークンが結果に出る。401 を返す手元のサーバーとダミーの値で 1 回動かして確かめた（message は伏せられ、detail にだけ残る）。受け入れ条件 1（結果の文に URL の認証情報が出ない）を満たさない。setup-check.test.ts の追加のテストは「git の出力にも出さず」と書いているが、git が自分で URL を伏せる接続拒否の失敗しか通していない。
+        fix: detail にも伏せる処理を通す。git の出力の中の scheme://userinfo@ の形の URL から displayRemoteUrl と同じ決まりで認証情報を落とす関数を model/remote-url.ts に置き、probeRemoteBoard の unreachable の detail に使う（dg init の届かないエラーの detail も同じ関数から来るので一緒に直る）。利用者名の位置のトークンを含む could not read Password の文を、その関数のテストで確かめる。
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/model/remote-url.ts
+        line: 6
+        reason: 参考の節にない core のファイルへ広がっている：model/remote-url.ts、git/repo.ts、commands の uninstall・reconcile-judge・merge-judge・promote-next・next・pr・hook-settings・skill-files・data-remote-none（ほかに cli のヘルプと fast-path-files.json、requirements.md）。どれも受け入れ条件 2 の引用か、変えた約束の文書とヘルプで、範囲の外の変更ではない。
+        fix: 直しは要らない。参考の節に足すなら、案内のコマンドを組み立てるファイルとして加える。
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/shell-quote.ts
+        line: 1
+        reason: 先頭のコメントは使う場所を、マージドライバの行・dg init の 1 行・VS Code のターミナルの 3 つとして挙げている。この PR で警告・エラー・brief の案内のコマンドの多くも使うようになり、列挙が実際と合わない。
+        fix: 列挙に「文の中で案内する手で打つコマンド」を足す。
