@@ -31,3 +31,5 @@ rounds:
         line: 155
         reason: web の paths は core の package.json の exports ごとに手で書く決まりになったが、揃っていることを確かめるテストがない。core に入口を足して paths に書き忘れると、否定 !@deguboard/core が下のパスにも当たるため、web からの値の import が今回の fast-hook と同じく黙って通る。
         fix: test/lint/oxlint-copies.test.ts に、packages/core/package.json の exports のキーから作った名前の一覧と、packages/web/** の paths の name の一覧が一致することを見るテストを足す。
+  - at: 2026-12-28T07:27:56Z
+    findings: []
