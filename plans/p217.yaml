@@ -1,0 +1,25 @@
+id: p217
+tickets: [t1479, t1482, t1480, t1481]
+after:
+  t1480:
+    - t1479
+  t1481:
+    - t1480
+pending_approval: true
+details:
+  t1479:
+    scope: workflow.show に図の並び（段階・Status・境目・外した段階）と権限の値ごとの効き方を足し、ヘルプとテキスト出力も直す。sections の行の形と画面は変えない
+    approach: 並びと判定を core の読まない関数に置き、効き方は judgeDecision から引く。独自の段階と skip を含む Workflow で、sections の全行がどこか 1 か所に当たることをテストで確かめる
+    tier: heavy
+  t1480:
+    scope: 状態・境目・WIP の上限・流れの段階の一覧を、読むだけの縦の図に置き換える。例外とカンバンの管理の一覧は図の下に残す
+    approach: t1479 の返す並びを config-workflow.tsx が描くだけにし、開け閉めできる行を t1481 でも使える部品にする。訳・UI-14・usage の英日を同じ PR で直し、320px は test:layout で確かめる
+    tier: standard
+  t1481:
+    scope: 例外とカンバンの管理の一覧を図と同じ行に替え、検索は当たらない行を薄くする。使わなくなったコード・スタイル・訳を消す
+    approach: t1480 の行の部品を使い、sections の全行がタブで読めて頼めることをテストで確かめる。UI-14 と usage の英日も合わせる
+    tier: standard
+  t1482:
+    scope: guide の parallel・work・all で、マージの承認を知らせる時期、--auto のマージの時期、マージと ready の順番を決めて揃える。承認の要否の判定と品質ゲートの条件は変えない
+    approach: 3 つの guide の食い違う記述を書き換え、決めた手順を guide.test.ts が名指しで確かめる。スナップショットも更新する
+    tier: standard
