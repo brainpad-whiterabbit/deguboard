@@ -1,0 +1,33 @@
+{
+  "id": "r20261228-065242-5184",
+  "ticket": "t1486",
+  "step": "implement",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-28T06:52:42Z",
+  "finished_at": "2026-12-28T06:54:06Z",
+  "result": "success",
+  "error": null,
+  "retries": 0,
+  "retry_reasons": [],
+  "usage": {
+    "input": 24,
+    "output": 7768,
+    "cache_read": 513133,
+    "cache_write": 53308
+  },
+  "tools": {
+    "read": 1,
+    "search": 0,
+    "write": 2,
+    "bash": 9,
+    "other": 1,
+    "read_before_write": 1,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "a408e7d8-593e-48e9-a1e4-cb7373ab7188",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 19
+}
