@@ -419,7 +419,17 @@ describe("dg next と ticket show の stage（EX-3）", () => {
       "dg --json --actor agent gate t1 --for merge",
       "Only after a person approves the merge: dg --json --actor agent pr merge t1 --approved-by human",
     ]);
-    expect(merge.ask_human).toContain("ask a person whether to merge it");
+    // すぐ文章で知らせて先へ進み、選択肢で聞くのは残りがなくなったときだけ（dg guide work と同じ時期。t1482）
+    expect(merge.ask_human).toContain(
+      "tell a person in plain text now that it can be merged, and go on with other tickets without waiting for the answer",
+    );
+    expect(merge.ask_human).toContain(
+      "Ask with the choices (merge it, or not yet) only when nothing is left to start or wait for",
+    );
+    // 品質ゲートを満たさない PR も同じ時期に知らせて聞く
+    expect(merge.ask_human).toContain(
+      "ask whether to merge it anyway, at the same times (in plain text now, with the choices only when nothing is left to start or wait for)",
+    );
     expect(merge.ask_human).toContain("dg pr merge t1 --approved-by human");
     expect(merge.ask_human).toContain("When declined or not answered, do not merge");
     // 聞かずに進める流れ（--auto）の手は dg flow next と guide-all が案内し、ここは --auto の道を指すだけ
