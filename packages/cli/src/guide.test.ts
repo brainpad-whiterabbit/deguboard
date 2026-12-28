@@ -385,6 +385,29 @@ describe("dg guide の人の承認の約束", () => {
     );
   });
 
+  it("release は、wait_merge が承認の引数のない形を返しても、リリースの PR のマージ（review.mode: local も）は先に人に聞くと書き、overview の承認の規則 1 と work はそこを指す（t1488）", async () => {
+    // dg next はリリースのチケットを区別しないので、規則 1 のとおりに commands を実行すると、聞かずにマージしてしまう
+    const approval = step(section(await readGuide("release"), "## Release steps"), 3)
+      .split("\n")
+      .find((line) => line.includes("**Get approval before doing**"));
+    for (const word of [
+      "ask first also when `wait_merge` of `dg next` gives a command with no approval flag",
+      "or `dg merge <id>` with `review.mode: local`",
+      "this bullet comes before rule 1 of the approval rule of `dg guide overview`",
+    ])
+      expect(approval, word).toContain(word);
+    const pointer = '"Get approval before doing" in `dg guide release`';
+    const rule = (await readGuide("overview"))
+      .split("\n")
+      .find((line) => line.includes("**A command that dg gave is run as given.**"));
+    expect(rule).toContain(
+      `The one exception is the merge of a release PR, which follows ${pointer}`,
+    );
+    expect(section(await readGuide("work"), "## Merging after approval")).toContain(
+      `follows ${pointer} instead, whatever form \`commands\` give`,
+    );
+  });
+
   it("work・all・done は、人がマージを承認したときだけ承認者を渡してマージし、断られたらマージせずに待つと書く。--auto で聞かずにマージするときは承認者を渡さず --auto を渡し、approval.auto_ok のときだけにする（t883）", async () => {
     const merging = section(await readGuide("work"), "## Merging after approval");
     for (const word of [

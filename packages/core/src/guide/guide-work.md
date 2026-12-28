@@ -55,7 +55,7 @@ A promote ticket (a ticket with `promote: { from, to }`) merges a long-lived bra
 
 ## Merging after approval
 
-The Workflow's review → done boundary judges the merge, and dg returns whether it needs approval on this board: `approval.required` of the work stage of `dg flow next` in a flow of `dg guide all`, and otherwise `agent` of review → done in `moves` of `dg workflow show`, read by the approval rule of `dg guide overview`. `commands` of `wait_merge` give the merge in the form that fits: with no approval flag, with `--approved-by human`, or, where only a human can merge, as a sentence asking a human to run it. `next` does not know whether the flow was started with `--auto`, so it never gives `--auto` in `commands`. A PR that does not meet the quality gate always needs approval.
+The Workflow's review → done boundary judges the merge, and dg returns whether it needs approval on this board: `approval.required` of the work stage of `dg flow next` in a flow of `dg guide all`, and otherwise `agent` of review → done in `moves` of `dg workflow show`, read by the approval rule of `dg guide overview`. `commands` of `wait_merge` give the merge in the form that fits: with no approval flag, with `--approved-by human`, or, where only a human can merge, as a sentence asking a human to run it. `next` does not know whether the flow was started with `--auto`, so it never gives `--auto` in `commands`. A PR that does not meet the quality gate always needs approval. The merge of a release PR (the PR ticket labeled `release-<S>`) follows "Get approval before doing" in `dg guide release` instead, whatever form `commands` give.
 
 When to merge, tell, and ask:
 
