@@ -3,7 +3,7 @@
 # env.MISE_VERSION にだけ書く。このファイルに新しい mise でしか読めない書き方を足したら、その版も上げる
 [tools]
 node = "24.24.0"
-pnpm = "12.12.1"
+pnpm = "12.31.0"
 
 # タスクは pnpm scripts を呼ぶだけにする。人もエージェントも mise run だけを使う
 [tasks.setup]
