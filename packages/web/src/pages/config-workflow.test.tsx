@@ -479,6 +479,37 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(head("boundary-in_progress-review").textContent).toContain("見直しに出す");
   });
 
+  it("添え書きの元（割り当てを通る対象の種類、流れの外の動きの行き先と戻し元）は core の図から写し、画面に規則を持たない", async () => {
+    const view = workflowView({
+      ...WRITTEN_OVER_BASE,
+      states: { done: { label: "Shipped" }, abandoned: { label: "Dropped" } },
+    });
+    const noteOf = (id: string) => head(id).querySelector(".config-flow-note")?.textContent;
+    // core の規則が変わったときの値を、図に直に書いて渡す
+    const changed = {
+      ...view.diagram!,
+      stages: view.diagram!.stages.map((s) => ({ ...s, targets: null })),
+      exceptions: view.diagram!.exceptions.map((e) =>
+        e.move === "abandon"
+          ? { ...e, to: ["done" as const, "abandoned" as const] }
+          : e.move === "reopen"
+            ? { ...e, from: ["review" as const, "done" as const, "abandoned" as const] }
+            : e,
+      ),
+    };
+    await mountFlow(client({ ...view, diagram: changed }));
+    // 対象の種類を選ばなくなった割り当てには、通る場合を添えない
+    expect(noteOf("stage-assign")).toBeUndefined();
+    expect(noteOf("exception-abandon")).toBe("→ Shipped・Dropped");
+    expect(noteOf("exception-reopen")).toBe(`↑ ${jaOf("Review")}・Shipped・Dropped から`);
+    cleanup();
+    // core が今返す値では、対象の種類を持つ段階（割り当て）のどれにも文がある（文のない組み合わせを core が返すと落ちる）
+    await mountFlow(client(view));
+    const limited = view.diagram!.stages.filter((s) => s.targets);
+    expect(limited.map((s) => s.id)).toEqual(["assign"]);
+    for (const s of limited) expect(noteOf(`stage-${s.id}`), s.id).toBeTruthy();
+  });
+
   it("workflow.yaml がなければ、どの値も既定で出してそう知らせる。図の並びのない応答（前の版の cache）では読み込み中を出す", async () => {
     await mountFlow(client(workflowView({}, { exists: false })));
     expect(screen.getByText("workflow.yaml がないので、どの値も既定の値")).toBeTruthy();

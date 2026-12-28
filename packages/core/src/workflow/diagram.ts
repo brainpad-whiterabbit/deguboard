@@ -2,7 +2,9 @@
 // 設定画面の Workflow のタブは、ここが決めた並びを描くだけにする（並びと判定を画面に持たせない。ブランチ戦略のグラフと同じ）。
 // 値は持たず、sections の行のキー（WorkflowRow の key）だけを指す：値・既定・既定と違うかは、行から引く
 
-import type { Status } from "../model/common.js";
+import { assignTargetKinds } from "../commands/flow.js";
+import { FLOW_TARGET_KINDS, type FlowTargetKind } from "../commands/flow-records.js";
+import { STATUSES, type Status } from "../model/common.js";
 import {
   BOUNDARIES,
   DECISIONS,
@@ -14,7 +16,12 @@ import {
   type GovernanceOperation,
 } from "../model/workflow.js";
 import { judgeDecision, type Permission } from "./conditions.js";
-import { WORKFLOW_ROW_KEYS as K, wipRowStatuses, type ResolvedWorkflow } from "./resolve.js";
+import {
+  WORKFLOW_ROW_KEYS as K,
+  exceptionMoveOf,
+  wipRowStatuses,
+  type ResolvedWorkflow,
+} from "./resolve.js";
 
 /** 実装の段階の中の Status。label は表示名の行のキー、wip は WIP の上限の行のキー（上限の行のない列は null） */
 export interface DiagramStatus {
@@ -45,14 +52,25 @@ export interface DiagramStage {
   enter: string | null;
   /** 「終わり」の値の行のキー。値を持たない段階（work）は null */
   decide: string | null;
+  /**
+   * dg flow next がこの段階を返す流れの対象の種類。対象の種類を選ばない段階は null。
+   * 割り当ては、対象が Iteration の流れでは返らない（commands/flow.ts の assignTargetKinds が規則から求める）
+   */
+  targets: FlowTargetKind[] | null;
   /** 実装の段階（work）だけが持つ：チケットの Status と境目を、進む順に交互に並べたもの */
   steps?: (DiagramStatus | DiagramBoundary)[];
 }
 
-/** 流れの外の動き。decide は決める人の行のキー。行き先の列が流れの外にある動き（abandon）は、その列の表示名と上限の行のキーも持つ */
+/**
+ * 流れの外の動き。decide は決める人の行のキー。from は動かす元になれる Status、to は行き先になれる Status
+ * （動きの種類の判定 exceptionMoveOf から求める）。行き先に流れの外の列（abandoned）がある動き（abandon）は、
+ * その列の表示名と上限の行のキーも持つ
+ */
 export interface DiagramException {
   move: ExceptionMove;
   decide: string;
+  from: Status[];
+  to: Status[];
   status: Omit<DiagramStatus, "kind"> | null;
 }
 
@@ -77,6 +95,20 @@ export interface WorkflowDiagram {
 
 /** 境目がつなぐ Status を進む順に（todo → in_progress → review → done） */
 const FORWARD_STATUSES: readonly Status[] = [BOUNDARIES[0].from, ...BOUNDARIES.map((b) => b.to)];
+
+/**
+ * 動きの種類ごとの、元になれる Status と行き先になれる Status（Status の並びの順）。
+ * 写しを持たず、Status のすべての組を動きの種類の判定（exceptionMoveOf）に当てて求めるので、判定を変えればここも変わる
+ */
+function exceptionEnds(move: ExceptionMove): Pick<DiagramException, "from" | "to"> {
+  const pairs = STATUSES.flatMap((from) =>
+    STATUSES.filter((to) => exceptionMoveOf(from, to) === move).map((to) => ({ from, to })),
+  );
+  return {
+    from: STATUSES.filter((s) => pairs.some((p) => p.from === s)),
+    to: STATUSES.filter((s) => pairs.some((p) => p.to === s)),
+  };
+}
 
 /** 補った Workflow から図の並びを作る（git・ファイルを読まない） */
 export function workflowDiagram(wf: ResolvedWorkflow): WorkflowDiagram {
@@ -104,6 +136,9 @@ export function workflowDiagram(wf: ResolvedWorkflow): WorkflowDiagram {
     ];
   });
   const skipped = (id: string) => wf.flow.skip.includes(id);
+  // どの種類の対象でも通るなら、添えることがないので null
+  const assignKinds = assignTargetKinds();
+  const assignTargets = assignKinds.length === FLOW_TARGET_KINDS.length ? null : assignKinds;
   const stages = FLOW_BUNDLED_STAGES.flatMap((id): DiagramStage[] => [
     {
       id,
@@ -111,6 +146,7 @@ export function workflowDiagram(wf: ResolvedWorkflow): WorkflowDiagram {
       skipped: skipped(id),
       enter: K.hasEnter(id) ? K.enter(id) : null,
       decide: K.hasDecide(id) ? K.stage(id) : null,
+      targets: id === "assign" ? assignTargets : null,
       ...(id === "work" ? { steps } : {}),
     },
     // 同じ after の独自の段階は書いた順（dg flow next が返す順と同じ。commands/flow.ts の flowStageOf）
@@ -122,16 +158,22 @@ export function workflowDiagram(wf: ResolvedWorkflow): WorkflowDiagram {
         skipped: skipped(c.id),
         enter: K.enter(c.id),
         decide: K.stage(c.id),
+        targets: null,
       })),
   ]);
   return {
     stages,
-    // abandoned は進む順の Status（境目がつなぐ 4 つ）に入らない列なので、そこへ動かす abandon に付ける
-    exceptions: EXCEPTION_MOVES.map((move) => ({
-      move,
-      decide: K.exception(move),
-      status: move === "abandon" ? statusOf("abandoned") : null,
-    })),
+    exceptions: EXCEPTION_MOVES.map((move) => {
+      const ends = exceptionEnds(move);
+      // 進む順の Status（境目がつなぐ 4 つ）に入らない列（abandoned）は図の線に載らないので、そこへ動かす動きに付ける
+      const outside = ends.to.find((s) => !FORWARD_STATUSES.includes(s));
+      return {
+        move,
+        decide: K.exception(move),
+        ...ends,
+        status: outside ? statusOf(outside) : null,
+      };
+    }),
     governance: GOVERNANCE_OPERATIONS.map((operation) => ({
       operation,
       decide: K.governance(operation),

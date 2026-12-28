@@ -134,6 +134,7 @@ function rowKey(key: string | null): string {
 /**
  * dg workflow show の diagram を表にする：段階の表（進む順。外した段階も skipped: true で残る）、実装の段階の中の
  * Status と境目の表（work_steps。境目は from → to）、流れの外の動きの表、カンバンの管理の表。セルは sections の行のキー
+ * （段階の targets は流れの対象の種類、流れの外の動きの from と to は Status を、", " で並べる）
  */
 function diagramTables(diagram: WorkflowDiagram): Row {
   return {
@@ -143,6 +144,8 @@ function diagramTables(diagram: WorkflowDiagram): Row {
       skipped: s.skipped,
       enter: rowKey(s.enter),
       decide: rowKey(s.decide),
+      // 対象の種類を選ばない段階（null）は -
+      targets: s.targets?.join(", ") ?? "-",
     })),
     work_steps: diagram.stages
       .flatMap((s) => s.steps ?? [])
@@ -167,6 +170,8 @@ function diagramTables(diagram: WorkflowDiagram): Row {
     exceptions: diagram.exceptions.map((e) => ({
       move: e.move,
       decide: e.decide,
+      from: e.from.join(", "),
+      to: e.to.join(", "),
       label: rowKey(e.status?.label ?? null),
       wip: rowKey(e.status?.wip ?? null),
     })),

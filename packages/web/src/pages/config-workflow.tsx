@@ -13,6 +13,7 @@ import { msg, shownDefaultText, tr, trCore } from "../l10n.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import type {
   DecisionEffect,
+  Status,
   WorkflowDiagram,
   WorkflowRow,
   WorkflowSection,
@@ -131,6 +132,19 @@ const STAGE_WORDS: Record<string, string> = {
   release: msg("リリース"),
   retro: msg("振り返り"),
 };
+
+/**
+ * 段階を通る流れの対象の種類の添え書き。鍵は core が返す種類（diagram の段階の targets）を「,」でつないだもの。
+ * どの場合に通るかは core が段階の規則から求める。core の返す組み合わせに文があることを、テストが core の値で確かめる
+ */
+const TARGETS_NOTES: Record<string, string> = {
+  "tickets,plan": msg("チケットか Plan から始めたときだけ通る"),
+};
+
+function targetsNote(targets: readonly string[] | null): string | undefined {
+  const note = targets && lookup(TARGETS_NOTES, targets.join(","));
+  return note ? tr(note) : undefined;
+}
 
 /** 境目の名前。鍵は「前の Status.次の Status」（core の BOUNDARIES）。どの境目にも名前があることをテストが確かめる */
 const BOUNDARY_NAMES: Record<string, string> = {
@@ -358,8 +372,8 @@ function WorkflowFlow({
     stage,
     id: `stage-${stage.id}`,
     names: [lookup(STAGE_WORDS, stage.id), stage.id, stage.skipped ? tr("外した段階") : undefined],
-    // 割り当てには、通る場合を添える（Iteration から始めた流れは割り当てを返さない）
-    note: stage.id === "assign" ? tr("チケットか Plan から始めたときだけ通る") : undefined,
+    // 対象の種類を選ぶ段階（割り当て）には、通る場合を添える。種類は core が段階の規則から求めて返す
+    note: targetsNote(stage.targets),
     values: values(
       [tr("入る"), stage.enter],
       [tr("終わり"), stage.decide],
@@ -388,23 +402,27 @@ function WorkflowFlow({
     names: [workflowRowName(diagram.skip), skipText(rowOf(diagram.skip))],
     values: values([tr("外す段階"), diagram.skip]),
   };
-  /** Status の表示名。流れの外の動きに、行き先か元の Status を添えるのに使う */
+  /** Status の表示名。流れの外の動きに、行き先か元の Status（core が動きの種類の判定から求めて返す）を添えるのに使う */
   const labels = new Map(
     [
       ...diagram.stages.flatMap((s) => s.steps ?? []).filter((s) => s.kind === "status"),
       ...diagram.exceptions.flatMap((e) => e.status ?? []),
     ].map((s) => [s.status, statusName(rowOf(s.label))] as const),
   );
-  const moveNotes: Record<WorkflowDiagram["exceptions"][number]["move"], string> = {
-    abandon: `→ ${labels.get("abandoned")}`,
-    back: tr("↑ 前の Status へ"),
-    reopen: tr("↑ {0}・{1} から", labels.get("done"), labels.get("abandoned")),
-  };
+  /** Status の表示名を「・」（英語は or）で並べる */
+  const named = (statuses: readonly Status[]) =>
+    statuses.map((s) => labels.get(s) ?? s).reduce((a, b) => tr("{0}・{1}", a, b));
+  const moveNote = (e: WorkflowDiagram["exceptions"][number]): string =>
+    ({
+      abandon: `→ ${named(e.to)}`,
+      back: tr("↑ 前の Status へ"),
+      reopen: tr("↑ {0} から", named(e.from)),
+    })[e.move];
   const exceptions = diagram.exceptions.map((e) => ({
     decide: e.decide,
     id: `exception-${e.move}`,
     names: [workflowRowName(e.decide)],
-    note: moveNotes[e.move],
+    note: moveNote(e),
     // 流れの外の列（abandoned）の表示名と上限は図の線に載らないので、そこへ動かす行の中に出す
     values: values(
       [tr("決める人"), e.decide],

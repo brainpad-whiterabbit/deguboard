@@ -443,6 +443,7 @@ describe("workflow show", () => {
     for (const item of [
       "diagram.stages",
       "skipped",
+      "targets",
       "steps",
       "diagram.exceptions",
       "diagram.governance",
