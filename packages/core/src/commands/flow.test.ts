@@ -746,8 +746,52 @@ describe("FLOW_GUIDE（段階の節）", () => {
   const textOf = async (part: Part) =>
     (await composeGuide(part.topic, configSchema.parse({}), process.cwd(), part.sections)).text;
 
-  it("返す本文が「」で指す同じトピックの節は、返す本文の中にある（参照が閉じている）", async () => {
-    for (const [stage, ref] of Object.entries(GUIDES))
+  /**
+   * 本文が引用符で指す、同じトピックの節の名前。"X" の後ろの語（section・below・なし）によらず、節の見出しと同じ名前を拾う。
+   * 後ろに `dg guide <topic>` が続くものは、そのトピックの節を指す（指す先があるかは check:docs が検査する）
+   */
+  const sameTopicRefs = (text: string, topic: string, names: readonly string[]): string[] =>
+    names.filter((name) =>
+      text
+        .split(`"${name}"`)
+        .slice(1)
+        .some((after) => {
+          const other = /^(?: \([^)]*\))?(?: section)?(?: (?:of|in) `?dg guide ([a-z]+))?/.exec(
+            after,
+          )?.[1];
+          return other === undefined || other === topic;
+        }),
+    );
+
+  /** 返す本文が指すが、本文に入れない節と、その理由。読み方は guide-all の「Running the flow」の手順 2 が案内する */
+  const LEFT_OUT: Record<string, Record<string, string>> = {
+    work: {
+      "Advancing a promote ticket":
+        "長く、統合チケットのあるボードでしか要らない。要るときに dg guide work --section で読む",
+      "Work that needs no PR":
+        "リポジトリのファイルを変えないチケットでしか要らない。要るときに dg guide work --section で読む",
+      "Choosing the next step": "流れの中では、次の段階を dg flow next が返す",
+    },
+    enter: {
+      "Running the flow": "流れを進めるエージェントは、guide-all の全体を読んでから始めている",
+    },
+  };
+
+  it("引用符で指す節は、後ろの語によらず拾い、ほかのトピックの節は拾わない", () => {
+    const names = ["Flow", "Gate level", "Status"];
+    const refs = (text: string) => sameTopicRefs(text, "work", names);
+    expect(refs('follow "Gate level" below')).toEqual(["Gate level"]);
+    expect(refs('follow "Gate level" first')).toEqual(["Gate level"]);
+    expect(refs('the "Flow" section above')).toEqual(["Flow"]);
+    expect(refs('the "Flow" section of `dg guide work`')).toEqual(["Flow"]);
+    expect(refs('the "Flow" section of `dg guide plan`')).toEqual([]);
+    expect(refs('"Flow" of `dg guide plan`, then "Flow" below')).toEqual(["Flow"]);
+    expect(refs('"No such section" below, and Status')).toEqual([]);
+  });
+
+  it("返す本文が指す同じトピックの節は、返す本文の中にあるか、理由つきの例外にある", async () => {
+    for (const [stage, ref] of Object.entries(GUIDES)) {
+      const missing = new Set<string>();
       for (const part of partsOf(ref)) {
         const body = await bodyOf(part.topic);
         const all = guideSections(body);
@@ -758,23 +802,17 @@ describe("FLOW_GUIDE（段階の節）", () => {
           returned.map((s) => s.name),
           stage,
         ).toEqual(wanted);
-        const names = new Set(returned.flatMap((s) => [s.heading, s.name]));
-        for (const s of returned) {
-          // 日本語は「」（`dg guide <topic>` の「…」の形も含む）、英語は "" の section（of の後ろにトピックがなければ同じトピック）
-          const refs = [
-            ...s.text.matchAll(/(?:`dg guide ([a-z]+)`\s*の)?「([^」]+)」/g),
-            ...s.text.matchAll(/"([^"]+)"(?: \([^)]*\))? section(?: of `?dg guide ([a-z]+)`?)?/g),
-          ].map((m) =>
-            m[0].startsWith('"') ? { topic: m[2], name: m[1] } : { topic: m[1], name: m[2] },
-          );
-          for (const { topic, name } of refs) {
-            // ほかのトピックの節は案内されたトピックとして読む（指す先があるかは check:docs が検査する）
-            if (topic !== undefined && topic !== part.topic) continue;
-            if (!all.some((x) => x.heading === name || x.name === name)) continue;
-            expect(names.has(name!), `${stage}：節「${s.name}」が指す「${name}」`).toBe(true);
-          }
-        }
+        const text = returned.map((s) => s.text).join("\n\n");
+        for (const s of all)
+          if (
+            !wanted.includes(s.name) &&
+            sameTopicRefs(text, part.topic, [s.heading, s.name]).length > 0
+          )
+            missing.add(s.name);
       }
+      // 指さなくなった例外も落とす（LEFT_OUT に古い理由を残さない）
+      expect([...missing].sort(), stage).toEqual(Object.keys(LEFT_OUT[stage] ?? {}).sort());
+    }
   });
 
   it("見直しの段階の本文に、起票するチケットのラベル audit-<S> の付け方が入る", async () => {
@@ -900,6 +938,11 @@ describe("dg flow next", () => {
     expect(work.checkpoint).toBeNull();
     // 作業の段階の guide.text には、並列の手順（dg guide parallel の節）が入り、command で読み直せる
     expect(work.guide.text).toContain("## Advancing in parallel");
+    expect(work.guide.text).toContain("\n\n## Merging base in before ready\n");
+    expect(work.guide.text).toContain("\n\n## Who implements and fixes\n");
+    // 統合チケットの節は入れず、読み方を本文が案内する
+    expect(work.guide.text).not.toContain("## Advancing a promote ticket");
+    expect(work.guide.text).toContain('`dg guide work --section "Advancing a promote ticket"`');
     expect(work.guide.command).toContain('&& dg guide parallel --section "Advancing in parallel"');
     // dgall の work の段は、work の選択肢で人に尋ねず、手順の終わりで flow next に戻る（guide-all の手順 4 と食い違わない）
     expect(work.guide.text).not.toContain("## Choosing the next step");
