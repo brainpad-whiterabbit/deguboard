@@ -1,0 +1,11 @@
+ticket: t1489
+rounds:
+  - at: 2026-12-28T02:31:25Z
+    findings:
+      - severity: light
+        category: 範囲の外（前からあるずれ）
+        cause: ticket
+        file: packages/core/src/commands/next.ts
+        line: 998
+        reason: dg next の説明文（998 行）・wait_merge の ask_human（916 行）・コメント（899〜900 行）が、聞かずにマージするのは --auto で始めた流れで値が ask_unless_auto のときだけ、と言い切る形で残る。dg pr merge --help は、値が anyone・agent_only なら --auto なしでも聞かずにマージするとしていて食い違う。この PR より前からあり、チケットの範囲は文書と ADR だけなので、PR の欠陥ではない（PR の本文は 899 行付近と 998 行付近を範囲の外として挙げているが、916 行の ask_human は挙げていない）。
+        fix: この PR では直さず、Iteration の見直しか別のチケットで、3 か所を dg pr merge --help と同じ条件（値が承認を求めないとき、または ask_unless_auto で --auto の流れのとき）に揃える。
