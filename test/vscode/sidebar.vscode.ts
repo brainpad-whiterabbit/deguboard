@@ -907,7 +907,7 @@ describe("VS Code の実機の左パネル", () => {
       await access(shot.sidebar);
     }
     // Workflow のタブ（読むだけ）：図の頭と、既定と違う行と独自の段階のある図の下の方と、行を開いたところと、
-    // 図の下の流れの外の動きとカンバンの管理の行と、検索で当たらない行を薄くしたところを撮る。入力欄は検索だけ
+    // 図の下の流れの外の動きとカンバンの管理の行と、検索で当たった行の数を出して当たらない行を薄くしたところを撮る。入力欄は検索だけ
     await sidebar.locator("#config-tab-workflow").click();
     const flow = sidebar.locator('section[data-section="flow"]');
     await flow.locator('[data-row="stage-deploy-staging"] .config-custom-stage').waitFor();
@@ -929,7 +929,7 @@ describe("VS Code の実機の左パネル", () => {
       ["config-workflow-flow", '[data-row="skip"]', "end", null, ""],
       ["config-workflow-open", '[data-row="stage-deploy-staging"]', "center", "stage-release", ""],
       ["config-workflow-governance", 'section[data-section="governance"]', "end", null, ""],
-      ["config-workflow-search", '[data-row="status-done"]', "center", null, "release"],
+      ["config-workflow-search", ".config-tools", "start", null, "release"],
     ] as const) {
       const target = sidebar.locator(selector);
       await search.fill(query);

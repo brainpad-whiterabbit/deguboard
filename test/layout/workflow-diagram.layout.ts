@@ -170,6 +170,10 @@ it.each([
       const search = page.locator('.config-tools input[type="search"]');
       await search.fill("flow.release");
       await flow.locator('[data-row="stage-assign"].dim').waitFor();
+      // 当たった行の数の文が出ても、図は下がらない（下の線の場所の比べ方が確かめる）
+      expect(await flow.getByRole("status").textContent()).toBe(
+        language === "ja" ? "1 行が当たった" : "1 row matches",
+      );
       await shoot("search");
       const searched = await measure(page);
       check(searched, "検索した図");

@@ -3,7 +3,7 @@
 // 行の並びは workflow.show の diagram、値は sections の行（core が省いた値を既定で埋め、値の種類と既定と違うかを決めたもの）、
 // 誰が決めるかの印は effects から引くだけで、画面は Workflow を解釈しない（値の言葉をどの表で引くかも、キーの形でなく行の種類 kind で決める）。
 // 行は最初すべて閉じ、開くとその場所の値ごとに種類・キー・値と頼む吹き出しを出す（FlowRowBox）。
-// 検索は行を消さず、当たらない行を薄くする（図の線のつながりを残すため）。
+// 検索は行を消さず、当たらない行を薄くし（図の線のつながりを残すため）、当たった行の数を図の上に 1 文で出す。
 // 値は表示言語の言葉（権限の値・条件の事実・段階）と元の値を並べて出し、既定と違う行には左の線と「変更あり」を、独自の段階には「独自の段階」の札を付ける。
 // 変更は画面でしない：値と節の見出しの頼む吹き出しから、workflow.<key> を core の ask に渡して /dgconfig に頼む
 // （エージェントが前と後の差を見せ、人の承認を得てから dg workflow set で書く。値の意味も頼んで聞く）
@@ -504,7 +504,15 @@ function WorkflowFlow({
 
   return (
     <div className="config-flow">
-      {hits.size === 0 ? <p className="empty">{tr("該当する設定がない")}</p> : null}
+      {/* 検索の結果の 1 文。後から足した role=status は読み上げられないことがあるので、検索していない間も空のまま置く
+          （高さも空けておき、検索を始めても図が下がらないようにする） */}
+      <p className="config-flow-hits" role="status">
+        {query.trim() === ""
+          ? null
+          : hits.size === 0
+            ? tr("該当する設定がない")
+            : tr("{0} 行が当たった", hits.size)}
+      </p>
       <FlowSection id="flow" title={tr("流れの段階とチケットの Status")} tools={tools}>
         <FlowHeads name="" enter={tr("入る")} end={tr("終わり")} />
         <ol className="config-flow-stages">
