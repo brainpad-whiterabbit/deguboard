@@ -309,7 +309,7 @@ export function UninstallSection({
             <p className="muted" role="status">
               {started === "running"
                 ? tr(
-                    "deguboard のターミナルで実行しました。外し終わると、この画面は始めるときのチェックリストに戻ります。",
+                    "deguboard のターミナルで実行しました。外し終わると、この画面は導入のチェックリストに戻ります。",
                   )
                 : tr("まだ外れていません。deguboard のターミナルの出力を確かめてください。")}
             </p>

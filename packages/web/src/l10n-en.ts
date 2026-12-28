@@ -348,8 +348,8 @@ export const EN: Readonly<Record<string, string>> = {
   "ボードのデータを読めないため、終わっていないチケットを確かめられません。":
     "The board data cannot be read, so the tickets not finished yet cannot be checked.",
   同期する: "Sync",
-  "deguboard のターミナルで実行しました。外し終わると、この画面は始めるときのチェックリストに戻ります。":
-    "It was run in the deguboard terminal. Once it is removed, this view goes back to the getting-started checklist.",
+  "deguboard のターミナルで実行しました。外し終わると、この画面は導入のチェックリストに戻ります。":
+    "It was run in the deguboard terminal. Once it is removed, this view goes back to the setup checklist.",
   "まだ外れていません。deguboard のターミナルの出力を確かめてください。":
     "It is not removed yet. Check the output in the deguboard terminal.",
   "ボードがないので、この画面から外すものはありません。":
@@ -809,7 +809,7 @@ export const EN: Readonly<Record<string, string>> = {
     'Each field shows the value in effect. A change is written to {0} on the deguboard branch and, once pushed, applies to everyone. A change to a setting marked "Mine" is written to {1}, which is not in Git',
   "カンバンの流れと権限（読むだけ）": "The board's flow and permissions (read-only)",
   "deguboard ブランチの {0} の今効いている値（省いた値は既定）。変えるには、行を開いて出る値か、節の見出しの吹き出しからエージェントに頼む":
-    "The values in effect from {0} on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a value in an opened row or on a section heading",
+    "The values in effect from {0} on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the speech bubble on a value in an opened row or on a section heading",
   "例 {0}": "e.g. {0}",
   "Workflow を検索（名前・キー・値）": "Search the Workflow (name, key, value)",
   "設定を検索（名前・キー・説明）": "Search settings (name, key, description)",
