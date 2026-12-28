@@ -408,6 +408,60 @@ describe("dg guide の人の承認の約束", () => {
     expect(done).toContain("When declined, do not merge");
   });
 
+  it("work・parallel・all は、マージの承認を知らせる時期・--auto のマージの時期・マージと ready の順番・dg pr ready を 1 件ずつ動かすことを、食い違わずに書く（t1482）", async () => {
+    // どれかが消えるか食い違うと、マージできる PR がほかのチケットの終わりまで待つか、base が進んで全体の検査をやり直す
+    const work = section(await readGuide("work"), "## Merging after approval");
+    const parallel = section(await readGuide("parallel"), "## Advancing in parallel");
+    const all = await readGuide("all");
+    const between = section(all, "## Between stages");
+    const auto = section(all, "## Going ahead without asking with `--auto`");
+    const expectAll = (text: string, where: string, words: string[]) => {
+      for (const word of words) expect(text, `${where}: ${word}`).toContain(word);
+    };
+    // 知らせる時期：wait_merge ですぐ文章で知らせ、答えを待たない。選択肢で聞くのは残りがなくなったときだけ
+    expectAll(work, "work", [
+      "as soon as `next` returns `wait_merge`, tell the human in plain text",
+      "without waiting for the answer. When the human approves, merge it at once",
+      "Ask with choices only when nothing is left to start or wait for",
+    ]);
+    expectAll(parallel, "parallel", [
+      "tell the human in plain text right away",
+      "without waiting for the answer. When the human approves, merge it at once",
+      "**When nothing is left to start or wait for** (`ready` is empty and no subagent is running): only now ask with choices",
+    ]);
+    expectAll(between, "all", [
+      "tell a human in plain text as soon as `next` returns `wait_merge`",
+      "without waiting for the answer, and merge it only when approved, at once",
+      "Ask with choices only when nothing is left to start or wait for",
+    ]);
+    // --auto のマージの時期：ほかのチケットの終わりを待たない
+    expectAll(work, "work", [
+      "merge the PR as soon as `next` returns `wait_merge`. Do not wait for other tickets to finish",
+    ]);
+    expectAll(parallel, "parallel", [
+      "merge a PR that meets the quality gate as soon as `next` returns `wait_merge`. Do not wait for other tickets to finish",
+    ]);
+    expectAll(auto, "all", [
+      "Merge it as soon as `next` returns `wait_merge`, and do not wait for other tickets to finish",
+    ]);
+    // マージと ready の順番：マージしてよい PR が先で、返事のない PR は待たない。dg pr ready は同時に 1 件だけ
+    expectAll(work, "work", [
+      "merge every PR that may be merged (approved, or needing no asking) before you run `dg pr ready` for another ticket",
+      "Do not hold `dg pr ready` for a PR whose approval has not been answered",
+      "**One `dg pr ready` at a time**: never run two at once",
+      "merge that PR first, and only then call `next` of the next ticket again, merge base into it (`merge_base`), and run its `dg pr ready`",
+    ]);
+    expectAll(parallel, "parallel", [
+      "merge every PR that may be merged (approved, or needing no asking) before the next PR's `dg pr ready`",
+      "do not wait for a PR whose approval has not been answered",
+      "Run only one `dg pr ready` at a time",
+      "merge that PR first, and only then merge base into the next ticket and start its `dg pr ready`",
+    ]);
+    // 「承認が必要なとき」にマージが入るかを迷わせる前の文を戻さない
+    for (const topic of ["work", "parallel", "all"])
+      expect(await readGuide(topic), topic).not.toContain("only when approval is needed");
+  });
+
   it("エージェントの claim は dg next の commands が返す形のまま行い、承認がなければ人に聞き、--approved-by human は人の指示か承認があるときだけ渡す（ST-2・t1051）", async () => {
     const work = await readGuide("work");
     const before = section(work, "## Before and after claim");
