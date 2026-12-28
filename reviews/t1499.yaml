@@ -2,13 +2,6 @@ ticket: t1499
 rounds:
   - at: 2026-12-28T06:57:55Z
     findings:
-      - severity: heavy
-        category: 規約・手順の食い違い
-        cause: implementation
-        file: docs/guide-notes/work.md
-        line: 1
-        reason: 新しい決まりの「otherwise change it in the same PR even if it was already wrong before」は、同じ dg guide work の出力の中の「Implement」の手順 2（packages/core/src/guide/guide-work.md:105 の「Report stale documents from before that this PR did not change, without fixing them」）と、「Receive the implementation result」（同 111 行目の「Do not have the drift from before that was reported fixed」）と食い違う。t1487 の漏れは、この手順 2 のとおりに「前からあるずれ」として報告だけにしたことから起きたと PR の本文が分けている。どちらが優先かを決まりが書いていないので、実装者は手順 2 に従って同じ漏れを繰り返せる。
-        fix: work.md の決まりに、手順 2 との境目を短く書く。例：「a hit that leads to a different step in a case you changed is not one of the stale documents that step 2 of "Implement" only reports」。変えた場合に関わらない前からのずれは、今までどおり報告だけにする。guide-work.md は利用者に配る本文なので、補足の側で書けば足りる。
       - severity: light
         category: 探し方の漏れ
         cause: implementation
@@ -23,3 +16,5 @@ rounds:
         line: 1
         reason: 例のコマンドは今の先端で 484 行に当たる（テストとスナップショットを除いても 200 行）。すべての当たりの段落を読み、残した理由を 1 件ずつ PR の本文に書く決まりなので、広い語では守れず、読まずに残すことになりやすい。
         fix: 変えた場合に関わらない当たりはファイルや理由ごとにまとめて書いてよい、生成されるスナップショットは除く、のように並べ方を絞る。
+  - at: 2026-12-28T07:00:18Z
+    findings: []
