@@ -971,6 +971,362 @@ squash
 main
 promote merge
 
+## サイドバーの設定の Workflow のタブで、図の行をすべて開いた
+[aria-label] Search settings
+[placeholder] Search the Workflow (name, key, value)
+The board's flow and permissions (read-only)
+The values in effect from
+workflow.yaml
+on the deguboard branch (omitted values are the defaults). To change one, ask an agent from the callout on a value in an opened row of the diagram, on a row of a list, or on a section heading
+Flow stages and ticket Statuses
+flow
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow section flow)
+Whether an agent asks a person there
+Close all
+What the marks mean
+People only
+Only a person can do it
+human_only
+Always ask
+Agents always ask a person
+always_ask
+Unless auto
+Agents ask a person, except in a flow started with --auto
+ask_unless_auto
+No ask
+Anyone can do it without asking
+anyone
+Agents only
+Agents only (a person passes with --override)
+agent_only
+Press a row to open its values and keys. Starting a ticket of an approved Plan is not asked again
+Enter
+End
+Assign
+assign
+Only in a flow started from tickets or a Plan
+Enter
+No ask
+End
+Always ask
+Enter
+flow.assign.enter
+Anyone
+anyone
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.assign.enter)
+End
+flow.assign
+Agents always ask a person
+always_ask
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.assign)
+Check
+check
+Enter
+No ask
+End
+Unless auto
+Enter
+flow.check.enter
+Anyone
+anyone
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.check.enter)
+End
+flow.check
+Agents ask a person unless under --auto
+ask_unless_auto
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.check)
+Planning
+plan
+Enter
+—
+No value
+End
+Unless auto
+End
+flow.plan
+Agents ask a person unless under --auto
+ask_unless_auto
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.plan)
+Work
+work
+Enter
+—
+No value
+End
+—
+No value
+Per ticket
+Who decides
+[aria-label] Per ticket
+Todo
+—
+No value
+Name
+states.todo.label
+Todo
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item states.todo.label)
+Start
+Conditions: Dependencies are done
+Who decides
+Unless auto
+Who decides
+boundaries.todo.in_progress.decide
+Agents ask a person unless under --auto
+ask_unless_auto
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item boundaries.todo.in_progress.decide)
+Conditions
+boundaries.todo.in_progress.requires
+Dependencies are done
+deps_done
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item boundaries.todo.in_progress.requires)
+In Progress
+Limit 5
+Name
+states.in_progress.label
+In Progress
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item states.in_progress.label)
+Limit
+wip.in_progress
+5
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item wip.in_progress)
+Send to review
+Modified
+Conditions: Not: The PR is a draft
+Who decides
+Agents only
+Who decides
+boundaries.in_progress.review.decide
+Agents only (a person passes with --override)
+agent_only
+Default: Anyone (anyone)
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item boundaries.in_progress.review.decide)
+Conditions
+boundaries.in_progress.review.requires
+Not: The PR is a draft
+!pr_draft
+Default: Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item boundaries.in_progress.review.requires)
+Review
+Modified
+No limit
+Name
+states.review.label
+Review
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item states.review.label)
+Limit
+wip.review
+No limit
+Default: 3
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item wip.review)
+Finish
+Conditions: The PR is merged
+Who decides
+Unless auto
+Who decides
+boundaries.review.done.decide
+Agents ask a person unless under --auto
+ask_unless_auto
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item boundaries.review.done.decide)
+Conditions
+boundaries.review.done.requires
+The PR is merged
+pr_merged
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item boundaries.review.done.requires)
+Done
+—
+No value
+Name
+states.done.label
+Done
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item states.done.label)
+Back to the flow
+Enter
+End
+Audit
+audit
+Modified
+Enter
+No ask
+End
+Always ask
+Enter
+flow.audit.enter
+Anyone
+anyone
+Default: Agents ask a person unless under --auto (ask_unless_auto)
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.audit.enter)
+End
+flow.audit
+Agents always ask a person
+always_ask
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.audit)
+deploy-staging
+Your own stage
+Enter
+No ask
+End
+People only
+Enter
+flow.deploy-staging.enter
+Anyone
+anyone
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.deploy-staging.enter)
+End
+flow.deploy-staging
+People only
+human_only
+after
+audit
+guide
+docs/deploy.md
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.deploy-staging)
+Release
+release
+Modified
+Enter
+No ask
+End
+Always ask
+Enter
+flow.release.enter
+Anyone
+anyone
+Default: Agents ask a person unless under --auto (ask_unless_auto)
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.release.enter)
+End
+flow.release
+Agents always ask a person
+always_ask
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.release)
+Retro
+retro
+Modified
+Left out
+Enter
+flow.retro.enter
+Anyone
+anyone
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.retro.enter)
+End
+flow.retro
+Agents always ask a person
+always_ask
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.retro)
+Skip
+flow.skip
+Retro
+retro
+Default: Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.skip)
+Stages left out of the flow
+Modified
+Retro
+Skip
+flow.skip
+Retro
+retro
+Default: Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item flow.skip)
+Exceptions
+exceptions
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow section exceptions)
+Who decides the moves outside the flow (abandon, move back, reopen a finished ticket)
+Abandon (move to abandoned)
+exceptions.abandon
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item exceptions.abandon)
+Agents always ask a person
+always_ask
+Display name of abandoned
+states.abandoned.label
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item states.abandoned.label)
+Abandoned
+Move back to an earlier Status
+exceptions.back
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item exceptions.back)
+Anyone
+anyone
+Reopen a finished ticket
+exceptions.reopen
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item exceptions.reopen)
+Agents always ask a person
+always_ask
+Board management
+governance
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow section governance)
+Who decides the operations that manage the board
+Operation
+Who
+Deleting a ticket
+governance.delete
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item governance.delete)
+People only
+human_only
+Changing the team's settings
+governance.config
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item governance.config)
+Agents always ask a person
+always_ask
+Changing another user's assignee
+governance.reassign
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item governance.reassign)
+Agents always ask a person
+always_ask
+Closing or reopening an Epic
+governance.epic
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item governance.epic)
+Agents always ask a person
+always_ask
+Creating tickets
+governance.create
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item governance.create)
+Agents always ask a person
+always_ask
+Changing the vocabulary of the labels
+governance.labels
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item governance.labels)
+Agents always ask a person
+always_ask
+
 ## パネルのチケット詳細
 t2
 API

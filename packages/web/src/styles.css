@@ -3663,7 +3663,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
   font-size: 0.9em;
   font-weight: 600;
 }
-/* Workflow のタブ（pages/config-workflow.tsx。読むだけ）。節の見出しは名前とキーを並べ、下の線は見出しの行に引く。行は guide.notes.* の表と同じ */
+/* Workflow のタブ（pages/config-workflow.tsx。読むだけ）。節の見出しは名前とキーを並べ、下の線は見出しの行に引く。図の下の一覧の行は guide.notes.* の表と同じ */
 .config-section-head {
   display: flex;
   flex-wrap: wrap;
@@ -3705,9 +3705,247 @@ button.row-label.label-procedure[aria-pressed="true"] {
 }
 /* 設定のタブでは「保存した」の行が範囲の説明との間を空ける。Workflow のタブにはその行がないので、ここで空ける */
 .config-scope + .config-workflow-group,
+.config-scope + .config-flow,
 .config-scope + .config-workflow-missing,
 .config-scope + .empty {
   margin-top: 0.75rem;
+}
+/* Workflow のタブの図。名前と印が離れすぎないよう幅に上限を置き、詰め方は画面の配置でなく図の幅で変える（@container） */
+.config-flow {
+  max-width: 640px;
+  container-type: inline-size;
+}
+.config-flow-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.5rem;
+}
+.config-flow-all {
+  padding: 0.1em 0.5em;
+  font-size: 0.9em;
+}
+.config-flow-legend {
+  margin: 0.35rem 0;
+}
+.config-flow-legend summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--vscode-textLink-foreground);
+}
+.config-flow-legend ul,
+.config-flow-body ol,
+.config-flow-body ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.config-flow-legend li {
+  padding: 0.15rem 0 0.15rem 0.2rem;
+}
+.config-flow-body {
+  margin-top: 0.4rem;
+}
+/* 行 1 つ。左の 3px は既定と違う値の印、その右の 50px は線の場所。閉じた行の頭は 30px で、点（Rail の cy）はその真ん中に来る */
+.config-flow-row {
+  position: relative;
+  padding-left: 54px;
+  border-left: 3px solid transparent;
+}
+.config-flow-row.no-rail {
+  margin-top: 0.4rem;
+  padding-left: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
+}
+.config-flow-row.modified {
+  border-left-color: var(--vscode-focusBorder);
+}
+.config-flow-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 108px 108px;
+  align-items: start;
+  column-gap: 4px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 4px 5px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  line-height: 20px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button.config-flow-head:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+button.config-flow-head:focus-visible {
+  outline-offset: -1px;
+}
+/* 列が 1 つの行は、名前が残りの幅を取る */
+.config-flow-head.wide > :first-child {
+  grid-column: 1 / 3;
+}
+.config-flow-heads .config-flow-head {
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+/* 札は左パネルの名前の列より長くなりうる（英語の「Your own stage」）ので折り返す */
+.config-flow-name > .badge {
+  white-space: normal;
+}
+.config-flow-note {
+  display: block;
+  line-height: 1.4;
+}
+.config-flow-gate {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+.config-flow-gate > svg {
+  margin-top: 2px;
+}
+/* 印：形で値を分け、色は補い（MarkIcon） */
+.config-flow-mark {
+  flex: none;
+  vertical-align: -3px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  color: var(--vscode-descriptionForeground);
+}
+.config-flow-mark .fill {
+  fill: currentColor;
+}
+.config-flow-mark.people {
+  color: var(--dg-error);
+}
+.config-flow-mark.ask,
+.config-flow-mark.auto {
+  color: var(--dg-warning);
+}
+.config-flow-mark.agent {
+  color: var(--vscode-foreground);
+}
+/* 線。行の高さいっぱいに引いて、開いた行・折り返した行でも次の行とつなげる */
+.config-flow-rail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 50px;
+  pointer-events: none;
+}
+.config-flow-rail > i,
+.config-flow-rail > svg {
+  position: absolute;
+  top: 0;
+}
+.config-flow-rail > svg {
+  left: 0;
+}
+.config-flow-trunk {
+  left: 14px;
+  bottom: 0;
+  width: 3px;
+  background: var(--vscode-focusBorder);
+}
+/* 外した段階：線も点も破線にする */
+.config-flow-trunk.cut {
+  background: repeating-linear-gradient(
+    var(--vscode-descriptionForeground) 0 4px,
+    transparent 4px 8px
+  );
+}
+.config-flow-ticket {
+  left: 38px;
+  bottom: 0;
+  width: 2px;
+  background: var(--vscode-foreground);
+}
+/* 流れの線は、最初の段階の点から最後の段階の点まで */
+.config-flow-stages > li:first-child > .config-flow-row:first-child .config-flow-trunk {
+  top: 15px;
+}
+.config-flow-stages > li:last-child > .config-flow-row:only-child .config-flow-trunk {
+  bottom: auto;
+  height: 15px;
+}
+.config-flow-node {
+  fill: var(--vscode-editor-background);
+  stroke: var(--vscode-foreground);
+  stroke-width: 2;
+}
+.config-flow-node.trunk {
+  stroke: var(--vscode-focusBorder);
+}
+.config-flow-node.cut {
+  stroke: var(--vscode-descriptionForeground);
+  stroke-dasharray: 3 3;
+}
+.config-flow-curve {
+  fill: none;
+  stroke: var(--vscode-foreground);
+  stroke-width: 2;
+}
+/* 開いた行の値：種類・キー・値・頼む吹き出し */
+.config-flow-values {
+  padding-bottom: 0.3rem;
+}
+.config-flow-value {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1.2fr) minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 0 8px;
+  padding: 3px 4px 3px 2px;
+  border-top: 1px solid color-mix(in srgb, var(--dg-border) 60%, transparent);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+.config-flow-value > .config-key {
+  justify-self: start;
+}
+.config-flow-value > .ask-bubble.pinned {
+  margin-left: 0;
+}
+.config-flow-default {
+  display: block;
+}
+/* 読み上げにだけ渡す文 */
+.config-flow-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* 左パネルの幅：列を詰め、段階のキーは閉じた行に出さず（開くと読める）、値はキーの下に置く */
+@container (max-width: 460px) {
+  .config-flow-head {
+    grid-template-columns: minmax(0, 1fr) 74px 74px;
+    column-gap: 2px;
+    padding-right: 0;
+  }
+  .config-flow-name > .config-key {
+    display: none;
+  }
+  .config-flow-gate {
+    gap: 2px;
+    font-size: 12px;
+  }
+  .config-flow-value {
+    grid-template-columns: 4.2em minmax(0, 1fr) 22px;
+  }
+  .config-flow-value > .config-flow-now {
+    grid-area: 2 / 2;
+  }
+  .config-flow-value > .ask-bubble.pinned {
+    grid-area: 1 / 3 / 3;
+  }
 }
 /* ブランチ戦略の節の先頭（pages/config-branching-set.tsx の欄と、その下の pages/config-branching.tsx の図）。グラフは横に長くなるので、節の幅で横に送る */
 .config-branching {

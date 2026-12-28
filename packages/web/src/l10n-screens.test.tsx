@@ -9,9 +9,15 @@ import {
   branchingGraphOf,
   configFields,
   decideBranchingSet,
+  decisionEffects,
   defaultConfig,
+  resolveWorkflow,
+  workflowDiagram,
+  workflowSections,
   type SetupView,
+  type WorkflowDefinition,
 } from "@deguboard/core";
+import { overTestWorkflow } from "../../core/test/helpers/workflow.js";
 import { App } from "./app.js";
 import { ClientError } from "./client/http.js";
 import { HostProvider, showsSetupBand, type Host } from "./host.js";
@@ -26,7 +32,7 @@ import {
   ticket,
   type MockClient,
 } from "./test-helpers.js";
-import type { RunView, TicketRunsView } from "./types.js";
+import type { RunView, TicketRunsView, WorkflowView } from "./types.js";
 import { createUiState, memoryBackend } from "./ui-state.js";
 import { language, setLanguage, type Language } from "./l10n.js";
 
@@ -332,6 +338,41 @@ const SCENES: Scene[] = [
       await waitFor(() =>
         expect(document.querySelector(".config-branching-unsaved")).not.toBeNull(),
       );
+    },
+  },
+  {
+    // 図の行をすべて開き、外した段階・独自の段階・変えた値の文言まで書き出す。値は土台の Workflow に重ねて決め、Core の既定に頼らない
+    name: "サイドバーの設定の Workflow のタブで、図の行をすべて開いた",
+    surface: "sidebar",
+    hash: "#/config",
+    client: () => {
+      const client = richClient();
+      const show = client.handlers["workflow.show"]!;
+      const resolved = resolveWorkflow(
+        overTestWorkflow({
+          boundaries: [
+            { from: "in_progress", to: "review", requires: ["!pr_draft"], decide: "agent_only" },
+          ],
+          wip: { in_progress: 5 },
+          flow: {
+            "deploy-staging": { decide: "human_only", after: "audit", guide: "docs/deploy.md" },
+            skip: ["retro"],
+          },
+        }) as WorkflowDefinition,
+      );
+      client.handlers["workflow.show"] = (input) => ({
+        ...(show(input) as WorkflowView),
+        exists: true,
+        sections: workflowSections(resolved),
+        diagram: workflowDiagram(resolved),
+        effects: decisionEffects(),
+      });
+      return client;
+    },
+    root: "#config-panel",
+    act: () => {
+      fireEvent.click(document.querySelector("#config-tab-workflow")!);
+      fireEvent.click(document.querySelector(".config-flow-all")!);
     },
   },
   { name: "パネルのチケット詳細", surface: "panel", hash: "#/tickets/t2" },

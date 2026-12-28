@@ -30,6 +30,7 @@ const graphModels = [
 /** 準備が呼ぶ・検査が画面から動かす core のコマンドの定義と、その判定と、グラフの中身を決める model のファイル（表に載せたもの） */
 const coreFiles = [
   "packages/core/src/workflow/resolve.ts",
+  "packages/core/src/workflow/diagram.ts",
   "packages/core/src/commands/ticket.ts",
   "packages/core/src/commands/iteration.ts",
   "packages/core/src/commands/epic.ts",
@@ -106,7 +107,7 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
     { name: "server の単体のテスト", file: "packages/server/src/app.test.ts" },
     { name: "表にない core のコマンド", file: "packages/core/src/commands/gate-check.ts" },
     {
-      name: "resolve.ts でない Workflow のファイル",
+      name: "表にない Workflow のファイル",
       file: "packages/core/src/workflow/conditions.ts",
     },
     { name: "表にない core のモデル", file: "packages/core/src/model/ticket.ts" },
