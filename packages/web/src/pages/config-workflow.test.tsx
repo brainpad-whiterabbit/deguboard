@@ -61,6 +61,19 @@ const WRITTEN: WorkflowDefinition = {
  */
 const WRITTEN_OVER_BASE = overTestWorkflow(WRITTEN) as WorkflowDefinition;
 
+/**
+ * どの列にも上限を書いた形と、上限の値を持つ行。書いていない列の行は Core の既定に上限があるときだけ出る（wip は項目ごと替わるので
+ * 土台の値も残らない）ため、上限の行の有無を確かめるテストはこれを重ねる
+ */
+const WIP_ON_EVERY_STATUS = { todo: 9, in_progress: 5, review: 3, done: 9, abandoned: 9 };
+const WIP_ROWS = [
+  "status-todo",
+  "status-in_progress",
+  "status-review",
+  "status-done",
+  "exception-abandon",
+];
+
 function workflowView(def: WorkflowDefinition, over: Partial<WorkflowView> = {}): WorkflowView {
   const resolved = resolveWorkflow(def);
   return {
@@ -662,7 +675,9 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
 
   it("検索は、行に見えている名前・印の言葉・添えた文と、中の値の名前・キー・値のどれでも当たる", async () => {
     const exceptions = { abandon: "always_ask", back: "anyone", reopen: "agent_only" } as const;
-    await mountFlow(client(workflowView({ ...WRITTEN_OVER_BASE, exceptions })));
+    await mountFlow(
+      client(workflowView({ ...WRITTEN_OVER_BASE, exceptions, wip: WIP_ON_EVERY_STATUS })),
+    );
     const input = screen.getByLabelText("設定を検索");
     const governance = ["delete", "config", "reassign", "epic", "create", "labels"].map(
       (o) => `governance-${o}`,
@@ -688,7 +703,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       // 節の名前：その節の行をすべて（図が兼ねる節も）
       ["カンバンの管理", governance],
       ["流れの外の動き", ["exception-abandon", "exception-back", "exception-reopen"]],
-      ["WIP の上限", ["status-in_progress", "status-review"]],
+      ["WIP の上限", WIP_ROWS],
       // 独自の段階の guide
       ["docs/flow", ["stage-deploy-staging"]],
       // 印の短い言葉。外した段階は印を出さないが、中の値（振り返りに入る：だれでも）に当たる
@@ -712,10 +727,10 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
   it("英語の表示では、検索だけが使う節・値・段階に入る値の名前も英語で当たる", async () => {
     setLanguage("en");
     try {
-      await mountFlow(client(workflowView(WRITTEN_OVER_BASE)));
+      await mountFlow(client(workflowView({ ...WRITTEN_OVER_BASE, wip: WIP_ON_EVERY_STATUS })));
       const input = within(panel()).getByRole("searchbox");
       for (const [query, rows] of [
-        ["WIP limits", ["status-in_progress", "status-review"]],
+        ["WIP limits", WIP_ROWS],
         ["Display name of todo", ["status-todo"]],
         ["Who decides to finish", ["boundary-review-done"]],
         ["Entering release", ["stage-release"]],
