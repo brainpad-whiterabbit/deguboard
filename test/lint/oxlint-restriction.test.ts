@@ -33,6 +33,7 @@ const DEPENDENCIES: [path: string, spec: string, restricted: boolean][] = [
   // ほかのパッケージへの相対パス。依存してよいパッケージでも、本体からは落ちる
   ["packages/server/src/rel-core.ts", "../../core/src/index.js", true],
   ["packages/server/src/rel-cli.ts", "../../cli/src/main.js", true],
+  ["packages/server/src/rel-packages-cli.ts", "../../../packages/cli/src/main.js", true],
   ["packages/vscode/src/rel-cli.ts", "../../cli/src/main.js", true],
   ["packages/cli/src/rel-server.ts", "../../server/src/index.js", true],
   ["packages/web/src/rel-cli.ts", "../../cli/src/main.js", true],

@@ -43,7 +43,7 @@
                 "message": "core は HTTP と通信のモジュールを import しない（ADR-033）"
               },
               {
-                "regex": "^\\.\\.?/(\\.\\./)*(cli|server|web|vscode)(/|$)",
+                "regex": "^\\.\\.?/(\\.\\./)*(packages/)?(cli|server|web|vscode)(/|$)",
                 "message": "core は他のパッケージを相対パスでも import しない（ADR-033）"
               },
               {
@@ -67,7 +67,7 @@
                 "message": "server と vscode は core だけに依存する（ADR-033）"
               },
               {
-                "regex": "^\\.\\.?/(\\.\\./)*(core|cli|server|web|vscode)(/|$)",
+                "regex": "^\\.\\.?/(\\.\\./)*(packages/)?(core|cli|server|web|vscode)(/|$)",
                 "message": "ほかのパッケージは相対パスでなくパッケージの名前で import する（ADR-033）"
               }
             ]
@@ -92,7 +92,7 @@
                 "message": "cli は core と server だけに依存する（ADR-033）"
               },
               {
-                "regex": "^\\.\\.?/(\\.\\./)*(core|server|web|vscode)(/|$)",
+                "regex": "^\\.\\.?/(\\.\\./)*(packages/)?(core|server|web|vscode)(/|$)",
                 "message": "ほかのパッケージは相対パスでなくパッケージの名前で import する（ADR-033）"
               }
             ]
@@ -163,7 +163,7 @@
                 "message": "web は core だけに依存する（ADR-033）"
               },
               {
-                "regex": "^\\.\\.?/(\\.\\./)*(core|cli|server|vscode)(/|$)",
+                "regex": "^\\.\\.?/(\\.\\./)*(packages/)?(core|cli|server|vscode)(/|$)",
                 "message": "ほかのパッケージは相対パスでなくパッケージの名前で import する（ADR-033）"
               }
             ]
