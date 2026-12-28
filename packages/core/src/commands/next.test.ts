@@ -427,12 +427,10 @@ describe("dg next と ticket show の stage（EX-3）", () => {
       "Ask with the choices (merge it, or not yet) only when nothing is left to start or wait for",
     );
     // 品質ゲートを満たさない PR も同じ時期に知らせて聞く
-    expect(merge.ask_human).toContain(
-      "ask whether to merge it anyway, at the same times (in plain text now, with the choices only when nothing is left to start or wait for)",
-    );
+    expect(merge.ask_human).toContain("ask whether to merge it anyway, at the same times");
     expect(merge.ask_human).toContain("dg pr merge t1 --approved-by human");
     expect(merge.ask_human).toContain("When declined or not answered, do not merge");
-    // 聞かずに進める流れ（--auto）の手は dg flow next と guide-all が案内し、ここは --auto の道を指すだけ
+    // dg next は流れが --auto で始まったかを知らないので、commands には出さず、--auto の道を文で指すだけ
     expect(merge.ask_human).toContain("dg pr merge t1 --auto");
     // 実装を委譲する親は --no-run で claim し、印で頼む
     const impl = kind(facts({ ticket: { status: "todo", pr: undefined } }));
@@ -697,6 +695,35 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(humanOnly[0]).toContain("Ask a person to start t1 with dg ticket claim t1");
     expect(humanOnly[0]).toContain("an agent's claim is rejected");
     expect(humanOnly.some((c) => c.startsWith(claim))).toBe(false);
+  });
+
+  // 値と形の組み合わせは wait-merge.test.ts が網羅する。ここは next がボードの review → done の値を引く経路の代表
+  it("マージ待ちの手は review → done の境目の decide に合わせ、ヘルプも値ごとの形を説明する（t1488）", async () => {
+    const ctx = await prepared();
+    const stepOf = async (decide: string) => {
+      await runCommand(workflowSet, asHuman(ctx), {
+        definition: {
+          boundaries: [{ from: "review", to: "done", requires: ["pr_merged"], decide }],
+        },
+      });
+      return nextOf(ctx, facts({ ticket: { status: "review" }, runs: [review(6, passed)] }));
+    };
+    const open = await stepOf("anyone");
+    expect(open.kind).toBe("wait_merge");
+    expect(open.commands[1]).toBe("dg --json --actor agent pr merge t1");
+    expect(open.ask_human).toContain("(boundaries review → done: anyone)");
+    const humanOnly = await stepOf("human_only");
+    expect(humanOnly.kind).toBe("wait_merge");
+    expect(humanOnly.commands[1]).toContain("Ask a person to run dg pr merge t1 (");
+    const summary = findCommand("next")!.summary;
+    for (const word of [
+      "in the form that fits the decide value of the Workflow's review → done boundary",
+      "it is dg pr merge <id> --approved-by human, to run only after a person approves",
+      "When only a person can merge, it is a sentence asking a person to run dg pr merge <id>",
+      "it is dg pr merge <id> with no approval flag, to run at once",
+      "Whatever the value, a PR that does not meet the gate is merged only when a person approves it anyway",
+    ])
+      expect(summary, word).toContain(word);
   });
 
   // 導くかの組み合わせは model/ticket-base.test.ts（derivedBaseOf・decideTicketBase）が確かめる。ここは next が同じ決め方を引く経路の代表
