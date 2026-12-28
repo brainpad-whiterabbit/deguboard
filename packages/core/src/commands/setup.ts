@@ -105,7 +105,7 @@ import {
   presetValuesOf,
 } from "../model/branching.js";
 import { basesInUse } from "../model/ticket-base.js";
-import { dropRunning, peekRunningRuns, readRunningRuns } from "../run/record.js";
+import { dropRunning, peekRunningRuns, pruneTranscripts, readRunningRuns } from "../run/record.js";
 import { removeReviewList, reviewListIssues } from "../run/review-list.js";
 import type { Doc } from "../storage/documents.js";
 import { pathExists } from "../storage/exists.js";
@@ -766,6 +766,7 @@ export const sync = defineCommand({
     "When a work branch's PR is found, the implementation Run running on this machine is closed with success (finished_at is the PR's creation time). When the PR is merged, its added and deleted lines are recorded on the ticket as lines (data.lines_recorded; a ticket that already has lines is not rewritten; done tickets with no lines are filled by dg metrics lines). An open fix Run is closed with success at the last push before the next boundary is seen: the next Run's start on the same ticket (including the same second as the fix Run's start), the PR's ready or merge, or the ticket's end. The next Run's start is preceded by closing the earlier Run in the claim, run start, or hook that opened it; reconciliation picks up any that were missed. An implementation Run still open on a finished ticket is closed with the same result as ticket move (abandoned is failure; done with no PR is success; done with a PR is success at the PR's creation time). An implementation Run on a ticket moved back to todo, or claimed by another actor, is closed with failure. " +
     "A review result held with no Run (run review-result with no review Run, left by an environment the hook does not reach) that dg next and dg gate count as a review is written as a closed review Run marked capture: none (started and finished at the time the result was written, usage null), and the held result is linked to it (data.reviews_recorded). " +
     "A sub-agent Run left open because its record was not finished being written (one with a settling_since mark) is also closed once it has finished writing. Review Runs from a session other than the sync's are not closed; the next review start closes them. " +
+    "The expired conversation record paths on this machine are deleted, as dg run prune-transcripts does (dg run prune-transcripts --help says which); when they cannot be deleted, the sync goes on and warnings give the reason. " +
     "When the import stops on a conflict, data.conflicts lists the files and data.conflict_fields lists each conflicting field as { file, field, base, local, remote }, found by running the merge driver's rule on the fork point, the local head, and the remote head (so it includes conflicts in commits after the one the rebase stopped at). For a body, field is body and each colliding block of lines is one entry. Files outside the merge driver (config.yaml and workflow.yaml) appear only in data.conflicts." +
     "--resolve remote|local resolves a sync conflict in favor of the side a person chooses: it renumbers colliding provisional numbers, commits pending changes (even in manual mode) before importing, and takes the chosen side's value only for conflicting fields (for a body, only where the same line collided). Non-conflicting fields and commits are kept; history is not discarded and nothing is force-pushed. The values taken and discarded appear in data.resolved. Without --resolve, a sync also resolves a field itself when both sides have the same status (for a Plan, which has no status, when both sides have the time field) and differ only in closed_at, started_at, or approved_at: it takes the earlier time, reports it in a warning, and lists it in data.resolved with auto: true (a write that pulls, such as create or claim, does the same and reports it in a warning). Conflicts in files the merge driver does not handle (config.yaml and workflow.yaml) are not resolved and stay in data.conflicts",
   input: z.object({
@@ -1126,6 +1127,7 @@ async function reconcileLocked(
   }
   // 書いた記録（前に書いて結び付け損ねた記録を含む）に保留を結び付ける。コミットの後に行い、コミットの前に止まれば保留が残る
   for (const r of reviewsRecorded) await linkOrphanRounds(ctx, r.ticket.data, r.recorded);
+  await pruneExpiredTranscripts(ctx, warnings);
   const result = await syncResult(ctx, pulled, {
     warnings,
     pushed,
@@ -1137,6 +1139,30 @@ async function reconcileLocked(
     confirmed,
   });
   return { result, merged, retargets };
+}
+
+/**
+ * 要らなくなった会話記録のパスを消す（RN-3。消すものは run prune-transcripts と同じ）。片付けなので、消せなくても警告だけにして sync を止めない。
+ * write のロックの中で呼ぶ：ほかの dg の取り込み（rebase）の途中は未 push の集計が作業ツリーから一時的に消え、
+ * 期間の中の Run を集計のないものと取り違えて消すため
+ */
+async function pruneExpiredTranscripts(ctx: CommandContext, warnings: string[]): Promise<void> {
+  const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  try {
+    const { failed } = await pruneTranscripts(
+      ctx.repo,
+      (id) => ctx.store.runs.get(id as RunId)?.data,
+      ctx.now(),
+    );
+    if (failed.length > 0)
+      warnings.push(
+        `Cannot delete ${failed.length} expired conversation record paths in deguboard-local/transcripts/ (${failed[0]!.id}: ${reasonOf(failed[0]!.error)}). The next dg sync tries again`,
+      );
+  } catch (error) {
+    warnings.push(
+      `Cannot delete the expired conversation record paths in deguboard-local/transcripts/: ${reasonOf(error)}. The next dg sync tries again`,
+    );
+  }
 }
 
 /** 行数を記録したコミットの題の一部（照合と `dg metrics lines` が同じ形で書く） */
