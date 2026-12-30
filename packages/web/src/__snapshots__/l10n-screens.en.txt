@@ -314,8 +314,8 @@ Details
 commit.mode
 [aria-label] What the chosen values do
 manual
-Commit only on dg commit and immediate operations
-each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations
+Commit only on dg commit and immediate operations, which also commit the changes left in the working tree
+each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations. Immediate operations (creating, claiming, starting or reopening an Iteration, recording an approval, a checkpoint, the Workflow, or a merge by dg merge, and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree
 Push mode
 [title] Reset to default auto
 [aria-label] Reset to Default
@@ -333,7 +333,7 @@ Change for me only
 When commits are pushed
 Details
 push.mode
-auto: push on every commit / manual: dg sync pushes (immediate operations push even in manual)
+auto: push on every commit / manual: dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)
 Agents
 11 settings
 11 changed
@@ -354,7 +354,7 @@ Command run by the quality gate's check
 Details
 actions.test
 When empty: The gate's check does not judge
-Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)
+Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge, and dg ready and dg merge when review.mode is local) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)
 When empty: The gate's check does not judge
 Lighter check command
 [title] Reset to default Empty
@@ -411,7 +411,7 @@ Check run by dg gate --only check, before the review, instead of actions.test
 Details
 actions.pre_review_test
 When empty: dg gate --only check runs actions.test
-Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either
+Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either
 When empty: dg gate --only check runs actions.test
 Most tickets advanced at the same time
 [title] Reset to default 3
@@ -760,11 +760,11 @@ Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting merge.delete_branch)
 Off
-[title] Delete the work branch when dg pr merge merges
-Delete the work branch when dg pr merge merges
+[title] Delete the work branch and its worktree when dg pr merge or dg merge merges
+Delete the work branch and its worktree when dg pr merge or dg merge merges
 Details
 merge.delete_branch
-Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done
+Whether dg pr merge (dg merge when review.mode is local) also deletes the worktree and the local and remote work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done
 Update the local base branch after merging
 [title] Reset to default true
 [aria-label] Reset to Default

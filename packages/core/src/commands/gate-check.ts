@@ -285,7 +285,7 @@ export function planCheck(
   return {
     command: actions.pre_review_test,
     kind: "pre_review",
-    why: "Ran actions.pre_review_test instead of actions.test because dg gate --only check is the check before the review and after a fix; the check of dg pr ready and dg pr merge runs actions.test, and this result does not count for it",
+    why: "Ran actions.pre_review_test instead of actions.test because dg gate --only check is the check before the review and after a fix; the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test, and this result does not count for it",
   };
 }
 

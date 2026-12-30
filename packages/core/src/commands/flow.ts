@@ -388,7 +388,8 @@ interface FlowGuideRef {
 
 /**
  * 段階の手のやり方の節（段階ごとに読む guide の節。先頭が手順の節）。本文は composeGuide が Core から読み、並べた順につなぐ。
- * 返す本文だけで段階を進められるよう、手順の節が同じトピックの中で「」で指す節はすべて入れる（flow.test.ts が閉じ方を確かめる）。
+ * 返す本文だけで段階を進められるよう、本文が同じトピックの中で名前を引用符で指す節も入れる。
+ * 入れない節は flow.test.ts の LEFT_OUT に理由を書く（どちらでもない節があればテストが落ちる）。
  * ほかのトピックの節（`dg guide <topic>` の「…」）は案内されたトピックとして読む。読むものを返す本文に入れる節は also で足す
  */
 export const FLOW_GUIDE: Record<FlowStageName, FlowGuideRef> = {
@@ -399,6 +400,8 @@ export const FLOW_GUIDE: Record<FlowStageName, FlowGuideRef> = {
     topic: "work",
     sections: [
       "Flow",
+      "Merging base in before ready",
+      "Who implements and fixes",
       "Gate level",
       "Before and after claim",
       "Implement",
@@ -825,7 +828,7 @@ export interface FlowNext {
   repeated: string | null;
   /**
    * この段階の手のやり方（guide の節）。sections は読む節（先頭が手順の節）、text はその本文を順につないだもの（config を埋めたもの）。
-   * 手順の節が同じトピックの中で指す節はすべて text に入る。also の節（work の並列の手順）も text に続く。command で同じ本文を読める（also のあるときは command が 2 つの dg guide を && でつなぐので、両方を順に読む）。
+   * 本文が同じトピックの中で指す節も text に入る（入れない節は FLOW_GUIDE の説明）。also の節（work の並列の手順）も text に続く。command で同じ本文を読める（also のあるときは command が 2 つの dg guide を && でつなぐので、両方を順に読む）。
    * 独自の段階は、topic が段階の名前、sections が空、text が手順の文書の本文（書いたまま。読めなければ空で、警告が出る）、
    * path が文書のパス（リポジトリの最上位から。読み直すときはこのファイルを読む）で、command は null。同梱の段階の path は null
    */

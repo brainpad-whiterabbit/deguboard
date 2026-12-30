@@ -56,7 +56,7 @@ function webDist(): string | undefined {
 }
 
 export interface ProgramOptions {
-  /** web のビルド結果。省略時は packages/web/dist（なければ API だけ） */
+  /** web のビルド結果。省略時は同梱したもの（webDist。なければ API だけ） */
   staticDir?: string | undefined;
   streams?: Streams;
   /** -C の既定 */

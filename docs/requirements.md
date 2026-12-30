@@ -207,7 +207,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `dg config branching set <mode>` は、選んだモードと中の値（base と、feature の単位）を、チームの config に 1 回で書く。始めた作業の base は動かさず、権限と base の記録は `config set` と同じで、`--dry-run` は書かずに前後とグラフを返す（細部は `dg config branching set --help`）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
 - `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
-- `actions.pre_review_test`：`dg gate --only check`（見直しの前と手直しの後）が `actions.test` の代わりに回す検査。通っても `dg pr ready`・`dg pr merge` の検査（EX-6）には数えず、省けば `actions.test` を回す（選び方は `dg gate --help`）
+- `actions.pre_review_test`：`dg gate --only check`（見直しの前と手直しの後）が `actions.test` の代わりに回す検査。通っても ready と merge のコマンドの検査（EX-6・EX-12）には数えず、省けば `actions.test` を回す（選び方は `dg gate --help`）
 - `models.*`：Plan の段階（PL-1）に対応するモデル名。`dg next` が implement・fix の手の `model` に返す（EX-5）
 - `retro.perspectives`：振り返りの観点（MT-7）。観点ごとに名前・問い・承認した指標の定義（数え方の文と出どころ、任意で評価の基準）の入れ子で、チームだけが持つ。`config set` では書かず、`dg retro` のコマンドが検査し、`governance.config` の判定で書く。設定画面は読むだけで出す（UI-14。細部は `dg retro --help`、理由は [ADR-035](adr/ADR-035-retro-perspectives.md)）
 - `labels.axes`：ラベルの軸（名前と説明の一覧）で、チームだけが持つ。書いていない（まだ決めていない。既定）・`[]`（使わない）・一覧の 3 つの状態を読み分ける。`dg label axis` のコマンドが `governance.config` の判定で書き、設定画面は読むだけで出す（UI-14。候補と細部は `dg label axis list --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）
@@ -218,7 +218,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - CL-1 すべてのコマンドに `--json` があり、エージェントはそれを読む。成功は `{ ok: true, data, warnings, write }`、失敗は `{ ok: false, error: { code, message, detail } }`。終了コードは 0（成功）/ 1（失敗。`validate`・`lint` は指摘があるとき）/ 2（使い方の誤り）。`error.code` の語彙は `packages/core/src/errors.ts` が正本
 - CL-2 コマンドの一覧とオプションは `dg --help`（各コマンドは `dg <コマンド> --help`）が正本
-- CL-3 書き込みを伴うコマンドは `commit.mode` に従ってコミットする。作成・`ticket claim`・`iteration start / reopen`・Iteration に入れるか開始する `ticket move`（IT-4）は採番と排他のため即座にコミットして push する
+- CL-3 書き込みを伴うコマンドは `commit.mode` に従ってコミットする。作成・claim・Iteration の開始など採番と排他の操作（SY-3）、承認者・強制の理由・`--auto` を記録する操作、関所・Workflow・マージ（`dg merge`）の記録、データの置き場所の変更は、設定によらず即座にコミットし、ためた変更も一緒に push する（正本は各コマンドの `immediate`）
 - CL-4 `ticket import` は下書きの配列を 1 コミットで取り込み、取り込めない下書きがあれば起票せずに拒む（形と条件は `guide import`）
 - CL-5 `dg guide <topic>` は、各手のやり方を `config.yaml` の値で埋めて出す。`guide.notes.<topic>` の文書は題名の直後（節なら見出しの直後）に差し込み、読めなければ警告を出す。`--section <節>` は節だけを出し（重ねると順につなぐ）、ない節は使い方の誤りとして一覧を添えて失敗する。段階・次の手は Core が返す（EX-3。[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - CL-6 CLI はロジックを持たず、Core のコマンド定義（`packages/core/src/commands/`）を写す
@@ -246,7 +246,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - SY-1 `dg init` は deguboard ブランチを作るか取り込み、専用 worktree を用意し、config と既定の Workflow を置く。データのリモートに届かなければ止める（`--new-board` は手元に先に作り、届いたら push する）。`--no-data-remote` は届くかを見ず、push しないボードを作る（SY-6）。データを別のリポジトリに置くとき（5.1）は、取り込む先とデータのブランチを渡す（細部は `dg init --help`）
 - SY-2 書き込みの単位は「取り込み → 変更 → 検証 → コミット →（`push.mode: auto` か即時の操作なら）push」。push が拒否されたら取り込み直して再送する。送れなければコミットを残し、次の同期で再送する。取り込み直しがエラーで止まるときは、そのコマンドのコミットを残さない（競合は SY-4）
 - SY-3 claim・作成・`iteration start / reopen`・Iteration に入れるか開始する `ticket move` は push の成功をもって取得とする。拒否されたらローカルのコミットを捨てて取り込み直し、判定し直す。届かなければ（fetch・push の時間切れを含む）コミットを捨てて失敗する（チケットの起票だけは DT-5 の仮番号で残す）
-- SY-4 同期は rebase で取り込み、チケット等の属性はマージドライバがフィールド単位で解く（規則は `git/merge.ts`）。同じ状態で時刻だけ違えば早い方を採り警告に出す。解けない競合は rebase を中止してコミットを残し、競合したフィールドと両側の値を報告して、解くまで push・照合と即時の操作（CL-3）を止める。人が選べば `dg sync --resolve` が競合したフィールドだけその側で揃える（戻し方は `dg guide overview`）
+- SY-4 同期は rebase で取り込み、チケット等の属性はマージドライバがフィールド単位で解く（規則は `git/merge.ts`）。同じ状態で時刻だけ違えば早い方を採り警告に出す。解けない競合は rebase を中止してコミットを残し、競合したフィールドと両側の値を報告して、解くまで push・照合と採番・排他の操作（SY-3）を止める。人が選べば `dg sync --resolve` が競合したフィールドだけその側で揃える（戻し方は `dg guide overview`）
 - SY-5 同一マシンの書き込みは `deguboard-local/locks/` のロックで直列にし、同じチケットと step の Run の二重起動も防ぐ。チーム間の排他には使わない。agent の claim は呼んだセッションを `deguboard-local/` に記録し、それが生きている間、別のセッションの agent のもう一度の claim・`unclaim` を拒む（`--take-over` で越える。細部は `dg ticket claim --help`）
 - SY-6 リモートがなくても、同期と GitHub の PR を使う操作（`dg pr ready`・`dg pr merge`・品質ゲートの PR の条件）のほかは動く。PR を使わない形（`review.mode: local`。5.10）は gh を呼ばず、品質ゲートは作業ブランチの先端で判定する。`git.data_remote: none` はデータだけを fetch・push せず、作業ブランチと PR の照合はコードのリモートで動く
 - SY-7 データのリポジトリの dg の外の変更（dg を通さない未コミットの変更・dg の印のないコミット・dg のコミットを捨てた・書き換えた履歴）を、dg がコマンドのたびに見つける。書くコマンドはデータに書かずに `OUTSIDE_CHANGES` で止め（sync は取り込み後なら照合を飛ばして警告）、読むだけのコマンドは警告し、どのファイル（とコミット）かと戻し方・取り込み方を示す（理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）

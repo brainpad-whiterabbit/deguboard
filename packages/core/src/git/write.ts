@@ -116,7 +116,7 @@ export interface WriteContext {
 export interface WriteOptions<T> {
   /** コミットメッセージ。1 行目に要約 */
   message: string | ((value: T) => string);
-  /** commit.mode によらず即座にコミットして push する（作成・claim・Iteration の開始と再開） */
+  /** commit.mode と push.mode によらず、まとめ待ちの変更と一緒に即座にコミットして push する（どの操作かは CL-3） */
   immediate?: boolean;
   /** push の成功をもって取得とする。拒否されたらコミットを捨てて変更からやり直し、届かなければコミットを捨てて失敗する（markProvisional がなければ） */
   cas?: boolean;
@@ -154,7 +154,7 @@ export interface WriteResult<T> {
 const BATCH_MESSAGE = "Commit batched changes";
 
 /**
- * 未コミットの変更を 1 コミットにする。`dg commit`・`dg sync`・即時の操作（作成・claim・Iteration の開始と再開）の直前に呼ばれる。コミットしたら true。
+ * 未コミットの変更を 1 コミットにする。`dg commit`・`dg sync`・即時の操作（WriteOptions の immediate）の直前に呼ばれる。コミットしたら true。
  * known.dirty は、呼び出し側が同じ書き込みのロックの中で読み、その後に作業ツリーを変えていない「未コミットの変更があるか」
  * （渡されれば status を聞き直さない。t1075）
  */

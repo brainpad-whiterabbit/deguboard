@@ -39,6 +39,20 @@ export const permissionFields = {
     ),
 };
 
+/**
+ * dg pr ready・dg pr merge が受ける入力。データのコミットではなく PR のコメントに承認者と理由を残し（pr.ts の noteGranted）、
+ * 境目の requires も見ないので、その 2 つの説明だけを差し替える
+ */
+export const prPermissionFields = {
+  approved_by: permissionFields.approved_by.describe(
+    "The person who approved this operation: human (yourself, the user) or a user name. An agent passes it when the Workflow asks for a person's approval (always_ask, and ask_unless_auto outside a flow started with --auto); a person's instruction counts as the approval. An agent's ID is rejected. The approver is recorded as a comment on the PR",
+  ),
+  override: permissionFields.override.describe(
+    'A person forces the operation, with the reason: --override "reason". It passes a value of agent_only, but no unmet condition of the quality gate. Only a person can use it (an agent is rejected). The reason is recorded as a comment on the PR',
+  ),
+  auto: permissionFields.auto,
+};
+
 /** Iteration・Epic への出し入れの判定の案内（iteration add / remove・epic add / remove・ticket update の --help に出す） */
 export const ASSIGN_NOTE =
   "The Workflow's flow.assign judges putting tickets into and out of an Iteration or Epic (dg workflow show gives its value; see dg workflow show --help for the values): an agent passes --approved-by after a person approved it, or --auto in a flow that a person started with --auto only when the value is ask_unless_auto, and the approver is recorded in the commit message. Outside it: --iteration and --epic of dg ticket create and import (creating is judged by governance.create), and the Iteration that dg ticket claim, and dg ticket move from todo to in_progress or review, add by themselves (they follow config's lint.require_iteration)";

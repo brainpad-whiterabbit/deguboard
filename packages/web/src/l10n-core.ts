@@ -119,14 +119,14 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "claim が作った作業 worktree で最初に回す準備のコマンドの引数配列（例 [mise, run, setup]）。空なら何も回さない。失敗しても claim は成功し、warnings に失敗と手で回すコマンドを出す",
     },
   // commit.mode
-  "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations":
+  "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations. Immediate operations (creating, claiming, starting or reopening an Iteration, recording an approval, a checkpoint, the Workflow, or a merge by dg merge, and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree":
     {
-      ja: "each: 書き込みのたびにコミット / batch: 作業ツリーに残し、dg commit・dg sync・即時の操作がまとめてコミット / manual: dg commit と即時の操作だけ",
+      ja: "each: 書き込みのたびにコミット / batch: 作業ツリーに残し、dg commit・dg sync・即時の操作がまとめてコミット / manual: dg commit と即時の操作だけ。即時の操作（作成・claim・Iteration の開始と再開、承認・関所・Workflow・dg merge のマージの記録、データの置き場所の変更）は、どの値でもすぐコミットして push し、作業ツリーに残した変更も一緒に送る",
     },
   // push.mode
-  "auto: push on every commit / manual: dg sync pushes (immediate operations push even in manual)":
+  "auto: push on every commit / manual: dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)":
     {
-      ja: "auto: コミットのたびに push / manual: dg sync が push する（即時の操作は manual でも push する）",
+      ja: "auto: コミットのたびに push / manual: dg sync が push する（即時の操作（commit.mode の説明にある）は manual でも、まだ push していないコミットと一緒に push する）",
     },
   // metrics.read_transcripts
   "Whether run finish and run refresh read conversation transcripts through the Adapter to fill in usage. Machines with DEGUBOARD_NO_TRANSCRIPTS never read them, even when true":
@@ -144,9 +144,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "承認待ちの Plan や review のチケットが増えたとき、VS Code 拡張が通知を出すか（件数の表示は常に出る）",
     },
   // actions.test
-  "Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)":
+  "Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge, and dg ready and dg merge when review.mode is local) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)":
     {
-      ja: "品質ゲート（dg gate・dg pr ready・dg pr merge）の検査が呼ぶコマンドの引数配列（例 [mise, run, check]）。空なら品質ゲートの検査は判定しない（リポジトリの規約の検査で確かめる）",
+      ja: "品質ゲート（dg gate・dg pr ready・dg pr merge と、review.mode が local のときの dg ready・dg merge）の検査が呼ぶコマンドの引数配列（例 [mise, run, check]）。空なら品質ゲートの検査は判定しない（リポジトリの規約の検査で確かめる）",
     },
   // actions.light_test
   "Argument array of the lighter check the quality gate's check runs instead of actions.test when every file changed since the last commit whose actions.test passed (the diff against base when there is none) falls under actions.light_paths (e.g. [mise, run, check:light]). When this or actions.light_paths is empty, actions.test always runs. When actions.test is empty, the lighter check does not run either":
@@ -159,9 +159,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "軽い検査（actions.light_test）で済ませるファイルの glob（リポジトリの最上位からの相対パス。* と ? は / をまたがず、** は階層をまたぐ。例 docs/**）。前回 actions.test が通ったコミットから変わったファイル（前回がなければ base との差分）に 1 つでも外のファイルがあれば actions.test を回す",
     },
   // actions.pre_review_test
-  "Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either":
+  "Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either":
     {
-      ja: "dg gate --only check（push の前、つまり見直しの前と手直しの後に回す）が actions.test の代わりに回す検査のコマンドの引数配列（例 [mise, run, check:pre-review]）。変わったファイルが actions.light_paths に入るものだけなら、これまでどおり actions.light_test を回す。通っても actions.test が通ったことにはならず、dg pr ready・dg pr merge の検査は actions.test を回す。空なら dg gate --only check は actions.test を回す。actions.test が空ならこの検査も回さない",
+      ja: "dg gate --only check（push の前、つまり見直しの前と手直しの後に回す）が actions.test の代わりに回す検査のコマンドの引数配列（例 [mise, run, check:pre-review]）。変わったファイルが actions.light_paths に入るものだけなら、これまでどおり actions.light_test を回す。通っても actions.test が通ったことにはならず、dg pr ready・dg pr merge（review.mode が local なら dg ready・dg merge）の検査は actions.test を回す。空なら dg gate --only check は actions.test を回す。actions.test が空ならこの検査も回さない",
     },
   // work.parallel
   "Most tickets of a Plan advanced at the same time with a subagent each (dg guide parallel). An integer from 1 to 10":
@@ -174,9 +174,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "dg pr merge が --method を省いたときのマージの方法（squash・merge・rebase）。統合チケットの PR だけは、この値に関わらずマージコミットで入れる",
     },
   // merge.delete_branch
-  "Whether dg pr merge also deletes the remote and local work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done":
+  "Whether dg pr merge (dg merge when review.mode is local) also deletes the worktree and the local and remote work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done":
     {
-      ja: "dg pr merge が --delete-branch を省いたとき、リモートとローカルの作業ブランチも消すか。dg sync がチケットを done にしたとき、残った worktree と作業ブランチを消すか",
+      ja: "dg pr merge（review.mode が local なら dg merge）が --delete-branch を省いたとき、worktree と、ローカルとリモートの作業ブランチも消すか。dg sync がチケットを done にしたとき、残った worktree と作業ブランチを消すか",
     },
   // merge.update_base
   "Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge":
@@ -314,8 +314,8 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   // merge.method
   "Merge method dg pr merge uses by default": { ja: "dg pr merge の既定のマージの方法" },
   // merge.delete_branch
-  "Delete the work branch when dg pr merge merges": {
-    ja: "dg pr merge でマージしたら作業ブランチも消す",
+  "Delete the work branch and its worktree when dg pr merge or dg merge merges": {
+    ja: "dg pr merge か dg merge でマージしたら、作業ブランチとその worktree も消す",
   },
   // merge.update_base
   "Fast-forward the local base branch after a PR is merged": {
@@ -387,14 +387,16 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Commit on every write": { ja: "書き込みのたびにコミットする" },
   "Leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together":
     { ja: "作業ツリーに残し、dg commit・dg sync・即時の操作でまとめてコミットする" },
-  "Commit only on dg commit and immediate operations": {
-    ja: "dg commit と即時の操作のときだけコミットする",
-  },
+  "Commit only on dg commit and immediate operations, which also commit the changes left in the working tree":
+    {
+      ja: "dg commit と即時の操作のときだけコミットする（作業ツリーに残した変更も一緒にコミットする）",
+    },
   // push.mode（auto・manual）
   "Push on every commit": { ja: "コミットのたびに push する" },
-  "dg sync pushes (immediate operations push even in manual)": {
-    ja: "dg sync が push する（即時の操作は manual でも push する）",
-  },
+  "dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)":
+    {
+      ja: "dg sync が push する（即時の操作（commit.mode の説明にある）は manual でも、まだ push していないコミットと一緒に push する）",
+    },
   // merge.method（squash・merge・rebase）
   "Squash the PR's commits into one commit": { ja: "PR のコミットを 1 つにまとめる" },
   "Make a merge commit": { ja: "マージコミットを作る" },

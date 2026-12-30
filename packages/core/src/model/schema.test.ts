@@ -788,7 +788,8 @@ describe("スキーマ", () => {
     });
     expect(byKey.get("push.mode")?.option_descriptions).toEqual({
       auto: "Push on every commit",
-      manual: "dg sync pushes (immediate operations push even in manual)",
+      manual:
+        "dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)",
     });
   });
 

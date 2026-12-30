@@ -131,7 +131,7 @@ function parseScalar(shape: FieldShape, raw: string): unknown {
     return n;
   }
   if (kind === "enum" && shape.choices && !shape.choices.includes(raw)) {
-    throw new InvalidArgumentError(`Specify one of:${shape.choices.join(", ")}`);
+    throw new InvalidArgumentError(`Specify one of: ${shape.choices.join(", ")}`);
   }
   return raw;
 }
