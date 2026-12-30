@@ -62,6 +62,7 @@ const coreFiles = [
   "packages/core/src/commands/plan.ts",
   "packages/core/src/commands/run.ts",
   "packages/core/src/commands/setup.ts",
+  "packages/core/src/commands/sync.ts",
   "packages/core/src/commands/label.ts",
   "packages/core/src/commands/retro.ts",
   "packages/core/src/commands/workflow.ts",

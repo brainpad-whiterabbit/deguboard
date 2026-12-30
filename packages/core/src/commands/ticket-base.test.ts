@@ -13,7 +13,8 @@ import { withWrite } from "../git/write.js";
 import { runCommand } from "./define.js";
 import { epicCreate, epicUpdate } from "./epic.js";
 import { iterationCreate, iterationUpdate } from "./iteration.js";
-import { commit, configSet, configShow, configUnset, sync, validate } from "./setup.js";
+import { commit, configSet, configShow, configUnset, validate } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
 import { ticketCreate, ticketMove, ticketShow, ticketUpdate } from "./ticket.js";
 

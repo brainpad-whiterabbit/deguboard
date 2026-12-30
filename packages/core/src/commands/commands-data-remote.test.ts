@@ -15,7 +15,8 @@ import { openContext, openContextFor } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { hook, type HookView } from "./hook.js";
 import { createLocalClient } from "./local.js";
-import { commit, configSet, init, sync } from "./setup.js";
+import { commit, configSet, init } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim } from "./ticket-claim.js";
 import { ticketCreate, ticketList, ticketMove, ticketUpdate } from "./ticket.js";
 

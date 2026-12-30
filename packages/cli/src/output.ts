@@ -1,4 +1,4 @@
-// 人向けの出力と --json。どちらも core の CommandResult をそのまま写す
+// 人向けの出力と --json。どちらも core の CommandResult をそのまま写す。CLI だけの操作（AG-4）は runCliOnly を通す
 
 import {
   formatIssue,
@@ -9,7 +9,7 @@ import {
   type WorkflowSection,
   type WriteOutcome,
 } from "@deguboard/core";
-import type { ErrorView } from "./errors.js";
+import { toErrorView, type ErrorView } from "./errors.js";
 import { printHookView, printWarnings } from "./hook-print.js";
 
 export interface Streams {
@@ -37,6 +37,54 @@ export function printJsonError(streams: Streams, error: ErrorView): void {
 export function printError(streams: Streams, error: ErrorView): void {
   streams.err(`Error: ${error.message}`);
   if (error.detail) streams.err(indent(error.detail));
+}
+
+/** 失敗を --json か人向けの文で書き、終了コードを決める */
+export function printFailure(streams: Streams, json: boolean | undefined, error: ErrorView): void {
+  if (json) printJsonError(streams, error);
+  else printError(streams, error);
+  process.exitCode = error.exitCode;
+}
+
+/** CLI だけの操作（AG-4）の結果 */
+export interface CliOnlyResult {
+  data: unknown;
+  warnings?: string[];
+  /** --json でないときに本文を書く。警告は printCliOnlyResult が書く */
+  human: () => void;
+  /** 本文が長く、後に出す警告が見落とされる操作（guide）は、警告を本文の前に書く */
+  warningsFirst?: boolean;
+}
+
+function printCliOnlyResult(
+  streams: Streams,
+  json: boolean | undefined,
+  { data, warnings = [], human, warningsFirst = false }: CliOnlyResult,
+): void {
+  if (json) {
+    printJsonResult(streams, { data, warnings });
+    return;
+  }
+  if (warningsFirst) printWarnings(streams, warnings);
+  human();
+  if (!warningsFirst) printWarnings(streams, warnings);
+}
+
+/**
+ * core のコマンド定義にない CLI だけの操作を動かし、結果と失敗の出し方と終了コードをそろえる。
+ * 結果は戻り値でなく print で渡す：dg serve は結果を出した後も動き続け、その後の失敗も同じ形で出す
+ */
+export async function runCliOnly(
+  streams: Streams,
+  json: boolean | undefined,
+  operate: (print: (result: CliOnlyResult) => void) => Promise<void>,
+): Promise<void> {
+  try {
+    await operate((result) => printCliOnlyResult(streams, json, result));
+    process.exitCode = 0;
+  } catch (error) {
+    printFailure(streams, json, toErrorView(error));
+  }
 }
 
 /** 人向けの出力。コマンド名で形を選ぶ */

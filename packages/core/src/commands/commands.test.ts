@@ -1,4 +1,4 @@
-// コマンドの結合テストのうち、init・用意（setup のコマンド）・仮番号の振り直し。チケット・Epic・Iteration・Plan は commands-*.test.ts
+// コマンドの結合テストのうち、init・用意（setup のコマンド）・仮番号の振り直し。チケット・Epic・Iteration・Plan は commands-*.test.ts、照合は sync-reconcile.test.ts
 
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -23,10 +23,10 @@ import {
   configUnset,
   init,
   lint,
-  sync,
   validate,
   type ConfigShowView,
 } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketCheck, ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
 import {
   cleanups,
@@ -1074,7 +1074,7 @@ describe("書き込みの操作の git の起動", () => {
 });
 
 // 同じ問い合わせ（status・show-ref・rev-parse HEAD）は、間に書き込みのない範囲で 1 回の結果を使い回す（t1046）。
-// 残る重なりの理由は、呼び出し元（git/write.ts の withWriteLock、setup.ts の syncLocked・reconcileLocked・syncResult）のコメントにある
+// 残る重なりの理由は、呼び出し元（git/write.ts の withWriteLock、sync.ts の syncLocked・reconcileLocked・syncResult）のコメントにある
 describe("sync の git の起動", () => {
   it("何もすることのない sync は git を 20 回以下しか起動せず、続く sync も外の変更と取り違えない", async () => {
     const f = await fixture();

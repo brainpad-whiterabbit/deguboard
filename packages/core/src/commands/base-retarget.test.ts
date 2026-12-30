@@ -15,7 +15,8 @@ import {
 } from "../../test/helpers/commands-context.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
-import { configSet, sync } from "./setup.js";
+import { configSet } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim } from "./ticket-claim.js";
 import { ticketCreate, ticketUpdate } from "./ticket.js";
 

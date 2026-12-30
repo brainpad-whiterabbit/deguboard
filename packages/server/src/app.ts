@@ -15,6 +15,7 @@ import {
   checkSetup,
   createLocalClient,
   setupViewOf,
+  toCommandFailure,
   type AnyCommand,
   type CommandResult,
   type UserSource,
@@ -60,7 +61,8 @@ export function describeCommands(commands: readonly AnyCommand[]): CommandDescri
     }));
 }
 
-function statusOf(error: DeguboardError): number {
+function statusOf(error: unknown): number {
+  if (!(error instanceof DeguboardError)) return 500;
   if (error.exitCode === 2) return 400;
   if (error.code === "NOT_FOUND" || error.code === "UNKNOWN_COMMAND") return 404;
   if (error.code === "NOT_INITIALIZED") return 503;
@@ -261,24 +263,7 @@ export function createApp(options: AppOptions): Handler {
         json(res, 413, { ok: false, error: { code: "BODY_TOO_LARGE", message: error.message } });
         return;
       }
-      if (error instanceof DeguboardError) {
-        json(res, statusOf(error), {
-          ok: false,
-          error: {
-            code: error.code,
-            message: error.message,
-            ...(error.detail ? { detail: error.detail } : {}),
-          },
-        });
-        return;
-      }
-      json(res, 500, {
-        ok: false,
-        error: {
-          code: "INTERNAL",
-          message: error instanceof Error ? error.message : String(error),
-        },
-      });
+      json(res, statusOf(error), { ok: false, error: toCommandFailure(error) });
     }
   };
 }

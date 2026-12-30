@@ -20,7 +20,8 @@ import { next, type NextStep } from "./next.js";
 import { prMerge, prReady, type PrAdvanceView } from "./pr.js";
 import { ready, type ReadyView } from "./ready.js";
 import { runFinish, runHandoff, runReviewResult, runStart } from "./run.js";
-import { configSet, init, sync } from "./setup.js";
+import { configSet, init } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
 import {
   ticketCheck,

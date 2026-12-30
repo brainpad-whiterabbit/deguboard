@@ -82,7 +82,7 @@
 
 - `packages/core/src/agents/index.ts`（`detectAgent`・読む許可）・`packages/core/src/agents/adapters/`（Claude Code の Adapter の冒頭と、`transcript.ts` の `bindFile`・`OverlapClaims`）・`packages/core/src/agents/agents.test.ts`・`packages/core/src/agents/check-commands.ts`
 - `packages/core/src/model/run.ts`（Run の形）・`packages/core/src/commands/run.ts`（`run start`・`run finish`・`run refresh` と、その `--help`）・`packages/core/src/run/record.ts`
-- `packages/core/src/commands/setup.ts`（照合が採る行数と、`dg lint` の Run の抜けの指摘）
+- `packages/core/src/commands/sync.ts`（照合が採る行数）・`packages/core/src/commands/setup.ts`（`dg lint` の Run の抜けの指摘）
 - `packages/core/src/model/metrics.ts`・`packages/core/src/commands/metrics.ts`（`dg metrics show --help`・`dg metrics lines --help`・`dg metrics sources --help`）・`packages/core/src/git/facts.ts`（PR の行数と変えたファイル、`dg merge` の記録のコミットが変えたファイル）
 
 ## 理由

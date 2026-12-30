@@ -22,7 +22,7 @@ import { OPENED_STEPS, runIdSchema, type FindingCause } from "../model/run.js";
 import type { Ticket } from "../model/ticket.js";
 import { defineCommand, ok } from "./define.js";
 import { epicRef, idShapeOf, iterationRef, ticketRef } from "./helpers.js";
-import { describeLinesRecorded } from "./setup.js";
+import { describeLinesRecorded } from "./sync.js";
 
 export interface MetricsView extends MetricsReport {
   filter: MetricFilter;
