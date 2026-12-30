@@ -1,5 +1,5 @@
 // dg lint のラベルの指摘：語彙（labels.yaml）・軸（labels.axes）・チケットのラベルのずれ（requirements.md TK-3、ADR-037）。
-// 意味が重なるかはエージェントが点検で判断するので、ここは数えて指摘するだけにする。git もファイルも読まない（読むのは commands/setup.ts の lint）
+// 意味が重なるかはエージェントが点検で判断するので、ここは数えて指摘するだけにする。git もファイルも読まない（読むのは commands/lint.ts）
 
 import type { LabelAxis } from "./config.js";
 import { isProcedureLabel, labelKey, labelListView, type Vocabulary } from "./labels.js";

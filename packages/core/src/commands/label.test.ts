@@ -29,14 +29,8 @@ import {
   labelRemove,
   labelUpdate,
 } from "./label.js";
-import {
-  configSet,
-  configShow,
-  configUnset,
-  lint,
-  validate,
-  type ConfigShowView,
-} from "./setup.js";
+import { lint } from "./lint.js";
+import { configSet, configShow, configUnset, validate, type ConfigShowView } from "./setup.js";
 import {
   ticketCreate,
   ticketDelete,

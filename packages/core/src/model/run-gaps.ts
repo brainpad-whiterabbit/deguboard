@@ -1,6 +1,6 @@
 // 実装・手直しの Run の抜けの判定（requirements.md RN-5・RN-6）と、実装の Run があるはずのチケットの規則。
 // 規則は dg lint の抜けの指摘と dg metrics show の no_runs（MT-3）が共有する。
-// git もファイルも読まない（作業ブランチのコミットと実行中の Run を読むのは commands/setup.ts の lint）
+// git もファイルも読まない（作業ブランチのコミットと実行中の Run を読むのは commands/lint.ts）
 
 import { isAgentActorId } from "./actor.js";
 import { isTerminal } from "./common.js";

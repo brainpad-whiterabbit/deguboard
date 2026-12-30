@@ -15,6 +15,7 @@ import { runCommand } from "./define.js";
 import { epicClose, epicCreate } from "./epic.js";
 import { findCommand } from "./index.js";
 import { iterationAdd, iterationCreate } from "./iteration.js";
+import { lint } from "./lint.js";
 import { planClose, planCreate } from "./plan.js";
 import { retroPerspective } from "./retro.js";
 import {
@@ -22,7 +23,6 @@ import {
   configShow,
   configUnset,
   init,
-  lint,
   validate,
   type ConfigShowView,
 } from "./setup.js";

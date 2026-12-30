@@ -1,7 +1,7 @@
 // 作業中（in_progress・review）のチケットの Iteration は active、という Core の固定の規則（IT-4、ADR-009）を、索引の今の Iteration で
 // 行う。事実を集めて決定（work-iteration-judge.ts。git・ファイルを読まない）に渡し、決定が開始なら Iteration を開始して、拒否なら
 // REJECTED を投げる。チケットを作業中にする claim（claim-setup.ts）と ticket move、作業中のチケットを Iteration に入れる iteration add と
-// ticket update --iteration、着手の手を返す dg next、照合（sync.ts）と lint（setup.ts）がここを通る
+// ticket update --iteration、着手の手を返す dg next、照合（sync.ts）と lint（lint.ts）がここを通る
 
 import { OperationError } from "../errors.js";
 import { otherActiveOf, type Iteration } from "../model/iteration.js";
