@@ -3,13 +3,10 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pathExists } from "../storage/exists.js";
 import { git } from "../../test/helpers/git-fixture.js";
 import { OperationError, UsageError } from "../errors.js";
 import type { RunId } from "../model/run.js";
-import { resetGhCache } from "../git/facts.js";
 import { recordBaseline } from "../git/outside.js";
 import { closeRun, peekRunningRuns, startRun } from "../run/record.js";
 import { TEST_WORKFLOW } from "../../test/helpers/workflow.js";
@@ -31,7 +28,9 @@ import {
   initializedFixture,
   reopenInitialized,
   agentWithRuns,
+  claimRun,
   fakeGh,
+  fakeWaitingGh,
   runCleanups,
   writeOpenWorkflow,
   writeWorkflowYaml,
@@ -53,29 +52,6 @@ vi.mock("../run/record.js", async (importOriginal) => {
 });
 
 afterEach(runCleanups);
-
-/** 偽の gh を置き、`gh pr view <ブランチ名>` の応答を selector ごとの JSON で返す（応答のない selector は PR なし）。PATH に足すディレクトリを返す */
-async function fakeGhPrs(root: string, responses: Record<string, string>): Promise<string> {
-  const bin = path.join(root, "fake-bin");
-  await mkdir(bin, { recursive: true });
-  const cases = Object.entries(responses).map(
-    ([selector, json]) => `  ${selector}) echo '${json}';;`,
-  );
-  await writeFile(
-    path.join(bin, "gh"),
-    [
-      "#!/bin/sh",
-      'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-      'case "$3" in',
-      ...cases,
-      '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
-      "esac",
-      "",
-    ].join("\n"),
-    { mode: 0o755 },
-  );
-  return bin;
-}
 
 describe("チケットの流れ（照合と claim）", () => {
   it("ticket show は作業ブランチの worktree のパスを git の一覧から引き、その worktree でも同じデータを読める（t381）", async () => {
@@ -503,24 +479,9 @@ describe("チケットの流れ（照合と claim）", () => {
     }
 
     // 偽の gh：t1 のブランチ（か記録した番号）には開いた PR #42 を返し、ほかは PR なし
-    const bin = path.join(f.root, "fake-bin");
-    await mkdir(bin, { recursive: true });
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        'case "$3" in',
-        '  t1-with-pr|42) echo \'{"number":42,"state":"OPEN","isDraft":false,"mergedAt":null}\';;',
-        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
-        "esac",
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
+    const restore = await fakeGh(f.root, {
+      "t1-with-pr|42": '{"number":42,"state":"OPEN","isDraft":false,"mergedAt":null}',
+    });
     try {
       const first = await runCommand(sync, ctx, {});
       expect(first.data.reconciled).toEqual([
@@ -541,8 +502,7 @@ describe("チケットの流れ（照合と claim）", () => {
       expect(ctx.store.tickets.get("t1")?.data.pr).toBe(42);
       expect((await git(ctx.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim()).toBe(log);
     } finally {
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      restore();
     }
   });
 
@@ -595,33 +555,16 @@ describe("チケットの流れ（照合と claim）", () => {
     for (const b of ["t1-slow", "t2-gone"]) await git(f.cloneA, ["branch", b]);
     await runCommand(commit, ctx, {});
 
-    // 偽の gh：t1 のブランチは started を置いてから release が置かれるまで（上限 15 秒）答えない。t2 は開いた PR #43 を返す
-    const started = path.join(f.root, "gh-started");
-    const release = path.join(f.root, "gh-release");
-    const bin = path.join(f.root, "fake-bin");
-    await mkdir(bin, { recursive: true });
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        'case "$3" in',
-        `  t1-slow) : > '${started}'; i=0; while [ ! -f '${release}' ] && [ $i -lt 300 ]; do sleep 0.05; i=$((i+1)); done; echo '{"number":42,"state":"OPEN","isDraft":false,"mergedAt":null}';;`,
-        '  t2-gone) echo \'{"number":43,"state":"OPEN","isDraft":false,"mergedAt":null}\';;',
-        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
-        "esac",
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
+    // 偽の gh：t1 のブランチは release するまで答えない。t2 は開いた PR #43 を返す
+    const gh = await fakeWaitingGh(
+      f.root,
+      { "t1-slow": '{"number":42,"state":"OPEN","isDraft":false,"mergedAt":null}' },
+      { "t2-gone": '{"number":43,"state":"OPEN","isDraft":false,"mergedAt":null}' },
     );
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
     try {
       const syncing = runCommand(sync, ctx, {});
       // sync が t1 の PR を gh で調べ始めるまで待つ
-      for (let i = 0; i < 300 && !(await pathExists(started)); i++) await sleep(50);
-      expect(await pathExists(started)).toBe(true);
+      expect(await gh.started()).toBe(true);
 
       // gh が答えない間に、別の文脈の起票と unclaim が通る（ロックを持たれていれば待ち時間の上限で落ちる）
       const other = await openContext({ cwd: f.cloneA, actor: { kind: "human", user: "eiki" } });
@@ -633,8 +576,8 @@ describe("チケットの流れ（照合と claim）", () => {
         branch: "t3-new",
       });
       await runCommand(ticketUnclaim, other, { ticket: "t2" });
-      expect(await pathExists(release)).toBe(false);
-      await writeFile(release, "");
+      expect(await gh.released()).toBe(false);
+      await gh.release();
 
       const synced = await syncing;
       // t1 は PR で review に進む。t2 は集めた後に unclaim されたので、その PR の事実で書き戻さない
@@ -662,9 +605,7 @@ describe("チケットの流れ（照合と claim）", () => {
       expect(files.split("\n")).toEqual([expect.stringContaining("t1")]);
       expect(synced.data.status).toMatchObject({ ahead: 0, dirty: true });
     } finally {
-      await writeFile(release, "");
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      await gh.restore();
     }
   }, 30_000);
 
@@ -678,12 +619,7 @@ describe("チケットの流れ（照合と claim）", () => {
       await runCommand(ticketCreate, human, { title });
     const agent = await agentWithRuns(f.cloneA, () => clock);
     for (const t of ["t1", "t2"]) {
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: t,
-        branch: t,
-      });
+      await claimRun(agent, { ticket: t, branch: t });
       await git(f.cloneA, ["branch", t]);
     }
     await agent.store.update("ticket", "t2", { pr: 42 });
@@ -705,43 +641,23 @@ describe("チケットの流れ（照合と claim）", () => {
     await runCommand(ticketMove, human, { ticket: "t2", status: "done", override: "PR なし" });
     await agent.store.rescan();
 
-    // 偽の gh：t1 の PR #41 はマージ済み。t2 の PR #42 は started を置いてから release が置かれるまで（上限 15 秒）答えない
-    const started = path.join(f.root, "gh-started");
-    const release = path.join(f.root, "gh-release");
-    const bin = path.join(f.root, "fake-bin");
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        'case "$3" in',
-        '  t1|41) echo \'{"number":41,"state":"MERGED","isDraft":false,"mergedAt":"2026-11-06T04:00:00Z","createdAt":"2026-11-06T00:20:00Z"}\';;',
-        `  42) : > '${started}'; i=0; while [ ! -f '${release}' ] && [ $i -lt 300 ]; do sleep 0.05; i=$((i+1)); done; echo "no pull requests found" >&2; exit 1;;`,
-        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
-        "esac",
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
+    // 偽の gh：t1 の PR #41 はマージ済み。t2 の PR #42 は release するまで答えない（答えは PR なし）
+    const gh = await fakeWaitingGh(
+      f.root,
+      { "42": null },
+      {
+        "t1|41":
+          '{"number":41,"state":"MERGED","isDraft":false,"mergedAt":"2026-11-06T04:00:00Z","createdAt":"2026-11-06T00:20:00Z"}',
+      },
     );
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
     try {
       clock = new Date("2026-11-06T05:00:00Z");
       const syncing = runCommand(sync, agent, {});
-      for (let i = 0; i < 300 && !(await pathExists(started)); i++) await sleep(50);
-      expect(await pathExists(started)).toBe(true);
+      expect(await gh.started()).toBe(true);
       // 最後の push を読むチケットを決めた後（実行中の Run を読んだ後）に、別の文脈がもう一度の claim で手直しの Run を開く
       const other = await agentWithRuns(f.cloneA, () => clock);
-      const fix = (
-        await runCommand(ticketClaim, other, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-          retry_reasons: ["A"],
-        })
-      ).data.run!;
-      await writeFile(release, "");
+      const fix = await claimRun(other, { ticket: "t1", retry_reasons: ["A"] });
+      await gh.release();
 
       const synced = await syncing;
       expect(synced.data.reconciled).toEqual([
@@ -762,9 +678,7 @@ describe("チケットの流れ（照合と claim）", () => {
       ]);
       expect(await peekRunningRuns(agent.repo)).toEqual([]);
     } finally {
-      await writeFile(release, "");
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      await gh.restore();
     }
   }, 30_000);
 
@@ -776,32 +690,16 @@ describe("チケットの流れ（照合と claim）", () => {
     await git(f.cloneA, ["branch", "t1-slow"]);
     await runCommand(commit, ctx, {});
 
-    // 偽の gh：started を置いてから release が置かれるまで（上限 15 秒）答えず、開いた PR #42 を返す
-    const started = path.join(f.root, "gh-started");
-    const release = path.join(f.root, "gh-release");
-    const bin = path.join(f.root, "fake-bin");
-    await mkdir(bin, { recursive: true });
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        `: > '${started}'; i=0; while [ ! -f '${release}' ] && [ $i -lt 300 ]; do sleep 0.05; i=$((i+1)); done`,
-        'echo \'{"number":42,"state":"OPEN","isDraft":false,"mergedAt":null}\'',
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
+    // 偽の gh：何を聞かれても release するまで答えず、開いた PR #42 を返す
+    const gh = await fakeWaitingGh(f.root, {
+      "*": '{"number":42,"state":"OPEN","isDraft":false,"mergedAt":null}',
+    });
     try {
       const syncing = runCommand(sync, ctx, {});
-      for (let i = 0; i < 300 && !(await pathExists(started)); i++) await sleep(50);
-      expect(await pathExists(started)).toBe(true);
+      expect(await gh.started()).toBe(true);
       // gh が答えない間に、dg を通さずにデータのリポジトリへファイルを置く
       await writeFile(path.join(ctx.repo.dataDir, "stray.md"), "outside\n");
-      await writeFile(release, "");
+      await gh.release();
 
       const synced = await syncing;
       expect(synced.data.fetched).toBe(true);
@@ -812,9 +710,7 @@ describe("チケットの流れ（照合と claim）", () => {
       );
       expect(ctx.store.tickets.get("t1")?.data).toMatchObject({ status: "in_progress" });
     } finally {
-      await writeFile(release, "");
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      await gh.restore();
     }
   }, 30_000);
 
@@ -826,38 +722,22 @@ describe("チケットの流れ（照合と claim）", () => {
     await git(f.cloneA, ["branch", "t1-slow"]);
     await runCommand(commit, ctx, {});
 
-    // 偽の gh：started を置いてから release が置かれるまで（上限 15 秒）答えず、開いた PR #42 を返す
-    const started = path.join(f.root, "gh-started");
-    const release = path.join(f.root, "gh-release");
-    const bin = path.join(f.root, "fake-bin");
-    await mkdir(bin, { recursive: true });
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        `: > '${started}'; i=0; while [ ! -f '${release}' ] && [ $i -lt 300 ]; do sleep 0.05; i=$((i+1)); done`,
-        'echo \'{"number":42,"state":"OPEN","isDraft":false,"mergedAt":null}\'',
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
+    // 偽の gh：何を聞かれても release するまで答えず、開いた PR #42 を返す
+    const gh = await fakeWaitingGh(f.root, {
+      "*": '{"number":42,"state":"OPEN","isDraft":false,"mergedAt":null}',
+    });
     const original = ctx.store.update.bind(ctx.store);
     const update = vi.spyOn(ctx.store, "update");
     try {
       const syncing = runCommand(sync, ctx, {});
-      for (let i = 0; i < 300 && !(await pathExists(started)); i++) await sleep(50);
-      expect(await pathExists(started)).toBe(true);
+      expect(await gh.started()).toBe(true);
       // gh が答えない間に、照合の書き込みを「ファイルを書いてから OperationError で失敗する」ものに替える。
       // ロックの前の検査（外の変更・rebase）は通り、照合が t1 を書いた後に失敗する
       update.mockImplementation(async (...args) => {
         await original(...args);
         throw new OperationError("VALIDATION_FAILED", "injected failure after the write");
       });
-      await writeFile(release, "");
+      await gh.release();
 
       await expect(syncing).rejects.toMatchObject({
         code: "VALIDATION_FAILED",
@@ -865,9 +745,7 @@ describe("チケットの流れ（照合と claim）", () => {
       });
     } finally {
       update.mockRestore();
-      await writeFile(release, "");
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      await gh.restore();
     }
   }, 30_000);
 
@@ -898,26 +776,14 @@ describe("チケットの流れ（照合と claim）", () => {
     }
 
     // 偽の gh：t1-reused には前日にマージ済みの PR #105、t2-fresh には claim の後にマージした PR #200
-    const bin = path.join(f.root, "fake-bin");
-    await mkdir(bin, { recursive: true });
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        'case "$3" in',
-        '  t1-reused|105) echo \'{"number":105,"state":"MERGED","isDraft":false,"createdAt":"2026-10-31T10:00:00Z","mergedAt":"2026-11-01T10:00:00Z"}\';;',
-        '  t3-legacy|90) echo \'{"number":90,"state":"MERGED","isDraft":false,"createdAt":"2026-10-31T09:00:00Z","mergedAt":"2026-11-01T09:00:00Z"}\';;',
-        '  t2-fresh|200) echo \'{"number":200,"state":"MERGED","isDraft":false,"createdAt":"2026-11-02T05:30:00Z","mergedAt":"2026-11-02T06:00:00Z"}\';;',
-        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
-        "esac",
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
+    const restore = await fakeGh(f.root, {
+      "t1-reused|105":
+        '{"number":105,"state":"MERGED","isDraft":false,"createdAt":"2026-10-31T10:00:00Z","mergedAt":"2026-11-01T10:00:00Z"}',
+      "t3-legacy|90":
+        '{"number":90,"state":"MERGED","isDraft":false,"createdAt":"2026-10-31T09:00:00Z","mergedAt":"2026-11-01T09:00:00Z"}',
+      "t2-fresh|200":
+        '{"number":200,"state":"MERGED","isDraft":false,"createdAt":"2026-11-02T05:30:00Z","mergedAt":"2026-11-02T06:00:00Z"}',
+    });
     try {
       clock = new Date("2026-11-02T06:05:00Z");
       const synced = await runCommand(sync, ctx, {});
@@ -966,8 +832,7 @@ describe("チケットの流れ（照合と claim）", () => {
       await runCommand(ticketUpdate, ctx, { ticket: "t1", branch: null });
       expect(ctx.store.tickets.get("t1")?.data.branch_at).toBeUndefined();
     } finally {
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      restore();
     }
   });
 
@@ -988,19 +853,17 @@ describe("チケットの流れ（照合と claim）", () => {
         additions: 120,
         deletions: 30,
       });
-    const savedPath = process.env["PATH"];
+    let restore = await fakeGh(f.root, { "t1-lines|300": pr("OPEN", null) });
     try {
       // 開いている間の行数は push のたびに変わるので記録しない
-      const bin = await fakeGhPrs(f.root, { "t1-lines|300": pr("OPEN", null) });
-      process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-      resetGhCache();
       const open = await runCommand(sync, ctx, {});
       expect(open.data.lines_recorded).toEqual([]);
       expect(ctx.store.tickets.get("t1")?.data).toMatchObject({ status: "review", pr: 300 });
       expect(ctx.store.tickets.get("t1")?.data.lines).toBeUndefined();
 
       // マージされたら、done に進めるのと同じ書き込みで行数を記録する
-      await fakeGhPrs(f.root, { "t1-lines|300": pr("MERGED", "2099-01-02T00:00:00Z") });
+      restore();
+      restore = await fakeGh(f.root, { "t1-lines|300": pr("MERGED", "2099-01-02T00:00:00Z") });
       const mergedSync = await runCommand(sync, ctx, {});
       expect(mergedSync.data.lines_recorded).toEqual([{ id: "t1", additions: 120, deletions: 30 }]);
       expect(ctx.store.tickets.get("t1")?.data).toMatchObject({
@@ -1017,8 +880,7 @@ describe("チケットの流れ（照合と claim）", () => {
       await runCommand(ticketUpdate, ctx, { ticket: "t1", pr: 301 });
       expect(ctx.store.tickets.get("t1")?.data.lines).toBeUndefined();
     } finally {
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      restore();
     }
   });
 
@@ -1263,31 +1125,15 @@ describe("チケットの流れ（照合と claim）", () => {
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "review" });
     await runCommand(ticketMove, ctx, { ticket: "t2", status: "review" });
 
-    const bin = path.join(f.root, "fake-bin");
-    await mkdir(bin, { recursive: true });
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        'case "$3" in',
-        '  t2-closed) echo \'{"number":7,"state":"CLOSED","isDraft":false,"mergedAt":null}\';;',
-        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
-        "esac",
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
+    const restore = await fakeGh(f.root, {
+      "t2-closed": '{"number":7,"state":"CLOSED","isDraft":false,"mergedAt":null}',
+    });
     try {
       const synced = await runCommand(sync, ctx, {});
       expect(synced.warnings).toContain("t2: The PR was closed without being merged");
       expect(synced.warnings.filter((w) => w.startsWith("t1:"))).toEqual([]);
     } finally {
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      restore();
     }
   });
 
@@ -1399,30 +1245,9 @@ describe("チケットの流れ（照合と claim）", () => {
       await runCommand(ticketCreate, human, { title });
     const agent = await agentWithRuns(f.cloneA, () => clock);
     const runs = {
-      t1: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-          branch: "t1",
-        })
-      ).data.run!,
-      t2: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t2",
-          branch: "t2",
-        })
-      ).data.run!,
-      t3: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t3",
-          branch: "t3",
-        })
-      ).data.run!,
+      t1: await claimRun(agent, { ticket: "t1", branch: "t1" }),
+      t2: await claimRun(agent, { ticket: "t2", branch: "t2" }),
+      t3: await claimRun(agent, { ticket: "t3", branch: "t3" }),
     };
     for (const b of ["t1", "t2", "t3"]) await git(f.cloneA, ["branch", b]);
     // t3 の PR は Run の開始（00:00）より前に作られている（PR の後に implement を開き直した形）
@@ -1506,23 +1331,9 @@ describe("チケットの流れ（照合と claim）", () => {
     await runCommand(ticketCreate, human, { title: "No run" });
     await runCommand(ticketCreate, human, { title: "PR before run" });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    const run = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t1",
-        branch: "t1",
-      })
-    ).data.run!;
+    const run = await claimRun(agent, { ticket: "t1", branch: "t1" });
     await runCommand(ticketClaim, human, { no_worktree: true, ticket: "t2", branch: "t2" });
-    const reopened = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t3",
-        branch: "t3",
-      })
-    ).data.run!;
+    const reopened = await claimRun(agent, { ticket: "t3", branch: "t3" });
     // gh は PR #9（Run の開始より前に作られた）だけを知っている
     const restore = await fakeGh(f.root, {
       "9": '{"number":9,"state":"OPEN","isDraft":true,"mergedAt":null,"createdAt":"2026-11-05T23:00:00Z"}',
@@ -1560,14 +1371,7 @@ describe("チケットの流れ（照合と claim）", () => {
     const human = await reopenInitialized(f);
     await runCommand(ticketCreate, human, { title: "Raced" });
     const stale = await agentWithRuns(f.cloneA, () => new Date("2026-11-06T00:00:00Z"));
-    const run = (
-      await runCommand(ticketClaim, stale, {
-        no_worktree: true,
-        ticket: "t1",
-        branch: "t1",
-        approved_by: "human",
-      })
-    ).data.run!;
+    const run = await claimRun(stale, { ticket: "t1", branch: "t1" });
     // 別の文脈（別のプロセスの dg に相当）が先に閉じる。stale の索引には集計がまだない
     const other = await agentWithRuns(f.cloneA, () => new Date("2026-11-06T01:00:00Z"));
     const first = await runCommand(runFinish, other, { run, result: "success" });
@@ -1601,22 +1405,8 @@ describe("チケットの流れ（照合と claim）", () => {
     const human = await reopenInitialized(f, { now: () => clock });
     for (const title of ["Raced", "Other"]) await runCommand(ticketCreate, human, { title });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    const raced = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t1",
-        branch: "t1",
-      })
-    ).data.run!;
-    const other = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t2",
-        branch: "t2",
-      })
-    ).data.run!;
+    const raced = await claimRun(agent, { ticket: "t1", branch: "t1" });
+    const other = await claimRun(agent, { ticket: "t2", branch: "t2" });
     for (const b of ["t1", "t2"]) await git(f.cloneA, ["branch", b]);
     const restore = await fakeGh(f.root, {
       "t1|41":
@@ -1667,15 +1457,12 @@ describe("チケットの流れ（照合と claim）", () => {
     for (const title of ["Rejected push", "Fix Run", "Back to todo"])
       await runCommand(ticketCreate, human, { title });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    const claim = async (input: { ticket: string; branch?: string; without_branch?: boolean }) =>
-      (await runCommand(ticketClaim, agent, { approved_by: "human", no_worktree: true, ...input }))
-        .data.run!;
-    await claim({ ticket: "t2", branch: "t2" });
+    await claimRun(agent, { ticket: "t2", branch: "t2" });
     // gh はまだ置かないので、実装の Run は今の時刻で閉じる
     await runCommand(ticketUpdate, agent, { ticket: "t2", pr: 42 });
     clock = new Date("2026-11-06T00:00:00Z");
-    const run = await claim({ ticket: "t1", branch: "t1" });
-    const back = await claim({ ticket: "t3", without_branch: true });
+    const run = await claimRun(agent, { ticket: "t1", branch: "t1" });
+    const back = await claimRun(agent, { ticket: "t3", without_branch: true });
     for (const branch of ["t1", "t2"]) await git(f.cloneA, ["branch", branch]);
     /** B が t1 の pr を書き換えて送る（照合が記録する pr: 41 と違う値なら、同じ項目の競合になる） */
     const pushFromB = async (pr: number) => {
@@ -1687,7 +1474,7 @@ describe("チケットの流れ（照合と claim）", () => {
     try {
       // t2 はもう一度の claim で手直しの Run を開く。その後に見直しの Run が、手直しを閉じずに始まって終わった形
       // （別のマシン・前の版の dg）を startRun で作る。照合は、記録済みの見直しの Run の開始を区切りに手直しを閉じる
-      const fix = await claim({ ticket: "t2" });
+      const fix = await claimRun(agent, { ticket: "t2" });
       const review = (
         await startRun(agent.repo, {
           ticket: "t2",
@@ -1799,30 +1586,9 @@ describe("チケットの流れ（照合と claim）", () => {
     for (const title of ["Move", "Unclaim", "PR"]) await runCommand(ticketCreate, human, { title });
     const agent = await agentWithRuns(f.cloneA, () => clock);
     const runs = {
-      t1: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-          without_branch: true,
-        })
-      ).data.run!,
-      t2: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t2",
-          branch: "t2",
-        })
-      ).data.run!,
-      t3: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t3",
-          branch: "t3",
-        })
-      ).data.run!,
+      t1: await claimRun(agent, { ticket: "t1", without_branch: true }),
+      t2: await claimRun(agent, { ticket: "t2", branch: "t2" }),
+      t3: await claimRun(agent, { ticket: "t3", branch: "t3" }),
     };
     // 別の文脈（別のプロセスの dg や別のマシンの sync に相当）が、操作が Run を閉じる直前に先に閉じる
     const otherCtx = await agentWithRuns(f.cloneA, () => new Date("2026-11-06T00:30:00Z"));
@@ -1901,74 +1667,18 @@ describe("チケットの流れ（照合と claim）", () => {
       await runCommand(ticketCreate, human, { title });
     const agent = await agentWithRuns(f.cloneA, () => clock);
     const runs = {
-      t1: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-          branch: "t1",
-        })
-      ).data.run!,
-      t2: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t2",
-          without_branch: true,
-        })
-      ).data.run!,
-      t3: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t3",
-          without_branch: true,
-        })
-      ).data.run!,
-      t4: (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t4",
-          branch: "t4",
-        })
-      ).data.run!,
+      t1: await claimRun(agent, { ticket: "t1", branch: "t1" }),
+      t2: await claimRun(agent, { ticket: "t2", without_branch: true }),
+      t3: await claimRun(agent, { ticket: "t3", without_branch: true }),
+      t4: await claimRun(agent, { ticket: "t4", branch: "t4" }),
     };
-    const implement = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t5",
-        branch: "t5",
-      })
-    ).data.run!;
-    const implement2 = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t6",
-        branch: "t6",
-      })
-    ).data.run!;
+    const implement = await claimRun(agent, { ticket: "t5", branch: "t5" });
+    const implement2 = await claimRun(agent, { ticket: "t6", branch: "t6" });
     // PR の記録を直接書いてから claim し直し、手直しの Run を開く（PR の発見の代わり）
     await agent.store.update("ticket", "t6", { pr: 42 });
     await recordBaseline(agent.repo);
-    const fix = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t6",
-        retry_reasons: ["指摘 A"],
-      })
-    ).data.run!;
-    const doneRun = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t7",
-        branch: "t7",
-      })
-    ).data.run!;
+    const fix = await claimRun(agent, { ticket: "t6", retry_reasons: ["指摘 A"] });
+    const doneRun = await claimRun(agent, { ticket: "t7", branch: "t7" });
     clock = new Date("2026-11-06T05:00:00Z");
 
     const unclaimed = await runCommand(ticketUnclaim, agent, { ticket: "t1" });
