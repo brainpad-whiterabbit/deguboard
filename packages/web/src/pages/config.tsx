@@ -392,12 +392,12 @@ export type RemoteHint = DataRemoteView | { kind: "unsaved" };
 /** 保存済みの git.data_remote（欄に出している値）と、core がその値について返した、このクローンで指すもの（config.show の data_remotes） */
 export interface SavedDataRemote {
   value: unknown;
-  hint: DataRemoteView | null | undefined;
+  hint: DataRemoteView | null;
 }
 
 /**
  * リモートの欄の値が指すリモート（UI-14）。value は欄に出している値、codeRemote は効いている git.remote の値、
- * remotes は config.show の remotes（URL は core が認証情報を落としてある）。リモートの欄でない・remotes を返さない古い応答・
+ * remotes は config.show の remotes（URL は core が認証情報を落としてある）。リモートの欄でないか、
  * 名前が空なら null。
  * データのリモートの欄が保存済みの値のときは、core が決めたもの（saved.hint）をそのまま出す：URL を手元のリモートと比べるのも、
  * 値が名前か URL かを見分けるのも core だけがする（画面に写すと、https と ssh の違いなどでずれる。t1266）。
@@ -409,10 +409,9 @@ export function remoteHintOf(
   key: string,
   value: unknown,
   codeRemote: unknown,
-  remotes: ConfigShowView["remotes"] | undefined,
+  remotes: ConfigShowView["remotes"],
   saved?: SavedDataRemote,
 ): RemoteHint | null {
-  if (remotes === undefined) return null;
   const urlOf = (name: string, fromCode: boolean): RemoteHint | null => {
     const found = remotes.find((r) => r.name === name);
     return found ? { kind: "url", name, url: found.url, from_code: fromCode } : null;
@@ -421,7 +420,7 @@ export function remoteHintOf(
   if (key === "git.remote")
     return v === "" ? null : (urlOf(v, false) ?? { kind: "missing", name: v });
   if (key !== "git.data_remote") return null;
-  if (saved && v === String(saved.value ?? "")) return saved.hint ?? null;
+  if (saved && v === String(saved.value ?? "")) return saved.hint;
   if (v === NO_DATA_REMOTE) return { kind: "none" };
   const name = v === "" ? String(codeRemote ?? "") : v;
   if (name === "") return null;
@@ -568,7 +567,7 @@ export function ConfigPage() {
         ? retroMatches(
             shownRetroPerspectives(
               view.team.retro?.perspectives ?? {},
-              view.defaults?.retro?.perspectives ?? {},
+              view.defaults.retro.perspectives,
             ),
             query,
           )
@@ -578,7 +577,9 @@ export function ConfigPage() {
   /** 既定と違う観点。訳す前の書いたままの観点を既定と比べる */
   const retroChanged = useMemo(
     () =>
-      retroChanges(view?.team.retro?.perspectives ?? {}, view?.defaults?.retro?.perspectives ?? {}),
+      view
+        ? retroChanges(view.team.retro?.perspectives ?? {}, view.defaults.retro.perspectives)
+        : {},
     [view],
   );
   const hasRetro = view?.team.retro?.perspectives !== undefined;
@@ -593,20 +594,15 @@ export function ConfigPage() {
     setAutoOpened((a) => new Set([...a, ...added]));
   }, [groups, hasRetro, retroChanged, autoOpened]);
 
-  /**
-   * チームの軸（書いていなければ undefined）と、その状態（core が判定する）。ラベルの節は、
-   * 状態と候補を返さない古い応答では出さない（軸を知らない版）
-   */
+  /** チームの軸（書いていなければ undefined） */
   const teamAxes = view?.team.labels?.axes;
-  const labelAxesState = view?.label_axes_state;
-  const hasLabels = labelAxesState !== undefined && view?.label_axis_candidates !== undefined;
   /** ラベルの節に出す軸。候補のままの軸は説明を表示言語の訳にしてから検索する。検索に当たらなければ空 */
   const labelAxes = useMemo(
     () =>
-      hasLabels
-        ? labelAxisMatches(shownLabelAxes(teamAxes ?? [], view?.label_axis_candidates ?? []), query)
+      view
+        ? labelAxisMatches(shownLabelAxes(teamAxes ?? [], view.label_axis_candidates), query)
         : [],
-    [hasLabels, teamAxes, view, query],
+    [teamAxes, view, query],
   );
   /** 絞り込みで出す観点と軸と、絞り込みごとの数（検索に当たった項目・観点・軸。分け方は config-counts.ts） */
   const { retro: shownRetro, axes: shownAxes } = filteredExtras(
@@ -778,9 +774,9 @@ export function ConfigPage() {
             onOpen={(next) => setOpen(RETRO_GROUP, next)}
           />
         ) : null}
-        {hasLabels && labelAxesState && (shownAxes.length > 0 || !searching) ? (
+        {view && (shownAxes.length > 0 || !searching) ? (
           <LabelsSection
-            state={labelAxesState}
+            state={view.label_axes_state}
             axes={shownAxes}
             count={teamAxes?.length ?? 0}
             // 軸は既定を持たない（書いていないのが既定）ので、変えた数は出さず、変えた節として開くこともしない
@@ -1062,7 +1058,7 @@ export function ConfigPage() {
       drafts[f.key] ?? value,
       overridden("git.remote") ? view!.local["git.remote"] : valueAt(view!.team, "git.remote"),
       view!.remotes,
-      { value, hint: view!.data_remotes?.[shown] },
+      { value, hint: view!.data_remotes[shown] },
     );
     return (
       <FieldRow
@@ -1672,14 +1668,12 @@ function defaultPerspectiveOf(
 
 /**
  * 既定と違う観点（ほかの項目の「変更あり」と同じ印を付ける）。値は名前か問いを書き換えた観点の既定の観点で、既定にない ID の観点は "added"。
- * 既定と同じかは shownRetroPerspectives と同じ isDefaultPerspective で決める。
- * 既定を渡さない古い応答では比べられないので、どの観点にも印を付けない
+ * 既定と同じかは shownRetroPerspectives と同じ isDefaultPerspective で決める
  */
 export function retroChanges(
   perspectives: Record<string, RetroPerspective>,
   defaults: Record<string, RetroPerspective>,
 ): Record<string, RetroPerspective | "added"> {
-  if (Object.keys(defaults).length === 0) return {};
   const out: Record<string, RetroPerspective | "added"> = {};
   for (const [id, p] of Object.entries(perspectives)) {
     const d = defaultPerspectiveOf(id, defaults);

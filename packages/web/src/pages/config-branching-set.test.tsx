@@ -12,7 +12,7 @@ import { App } from "../app.js";
 import { ClientError } from "../client/http.js";
 import { setLanguage } from "../l10n.js";
 import { StoreProvider } from "../store.js";
-import { BRANCHING_KEYS, branchingStarts, mockClient } from "../test-helpers.js";
+import { BRANCHING_KEYS, branchingStarts, configShowRest, mockClient } from "../test-helpers.js";
 import type { BranchingMode, BranchingSetResult, BranchingView, ConfigField } from "../types.js";
 
 afterEach(() => {
@@ -133,7 +133,7 @@ function setClient(options: {
           config,
           team: config,
           local: {},
-          defaults: defaultConfig(),
+          ...configShowRest(),
           fields: FIELDS,
         }
       : config;
