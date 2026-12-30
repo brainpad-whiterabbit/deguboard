@@ -331,7 +331,8 @@ deguboard does not run natively on Windows. On Windows, use it inside WSL (Windo
 1. Inside WSL, install git, Claude Code, and the GitHub CLI (`gh`), and run `gh auth login` there.
 2. Clone the repository under the WSL home directory (for example, `~/work/your-repo`), not under `/mnt/c`. Files on `/mnt/c` are reached through the Windows side, which is slow and can change file modes and line endings.
 3. In VS Code, install the **WSL** extension (formerly Remote - WSL), then reopen the folder on the WSL side (for example, under `~`).
-4. Follow the setup checklist and use the board from there. Run git, Claude Code, and `gh` inside WSL, not from Windows. If the Windows-side git merges the board's branch, it cannot start deguboard's merge driver, and the merge ends in a conflict.
+4. In the WSL window, open the Extensions view, search for **deguboard**, and select **Install**. An extension installed from the Extensions view goes to the right place automatically, which is WSL in this window, so it runs next to git and `dg`. If deguboard is listed dimmed under **Local - Installed**, select **Install** there to install it in WSL.
+5. Follow the setup checklist and use the board from there. Run git, Claude Code, and `gh` inside WSL, not from Windows. If the Windows-side git merges the board's branch, it cannot start deguboard's merge driver, and the merge ends in a conflict.
 
 ## Go to Ticket
 
