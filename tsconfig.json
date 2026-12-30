@@ -1,6 +1,7 @@
 {
-  // packages/cli/bin の JS は、どの型検査にも入れない。dg.js はビルド済みの dist/ を import するので、入れると
-  // ビルドの前に型検査ができなくなる。.mjs は、使う側（src/bundle.ts・scripts・test/scripts）が同じ名前の .d.mts で型を見る。
+  // packages/cli/bin の JS と packages/core/test/helpers/merge-driver.mjs は、どの型検査にも入れない（allowJs がないので、
+  // include に入っても JS は検査されない）。dg.js はビルド済みの dist/ を import するので、入れると
+  // ビルドの前に型検査ができなくなる。packages/cli/bin の .mjs は、使う側（src/bundle.ts・scripts・test/scripts）が同じ名前の .d.mts で型を見る。
   // 本体が約束どおりに動くかは、test/scripts の dg-node-version・dg-stale-dist と packages/cli/src/fast-hook.test.ts で確かめる
   "extends": "./tsconfig.base.json",
   "compilerOptions": {

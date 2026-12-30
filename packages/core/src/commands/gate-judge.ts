@@ -12,6 +12,7 @@ import type { BranchTip, PrGateFacts } from "../git/facts.js";
 import type { PromoteBaseRead } from "../git/promotion.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateScopeOf, type GateLevel } from "../model/ticket.js";
+import { short } from "../short-sha.js";
 import type { CheckOutcome } from "./gate-check.js";
 import { APPROVAL_OVERRIDES, NEVER_OVERRIDDEN, NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
 
@@ -150,8 +151,6 @@ export interface GateDraft {
    */
   check: "out_of_scope" | "judge" | "not_run";
 }
-
-const short = (sha: string) => sha.slice(0, 8);
 
 /**
  * 段と for が判定に使う事実（どれを読むか）。集める側（gate.ts）と決める側が同じ表を使う。

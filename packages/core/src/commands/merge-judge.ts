@@ -1,14 +1,13 @@
 // dg merge（PR を使わない形の手元のマージ。merge.ts、ADR-038）の決定。事実を受け取って決めるだけで、git・ファイルを読まない
-// （import は型と、同じく読まない gate-judge.ts の baseMet と shell-quote.ts だけ）。事実を集めて git を動かすのは merge.ts と git/squash.ts。
+// （import は型と、同じく読まない gate-judge.ts の baseMet と shell-quote.ts・short-sha.ts だけ）。事実を集めて git を動かすのは merge.ts と git/squash.ts。
 // 決定の組み合わせは merge-judge.test.ts が git なしで確かめ、git を通すテスト（merge.test.ts）は経路の代表だけを見る
 
 import type { PromoteBaseRead } from "../git/promotion.js";
 import type { SquashRead } from "../git/squash.js";
 import type { MergeRecord } from "../model/ticket.js";
 import { shellQuote as q } from "../shell-quote.js";
+import { short } from "../short-sha.js";
 import { baseMet } from "./gate-judge.js";
-
-const short = (sha: string) => sha.slice(0, 8);
 
 /** 品質ゲートを通った作業ブランチの先端を、base に squash してよいかを決める事実 */
 export interface SquashFacts {

@@ -22,6 +22,7 @@ import { toIsoDateTime } from "../model/common.js";
 import { ACTIONS_TEST_TIMEOUT_MS, type Config } from "../model/config.js";
 import { workHandlingOf } from "../model/promote.js";
 import type { Ticket } from "../model/ticket.js";
+import { short } from "../short-sha.js";
 import { writeFileAtomic } from "../storage/atomic.js";
 import { setupFailureIn } from "./claim-setup.js";
 import type { CommandContext } from "./define.js";
@@ -96,8 +97,6 @@ export function fullCheckToRecord(facts: CheckRunFacts): FullCheckRecord | undef
     at: toIsoDateTime(new Date(facts.ran.finishedMs)),
   };
 }
-
-const short = (sha: string) => sha.slice(0, 8);
 
 const sameCommand = (a: readonly string[], b: readonly string[]) =>
   JSON.stringify(a) === JSON.stringify(b);

@@ -19,7 +19,7 @@ mise run dg -- hooks install   # .claude/settings.local.json に、mise の node
 mise run dg -- hooks check     # 新しいセッションで、フックが入っていて dg が受け取っていることを確かめる
 ```
 
-画面を変えるときの見直しの前の検査（`test:vscode`）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `test:vscode` の説明。
+画面か依存を変えるときの見直しの前の検査（`test:vscode`）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `test:vscode` の説明。
 
 Skill とフックは各自のマシンで入れ、追跡しない（`.claude/.gitignore`）。フックは `.claude/settings.local.json` に書く。命令は node と `dg.js` の絶対パスなので、Claude Code の環境の PATH に node や `dg` がなくても動く。mise.toml の node の版を上げたら、`mise run dg -- hooks install` をやり直す（古い node のパスは `dg hooks check` が gone と警告する）。clone を移したときもやり直す。
 
