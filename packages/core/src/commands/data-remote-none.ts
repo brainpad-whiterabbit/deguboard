@@ -1,5 +1,6 @@
 // データのリモートをなしにする（git.data_remote: none・dg init --no-data-remote）ときの判定と、利用者に出す文。
-// ここの関数は git・ファイルを読まない：事実（データのブランチがデータのリモートにあるか、など）は呼び出し側（setup.ts）が集めて渡す。
+// ここの関数は git・ファイルを読まない：事実（データのブランチがデータのリモートにあるか、など）は呼び出し側（init の setup.ts と、
+// config.set の commands/config.ts。データのブランチの場所は shared-data-target.ts）が集めて渡す。
 // 判定の組み合わせは data-remote-none.test.ts で網羅し、git を通す結合テスト（commands-no-data-remote.test.ts）は経路の代表だけにする
 
 import { NO_DATA_REMOTE } from "../model/config.js";

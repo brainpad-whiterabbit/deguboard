@@ -15,7 +15,7 @@ import {
 import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import { gradeOf, retroMetric, retroPerspective, retroRemove } from "./retro.js";
-import { configSet, configShow, configUnset, type ConfigShowView } from "./setup.js";
+import { configSet, configShow, configUnset, type ConfigShowView } from "./config.js";
 
 afterEach(runCleanups);
 

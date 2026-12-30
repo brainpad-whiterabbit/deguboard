@@ -470,7 +470,7 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
     expect(trCoreMessage("")).toBe("");
   });
   it("config.set の base の記録の警告は、日本語の表示で日本語に訳す（t1384）", () => {
-    // core の文（setup.ts の pinBaseBeforeChange）をそのまま渡し、可変の部分を埋めた訳を見る
+    // core の文（commands/config.ts の pinBaseBeforeChange）をそのまま渡し、可変の部分を埋めた訳を見る
     setLanguage("ja");
     expect(
       trCoreMessage(

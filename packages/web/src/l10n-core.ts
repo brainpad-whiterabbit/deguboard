@@ -869,7 +869,7 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "これからデータをこのマシンだけに置くには、このクローンだけに設定する：dg config set git.data_remote {0} --local。リモートに既にあるデータのブランチは残る。消すかどうかは人が決める（git push <remote> --delete <branch>）",
     },
-  // 認証情報を含む URL を git.data_remote に書く config.set の拒否（core の commands/setup.ts の rejectRemoteCredentials）
+  // 認証情報を含む URL を git.data_remote に書く config.set の拒否（core の commands/config.ts の rejectRemoteCredentials）
   "git.data_remote cannot hold a URL that carries credentials (a user name and token or password before @): the config is a plain file, and the team's one is shared with everyone who can read the data":
     {
       ja: "git.data_remote には、認証情報（@ の前の利用者名とトークンかパスワード）を含む URL を書けない：config は平文のファイルで、チームの config はデータを読める全員に共有される",

@@ -14,6 +14,7 @@ import {
   type RetroGradeDirection,
   type RetroPerspective,
 } from "../model/config.js";
+import { TEAM_GOVERNANCE_NOTE } from "./config.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import {
   hasRecord,
@@ -22,7 +23,6 @@ import {
   requireOperation,
   type PermissionInput,
 } from "./permission.js";
-import { TEAM_GOVERNANCE_NOTE } from "./setup.js";
 
 type Perspectives = Record<string, RetroPerspective>;
 

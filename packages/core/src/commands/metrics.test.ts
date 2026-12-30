@@ -18,7 +18,8 @@ import {
   runCleanups,
 } from "../../test/helpers/commands-context.js";
 import { filesSourceOf, metricsLines, metricsShow, metricsSources } from "./metrics.js";
-import { commit, configSet } from "./setup.js";
+import { configSet } from "./config.js";
+import { commit } from "./setup.js";
 import { ticketCreate } from "./ticket.js";
 import { workflowSet } from "./workflow.js";
 

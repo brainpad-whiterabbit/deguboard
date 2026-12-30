@@ -33,10 +33,10 @@ import {
   type BranchingSetInput,
   type BranchingSetPlan,
 } from "./branching-set-judge.js";
+import { BASE_PIN_NOTE, pinBaseBeforeChange, TEAM_GOVERNANCE_NOTE } from "./config.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
 import { hasRecord, permissionFields, recordNote, requireOperation } from "./permission.js";
-import { BASE_PIN_NOTE, pinBaseBeforeChange, TEAM_GOVERNANCE_NOTE } from "./setup.js";
 
 // 結果の型（設定画面が描くときに読む）
 export type {

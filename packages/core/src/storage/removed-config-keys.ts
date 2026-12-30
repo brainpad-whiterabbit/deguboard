@@ -25,7 +25,7 @@ const REMOVED_AGENT_MODEL_KEYS: readonly string[] = [
   ...FORMER_MODEL_AGENTS.others,
 ].flatMap((agent) => ["light", "standard", "heavy"].map((tier) => agentModelKey(agent, tier)));
 
-/** なくした項目（ドット区切り）。項目をなくしたらここに足すだけで、警告とヘルプ（commands/setup.ts）に出る */
+/** なくした項目（ドット区切り）。項目をなくしたらここに足すだけで、警告とヘルプ（commands/setup.ts の validate と commands/config.ts の config.show）に出る */
 export const REMOVED_CONFIG_KEYS: readonly string[] = [
   "git.label_bases",
   "git.label_prefixes",

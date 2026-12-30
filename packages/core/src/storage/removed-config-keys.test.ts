@@ -1,4 +1,4 @@
-// なくした config の項目の警告の組み合わせ。validate・config.show と消す操作を通す経路は commands/commands.test.ts が見る
+// なくした config の項目の警告の組み合わせ。validate・config.show と消す操作を通す経路は commands/config.test.ts が見る
 
 import { describe, expect, it } from "vitest";
 import { configFields, defaultConfig, nestedConfigValue } from "../model/config.js";

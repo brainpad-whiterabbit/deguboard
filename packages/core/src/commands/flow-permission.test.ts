@@ -20,7 +20,7 @@ import {
   iterationReopen,
 } from "./iteration.js";
 import { planApprove, planCreate } from "./plan.js";
-import { configSet } from "./setup.js";
+import { configSet } from "./config.js";
 import { ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
 import { workflowSet } from "./workflow.js";
 
