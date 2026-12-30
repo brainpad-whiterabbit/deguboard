@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultConfig } from "../model/config.js";
 import { waitedSeconds, type Run } from "../model/run.js";
 import { claudeCodeAdapter, inSession } from "./adapters/claude-code.js";
-import { bindFile, sightings } from "./adapters/transcript.js";
+import { bindFile, MTIME_SLACK_MS, sightings } from "./adapters/transcript.js";
 import {
   agentNames,
   collectRunUsage,
@@ -767,6 +767,23 @@ describe("Claude Code の Adapter", () => {
     await utimes(file, old, old);
     const got = await claudeCodeAdapter.readTranscriptUsage(query());
     expect(got.warnings).toEqual([expect.stringContaining("not found")]);
+  });
+
+  it("始めた直後に書かれたきりで、更新日時が started_at のわずかに前になったファイルも探す（t1528）", async () => {
+    const { projectDir, query } = await setup();
+    const file = path.join(projectDir, "s1.jsonl");
+    await writeTranscript(file, [mention(0), assistant("m1", 1, [1, 2, 3, 4])]);
+    // 秒の境目の直後に始めた Run：started_at は境目に切り捨てられ、ファイルシステムの付ける更新時刻は
+    // 書いた時刻より数ミリ秒前（最後のタイマー割り込みの時刻）なので、境目の手前になる
+    const before = new Date(Date.parse(STARTED) - 5);
+    await utimes(file, before, before);
+    const got = await claudeCodeAdapter.readTranscriptUsage(query());
+    expect(got.warnings).toEqual([]);
+    expect(got.usage).toEqual({ input: 1, output: 2, cache_read: 3, cache_write: 4 });
+    // 刻みの粗いファイルシステム（FAT の 2 秒）の丸めまで通す
+    const coarse = new Date(Date.parse(STARTED) - MTIME_SLACK_MS);
+    await utimes(file, coarse, coarse);
+    expect((await claudeCodeAdapter.readTranscriptUsage(query())).warnings).toEqual([]);
   });
 
   it("Run の ID が出る前の行と、subagents/ の外のサブエージェントの行（isSidechain）は数えない", async () => {
