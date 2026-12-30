@@ -1,0 +1,11 @@
+ticket: t1551
+rounds:
+  - at: 2026-12-30T18:04:25Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/commands-flow-ticket.test.ts
+        line: 1296
+        reason: 参考の節との食い違い。節にある commands-plan.test.ts と flow-permission.test.ts は変わらず、節にない commands-flow-ticket.test.ts にテストを足している。足した先は Epic と Iteration のテストのまとまりで、置き場所としては合っており、広がりも 1 ファイルだけ。
+        fix: コードの直しは要らない。残すなら、チケットの参考の節のテストのファイルを commands-flow-ticket.test.ts に直す。
