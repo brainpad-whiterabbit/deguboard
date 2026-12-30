@@ -114,6 +114,65 @@ describe("test:related が回すテストの選び方", () => {
     });
   });
 
+  describe("名前の前半が重なる 2 つのソースの分けたテストは、最も長く一致するソースだけの対にする（t1543）", () => {
+    const dir = "packages/core/src/commands";
+    const ticket = `${dir}/ticket.ts`;
+    const claim = `${dir}/ticket-claim.ts`;
+    const again = `${dir}/ticket-claim-again.test.ts`;
+    const setup = `${dir}/ticket-claim-setup.test.ts`;
+    const claimOwn = `${dir}/ticket-claim.test.ts`;
+    const list = `${dir}/ticket-list.test.ts`;
+    // - の区切りの途中まで重なるだけなので、ticket-claim.ts ではなく ticket.ts の分けたテスト
+    const claimant = `${dir}/ticket-claimant.test.ts`;
+
+    it.each([
+      {
+        name: "短いほうだけを変え、長いほうの分けたテストしかなければ、対になるテストがない",
+        changed: [ticket],
+        tests: [again, setup],
+        sources: [ticket, claim],
+        expected: { tests: [], unpaired: [ticket] },
+      },
+      {
+        name: "長いほうを変えたら、その分けたテストを選ぶ",
+        changed: [claim],
+        tests: [again, setup],
+        sources: [ticket, claim],
+        expected: { tests: [again, setup], unpaired: [] },
+      },
+      {
+        name: "両方を変えたら、長いほうの分けたテストを選び、短いほうは対になるテストがない",
+        changed: [ticket, claim],
+        tests: [again, setup],
+        sources: [ticket, claim],
+        expected: { tests: [again, setup], unpaired: [ticket] },
+      },
+      {
+        name: "短いほうを変えたら、短いほうにだけ一致する分けたテストを選ぶ",
+        changed: [ticket],
+        tests: [again, claimOwn, claimant, list],
+        sources: [ticket, claim],
+        expected: { tests: [claimant, list], unpaired: [] },
+      },
+      {
+        name: "長いほうを変えたら、短いほうにだけ一致する分けたテストは選ばない",
+        changed: [claim],
+        tests: [again, claimOwn, claimant, list],
+        sources: [ticket, claim],
+        expected: { tests: [again, claimOwn], unpaired: [] },
+      },
+      {
+        name: "長いほうのソースがなければ、短いほうの分けたテストに数える",
+        changed: [ticket],
+        tests: [again, setup],
+        sources: [ticket],
+        expected: { tests: [again, setup], unpaired: [] },
+      },
+    ])("$name", ({ changed, tests, sources, expected }) => {
+      expect(selectRelatedTests(changed, tests, sources)).toEqual({ ...expected, untested: [] });
+    });
+  });
+
   it("tsx のテストと、test/ の下の同じ名前のテストも対にする", () => {
     expect(
       selectRelatedTests(
