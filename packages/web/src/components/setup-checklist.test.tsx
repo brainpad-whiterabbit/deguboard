@@ -178,6 +178,19 @@ describe("導入のチェックリスト（必須を満たさない間）", () =
     expect(acts).toEqual(["gitInit", "openFolder"]);
   });
 
+  it("確かめるフォルダがないときは、git init を勧めずに、フォルダがないことと確かめたパスを出す（t1564）", () => {
+    const acts: SetupAction[] = [];
+    mount(setupView({ repository: { status: "unmet", state: "no_directory" } }), vscodeHost(acts));
+    const repo = within(row("Git リポジトリ"));
+    expect(repo.getByText("このフォルダがないか、フォルダではありません。")).toBeTruthy();
+    expect(repo.getByText("/work/repo")).toBeTruthy();
+    expect(repo.getByRole("button", { name: "もう一度確かめる" })).toBeTruthy();
+    expect(repo.queryByText("git init")).toBeNull();
+    expect(repo.queryByRole("button", { name: "このフォルダに git init する" })).toBeNull();
+    fireEvent.click(repo.getByRole("button", { name: "フォルダを開き直す" }));
+    expect(acts).toEqual(["openFolder"]);
+  });
+
   it("手で確かめ直すボタンは、見出しの横と、直すのが人の手だけの項目の中にあり、押すと確かめ直す", async () => {
     const { setup } = mount(setupView({ git: { status: "unmet" } }));
     const before = setup.mock.calls.length;

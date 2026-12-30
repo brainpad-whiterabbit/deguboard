@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
 import { DATA_REMOTE_NAME, displayRemoteUrl, type KnownRemote } from "../model/remote-url.js";
@@ -10,6 +13,7 @@ import {
   osUserName,
   remotesAddedByDg,
   requireIdentity,
+  resolveRepoPaths,
 } from "./repo.js";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -277,6 +281,50 @@ describe("手元のリモートを読む（listRemotes・remotesAddedByDg）", (
       { name: "team.data", url: "https://example.com/acme/kanban.git" },
     ]);
     expect(await remotesAddedByDg(repo)).toEqual(["team.data"]);
+  });
+});
+
+// node は、git がないときも作業フォルダがないときも ENOENT を返す（t1564）
+describe("リポジトリを開けないときの文", () => {
+  async function tempDir(): Promise<string> {
+    const dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "deguboard-repo-")));
+    cleanups.push(() => rm(dir, { recursive: true, force: true }));
+    return dir;
+  }
+
+  it("フォルダがない・フォルダでないときは、git がないと言わずにそのことを伝える", async () => {
+    const dir = await tempDir();
+    const file = path.join(dir, "file");
+    await writeFile(file, "");
+    for (const [cwd, message] of [
+      [path.join(dir, "missing"), `The directory ${path.join(dir, "missing")} does not exist. `],
+      [path.join(file, "below"), `The directory ${path.join(file, "below")} does not exist. `],
+      [file, `${file} is not a directory. `],
+    ] as const)
+      await expect(resolveRepoPaths(cwd)).rejects.toMatchObject({
+        code: "GIT_ERROR",
+        message: expect.stringContaining(message),
+      });
+  });
+
+  it("フォルダがあれば、git が PATH にないときと、リポジトリの外のときの文は変わらない", async () => {
+    const dir = await tempDir();
+    const empty = path.join(dir, "bin");
+    await mkdir(empty);
+    const before = process.env["PATH"];
+    process.env["PATH"] = empty;
+    try {
+      await expect(resolveRepoPaths(dir)).rejects.toMatchObject({
+        code: "GIT_ERROR",
+        message: "git not found. Install git 2.30 or later",
+      });
+    } finally {
+      process.env["PATH"] = before;
+    }
+    await expect(resolveRepoPaths(dir)).rejects.toMatchObject({
+      code: "GIT_ERROR",
+      message: expect.stringContaining(`${dir} is not inside a Git repository. `),
+    });
   });
 });
 

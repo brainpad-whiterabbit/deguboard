@@ -9,6 +9,7 @@ import { dirname, join, parse, relative } from "node:path";
 import { DEFAULT_HOOK_AGENT } from "../agents/fast-hooks.js";
 import { hooksOf, type AgentEnv } from "../agents/index.js";
 import {
+  directoryProblem,
   GitError,
   hasLocalDataBranch,
   isInitialized,
@@ -46,6 +47,9 @@ export type BoardState =
   | "data_branch_invalid"
   | "data_remote_missing";
 
+/** Git リポジトリの項目の細かい状態。確かめるフォルダがないか、フォルダでない（git init では直らない） */
+export type RepositoryState = "no_directory";
+
 export interface SetupCheckItem {
   id: SetupItemId;
   /** 項目の名前（英語。CLI が行の頭に出す） */
@@ -58,8 +62,8 @@ export interface SetupCheckItem {
   message: string;
   /** 直すコマンド（上から順に打つ）。満たすとき・確かめていないとき・コマンドで直せないときは空 */
   fix: string[];
-  /** ボードの項目だけに付く、細かい状態（確かめていないときは付かない） */
-  state?: BoardState;
+  /** ボードと Git リポジトリの項目だけに付く、細かい状態（確かめていないときは付かない） */
+  state?: BoardState | RepositoryState;
   /** 状態の根拠になった git の出力（remote に届かなかったときの標準エラーなど） */
   detail?: string;
 }
@@ -320,6 +324,8 @@ export async function checkSetup(options: SetupCheckOptions): Promise<SetupCheck
         try {
           paths = await resolveRepoPaths(options.cwd);
         } catch {
+          const problem = await directoryProblem(options.cwd);
+          if (problem !== undefined) return unmet(problem, [], { state: "no_directory" });
           return unmet(
             `${options.cwd} is not inside a Git repository. dg keeps the board in a Git repository: create one with git init, or move into an existing one`,
             ["git init"],
