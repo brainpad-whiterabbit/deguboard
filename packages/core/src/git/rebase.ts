@@ -1,7 +1,7 @@
 // rebase の途中の状態（SY-9）。dg の取り込み（integrate）は時間切れや例外でも rebase --abort してから失敗を返すが、
 // dg のプロセスごと殺されると途中の状態（rebase-merge）が残る。途中の HEAD を外の変更の基準に記録したり、その上でコミットしたりしないよう、
 // 書き込みの入口（write のロックの中）で片付ける。dg が始めた rebase には印（deguboard-local/rebase-by-dg）を置き、
-// 印があれば落ちた dg の残りとして取り消す。印がなければ人が始めた rebase（UNRESOLVABLE_REMEDY の手順など）なので、取り消さずに止める
+// 印があれば落ちた dg の残りとして取り消す。印がなければ人が始めた rebase（unresolvableRemedy の手順など）なので、取り消さずに止める
 
 import { access, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
