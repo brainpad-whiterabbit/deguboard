@@ -62,7 +62,7 @@ export async function initializedFixture(): Promise<Fixture> {
  * - flow・flow-permission・governance・checkpoint・retro・metrics・next・brief・lint：判定と集計と文の組み立てで、すべてリモートなし
  *
  * リモート付きのまま残すファイル（同期・取り込み・push・リモート・即時の操作の取得そのものを確かめる）：
- * commands・commands-offline・commands-data-remote・commands-data-branch（書き込みの単位・push の再送・git の起動の上限・
+ * commands・config・commands-offline・commands-data-remote・commands-data-branch（書き込みの単位・push の再送・git の起動の上限・
  * リモートの有無と別のリポジトリ）、sync-reconcile・ticket-claim-again・pr・gate・orphan-review（作業ブランチの push と
  * PR の照合・sync の取り込み）、ticket-claim-setup（claim の取得と作業ブランチ）、history（浅い clone の fetch）、git/ の各テスト（取り込み・
  * マージドライバ・採番の振り直し）、cli の program・mcp と server の app（入口から init と push を通す）

@@ -23,7 +23,7 @@ import { epicCreate, epicUpdate } from "./epic.js";
 import { judgeCheck } from "./gate-check.js";
 import { gate } from "./gate.js";
 import { prMerge, type PrAdvanceView } from "./pr.js";
-import { configSet } from "./setup.js";
+import { configSet } from "./config.js";
 import { sync } from "./sync.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
 import { ticketCreate, ticketImport, ticketShow, ticketUpdate } from "./ticket.js";

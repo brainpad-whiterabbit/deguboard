@@ -33,7 +33,7 @@ import {
   type NextStep,
   type StageFacts,
 } from "./next.js";
-import { configSet } from "./setup.js";
+import { configSet } from "./config.js";
 import { ticketClaim } from "./ticket-claim.js";
 import { ticketCreate, ticketMove } from "./ticket.js";
 

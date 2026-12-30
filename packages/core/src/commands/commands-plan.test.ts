@@ -16,7 +16,7 @@ import {
   planShow,
   type ReadinessTicket,
 } from "./plan.js";
-import { configSet } from "./setup.js";
+import { configSet } from "./config.js";
 import { ticketCreate, ticketDelete, ticketMove, ticketShow, ticketUpdate } from "./ticket.js";
 import {
   initializedFixture,

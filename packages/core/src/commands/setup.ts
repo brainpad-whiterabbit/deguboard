@@ -1,5 +1,6 @@
-// 用意：init・commit・validate・adopt・config（show・set・unset。branching は branching.ts）・whoami。
-// 同期と照合（sync）は sync.ts、食い違いの指摘（lint）は lint.ts に置き、ここは一覧（setupCommands）に並べるだけにする
+// 用意：init・commit・validate・adopt・whoami。
+// 同期と照合（sync）は sync.ts、食い違いの指摘（lint）は lint.ts、設定の読み書き（config）は同じ commands/ の config.ts に置き、
+// ここは一覧（setupCommands）に並べるだけにする
 
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,44 +9,18 @@ import { OperationError } from "../errors.js";
 import { withLock } from "../git/lock.js";
 import { checkOutside, describeOutside, recordBaseline } from "../git/outside.js";
 import { settleRebase } from "../git/rebase.js";
-import {
-  findDataRemote,
-  findDataRemoteView,
-  hasDataRemoteRef,
-  listRemotes,
-  type GitRepo,
-  type RemoteView,
-} from "../git/repo.js";
+import { findDataRemote } from "../git/repo.js";
 import { ensureGitattributes, ensureMergeDriver } from "../git/merge.js";
 import { push } from "../git/sync.js";
 import { flushPending, requireDataRemote, withWrite, withWriteLock } from "../git/write.js";
 import { ownActorIds, type ActorKind, type UserSource } from "../model/actor.js";
+import { DATA_REMOTE_NAME, displayRemoteUrl } from "../model/remote-url.js";
 import {
-  DATA_REMOTE_NAME,
-  displayRemoteUrl,
-  remoteUrlHasCredentials,
-} from "../model/remote-url.js";
-import {
-  configFields,
-  configSchema,
   dataRemoteNameOf,
-  dataRemoteViewOf,
-  dataTargetOf,
   DEFAULT_DATA_BRANCH,
   DEFAULT_REMOTE,
-  defaultConfig,
-  nestedConfigValue,
   NO_DATA_REMOTE,
-  type Config,
-  type ConfigField,
-  type DataRemoteView,
 } from "../model/config.js";
-import {
-  LABEL_AXIS_CANDIDATES,
-  labelAxesState,
-  type LabelAxesState,
-  type LabelAxisCandidate,
-} from "../model/label-axes.js";
 import {
   BRANCHING_CONFIG_KEYS_TEXT,
   BRANCHING_PRESETS,
@@ -61,24 +36,12 @@ import { CONFIG_FILE, WORKFLOW_FILE } from "../storage/paths.js";
 import { REMOVED_CONFIG_KEYS, removedConfigIssues } from "../storage/removed-config-keys.js";
 import { defaultWorkflowFile } from "../workflow/resolve.js";
 import { unusedValueRejection } from "./branching-set-judge.js";
-import {
-  decideDataRemoteNone,
-  initDataRemoteProblem,
-  initNoneRecord,
-  initNotes,
-} from "./data-remote-none.js";
-import { defineCommand, ok, type CommandContext } from "./define.js";
+import { configSet, configShow, configUnset } from "./config.js";
+import { initDataRemoteProblem, initNoneRecord, initNotes } from "./data-remote-none.js";
+import { defineCommand, ok } from "./define.js";
 import { lint } from "./lint.js";
-import {
-  hasRecord,
-  permissionFields,
-  recordNote,
-  rejectUnjudgedAuto,
-  requireOperation,
-  type PermissionInput,
-} from "./permission.js";
+import { sharedDataTarget } from "./shared-data-target.js";
 import { sync } from "./sync.js";
-import { pinDefaultBase } from "./ticket-base.js";
 
 export const init = defineCommand({
   name: "init",
@@ -274,31 +237,6 @@ export const init = defineCommand({
   },
 });
 
-/**
- * データのブランチがデータのリモートにある（追跡 ref がある）ときの、その場所（<リモート>/<ブランチ>）。なければ null。
- * データのリモートをなしにする判定（data-remote-none.ts）に渡す事実で、fetch はしない（手元の ref を見る）。
- * 見るのは、今の文脈のデータのリモートと、チームの config の決めるデータのリモート（個人の設定でなしにしたクローンは前者が null）。
- * config のまだない新しいボードの init は、チームの config の代わりに、init が受けた値の決める置き場所（configured）を渡す
- */
-async function sharedDataTarget(
-  ctx: CommandContext,
-  configured?: { remote: string | null; branch: string },
-): Promise<string | null> {
-  const team = configured ?? dataTargetOf(ctx.store.teamConfig);
-  const candidates = [
-    { dataRemote: ctx.repo.dataRemote, dataBranch: ctx.repo.dataBranch },
-    {
-      // チームの値が URL なら、このクローンで同じリポジトリを指すリモート（追跡 ref はリモートの名前で付く）
-      dataRemote: team.remote === null ? null : await findDataRemote(ctx.repo, team.remote),
-      dataBranch: team.branch,
-    },
-  ];
-  for (const target of candidates)
-    if (await hasDataRemoteRef({ topLevel: ctx.repo.topLevel, ...target }))
-      return `${target.dataRemote}/${target.dataBranch}`;
-  return null;
-}
-
 export const commit = defineCommand({
   name: "commit",
   group: "setup",
@@ -381,98 +319,6 @@ export const adopt = defineCommand({
   },
 });
 
-export const configShow = defineCommand({
-  name: "config.show",
-  group: "setup",
-  summary:
-    "Show settings filled in with defaults: the values each command uses, layered as personal overrides (deguboard-local/config.yaml) > team config.yaml > defaults. " +
-    `An item that dg no longer uses (${REMOVED_CONFIG_KEYS.join(", ")}) left in the team's config.yaml with a value (not an empty list or null, nor an empty string in an agent's model) is named in a warning with the command that removes it, and for an agent's model, how to move the value to models.<tier> (dg validate shows the same warning)`,
-  input: z.object({
-    fields: z
-      .boolean()
-      .optional()
-      .describe(
-        "Also show, with the values, each leaf item's key, type, default, summary, description, example, empty (what an empty value does), option_descriptions, and scope (scope: team is team-only, local can be overridden personally), plus the team values, personal overrides, and the defaults of every item (in the form { config, team, local, defaults, fields }; used by the settings screen). remotes lists this clone's git remotes as { name, url }, with credentials (user:token@) removed from the URL. data_remotes has what the saved git.data_remote points to in this clone, for the team's value (team) and for the value in effect (config): kind url with the remote's name and url (from_code when git.data_remote is empty and git.remote's remote is used; a URL is matched by host and path, so an https URL and an ssh or scp-style URL of one repository count as the same), none (the data is not synced), missing (no remote has that name), or by_url (a URL that no remote of this clone points to). fields leaves out the perspectives of the retrospective (retro.perspectives), which are nested by perspective and written with dg retro; their default is in defaults. fields also leaves out the axes of the labels (labels.axes), written with dg label axis; label_axes_state has their state (undecided, off, or on, as in dg label axis list) and label_axis_candidates has the candidate axes that dg holds",
-      ),
-  }),
-  write: false,
-  needs: "store",
-  async run(ctx, input) {
-    // 同じ文脈で config.set した後も今の値を出すよう、ctx.config（開いたときの写し）でなく store から読む
-    const config = ctx.store.config;
-    const warnings = removedConfigIssues(ctx.store.teamConfig).map(
-      (i) => `${i.path}: ${i.message}`,
-    );
-    if (input.fields) {
-      return ok<ConfigShowView | Config>(
-        {
-          config,
-          team: ctx.store.teamConfig,
-          local: ctx.store.localConfig,
-          defaults: defaultConfig(),
-          fields: configFields(),
-          label_axes_state: labelAxesState(ctx.store.teamConfig.labels.axes),
-          label_axis_candidates: LABEL_AXIS_CANDIDATES,
-          remotes: await listRemotes(ctx.repo),
-          data_remotes: {
-            team: await shownDataRemote(ctx.repo, ctx.store.teamConfig),
-            config: await shownDataRemote(ctx.repo, config),
-          },
-        },
-        undefined,
-        warnings,
-      );
-    }
-    return ok<ConfigShowView | Config>(config, undefined, warnings);
-  },
-});
-
-/** config のデータのリモートの値がこのクローンで指すもの（当たるリモートは findDataRemote と同じ決め方。リモートを足さない） */
-async function shownDataRemote(
-  repo: Pick<GitRepo, "topLevel">,
-  config: Config,
-): Promise<DataRemoteView | null> {
-  const value = dataRemoteNameOf(config);
-  return dataRemoteViewOf(config, value ? await findDataRemoteView(repo, value) : null);
-}
-
-/** config.show --fields の出力。設定画面が値・既定値・要約と説明・例・空のときの動き・選択肢ごとの説明・範囲・空にすると既定に戻るか（clears_to_default）を一度に読む */
-export interface ConfigShowView {
-  /** 個人 > チーム > 既定 を重ねた、各コマンドが使う値 */
-  config: Config;
-  /** チームの config.yaml を既定で補った値（個人の上書きを含まない） */
-  team: Config;
-  /** 個人の上書き（ドット区切りの項目名 → 値）。上書きできる項目でスキーマに合うものだけ */
-  local: Record<string, unknown>;
-  /**
-   * どの値も既定のままの config（config.yaml が空のときの値）。葉の項目の既定は fields の default と同じ値で、
-   * fields に入らない振り返りの観点（retro.perspectives）の既定もここで返す。画面は値がこれと同じときだけ、既定のままとして表示言語に訳す（UI-11）
-   */
-  defaults: Config;
-  fields: ConfigField[];
-  /**
-   * チームのラベルの軸（labels.axes）の状態（model/label-axes.ts の labelAxesState。dg label axis list の state と同じ）。
-   * 画面は書いていない（undecided）と `[]`（off）を自分で見分けず、これを出す
-   */
-  label_axes_state: LabelAxesState;
-  /**
-   * dg が持つラベルの軸の候補（model/label-axes.ts）。fields に入らないラベルの軸（labels.axes）は既定を持たないので、
-   * 画面は軸の名前と説明がこの候補と同じときだけ、候補のままとして説明を表示言語に訳す（UI-11）
-   */
-  label_axis_candidates: readonly LabelAxisCandidate[];
-  /**
-   * このクローンのリモート（名前と、認証情報を落とした URL。git/repo.ts の listRemotes）。設定画面は git.remote・git.data_remote の欄の下に、
-   * 欄の値が指すリモートの URL を出す（git.remote と、保存する前の git.data_remote の値を名前で引く）
-   */
-  remotes: RemoteView[];
-  /**
-   * 保存済みの git.data_remote がこのクローンで指すもの（model/config.ts の dataRemoteViewOf）。team はチームの値、
-   * config は個人を重ねた値のもの。URL を手元のリモートと比べるのも、名前か URL かを見分けるのも core だけがして、
-   * 設定画面は欄が保存済みの値のときにこれをそのまま出す
-   */
-  data_remotes: { team: DataRemoteView | null; config: DataRemoteView | null };
-}
-
 /** whoami の出力。操作している主体と、その人本人とみなす主体の ID */
 export interface WhoamiView {
   /** 主体の ID（`eiki` か `eiki/agent`） */
@@ -497,325 +343,6 @@ export const whoami = defineCommand({
   async run(ctx) {
     const { id, user, userSource, kind } = ctx.actor;
     return ok<WhoamiView>({ id, user, user_source: userSource, kind, own_ids: ownActorIds(user) });
-  },
-});
-
-/** "true"/"false"/数字の文字列は値に直す（CLI から来る）。文字列の項目に合わなければ config.set は元の文字列で試し直す */
-function coerce(value: unknown): unknown {
-  if (typeof value !== "string") return value;
-  if (value === "true") return true;
-  if (value === "false") return false;
-  if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
-  return value;
-}
-
-/** CLI から来た配列の項目。カンマ区切りで、空文字は空の配列 */
-function splitList(value: string): string[] {
-  return value
-    .split(",")
-    .map((v) => v.trim())
-    .filter((v) => v.length > 0);
-}
-
-/** 項目の名前を最上位と残りに分け、--local なら個人で上書きできる項目かも確かめる */
-function splitKey(
-  key: string,
-  local: boolean,
-): { top: string; rest: string[]; field?: ConfigField } {
-  const [top, ...rest] = key.split(".");
-  if (!top) throw new OperationError("VALIDATION_FAILED", "key is empty");
-  const field = configFields().find((f) => f.key === key);
-  if (local && field?.scope !== "local") {
-    throw new OperationError(
-      "VALIDATION_FAILED",
-      `${key} cannot be set in personal settings`,
-      field
-        ? "This item is team-only. Drop --local and change the team's config.yaml"
-        : `Not in the schema. Items you can override: ${configFields()
-            .filter((f) => f.scope === "local")
-            .map((f) => f.key)
-            .join(", ")}`,
-    );
-  }
-  return { top, rest, ...(field ? { field } : {}) };
-}
-
-/**
- * 入力の値を、スキーマに合う葉の値に直す。base（チームの値か、個人を重ねた値）に当てて確かめる。
- * 空にすると既定に戻る項目（ConfigField の clears_to_default。既定が空でない文字列の項目）を空にしたら undefined（キーを消して既定か、チームの値に戻す）。
- * どの項目がそうかは項目の定義だけが決め、ここでは型や既定値を見ない（設定画面も同じ値を読む）
- */
-function resolveLeaf(
-  key: string,
-  rawValue: unknown,
-  field: ConfigField | undefined,
-  rest: string[],
-  base: Config,
-): unknown {
-  const top = key.split(".")[0]!;
-  // enum の項目は空文字・null と同じく、値を省いた（undefined）呼び出しも誤りとして弾く。
-  // 通すと葉が undefined になり、スキーマの既定で補われて黙って既定に戻ってしまう（戻すのは config.unset）
-  if (field?.type === "enum" && rawValue === undefined)
-    throw new OperationError(
-      "VALIDATION_FAILED",
-      `Invalid value for ${key}`,
-      `A value is required. Options: ${(field.options ?? []).join(", ")}`,
-    );
-  const clearsToDefault =
-    field?.clears_to_default === true &&
-    (rawValue === "" || rawValue === undefined || rawValue === null);
-  // CLI の文字列は値に直したもの・元の文字列・カンマ区切りの配列の順に試す。元の文字列も試すので、文字列の項目に "2026"・"true" を入れられる
-  const candidates: unknown[] = clearsToDefault ? [undefined] : [coerce(rawValue)];
-  if (!clearsToDefault && typeof rawValue === "string")
-    candidates.push(rawValue, splitList(rawValue));
-  let error: z.ZodError | undefined;
-  for (const leaf of candidates) {
-    const next = nestedConfigValue((base as Record<string, unknown>)[top], rest, leaf);
-    const probe = configSchema.safeParse({ ...base, [top]: next });
-    if (probe.success) return leaf;
-    error ??= probe.error;
-  }
-  throw new OperationError(
-    "VALIDATION_FAILED",
-    `Invalid value for ${key}`,
-    z.prettifyError(error!),
-  );
-}
-
-const LOCAL_FILE_NOTE =
-  "Personal settings are in <git-common-dir>/deguboard-local/config.yaml (not put into Git, and never committed or pushed). Only items that can be overridden personally (scope is local in config show --fields) are read there, and values are read in the order personal > team > default";
-const LOCAL_SET_DESCRIPTION = `Write to personal settings instead of the team's config.yaml. ${LOCAL_FILE_NOTE}`;
-const LOCAL_UNSET_DESCRIPTION = `Remove the personal override and return to the team's value. ${LOCAL_FILE_NOTE}`;
-
-/**
- * チームのデータの置き場所（git.data_remote・git.data_branch）を変える書き込みは、commit.mode によらずすぐコミットして、今の置き場所へ push する。
- * まとめ待ちに残すと、次のコマンドは新しい置き場所を使うので、元の置き場所に変更が届かず、元の置き場所を使うクローンが移ったことを知れない
- */
-function moveOptions(key: string): { immediate?: true } {
-  return key === "git.data_remote" || key === "git.data_branch" ? { immediate: true } : {};
-}
-
-/**
- * チームの config.yaml を変えるのは、カンバンの管理の操作（Workflow の governance.config）。個人の設定（--local）は
- * 自分のマシンだけの値なので判定しない。書き込みのロックの中（取り込んだ後の Workflow）で呼ぶ
- */
-function requireTeamConfig(
-  ctx: CommandContext,
-  command: "config.set" | "config.unset",
-  input: PermissionInput & { key: string },
-): void {
-  requireOperation(
-    ctx,
-    { command, governs: "config" },
-    input,
-    `changing the team's setting ${input.key}`,
-  );
-}
-
-/** チームの設定の書き込みの扱い。承認者と強制の理由は、その操作のコミットに残す（まとめ待ちにしない） */
-function teamWriteOptions(input: PermissionInput & { key: string }): { immediate?: true } {
-  return hasRecord(input) ? { immediate: true } : moveOptions(input.key);
-}
-
-/** チームの config.yaml を変える操作のヘルプの決まり（個人の設定の --local を除く）。--local を持たない dg config branching set もこれを使う */
-export const TEAM_GOVERNANCE_NOTE =
-  "Changing the team's config.yaml is judged by the Workflow's governance.config (dg workflow show gives its value; see dg workflow show --help for the values): an agent passes --approved-by after a person approved the change, and the approver is recorded in the commit message (--auto goes ahead without asking only when the value is ask_unless_auto).";
-
-/** dg config set と dg config unset のヘルプの決まり。--local を持つので、個人の設定が判定されないことを足す */
-export const TEAM_CONFIG_NOTE = `${TEAM_GOVERNANCE_NOTE} Personal settings (--local) are not judged`;
-
-/** config.set と config.unset のヘルプに足す、git.base_branch を変えるときの書き込みの案内（pinBaseBeforeChange） */
-export const BASE_PIN_NOTE =
-  "A change to the team's git.base_branch also writes, in the same commit, the previous value as base to the tickets in progress or in review that have no base recorded, so that work already started keeps its base (the result's warnings list them). ";
-
-export const configSet = defineCommand({
-  name: "config.set",
-  positionals: ["key", "value"],
-  group: "setup",
-  summary:
-    "Change one item of config.yaml (point to it with dots, like commit.mode). Separate array items with commas, and set an empty string to empty the list. For a non-empty string default (such as priority.*; clears_to_default is true in config show --fields), an empty string returns it to the default. For items with choices (such as commit.mode), empty, null, and omitted values are rejected. For number items (such as work.parallel), a string of digits is turned into a number, and values out of range are rejected. --local writes to personal settings. The perspectives of the retrospective (retro.perspectives) are not written here but with dg retro perspective and dg retro metric, and the axes of the labels (labels.axes) with dg label axis set. Returns the value that was written: the team value, or the value layered with personal settings. " +
-    BASE_PIN_NOTE +
-    TEAM_CONFIG_NOTE,
-  input: z.object({
-    key: z.string().min(1).describe("Item. Example: commit.mode"),
-    value: z.unknown().describe("Value"),
-    local: z.boolean().optional().describe(LOCAL_SET_DESCRIPTION),
-    ...permissionFields,
-  }),
-  write: true,
-  needs: "store",
-  async run(ctx, input) {
-    // 振り返りの観点は観点ごとの入れ子で、1 つの値では書けない（指標の定義は数え方と出どころが揃って 1 つ）。
-    // --local の分岐より先に弾く。後に置くと --local では splitKey の「スキーマにない」の案内になり、dg retro に辿り着けない
-    if (input.key === "retro" || input.key.startsWith("retro."))
-      throw new OperationError(
-        "VALIDATION_FAILED",
-        `${input.key} cannot be set with config set`,
-        "Write the perspectives of the retrospective with dg retro perspective, dg retro metric, and dg retro remove (dg config unset retro.perspectives returns to the defaults)",
-      );
-    // ラベルの軸も軸ごとの入れ子（名前と説明が揃って 1 つ）なので、同じく --local の分岐より先に弾いて専用のコマンドを案内する
-    if (input.key === "labels" || input.key.startsWith("labels."))
-      throw new OperationError(
-        "VALIDATION_FAILED",
-        `${input.key} cannot be set with config set`,
-        "Write the axes of the labels with dg label axis set and dg label axis remove (dg config unset labels.axes returns to not decided)",
-      );
-    if (input.local) {
-      rejectUnjudgedAuto(ctx, input, "changing a personal setting");
-      // 個人の設定は Git 管理外なので withWrite（取り込み・コミット・push）を通さず、同じマシンの書き込みの排他だけ取る
-      const written = await withLock(ctx.repo.localDir, "write", async () => {
-        const { rest, field } = splitKey(input.key, true);
-        const leaf = resolveLeaf(input.key, input.value, field, rest, ctx.store.config);
-        rejectRemoteCredentials(input.key, leaf);
-        const notes = await requireDataRemoteNoneAllowed(ctx, input.key, leaf, "local");
-        return { config: await ctx.store.writeLocalConfig(input.key, leaf), notes };
-      });
-      return ok(written.config, undefined, written.notes);
-    }
-    // 変更からやり直すと mutate がもう一度走るので、知らせは最後に通った回のものを使う
-    let notes: string[] = [];
-    const result = await withWrite(
-      ctx,
-      async () => {
-        const { top, rest, field } = splitKey(input.key, false);
-        // 値はチームの値に当てて確かめる（個人の上書きを重ねた値だと、上書きしだいで通るかどうかが変わる）。
-        // 戻りも書いたチームの値（writeConfig）。重ねた値を返すと、個人の上書きがある項目で保存が効かなかったように見える
-        const team = ctx.store.teamConfig;
-        const leaf = resolveLeaf(input.key, input.value, field, rest, team);
-        rejectRemoteCredentials(input.key, leaf);
-        requireTeamConfig(ctx, "config.set", input);
-        // 取り込んだ後（即時の書き込みは mutate の前に fetch する）の追跡 ref で、データのブランチがリモートにあるかを見る
-        notes = await requireDataRemoteNoneAllowed(ctx, input.key, leaf, "team");
-        notes = [...notes, ...(await pinBaseBeforeChange(ctx, input.key, leaf))];
-        return writeTeamItem(ctx, top, rest, leaf);
-      },
-      {
-        message: `Change config ${input.key}${recordNote(ctx, input)}`,
-        ...teamWriteOptions(input),
-        // データのリモートをなしにする変更は、今のデータのリモートへ push しない：通るのはデータのブランチがリモートにないボードだけで、
-        // push すると、手元だけに置くと決めたボードをリモートに出してしまう（知らせる相手のクローンもない）
-        ...(input.key === "git.data_remote" && input.value === NO_DATA_REMOTE
-          ? { push: false as const }
-          : {}),
-      },
-    );
-    return ok(result.value, result.write, notes);
-  },
-});
-
-/**
- * 認証情報（`user:token@`）を含む URL を git.data_remote に書かせない（全入口の dg config set。設定画面の保存もここを通る）。
- * チームの config はデータを読める全員に共有され、個人の設定も平文のファイルに残る。文には書かれた値を出さない
- */
-function rejectRemoteCredentials(key: string, value: unknown): void {
-  if (key !== "git.data_remote" || typeof value !== "string" || !remoteUrlHasCredentials(value))
-    return;
-  throw new OperationError(
-    "VALIDATION_FAILED",
-    "git.data_remote cannot hold a URL that carries credentials (a user name and token or password before @): the config is a plain file, and the team's one is shared with everyone who can read the data",
-    `Write the URL without them (${displayRemoteUrl(value)}) and keep the credentials in git's credential helper, or use an SSH URL`,
-  );
-}
-
-/**
- * git.data_remote を none にする dg config set を、判定（data-remote-none.ts の decideDataRemoteNone）に通す。
- * 拒むときは VALIDATION_FAILED で次の手を案内し、通すときは結果に足す知らせを返す。ほかの項目と値では何もしない
- */
-async function requireDataRemoteNoneAllowed(
-  ctx: CommandContext,
-  key: string,
-  value: unknown,
-  scope: "team" | "local",
-): Promise<string[]> {
-  const decision = decideDataRemoteNone({
-    key,
-    value,
-    scope,
-    // 事実を読むのは git.data_remote を書くときだけ（ほかの項目の書き込みに git の起動を足さない）
-    sharedOn: key === "git.data_remote" ? await sharedDataTarget(ctx) : null,
-  });
-  if (decision.kind === "reject")
-    throw new OperationError("VALIDATION_FAILED", decision.message, decision.hint);
-  return decision.kind === "allow" ? decision.warnings : [];
-}
-
-/**
- * チームの git.base_branch を変える書き込みの中で、base の記録がない作業中のチケットに前の値を書き込み、知らせを返す（TK-15）。
- * 記録のないチケットは既定を base として読むので、書かずに変えると、始めた作業の base が新しい既定へ動く。
- * 同じ書き込み（同じコミット）に入れ、設定だけが先に届くことをなくす。ほかの項目と、値が変わらない書き込みでは何もしない
- */
-export async function pinBaseBeforeChange(
-  ctx: CommandContext,
-  key: string,
-  next: unknown,
-): Promise<string[]> {
-  if (key !== "git.base_branch") return [];
-  const previous = ctx.store.teamConfig.git.base_branch;
-  if (next === previous) return [];
-  const pinned = await pinDefaultBase(ctx.store, previous);
-  return pinned.length === 0
-    ? []
-    : [
-        `Recorded the previous git.base_branch (${previous}) as the base of the tickets in progress or in review that had none: ${pinned.join(", ")}. To move one to another base, use dg ticket update <ticket> --base`,
-      ];
-}
-
-/**
- * チームの config.yaml の 1 項目だけを置き換える（leaf が undefined なら消す）。config.set と config.unset の書き込み。
- * 元にするのはファイルに書いてあるとおりの値。既定で補った値（teamConfig）を元にすると、同じ節のほかの項目の既定値まで
- * ファイルに残り、後の版で既定が変わっても、なくした項目になっても、人が決めた値に見える
- */
-async function writeTeamItem(
-  ctx: CommandContext,
-  top: string,
-  rest: string[],
-  leaf: unknown,
-): Promise<Config> {
-  const raw = await ctx.store.readTeamConfigRaw();
-  return ctx.store.writeConfig({ [top]: nestedConfigValue(raw[top], rest, leaf) });
-}
-
-export const configUnset = defineCommand({
-  name: "config.unset",
-  positionals: ["key"],
-  group: "setup",
-  summary:
-    "Remove one item from config.yaml and return it to the default (point to it with dots, like commit.mode). With --local, remove the personal override and return to the team value. Returns the value that was written: the team value, or the value layered with personal settings. " +
-    BASE_PIN_NOTE +
-    TEAM_CONFIG_NOTE,
-  input: z.object({
-    key: z.string().min(1).describe("Item. Example: commit.mode"),
-    local: z.boolean().optional().describe(LOCAL_UNSET_DESCRIPTION),
-    ...permissionFields,
-  }),
-  write: true,
-  needs: "store",
-  async run(ctx, input) {
-    if (input.local) {
-      rejectUnjudgedAuto(ctx, input, "changing a personal setting");
-      const config = await withLock(ctx.repo.localDir, "write", async () => {
-        splitKey(input.key, true);
-        return ctx.store.writeLocalConfig(input.key, undefined);
-      });
-      return ok(config);
-    }
-    // 変更からやり直すと mutate がもう一度走るので、知らせは最後に通った回のものを使う
-    let notes: string[] = [];
-    const result = await withWrite(
-      ctx,
-      async () => {
-        const { top, rest } = splitKey(input.key, false);
-        requireTeamConfig(ctx, "config.unset", input);
-        // 既定に戻すのも git.base_branch を変える書き込み（config.set と同じ）
-        notes = await pinBaseBeforeChange(ctx, input.key, defaultConfig().git.base_branch);
-        return writeTeamItem(ctx, top, rest, undefined);
-      },
-      {
-        message: `Reset config ${input.key} to the default${recordNote(ctx, input)}`,
-        ...teamWriteOptions(input),
-      },
-    );
-    return ok(result.value, result.write, notes);
   },
 });
 

@@ -15,7 +15,7 @@ import { runCommand } from "./define.js";
 import { next, type NextStep } from "./next.js";
 import { runReviewResult } from "./run.js";
 import { findCommand } from "./registry.js";
-import { configSet } from "./setup.js";
+import { configSet } from "./config.js";
 import { ticketClaim } from "./ticket-claim.js";
 import { ticketCreate, ticketUpdate } from "./ticket.js";
 import { workflowSet } from "./workflow.js";

@@ -25,7 +25,7 @@ import { runCommand, type CommandContext } from "./define.js";
 import { epicClose, epicCreate, epicReopen, epicUpdate } from "./epic.js";
 import { iterationClose, iterationCreate, iterationUpdate } from "./iteration.js";
 import { next, type NextStep } from "./next.js";
-import { configSet } from "./setup.js";
+import { configSet } from "./config.js";
 import { sync } from "./sync.js";
 import { ticketClaim } from "./ticket-claim.js";
 import { ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";

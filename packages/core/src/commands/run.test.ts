@@ -38,7 +38,8 @@ import {
   type TicketRunsView,
 } from "./run.js";
 import { fixRunFinishedAt, STALE_SESSION_ERROR } from "./run-close-judge.js";
-import { commit, configSet, init, validate } from "./setup.js";
+import { configSet } from "./config.js";
+import { commit, init, validate } from "./setup.js";
 import { sync } from "./sync.js";
 import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
 import { workflowValidate } from "./workflow.js";

@@ -30,7 +30,8 @@ import {
   labelUpdate,
 } from "./label.js";
 import { lint } from "./lint.js";
-import { configSet, configShow, configUnset, validate, type ConfigShowView } from "./setup.js";
+import { configSet, configShow, configUnset, type ConfigShowView } from "./config.js";
+import { validate } from "./setup.js";
 import {
   ticketCreate,
   ticketDelete,

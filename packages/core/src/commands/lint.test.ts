@@ -17,7 +17,7 @@ import { epicClose, epicCreate } from "./epic.js";
 import { iterationCreate, iterationStart } from "./iteration.js";
 import { lint } from "./lint.js";
 import { planClose, planCreate } from "./plan.js";
-import { configSet } from "./setup.js";
+import { configSet } from "./config.js";
 import { ticketCreate, ticketDelete, ticketMove } from "./ticket.js";
 
 afterEach(runCleanups);

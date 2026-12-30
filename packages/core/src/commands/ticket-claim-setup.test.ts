@@ -28,7 +28,7 @@ import {
 } from "./iteration.js";
 import { next, type NextStep } from "./next.js";
 import { planCreate } from "./plan.js";
-import { configSet } from "./setup.js";
+import { configSet } from "./config.js";
 import { sync } from "./sync.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
 import { ticketCreate, ticketMove, ticketShow, ticketUpdate } from "./ticket.js";

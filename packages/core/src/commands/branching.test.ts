@@ -15,7 +15,8 @@ import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import { epicClose, epicCreate, epicUpdate } from "./epic.js";
 import { iterationClose, iterationCreate, iterationUpdate } from "./iteration.js";
-import { commit, configSet } from "./setup.js";
+import { configSet } from "./config.js";
+import { commit } from "./setup.js";
 import { ticketCreate, ticketMove, ticketShow } from "./ticket.js";
 
 afterEach(runCleanups);

@@ -65,6 +65,8 @@ const coreFiles = [
   "packages/core/src/commands/sync.ts",
   "packages/core/src/commands/lint.ts",
   "packages/core/src/commands/lint-judge.ts",
+  "packages/core/src/commands/config.ts",
+  "packages/core/src/commands/shared-data-target.ts",
   "packages/core/src/commands/label.ts",
   "packages/core/src/commands/retro.ts",
   "packages/core/src/commands/workflow.ts",

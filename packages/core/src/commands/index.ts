@@ -7,6 +7,7 @@ export * from "./filters.js";
 export * from "./setup.js";
 export * from "./sync.js";
 export * from "./lint.js";
+export * from "./config.js";
 export * from "./branching.js";
 export * from "./ticket.js";
 export * from "./ticket-claim.js";
