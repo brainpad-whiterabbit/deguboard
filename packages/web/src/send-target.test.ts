@@ -21,4 +21,17 @@ describe("送る（UI-15）の判断", () => {
     expect(sentMessage(B)).toContain("claude");
     expect(sentMessage(B)).toContain("Enter を押して");
   });
+
+  it("複数行の知らせは、クリップボードを戻せなかったときだけ、クリップボードを通したことを添える", () => {
+    const kept = sentMessage(B, { multiline: true, clipboardKept: true });
+    expect(kept).toBe(
+      "✓ claude に送りました（貼り付けの確認が出たら選んでください）。クリップボードを通して貼り付けました。内容を確かめて Enter を押してください",
+    );
+    const restored = sentMessage(B, { multiline: true });
+    expect(restored).toBe(
+      "✓ claude に送りました（貼り付けの確認が出たら選んでください）。内容を確かめて Enter を押してください",
+    );
+    // 1 行は sendText で送り、クリップボードを使わないので添えない
+    expect(sentMessage(B, { clipboardKept: true })).not.toContain("クリップボード");
+  });
 });
