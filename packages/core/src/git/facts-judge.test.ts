@@ -1,6 +1,6 @@
 // 照合が読む事実の判定（branch_merged と前の作業の PR）の組み合わせを、git・gh なしで確かめる。
 // 値を読む経路（ref と SHA の読み方、merge-base を聞くか、gh の呼び方、警告と記録）は facts.test.ts と
-// commands-flow-reconcile.test.ts の代表の件が見る
+// sync-reconcile.test.ts の代表の件が見る
 import { describe, expect, it } from "vitest";
 import type { Status } from "../model/common.js";
 import {

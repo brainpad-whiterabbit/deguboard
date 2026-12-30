@@ -13,7 +13,8 @@ import { TEST_WORKFLOW } from "../../test/helpers/workflow.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { runFinish } from "./run.js";
-import { commit, configSet, sync } from "./setup.js";
+import { commit, configSet } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
 import { ticketCheck, ticketCreate, ticketMove, ticketShow, ticketUpdate } from "./ticket.js";
 import {

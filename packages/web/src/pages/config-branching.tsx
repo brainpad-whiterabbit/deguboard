@@ -17,19 +17,15 @@ import type {
   BranchingView,
 } from "../types.js";
 
-/**
- * モードの中の値の表示名。鍵は core の BranchingModeValues（model/branching.ts）の値の名前で、名前を足すか変えると型が知らせる。
- * 前の版の core が返す、ここにない名前はそのまま出す
- */
-const MODE_VALUE_LABELS: Record<keyof Required<BranchingModeValues>, string> = {
+/** モードの中の値の表示名。鍵は core の BranchingModeValues（model/branching.ts）の値の名前で、名前を足すか変えると型が知らせる */
+const MODE_VALUE_LABELS: Record<keyof BranchingModeValues, string> = {
   base: msg("基準のブランチ"),
   unit: msg("feature ブランチの単位"),
 };
 
-/** モードの中の値の表示名（モードを選んで書く欄の見出しにも使う） */
+/** モードの中の値の表示名（モードを選んで書く欄の見出しにも使う）。key は BranchingMode の mode のほかの項目の名前 */
 export function modeValueLabel(key: string): string {
-  const label = (MODE_VALUE_LABELS as Record<string, string | undefined>)[key];
-  return label === undefined ? key : tr(label);
+  return tr(MODE_VALUE_LABELS[key as keyof BranchingModeValues]);
 }
 
 /** モードの中の値を、表示名と値の組にする */

@@ -72,7 +72,11 @@ describe("外に開く dg serve の警告", () => {
     expect(human.err.join("\n")).toContain(serveWarnings("0.0.0.0")[0]);
 
     const json = await serve(["--json", "serve", "--host", "0.0.0.0"]);
-    expect(JSON.parse(json.out[0]!).warnings).toEqual(serveWarnings("0.0.0.0"));
+    const { data, warnings } = JSON.parse(json.out[0]!);
+    expect(data).toEqual({ url: "http://0.0.0.0:7474/", host: "0.0.0.0", port: 7474 });
+    expect(warnings).toEqual(serveWarnings("0.0.0.0"));
+    // ほかのコマンドと同じく字下げを付ける
+    expect(json.out).toEqual([JSON.stringify({ ok: true, data, warnings, write: null }, null, 2)]);
     expect(json.err).toEqual([]);
   });
 
@@ -169,9 +173,12 @@ describe("dg serve / dg open", () => {
       openUrl: async () => {},
     });
     await jsonProgram.parseAsync(["--json", "open"], { from: "user" });
-    expect(JSON.parse(jsonOut[0]!)).toMatchObject({
+    const expected = {
       ok: true,
       data: { url: "http://127.0.0.1:7474/" },
-    });
+      warnings: [],
+      write: null,
+    };
+    expect(jsonOut).toEqual([JSON.stringify(expected, null, 2)]);
   });
 });

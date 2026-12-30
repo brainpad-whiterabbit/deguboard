@@ -13,7 +13,8 @@ import { resolveConfigDataRemote } from "../storage/remote-name.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { createLocalClient } from "./local.js";
-import { configSet, init, sync } from "./setup.js";
+import { configSet, init } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketCreate, ticketList } from "./ticket.js";
 import { uninstall } from "./uninstall.js";
 

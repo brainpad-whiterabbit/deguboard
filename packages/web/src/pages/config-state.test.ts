@@ -109,7 +109,12 @@ function backend(initialLocal: Record<string, unknown> = {}) {
       local: { ...local },
       fields: FIELDS,
     }),
-    "config.branching": () => ({ mode: { mode: "github-flow", base: "main" }, keys: [] }),
+    "config.branching": () => ({
+      mode: { mode: "github-flow", base: "main" },
+      keys: [],
+      graph: { lanes: [], forks: [], merges: [] },
+      starts: { "github-flow": { mode: "github-flow", base: "main" } },
+    }),
     "config.set": (input) => {
       const key = input["key"] as string;
       let value = input["value"];
@@ -664,6 +669,7 @@ describe("ブランチ戦略のモードを書いた後", () => {
       {
         mode: { mode: "github-flow", base: "main" },
         changes: [{ key: "git.remote", after: "origin" }],
+        graph: { lanes: [], forks: [], merges: [] },
       } as unknown as Parameters<ConfigStateStore["branchingWritten"]>[0],
       ["警告"],
     );
@@ -727,30 +733,5 @@ describe("ブランチ戦略のモードを書いた後", () => {
     show.held[0]!();
     await settle();
     expectWritten();
-  });
-
-  it("graph を返さない結果（前の版の core）では、モードも図も入れ始めの値も今のまま残し、書いた設定の値だけを当てる", async () => {
-    const b = await loaded();
-    const current = {
-      mode: { mode: "github-flow", base: "main" },
-      keys: [],
-      graph: { lanes: ["前"], forks: [], merges: [] },
-      starts: { "github-flow": { mode: "github-flow", base: "main" } },
-    };
-    b.handlers["config.branching"] = () => current;
-    await b.store.load();
-    await settle();
-    // 読み直しの応答は届かせない：書いた結果を当てた直後の状態を見る
-    b.hold("config.branching");
-    b.store.branchingWritten(
-      {
-        mode: { mode: "feature", base: "dev", unit: "epic" },
-        changes: [{ key: "git.base_branch", before: "main", after: "dev", changed: true }],
-      } as unknown as Parameters<ConfigStateStore["branchingWritten"]>[0],
-      [],
-    );
-    const s = b.store.getState();
-    expect(s.branching).toEqual(current);
-    expect(teamValue(s, "git.base_branch")).toBe("dev");
   });
 });

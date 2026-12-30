@@ -40,9 +40,11 @@ import { bindInputs, collectInput, shapesOf } from "./options.js";
 import {
   exitCodeOf,
   printError,
+  printFailure,
   printHuman,
   printJsonError,
   printJsonResult,
+  runCliOnly,
   type Streams,
 } from "./output.js";
 
@@ -176,21 +178,15 @@ export function buildProgram(options: ProgramOptions = {}): Command {
     .action(async (topic: string, opts: { section?: string[] }) => {
       const global = program.opts<{ json?: boolean; C?: string }>();
       const cwd = resolve(options.cwd ?? process.cwd(), global.C ?? ".");
-      try {
+      await runCliOnly(streams, global.json, async (print) => {
         const { warnings, ...guide } = await renderGuide(topic, cwd, opts.section);
-        if (global.json)
-          streams.out(JSON.stringify({ ok: true, data: guide, warnings, write: null }, null, 2));
-        else {
-          for (const w of warnings) streams.err(`Warning: ${w}`);
-          streams.out(guide.text);
-        }
-        process.exitCode = 0;
-      } catch (error) {
-        const view = toErrorView(error);
-        if (global.json) printJsonError(streams, view);
-        else printError(streams, view);
-        process.exitCode = view.exitCode;
-      }
+        print({
+          data: guide,
+          warnings,
+          human: () => streams.out(guide.text),
+          warningsFirst: true,
+        });
+      });
     });
 
   // skill も CLI だけの操作（AG-4）。Skill は guide を読ませるだけで手順を持たない（AG-2）。
@@ -219,7 +215,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
     .configureOutput(program.configureOutput())
     .action(async (opts: { personal?: boolean; force?: boolean; dryRun?: boolean }) => {
       const global = program.opts<{ json?: boolean; C?: string }>();
-      try {
+      await runCliOnly(streams, global.json, async (print) => {
         const result = await installSkill({
           cwd: resolve(options.cwd ?? process.cwd(), global.C ?? "."),
           scope: opts.personal ? "personal" : "project",
@@ -227,31 +223,25 @@ export function buildProgram(options: ProgramOptions = {}): Command {
           force: opts.force ?? false,
           dryRun: opts.dryRun ?? false,
         });
-        const warnings = skillInstallWarnings(result);
-        if (global.json)
-          streams.out(JSON.stringify({ ok: true, data: result, warnings, write: null }, null, 2));
-        else {
-          const lines = [
-            [result.dryRun ? "Would write" : "Wrote", result.written],
-            [result.dryRun ? "Would update" : "Updated", result.updated],
-            ["Already up to date", result.unchanged],
-          ] as const;
-          if (result.dryRun) streams.out("--dry-run: nothing was written");
-          streams.out(`Skill directory: ${result.dir}`);
-          if (result.ignoreFile)
-            streams.out(`Added ignore lines for the dg Skills to ${result.ignoreFile}`);
-          for (const [label, names] of lines)
-            if (names.length > 0) streams.out(`${label}: ${names.join(", ")}`);
-          for (const f of result.files) streams.out(`\n--- ${f.path}\n${f.content}`);
-          for (const w of warnings) streams.err(`Warning: ${w}`);
-        }
-        process.exitCode = 0;
-      } catch (error) {
-        const view = toErrorView(error);
-        if (global.json) printJsonError(streams, view);
-        else printError(streams, view);
-        process.exitCode = view.exitCode;
-      }
+        print({
+          data: result,
+          warnings: skillInstallWarnings(result),
+          human: () => {
+            const lines = [
+              [result.dryRun ? "Would write" : "Wrote", result.written],
+              [result.dryRun ? "Would update" : "Updated", result.updated],
+              ["Already up to date", result.unchanged],
+            ] as const;
+            if (result.dryRun) streams.out("--dry-run: nothing was written");
+            streams.out(`Skill directory: ${result.dir}`);
+            if (result.ignoreFile)
+              streams.out(`Added ignore lines for the dg Skills to ${result.ignoreFile}`);
+            for (const [label, names] of lines)
+              if (names.length > 0) streams.out(`${label}: ${names.join(", ")}`);
+            for (const f of result.files) streams.out(`\n--- ${f.path}\n${f.content}`);
+          },
+        });
+      });
     });
   skillCmd
     .command("uninstall")
@@ -268,7 +258,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
     .configureOutput(program.configureOutput())
     .action(async (opts: { personal?: boolean; force?: boolean; dryRun?: boolean }) => {
       const global = program.opts<{ json?: boolean; C?: string }>();
-      try {
+      await runCliOnly(streams, global.json, async (print) => {
         const result = await uninstallSkill({
           cwd: resolve(options.cwd ?? process.cwd(), global.C ?? "."),
           scope: opts.personal ? "personal" : "project",
@@ -276,26 +266,20 @@ export function buildProgram(options: ProgramOptions = {}): Command {
           force: opts.force ?? false,
           dryRun: opts.dryRun ?? false,
         });
-        const warnings = skillUninstallWarnings(result);
-        if (global.json)
-          streams.out(JSON.stringify({ ok: true, data: result, warnings, write: null }, null, 2));
-        else {
-          if (result.dryRun) streams.out("--dry-run: nothing was removed");
-          streams.out(`Skill directory: ${result.dir}`);
-          if (result.removed.length > 0)
-            streams.out(
-              `${result.dryRun ? "Would remove" : "Removed"}: ${result.removed.join(", ")}`,
-            );
-          else if (result.kept.length === 0) streams.out("No dg Skills are installed here");
-          for (const w of warnings) streams.err(`Warning: ${w}`);
-        }
-        process.exitCode = 0;
-      } catch (error) {
-        const view = toErrorView(error);
-        if (global.json) printJsonError(streams, view);
-        else printError(streams, view);
-        process.exitCode = view.exitCode;
-      }
+        print({
+          data: result,
+          warnings: skillUninstallWarnings(result),
+          human: () => {
+            if (result.dryRun) streams.out("--dry-run: nothing was removed");
+            streams.out(`Skill directory: ${result.dir}`);
+            if (result.removed.length > 0)
+              streams.out(
+                `${result.dryRun ? "Would remove" : "Removed"}: ${result.removed.join(", ")}`,
+              );
+            else if (result.kept.length === 0) streams.out("No dg Skills are installed here");
+          },
+        });
+      });
     });
 
   // hooks も CLI だけの操作（AG-4）。判定と書き込みは core の commands/hook-settings.ts にあり、ここは引数と結果を写す。
@@ -342,7 +326,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
           const global = program.opts<{ json?: boolean; C?: string; actor?: string }>();
           // install は主体を使わないが、誤った --actor はほかのコマンドと同じ引数の誤りにする
           const actor = actorKindOf(command, global.actor, env);
-          try {
+          await runCliOnly(streams, global.json, async (print) => {
             const base = {
               cwd: resolve(options.cwd ?? process.cwd(), global.C ?? "."),
               scope: hookScope(opts),
@@ -354,28 +338,23 @@ export function buildProgram(options: ProgramOptions = {}): Command {
                 ? await installHooks({ ...base, command: opts.command, self: selfCommand })
                 : await uninstallHooks({ ...base, actor });
             const { warnings, ...data } = result;
-            if (global.json)
-              streams.out(JSON.stringify({ ok: true, data, warnings, write: null }, null, 2));
-            else {
-              if (data.dryRun) streams.out("--dry-run: nothing was written");
-              streams.out(`Settings file: ${data.file}`);
-              streams.out(
-                data.unchanged
-                  ? "No change"
-                  : `${action === "install" ? "Installed" : "Removed"}: ${data.events.join(", ")}`,
-              );
-              if (data.ignoreFile)
-                streams.out(`Added an ignore line for the settings file to ${data.ignoreFile}`);
-              if (data.content) streams.out(`\n${data.content}`);
-              for (const w of warnings) streams.err(`Warning: ${w}`);
-            }
-            process.exitCode = 0;
-          } catch (error) {
-            const view = toErrorView(error);
-            if (global.json) printJsonError(streams, view);
-            else printError(streams, view);
-            process.exitCode = view.exitCode;
-          }
+            print({
+              data,
+              warnings,
+              human: () => {
+                if (data.dryRun) streams.out("--dry-run: nothing was written");
+                streams.out(`Settings file: ${data.file}`);
+                streams.out(
+                  data.unchanged
+                    ? "No change"
+                    : `${action === "install" ? "Installed" : "Removed"}: ${data.events.join(", ")}`,
+                );
+                if (data.ignoreFile)
+                  streams.out(`Added an ignore line for the settings file to ${data.ignoreFile}`);
+                if (data.content) streams.out(`\n${data.content}`);
+              },
+            });
+          });
         },
       );
   }
@@ -397,42 +376,37 @@ export function buildProgram(options: ProgramOptions = {}): Command {
     .configureOutput(program.configureOutput())
     .action(async (opts: { personal?: boolean; shared?: boolean }) => {
       const global = program.opts<{ json?: boolean; C?: string }>();
-      try {
+      await runCliOnly(streams, global.json, async (print) => {
         const { warnings, ...data } = await checkHooks({
           cwd: resolve(options.cwd ?? process.cwd(), global.C ?? "."),
           scope: hookScope(opts),
           env,
         });
-        if (global.json)
-          streams.out(JSON.stringify({ ok: true, data, warnings, write: null }, null, 2));
-        else {
-          const label: Record<HandlerStatus, string> = {
-            ok: "handler works",
-            missing: "handler not found",
-            timeout: "handler timed out",
-            failed: "handler exited abnormally",
-            unverified: "handler cannot be verified",
-            gone: "handler path no longer exists",
-          };
-          streams.out(`Settings file: ${data.file}`);
-          for (const e of data.events) {
-            const handler = e.handler === null ? "" : `, ${label[e.handler]}`;
-            const received = e.received_at
-              ? `, latest input ${e.received_at}`
-              : ", no input received yet";
-            streams.out(
-              `${e.event}: ${e.installed ? "installed" : "not installed"}${handler}${received}`,
-            );
-          }
-          for (const w of warnings) streams.err(`Warning: ${w}`);
-        }
-        process.exitCode = 0;
-      } catch (error) {
-        const view = toErrorView(error);
-        if (global.json) printJsonError(streams, view);
-        else printError(streams, view);
-        process.exitCode = view.exitCode;
-      }
+        print({
+          data,
+          warnings,
+          human: () => {
+            const label: Record<HandlerStatus, string> = {
+              ok: "handler works",
+              missing: "handler not found",
+              timeout: "handler timed out",
+              failed: "handler exited abnormally",
+              unverified: "handler cannot be verified",
+              gone: "handler path no longer exists",
+            };
+            streams.out(`Settings file: ${data.file}`);
+            for (const e of data.events) {
+              const handler = e.handler === null ? "" : `, ${label[e.handler]}`;
+              const received = e.received_at
+                ? `, latest input ${e.received_at}`
+                : ", no input received yet";
+              streams.out(
+                `${e.event}: ${e.installed ? "installed" : "not installed"}${handler}${received}`,
+              );
+            }
+          },
+        });
+      });
     });
 
   // uninstall も CLI だけの操作（AG-4）。判定と消す処理は core の commands/uninstall.ts にあり、ここは引数と結果を写す
@@ -459,7 +433,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
       async (opts: { personal?: boolean; force?: boolean; dryRun?: boolean }, command: Command) => {
         const global = program.opts<{ json?: boolean; C?: string; actor?: string }>();
         const actor = actorKindOf(command, global.actor, env);
-        try {
+        await runCliOnly(streams, global.json, async (print) => {
           const data = await uninstall({
             cwd: resolve(options.cwd ?? process.cwd(), global.C ?? "."),
             env,
@@ -468,33 +442,28 @@ export function buildProgram(options: ProgramOptions = {}): Command {
             force: opts.force ?? false,
             dryRun: opts.dryRun ?? false,
           });
-          if (global.json)
-            streams.out(JSON.stringify({ ok: true, data, warnings: [], write: null }, null, 2));
-          else {
-            if (data.dryRun) streams.out("--dry-run: nothing was removed");
-            if (data.removes.length === 0) streams.out("Nothing to remove in this clone");
-            for (const item of data.removes)
-              streams.out(
-                `${data.dryRun ? "Would remove" : "Removed"} ${item.kind} (${item.scope}): ${item.target}${item.names ? ` (${item.names.join(", ")})` : ""}`,
-              );
-            for (const kept of data.keeps) {
-              streams.out(`Kept ${kept.kind}: ${kept.target}. ${kept.reason}`);
-              for (const command of kept.commands) streams.out(`         to remove: ${command}`);
-            }
-            for (const b of data.blockers) {
-              streams.out(
-                `${data.force ? "Overridden by --force" : "Would stop"} (${b.kind}): ${b.message}`,
-              );
-              for (const command of b.next) streams.out(`         next: ${command}`);
-            }
-          }
-          process.exitCode = 0;
-        } catch (error) {
-          const view = toErrorView(error);
-          if (global.json) printJsonError(streams, view);
-          else printError(streams, view);
-          process.exitCode = view.exitCode;
-        }
+          print({
+            data,
+            human: () => {
+              if (data.dryRun) streams.out("--dry-run: nothing was removed");
+              if (data.removes.length === 0) streams.out("Nothing to remove in this clone");
+              for (const item of data.removes)
+                streams.out(
+                  `${data.dryRun ? "Would remove" : "Removed"} ${item.kind} (${item.scope}): ${item.target}${item.names ? ` (${item.names.join(", ")})` : ""}`,
+                );
+              for (const kept of data.keeps) {
+                streams.out(`Kept ${kept.kind}: ${kept.target}. ${kept.reason}`);
+                for (const command of kept.commands) streams.out(`         to remove: ${command}`);
+              }
+              for (const b of data.blockers) {
+                streams.out(
+                  `${data.force ? "Overridden by --force" : "Would stop"} (${b.kind}): ${b.message}`,
+                );
+                for (const command of b.next) streams.out(`         next: ${command}`);
+              }
+            },
+          });
+        });
       },
     );
 
@@ -529,7 +498,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
     .configureOutput(program.configureOutput())
     .action(async (opts: { remote?: string; dataRemote?: string; dataBranch?: string }) => {
       const global = program.opts<{ json?: boolean; C?: string }>();
-      try {
+      await runCliOnly(streams, global.json, async (print) => {
         const data = await checkSetup({
           cwd: resolve(options.cwd ?? process.cwd(), global.C ?? "."),
           env,
@@ -537,21 +506,19 @@ export function buildProgram(options: ProgramOptions = {}): Command {
           dataRemote: opts.dataRemote,
           dataBranch: opts.dataBranch,
         });
-        if (global.json)
-          streams.out(JSON.stringify({ ok: true, data, warnings: [], write: null }, null, 2));
-        else
-          for (const item of data.items) {
-            streams.out(`${item.status.padEnd(7)}  ${item.label} (${item.level}): ${item.message}`);
-            if (item.detail) streams.out(`         ${item.detail}`);
-            for (const command of item.fix) streams.out(`         fix: ${command}`);
-          }
-        process.exitCode = 0;
-      } catch (error) {
-        const view = toErrorView(error);
-        if (global.json) printJsonError(streams, view);
-        else printError(streams, view);
-        process.exitCode = view.exitCode;
-      }
+        print({
+          data,
+          human: () => {
+            for (const item of data.items) {
+              streams.out(
+                `${item.status.padEnd(7)}  ${item.label} (${item.level}): ${item.message}`,
+              );
+              if (item.detail) streams.out(`         ${item.detail}`);
+              for (const command of item.fix) streams.out(`         fix: ${command}`);
+            }
+          },
+        });
+      });
     });
 
   // git が rebase の中から呼ぶマージドライバ（SY-4）。利用者が打つものではないのでヘルプに出さない。
@@ -682,9 +649,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
           process.exitCode = 0;
           return;
         }
-        if (global.json) printJsonError(streams, view);
-        else printError(streams, view);
-        process.exitCode = view.exitCode;
+        printFailure(streams, global.json, view);
         return;
       }
       if (global.json) printJsonResult(streams, result);
