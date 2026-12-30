@@ -9,7 +9,8 @@ import { readSessionClaim } from "./claim-sessions.js";
 import type { CommandContext } from "./define.js";
 import { runCommand } from "./define.js";
 import { recordHookSession } from "./hook-records.js";
-import { ticketClaim, ticketCreate, ticketUnclaim, ticketUpdate } from "./ticket.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
+import { ticketCreate, ticketUpdate } from "./ticket.js";
 import {
   agentWithRuns,
   fakeGh,

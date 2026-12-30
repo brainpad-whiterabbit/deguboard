@@ -38,10 +38,6 @@ describe("Status の選択に並べる Status（movableStatuses）", () => {
     }),
   );
 
-  it("moves がなければ（前の版の cache）、すべての Status を並べる", () => {
-    expect(movableStatuses("review", undefined, "human")).toEqual([...STATUSES]);
-  });
-
   it("主体が分からなければ絞らない", () => {
     expect(movableStatuses("todo", moves, undefined)).toEqual([...STATUSES]);
   });

@@ -8,7 +8,7 @@ import { ClientError } from "../client/http.js";
 import { createHost, HostProvider } from "../host.js";
 import { toggleRoute } from "../router.js";
 import { StoreProvider } from "../store.js";
-import { BRANCHING_KEYS, mockClient } from "../test-helpers.js";
+import { BRANCHING_KEYS, configShowRest, mockClient } from "../test-helpers.js";
 import { CONFIG_SECTIONS_KEY, createUiState, memoryBackend } from "../ui-state.js";
 import type {
   ConfigField,
@@ -39,7 +39,6 @@ import {
   nameOf,
   remoteHintOf,
   shownLabelAxes,
-  shownRetroPerspectives,
 } from "./config.js";
 import { clearsToDefault, isModified, valueAt } from "./config-source.js";
 
@@ -236,7 +235,7 @@ function configClient(initialLocal: Record<string, unknown> = {}) {
           config: merged(),
           team: config,
           local: { ...local },
-          defaults: defaultConfig(),
+          ...configShowRest(),
           fields: FIELDS,
         }
       : merged();
@@ -356,6 +355,7 @@ describe("設定画面", () => {
       "Git",
       "ブランチ戦略",
       "ガイドの差し込み",
+      "ラベル",
     ]);
     // 「既定の Workflow」の項目はない
     expect(screen.queryByText("既定の Workflow")).toBeNull();
@@ -1854,7 +1854,7 @@ describe("設定画面の models の表（t1392）", () => {
       config,
       team: config,
       local: { ...local },
-      defaults: defaultConfig(),
+      ...configShowRest(),
       fields,
     });
     client.handlers["config.show"] = view;
@@ -1997,6 +1997,21 @@ describe("設定画面の部品", () => {
     }
   });
 
+  it("guide.notes.* の表示名は、表の行と同じ差し込む先の名前から作る。知らない topic はキーのまま出す", () => {
+    expect(nameOf("guide.notes.import")).toBe("差し込む文書（チケットの起票）");
+    expect(nameOf("guide.notes.run")).toBe("差し込む文書（Run）");
+    expect(nameOf("guide.notes.unknown")).toBe("guide.notes.unknown");
+    setLanguage("en");
+    try {
+      expect(nameOf("guide.notes.import")).toBe("Document inserted into the Import guide");
+      expect(nameOf("guide.notes.review")).toBe(
+        "Document inserted into the Review and quality gate guide",
+      );
+    } finally {
+      setLanguage("ja");
+    }
+  });
+
   it("保存の前に確かめるのは、同期と照合・worktree・実行するコマンドを変える項目だけ", () => {
     expect([...CONFIRM_KEYS.keys()].sort()).toEqual([
       "actions.light_test",
@@ -2108,7 +2123,7 @@ describe("設定画面の部品", () => {
     // 保存済みの値は、core が決めたものをそのまま出す（値とリモートは見ない）。入力中の値が保存済みの値と違えば core のものを出さない
     const byUrl = { kind: "by_url" } as const;
     const bound = { kind: "url", name: "data", url: "/srv/data.git", from_code: false } as const;
-    const saved = (value: unknown, hint: DataRemoteView | null | undefined) => ({ value, hint });
+    const saved = (value: unknown, hint: DataRemoteView | null) => ({ value, hint });
     expect(remoteHintOf("git.data_remote", "x/y", "origin", remotes, saved("x/y", byUrl))).toBe(
       byUrl,
     );
@@ -2118,9 +2133,6 @@ describe("設定画面の部品", () => {
     expect(remoteHintOf("git.data_remote", "", "origin", [], saved("", bound))).toBe(bound);
     expect(
       remoteHintOf("git.data_remote", "x/y", "origin", remotes, saved("x/y", null)),
-    ).toBeNull();
-    expect(
-      remoteHintOf("git.data_remote", "x/y", "origin", remotes, saved("x/y", undefined)),
     ).toBeNull();
     expect(remoteHintOf("git.data_remote", "x/z", "origin", remotes, saved("x/y", bound))).toEqual(
       unsaved,
@@ -2135,9 +2147,8 @@ describe("設定画面の部品", () => {
         saved("", bound),
       ),
     ).toEqual({ kind: "missing", name: "git@github.com:acme/kanban.git" });
-    // リモートの欄でない・remotes を返さない古い応答・名前が空なら出さない
+    // リモートの欄でないか、名前が空なら出さない
     expect(remoteHintOf("git.base_branch", "origin", "origin", remotes)).toBeNull();
-    expect(remoteHintOf("git.remote", "origin", "origin", undefined)).toBeNull();
     expect(remoteHintOf("git.remote", "", "", remotes)).toBeNull();
   });
 
@@ -2619,11 +2630,6 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
       }
     });
 
-    it("shownRetroPerspectives は既定を渡さなければ（古い応答）、どの観点も書いたまま返す", () => {
-      const written = perspectives();
-      expect(shownRetroPerspectives(written, {})).toEqual(written);
-    });
-
     it("名前か問いを書き換えた観点と既定にない観点に、ほかの項目と同じ左の線と「変更あり」の札を付け、既定のままの観点には付けない", async () => {
       mount(client());
       await screen.findByText("コミットの仕方");
@@ -2650,8 +2656,7 @@ describe("設定画面の振り返りの節（retro.perspectives を読むだけ
       expect(title("flow")).toBe("既定にない観点");
     });
 
-    it("retroChanges は既定を渡さなければ（古い応答）どの観点にも印を付けない", () => {
-      expect(retroChanges(perspectives(), {})).toEqual({});
+    it("retroChanges は名前か問いを書き換えた観点と、既定にない観点だけを返す", () => {
       expect(Object.keys(retroChanges(perspectives(), DEFAULTS))).toEqual(["spec", "cost", "flow"]);
     });
   });
@@ -2668,7 +2673,7 @@ describe("設定画面のラベルの節（labels.axes を読むだけで出す�
   ];
   /**
    * axes を渡さなければ labels.axes を書いていないチームの config。core と同じく軸の状態を label_axes_state で
-   * （core の labelAxesState で決めて）、候補を label_axis_candidates で返す。state を渡すと、軸と食い違う状態を返す
+   * （core の labelAxesState で決めて）返す。state を渡すと、軸と食い違う状態を返す
    */
   const labelsClient = (axes?: LabelAxis[], state = labelAxesState(axes)) => {
     const { client, config } = configClient();
@@ -2676,9 +2681,7 @@ describe("設定画面のラベルの節（labels.axes を読むだけで出す�
     const show = client.handlers["config.show"]!;
     client.handlers["config.show"] = (input) => {
       const out = show(input) as object;
-      return (input as { fields?: boolean }).fields
-        ? { ...out, label_axes_state: state, label_axis_candidates: LABEL_AXIS_CANDIDATES }
-        : out;
+      return (input as { fields?: boolean }).fields ? { ...out, label_axes_state: state } : out;
     };
     return client;
   };
@@ -2755,13 +2758,6 @@ describe("設定画面のラベルの節（labels.axes を読むだけで出す�
     } finally {
       setLanguage("ja");
     }
-  });
-
-  it("軸の状態と候補を返さない応答（軸を知らない版）では節を出さない", async () => {
-    const { client } = configClient();
-    mount(client);
-    await screen.findByText("コミットの仕方");
-    expect(section()).toBeNull();
   });
 
   it("軸の候補の説明は 5 つとも日本語の訳を持ち、shownLabelAxes は候補を渡さなければどの軸も書いたまま返す", () => {

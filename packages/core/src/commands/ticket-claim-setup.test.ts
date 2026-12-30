@@ -29,14 +29,8 @@ import {
 import { next, type NextStep } from "./next.js";
 import { planCreate } from "./plan.js";
 import { configSet, sync } from "./setup.js";
-import {
-  ticketClaim,
-  ticketCreate,
-  ticketMove,
-  ticketShow,
-  ticketUnclaim,
-  ticketUpdate,
-} from "./ticket.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
+import { ticketCreate, ticketMove, ticketShow, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);
 

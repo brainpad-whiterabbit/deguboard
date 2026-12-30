@@ -50,7 +50,8 @@ import { hookKindsOf, pruneHookSessions, takeHookWarnings } from "./hook-session
 import { next, type NextStep } from "./next.js";
 import { commit, configSet, init, sync } from "./setup.js";
 import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
-import { ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketUpdate } from "./ticket.js";
 import { runGit } from "../git/run.js";
 
 const cleanups: Array<() => Promise<void>> = [];

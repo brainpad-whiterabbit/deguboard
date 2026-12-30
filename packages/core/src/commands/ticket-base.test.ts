@@ -14,14 +14,8 @@ import { runCommand } from "./define.js";
 import { epicCreate, epicUpdate } from "./epic.js";
 import { iterationCreate, iterationUpdate } from "./iteration.js";
 import { commit, configSet, configShow, configUnset, sync, validate } from "./setup.js";
-import {
-  ticketClaim,
-  ticketCreate,
-  ticketMove,
-  ticketShow,
-  ticketUnclaim,
-  ticketUpdate,
-} from "./ticket.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
+import { ticketCreate, ticketMove, ticketShow, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);
 

@@ -1999,7 +1999,8 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .backlog-main {
   min-width: 0;
 }
-/* 絞り込みのチップ（components/chips.tsx）。選んでいるチップは塗る */
+/* 絞り込みのチップ（components/chips.tsx の .chip）と、カンバンの見出しの Iteration の札（board.tsx の .iteration-chip）の共通の形。
+   選んでいるものは塗る。幅の扱いなど、違うところだけをそれぞれの規則に書く */
 .chip-row {
   display: flex;
   flex-wrap: wrap;
@@ -2007,11 +2008,14 @@ button.row-label.label-procedure[aria-pressed="true"] {
   min-width: 0;
 }
 .chip {
+  max-width: 100%;
+  min-width: 0;
+}
+.chip,
+.iteration-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 100%;
-  min-width: 0;
   padding: 0 0.5em;
   font-size: 0.85em;
   line-height: 1.6;
@@ -2022,12 +2026,14 @@ button.row-label.label-procedure[aria-pressed="true"] {
   border-radius: 9px;
   cursor: pointer;
 }
-.chip code {
+.chip code,
+.iteration-chip code {
   font-size: 1em;
   background: transparent;
   padding: 0;
 }
-.chip .chip-count {
+.chip .chip-count,
+.iteration-chip .chip-count {
   flex: none;
   color: var(--vscode-descriptionForeground);
 }
@@ -2036,23 +2042,26 @@ button.row-label.label-procedure[aria-pressed="true"] {
   border-color: var(--vscode-panel-border);
   color: var(--vscode-descriptionForeground);
 }
-.chip:hover {
+.chip:hover,
+.iteration-chip:hover {
   background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
 }
-.chip:focus-visible {
+.chip:focus-visible,
+.iteration-chip:focus-visible {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 1px;
 }
 .chip[aria-pressed="true"],
-.chip[aria-pressed="true"]:hover {
+.chip[aria-pressed="true"]:hover,
+.iteration-chip[aria-pressed="true"],
+.iteration-chip[aria-pressed="true"]:hover {
   color: var(--vscode-button-foreground);
   background: var(--vscode-button-background);
   border-color: var(--vscode-button-background);
 }
-.chip[aria-pressed="true"] .chip-count {
-  color: inherit;
-}
-/* 塗った札（Epic の .chip と Iteration の .iteration-chip）の番号の code は塗りの文字色に揃え、VS Code が code に付ける既定の色に負けないようにする */
+/* 塗った札の件数と番号の code は塗りの文字色に揃える（code は、VS Code が付ける既定の色に負けないようにする） */
+.chip[aria-pressed="true"] .chip-count,
+.iteration-chip[aria-pressed="true"] .chip-count,
 .chip[aria-pressed="true"] code,
 .iteration-chip[aria-pressed="true"] code {
   color: inherit;
@@ -2395,7 +2404,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 [data-surface="sidebar"] .board {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0;
   min-height: 0;
 }
 [data-surface="sidebar"] .board-filters label {
@@ -2613,53 +2622,16 @@ button.row-label.label-procedure[aria-pressed="true"] {
   padding: 1px 1px 2px;
   scrollbar-width: thin;
 }
+/* 札の形・色は .chip の節の規則。ここは幅を縮めないことと、輪と、状態の枠だけ */
 .iteration-chip {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 0.5em;
-  font-size: 0.85em;
-  line-height: 1.6;
-  white-space: nowrap;
-  color: var(--vscode-foreground);
-  background: transparent;
-  border: 1px solid var(--vscode-descriptionForeground);
-  border-radius: 9px;
-  cursor: pointer;
-}
-.iteration-chip code {
-  font-size: 1em;
-  background: transparent;
-  padding: 0;
 }
 .iteration-chip .ring {
   flex: none;
 }
-.iteration-chip .chip-count {
-  color: var(--vscode-descriptionForeground);
-}
 /* すべて と active は実線、planned は破線の枠 */
 .iteration-chip.planned {
   border-style: dashed;
-}
-.iteration-chip:hover {
-  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
-}
-.iteration-chip:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
-  outline-offset: 1px;
-}
-/* 選んでいる札は塗る */
-.iteration-chip[aria-pressed="true"],
-.iteration-chip[aria-pressed="true"]:hover {
-  color: var(--vscode-button-foreground);
-  background: var(--vscode-button-background);
-  border-color: var(--vscode-button-background);
-}
-/* 件数も塗りの文字色に揃える（番号の code は .chip の節の規則） */
-.iteration-chip[aria-pressed="true"] .chip-count {
-  color: inherit;
 }
 .sidebar-head .status-band {
   flex: 1;
@@ -2764,9 +2736,6 @@ button.row-label.label-procedure[aria-pressed="true"] {
   font-size: 0.92em;
 }
 /* 左パネルの状態の節は、枠と背景のない VS Code のペインの見出し風。節の間に 1px の線、右端に件数のバッジ */
-[data-surface="sidebar"] .board {
-  gap: 0;
-}
 [data-surface="sidebar"] .column {
   background: transparent;
   border: 0;
@@ -3010,18 +2979,12 @@ button.row-label.label-procedure[aria-pressed="true"] {
 .history-item.history-empty > .history-row:hover {
   background: transparent;
 }
-[data-surface="sidebar"] .history-epic .name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 [data-surface="sidebar"] .history-epic small {
   grid-column: 2 / -1;
 }
-/* サイドバーの Iteration の行：目標（なければ「目標なし」）は 2 行まで折り返し、件数は 1 段目の右端に置く */
-[data-surface="sidebar"] .history-item .history-row .name {
+/* 左パネルで 2 行まで折り返すもの：履歴の Iteration の行の目標（なければ「目標なし」）と Epic の行のタイトル、チケットの行のタイトル */
+[data-surface="sidebar"] .history-item .history-row .name,
+[data-surface="sidebar"] .ticket-row .row-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -3095,19 +3058,12 @@ button.row-label.label-procedure[aria-pressed="true"] {
 [data-surface="sidebar"] .history-search ~ * .history-divider * {
   scroll-margin-top: calc(var(--dg-history-stuck-h) - var(--dg-sticky-scroll-pad));
 }
-/* サイドバーのチケットの行はタイトルを 2 行まで折り返す。丸印・番号・担当・印は 1 行目に揃える */
+/* サイドバーのチケットの行は、タイトルを 2 行まで折り返す（規則は履歴の行と同じ所）ので、丸印・番号・担当・印を 1 行目に揃える */
 [data-surface="sidebar"] .ticket-row {
   align-items: start;
 }
 [data-surface="sidebar"] .ticket-row .status-dot {
   margin-top: 5px;
-}
-[data-surface="sidebar"] .ticket-row .row-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 [data-surface="sidebar"] .detail {
   grid-template-columns: minmax(0, 1fr);

@@ -65,7 +65,7 @@ Run をエージェント自身が `run start`・`ticket claim` で開き `run f
 
 - `packages/core/src/commands/` の `hook.ts`（冒頭にイベントごとの扱い）・`hook-settings.ts`（冒頭に命令のパスと書く設定。`dg hooks install --help`）・`run.ts`（`openRun`・`closePreviousFixRun`・`crashedSubagentRunAt`・`run review-result`・`run retry-reason`）・`run-close-judge.ts`・`run-open-judge.ts`・`claim-judge.ts`（もう一度の claim が手直しの始まりとして進むか）・`ticket.ts`（`ticket update --pr`）・`reconcile-judge.ts`・`setup.ts`・`orphan-review-judge.ts`・`orphan-review.ts`
 - `packages/core/src/agents/adapters/` の `claude-code-hooks.ts`（Claude Code のフックの入力と発火の順）・`claude-code.ts`（`sessionFromEnv`）。保留と実行中の記録は `packages/core/src/run/record.ts`
-- 結合テスト：`packages/core/src/commands/commands-flow-reconcile.test.ts`・`commands-flow-reclaim.test.ts`、`packages/core/src/agents/agents.test.ts`
+- 結合テスト：`packages/core/src/commands/commands-flow-reconcile.test.ts`・`ticket-claim-again.test.ts`、`packages/core/src/agents/agents.test.ts`
 
 ## 理由
 

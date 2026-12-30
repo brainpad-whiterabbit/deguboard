@@ -16,7 +16,8 @@ import { runCommand, type CommandContext } from "./define.js";
 import { iterationCreate, iterationStart } from "./iteration.js";
 import { createLocalClient } from "./local.js";
 import { configSet, configUnset, init, sync } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);
 

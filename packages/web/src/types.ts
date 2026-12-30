@@ -206,26 +206,20 @@ export function matchesEpic(ticket: Pick<Ticket, "epic">, epic: string): boolean
 export interface WorkflowView {
   /** Status の表示名（workflow.yaml の states の label。書いていない Status は core の既定） */
   labels: Record<Status, string>;
-  /** Status の動きごとの、人とエージェントの権限。前の版の画面が残した cache の Workflow にはないので省けるようにする */
-  moves?: readonly MovePermission[];
-  /**
-   * states を書き換えていなければ出る Status の表示名（core の既定の文のまま）。labels と同じ文なら訳す（shownWorkflow）。
-   * 前の版の画面が残した cache の Workflow にはないので省けるようにし、ないときは訳さない
-   */
-  default_labels?: Record<Status, string>;
-  /** Run の step の語彙と表示名（core が固定で持つ）。前の版の画面が残した cache にはないので省けるようにする */
-  steps?: readonly { id: string; label: string }[];
-  /** workflow.yaml があるか。ないときはどの値も core の既定（設定画面の Workflow のタブが知らせる）。前の版の cache にはないので省けるようにする */
-  exists?: boolean;
-  /**
-   * workflow.yaml の 6 つの項目と、その下の値の行（値の種類・今の値・既定・既定と違うか）。設定画面の Workflow のタブが写すだけで出す（UI-14）。
-   * 前の版の画面が残した cache の Workflow にはないので省けるようにし、ないときは読み直しを待つ
-   */
-  sections?: readonly WorkflowSection[];
-  /** 設定画面の Workflow のタブの図の並び（sections の行のキーだけを持つ）。前の版の cache にはないので省けるようにし、ないときは読み直しを待つ */
-  diagram?: WorkflowDiagram;
-  /** 権限の値ごとの、人・エージェント・--auto の流れのエージェントへの効き方。図の印を決めるのに使う。前の版の cache にはない */
-  effects?: readonly DecisionEffect[];
+  /** Status の動きごとの、人とエージェントの権限 */
+  moves: readonly MovePermission[];
+  /** states を書き換えていなければ出る Status の表示名（core の既定の文のまま）。labels と同じ文なら訳す（shownWorkflow） */
+  default_labels: Record<Status, string>;
+  /** Run の step の語彙と表示名（core が固定で持つ） */
+  steps: readonly { id: string; label: string }[];
+  /** workflow.yaml があるか。ないときはどの値も core の既定（設定画面の Workflow のタブが知らせる） */
+  exists: boolean;
+  /** workflow.yaml の 6 つの項目と、その下の値の行（値の種類・今の値・既定・既定と違うか）。設定画面の Workflow のタブが写すだけで出す（UI-14） */
+  sections: readonly WorkflowSection[];
+  /** 設定画面の Workflow のタブの図の並び（sections の行のキーだけを持つ） */
+  diagram: WorkflowDiagram;
+  /** 権限の値ごとの、人・エージェント・--auto の流れのエージェントへの効き方。図の印を決めるのに使う */
+  effects: readonly DecisionEffect[];
 }
 
 /**
@@ -243,7 +237,7 @@ export type PlanDetail = Plan & {
 /**
  * Status の選択に並べる Status：今の Status と、今から移れる Status（STATUSES の順）。判定は core が workflow.show の moves に
  * 入れた権限を読むだけで、画面は Workflow を解釈しない（ST-2）。人には聞かずにできる動きだけを並べ（理由の要る --override は
- * 画面から渡せない）、エージェントには拒否される動きを外す。主体か moves が分からなければ絞らない。
+ * 画面から渡せない）、エージェントには拒否される動きを外す。主体が分からなければ（読み込み前）絞らない。
  * requires は事実を画面で持たないので見ず、満たさないときは ticket.move の拒否で理由を出す
  */
 export function movableStatuses(
@@ -253,7 +247,7 @@ export function movableStatuses(
 ): Status[] {
   return STATUSES.filter((to) => {
     if (to === current) return true;
-    const move = moves?.find((m) => m.from === current && m.to === to);
+    const move = moves.find((m) => m.from === current && m.to === to);
     if (!move || !kind) return true;
     return kind === "human" ? move.human === "allow" : move.agent !== "reject";
   });

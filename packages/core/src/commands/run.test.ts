@@ -43,7 +43,8 @@ import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
 import { workflowValidate } from "./workflow.js";
 import { metricsShow } from "./metrics.js";
 import { iterationAdd, iterationCreate } from "./iteration.js";
-import { ticketClaim, ticketCreate, ticketList, type TicketRow } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketList, type TicketRow } from "./ticket.js";
 import {
   amendRunning,
   finishRun,

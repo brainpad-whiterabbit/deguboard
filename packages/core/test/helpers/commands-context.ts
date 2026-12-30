@@ -1,4 +1,4 @@
-// コマンドの結合テスト（src/commands/commands*.test.ts）の共通の準備。一時リポジトリの片付けと、init 済みの文脈・制約のある Workflow・壊れた依存の書き込み
+// コマンドの結合テスト（src/commands/ の commands*.test.ts・ticket-claim-*.test.ts など）の共通の準備。一時リポジトリの片付けと、init 済みの文脈・制約のある Workflow・壊れた依存の書き込み
 
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { openContext, type ContextOptions } from "../../src/commands/context.js";
 import { runCommand, type CommandContext } from "../../src/commands/define.js";
 import { init } from "../../src/commands/setup.js";
-import { ticketClaim } from "../../src/commands/ticket.js";
+import { ticketClaim } from "../../src/commands/ticket-claim.js";
 import { resetGhCache } from "../../src/git/facts.js";
 import { recordBaseline } from "../../src/git/outside.js";
 import type { RunId } from "../../src/model/run.js";
@@ -63,8 +63,8 @@ export async function initializedFixture(): Promise<Fixture> {
  *
  * リモート付きのまま残すファイル（同期・取り込み・push・リモート・即時の操作の取得そのものを確かめる）：
  * commands・commands-offline・commands-data-remote・commands-data-branch（書き込みの単位・push の再送・git の起動の上限・
- * リモートの有無と別のリポジトリ）、commands-flow-reconcile・commands-flow-reclaim・pr・gate・orphan-review（作業ブランチの push と
- * PR の照合・sync の取り込み）、commands-claim-setup（claim の取得と作業ブランチ）、history（浅い clone の fetch）、git/ の各テスト（取り込み・
+ * リモートの有無と別のリポジトリ）、commands-flow-reconcile・ticket-claim-again・pr・gate・orphan-review（作業ブランチの push と
+ * PR の照合・sync の取り込み）、ticket-claim-setup（claim の取得と作業ブランチ）、history（浅い clone の fetch）、git/ の各テスト（取り込み・
  * マージドライバ・採番の振り直し）、cli の program・mcp と server の app（入口から init と push を通す）
  *
  * 上の 2 つの一覧は、t1078 で時間を測って見直したファイルだけを分けたもの。一覧にないファイル（core の ask・iteration-next・

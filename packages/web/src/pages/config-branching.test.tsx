@@ -7,7 +7,7 @@ import { App } from "../app.js";
 import { ClientError } from "../client/http.js";
 import { setLanguage } from "../l10n.js";
 import { StoreProvider, useStore, type Store } from "../store.js";
-import { BRANCHING_KEYS, branchingStarts, mockClient } from "../test-helpers.js";
+import { BRANCHING_KEYS, branchingStarts, configShowRest, mockClient } from "../test-helpers.js";
 import type { BranchingLane, BranchingView, ConfigField } from "../types.js";
 import { branchingLayout, modeValues } from "./config-branching.js";
 
@@ -116,7 +116,7 @@ function branchingClient(view?: BranchingView | (() => BranchingView)) {
   };
   client.handlers["config.show"] = (input) =>
     (input as { fields?: boolean }).fields
-      ? { config, team: config, local: {}, defaults: defaultConfig(), fields: FIELDS }
+      ? { config, team: config, local: {}, ...configShowRest(), fields: FIELDS }
       : config;
   client.handlers["config.set"] = (input) => {
     const { key, value } = input as { key: string; value: unknown };
