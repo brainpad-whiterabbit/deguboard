@@ -218,7 +218,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - CL-1 すべてのコマンドに `--json` があり、エージェントはそれを読む。成功は `{ ok: true, data, warnings, write }`、失敗は `{ ok: false, error: { code, message, detail } }`。終了コードは 0（成功）/ 1（失敗。`validate`・`lint` は指摘があるとき）/ 2（使い方の誤り）。`error.code` の語彙は `packages/core/src/errors.ts` が正本
 - CL-2 コマンドの一覧とオプションは `dg --help`（各コマンドは `dg <コマンド> --help`）が正本
-- CL-3 書き込むコマンドは `commit.mode` に従ってコミットする。作成・claim・Iteration の開始など採番と排他の操作（SY-3）、承認者・強制の理由・`--auto` を記録する操作（PR に記録する `dg pr ready`・`dg pr merge` を除く）、関所・Workflow・マージ（`dg merge`）の記録、データの置き場所の変更は、設定によらず即座にコミットし、ためた変更も一緒に push する（正本は各コマンドの `immediate`）
+- CL-3 書き込むコマンドは `commit.mode` に従ってコミットする。作成・claim など採番と排他の操作（SY-3）、`--approved-by` の承認者・強制の理由・`--auto` を記録する操作（PR に記録する `dg pr ready`・`dg pr merge` を除く）、関所・Workflow・`dg merge` の記録、データの置き場所の変更は、設定によらず即座にコミットし、ためた変更も一緒に push する（正本は各コマンドの `immediate`）
 - CL-4 `ticket import` は下書きの配列を 1 コミットで取り込み、取り込めない下書きがあれば起票せずに拒む（形と条件は `guide import`）
 - CL-5 `dg guide <topic>` は、各手のやり方を `config.yaml` の値で埋めて出す。`guide.notes.<topic>` の文書は題名の直後（節なら見出しの直後）に差し込み、読めなければ警告を出す。`--section <節>` は節だけを出し（重ねると順につなぐ）、ない節は使い方の誤りとして一覧を添えて失敗する。段階・次の手は Core が返す（EX-3。[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - CL-6 CLI はロジックを持たず、Core のコマンド定義（`packages/core/src/commands/`）を写す
