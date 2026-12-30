@@ -19,7 +19,7 @@ import { sync } from "../commands/sync.js";
 import { ticketCreate, ticketUpdate } from "../commands/ticket.js";
 import { attributesFile, mergeBase, mergeDocuments, mergeDriverCommandLine } from "./merge.js";
 import { checkOutside, recordBaseline } from "./outside.js";
-import { CONFLICT_REMEDY, UNRESOLVABLE_REMEDY, withWrite } from "./write.js";
+import { CONFLICT_REMEDY, unresolvableRemedy, withWrite } from "./write.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -1077,7 +1077,9 @@ describe("同期のマージドライバ", () => {
     expect(synced.data.conflict_fields).toEqual([]);
     const text = synced.warnings.join("\n");
     expect(text).toContain("config.yaml");
-    expect(text).toContain(UNRESOLVABLE_REMEDY);
+    expect(text).toContain(unresolvableRemedy(b.repo));
+    // データの置き場所を変えていないボードでは、コードのリモートの deguboard を指す
+    expect(text).toContain("git rebase origin/deguboard in the deguboard worktree");
     expect(text).not.toContain(CONFLICT_REMEDY);
   });
 
@@ -1094,7 +1096,7 @@ describe("同期のマージドライバ", () => {
     expect(synced.data.conflict_fields).not.toEqual([]);
     const text = synced.warnings.join("\n");
     expect(text).toContain(CONFLICT_REMEDY);
-    expect(text).not.toContain(UNRESOLVABLE_REMEDY);
+    expect(text).not.toContain(unresolvableRemedy(b.repo));
   });
 });
 
@@ -1208,7 +1210,7 @@ describe("dg sync --resolve（SY-4）", () => {
     expect(synced.data.status).toMatchObject({ ahead: 1, behind: 1, dirty: false });
     expect(synced.warnings.join("\n")).toContain("Conflicts that --resolve cannot resolve remain");
     expect(synced.warnings.join("\n")).toContain("config.yaml");
-    expect(synced.warnings.join("\n")).toContain(UNRESOLVABLE_REMEDY);
+    expect(synced.warnings.join("\n")).toContain(unresolvableRemedy(b.repo));
     expect((await git(b.repo.dataDir, ["status", "--porcelain"])).stdout).toBe("");
     // 途中で止めず rebase を中止したので、REBASE_HEAD が残らない
     const rebasing = await git(b.repo.dataDir, ["rev-parse", "-q", "--verify", "REBASE_HEAD"]).then(
