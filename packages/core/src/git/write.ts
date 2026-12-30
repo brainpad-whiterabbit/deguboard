@@ -4,6 +4,7 @@
 
 import { OperationError } from "../errors.js";
 import { dataTargetOf, type Config, type DataTarget } from "../model/config.js";
+import { shellQuote } from "../shell-quote.js";
 import type { Store } from "../storage/store.js";
 import { withLock } from "./lock.js";
 import {
@@ -38,14 +39,20 @@ import {
  * 同期の競合の戻し方（SY-4・dg guide overview の「When sync stops」）。
  * 競合のどちらの値を残すかは人が決める（--auto でも自動で選ばない）ので、競合したフィールドがあるときの書き込みの失敗・警告と
  * sync の警告はこの文言で、人に remote か local を選んでもらい dg sync --resolve を 1 回呼ぶ手順を案内する
- * （競合したフィールドのない sync の警告は UNRESOLVABLE_REMEDY を添える）
+ * （競合したフィールドのない sync の警告は unresolvableRemedy を添える）
  */
 export const CONFLICT_REMEDY =
   'Do not choose yourself. Show each conflicted field with its local and remote values (data.conflict_fields of dg sync) and ask the human, as a choice, whether to take remote (the remote values) or local (the local values), then call dg sync --resolve <remote|local> once with the chosen side (only the conflicted fields take that side\'s value, and the taken and discarded values are returned in data.resolved. It is not chosen automatically even with --auto. See "When sync stops" in dg guide overview)';
 
-/** dg sync --resolve でも解けない競合（マージドライバの対象でないファイル）の戻し方。行単位の競合なので人が解く */
-export const UNRESOLVABLE_REMEDY =
-  'Do not resolve it yourself; tell the human. The human starts git rebase <remote>/deguboard in the deguboard worktree, resolves the file, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)';
+/**
+ * dg sync --resolve でも解けない競合（マージドライバの対象でないファイル）の戻し方。行単位の競合なので人が解く。
+ * rebase の先は、取り込みが使ったデータのリモートとブランチ（git.data_remote・git.data_branch）にする。名前を固定すると、
+ * ブランチ名を変えたボードで、ないブランチか、共有のデータのリポジトリにある別のカンバンのブランチへの rebase を案内してしまう
+ */
+export function unresolvableRemedy(repo: Pick<GitRepo, "dataRemote" | "dataBranch">): string {
+  const target = shellQuote(`${repo.dataRemote}/${repo.dataBranch}`);
+  return `Do not resolve it yourself; tell the human. The human starts git rebase ${target} in the deguboard worktree, resolves the file, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`;
+}
 
 /**
  * 取り込みでドライバが自動で解いたフィールド（同じ status の時刻。SY-4）の警告。書き込みの取り込みも sync と同じに報告する。

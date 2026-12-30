@@ -32,7 +32,7 @@
 
 - `packages/core/src/model/ticket.ts`（`origin`・`origin_cause` の形）・`packages/core/src/commands/ticket.ts`（受ける値と拒む値）・`packages/core/src/commands/commands-flow-ticket.test.ts`
 - `packages/core/src/commands/run.ts`（`run review-result`）・`packages/core/src/model/metrics.ts`（原因ごとの数の合計）
-- `packages/core/src/run/review-list.ts`（指摘の一覧の形・残す指摘・消すとき・前の版がローカルに置いた一覧の扱い）
+- `packages/core/src/run/review-list.ts`（指摘の一覧の形・残す指摘・消すとき）
 
 ## 理由
 

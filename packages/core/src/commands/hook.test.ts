@@ -1039,12 +1039,20 @@ describe("バックグラウンドで起動した見直し役（t638）", () => 
     fix: null,
   });
   const pendingFile = (ctx: CommandContext) => path.join(ctx.repo.localDir, "reviews", "t1.json");
-  /** 先に閉じられて書く先を失った見直し役の結果を、保留と保留の回（run が null）として置く（t637 で残った形） */
-  const holdPending = async (ctx: CommandContext, reason: string) => {
+  /**
+   * 先に閉じられて書く先を失った見直し役の結果を、run review-result が保留にしたときの形で置く（t637）：保留の結果と
+   * 保留の回（run が null。deguboard-local）と、一覧の回（データのブランチ）。時刻は今の seconds 秒後
+   */
+  const holdPending = async (ctx: CommandContext, reason: string, seconds = 0) => {
     const review = { heavy: 0, light: 1, passed: true };
-    const at = toIsoDateTime(new Date());
+    const at = toIsoDateTime(new Date(Date.now() + seconds * 1000));
     await putPendingReview(ctx.repo, "t1", { review, at });
-    await putReviewRound(ctx.repo, "t1", { run: null, at, review, findings: [finding(reason)] });
+    await putReviewRound(ctx.repo, "t1", { run: null, at, review });
+    await withWrite(
+      ctx,
+      () => putListedRound(ctx.repo, "t1", [], { at, findings: [finding(reason)] }),
+      { message: "Record the review findings: t1" },
+    );
   };
   const prLines = async (ctx: CommandContext) =>
     unfixedLightLines((await readReviewFindings(ctx.repo, "t1"))!.rounds, undefined, []);
@@ -1152,7 +1160,8 @@ describe("バックグラウンドで起動した見直し役（t638）", () => 
     await call(ctx, "PostToolUse", launched(parent, "a1", prompt));
     const [opened] = await peekRunningRuns(ctx.repo);
     await runCommand(runReviewResult, ctx, { ticket: "t1", findings: [finding("名前が長い")] });
-    await holdPending(ctx, "テスト名が長く、読み取りにくい");
+    // Run の結果とは別の秒に置く（同じ秒だと一覧の回を置き換える）
+    await holdPending(ctx, "テスト名が長く、読み取りにくい", 5);
 
     await subagentRecord(subagent("a1"), prompt, 1);
     const { view } = await stop(ctx, subagent("a1"));
@@ -1174,30 +1183,17 @@ describe("バックグラウンドで起動した見直し役（t638）", () => 
     const { view } = await stop(ctx, subagent("a1"));
     expect(view.done).toContainEqual(expect.stringContaining("pending review result"));
     const rounds = (await readReviewRounds(ctx.repo, "t1"))!.rounds;
-    expect(rounds.map((r) => [r.run, r.findings?.[0]?.reason])).toEqual([
-      [opened!.id, "新しい保留"],
-    ]);
+    expect(rounds.map((r) => r.run)).toEqual([opened!.id]);
+    expect(await prLines(ctx)).toEqual([expect.stringContaining("新しい保留")]);
   });
 
   it("見直し役が保留の結果を書き直していたら、Run に結び付かなかった前の回はデータのブランチの一覧からも外す（t1247）", async () => {
     const { ctx, parent, subagent } = await prepared();
     await call(ctx, "PostToolUse", launched(parent, "a1", prompt));
     const [opened] = await peekRunningRuns(ctx.repo);
-    // run review-result が保留にしたときの形：保留の結果と回（deguboard-local）と、一覧の回（データのブランチ）。
     // 2 回を別の秒に置く（同じ秒の呼び直しは一覧の回を置き換えるので、外す経路を通らない）
-    const review = { heavy: 0, light: 1, passed: true };
-    const hold = async (reason: string, seconds: number) => {
-      const at = toIsoDateTime(new Date(Date.now() + seconds * 1000));
-      await putPendingReview(ctx.repo, "t1", { review, at });
-      await putReviewRound(ctx.repo, "t1", { run: null, at, review });
-      await withWrite(
-        ctx,
-        () => putListedRound(ctx.repo, "t1", [], { at, findings: [finding(reason)] }),
-        { message: "Record the review findings: t1" },
-      );
-    };
-    await hold("書き直す前の指摘", 1);
-    await hold("書き直した指摘", 2);
+    await holdPending(ctx, "書き直す前の指摘", 1);
+    await holdPending(ctx, "書き直した指摘", 2);
     expect(await prLines(ctx)).toHaveLength(2);
 
     await subagentRecord(subagent("a1"), prompt, 1);
