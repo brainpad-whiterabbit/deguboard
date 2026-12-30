@@ -73,11 +73,20 @@ describe("既定のブランチが main でないリポジトリの init と最�
     expect((await git(claimed.data.worktree!, ["rev-parse", "HEAD"])).stdout.trim()).toBe(tip);
   });
 
-  it("--base-branch を渡したときは、main のないリポジトリでも渡した値を書き、base のことは知らせない", async () => {
+  it("--base-branch を渡したときは、main のないリポジトリでも渡した値を書き、base のことは知らせない。リモートにない base の claim は、原因と直し方を警告する", async () => {
     const clone = await masterRemoteClone();
     const { warnings, ctx } = await initIn(clone, { base_branch: "trunk" });
     expect(ctx.store.teamConfig.git.base_branch).toBe("trunk");
     expect(warnings.join("\n")).not.toContain("git.base_branch");
+    // リモートのあるリポジトリで base がない（前の版で作ったボードの main など）ときの claim
+    await runCommand(ticketCreate, ctx, { title: "A" });
+    const claimed = await runCommand(ticketClaim, ctx, { ticket: "t1", branch: "first" });
+    expect(claimed.data).toMatchObject({ status: "in_progress", worktree: null });
+    const warning = claimed.warnings.find((w) => w.startsWith("Could not create the worktree"));
+    expect(warning).toContain("because the ticket's base branch trunk does not exist on origin");
+    expect(warning).toContain(
+      "(dg config set git.base_branch <branch>; this checkout is on master), then run dg ticket unclaim t1 and claim t1 again",
+    );
   });
 
   it("main がなく既定のブランチもわからない（リモートがない）と、init は main を書いて直し方を警告し、claim の警告は原因と git.base_branch の直し方を示す", async () => {
