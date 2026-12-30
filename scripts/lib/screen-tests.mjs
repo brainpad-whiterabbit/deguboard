@@ -30,6 +30,7 @@ const SCREEN_SUITES = ["test:layout", "test:vscode"];
  *   setup-check.ts・uninstall.ts・skill-files.ts・hook-settings.ts は、VS Code の実機だけが開くので test:vscode だけ（t1514）。
  *   準備が呼ぶコマンドや検査が画面から動かすコマンドを増やしたら、その定義のファイルをここに足す（コマンドの定義と、
  *   準備の直の import と、グラフを組むモデルと workflow/diagram.ts の直の import の漏れは test/scripts/screen-tests.test.ts が見る）
+ * - 依存：pnpm-lock.yaml（t1560）。理由は下の行のコメント
  * - それぞれの検査のファイルと vitest の設定
  */
 export const SCREEN_PATHS = [
@@ -57,6 +58,10 @@ export const SCREEN_PATHS = [
     pattern: /^packages\/core\/test\/helpers\/git-fixture\.ts$/,
     suites: ["test:layout", "test:vscode"],
   },
+  // 依存（react・vite など）を上げると画面が変わりうる。package.json ではなく lockfile で選ぶのは、パッケージの版だけを上げる変更
+  // （mise run release:version）も package.json を変えるため。lockfile はパッケージ自身の版を持たないので、依存の変更だけに当たる。
+  // どの依存が変わったかはパスではわからないので、画面に関わらない依存の変更でも回る
+  { pattern: /^pnpm-lock\.yaml$/, suites: ["test:layout", "test:vscode"] },
   { pattern: /^(?:test\/layout\/|vitest\.layout\.config\.ts$)/, suites: ["test:layout"] },
   { pattern: /^(?:test\/vscode\/|vitest\.vscode\.config\.ts$)/, suites: ["test:vscode"] },
 ];

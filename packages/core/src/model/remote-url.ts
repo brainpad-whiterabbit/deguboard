@@ -1,6 +1,6 @@
 // リモートの URL の見分け方・読み方（ホストとパスは remoteRepoKey だけが読む）・比べ方と、データのリモートの値（名前か URL）を手元のリモートに結ぶ判定。
 // git もファイルも読まない（事実は呼び出し側の git/repo.ts が読んで渡す。ADR-033）。
-// Stop のフックの速い経路（git/repo.ts）も読むので、何も読まない shell-quote.ts のほかは import しない
+// Stop のフックの速い経路（git/repo.ts と git/run.ts）も読むので、何も読まない shell-quote.ts のほかは import しない
 
 import { shellQuote as q } from "../shell-quote.js";
 
@@ -38,7 +38,8 @@ function shownUser(scheme: string, userinfo: string): string {
 /**
  * git の出力など、文の中にある URL の認証情報を displayRemoteUrl と同じ決まりで落とす。
  * git は接続の失敗では URL を自分で伏せるが、認証の失敗では利用者名を残す
- * （could not read Password for 'https://<token>@host'）ため、出力をそのまま出さずにこれを通す（t1525）
+ * （could not read Password for 'https://<token>@host'。t1525）。git と gh の失敗の文は、呼ぶ側ごとでなく
+ * git/run.ts がまとめてこれを通す（t1553）
  */
 export function redactUrlCredentials(text: string): string {
   return text.replace(
