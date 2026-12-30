@@ -5,7 +5,7 @@ after:
     - t1543
   t1545:
     - t1549
-pending_approval: true
+pending_approval: false
 details:
   t1540:
     scope: pasteViaClipboard の貼り付けが失敗したときのクリップボードの復元だけ。成功時と、最初に読めなかったときの動きは変えない
@@ -39,3 +39,5 @@ details:
     scope: commit.mode の説明（英語と日本語訳）と要件 CL-3 の文だけ。振る舞いは変えない
     approach: Iteration に関わる ticket move を足し、承認の記録は --approved-by を渡したときと書き、訳の表と snapshot を更新する
     tier: standard
+approved_by: maji
+approved_at: 2026-12-30T14:21:22Z
