@@ -5,7 +5,14 @@ import { App } from "../app.js";
 import { HostProvider, type Host } from "../host.js";
 import { parseRoute } from "../router.js";
 import { StoreProvider } from "../store.js";
-import { iteration, iterationDetail, mockClient, ticket } from "../test-helpers.js";
+import {
+  iteration,
+  iterationDetail,
+  markedText,
+  mockClient,
+  ticket,
+  type MockClient,
+} from "../test-helpers.js";
 import { createUiState, memoryBackend } from "../ui-state.js";
 // 持ち越しの求め方の写しを照らすためだけに core の実行時のコード（carriedOverFrom）を取り込む（画面のコードは型だけを取る）
 import { carriedOverFrom as coreCarriedOverFrom } from "@deguboard/core";
@@ -125,14 +132,22 @@ describe("履歴のまとめ方", () => {
   });
 });
 
-function sidebarHost(): Host {
-  return {
+/** 左パネルの Host で、今のハッシュの画面を描く。見た目の状態は描くたびに空から始める。open は詳細を開く口（既定は何もしない） */
+function mount(client: MockClient, open: Host["open"] = () => {}) {
+  const host: Host = {
     surface: "sidebar",
-    open: () => {},
+    open,
     show: () => {},
     copy: async () => {},
     state: createUiState(memoryBackend()),
   };
+  render(
+    <StoreProvider client={client}>
+      <HostProvider host={host}>
+        <App />
+      </HostProvider>
+    </StoreProvider>,
+  );
 }
 
 describe("Iteration の行", () => {
@@ -161,13 +176,7 @@ describe("Iteration の行", () => {
       ticket({ id: "t5", status: "todo", iteration: "s4", epic: "e1" }),
       ticket({ id: "t6", status: "done", iteration: "s5" }),
     ];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     const row = (await screen.findByText("左パネルを主画面にする")).closest(".history-row")!;
     expect(row.querySelector("small")!.textContent).toBe(
       "10/20–11/01 · 13 日 ・ e1 2, Epic なし 2",
@@ -226,13 +235,7 @@ describe("Iteration の行の 1 段目と 2 段目", () => {
       ticket({ id: "t1", status: "done", iteration: "s4" }),
       ticket({ id: "t2", status: "done", iteration: "s5" }),
     ];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     const none = (await screen.findByText("目標なし")).closest(".history-row")!;
     // started_at のないもの（記録する前に始めた）は開始を「不明」と出す
     expect(none.querySelector("small")!.textContent).toBe("開始は不明 ・ 11/01 00:00 に閉じた");
@@ -276,13 +279,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t3", status: "abandoned", iteration: "s4" }),
     ];
     client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("sprint4");
     const item = document.querySelector<HTMLDetailsElement>("details.history-item")!;
     item.open = true;
@@ -324,13 +321,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t2", status: "abandoned", iteration: "s5" }),
     ];
     client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("sprint4");
     const items = [...document.querySelectorAll<HTMLDetailsElement>("details.history-item")];
     for (const item of items) {
@@ -359,13 +350,7 @@ describe("サイドバーの履歴", () => {
     };
     // e1 のチケットは t2（in_progress）だけで、終わったものはない
     client.data.tickets[1]!.iteration = "s1";
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     const row = (await screen.findByText("最初の版")).closest(".history-epic")!;
     expect(row.querySelector(".progress")).toBeNull();
     expect(row.closest("details")).toBeNull();
@@ -400,13 +385,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t2", status: "todo", iteration: "s1" }),
     ];
     const opened: unknown[] = [];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={{ ...sidebarHost(), open: (r) => opened.push(r) }}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client, (r) => opened.push(r));
     const row = (await screen.findByText("空の目標")).closest<HTMLElement>(".history-row")!;
     expect(row.closest("details")).toBeNull();
     expect(row.tagName).toBe("DIV");
@@ -451,13 +430,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t5", status: "done", epic: "e2" }),
     ];
     const opened: unknown[] = [];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={{ ...sidebarHost(), open: (r) => opened.push(r) }}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client, (r) => opened.push(r));
     const row = (await screen.findByText("最初の版")).closest(".history-epic")!;
     expect([...row.querySelectorAll(".counts > span")].map((b) => b.textContent)).toEqual([
       "2",
@@ -526,13 +499,7 @@ describe("サイドバーの履歴", () => {
       shallow: false,
       incomplete: [],
     });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await waitFor(() => expect(document.querySelectorAll(".history-ticket")).toHaveLength(4));
     // 日付の見出しはなく、1 本の一覧
     expect(document.querySelector(".history-group")).toBeNull();
@@ -621,13 +588,7 @@ describe("サイドバーの履歴", () => {
         }),
       ];
       client.handlers["history"] = history;
-      render(
-        <StoreProvider client={client}>
-          <HostProvider host={sidebarHost()}>
-            <App />
-          </HostProvider>
-        </StoreProvider>,
-      );
+      mount(client);
     };
     const ids = () =>
       [...document.querySelectorAll(".history-list code")].map((c) => c.textContent);
@@ -678,13 +639,7 @@ describe("サイドバーの履歴", () => {
     client.data.tickets = Array.from({ length: 70 }, (_, n) =>
       ticket({ id: `t${n + 1}`, title: `チケット ${n + 1}`, status: "done" }),
     );
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     const more = await screen.findByRole("button", { name: "ほか 62 件" });
     fireEvent.click(more);
     expect(document.querySelectorAll(".history-ticket")).toHaveLength(58);
@@ -727,13 +682,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t5", title: "別の題", status: "done", iteration: "s2" }),
     ];
     client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("sprint4");
     const items = () => [...document.querySelectorAll<HTMLDetailsElement>("details.history-item")];
     const codes = (d: Element) =>
@@ -798,13 +747,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t6", title: "設定", status: "abandoned", iteration: "s3" }),
     ];
     client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("sprint4");
     const items = () => [...document.querySelectorAll<HTMLDetailsElement>("details.history-item")];
     const lists = (d: Element) =>
@@ -844,13 +787,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t1", title: "検索の欄", status: "done", iteration: "s4" }),
       ticket({ id: "t2", title: "一覧", status: "done", iteration: "s4" }),
     ];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("sprint4");
     const item = () => document.querySelector<HTMLDetailsElement>("details.history-item")!;
     const search = screen.getByRole("searchbox");
@@ -885,13 +822,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t3", title: "検索の印", status: "todo", epic: "e2" }),
       ticket({ id: "t4", title: "設定", status: "done", epic: "e2" }),
     ];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("二番目");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "検索" } });
     const items = [...document.querySelectorAll<HTMLDetailsElement>("details.history-item")];
@@ -926,13 +857,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t2", title: "一覧", status: "done", epic: "e1" }),
       ticket({ id: "t3", title: "設定", status: "done", epic: "e2" }),
     ];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("二番目");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "T1" } });
     const items = [...document.querySelectorAll<HTMLDetailsElement>("details.history-item")];
@@ -985,13 +910,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t6", title: "別の題", status: "done", iteration: "s1" }),
     ];
     client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("検索を直す");
     const items = () => [...document.querySelectorAll<HTMLDetailsElement>("details.history-item")];
     const ids = () => items().map((d) => d.querySelector("summary code")!.textContent);
@@ -1065,13 +984,7 @@ describe("サイドバーの履歴", () => {
       ticket({ id: "t3", title: "並び", status: "done", epic: "e2" }),
       ticket({ id: "t4", title: "別の題", status: "done", epic: "e4" }),
     ];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("二番目");
     const rows = () => [...document.querySelectorAll<HTMLElement>(".history-item")];
     const ids = () => rows().map((d) => d.querySelector(".history-row code")!.textContent);
@@ -1110,13 +1023,7 @@ describe("タブを移って戻ったとき", () => {
       ticket({ id: "t3", title: "一覧", status: "done" }),
     ];
     client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     const codes = () =>
       [...document.querySelectorAll(".history-list code")].map((c) => c.textContent);
     await waitFor(() => expect(codes()).toHaveLength(3));
@@ -1159,13 +1066,7 @@ describe("タブを移って戻ったとき", () => {
       reads++;
       return { events: [], shallow: false, incomplete: [] };
     };
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByText("sprint4");
     const itemOf = (text: string) =>
       screen.getByText(text).closest<HTMLDetailsElement>("details.history-item")!;
@@ -1211,13 +1112,7 @@ describe("履歴のハッシュ", () => {
       ticket({ id: "t2", title: "ログアウト", status: "abandoned" }),
     ];
     client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await waitFor(() =>
       expect(
         [...document.querySelectorAll(".history-list .ticket-row code")].map((c) => c.textContent),
@@ -1240,13 +1135,7 @@ describe("履歴のハッシュ", () => {
       ticket({ id: "t3", title: "一覧", status: "done" }),
     ];
     client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     const group = await screen.findByRole("group", { name: "結果" });
     const names = () =>
       within(group)
@@ -1266,13 +1155,7 @@ describe("履歴のハッシュ", () => {
     const client = mockClient();
     client.data.tickets = [ticket({ id: "t2", title: "ログアウト", status: "abandoned" })];
     client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     const group = await screen.findByRole("group", { name: "結果" });
     expect(within(group).getByRole("button", { name: "中止 1" })).toBeTruthy();
     expect(document.querySelector(".history-abandoned")!.textContent).toBe("中止");
@@ -1288,13 +1171,7 @@ describe("履歴のハッシュ", () => {
       window.location.hash = `#/history?view=${view}`;
       const client = mockClient();
       client.handlers["history"] = () => ({ events: [], shallow: false, incomplete: [] });
-      render(
-        <StoreProvider client={client}>
-          <HostProvider host={sidebarHost()}>
-            <App />
-          </HostProvider>
-        </StoreProvider>,
-      );
+      mount(client);
       const search = await screen.findByRole("searchbox", { name: label });
       expect(search.getAttribute("placeholder")).toBe(placeholder);
       cleanup();
@@ -1322,13 +1199,7 @@ describe("履歴のタブ・Iteration の行・Epic の見方", () => {
     client.data.tickets[0]!.iteration = "s1";
     client.data.tickets[1]!.iteration = "s2";
     const opened: unknown[] = [];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={{ ...sidebarHost(), open: (r) => opened.push(r) }}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client, (r) => opened.push(r));
     const tab = await screen.findByRole("link", { name: /履歴/ });
     expect(tab.textContent).toBe("履歴");
     fireEvent.click(tab);
@@ -1387,13 +1258,7 @@ describe("履歴のタブ・Iteration の行・Epic の見方", () => {
       incomplete: [],
     });
     const opened: unknown[] = [];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={{ ...sidebarHost(), open: (r) => opened.push(r) }}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client, (r) => opened.push(r));
     await screen.findByRole("heading", { level: 1, name: "履歴" });
     const row = document.querySelector(".history-row")!;
     expect(row.querySelector("small")!.textContent).toBe("開始は不明 ・ 閉じた日は不明 ・ e1 2");
@@ -1428,38 +1293,17 @@ describe("履歴のタブ・Iteration の行・Epic の見方", () => {
     ]);
   });
 
-  it("閉じた Iteration の見出しの吹き出しから振り返るを頼め、先頭がおすすめになる", async () => {
+  it("閉じた Iteration の見出しの吹き出しは先頭のおすすめが振り返るで、選ぶと小窓が振り返るを選んだ状態で開き、エラーなく依頼文が出て、ask は historyRow で呼ばれる", async () => {
     window.location.hash = "#/history";
     const client = mockClient();
     client.data.iterations = [iteration({ id: "s1", name: "最初", status: "closed" })];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByRole("heading", { level: 1, name: "履歴" });
     fireEvent.click(document.querySelector(".history-row .ask-bubble")!);
-    await waitFor(() => expect(document.querySelector(".ask-menu-item")).toBeTruthy());
-    const items = [...document.querySelectorAll(".ask-menu-item > span:first-child")];
-    expect(items.map((s) => s.textContent)[0]).toBe("振り返る");
-  });
-
-  it("閉じた Iteration の見出しから振り返るを選ぶと、小窓が振り返るを選んだ状態で開き、エラーなく依頼文が出て、ask は historyRow で呼ばれる", async () => {
-    window.location.hash = "#/history";
-    const client = mockClient();
-    client.data.iterations = [iteration({ id: "s1", name: "最初", status: "closed" })];
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
-    await screen.findByRole("heading", { level: 1, name: "履歴" });
-    fireEvent.click(document.querySelector(".history-row .ask-bubble")!);
-    fireEvent.click(await screen.findByRole("menuitem", { name: /振り返る/ }));
+    const retro = await screen.findByRole("menuitem", { name: /振り返る/ });
+    expect(document.querySelector(".ask-menu-item")).toBe(retro);
+    expect(markedText(retro)).toBe("振り返るおすすめ");
+    fireEvent.click(retro);
 
     const composer = await screen.findByRole("region", { name: "エージェントに頼む" });
     // 選んだ頼むことが札で押されたままになり、入力欄はエラーを出さずに描かれる
@@ -1482,13 +1326,7 @@ describe("履歴のタブ・Iteration の行・Epic の見方", () => {
     const client = mockClient();
     client.data.iterations = [iteration({ id: "s1", name: "最初", status: "closed" })];
     client.handlers["iteration.show"] = () => iterationDetail(client.data.iterations[0]!);
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByRole("heading", { level: 1, name: /最初/ });
     fireEvent.click(document.querySelector("h1.ask-title .ask-bubble")!);
     await waitFor(() => expect(document.querySelector(".ask-menu-item")).toBeTruthy());
@@ -1508,13 +1346,7 @@ describe("履歴のタブ・Iteration の行・Epic の見方", () => {
     client.data.iterations = [iteration({ id: "s1", name: "最初", status: "closed" })];
     client.data.tickets[0]!.epic = "e3";
     client.data.tickets[0]!.iteration = "s1";
-    render(
-      <StoreProvider client={client}>
-        <HostProvider host={sidebarHost()}>
-          <App />
-        </HostProvider>
-      </StoreProvider>,
-    );
+    mount(client);
     await screen.findByRole("heading", { level: 1, name: "履歴" });
     fireEvent.click(screen.getByRole("button", { name: /^Epic/ }));
     await waitFor(() => expect(window.location.hash).toBe("#/history?view=epic"));
