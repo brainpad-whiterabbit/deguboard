@@ -1,0 +1,11 @@
+ticket: t1576
+rounds:
+  - at: 2026-12-30T17:51:40Z
+    findings:
+      - severity: light
+        category: 参考節との食い違い
+        cause: ticket
+        file: packages/core/src/commands/hook.test.ts
+        line: 1042
+        reason: 参考節にない hook.test.ts・pr.test.ts・ADR-036 を変え、参考節にある orphan-review.test.ts・run.ts・ticket.ts は変えていない。消した findings・handed の形を使っていたテストと、その扱いを指す ADR の 1 行を直す変更なので、どれも範囲の内で必要な変更。参考節の 3 ファイルは消した処理を直接使っておらず、変えなくてよい
+        fix: コードの手直しは要らない。参考節を実際に変えたファイルに合わせるなら、hook.test.ts・pr.test.ts・ADR-036 を足す
