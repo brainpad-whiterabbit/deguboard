@@ -2,6 +2,9 @@
 //   - 実行中の Run は deguboard-local/runs/<id>.json に、runs/ と同じスキーマ（finished_at・result は null）で置く。Git には入れない
 //   - finish で runs/<id>.json（完了時の集計）を書き、実行中の記録を消す。チケットの操作に付随して閉じるとき（RN-6）は
 //     closeRun をその操作の書き込みの中で呼び、同じコミットに入れる
+//   - 集計のある実行中の記録は閉じた Run として扱う（実行中の一覧に出さない）。閉じた処理のほかが記録を消すのは、集計を
+//     コミットし終えた後だけ（running-judge.ts）。集計を書いてからコミットまでの間に消すと、続く処理が例外で終わって
+//     集計が消えたとき（push の拒否でコミットを捨ててやり直す書き込みなど）、閉じ直す元がなくなる
 //   - 同じチケットと step の二重の start は、deguboard-local/locks/ のロックの中で実行中の記録を見て拒否する
 //   - チケットの frontmatter には書き足さない。チケットの Run は Run の ticket から引く（書き足すと Run のたびにチケットが衝突する）
 //   - 見直しの指摘の一覧は Run に書かず、データのブランチの reviews/<ticket>.yaml に置く（review-list.ts）。ここには回と Run の結び付きだけを置く
@@ -12,6 +15,7 @@
 import { mkdir, readdir, readFile, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { OperationError } from "../errors.js";
+import { committedFiles, writeInProgress } from "../git/committed.js";
 import { withLock } from "../git/lock.js";
 import type { GitRepo } from "../git/repo.js";
 import { withWrite, type WriteContext, type WriteOutcome } from "../git/write.js";
@@ -37,6 +41,7 @@ import { pathExists } from "../storage/exists.js";
 import type { Issue } from "../storage/issue.js";
 import { DIRS, runPath, TRANSCRIPTS_DIR, transcriptPath } from "../storage/paths.js";
 import type { Store } from "../storage/store.js";
+import { judgeRunning } from "./running-judge.js";
 
 /**
  * 書く先の見直しの Run がまだないときに置く、保留の見直しの結果（deguboard-local/reviews/<ticket>.json。RN-9）。
@@ -429,17 +434,55 @@ async function readLocalRuns(repo: RunDirs): Promise<{ runs: Doc<Run>[]; issues:
 }
 
 /**
- * 終わっていない Run を読む。集計のコミットの後、実行中の記録を消す前に止まった finish の残り
- * （runs/ に同じ ID の集計があるもの）はここで消す。呼び出し側がロックを持つ
+ * 集計のある実行中の記録（ids）のうち、集計をコミットし終えたもの（消してよい残り）。決めるのは judgeRunning。
+ * git と書き込みのロックを読むのは ids があるときだけで、git は ids の数によらず 1 回（集計のない実行中の記録だけのふつうの読みでは呼ばない）。
+ * ownsWrite は、呼び出し側が書き込みのロックを持つとき（closeRun）だけ true にする。ほかの書き込みは途中にないので、HEAD にあれば
+ * コミットし終えている。持たない・分からない呼び出し側（読み・start）は、ロックを生きた持ち主が持つ間は消さない
+ */
+async function settledSummaries(
+  repo: RunDirs,
+  ids: readonly string[],
+  ownsWrite = false,
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  // 呼び出し側は Run のロックを持つ。集計を書く処理（closeRun）は Run のロックを待つので、ここで見える集計はどれも前に書かれたもので、
+  // 書いた書き込みが途中なら、その書き込みのロックがまだ見える。後から始まる書き込みが捨てるのは自分のコミットだけ
+  const writing = ownsWrite ? false : await writeInProgress(repo);
+  const committed = await committedFiles(
+    repo,
+    ids.map((id) => runPath(id)),
+  );
+  return new Set(
+    ids.filter(
+      (id) =>
+        judgeRunning({ summary: true, committed: committed.has(runPath(id)), writing }) ===
+        "leftover",
+    ),
+  );
+}
+
+/**
+ * 終わっていない Run を読む。runs/ に同じ ID の集計がある記録は閉じた Run なので返さない。そのうち、集計のコミットの後、
+ * 実行中の記録を消す前に止まった finish の残りはここで消し、集計をコミットし終えていないものは残す。呼び出し側がロックを持つ
  */
 async function pruneRunning(repo: RunDirs): Promise<{ runs: Doc<Run>[]; issues: Issue[] }> {
   const { runs, issues } = await readLocalRuns(repo);
   const running: Doc<Run>[] = [];
+  const closed: string[] = [];
   for (const run of runs) {
-    if (await hasSummary(repo, run.id)) await removeRunning(repo, run.id);
+    if (await hasSummary(repo, run.id)) closed.push(run.id);
     else running.push(run);
   }
+  for (const id of await settledSummaries(repo, closed)) await removeRunning(repo, id);
   return { runs: running, issues };
+}
+
+/**
+ * 集計のある Run の実行中の記録を、集計をコミットし終えていれば消す。閉じる処理（closeRun）が「もう閉じている」と拒否する前に呼ぶ。
+ * closeRun は呼び出し側の書き込みのロックの中で動くので、ほかの書き込みは途中にない
+ */
+async function removeIfSettled(repo: RunDirs, id: string): Promise<void> {
+  if ((await settledSummaries(repo, [id], true)).has(id)) await removeRunning(repo, id);
 }
 
 async function withRunLock<T>(repo: RunDirs, fn: () => Promise<T>): Promise<T> {
@@ -481,7 +524,7 @@ export function runAgentByTicket(
 
 /**
  * 終わっていない Run を、ロックを取らず何も消さずに読む（一覧の表示のため）。
- * runs/ に同じ ID の集計がある記録（finish の残り）は、readRunningRuns と同じくファイルで確かめて除く。読めないファイルは飛ばす
+ * runs/ に同じ ID の集計がある記録（閉じた Run）は、readRunningRuns と同じくファイルで確かめて除く。読めないファイルは飛ばす
  */
 export async function peekRunningRuns(repo: RunDirs): Promise<Run[]> {
   const { runs } = await readLocalRuns(repo);
@@ -811,12 +854,12 @@ export interface FinishRunInput {
 }
 
 /**
- * 実行中の記録を読む。前の finish が集計を書いた後、実行中の記録を消す前に止まっていたら、記録を消してから拒否する。
- * 呼び出し側がロックを持つ
+ * 実行中の記録を読む。集計があれば拒否する。前の finish が集計をコミットした後、実行中の記録を消す前に止まっていたら、
+ * 記録を消してから拒否する（コミットの前の集計なら、記録は残す）。呼び出し側がロックを持つ
  */
 async function readRunningLocked(repo: RunDirs, id: RunId): Promise<Doc<Run>> {
   if (await hasSummary(repo, id)) {
-    await removeRunning(repo, id);
+    await removeIfSettled(repo, id);
     throw new OperationError("REJECTED", `Run ${id} is already finished`);
   }
   const result = await readDoc(repo.localDir, runPath(id), "json", runSchema, id);
@@ -883,13 +926,17 @@ async function closeRunLocked(
   delete closed["settling_since"];
   // 別のプロセスが先に閉じていないか、ファイルで確かめる（索引は古いことがある）
   if ((await hasSummary(repo, id)) || store.runs.has(id)) {
-    await removeRunning(repo, id);
+    await removeIfSettled(repo, id);
     throw new OperationError("REJECTED", `Run ${id} is already finished`);
   }
   return (await store.create("run", closed)).data;
 }
 
-/** 集計を書いた Run の実行中の記録を消す。ここで止まっても、次の start・finish・list が runs/ の集計を見て記録を消す */
+/**
+ * 集計を書いた Run の実行中の記録を消す。閉じた処理が、自分の書き込み（withWrite）が終わった後に呼ぶ（commit.mode が batch・manual で
+ * 集計がまとめ待ちに残るときも、書き込みは終わっているので消す）。ここで止まっても、集計のコミットの後の次の start・finish・list が、
+ * コミット済みの集計を見て記録を消す
+ */
 export async function dropRunning(repo: RunDirs, id: RunId): Promise<void> {
   await withRunLock(repo, () => removeRunning(repo, id));
 }

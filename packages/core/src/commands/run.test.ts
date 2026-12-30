@@ -735,12 +735,14 @@ describe("run", () => {
 
   it("集計のコミットの後、実行中の記録を消す前に止まっても、start・finish・list がその記録を消して進め、一覧の表示も実行中に数えない", async () => {
     const ctx = await prepared();
-    // 止まった finish の残りを作る：集計を書いた後に、実行中の記録を戻す
+    // 止まった finish の残りを作る：集計を書いてコミットした後に、実行中の記録を戻す
+    // （コミットの前の集計の記録は消さない。record-running.test.ts）
     const leftover = async (): Promise<{ run: Run; file: string }> => {
       const run = await start(ctx, "t1");
       const file = path.join(ctx.repo.localDir, "runs", `${run.id}.json`);
       const text = await readFile(file, "utf8");
       await runCommand(runFinish, ctx, { run: run.id, result: "success" });
+      await runCommand(commit, ctx, {});
       await writeFile(file, text);
       return { run, file };
     };
