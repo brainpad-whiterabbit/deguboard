@@ -12,6 +12,7 @@ import {
   outOfScopeReason,
   perspectiveGrades,
   selectIterations,
+  TEAM_METRICS,
   valueMarks,
 } from "../../scripts/lib/retro-metrics.mjs";
 
@@ -23,6 +24,13 @@ function def(id: string): string {
   const text = EXPECTED[id];
   if (text === undefined) throw new Error(`想定の定義がない：${id}`);
   return text;
+}
+
+/** チームの定義の文 */
+function teamDef(id: string): string {
+  const team = TEAM_METRICS[id];
+  if (team === undefined) throw new Error(`チームの定義がない：${id}`);
+  return team.definition;
 }
 
 /** 指標 1 つだけを持つ perspectives（定義の文はスクリプトの想定どおり） */
@@ -64,7 +72,7 @@ function facts(over: Partial<IterationFacts> = {}): IterationFacts {
 function input(id: string, it: IterationFacts, over: Partial<RetroInput> = {}): RetroInput {
   return {
     target: it.id,
-    perspectives: only(id),
+    perspectives: over.perspectives ?? only(id),
     expected: EXPECTED,
     iterations: [it],
     allSources: null,
@@ -181,6 +189,21 @@ describe("スクリプト対象外の判定", () => {
     expect(outOfScopeReason("lead-time", def("lead-time"), {})).toContain(
       "does not know the metric ID",
     );
+  });
+
+  it("チームの定義の指標は、文が TEAM_METRICS と同じなら対象にし、1 字でも違えば対象外にして文の直し場所を添える（t1539）", () => {
+    for (const id of ["added-after-start-rate", "ticket-cause-findings-per-reviewed"]) {
+      expect(outOfScopeReason(id, teamDef(id), EXPECTED)).toBeNull();
+      for (const changed of [`${teamDef(id)}.`, undefined]) {
+        const reason = outOfScopeReason(id, changed, EXPECTED);
+        expect(reason).toMatch(/^Out of scope: the definition differs/);
+        expect(reason).toContain("TEAM_METRICS of scripts/lib/retro-metrics.mjs");
+      }
+    }
+    // 推薦の文のままの added-after-start-rate も、今までどおり対象
+    expect(
+      outOfScopeReason("added-after-start-rate", def("added-after-start-rate"), EXPECTED),
+    ).toBeNull();
   });
 
   it("対象外の指標には値を出さず、理由だけを出す", () => {
@@ -868,6 +891,225 @@ describe("評価する指標の計算", () => {
       active_seconds_per_line: 3,
       missing_active_seconds: 1,
       check_ratio: 0.1,
+    });
+  });
+
+  describe("チームの定義の指標（t1539）", () => {
+    const team = (id: string, grade?: RetroGrade) => ({
+      perspectives: {
+        p: { metrics: { [id]: { definition: teamDef(id), ...(grade ? { grade } : {}) } } },
+      },
+    });
+    const started = "2026-01-02T00:00:00Z";
+    const entry = (id: string, at: string, to = "s2") => ({
+      kind: "ticket",
+      id,
+      at,
+      changes: [{ field: "iteration", to }],
+    });
+    const before = "2026-01-01T00:00:00Z";
+    const later = "2026-01-03T00:00:00Z";
+    const causes = (heavy: [number, number], light: [number, number]) => ({
+      // implementation の指摘は数えない
+      heavy: { ticket: heavy[0], plan: heavy[1], implementation: 9 },
+      light: { ticket: light[0], plan: light[1], implementation: 9 },
+    });
+
+    it("added-after-start-rate：audit-<S>・release-<S> のラベルのチケットを分子からも分母からも外し、外した数を添える", () => {
+      const history = {
+        shallow: false,
+        incomplete: [],
+        events: [
+          entry("t1", before),
+          entry("t2", later),
+          entry("t3", later),
+          entry("t4", later),
+          // 別の回の audit のラベルでは外さない
+          entry("t5", later),
+          // 後で別の回へ移したチケットは一覧になく、ラベルがわからない
+          entry("t6", before),
+        ],
+      };
+      const tickets = [
+        { id: "t1", labels: [] },
+        { id: "t2", labels: ["docs"] },
+        { id: "t3", labels: ["docs", "audit-s2"] },
+        { id: "t4", labels: ["release-s2"] },
+        { id: "t5", labels: ["audit-s1", "audit"] },
+      ];
+      const it2 = facts({ show: { started_at: started }, history, tickets });
+      expect(value("added-after-start-rate", it2, team("added-after-start-rate"))).toMatchObject({
+        value: 0.5,
+        numerator: 2,
+        denominator: 4,
+        tickets: ["t2", "t5"],
+        left_out_by_label: 2,
+        labels_unknown: ["t6"],
+      });
+      // 推薦の文なら、ラベルで外さない今までの計算
+      const recommended = value("added-after-start-rate", it2);
+      expect(recommended).toMatchObject({ numerator: 4, denominator: 6 });
+      expect(recommended).not.toHaveProperty("left_out_by_label");
+    });
+
+    it("added-after-start-rate：started_at がない・履歴が欠けた・一覧が読めない・外すと 1 件も残らない回は未計測", () => {
+      const id = "added-after-start-rate";
+      const show = { started_at: started };
+      const history = { shallow: false, incomplete: [], events: [entry("t1", later)] };
+      const tickets = [{ id: "t1", labels: ["audit-s2"] }];
+      for (const [over, reason] of [
+        [{ show: {}, history, tickets }, "started_at"],
+        [{ show, history: { ...history, shallow: true }, tickets }, "shallow or incomplete"],
+        [{ show, history }, "dg ticket list"],
+        [{ show, history, tickets }, "denominator is 0"],
+      ] as const) {
+        expect(value(id, facts(over as Partial<IterationFacts>), team(id))).toMatchObject({
+          value: null,
+          unmeasured: expect.stringContaining(reason),
+        });
+      }
+    });
+
+    it("ticket-cause-findings-per-reviewed：原因が ticket か plan の重い・軽い指摘の合計 ÷ 見直しの記録があるチケットの数。4 つの内訳を添える", () => {
+      const id = "ticket-cause-findings-per-reviewed";
+      const reviewedGroups = [
+        group("t1", { recorded: 2, causes: causes([1, 0], [2, 1]) }),
+        group("t2", { recorded: 1, causes: causes([0, 1], [0, 0]) }),
+        group("t3", { recorded: 0 }),
+      ];
+      const total = { missing: { review_causes: 0 } };
+      expect(value(id, facts({ total, byTicket: reviewedGroups }), team(id))).toMatchObject({
+        value: 2.5,
+        numerator: 5,
+        denominator: 2,
+        causes: { heavy: { ticket: 1, plan: 1 }, light: { ticket: 2, plan: 1 } },
+        missing_review_causes: 0,
+      });
+      // 原因の数のない見直しの Run が 1 つでもあれば未計測にし、その数を添える
+      expect(
+        value(
+          id,
+          facts({ total: { missing: { review_causes: 1 } }, byTicket: reviewedGroups }),
+          team(id),
+        ),
+      ).toMatchObject({
+        value: null,
+        unmeasured: expect.stringContaining("no cause counts"),
+        missing_review_causes: 1,
+      });
+      // 数そのものがない出力・見直しのない回・読めない出力も 0 にしない
+      expect(value(id, facts({ total: {}, byTicket: reviewedGroups }), team(id)).value).toBeNull();
+      expect(value(id, facts({ total, byTicket: [] }), team(id))).toMatchObject({
+        value: null,
+        unmeasured: expect.stringContaining("denominator is 0"),
+      });
+      expect(value(id, facts(), team(id)).value).toBeNull();
+    });
+
+    // s54〜s57 の実際の件数（始める前に入れた数・後に入れた数・ラベルで外した数、原因ごとの指摘の数・見直したチケットの数）
+    it.each([
+      ["s54", [10, 21, 21], 0.677, "B", [2, 0, 23, 1, 51], 26, 0.51, "C"],
+      ["s55", [4, 3, 10], 0.429, "A", [0, 0, 9, 0, 16], 9, 0.563, "C"],
+      ["s56", [4, 0, 11], 0, "A", [0, 0, 6, 0, 14], 6, 0.429, "B"],
+      ["s57", [18, 0, 2], 0, "A", [0, 0, 8, 0, 19], 8, 0.421, "B"],
+    ] as const)(
+      "%s の件数から、2 つの指標の値・分子と分母・評価を出す",
+      (id, added, addedValue, addedGrade, found, findings, foundValue, foundGrade) => {
+        const [early, late, procedure] = added;
+        const [heavyTicket, heavyPlan, lightTicket, lightPlan, reviewedCount] = found;
+        const ids = Array.from({ length: early + late + procedure }, (_, i) => `t${i + 1}`);
+        const it2 = facts({
+          id,
+          show: { started_at: started },
+          history: {
+            shallow: false,
+            incomplete: [],
+            events: ids.map((t, i) => entry(t, i < early ? before : later, id)),
+          },
+          tickets: ids.map((t, i) => ({
+            id: t,
+            labels: i < early + late ? [] : [i % 2 === 0 ? `audit-${id}` : `release-${id}`],
+          })),
+          total: { missing: { review_causes: 0 } },
+          byTicket: Array.from({ length: reviewedCount }, (_, i) =>
+            group(`t${i + 1}`, {
+              recorded: 1,
+              causes:
+                i === 0
+                  ? causes([heavyTicket, heavyPlan], [lightTicket, lightPlan])
+                  : causes([0, 0], [0, 0]),
+            }),
+          ),
+        });
+        expect(
+          value(
+            "added-after-start-rate",
+            it2,
+            team("added-after-start-rate", { better: "lower", a: 0.5, b: 0.7 }),
+          ),
+        ).toMatchObject({
+          value: addedValue,
+          numerator: late,
+          denominator: early + late,
+          grade: addedGrade,
+          left_out_by_label: procedure,
+        });
+        expect(
+          value(
+            "ticket-cause-findings-per-reviewed",
+            it2,
+            team("ticket-cause-findings-per-reviewed", { better: "lower", a: 0.2, b: 0.5 }),
+          ),
+        ).toMatchObject({
+          value: foundValue,
+          numerator: findings,
+          denominator: reviewedCount,
+          grade: foundGrade,
+        });
+      },
+    );
+
+    it("prev-try-moved-rate：ticket-cause-findings-per-reviewed を狙う Try の動きを値から判定する", () => {
+      const id = "ticket-cause-findings-per-reviewed";
+      const total = { missing: { review_causes: 0 } };
+      const at = (light: number) => [
+        group("t1", { recorded: 1, causes: causes([0, 0], [light, 0]) }),
+      ];
+      const run = (definition: string, after: number) =>
+        computeRetroMetrics({
+          target: "s2",
+          perspectives: {
+            improvement: {
+              metrics: { "prev-try-moved-rate": { definition: def("prev-try-moved-rate") } },
+            },
+            spec: { metrics: { [id]: { definition } } },
+          },
+          expected: EXPECTED,
+          iterations: [
+            facts({
+              total,
+              byTicket: at(after),
+              prevTry: [{ id: "t5", status: "done", body: `Target metric: spec ${id}, lower` }],
+            }),
+          ],
+          previous: [facts({ id: "s1", prevId: null, total, byTicket: at(2) })],
+          allSources: null,
+          order: ["s1", "s2"],
+          gh: { usable: true, reason: "" },
+        }).metrics[0]?.values?.s2;
+      expect(run(teamDef(id), 1)).toMatchObject({
+        value: 1,
+        tickets: [{ before: 2, after: 1, moved: true }],
+      });
+      expect(run(teamDef(id), 3)).toMatchObject({
+        value: 0,
+        tickets: [{ before: 2, after: 3, moved: false }],
+      });
+      // 定義の文が変われば値がないので、動いたと数えない
+      expect(run("変えた定義", 1)).toMatchObject({
+        value: 0,
+        tickets: [{ before: null, after: null, moved: false }],
+      });
     });
   });
 

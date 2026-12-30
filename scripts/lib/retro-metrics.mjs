@@ -1,10 +1,13 @@
 // 振り返りの定義済みの指標（config の retro.perspectives）を、dg・gh の出力から計算し、評価の基準（grade）で A / B / C を付け、
 // 分母の小さい値と暫定の値に印を付けて観点の評価から外す純粋な関数（t1275・t1282・t1293）。
 // dg・gh・ファイルは読まない。読むのは scripts/retro-metrics.mjs で、確かめるのは test/scripts/retro-metrics.test.ts。
-// 計算が前提にする定義の文は、推薦の指標（packages/core/src/model/retro-recommended.ts）の定義の文で、ここには写さない。
+// 計算が前提にする定義の文は 2 種類ある。推薦の指標（packages/core/src/model/retro-recommended.ts）の定義の文は、ここには写さず、
 // 入口（scripts/retro-metrics.mjs）がビルド済みの core から読み、expectedDefinitions で ID → 文にして input.expected に渡す。
-// config の定義の文が 1 字でも違えば、計算の中身が定義とずれるおそれがあるので値を出さず対象外（status が out_of_scope）とする
-// （推薦の定義を変えたら、ここの計算も直す。推薦の指標と CALCULATORS の指標がそろうことはテストが見る）。
+// このリポジトリのチームが推薦と違う文で承認した定義は、ほかに正本を読める所がない（config はチケットのデータの側にあり、
+// 照合される側でもある）ので、文を計算と組にして TEAM_METRICS に持つ（t1539）。
+// config の定義の文がどちらとも 1 字でも違えば、計算の中身が定義とずれるおそれがあるので値を出さず対象外（status が out_of_scope）とする
+// （推薦の定義を変えたら、ここの計算も直す。推薦の指標と CALCULATORS の指標がそろうことはテストが見る。
+// チームの定義を変えたら、TEAM_METRICS の文と計算を一緒に直す）。
 // 理由・未計測の理由・エラーの文は、エージェントと利用者が読む dg の出力と同じく英語で書く
 
 /**
@@ -95,7 +98,7 @@ const SMALL_DENOMINATOR = 5;
 
 /**
  * 後の回に値が増える指標（定義の unmeasured の文が、後で見つかる分で値が増えると書くもの）。対象の回の値は「暫定」。
- * 定義の文は推薦の指標の文と同じでなければ計算しないので、unmeasured の文を読まずに ID で持つ。
+ * 定義の文が想定の文と同じでなければ計算しないので、unmeasured の文を読まずに ID で持つ。
  * escaped-spec-cause-rate も後の回に分母が増えるが、比は上にも下にも動くので「増える」指標には入れない
  */
 const GROWING_METRICS = new Set(["escaped-defect-rate"]);
@@ -356,8 +359,59 @@ function labelBreakdown(f, ctx) {
   };
 }
 
-/** @param {any} f */
+/**
+ * 推薦の定義の added-after-start-rate（回に入れたすべてのチケットを数える）
+ * @param {any} f
+ */
 function addedAfterStartRate(f) {
+  const entries = firstEntries(f);
+  return "first" in entries ? addedAfterStart(entries.first, entries.start) : entries;
+}
+
+/**
+ * チームの定義の added-after-start-rate（audit-<S>・release-<S> のラベルのチケットを分母からも外す）。
+ * ラベルは定義の出どころの ticket list --iteration から読む。後で別の回へ移したチケットは一覧になくラベルがわからないので、
+ * 外さずに数え、その ID を labels_unknown に添える
+ * @param {any} f
+ */
+function addedAfterStartRateWithoutProcedure(f) {
+  const entries = firstEntries(f);
+  if (!("first" in entries)) return entries;
+  if (!f.tickets) return unmeasured("dg ticket list --iteration could not be read");
+  const labels = new Map(f.tickets.map((/** @type {any} */ t) => [t.id, t.labels ?? []]));
+  const procedure = new Set([`audit-${f.id}`, `release-${f.id}`]);
+  const kept = new Map(
+    [...entries.first].filter(
+      ([id]) =>
+        !(labels.get(id) ?? []).some((/** @type {string} */ l) => procedure.has(l.toLowerCase())),
+    ),
+  );
+  return {
+    ...addedAfterStart(kept, entries.start),
+    left_out_by_label: entries.first.size - kept.size,
+    labels_unknown: [...kept.keys()].filter((id) => !labels.has(id)),
+  };
+}
+
+/** 最初に入れた時刻が start より後のチケットの割合 */
+function addedAfterStart(/** @type {Map<string, number>} */ first, /** @type {number} */ start) {
+  if (first.size === 0)
+    return unmeasured("No ticket was put into the Iteration (the denominator is 0)");
+  const after = [...first].filter(([, at]) => at > start).map(([id]) => id);
+  return {
+    value: round(after.length / first.size),
+    numerator: after.length,
+    denominator: first.size,
+    tickets: after,
+  };
+}
+
+/**
+ * 回に入れたことのあるチケット → 最初に入れた時刻と、回を始めた時刻。わからなければ未計測の結果
+ * @param {any} f
+ * @returns {{first: Map<string, number>, start: number} | {value: null, unmeasured: string}}
+ */
+function firstEntries(f) {
   if (!f.show) return unmeasured(`dg iteration show ${f.id} could not be read`);
   if (!f.show.started_at) return unmeasured("started_at is missing");
   if (!f.history) return unmeasured(`dg history --iteration ${f.id} could not be read`);
@@ -378,15 +432,7 @@ function addedAfterStartRate(f) {
     if ((e.changes ?? []).some((/** @type {any} */ c) => c.field === "iteration" && c.to === f.id))
       first.set(e.id, Date.parse(e.at));
   }
-  if (first.size === 0)
-    return unmeasured("No ticket was put into the Iteration (the denominator is 0)");
-  const after = [...first].filter(([, at]) => at > start).map(([id]) => id);
-  return {
-    value: round(after.length / first.size),
-    numerator: after.length,
-    denominator: first.size,
-    tickets: after,
-  };
+  return { first, start };
 }
 
 /** @param {any} f */
@@ -396,6 +442,43 @@ function heavyPerReviewed(f) {
   if (r.length === 0) return unmeasured("No ticket has a review record (the denominator is 0)");
   const heavy = r.reduce((sum, g) => sum + (g.reviews.heavy ?? 0), 0);
   return { value: round(heavy / r.length), numerator: heavy, denominator: r.length };
+}
+
+/** @param {any} f */
+function ticketCauseFindingsPerReviewed(f) {
+  if (!f.total || !f.byTicket) return unmeasured("dg metrics show --by ticket could not be read");
+  const missing = f.total.missing?.review_causes ?? null;
+  // 原因の数のない見直しの Run が 1 つでもあれば、合計が実際より小さくなるので未計測（定義の文のとおり）
+  if (missing !== 0)
+    return {
+      ...unmeasured(
+        missing === null
+          ? "total.missing.review_causes is missing"
+          : "Some review Runs have no cause counts (total.missing.review_causes is not 0)",
+      ),
+      missing_review_causes: missing,
+    };
+  const r = reviewed(f.byTicket);
+  if (r.length === 0)
+    return {
+      ...unmeasured("No ticket has a review record (the denominator is 0)"),
+      missing_review_causes: missing,
+    };
+  const sum = (/** @type {"heavy" | "light"} */ weight, /** @type {"ticket" | "plan"} */ cause) =>
+    r.reduce((n, g) => n + (g.reviews.causes?.[weight]?.[cause] ?? 0), 0);
+  const causes = {
+    heavy: { ticket: sum("heavy", "ticket"), plan: sum("heavy", "plan") },
+    light: { ticket: sum("light", "ticket"), plan: sum("light", "plan") },
+  };
+  const findings =
+    causes.heavy.ticket + causes.heavy.plan + causes.light.ticket + causes.light.plan;
+  return {
+    value: round(findings / r.length),
+    numerator: findings,
+    denominator: r.length,
+    causes,
+    missing_review_causes: missing,
+  };
 }
 
 /** チケットの ID（t12）の番号 */
@@ -676,7 +759,7 @@ function prevTryMovedRate(f, ctx) {
   };
 }
 
-/** 指標 ID ごとの計算。引数は回ごとの事実（IterationFacts）と全体の文脈 */
+/** 推薦の指標の ID ごとの計算。引数は回ごとの事実（IterationFacts）と全体の文脈 */
 const CALCULATORS = {
   "tokens-total": tokensTotal,
   "tickets-and-lines": ticketsAndLines,
@@ -694,25 +777,64 @@ const CALCULATORS = {
   "prev-try-moved-rate": prevTryMovedRate,
 };
 
-/** このスクリプトが計算できる指標の ID（推薦の指標とそろうことはテストが見る） */
+/** このスクリプトが計算できる推薦の指標の ID（推薦の指標とそろうことはテストが見る） */
 export const CALCULATED_METRICS = Object.keys(CALCULATORS);
 
 /**
- * 指標がこのスクリプトの対象かを決める。対象外なら理由を返し、対象なら null。
- * 対象は、計算を持ち、定義の文が想定の文（expected。expectedDefinitions の結果）と同じ指標
+ * このリポジトリのチームが推薦と違う文で承認した指標の、定義の文（config の retro.perspectives の文そのまま）と計算。
+ * 推薦と同じ ID（added-after-start-rate）は、推薦の文なら CALCULATORS の計算、この文ならここの計算を使う
+ * @type {Record<string, {definition: string, calculate: (f: any, ctx: any) => any}>}
+ */
+export const TEAM_METRICS = {
+  "added-after-start-rate": {
+    definition:
+      "Of the tickets that were ever put into <S> (each ticket once, by its first entry: the first event of the ticket whose changes have the field iteration with to <S>), leaving out the tickets with the label audit-<S> or release-<S> (the audit and the release file them after the start by procedure), the share whose first entry is later than the started_at of <S>. Give the IDs of those tickets and the number of tickets left out by label with it. Treat an Iteration with no started_at, or a history that is shallow or incomplete, as unmeasured",
+    calculate: addedAfterStartRateWithoutProcedure,
+  },
+  "ticket-cause-findings-per-reviewed": {
+    definition:
+      "The number of review findings whose cause is ticket or plan, heavy and light together (the sum of reviews.causes.heavy.ticket, heavy.plan, light.ticket, and light.plan over the tickets of <S>), per ticket of <S> that has one or more review records (reviews.recorded is 1 or more). Give the count of each of the four with it, and the number of review Runs with no cause counts (total.missing.review_causes); when that number is not 0, treat the value as unmeasured",
+    calculate: ticketCauseFindingsPerReviewed,
+  },
+};
+
+/**
+ * 指標の定義の文に合う計算を選ぶ。合うものがなければ、対象外の理由を返す
+ * @param {string} id
+ * @param {string | undefined} definition
+ * @param {Readonly<Record<string, string>>} expected 推薦の定義の文（expectedDefinitions の結果）
+ * @returns {{calculate: (f: any, ctx: any) => any} | {reason: string}}
+ */
+function selectCalculator(id, definition, expected) {
+  const team = Object.hasOwn(TEAM_METRICS, id) ? TEAM_METRICS[id] : null;
+  if (team && definition === team.definition) return { calculate: team.calculate };
+  const recommended = Object.hasOwn(CALCULATORS, id) && Object.hasOwn(expected, id);
+  if (recommended && definition === expected[id])
+    return { calculate: CALCULATORS[/** @type {keyof typeof CALCULATORS} */ (id)] };
+  if (team)
+    return {
+      reason:
+        "Out of scope: the definition differs from the text this script expects, which is in TEAM_METRICS of scripts/lib/retro-metrics.mjs (if the team changed the definition, update the text and the calculation there; until then compute it from the definition)",
+    };
+  // 推薦の文はビルド済みの core から読むので、retro-recommended.ts を変えてビルドし直していなければ、
+  // config の文が新しい定義と同じでも違うと出る。その直し方を理由に添える
+  if (recommended)
+    return {
+      reason:
+        "Out of scope: the definition differs from the text this script expects, which is read from the built core (if the recommended definition changed, rebuild with mise run setup; otherwise compute it from the definition)",
+    };
+  return { reason: "Out of scope: this script does not know the metric ID" };
+}
+
+/**
+ * 指標がこのスクリプトの対象かを決める。対象外なら理由を返し、対象なら null
  * @param {string} id
  * @param {string | undefined} definition
  * @param {Readonly<Record<string, string>>} expected
  */
 export function outOfScopeReason(id, definition, expected) {
-  if (!Object.hasOwn(CALCULATORS, id) || !Object.hasOwn(expected, id))
-    return "Out of scope: this script does not know the metric ID";
-  // 想定の文はビルド済みの core から読むので、retro-recommended.ts を変えてビルドし直していなければ、
-  // config の文が新しい定義と同じでも違うと出る。その直し方を理由に添える
-  if (definition !== expected[id]) {
-    return "Out of scope: the definition differs from the text this script expects, which is read from the built core (if the recommended definition changed, rebuild with mise run setup; otherwise compute it from the definition)";
-  }
-  return null;
+  const selected = selectCalculator(id, definition, expected);
+  return "reason" in selected ? selected.reason : null;
 }
 
 /**
@@ -739,24 +861,23 @@ export function computeRetroMetrics(input) {
    */
   ctx.valueOf = (perspective, id, facts) => {
     const m = perspectives[perspective]?.metrics?.[id];
-    if (!m || id === "prev-try-moved-rate" || outOfScopeReason(id, m.definition, input.expected))
-      return null;
-    return gradedNumber(id, CALCULATORS[/** @type {keyof typeof CALCULATORS} */ (id)](facts, ctx));
+    if (!m || id === "prev-try-moved-rate") return null;
+    const selected = selectCalculator(id, m.definition, input.expected);
+    return "reason" in selected ? null : gradedNumber(id, selected.calculate(facts, ctx));
   };
   const metrics = [];
   for (const [perspective, p] of Object.entries(perspectives)) {
     for (const [id, m] of Object.entries(p?.metrics ?? {})) {
-      const reason = outOfScopeReason(id, m?.definition, input.expected);
-      if (reason) {
-        metrics.push({ perspective, id, status: "out_of_scope", reason });
+      const selected = selectCalculator(id, m?.definition, input.expected);
+      if ("reason" in selected) {
+        metrics.push({ perspective, id, status: "out_of_scope", reason: selected.reason });
         continue;
       }
-      const calc = CALCULATORS[/** @type {keyof typeof CALCULATORS} */ (id)];
       const grade = m?.grade ?? null;
       /** @type {Record<string, unknown>} */
       const values = {};
       for (const it of input.iterations) {
-        const result = calc(it, ctx);
+        const result = selected.calculate(it, ctx);
         const letter = gradeLetter(grade, gradedNumber(id, result));
         const marks = valueMarks(id, result, it.id === input.target);
         values[it.id] = {
