@@ -1,7 +1,7 @@
 id: p223
 tickets: [t1578, t1579, t1580]
 after: {}
-pending_approval: true
+pending_approval: false
 details:
   t1578:
     scope: guide-overview.md の、すぐ push する操作・競合・push の拒否・リモートに届かないときの説明と、guide のスナップショットと、git/write.ts の冒頭のコメント。実装の振る舞い・要件・usage は変えない
@@ -15,3 +15,5 @@ details:
     scope: README.ja.md の冒頭と拡張の日本語の説明の、記録と計測の範囲を述べる部分と、その文を照合するテスト。英語版とほかの文は変えない
     approach: 英語版の every agent run に合わせて、記録し測るものをエージェントの実行に限る
     tier: light
+approved_by: maji
+approved_at: 2026-12-30T16:12:04Z
