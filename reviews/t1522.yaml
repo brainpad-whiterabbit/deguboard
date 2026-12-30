@@ -1,0 +1,18 @@
+ticket: t1522
+rounds:
+  - at: 2026-12-30T06:03:35Z
+    findings:
+      - severity: light
+        category: 要らない分岐の残り
+        cause: implementation
+        file: packages/web/src/pages/config.tsx
+        line: 585
+        reason: core の config.show は team を既定で補って返すので retro.perspectives・labels・priority・git はいつもあるが、値のない応答でだけ効く条件が残っている（config.tsx 569・581・585・598・771 行の team.retro?.・hasRetro・labels?.、store.tsx 85 行の view.config?.git?.、313 行の config.data.config?.priority）。同じ PR で view.defaults.retro.perspectives や view.team.git は必須として読んでおり、扱いが揃わない。前の版への備えと書かれた分岐ではなく、テストの mockClient の config が一部の項目しか持たないので要る形になっているため、軽い指摘とする
+        fix: test-helpers.ts の mockClient などの config を defaultConfig() を元に作り、?. と hasRetro を外す（まだ読めていないときの view の null の判定は残す）。labels.axes は省略可能なので axes の undefined の扱いは残す
+      - severity: light
+        category: 参考の節との食い違い
+        cause: ticket
+        file: packages/web/src/pages/config.tsx
+        line: 395
+        reason: 参考の節にない packages/web/src/pages/config.tsx（と config.test.tsx）に変更が広がっている。受け入れ条件 1 の「前の版の core に備えた分岐」に当たるので範囲の外ではない。ほかに節にないのは test-helpers.ts、config-branching.test.tsx、l10n-screens.test.tsx とそのスナップショットで、config.show の応答の形を揃えるための変更
+        fix: チケットの参考の節に config.tsx・config.test.tsx・test-helpers.ts を足す（コードの手直しは要らない）
