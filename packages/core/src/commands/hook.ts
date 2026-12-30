@@ -609,6 +609,8 @@ async function subagentStopped(
 export const hookTiming: {
   settleMs: number;
   pollMs: number;
+  /** 書き終わっていないと確かめて待つたびに、待つ前に呼ぶ（テストが、時刻に頼らず待ちに入ってから記録を書き足すため） */
+  onWait?: (() => Promise<void>) | undefined;
   /** 待ちきれなかった直後に呼ぶ（テストが、その後の掃除の前に記録を書き足すため） */
   onGiveUp?: (() => Promise<void>) | undefined;
 } = { settleMs: 3000, pollMs: 100 };
@@ -714,6 +716,7 @@ async function waitSettled(agent: string, transcript: string): Promise<boolean> 
   for (;;) {
     if (await hooks.transcriptSettled(transcript)) return true;
     if (Date.now() >= until) return false;
+    await hookTiming.onWait?.();
     await new Promise((r) => setTimeout(r, hookTiming.pollMs));
   }
 }
