@@ -56,7 +56,7 @@ import {
   ticketPath,
   WORKFLOW_FILE,
 } from "./paths.js";
-import { RETIRED_CONFIG_KEYS } from "./retired-projects.js";
+import { RETIRED_CONFIG_KEYS } from "./retired-config-keys.js";
 import {
   loadStoreCache,
   saveStoreCache,

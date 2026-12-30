@@ -424,7 +424,7 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     ).toBe("review");
   });
 
-  it("チケットは workflow も任意フィールドも受けず、前の版が書いた workflow・任意フィールドの値・config の default_workflow は誤りにせずに読む", async () => {
+  it("チケットは workflow も任意フィールドも受けず、前の版が書いた project・workflow・任意フィールドの値・config の default_workflow は誤りにせずに読み、書くと project・workflow・default_workflow が消える", async () => {
     const f = await initializedLocalFixture();
     const human = await reopenInitialized(f);
     // 入力に workflow と fields を渡しても、チケットには書かない
@@ -438,18 +438,22 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     const file = path.join(human.repo.dataDir, "tickets/t1.md");
     expect(await readFile(file, "utf8")).not.toMatch(/^(project|workflow|estimate):/m);
 
-    // 前の版が書いたチケット（workflow と任意フィールドの値）と config（default_workflow）
+    // 前の版が書いたチケット（project・workflow と任意フィールドの値）と config（default_workflow）
     await writeFile(
       file,
-      (await readFile(file, "utf8")).replace(/^status:/m, "workflow: strict\nestimate: 3\nstatus:"),
+      (await readFile(file, "utf8")).replace(
+        /^status:/m,
+        "project: default\nworkflow: strict\nestimate: 3\nstatus:",
+      ),
     );
     const config = path.join(human.repo.dataDir, "config.yaml");
     await writeFile(config, `${await readFile(config, "utf8")}default_workflow: strict\n`);
     await recordBaseline(human.repo);
     await human.store.rescan();
     expect(human.store.issues).toEqual([]);
-    // workflow は値に出さない。任意フィールドの値はスキーマにない項目として残る（DT-2）
+    // project と workflow は値に出さない。任意フィールドの値はスキーマにない項目として残る（DT-2）
     const shown = (await runCommand(ticketShow, human, { ticket: "t1" })).data;
+    expect(shown).not.toHaveProperty("project");
     expect(shown).not.toHaveProperty("workflow");
     expect(shown).toMatchObject({ estimate: 3 });
     expect(human.store.config).not.toHaveProperty("default_workflow");
@@ -458,10 +462,11 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
       runCommand(ticketMove, human, { ticket: "t1", status: "done" }),
     ).rejects.toMatchObject({ code: "TRANSITION_REJECTED" });
 
-    // チケットを書くと workflow は消え、任意フィールドの値は残る
+    // 読むだけではファイルを変えない。チケットを書くと project と workflow は消え、任意フィールドの値は残る
+    expect(await readFile(file, "utf8")).toMatch(/^project: default$/m);
     await runCommand(ticketUpdate, human, { ticket: "t1", title: "A2" });
     const written = await readFile(file, "utf8");
-    expect(written).not.toMatch(/^workflow:/m);
+    expect(written).not.toMatch(/^(project|workflow):/m);
     expect(written).toMatch(/^estimate: 3$/m);
     // config を書くと default_workflow は消える
     await runCommand(configSet, human, { key: "work.parallel", value: "4" });

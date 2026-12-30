@@ -57,7 +57,7 @@ export const baseCreatedSchema = z.looseObject({
 export type BaseCreated = z.output<typeof baseCreatedSchema>;
 
 /**
- * チケット・Epic・Iteration・Plan が前に持っていた Project のキー（カンバンの中の区切りはやめた。理由は storage/retired-projects.ts の先頭）。
+ * チケット・Epic・Iteration・Plan が前に持っていた Project のキー（カンバンの中の区切りはやめた。requirements.md 5.3）。
  * 読むときは値に出さず、書くたびにファイルから消す（Store の retired）
  */
 export const RETIRED_PROJECT_KEYS = ["project"] as const;

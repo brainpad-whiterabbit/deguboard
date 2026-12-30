@@ -171,13 +171,20 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 
 ## リリース
 
-利用者に届けるのは VSIX だけで（`dg` は拡張に同梱する）、npm には出さない。VSIX は GitHub の Release に添付し、同じものを VS Code Marketplace に出す。版は全パッケージで揃える（`release:version`。VSIX の版もここで決まる。[ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）。`main` の clean な状態で行う：
+利用者に届けるのは VSIX だけで（`dg` は拡張に同梱する）、npm には出さない。VSIX は GitHub の Release に添付し、同じものを VS Code Marketplace に出す。版は全パッケージで揃える（`release:version`。VSIX の版もここで決まる。[ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）。手順：
 
 ```sh
-mise run release:version -- <版>    # 版を揃え、PR で main に入れる
-mise run check                       # コミット前と同じ検査
+# 版を上げる PR の作業ブランチで
+mise run release:version -- <版>    # 版を揃え、コミットする
+mise run dg -- gate <チケット ID> --only check   # 見直しの前の検査。test:vscode も回る
+mise run test:layout                 # 画面の配置（版だけの変更では、見直しの前の検査が回さない）
 mise run audit                       # 本番の依存の脆弱性（あれば直すか人が判断する）
-mise run test:layout && mise run test:vscode   # 画面の配置と VS Code の実機（check に入らない）
+# PR を dg pr ready で開き（check が回る）、マージする
+
+# マージ後の main の先端を checkout した clean な worktree で
+git fetch origin pull/<PR の番号>/head   # 検査済みの先端のコミットを手元に置く
+git rev-parse '<検査済みの先端の SHA>^{tree}' 'HEAD^{tree}'   # 2 行が同じなら、下の audit に進む。違えば検査を全部回す
+mise run audit                       # 公開の直前にもう一度
 git tag v<版> && git push origin v<版>
 mise run vsix                        # 出た SHA256 の文を Release の本文に貼る
 gh release create v<版> --draft --notes-file <本文> packages/vscode/deguboard-vscode.vsix   # 下書きの Release に VSIX を添付する
@@ -185,11 +192,19 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 # 人が GitHub の Actions の画面で承認すると、ワークフローが Marketplace に出す
 ```
 
+同じ中身のコードには、`check`・`test:layout`・`test:vscode` を 1 回ずつにする。
+
+- **PR の作業**：`test:vscode` は見直しの前の検査が回す（版を上げると `packages/vscode/package.json` が変わるため）。手で回すのは `test:layout` と `audit` だけにし、通した先端の SHA を PR の本文に書く
+- **`dg pr ready`**：`check` を回す。手では回さない
+- **マージ後**：main の tree を、検査済みの先端（`check`・`test:layout`・`test:vscode` がすべて通ったコミット）の tree と比べる。同じなら `audit` と VSIX の作成だけにする。違うとき（検査の後に base を取り込んだときなど）は、タグを打つ前に `mise run check && mise run test:layout && mise run test:vscode` を全部回す
+
+`audit` を公開の直前にも回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。
+
 Release の本文（`<本文>`）は、[CLAUDE.md の「コードの規約」](../CLAUDE.md#コードの規約)の GitHub Release の本文の項に沿って書く。
 
 リリースのチケットを 2 つに分けて起票し進める手順（起票の時期は Iteration の確認である `dg guide release` の手順 1「Check that all are done」のあと、分け方と進め方は手順 3）は `dg guide release` に従う。ここには、このリポジトリで受け入れ条件に入れるものだけを書く。
 
-- **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、`mise run check`・`mise run audit`・`mise run test:layout`・`mise run test:vscode` が PR の先端で通る。
+- **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、PR の先端で、`check` が `dg pr ready` の検査で、`test:vscode` が見直しの前の検査で、`test:layout` と `audit` が手で回して通る。
 - **タグと公開のチケット**（PR を持たない）：マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が [CLAUDE.md](../CLAUDE.md) の Release の本文の規約に沿う、人がワークフローの実行を承認し、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。前の Release のタグから `publish-extension.yml` が変わっているとき（`git diff v<前の版> -- .github/workflows/publish-extension.yml` で見る。mise や action の版を上げたときなど）は、変えた後の公開が通ることも、ここで初めて確かめることとして受け入れ条件に書く。
 
 VSIX を添付してから公開する。公開したときだけ `.github/workflows/publish-extension.yml` が走り、人の承認を待ってから、その Release に添付した `deguboard-vscode.vsix` を落として、版がタグと合えば Marketplace に出す（`vsce publish --oidc`）。build と検査はしないので、上の検査を通した VSIX を添付する（判断は [ADR-008](adr/ADR-008-tech-stack.md)）。pre-release の Release は出さず、あとで正式な Release に変えても出ない（出すなら、その Release を消して下書きから作り直して公開する）。
@@ -205,4 +220,4 @@ VSIX を添付してから公開する。公開したときだけ `.github/workf
 
 Marketplace の publisher `deguboard` を作り、`mise run vsix` の VSIX を publisher の管理画面（`https://marketplace.visualstudio.com/manage/publishers/deguboard`）の New extension から手で上げて拡張のページを作る。New extension の上げが「Your extension has suspicious content」で拒否されたら、README と説明文（`description`）を最小にした VSIX を New extension から上げ、その検査（Verifying）が終わってから、本物の VSIX をその拡張の Update から上げる（最小の VSIX のための変更はコミットしない）。次に、その拡張の trusted publishing の policy にこのリポジトリとワークフローのファイル `publish-extension.yml` と Environment `marketplace` を登録する（PAT は作らない。GitHub の environment は、上の承認の設定の 1 のとおりに先に作る）。試しの版や要らない版を外すときは Unpublish にし、Remove しない（Remove した拡張の名前は同じ publisher でも二度と使えず、表示名（`displayName`）も押さえられたままになって「This extension display name is taken」で拒否される。表示名が `deguboard for VS Code` なのはこのため）。
 
-手で上げる VSIX は、`mise run vsix` で作った今の版（`packages/vscode/package.json` の version）のもので、上のコードブロックの検査（`mise run check`・`mise run audit`・`mise run test:layout`・`mise run test:vscode`）を通したものにする。初回の版は GitHub の Release もタグも作らない。Release を公開するとワークフローが同じ版を出そうとして失敗するため。Release で出す版は、それより後の版にして、上のコードブロックの手順で作る（同じ版は Marketplace に二度出せず、ワークフローが失敗するため）。
+手で上げる VSIX は、`mise run vsix` で作った今の版（`packages/vscode/package.json` の version）のもので、上の「マージ後」の検査を済ませた main から作る。初回の版は GitHub の Release もタグも作らない。Release を公開するとワークフローが同じ版を出そうとして失敗するため。Release で出す版は、それより後の版にして、上のコードブロックの手順で作る（同じ版は Marketplace に二度出せず、ワークフローが失敗するため）。

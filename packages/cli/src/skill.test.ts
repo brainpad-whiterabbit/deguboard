@@ -44,12 +44,6 @@ async function tempHome(): Promise<string> {
   return dir;
 }
 
-/** 廃止した deguboard Skill の、配っていたときの中身（sha256 で見分ける） */
-const RETIRED_TEMPLATE = await readFile(
-  new URL("../../core/test/fixtures/retired-deguboard-skill.md", import.meta.url),
-  "utf8",
-);
-
 const skillPath = (base: string, name: string) =>
   path.join(base, ".claude", "skills", name, "SKILL.md");
 const exists = (p: string) =>
@@ -101,7 +95,7 @@ describe("dg skill install", () => {
       expect(await readFile(skillPath(local.dir, s.name), "utf8")).toBe(s.content);
   });
 
-  it("--dry-run は書く先と中身を返し、ファイルを書かず消さない", async () => {
+  it("--dry-run は書く先と中身を返し、ファイルを書かない", async () => {
     const local = await createLocalOnlyRepo();
     cleanups.push(local.cleanup);
     const skills = await buildSkills();
@@ -125,22 +119,17 @@ describe("dg skill install", () => {
     expect(await exists(path.join(local.dir, ".claude"))).toBe(false);
   });
 
-  it("--dry-run は更新・廃止の消去もしない", async () => {
+  it("--dry-run は更新もしない", async () => {
     const local = await createLocalOnlyRepo();
     cleanups.push(local.cleanup);
     expect((await dg(local.dir, ["skill", "install"])).code).toBe(0);
     const old = skillPath(local.dir, "dgwork");
     await writeFile(old, "手で書いた\n");
-    const retired = skillPath(local.dir, "deguboard");
-    await mkdir(path.dirname(retired), { recursive: true });
-    await writeFile(retired, RETIRED_TEMPLATE);
     const data = JSON.parse(
       (await dg(local.dir, ["--json", "skill", "install", "--dry-run", "--force"])).out,
     ).data;
     expect(data.updated).toContain("dgwork");
-    expect(data.retired).toEqual(["deguboard"]);
     expect(await readFile(old, "utf8")).toBe("手で書いた\n");
-    expect(await readFile(retired, "utf8")).toBe(RETIRED_TEMPLATE);
   });
 
   it("--dry-run で手を加えた Skill を --force なしにすると、files に入らず conflicts に入り、警告は「しない」と書く", async () => {
@@ -149,25 +138,18 @@ describe("dg skill install", () => {
     expect((await dg(local.dir, ["skill", "install"])).code).toBe(0);
     const edited = skillPath(local.dir, "dgwork");
     await writeFile(edited, "手で書いた\n");
-    const retired = skillPath(local.dir, "deguboard");
-    await mkdir(path.dirname(retired), { recursive: true });
-    await writeFile(retired, `${RETIRED_TEMPLATE}手を加えた\n`);
     const result = await dg(local.dir, ["--json", "skill", "install", "--dry-run"]);
     const parsed = JSON.parse(result.out);
     expect(parsed.data.conflicts).toEqual(["dgwork"]);
-    expect(parsed.data.retiredKept).toEqual(["deguboard"]);
     expect(parsed.data.files).toEqual([]);
     expect(parsed.warnings.join("\n")).toContain("will not be overwritten.");
     // 手を加えた文は guide.notes に移すよう案内する（AG-2）
     expect(parsed.warnings.join("\n")).toContain("dg config set guide.notes.work");
-    expect(parsed.warnings.join("\n")).toContain("will not be removed.");
     expect(parsed.warnings.join("\n")).not.toContain("was not");
     expect(await readFile(edited, "utf8")).toBe("手で書いた\n");
-    expect(await readFile(retired, "utf8")).toBe(`${RETIRED_TEMPLATE}手を加えた\n`);
     // 実際に入れるときは過去形のまま
     const real = JSON.parse((await dg(local.dir, ["--json", "skill", "install"])).out);
     expect(real.warnings.join("\n")).toContain("was not overwritten");
-    expect(real.warnings.join("\n")).toContain("was not removed");
   });
 
   it("--personal --dry-run は書く先が HOME の下になり、何も書かない", async () => {
@@ -234,22 +216,6 @@ describe("dg skill install", () => {
     const forced = JSON.parse((await dg(local.dir, ["--json", "skill", "install", "--force"])).out);
     expect(forced.data.updated).toEqual(["dgplan", "dgwork"]);
     expect(forced.data.conflicts).toEqual([]);
-  });
-
-  it("廃止した deguboard Skill は、配ったままの中身なら消し、手を加えてあれば残して警告する", async () => {
-    const local = await createLocalOnlyRepo();
-    cleanups.push(local.cleanup);
-    await mkdir(path.dirname(skillPath(local.dir, "deguboard")), { recursive: true });
-    await writeFile(skillPath(local.dir, "deguboard"), RETIRED_TEMPLATE);
-    const first = JSON.parse((await dg(local.dir, ["--json", "skill", "install"])).out);
-    expect(first.data.retired).toEqual(["deguboard"]);
-    expect(await exists(path.dirname(skillPath(local.dir, "deguboard")))).toBe(false);
-    await mkdir(path.dirname(skillPath(local.dir, "deguboard")), { recursive: true });
-    await writeFile(skillPath(local.dir, "deguboard"), RETIRED_TEMPLATE + "追記\n");
-    const second = JSON.parse((await dg(local.dir, ["--json", "skill", "install", "--force"])).out);
-    expect(second.data.retiredKept).toEqual(["deguboard"]);
-    expect(second.warnings.join("\n")).toContain("deguboard");
-    expect(await exists(skillPath(local.dir, "deguboard"))).toBe(true);
   });
 
   it("--personal ならホームディレクトリの .claude/skills に書き、リポジトリの外でも動く", async () => {
@@ -403,14 +369,12 @@ describe("dg skill install", () => {
 });
 
 describe("dg skill uninstall", () => {
-  it("dg が配る Skill と廃止した Skill を消し、dg で始まる利用者の Skill と .claude/.gitignore は残す", async () => {
+  it("dg が配る Skill を消し、dg で始まる利用者の Skill と .claude/.gitignore は残す", async () => {
     const local = await createLocalOnlyRepo();
     cleanups.push(local.cleanup);
     expect((await dg(local.dir, ["--json", "skill", "install"])).code).toBe(0);
     const ignoreFile = path.join(local.dir, ".claude", ".gitignore");
     const ignoreBefore = await readFile(ignoreFile, "utf8");
-    await mkdir(path.dirname(skillPath(local.dir, "deguboard")), { recursive: true });
-    await writeFile(skillPath(local.dir, "deguboard"), RETIRED_TEMPLATE);
     await mkdir(path.dirname(skillPath(local.dir, "dgmine")), { recursive: true });
     await writeFile(skillPath(local.dir, "dgmine"), "# 利用者の Skill\n");
     const result = await dg(local.dir, ["--json", "skill", "uninstall"]);
@@ -421,7 +385,7 @@ describe("dg skill uninstall", () => {
       data: {
         scope: "project",
         dir: path.join(local.dir, ".claude", "skills"),
-        removed: [...skills.map((s) => s.name), "deguboard"],
+        removed: skills.map((s) => s.name),
         kept: [],
         dryRun: false,
       },
@@ -429,7 +393,6 @@ describe("dg skill uninstall", () => {
     });
     for (const s of skills)
       expect(await exists(path.dirname(skillPath(local.dir, s.name))), s.name).toBe(false);
-    expect(await exists(path.dirname(skillPath(local.dir, "deguboard")))).toBe(false);
     expect(await readFile(skillPath(local.dir, "dgmine"), "utf8")).toBe("# 利用者の Skill\n");
     expect(await readFile(ignoreFile, "utf8")).toBe(ignoreBefore);
   });

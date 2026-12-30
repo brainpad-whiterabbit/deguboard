@@ -16,9 +16,20 @@ export async function list(dir: string): Promise<string[]> {
   return readdir(dir).catch(() => []);
 }
 
-/** started_at より前に書き終えたファイルに Run は載っていない */
+/**
+ * ファイルの更新時刻が Run の開始より前に見える幅。ファイルシステムの付ける更新時刻は、書いた時刻より前になる：
+ * Linux は最後のタイマー割り込みの時刻を付け（数ミリ秒前）、FAT は 2 秒の刻みに丸める。
+ * started_at は秒に切り捨てた開始の時刻なので、秒の境目の直後に始めた Run の、すぐ後に書かれたきりの記録は、
+ * 更新時刻が境目の手前（started_at より前）になる
+ */
+export const MTIME_SLACK_MS = 2_000;
+
+/**
+ * started_at より前に書き終えたファイルに Run は載っていない。更新時刻は MTIME_SLACK_MS だけ前でも通す。
+ * 読む量を減らすための絞り込みなので、古いファイルを通しても結果は変わらない（Run の ID のないファイルは bindFile が選ばない）
+ */
 export async function fresh(query: UsageQuery, files: string[]): Promise<string[]> {
-  const since = Date.parse(query.run.started_at);
+  const since = Date.parse(query.run.started_at) - MTIME_SLACK_MS;
   const out: string[] = [];
   for (const file of files) {
     const s = await stat(file).catch(() => undefined);
