@@ -3,7 +3,7 @@
 // Plan の番号は Plan 詳細（pages/plans.tsx）へのリンクで、押しても開閉しない。依存グラフ（PlanGraphView）は Plan 詳細と共用する。
 // 閉じた Plan は「閉じた計画」の節に 1 行ずつ入れる。サイドバーでは、待ちの辺のない Plan をグラフにせず、チケットのチップを横に折り返して出す（ID だけの箱が縦に積まれて場所を取るので）
 
-import { useEffect, useId, useMemo, useState, type MouseEvent } from "react";
+import { useId, useMemo, useState, type MouseEvent } from "react";
 import { useHost, useUiState } from "../host.js";
 import { useStore } from "../store.js";
 import { actorLabel, type PlanRow, type Ticket, type TicketRow } from "../types.js";
@@ -25,17 +25,10 @@ import {
 import { tr } from "../l10n.js";
 import { trNode } from "../l10n-node.js";
 
-/** 前の版の帯全体の開閉の鍵。使わなくなったので消す */
-const OLD_KEYS = ["board.plansExpanded"];
-
 /** scope（カンバンで選んだ Iteration のチケット）を含む Plan の帯。Plan がなければ出さない */
 export function PlanBand({ scope }: { scope: readonly Ticket[] }) {
   const store = useStore();
-  const host = useHost();
   const [closedOpen, setClosedOpen] = useUiState("board.plansClosed", false);
-  useEffect(() => {
-    for (const key of OLD_KEYS) host.state.remove(key);
-  }, [host]);
   const byId = useMemo(() => new Map(store.tickets.map((t) => [t.id, t])), [store.tickets]);
   const items = useMemo(() => plansInScope(store.plans, scope), [store.plans, scope]);
   if (items.length === 0) return null;

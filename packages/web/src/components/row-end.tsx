@@ -127,8 +127,11 @@ export function KanbanRowEnd({
   );
 }
 
-/** Run の step の表示名：core の語彙（workflow.show の steps）の label、なければ（前の版が記録した語彙にない step も）id のまま */
-export function stepLabelOf(steps: WorkflowView["steps"], step: string): string {
+/**
+ * Run の step の表示名：core の語彙（workflow.show の steps）の label、なければ（前の版が記録した語彙にない step も）id のまま。
+ * steps は Workflow を読み終えるまで undefined
+ */
+export function stepLabelOf(steps: WorkflowView["steps"] | undefined, step: string): string {
   return steps?.find((s) => s.id === step)?.label ?? step;
 }
 

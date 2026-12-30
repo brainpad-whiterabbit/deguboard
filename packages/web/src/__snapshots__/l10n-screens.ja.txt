@@ -602,6 +602,9 @@ Git
 git.remote
 空のとき: 既定に戻る（個人の設定ではチームの値に戻る）
 git.remote
+origin
+の URL:
+https://github.com/owner/repo.git
 データのリモート
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 git.data_remote）
@@ -614,6 +617,10 @@ git.remote
 git.data_remote
 空のとき: git.remote を使う
 git.data_remote
+空なので git.remote の
+origin
+を使う:
+https://github.com/owner/repo.git
 空のとき: git.remote を使う
 データのブランチ
 [title] エージェントに頼む（Shift+F10）
@@ -870,6 +877,12 @@ Run
 [aria-label] エージェントに頼む（設定の項目 guide.notes.plan）
 [placeholder] 例 docs/notes.md
 [value] docs/notes/plan.md
+ラベル
+軸 0
+チケットのラベルを付ける軸（触る部分・変更の種類など）。ここでは読むだけで、軸は
+dg label axis set
+が書く
+軸をまだ決めていない（ラベルは自由に付けられる）
 
 ## サイドバーの設定で、feature モードと単位を選んで前後を確かめた
 モードを選んで書く
