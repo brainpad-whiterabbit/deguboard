@@ -2945,42 +2945,6 @@ describe("画面", () => {
     expect(screen.queryByText("API")).toBeNull();
   });
 
-  it("サイドバーのバックログの Epic の札が 2 行を超えるときは「ほか N」にまとめ、読み上げは Epic の言葉で出し、開くと「なし」を残して並ぶ", async () => {
-    window.location.hash = "#/backlog";
-    // jsdom は配置をしないので、1 行に 3 つ並ぶとして位置を返す（chips.test.tsx と同じ）
-    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop")!;
-    Object.defineProperty(HTMLElement.prototype, "offsetTop", {
-      configurable: true,
-      get(this: HTMLElement) {
-        const row = this.parentElement;
-        if (!row?.classList.contains("chip-row")) return 0;
-        return Math.floor([...row.children].indexOf(this) / 3) * 20;
-      },
-    });
-    try {
-      const client = mockClient();
-      const base = client.data.epics[0]!;
-      client.data.epics = [1, 2, 3, 4, 5, 6].map((n) => ({ ...base, id: `e${n}`, title: `E${n}` }));
-      mount(client, hostOf("sidebar"));
-      await screen.findByText("API");
-      const group = screen.getByRole("group", { name: "Epic で絞る" });
-      const labels = () =>
-        [...group.querySelectorAll(".chip")].map(
-          (c) => c.querySelector("code")?.textContent ?? c.textContent,
-        );
-      await waitFor(() => expect(labels()).toEqual(["e1", "e2", "e3", "e4", "e5", "ほか 2"]));
-      const more = screen.getByRole("button", { name: "Epic をあと 2 本出す" });
-      expect(more.getAttribute("aria-expanded")).toBe("false");
-      fireEvent.click(more);
-      expect(labels()).toEqual(["e1", "e2", "e3", "e4", "e5", "e6", "なし 1", "畳む"]);
-      expect(
-        screen.getByRole("button", { name: "Epic を畳む" }).getAttribute("aria-expanded"),
-      ).toBe("true");
-    } finally {
-      Object.defineProperty(HTMLElement.prototype, "offsetTop", original);
-    }
-  });
-
   it("エディタのパネルの Iteration 詳細は「この Iteration でカンバンを見る」でその Iteration で絞ったカンバンをサイドバーに出してもらい、閉じた Iteration では出さない", async () => {
     window.location.hash = "#/iterations/s1";
     const client = mockClient();
@@ -4097,39 +4061,56 @@ describe("画面", () => {
     );
   });
 
-  it("カンバンの見出しの Epic の札が 2 行を超えるときは「ほか N」にまとめ、開くと「なし」を残して並ぶ", async () => {
-    // jsdom は配置をしないので、1 行に 3 つ並ぶとして位置を返す（バックログの同じ試験と同じ）
-    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop")!;
-    Object.defineProperty(HTMLElement.prototype, "offsetTop", {
-      configurable: true,
-      get(this: HTMLElement) {
-        const row = this.parentElement;
-        if (!row?.classList.contains("chip-row")) return 0;
-        return Math.floor([...row.children].indexOf(this) / 3) * 20;
-      },
-    });
-    try {
-      const client = boardClient();
-      const base = client.data.epics[0]!;
-      client.data.epics = [1, 2, 3, 4, 5, 6].map((n) => ({ ...base, id: `e${n}`, title: `E${n}` }));
-      client.data.tickets.push(
-        ...[2, 3, 4, 5, 6].map((n) =>
-          ticket({ id: `t${n + 10}`, title: `追加${n}`, iteration: "s0", epic: `e${n}` }),
-        ),
-      );
-      mount(client, hostOf("sidebar"));
-      await screen.findByText("API");
-      const labels = () =>
-        [...document.querySelectorAll(".epic-chips .chip")].map(
-          (c) => c.querySelector("code")?.textContent ?? c.textContent,
-        );
-      await waitFor(() => expect(labels()).toEqual(["e1", "e2", "e3", "e4", "e5", "ほか 2"]));
-      fireEvent.click(screen.getByRole("button", { name: "Epic をあと 2 本出す" }));
-      expect(labels()).toEqual(["e1", "e2", "e3", "e4", "e5", "e6", "なし 2", "畳む"]);
-    } finally {
-      Object.defineProperty(HTMLElement.prototype, "offsetTop", original);
-    }
-  });
+  // 開け閉めの並びと aria-expanded は chips.test.tsx が確かめる。ここは両方の画面に出ることと、読み上げが Epic の言葉になることを見る
+  it.each([
+    {
+      place: "カンバンの見出し",
+      hash: "",
+      client: boardClient(),
+      // カンバンは範囲の中にチケットのある Epic の札だけを出す
+      added: [2, 3, 4, 5, 6].map((n) =>
+        ticket({ id: `t${n + 10}`, title: `追加${n}`, iteration: "s0", epic: `e${n}` }),
+      ),
+    },
+    // バックログはチケットのない Epic の札も出す
+    { place: "サイドバーのバックログ", hash: "#/backlog", client: mockClient(), added: [] },
+  ])(
+    "$place の Epic の札が 2 行を超えるときは「ほか N」にまとめ、「ほか N」と「畳む」の読み上げは Epic の言葉で出す",
+    async ({ hash, client, added }) => {
+      window.location.hash = hash;
+      // jsdom は配置をしないので、1 行に 3 つ並ぶとして位置を返す（chips.test.tsx と同じ）
+      const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop")!;
+      Object.defineProperty(HTMLElement.prototype, "offsetTop", {
+        configurable: true,
+        get(this: HTMLElement) {
+          const row = this.parentElement;
+          if (!row?.classList.contains("chip-row")) return 0;
+          return Math.floor([...row.children].indexOf(this) / 3) * 20;
+        },
+      });
+      try {
+        const base = client.data.epics[0]!;
+        client.data.epics = [1, 2, 3, 4, 5, 6].map((n) => ({
+          ...base,
+          id: `e${n}`,
+          title: `E${n}`,
+        }));
+        client.data.tickets.push(...added);
+        mount(client, hostOf("sidebar"));
+        await screen.findByText("API");
+        const group = screen.getByRole("group", { name: "Epic で絞る" });
+        const labels = () =>
+          [...group.querySelectorAll(".chip")].map(
+            (c) => c.querySelector("code")?.textContent ?? c.textContent,
+          );
+        await waitFor(() => expect(labels()).toEqual(["e1", "e2", "e3", "e4", "e5", "ほか 2"]));
+        fireEvent.click(screen.getByRole("button", { name: "Epic をあと 2 本出す" }));
+        expect(screen.getByRole("button", { name: "Epic を畳む" })).toBeTruthy();
+      } finally {
+        Object.defineProperty(HTMLElement.prototype, "offsetTop", original);
+      }
+    },
+  );
 
   it("開いた Epic がなければ、カンバンの見出しに Epic の札の列を出さず、閉じた Epic で絞っていれば選んでいる Epic の見出しを出して外せる", async () => {
     const client = boardClient();
