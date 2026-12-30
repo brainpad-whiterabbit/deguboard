@@ -2,7 +2,7 @@
 // 同期を確かめないテストはデータのリモートのない initializedLocalFixture で回す（即時の操作のたびの取り込みと push を省く）。
 // 2 つの clone が claim・Iteration の start・reopen を競う（即時の操作の取得。SY-3）テストだけ、リモート付きの initializedFixture で回す
 
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git } from "../../test/helpers/git-fixture.js";
@@ -12,11 +12,12 @@ import { osUserName } from "../git/repo.js";
 import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import { history } from "./history.js";
-import { epicAdd, epicClose, epicCreate, epicReopen, epicShow } from "./epic.js";
+import { epicAdd, epicClose, epicCreate, epicRemove, epicReopen, epicShow } from "./epic.js";
 import {
   iterationAdd,
   iterationClose,
   iterationCreate,
+  iterationRemove,
   iterationReopen,
   iterationUpdate,
   iterationShow,
@@ -825,6 +826,73 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     }
   });
 
+  describe("import は、取り込めない下書きがあれば 1 件も起票しない（CL-4）", () => {
+    /** チケットが 1 件ある盤面と、いまのデータ（コミット・未コミットの変更・チケットのファイルの中身・索引の ID）を読む関数 */
+    async function boardWithTicket() {
+      const ctx = await reopenInitialized(await initializedLocalFixture());
+      await runCommand(ticketCreate, ctx, { title: "既存" });
+      const dir = path.join(ctx.repo.dataDir, "tickets");
+      const state = async () => ({
+        head: (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim(),
+        status: (await git(ctx.repo.dataDir, ["status", "--porcelain"])).stdout,
+        files: await Promise.all(
+          (await readdir(dir))
+            .sort()
+            .map(async (f) => [f, await readFile(path.join(dir, f), "utf8")]),
+        ),
+        ids: (await runCommand(ticketList, ctx, {})).data.map((t) => t.id),
+      });
+      return { ctx, state };
+    }
+
+    it("仮キーが重複した下書きは VALIDATION_FAILED で拒む", async () => {
+      const { ctx, state } = await boardWithTicket();
+      const before = await state();
+      // 拒まないと、C の依存が後ろの B に黙って付く
+      await expect(
+        runCommand(ticketImport, ctx, {
+          drafts: [
+            { key: "same", title: "A" },
+            { key: "same", title: "B" },
+            { title: "C", depends_on: ["same"] },
+          ],
+        }),
+      ).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+        message: "Provisional key same is duplicated",
+      });
+      expect(await state()).toEqual(before);
+    });
+
+    it.each([
+      ["チケットの ID でも仮キーでもない名前", "missing"],
+      ["ないチケットの ID", "t99"],
+    ])("depends_on に %s を書いた下書きは NOT_FOUND で拒む", async (_, dep) => {
+      const { ctx, state } = await boardWithTicket();
+      const before = await state();
+      // 前に正しい下書きを置き、途中まで起票して止まることもないと確かめる
+      await expect(
+        runCommand(ticketImport, ctx, {
+          drafts: [
+            { key: "a", title: "A" },
+            { title: "B", depends_on: ["a", dep] },
+          ],
+        }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringContaining(dep) });
+      expect(await state()).toEqual(before);
+    });
+
+    it("drafts も source も渡さないと、使い方の誤り（INVALID_INPUT）で拒む", async () => {
+      const { ctx, state } = await boardWithTicket();
+      const before = await state();
+      await expect(runCommand(ticketImport, ctx, {})).rejects.toMatchObject({
+        code: "INVALID_INPUT",
+        message: "Pass the drafts with either drafts or source",
+      });
+      expect(await state()).toEqual(before);
+    });
+  });
+
   it("update は属性と本文を直し、循環する依存を拒否する", async () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);
@@ -1290,6 +1358,85 @@ describe("Epic と Iteration", () => {
       await expect(run(), entry).rejects.toMatchObject({ code: "REJECTED", message });
       expect(await state(), entry).toEqual(before);
     }
+  });
+
+  it("iteration remove・epic remove・epic add は、1 件でも拒否ならどのチケットのファイルも変えず、すべて正しければ渡した順に書く", async () => {
+    const f = await initializedLocalFixture();
+    let clock = new Date("2026-11-03T00:00:00Z");
+    const ctx = await reopenInitialized(f, { now: () => clock });
+    await runCommand(epicCreate, ctx, { title: "E1" });
+    await runCommand(epicCreate, ctx, { title: "E2" });
+    await runCommand(iterationCreate, ctx, { name: "Sprint 1" });
+    // t1・t2 は s1 と e1 の中、t3 はどちらの外
+    for (const title of ["A", "B"])
+      await runCommand(ticketCreate, ctx, { title, iteration: "s1", epic: "e1" });
+    await runCommand(ticketCreate, ctx, { title: "C" });
+    await runCommand(sync, ctx, {});
+    // 書けば updated_at が変わるように時刻を進める
+    clock = new Date("2026-11-04T00:00:00Z");
+    const ids = ["t1", "t2", "t3"];
+    const state = async () => ({
+      files: await Promise.all(
+        ids.map((id) => readFile(path.join(ctx.repo.dataDir, `tickets/${id}.md`), "utf8")),
+      ),
+      indexed: ids.map((id) => ctx.store.require("ticket", id).data),
+      head: (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout,
+      changes: (await git(ctx.repo.dataDir, ["status", "--porcelain", "-uall"])).stdout,
+    });
+    const before = await state();
+    expect(before.changes).toBe("");
+
+    // 拒否されるチケットは最後に置く（1 件ずつ確かめて書くと、先の分が書かれる並び）
+    const refused: [string, () => Promise<unknown>, object][] = [
+      [
+        "iteration remove に外のチケット",
+        () => runCommand(iterationRemove, ctx, { iteration: "s1", tickets: ["t1", "t2", "t3"] }),
+        { code: "REJECTED", message: "t3 is not in s1" },
+      ],
+      [
+        "iteration remove に存在しないチケット",
+        () => runCommand(iterationRemove, ctx, { iteration: "s1", tickets: ["t1", "t99"] }),
+        { code: "NOT_FOUND" },
+      ],
+      [
+        "epic remove に外のチケット",
+        () => runCommand(epicRemove, ctx, { epic: "e1", tickets: ["t1", "t2", "t3"] }),
+        { code: "REJECTED", message: "t3 is not in e1" },
+      ],
+      [
+        "epic remove に存在しないチケット",
+        () => runCommand(epicRemove, ctx, { epic: "e1", tickets: ["t1", "t99"] }),
+        { code: "NOT_FOUND" },
+      ],
+      [
+        "epic add に存在しないチケット",
+        () => runCommand(epicAdd, ctx, { epic: "e2", tickets: ["t1", "t3", "t99"] }),
+        { code: "NOT_FOUND" },
+      ],
+    ];
+    for (const [entry, run, error] of refused) {
+      await expect(run(), entry).rejects.toMatchObject(error);
+      expect(await state(), entry).toEqual(before);
+    }
+
+    const tickets = ["t2", "t1"];
+    const data = (id: string) => ctx.store.require("ticket", id).data;
+    expect((await runCommand(iterationRemove, ctx, { iteration: "s1", tickets })).data).toEqual({
+      iteration: "s1",
+      tickets,
+    });
+    expect(tickets.map((id) => data(id).iteration)).toEqual([undefined, undefined]);
+    expect((await runCommand(epicRemove, ctx, { epic: "e1", tickets })).data).toEqual({
+      epic: "e1",
+      tickets,
+    });
+    expect(tickets.map((id) => data(id).epic)).toEqual([undefined, undefined]);
+    expect((await runCommand(epicAdd, ctx, { epic: "e2", tickets })).data).toEqual({
+      epic: "e2",
+      tickets,
+    });
+    expect(ids.map((id) => data(id).epic)).toEqual(["e2", "e2", undefined]);
+    expect(data("t1").updated_at).toBe("2026-11-04T00:00:00Z");
   });
 
   it("Iteration は開始・終了でき、閉じるときに完了と持ち越しを数える", async () => {

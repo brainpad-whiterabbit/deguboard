@@ -21,6 +21,9 @@ export function isTerminal(status: Status): boolean {
   return status === "done" || status === "abandoned";
 }
 
+/** 未完了（終端でない）の Status。ファイルから読んだ文字列のままでも引けるよう、要素は string にする */
+export const OPEN_STATUSES: ReadonlySet<string> = new Set(STATUSES.filter((s) => !isTerminal(s)));
+
 /**
  * 「終わった」の判定（Epic・Plan・Iteration の中のチケット）。流れ・lint・ask はこれだけを使う。
  * 数えるのは今あるチケットだけで、消したチケット（undefined）は集まりにないものとして扱う（plan close と同じ）。

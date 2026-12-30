@@ -135,6 +135,32 @@ export interface StoredReviewRounds {
 const reviewFindingsPath = (repo: Pick<GitRepo, "localDir">, ticket: TicketId) =>
   path.join(repo.localDir, REVIEW_FINDINGS_DIR, `${ticket}.json`);
 
+/**
+ * 見直しの回を読んで書き直す処理（putReviewRound・adoptPendingRounds・linkHeldRounds）を直列にするロックの名前
+ * （deguboard-local/locks/review-rounds）。フック・コミットの後の結び付け・run review-result は別のプロセスで同時に動くので、
+ * 囲まないと、先に読んだ側が古い内容で上書きし、その間に足した回が消える。
+ * ロックを取る順序は「書き込みのロック（git/write.ts の withWriteLock）→ このロック」の 1 つだけにする：
+ *   - このロックは末端。持つ間は回のファイルの読み書きだけをし、書き込みのロックも Run のロック（withRunLock）も
+ *     やり直しの理由のロックも取らない（取ると、書き込みのロックの中から回を書く側と互いに待ち合って止まる）
+ *   - 書き込みのロックの中から呼ぶ経路：run review-result（withWrite の変更の中の putReviewRound・adoptPendingRounds）と、
+ *     dg sync の照合（reconcileLocked の中の linkOrphanRounds）
+ *   - 書き込みのロックの外から呼ぶ経路：フック（hook.ts の bindPending・adoptReviewRecord）は adoptPendingRounds が返って
+ *     このロックを放した後に、外した回の一覧の書き込み（dropAdoptedRounds の withWrite）を始める。dg pr ready と dg ready の
+ *     linkOrphanRounds は、記録の書き込み（withWrite）が終わった後に呼ぶ
+ * 読むだけの処理（readReviewRounds・heldRoundsToDrop）はロックを取らない。書き込みは原子的（writeFileAtomic）なので、
+ * 書きかけを読むことはない。
+ * ロックを取れないとき（withLock の待ち時間の上限）は GIT_ERROR を投げる。持つのはファイル 1 つの読み書きの間だけで、落ちた持ち主の
+ * ロックは withLock がすぐ奪うので、待ちは短い。フックではこの失敗も警告になり（hook-records.ts の recordAroundHook）、
+ * 回を書かずに済ませない：結び付けずに Run を閉じると、残った保留の回を同じ見直しとしてもう 1 回数える
+ */
+const REVIEW_ROUNDS_LOCK = "review-rounds";
+
+async function withReviewRoundsLock<T>(repo: Pick<GitRepo, "localDir">, fn: () => Promise<T>) {
+  await mkdir(path.join(repo.localDir, "locks"), { recursive: true });
+  return withLock(repo.localDir, REVIEW_ROUNDS_LOCK, fn);
+}
+
+/** 回を書く。呼び出し側が回のロック（withReviewRoundsLock）を持つ */
 const writeReviewRounds = async (
   repo: Pick<GitRepo, "localDir">,
   ticket: TicketId,
@@ -161,13 +187,15 @@ export async function putReviewRound(
   ticket: TicketId,
   round: ReviewRound,
 ): Promise<string[]> {
-  const before = (await readReviewRounds(repo, ticket))?.rounds ?? [];
-  const rounds = [...before];
-  const same = round.run === null ? -1 : rounds.findIndex((r) => r.run === round.run);
-  if (same >= 0) rounds[same] = round;
-  else rounds.push(round);
-  await writeReviewRounds(repo, ticket, rounds);
-  return droppedTimes(before, rounds);
+  return withReviewRoundsLock(repo, async () => {
+    const before = (await readReviewRounds(repo, ticket))?.rounds ?? [];
+    const rounds = [...before];
+    const same = round.run === null ? -1 : rounds.findIndex((r) => r.run === round.run);
+    if (same >= 0) rounds[same] = round;
+    else rounds.push(round);
+    await writeReviewRounds(repo, ticket, rounds);
+    return droppedTimes(before, rounds);
+  });
 }
 
 /**
@@ -183,21 +211,23 @@ export async function adoptPendingRounds(
   since: string,
   options: { relink?: boolean } = {},
 ): Promise<string[]> {
-  const stored = await readReviewRounds(repo, ticket);
-  if (!stored) return [];
-  const held = (r: ReviewRound) => r.run === null && r.at >= since;
-  const latestHeld = stored.rounds.filter(held).at(-1);
-  if (!latestHeld) return [];
-  // relink：Run の結果を最新の保留で置き換えるとき（t701 の引き取り）は、Run の今の回を外して最新の保留をその Run の回にする。
-  // 今の回を残すと 1 つの Run に回が 2 つでき、dg pr ready が置き換えられた古い結果の軽い指摘まで数える（t637 と同じ二重の数え方）
-  const relink = options.relink === true;
-  const owned = !relink && stored.rounds.some((r) => r.run === run);
-  const rounds = stored.rounds
-    .filter((r) => !(relink && r.run === run))
-    .filter((r) => !held(r) || (!owned && r === latestHeld))
-    .map((r) => (r === latestHeld ? { ...r, run } : r));
-  await writeReviewRounds(repo, ticket, rounds);
-  return droppedTimes(stored.rounds, rounds);
+  return withReviewRoundsLock(repo, async () => {
+    const stored = await readReviewRounds(repo, ticket);
+    if (!stored) return [];
+    const held = (r: ReviewRound) => r.run === null && r.at >= since;
+    const latestHeld = stored.rounds.filter(held).at(-1);
+    if (!latestHeld) return [];
+    // relink：Run の結果を最新の保留で置き換えるとき（t701 の引き取り）は、Run の今の回を外して最新の保留をその Run の回にする。
+    // 今の回を残すと 1 つの Run に回が 2 つでき、dg pr ready が置き換えられた古い結果の軽い指摘まで数える（t637 と同じ二重の数え方）
+    const relink = options.relink === true;
+    const owned = !relink && stored.rounds.some((r) => r.run === run);
+    const rounds = stored.rounds
+      .filter((r) => !(relink && r.run === run))
+      .filter((r) => !held(r) || (!owned && r === latestHeld))
+      .map((r) => (r === latestHeld ? { ...r, run } : r));
+    await writeReviewRounds(repo, ticket, rounds);
+    return droppedTimes(stored.rounds, rounds);
+  });
 }
 
 /**
@@ -241,9 +271,12 @@ export async function linkHeldRounds(
   since: string | undefined,
   written: readonly Pick<Run, "id" | "started_at">[],
 ): Promise<void> {
-  const stored = await readReviewRounds(repo, ticket);
-  if (!stored || written.length === 0) return;
-  await writeReviewRounds(repo, ticket, linkedRounds(stored.rounds, since, written));
+  if (written.length === 0) return;
+  await withReviewRoundsLock(repo, async () => {
+    const stored = await readReviewRounds(repo, ticket);
+    if (!stored) return;
+    await writeReviewRounds(repo, ticket, linkedRounds(stored.rounds, since, written));
+  });
 }
 
 /** チケットの見直しの回（このマシンの、Run との結び付き）。なければ（記録なし・別のマシン・読めない）undefined */

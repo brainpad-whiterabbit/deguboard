@@ -68,6 +68,7 @@ dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選�
 | `github-flow`（既定） | `git.base_branch: main`                                                            | 作業ブランチを `main` から切り、`main` へマージする。`--branching` なしの `dg init` と同じ                                                                                   |
 | `feature`             | `git.base_branch: main`・`git.branching.mode: feature`・`git.branching.unit: epic` | 作業ブランチをチケットの Epic の feature ブランチ（`e3-login`）から切り、そこへマージする。`--unit iteration` なら Iteration ごとに 1 本。単位の外のチケットは `main` を使う |
 
+- 表の `main` は `git.base_branch` で、`dg init --base-branch <ブランチ>` で選べる。`--base-branch` を省くと `dg init` は `main` を書く。`main` というブランチが手元のクローンにもコードのリモートにもないときは、リモートの既定のブランチ（`master` など）を書き、警告でその名前を示す。既定のブランチを読めないとき（リモートがない、コミットがまだない）は `main` を書き、最初の claim の前にすること（`dg config set git.base_branch <ブランチ>` で設定するか、最初のコミットをする）を警告が示す。base のブランチがないまま claim すると、claim は成功するが作業ブランチも worktree も切られず、警告が同じ直し方と、unclaim して claim し直すことを示す
 - `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから実行します：`~/.local/share/deguboard/dg init --branching <モード>`。
 - 後からモードや中の値を替えるときは、`dg config branching set <モード>` を実行する（例：`dg config branching set feature --unit iteration`。`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。省いた値は今のまま
 - **ブランチに好きな名前を付ける**：最初の claim の前に、その名前を base に書く。例：`dg epic update e3 --base feature/login`（Iteration なら `dg iteration update <id> --base <ブランチ>`）。ブランチ名として使えればどんな名前でもよく、リモートになければ最初の claim が作る。もうあるブランチは人が用意したものとして扱う：dg は使うだけで、統合を勧めず、Epic・Iteration を閉じるときにも確かめない
@@ -197,7 +198,7 @@ VS Code では、導入のチェックリストのボードの項目で同じこ
    dg sync
    ```
 
-3. ほかのクローンは `dg sync` を実行する。dg は新しいリポジトリを指すリモート（`deguboard-data`、または番号を付けた名前）を足し、`dg uninstall` の一覧にも出る。リモートの名前の決め方と、dg が止まる場合は `dg config show --fields` の `git.data_remote` の説明にある。そのクローンだけ別のリモートを使うなら、`dg config set git.data_remote <名前か URL> --local` を実行する
+3. ほかのクローンでは `dg sync` を 2 回実行する。1 回目はまだ元のリモートを使い、変わった config を取り込んだところで、元の置き場所へ何も送らないように、push の前に `DATA_REMOTE_CHANGED` で止まる。2 回目は新しいリポジトリを使い、手元に残っていたコミットも送る。2 回目が成功すれば、そのクローンは移り終わっている。config の値が URL でなくリモートの名前なら、先にそのクローンにその名前でリモートを足す。URL なら、新しいリポジトリを指すリモートがないときに dg が足し（`deguboard-data`、または番号を付けた名前）、`dg uninstall` の一覧にも出る。リモートの名前の決め方と、dg が止まる場合は `dg config show --fields` の `git.data_remote` の説明にある。そのクローンだけ別のリモートを使うなら、`dg config set git.data_remote <名前か URL> --local` を実行する
 4. すべてのクローンが移ってから、元のリモートのブランチを消す。移っていないクローンは元のリモートへデータを push し直すので、最後に行う
 
    ```sh
@@ -246,7 +247,7 @@ dg init --data-remote git@github.com:acme/kanban.git --data-branch deguboard-api
 - データのリモートかデータのブランチが、ほかのカンバンのブランチを指したとき（共通の履歴がなく、両方がデータを持つ）は、`dg sync` と書き込みは取り込む前に `DATA_HISTORY_UNRELATED` で止まる。このカンバンに自分のブランチを与える：`dg init --data-branch <ブランチ>`（たとえば `deguboard-<リポジトリ>`）、`dg sync`、`dg config set git.data_branch <ブランチ>` の順に実行する
 - 見る権限はリポジトリ単位でしか分けられない。専用のリポジトリを読める人は、そこのどのカンバンも読める。一部の人にだけ見せるカンバンは、別のリポジトリに置く
 - 専用のリポジトリに書き込む権限は、そこにカンバンを置くすべてのリポジトリのコードに push してよい人にだけ渡す。push できる人は、ふつうはどのカンバンのデータのブランチにも push でき、そのすべてのチームの人のマシンでコマンドを動かせる（[理由](#データを別のリポジトリに置く)）。開発者が違うカンバンは、別のリポジトリに置く
-- 今あるカンバンのデータのブランチ名を変えるときは、前の節の手順を同じリモートで行う。1 で `git push <データのリモート> deguboard:<新しい名前>`、2 で `dg config set git.data_branch <新しい名前>` と `dg sync` を実行し、4 で元のブランチを消す。共有のリポジトリへ新しい名前で移すときは、先にブランチ名を変えてから、リポジトリへ移す（1 つずつ移す）。両方を一度に変えると、次のコマンドが新しいリポジトリの元のブランチ名へ push し、そこがほかのカンバンのブランチのこともある
+- 今あるカンバンのデータのブランチ名を変えるときは、前の節の手順を同じリモートで行う。1 で `git push <データのリモート> deguboard:<新しい名前>`、2 で `dg config set git.data_branch <新しい名前>` と `dg sync` を実行し、3 でほかのクローンごとに `dg sync` を 2 回実行し（ここでも 1 回目は、新しい名前を取り込んだところで push の前に `DATA_REMOTE_CHANGED` で止まり、2 回目が新しいブランチを使う）、4 で元のブランチを消す。共有のリポジトリへ新しい名前で移すときは、先にブランチ名を変えてから、リポジトリへ移す（1 つずつ移す）。両方を一度に変えると、次のコマンドが新しいリポジトリの元のブランチ名へ push し、そこがほかのカンバンのブランチのこともある
 
 ## 振り返りの観点と指標
 

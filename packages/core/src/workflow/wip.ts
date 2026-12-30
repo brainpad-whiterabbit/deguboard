@@ -1,7 +1,7 @@
 // 列ごとの WIP の上限（workflow.yaml の wip。要件 WF-8）。最初の版は着手を拒否せず、超えた列を知らせて先の列を進めるよう返す。
 // config の work.parallel（同時に動かすサブエージェントの数）とは別のもので、ここでは読まない
 
-import { STATUSES, type Status } from "../model/common.js";
+import { OPEN_STATUSES, STATUSES, type Status } from "../model/common.js";
 import type { Ticket } from "../model/ticket.js";
 import type { ResolvedWorkflow } from "./resolve.js";
 
@@ -45,9 +45,6 @@ export function wipWarningsOf(over: readonly WipOver[], labels: ResolvedWorkflow
   );
 }
 
-/** 終わった列（done・abandoned）は先の列に入れない */
-const ACTIVE: readonly Status[] = ["todo", "in_progress", "review"];
-
 /**
  * 先の列を進める手（1 文）。一番手前の超えた列とその先の進行中の列のチケットを挙げる。超えた列がなければ null。
  * 拒否はしないので、着手するかは呼んだ側が決める
@@ -61,7 +58,8 @@ export function wipAdvanceStepOf(
   const first = over[0];
   if (!first) return null;
   const from = Math.max(STATUSES.indexOf(first.status), STATUSES.indexOf("in_progress"));
-  const columns = STATUSES.filter((s, i) => i >= from && ACTIVE.includes(s));
+  // 終わった列（done・abandoned）は先の列に入れない
+  const columns = STATUSES.filter((s, i) => i >= from && OPEN_STATUSES.has(s));
   const list = [...tickets];
   const groups = columns
     .map((s) => {

@@ -19,7 +19,7 @@ mise run dg -- hooks install   # .claude/settings.local.json に、mise の node
 mise run dg -- hooks check     # 新しいセッションで、フックが入っていて dg が受け取っていることを確かめる
 ```
 
-画面を変えるときの見直しの前の検査（`test:vscode`）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `test:vscode` の説明。
+画面か依存を変えるときの見直しの前の検査（`test:vscode`）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `test:vscode` の説明。
 
 Skill とフックは各自のマシンで入れ、追跡しない（`.claude/.gitignore`）。フックは `.claude/settings.local.json` に書く。命令は node と `dg.js` の絶対パスなので、Claude Code の環境の PATH に node や `dg` がなくても動く。mise.toml の node の版を上げたら、`mise run dg -- hooks install` をやり直す（古い node のパスは `dg hooks check` が gone と警告する）。clone を移したときもやり直す。
 
@@ -165,7 +165,7 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 
 ## guide.notes の文書（docs/guide-notes/）
 
-このリポジトリの作業の規則は、`dg guide` に差し込む文書として `docs/guide-notes/<トピック>.md` に置く。差し込むのは config の項目 `guide.notes.<トピック>` で、このリポジトリでは `guide.notes.work` が `docs/guide-notes/work.md` を、`guide.notes.import` が `docs/guide-notes/import.md`、`guide.notes.plan` が `docs/guide-notes/plan.md`、`guide.notes.retro` が `docs/guide-notes/retro.md`、`guide.notes.assign` が `docs/guide-notes/assign.md` を指す。文書は英語で書く（[ADR-001](adr/ADR-001-doc-strategy.md)）。項目は `packages/core/src/model/config.ts` の `noteField`、読み込みは `packages/core/src/guide/guide.ts` の `readGuideNotes` が正本。
+このリポジトリの作業の規則は、`dg guide` に差し込む文書として `docs/guide-notes/<トピック>.md` に置く。差し込むのは config の項目 `guide.notes.<トピック>` で、このリポジトリでは `guide.notes.import` が `docs/guide-notes/import.md` を、`guide.notes.plan` が `docs/guide-notes/plan.md`、`guide.notes.retro` が `docs/guide-notes/retro.md` を指す。文書は英語で書く（[ADR-001](adr/ADR-001-doc-strategy.md)）。項目は `packages/core/src/model/config.ts` の `noteField`、読み込みは `packages/core/src/guide/guide.ts` の `readGuideNotes` が正本。
 
 1 つの規則は、規則の文（1〜2 文）と、根拠の 1 行（Iteration・指標の値・代表のチケット ID 1 つまで）で書き、根拠の行の末尾に外す条件を 1 文で続ける（`Drop this rule when ...`）。経緯の段落は書かない。dg の出力（警告など）がすでに言うことは書かない。見出しのある文書は差し込まれないので、外す条件も見出しにしない。外す条件は振り返りで確かめ、当たった規則を Try のチケットの PR で消す（手順は `dg guide retro` の「Rules of guide.notes」の節）。
 
