@@ -32,7 +32,7 @@ after:
     - t1530
     - t1531
     - t1534
-pending_approval: true
+pending_approval: false
 details:
   t1516:
     scope: 偽の gh と、claim して Run を取り出す準備の写しだけ。振る舞いの違う偽の gh はまとめない
@@ -114,3 +114,5 @@ details:
     scope: 関数と定数の export だけ。型だけのものと、テストだけが使うものは対象外
     approach: 名前がほかのファイルに出てくるかを見るスクリプトを scripts に足して check から呼び、今ある約 46 件を消すか、理由つきの例外にする
     tier: heavy
+approved_by: maji
+approved_at: 2026-12-30T03:03:12Z
