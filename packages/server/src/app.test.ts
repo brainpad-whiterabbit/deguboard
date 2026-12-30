@@ -4,7 +4,15 @@ import { connect } from "node:net";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
-import { commands, findCommand, openContext, runCommand, init } from "@deguboard/core";
+import {
+  OperationError,
+  commands,
+  findCommand,
+  init,
+  openContext,
+  runCommand,
+  type AnyCommand,
+} from "@deguboard/core";
 import { openForInit } from "../../core/test/helpers/commands-context.js";
 import {
   createFixture,
@@ -162,6 +170,30 @@ describe("HTTP サーバー", () => {
       body: "{",
     });
     expect(badJson.status).toBe(400);
+  });
+
+  it("コマンドの失敗は CLI の --json と同じ code・message・detail で返し、dg の例外でない失敗は INTERNAL の 500 にする", async () => {
+    const f = await fixture();
+    await runCommand(init, await openContext({ cwd: f.cloneA, initialize: {} }), {});
+    const failWith = async (error: Error) => {
+      const whoami: AnyCommand = {
+        ...findCommand("whoami")!,
+        run: async () => {
+          throw error;
+        },
+      };
+      const s = await startServer({ cwd: f.cloneA, port: 0, user: "ui", commands: [whoami] });
+      cleanups.push(s.close);
+      return post(s, "whoami", {});
+    };
+    expect(await failWith(new OperationError("REJECTED", "no", "why"))).toEqual({
+      status: 409,
+      body: { ok: false, error: { code: "REJECTED", message: "no", detail: "why" } },
+    });
+    expect(await failWith(new Error("boom"))).toEqual({
+      status: 500,
+      body: { ok: false, error: { code: "INTERNAL", message: "boom" } },
+    });
   });
 
   it("応答の文（JSON のエラーと、静的ファイルがないときの案内と 404）は英語で、日本語を含まない（CL-8・t948）", async () => {

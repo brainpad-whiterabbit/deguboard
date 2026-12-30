@@ -129,7 +129,6 @@ export function BranchingSection({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const starts = view?.starts;
   const inputs = view?.inputs;
   const entries = Object.entries(values);
   const incomplete = entries.some(([, value]) => isBlank(value));
@@ -154,8 +153,7 @@ export function BranchingSection({
           ...(JSON.parse(request) as Record<string, unknown>),
           dry_run: true,
         });
-        // graph を返さない応答（前の版の core）では、今の値の図のままにする
-        next = { request, view, result: res.data.graph ? res.data : null, problem: null };
+        next = { request, view, result: res.data, problem: null };
       } catch (e) {
         const [message, detail] = failureText(e);
         next = {
@@ -190,10 +188,10 @@ export function BranchingSection({
       drawing={request !== null && (answer?.request !== request || answer.view !== view)}
     />
   );
-  // starts か inputs を返さない応答（前の版の core）と、まだ読めていないときは、選んで書く欄を出さない
-  if (!starts || !inputs) return <div className="config-branching">{overview}</div>;
-  // choices を返さない応答（前の版の core）では、どの中の値も文字の欄で出す
-  const choices: Record<string, readonly string[] | undefined> = view?.choices ?? {};
+  // まだ読めていないときは、選んで書く欄を出さない
+  if (view === null) return <div className="config-branching">{overview}</div>;
+  const { starts } = view;
+  const choices: Record<string, readonly string[] | undefined> = view.choices;
 
   /** モードを選ぶ。欄はそのモードの入れ始めの中の値にし、確かめの待ちは捨てる */
   const choose = (next: BranchingModeName | "") => {

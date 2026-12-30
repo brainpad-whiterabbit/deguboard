@@ -12,7 +12,7 @@ import { App } from "../app.js";
 import { ClientError } from "../client/http.js";
 import { setLanguage } from "../l10n.js";
 import { StoreProvider } from "../store.js";
-import { BRANCHING_KEYS, branchingStarts, mockClient } from "../test-helpers.js";
+import { BRANCHING_KEYS, branchingStarts, configShowRest, mockClient } from "../test-helpers.js";
 import type { BranchingMode, BranchingSetResult, BranchingView, ConfigField } from "../types.js";
 
 afterEach(() => {
@@ -133,7 +133,7 @@ function setClient(options: {
           config,
           team: config,
           local: {},
-          defaults: defaultConfig(),
+          ...configShowRest(),
           fields: FIELDS,
         }
       : config;
@@ -524,22 +524,6 @@ describe("選んだモードの図の下見（t1449）", () => {
     await waitFor(() => expect(overview().getAttribute("aria-busy")).toBe("false"));
     expect(heading()).toContain("読み取ったモード");
     expect(merges()).toEqual(CURRENT);
-  });
-
-  it("graph を返さない答え（前の版の core）では、下見にせず今の値の図を保つ", async () => {
-    const { client, sets } = setClient({ reading: GITHUB_MAIN });
-    const answer = client.handlers["config.branching.set"]!;
-    client.handlers["config.branching.set"] = (input) => ({
-      ...(answer(input) as BranchingSetResult),
-      graph: undefined,
-    });
-    const form = await mount(client);
-    choose(form, "feature");
-    await waitFor(() => expect(sets()).toHaveLength(1));
-    await waitFor(() => expect(overview().getAttribute("aria-busy")).toBe("false"));
-    expect(heading()).toContain("読み取ったモード");
-    expect(merges()).toEqual(CURRENT);
-    expect(within(overview()).queryByRole("alert")).toBeNull();
   });
 
   it("先に聞いて後に返った古い答えでは、新しい図を置き換えず、やめた後にも下見を出さない", async () => {

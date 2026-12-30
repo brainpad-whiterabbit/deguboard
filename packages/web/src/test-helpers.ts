@@ -6,13 +6,18 @@ import {
   askMenuKey,
   branchingStartsOf,
   buildAsk,
+  decisionEffects,
+  DEFAULT_WORKFLOW,
   defaultConfig,
+  LABEL_AXIS_CANDIDATES,
   MODE_VALUE_CHOICES,
   MODE_VALUE_INPUTS,
   parseAskMenuKey,
   planReadiness,
   progressOf,
   setAcceptance,
+  workflowSections,
+  workflowShowDiagram,
   type AskMenu,
   type AskSubject,
 } from "@deguboard/core";
@@ -28,6 +33,7 @@ import { expect } from "vitest";
 import { ClientError } from "./client/http.js";
 import type {
   BranchingView,
+  ConfigShowView,
   EpicRow,
   Iteration,
   IterationDetail,
@@ -55,6 +61,25 @@ export function branchingStarts(
   const branching = mode.mode === "feature" ? { mode: mode.mode, unit: mode.unit } : undefined;
   const starts = branchingStartsOf({ git: { base_branch: mode.base, branching } });
   return { starts, inputs: MODE_VALUE_INPUTS, choices: MODE_VALUE_CHOICES };
+}
+
+/**
+ * config.show（fields つき）の結果のうち、値と項目の定義のほかに core がいつも返すもの：既定、ラベルの軸の状態と候補、リモート。
+ * ラベルの軸を書いていないチームで、git.remote（origin）だけがあり、git.data_remote が空のクローンの形
+ */
+export function configShowRest(): Pick<
+  ConfigShowView,
+  "defaults" | "label_axes_state" | "label_axis_candidates" | "remotes" | "data_remotes"
+> {
+  const origin = { name: "origin", url: "https://github.com/owner/repo.git" };
+  const hint = { kind: "url", ...origin, from_code: true } as const;
+  return {
+    defaults: defaultConfig(),
+    label_axes_state: "undecided",
+    label_axis_candidates: LABEL_AXIS_CANDIDATES,
+    remotes: [origin],
+    data_remotes: { team: hint, config: hint },
+  };
 }
 
 export interface Fixture {
@@ -207,7 +232,14 @@ export function fixture(partial: Partial<Fixture> = {}): Fixture {
         done: "Done",
         abandoned: "Abandoned",
       },
+      // 既定を labels と違う文にして、どの表示名も書き換えたものとして訳さずに出させる（訳を確かめるテストが core の既定に替える）
+      default_labels: { todo: "", in_progress: "", review: "", done: "", abandoned: "" },
       moves: [],
+      steps: [],
+      exists: true,
+      sections: workflowSections(DEFAULT_WORKFLOW),
+      diagram: workflowShowDiagram(DEFAULT_WORKFLOW),
+      effects: decisionEffects(),
     },
     status: {
       ahead: 0,
@@ -305,7 +337,7 @@ export function mockClient(data = fixture()): MockClient {
   const bodies: Record<string, string> = {};
   /** ask の key に受ける Workflow の節と行（core の askWorkflowKeys と同じく、今の workflow.show の sections の key） */
   const workflowKeys = () =>
-    (data.workflow.sections ?? []).flatMap((s) => [s.key, ...s.rows.map((r) => r.key)]);
+    data.workflow.sections.flatMap((s) => [s.key, ...s.rows.map((r) => r.key)]);
   const handlers: MockClient["handlers"] = {
     "config.show": (input) => {
       const config = {
@@ -315,9 +347,9 @@ export function mockClient(data = fixture()): MockClient {
           low: "使われていないコードと依存・急がない調査",
         },
       };
-      // fields を付けると core と同じ { config, team, local, defaults, fields } を返す（この config を既定とみなす。振り返りの観点は持たない）
+      // fields を付けると core と同じ形で返す（config は一部の項目だけで、振り返りの観点は持たない）
       return (input as { fields?: boolean } | undefined)?.fields
-        ? { config, team: config, local: {}, defaults: config, fields: [] }
+        ? { config, team: config, local: {}, ...configShowRest(), fields: [] }
         : config;
     },
     // core の config.branching と同じ形：既定の config（base が main だけ）から読み取った github-flow と、そのグラフ

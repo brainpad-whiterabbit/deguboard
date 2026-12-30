@@ -130,15 +130,13 @@ export function shownWorkflow(view: WorkflowView): WorkflowView {
   const labels = Object.fromEntries(
     Object.entries(view.labels).map(([s, label]) => [
       s,
-      String(shownDefault(label, view.default_labels?.[s as Status])),
+      String(shownDefault(label, view.default_labels[s as Status])),
     ]),
   ) as Record<Status, string>;
   return {
     ...view,
     labels,
-    ...(view.steps && {
-      steps: view.steps.map((s) => ({ ...s, label: String(shownDefaultText(s.label)) })),
-    }),
+    steps: view.steps.map((s) => ({ ...s, label: String(shownDefaultText(s.label)) })),
   };
 }
 
