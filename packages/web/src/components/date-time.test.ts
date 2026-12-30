@@ -5,8 +5,22 @@ import {
   formatPeriod,
   formatShortDay,
   formatShortTime,
+  formatTime,
   shortSpan,
 } from "./date-time.js";
+
+describe("formatTime", () => {
+  // テストの時差は vitest.config.ts で UTC に固定しているので、手元の時差で整形することは時差を変えて確かめる
+  const saved = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = saved;
+  });
+
+  it("UTC の日時を手元の時差（Asia/Tokyo）で年月日と時分にする", () => {
+    process.env.TZ = "Asia/Tokyo";
+    expect(formatTime("2026-01-01T00:00:00Z")).toBe("2026-01-01 09:00");
+  });
+});
 
 describe("経過（shortSpan）", () => {
   it("経過は 1 時間未満は分、1 日未満は時間、それより長ければ日で書く", () => {
