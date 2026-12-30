@@ -16,7 +16,7 @@ export function isTestFile(file) {
 }
 
 /** 名前で対になるテストを探すソースのファイルか（型の宣言だけのファイルは除く） */
-export function isSourceFile(file) {
+function isSourceFile(file) {
   return /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/.test(file) && !/\.d\.[mc]?ts$/.test(file);
 }
 
@@ -77,12 +77,14 @@ function stem(file) {
 /**
  * 変えたファイル（changed）から回すテストを選ぶ。tests はリポジトリにあるテストファイルの一覧、sources はソースのファイルの
  * 一覧（どちらもルートからの / 区切りのパス）。変えたテストファイルと、変えたソースのファイルと名前で対になるテスト
- * （同じディレクトリの <名前>.test.ts(x)、同じディレクトリの <名前>-*.test.ts(x) のうち同じ名前のソースを持たないもの、
+ * （同じディレクトリの <名前>.test.ts(x)、同じディレクトリの <名前>-*.test.ts(x) のうち名前がより長く一致するソースのないもの、
  * test/ の下の <名前>.test.ts）と、DATA_FILE_TESTS で変えたファイル（ソースのファイルを含む）を読むテストを返す。
  * 名前で対になるテストがないソースのファイルは、DATA_FILE_TESTS でテストを選んでも unpaired に返し、ソースでもテストでもなく
  * DATA_FILE_TESTS でテストを選べないファイル（文書・設定など）は untested に返す。
  * <名前>-*.test.ts(x) を選ぶのは、flow-permission.test.ts のように 1 つのソースのテストを分けたファイルがあるため。
- * hook-settings.test.ts のように hook-settings.ts を持つものは、そのソースの対なので hook.ts では選ばない
+ * 分けたテストは、名前の前半が最も長く一致するソースだけの対に数える。hook-settings.test.ts は hook-settings.ts の対、
+ * ticket-claim-again.test.ts は ticket-claim.ts の対なので、hook.ts や ticket.ts では選ばない。短いほうの対にも数えると、
+ * ticket.ts に対になるテストがないことを知らせられない（t1543）
  */
 export function selectRelatedTests(changed, tests, sources) {
   const testSet = new Set(tests);
@@ -181,10 +183,16 @@ function isName(value) {
   return typeof value === "string" && value !== "";
 }
 
-/** test が prefix で始まる同じディレクトリの <名前>-*.test.ts(x) で、同じ名前のソースを持たないか */
+/**
+ * test が prefix（<名前>-）で始まる同じディレクトリの <名前>-*.test.ts(x) で、名前がより長く一致するソース
+ * （同じ名前か、- の区切りまでの前半が同じ）がないか
+ */
 function isSplitTest(test, prefix, sourceStems) {
   const match = /^(.+)\.test\.tsx?$/.exec(test);
   if (!match || !test.startsWith(prefix)) return false;
   const testStem = match[1];
-  return !testStem.slice(prefix.length).includes("/") && !sourceStems.has(testStem);
+  if (testStem.slice(prefix.length).includes("/")) return false;
+  return ![...sourceStems].some(
+    (source) => source.startsWith(prefix) && `${testStem}-`.startsWith(`${source}-`),
+  );
 }

@@ -10,7 +10,8 @@ const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /**
  * VSIX に入れてよいファイルの許可リスト（パッケージ直下からの相対パス）。
  * ここにないファイルが入ると落ちる。足すときは、配布してよいものか（ソース・テスト・設定・秘密でないか）を確かめてから足す。
- * dist の中のファイル名はビルドごとにハッシュが変わるので、assets は拡張子で許す。
+ * dist/web/assets の中のファイル名はビルドごとにハッシュが変わるので、拡張子で許す。
+ * 拡張ホストのコードは extension.cjs の 1 ファイルなので、dist/assets は許さない（意図しない chunk ができたら落とす。t1544）。
  * dist が未ビルド・LICENSE が未コピーでも通るよう、「許可リストの全部が入っていること」は求めない。
  */
 const allowed: RegExp[] = [
@@ -23,7 +24,6 @@ const allowed: RegExp[] = [
   // dg guide の本文。拡張は bundle の隣から読む（core の guide.ts）。本文は core の src/guide/ の guide-*.md を写したもの
   /^dist\/guide-[\w-]+\.md$/,
   /^dist\/THIRD_PARTY_LICENSES\.md$/,
-  /^dist\/assets\/[\w.-]+\.cjs$/,
   // 同梱した dg（vite.cli.config.ts が入口の dg.mjs と、本体の chunk と動的な import の先の dg-*.mjs に束ねる）と、
   // 束ねた依存のライセンス表示。
   // Web の画面と guide は拡張の本体の dist/web・dist/guide-*.md を共有するので、dist/cli/ の下には入れない
@@ -95,6 +95,7 @@ describe("VSIX に入るファイル", () => {
         "src/extension.ts",
         ".env",
         "dist/extension.cjs.map",
+        "dist/assets/zod-abc123.cjs",
         "README.ja.md",
         "dist/cli/web/index.html",
         "dist/cli/guide-overview.md",
@@ -103,6 +104,7 @@ describe("VSIX に入るファイル", () => {
       "src/extension.ts",
       ".env",
       "dist/extension.cjs.map",
+      "dist/assets/zod-abc123.cjs",
       "README.ja.md",
       "dist/cli/web/index.html",
       "dist/cli/guide-overview.md",

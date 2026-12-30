@@ -37,6 +37,8 @@ describe("export と数えるもの", () => {
     ["一覧の中の型", "type Foo = string;\nexport { type Foo };"],
     ["行頭にない export（文字列の中など）", "const text = `\n  export const foo = 1;\n`;"],
     ["export のない宣言", "function foo() {}"],
+    ["オブジェクトの分割代入", "export const { foo, bar } = make();"],
+    ["配列の分割代入", "export const [foo, bar] = make();"],
   ])("%s は見ない", (_, source) => {
     expect(findingsOf(source)).toEqual([]);
   });
@@ -97,6 +99,10 @@ describe("使っているとみなすもの", () => {
     ["名前空間ごしの参照", B, "core.foo();"],
     ["コードの後ろに続くコメント", B, "bar(); // foo を呼ぶ"],
     ["同じ名前の別のもの（見落としを受け入れる）", B, "const foo = 2;"],
+    ["テンプレート文字列の中の * で始まる行の ${}", B, "const text = `\n* ${foo}\n`;"],
+    ["テンプレート文字列の中の // で始まる行の ${}", B, "const text = `\n// ${bar} ${foo}\n`;"],
+    ["入れ子の括弧を含む ${}", B, "const text = `\n * ${bar({ a: 1 }) + foo}\n`;"],
+    ["次の行に続く ${}", B, "const text = `\n * ${bar(foo,\n1)}\n`;"],
   ])("%s に名前が出れば指摘しない", (_, file, text) => {
     expect(findingsOf(source, { [file]: text })).toEqual([]);
   });
@@ -107,6 +113,8 @@ describe("使っているとみなすもの", () => {
     ["行のコメント", "  // foo を呼ぶ"],
     ["JSDoc", "/**\n * {@link foo} と同じ\n */\nconst bar = foo2;"],
     ["塊のコメントの 1 行目", "/* foo */"],
+    ["テンプレート文字列の中の * で始まる行の、${} より前の文", "const text = `\n* foo ${bar}\n`;"],
+    ["行頭が * の計算式（誤った指摘を受け入れる）", "const bar = 2\n  * foo;"],
   ])("%s にしか名前が出なければ指摘する", (_, text) => {
     expect(findingsOf(source, { [B]: text })).toEqual(["foo（中でも使わない）"]);
   });

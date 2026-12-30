@@ -7,6 +7,7 @@ import type { startServer as StartServer } from "@deguboard/server";
 // サーバーの本体は dg serve を実行するときだけ読む（ほかのコマンド、とくにツールのたびに呼ばれる dg hook の起動を遅くしない。t554）
 import { DEFAULT_HOST, DEFAULT_PORT } from "@deguboard/server/defaults";
 import type { Command } from "commander";
+import { printWarnings } from "./hook-print.js";
 import { runCliOnly, type Streams } from "./output.js";
 
 export interface ServeDeps {
@@ -78,7 +79,10 @@ export function addServeCommands(program: Command, deps: ServeDeps): void {
       DEFAULT_HOST,
     )
     .option("--port <port>", "Port. 0 picks a free port", toPort, DEFAULT_PORT)
-    .option("--open", "Open the browser after starting")
+    .option(
+      "--open",
+      "Open the browser after starting. If it does not open, dg warns on standard error (with --json too) and the server keeps running",
+    )
     .action(async (opts: { host: string; port: number; open?: boolean }) => {
       const global = program.opts<{ json?: boolean; C?: string; user?: string }>();
       await runCliOnly(deps.streams, global.json, async (print) => {
@@ -96,7 +100,18 @@ export function addServeCommands(program: Command, deps: ServeDeps): void {
           warnings: serveWarnings(running.host),
           human: () => deps.streams.out(`deguboard server: ${running.url} (stop with Ctrl+C)`),
         });
-        if (opts.open) await (deps.openUrl ?? openInBrowser)(running.url);
+        if (opts.open) {
+          // 結果を出してから開く（xdg-open がすぐ戻らない環境で URL の表示を遅らせない）。開けなくてもサーバーは動いているので、
+          // 失敗にせず警告にする。--json の結果はもう出したので、--json でも標準エラーに出す（t1541）
+          try {
+            await (deps.openUrl ?? openInBrowser)(running.url);
+          } catch (error) {
+            const reason = (error instanceof Error ? error.message : String(error)).trimEnd();
+            printWarnings(deps.streams, [
+              `The server is running at ${running.url}, but the browser did not open. ${reason}`,
+            ]);
+          }
+        }
         if (deps.onListening) {
           await deps.onListening(running.url);
           await running.close();

@@ -2,7 +2,6 @@
 
 export const RELATED_ENV: string;
 export function isTestFile(file: string): boolean;
-export function isSourceFile(file: string): boolean;
 export const DATA_FILE_TESTS: readonly { pattern: RegExp; tests: readonly string[] }[];
 export function selectRelatedTests(
   changed: readonly string[],
