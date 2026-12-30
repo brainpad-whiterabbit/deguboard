@@ -25,7 +25,6 @@ import {
   type GitRepo,
   type RemoteView,
 } from "../git/repo.js";
-import { retireProjects } from "../git/retire-projects.js";
 import { renumberCollisions, renumberProvisional, type Renumbered } from "../git/renumber.js";
 import { ensureGitattributes, ensureMergeDriver, mergeDriverProblem } from "../git/merge.js";
 import {
@@ -915,8 +914,6 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
     known = undefined;
     await commitPaths(repo, [".gitattributes"], "Add .gitattributes for the merge driver");
   }
-  // やめた Project の残り（projects/）は、印付きのコミットで一度だけ消す（git/retire-projects.ts）
-  if (await retireProjects(repo, ctx.store)) known = undefined;
   const fetched = await fetchAll(repo);
   if (fetched.ok && fetched.codeDetail)
     warnings.push(
@@ -993,13 +990,6 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
     await ctx.store.rescan();
     // 取り込んだ config でデータのリモートが変わった（データを別のリポジトリへ移す途中）：元のリモートへ push せずに止める
     stopIfDataRemoteChanged(ctx, nameBefore);
-  }
-  // まとめ待ちの変更があって上で消すのを見送ったときは、まとめ待ちをコミットした後のここで消す（同じ同期で projects/ をなくして push する）。
-  // 振り直しと取り込みはファイルを書き換えるので、その後のストアで消す：前のストアで消すと、workflow を書くチケットが
-  // 書き換わる前の中身（振り直す前の番号への参照など）に戻る
-  if (flushed) {
-    if (!integrated) await ctx.store.rescan();
-    await retireProjects(repo, ctx.store);
   }
 
   let pushed = false;
@@ -1231,15 +1221,12 @@ export const commit = defineCommand({
     return withWriteLock(ctx.repo, async (entry) => {
       const warnings: string[] = [];
       if (ctx.config.push.mode === "auto") requireDataRemote(ctx);
-      // やめた Project の残り（projects/）は、まとめ待ちの変更とは別のコミットで消す（git/retire-projects.ts）。
-      // 先にまとめ待ちをコミットする：消すときに書き換えるファイルにまとめ待ちの変更があると消すのを見送るので、ここで必ず消せるようにする。
       // まとめ待ちがあるかは、ロックの入口で読んだ作業ツリーの変更で分かる（ここまでに書いていない。読まなかったときだけ聞く。t1075）
-      const flushed = await flushPending(
+      const committed = await flushPending(
         ctx,
         input.message,
         entry.state ? { dirty: Object.keys(entry.state.dirty).length > 0 } : {},
       );
-      const committed = (await retireProjects(ctx.repo, ctx.store)) || flushed;
       let pushed = false;
       if (committed && ctx.repo.dataRemote && ctx.config.push.mode === "auto") {
         const r = await push(ctx.repo);
