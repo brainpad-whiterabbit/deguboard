@@ -15,6 +15,13 @@ import {
 } from "../workflow/resolve.js";
 import type { CommandContext } from "./define.js";
 
+/**
+ * コミットメッセージに残した承認者と理由の見方。dg history はチケット・Epic・Iteration の追う属性が変わったコミットだけを出すので、
+ * どの操作の記録も見られるとは書かない
+ */
+const RECORD_NOTE =
+  "is recorded in the commit message on the data branch. dg history shows that message only for a change it lists (see dg history --help); for the others, such as approving a Plan or changing the config or the Workflow, read git log of the data branch";
+
 /** 権限を判定するコマンドが受ける入力（--approved-by と --override） */
 export const permissionFields = {
   approved_by: z
@@ -22,14 +29,14 @@ export const permissionFields = {
     .min(1)
     .optional()
     .describe(
-      "The person who approved this operation: human (yourself, the user) or a user name. An agent passes it when the Workflow asks for a person's approval (always_ask, and ask_unless_auto outside a flow started with --auto); a person's instruction counts as the approval. An agent's ID is rejected. The approver is recorded in the commit message (dg history shows it)",
+      `The person who approved this operation: human (yourself, the user) or a user name. An agent passes it when the Workflow asks for a person's approval (always_ask, and ask_unless_auto outside a flow started with --auto); a person's instruction counts as the approval. An agent's ID is rejected. The approver ${RECORD_NOTE}`,
     ),
   override: z
     .string()
     .min(1)
     .optional()
     .describe(
-      'A person forces the operation, with the reason: --override "reason". It passes a value of agent_only and unmet requires of a boundary. Only a person can use it (an agent is rejected). The reason is recorded in the commit message (dg history shows it)',
+      `A person forces the operation, with the reason: --override "reason". It passes a value of agent_only and unmet requires of a boundary. Only a person can use it (an agent is rejected). The reason ${RECORD_NOTE}`,
     ),
   auto: z
     .boolean()

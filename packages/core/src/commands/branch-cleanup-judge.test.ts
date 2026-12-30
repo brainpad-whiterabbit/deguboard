@@ -1,5 +1,5 @@
 // 照合が done にしたチケットの残りを消してよいかの判定（branch-cleanup-judge.ts）と、手で消すコマンドの文。git もファイルも
-// 読まない。git を通す経路の代表は merge.test.ts・commands-flow-reconcile.test.ts・base-retarget.test.ts
+// 読まない。git を通す経路の代表は merge.test.ts・sync-reconcile.test.ts・base-retarget.test.ts
 
 import { describe, expect, it } from "vitest";
 import {

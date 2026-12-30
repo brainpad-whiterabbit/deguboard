@@ -33,7 +33,7 @@ PR を進めるのは dg のコマンド（`dg pr ready`・`dg pr merge`）だ�
 - フックを外す（`dg hooks uninstall`）：人だけ。エージェントの呼び出しは拒否する
 - このクローンから deguboard を外す（`dg uninstall`）：人だけ。エージェントの呼び出しは拒否する。何も消さない `--dry-run` は誰でも通る。消すのはクローンの中のものだけで、リモートのデータブランチ・リモートの登録・コミットした共有のファイルには触れず、残すものと手で消すコマンドを返す
 - チケットの段を下げる（`dg ticket update --gate`）：人だけ。エージェントの呼び出しは拒否する。上げるのは誰でもできる。`high` より下の段での起票（`dg ticket create`・`dg ticket import`）は下げる操作に数えず、`governance.create` で判定する。起票は既定で人がチケットごと承認し、段もそのとき人が見るため
-- `workflow.yaml` の書き換え（`dg workflow set`）：エージェントにはいつも人の承認（`--approved-by`）を求め、承認者を履歴に残す。聞かずに進める流れ（`--auto`）でも求める（`workflow set` は `--auto` を受けない）
+- `workflow.yaml` の書き換え（`dg workflow set`）：エージェントにはいつも人の承認（`--approved-by`）を求め、承認者をコミットに残す。聞かずに進める流れ（`--auto`）でも求める（`workflow set` は `--auto` を受けない）
 - 段の条件を満たさない PR のマージ（`dg pr merge`）：呼ぶ主体によらず、いつも人の承認（`--approved-by`）を求める。エージェントは満たさない条件を示して人に聞く。承認者を渡さなければ何も越えず、越えた条件は承認者と一緒に PR に残す
 - dg が作った base を Epic・Iteration から外す・変える（`dg epic update --base`・`dg iteration update --base`）：エージェントにはいつも人の承認を求める（条件と理由は [ADR-040](ADR-040-promote.md)）
 - 承認があっても越えないのは、PR が開いていること・base と衝突しないこと・判定した先端への固定・先端が base の今の先端を含むこと。ほかの条件（検査・見直し・手直しの回数・受け入れ条件）は承認で越える
