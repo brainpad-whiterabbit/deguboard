@@ -3,3 +3,6 @@ Basis: in s49, t1307 (a docs-only ticket that rewrote decisions and their reason
 
 A documents-only ticket that changes wording, links, or settings gets tier standard, not light, when it changes 4 or more files (count the English and the Japanese versions separately); with fewer than 4 files it stays light.
 Basis: in s55, heavy-per-reviewed was 0.375 (6 heavy findings over 16 reviewed tickets), and the wording-only docs ticket t1471 (README, usage, and how-it-works in English and Japanese, 6 files) ran at tier light, missed 4 places, and was redone 4 times, the most in s55. Drop the 4-file rule when heavy-per-reviewed stays at grade A (0.2 or lower) for 3 Iterations in a row.
+
+A ticket that needs a setting only a human can make outside the repository (such as a GitHub environment its merge or acceptance check uses) asks for that setting in the same message that asks for the Plan approval, saying what to set and where, or, when the Plan is approved without asking, in the message that reports the approval.
+Basis: in s57, t1503 took 41.6 hours from start to merge (the s57 median was 1.27 hours); its PR was ready 3 minutes after the start, and most of the rest was spent waiting for a human to set a GitHub environment, which was known before the Plan. Drop this rule when 3 Iterations in a row have no ticket that waits for a human setting after its PR is ready.
