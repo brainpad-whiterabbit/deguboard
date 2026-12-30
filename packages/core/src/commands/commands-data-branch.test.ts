@@ -12,7 +12,8 @@ import { openContext, openContextFor } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { hook, type HookView } from "./hook.js";
 import { createLocalClient } from "./local.js";
-import { configSet, init, sync } from "./setup.js";
+import { configSet, init } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketCreate, ticketList, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);

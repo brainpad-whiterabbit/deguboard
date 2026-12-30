@@ -1,7 +1,7 @@
 // 照合が行うことの決定の組み合わせ（PR の有無と作成時刻と Run の開始の前後・前の作業の PR・止められた遷移・
 // done への前進と消えたブランチ・手直しの Run の区切りと finished_at・終わった・戻った・取られたチケットに開いたままの Run）を、
 // git・gh なしで確かめる。事実を集めて列を行う経路（gh の呼び方・ロック・コミットの題・push・別の文脈が先に閉じた Run）は
-// commands-flow-reconcile.test.ts と ticket-claim-again.test.ts の代表の件が見る。
+// sync-reconcile.test.ts と ticket-claim-again.test.ts の代表の件が見る。
 // base の付け替え（積み上げた作業）の決定もここで確かめ、gh と git を通す経路は base-retarget.test.ts が見る
 import { describe, expect, it } from "vitest";
 import type { BranchFacts } from "../git/facts.js";

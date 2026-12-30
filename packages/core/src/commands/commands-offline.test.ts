@@ -18,7 +18,7 @@ import { epicCreate } from "./epic.js";
 import { iterationClose, iterationCreate, iterationReopen, iterationStart } from "./iteration.js";
 import { planCreate } from "./plan.js";
 import { runList } from "./run.js";
-import { sync } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim } from "./ticket-claim.js";
 import { ticketCreate } from "./ticket.js";
 

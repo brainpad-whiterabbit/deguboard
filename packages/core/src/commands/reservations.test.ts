@@ -14,7 +14,7 @@ import { recordHookSession } from "./hook-records.js";
 import { next } from "./next.js";
 import { planApprove, planClose, planCreate, planShow } from "./plan.js";
 import { readReservation } from "./reservations.js";
-import { sync } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
 import { ticketCreate, ticketUpdate } from "./ticket.js";
 import {
