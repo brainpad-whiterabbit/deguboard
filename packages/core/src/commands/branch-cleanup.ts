@@ -241,7 +241,7 @@ export async function removeMergedWork(
   const targets = cleanupTargetsOf({
     id,
     branch,
-    remote,
+    remote: remote ?? undefined,
     calledFrom: ctx.repo.topLevel,
     worktree: await findBranchWorktree(ctx.repo, branch),
     localTip: tips.local,
