@@ -72,7 +72,8 @@ function printCliOnlyResult(
 
 /**
  * core のコマンド定義にない CLI だけの操作を動かし、結果と失敗の出し方と終了コードをそろえる。
- * 結果は戻り値でなく print で渡す：dg serve は結果を出した後も動き続け、その後の失敗も同じ形で出す
+ * 結果は戻り値でなく print で渡す：dg serve は結果を出した後も動き続ける。print の後に投げた例外も失敗として続けて出すので、
+ * 動き続ける操作は、続けられる失敗（ブラウザを開けないなど）を自分で受けて警告にする
  */
 export async function runCliOnly(
   streams: Streams,

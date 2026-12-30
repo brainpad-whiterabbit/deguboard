@@ -5,6 +5,7 @@
 // `export function`・`export async function`・`export const`（let・var も同じ）と、from のない `export { 名前 }` の名前。
 // 型（type・interface）・class・enum・export default・再 export（`export … from`）は見ない。
 // 型は消しても実行する中身が変わらず、export default は vite・vitest の設定のように道具が読むため。
+// 分割代入の export（`export const { a, b } = …`・`export const [a, b] = …`）の名前も見ない（使わなくても指摘が漏れるだけ）。
 //
 // 「使っている」は、名前がほかのファイル（渡したファイルのすべて。テスト・scripts・設定も含む）に語として出てくること。
 // 構文は読まない。開発用の依存を足さず、数百のファイルを 1 秒かけずに見るため。そのぶん次を受け入れる。
@@ -18,7 +19,11 @@
 // 見落とさないため（2026-12-30 の時点で、行のコメントを外すと指摘が 6 件増えた）。
 // コードの後ろに続くコメント（`x(); // 名前`）は外さない。文字列の中の `//`（URL など）をコメントと読み違えて、
 // 使っている export を誤って指摘すると検査が通らなくなるため。こちらは見落とす側に倒す。
-// コメントで始まる行は、コメントでなければ文字列（テンプレートリテラル）の中身なので、外しても使っている名前を落とさない
+// コメントで始まるように見える行が、テンプレートリテラルの中身のこともある（`* ${名前}` の箇条書きなど）。そこで、
+// そういう行でも `${` から行末までは外さない（本当のコメントの中の `${` の後ろの名前も使用に数え、見落とす側に倒す）。
+// 残る誤った指摘は、コメントの印で始まるコードの行（行頭が `*` の計算式やジェネレーターのメソッド、`/* … */` や
+// 塊のコメントを閉じる `*/` の後ろに続くコード）だけで名前を使う export。書式（mise run format）が計算式の `*` を
+// 行末に寄せるなど、ふだんは現れない形なので受け入れる。当たったら、名前を別の行に出す
 //
 // 名前で呼ばれるので外から使う語が出てこない export（VS Code が呼ぶ拡張の activate など）は、理由つきの例外に書く。
 // 例外が指す export が消えたか、ほかのファイルが使うようになったら、要らなくなった例外として指摘する
@@ -47,9 +52,13 @@ function isTargetFile(file) {
   );
 }
 
-/** コメントで始まる行を除いた行（行番号は保つ） */
+/** コメントで始まる行を、`${` から後ろだけにした行（`${` がなければ空。行番号は保つ） */
 function codeLines(text) {
-  return text.split("\n").map((line) => (COMMENT_LINE.test(line) ? "" : line));
+  return text.split("\n").map((line) => {
+    if (!COMMENT_LINE.test(line)) return line;
+    const start = line.indexOf("${");
+    return start === -1 ? "" : line.slice(start);
+  });
 }
 
 /** ファイルが export する関数と定数（名前・行・from のない一覧での export か） */
@@ -80,7 +89,7 @@ function exportedValues(text) {
  * checked は調べた export の数
  */
 export function findUnusedExports(files, exceptions) {
-  // 語 → その語が（コメントで始まる行の外に）出てくるファイル。2 つあれば、宣言したファイルの外にも出てくる
+  // 語 → その語が（codeLines が残す所に）出てくるファイル。2 つあれば、宣言したファイルの外にも出てくる
   const users = new Map();
   const lined = new Map();
   for (const [file, text] of files) {
