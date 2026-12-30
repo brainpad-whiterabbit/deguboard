@@ -1,5 +1,5 @@
 {
-  "description": "Builds into your Git repository a development flow for handing development to AI agents, and its kanban board in VS Code is your window onto that flow. Agents turn your idea into small tickets, work them in parallel through the quality gate, and every run is measured. Inspired by Agentic-Agile.",
+  "description": "A software factory with no infrastructure to set up. You decide what to build and what ships; AI agents work small tickets in parallel through a quality gate. Follow the work on a kanban board in VS Code, with every run measured. Grounded in Agentic-Agile.",
   "command.gotoTicket.title": "Go to Ticket",
   "command.sync.title": "Sync",
   "command.sync.attention0_1.title": "Sync (1 to pull, not pulled automatically)",

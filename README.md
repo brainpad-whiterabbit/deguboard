@@ -2,7 +2,9 @@
 
 English | [日本語](https://github.com/brainpad-whiterabbit/deguboard/blob/main/README.ja.md)
 
-deguboard builds into your Git repository a development flow for handing development to AI agents, and its kanban board in VS Code is your window onto that flow, so you and AI agents can grow your software together while keeping its quality high. Inspired by [Agentic-Agile](https://github.com/microsoft/agentic-agile-template/blob/main/MANIFESTO.md), it supports our own take on Agentic-Agile. You bring the idea; agents turn it into small tickets with acceptance criteria, implement them in parallel, and keep revising each one until it passes the quality gate. Every agent run is measured, and in the retrospective you decide how to improve the agents and the software.
+deguboard is a software factory you can start by installing a VS Code extension, with no infrastructure to set up. You decide what to build and what ships. AI agents turn your ideas into small tickets with acceptance criteria, implement them in parallel, and keep revising each one until it passes the quality gate. Every agent run is recorded, so in the retrospective you can use the numbers to decide what to improve.
+
+It is grounded in the ideas of [Agentic-Agile](https://github.com/microsoft/agentic-agile-template/blob/main/MANIFESTO.md), in our own interpretation.
 
 - **Rules enforced by the tool**: Agents follow dg's judgment, not promises in a prompt. The board's Workflow decides the Git facts that each Status move needs (such as a work branch or a PR) and where a person must approve, the quality gate decides whether a PR can be marked ready and merged, and dg refuses operations that break them. In Claude Code, the hooks also stop merges and direct data edits that bypass dg.
 - **Next step from facts, parallel by default**: dg decides the next step from each ticket's facts (its branch, PR, and Runs), so stopped work resumes with the same request, and agents work the unblocked tickets in parallel by default.
