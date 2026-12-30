@@ -1,0 +1,11 @@
+ticket: t1534
+rounds:
+  - at: 2026-12-30T07:42:51Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/shared-data-target.ts
+        line: 1
+        reason: チケットの参考の節にないファイルに広がっている：新しい shared-data-target.ts、コメントを直した data-remote-none.ts・storage/removed-config-keys.test.ts・web の l10n.test.ts・test/helpers/commands-context.ts と、configSet などの import 元を変えただけの多数のテスト。どれも移動に伴う変更で、範囲の外の振る舞いの変更はない
+        fix: コードの直しは要らない。記録を揃えるなら、参考の節に shared-data-target.ts と data-remote-none.ts を足す
