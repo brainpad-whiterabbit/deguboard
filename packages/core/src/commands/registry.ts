@@ -13,6 +13,7 @@ import { planCommands } from "./plan.js";
 import { retroCommands } from "./retro.js";
 import { runCommands } from "./run.js";
 import { setupCommands } from "./setup.js";
+import { ticketClaimCommands } from "./ticket-claim.js";
 import { ticketCommands } from "./ticket.js";
 import { workflowCommands } from "./workflow.js";
 import { hookCommands } from "./hook.js";
@@ -28,6 +29,7 @@ export const commands: readonly AnyCommand[] = [
   ...setupCommands,
   ...branchingCommands,
   ...ticketCommands,
+  ...ticketClaimCommands,
   ...iterationCommands,
   ...epicCommands,
   ...planCommands,

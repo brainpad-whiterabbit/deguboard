@@ -19,7 +19,8 @@ import { iterationClose, iterationCreate, iterationReopen, iterationStart } from
 import { planCreate } from "./plan.js";
 import { runList } from "./run.js";
 import { sync } from "./setup.js";
-import { ticketClaim, ticketCreate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate } from "./ticket.js";
 
 afterEach(runCleanups);
 

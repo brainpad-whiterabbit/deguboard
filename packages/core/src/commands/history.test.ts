@@ -11,7 +11,8 @@ import { epicAdd, epicCreate } from "./epic.js";
 import { history } from "./history.js";
 import { iterationAdd, iterationClose, iterationCreate, iterationStart } from "./iteration.js";
 import { commit, init } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
 
 // git の呼び出しを記録する（チケット 1 枚の history が、そのファイルに絞った git log を読むことを確かめる）
 const gitCalls = vi.hoisted(() => [] as (readonly string[])[]);

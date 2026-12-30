@@ -1,7 +1,7 @@
 // Epic・Iteration の base（feature/pay や release/1.2 のような長く続くブランチ。feature モードが導いた e3-login も同じ）を、
 // claim が作るかと、Epic・Iteration に何を書くかの決定（EP-6・IT-5。判断は ADR-039）。
 // 事実を受け取って決めるだけで、git・ファイルを読まない。事実を集めるのは claim-setup.ts の planBaseForClaim、git で作るのは
-// createBaseForClaim。決定の組み合わせは base-create-judge.test.ts が git なしで確かめ、git を通すテスト（commands-claim-setup.test.ts）は
+// createBaseForClaim。決定の組み合わせは base-create-judge.test.ts が git なしで確かめ、git を通すテスト（ticket-claim-setup.test.ts）は
 // 経路の代表だけを見る
 
 import type { BasePresence } from "../git/facts.js";

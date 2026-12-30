@@ -12,7 +12,8 @@ import { iterationAdd, iterationClose, iterationCreate } from "./iteration.js";
 import { runFinish, runStart } from "./run.js";
 import { STALE_SESSION_ERROR } from "./run-close-judge.js";
 import { commit, lint, sync } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketMove, ticketUnclaim, ticketUpdate } from "./ticket.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
+import { ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
 import {
   initializedBothFixture,
   initializedFixture,

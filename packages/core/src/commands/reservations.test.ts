@@ -15,7 +15,8 @@ import { next } from "./next.js";
 import { planApprove, planClose, planCreate, planShow } from "./plan.js";
 import { readReservation } from "./reservations.js";
 import { sync } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketUnclaim, ticketUpdate } from "./ticket.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
+import { ticketCreate, ticketUpdate } from "./ticket.js";
 import {
   agentWithRuns,
   initializedBothFixture,

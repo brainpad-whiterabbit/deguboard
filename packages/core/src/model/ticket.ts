@@ -64,7 +64,7 @@ export function gateScopeOf(level: GateLevel): GateScope {
  */
 export const BRANCH_VALUE_MAX = 50;
 
-/** `--branch` の値に使える文字と長さの案内。claim と update のヘルプ（ticket.ts）と dg next の案内（next.ts）が同じ文を使う */
+/** `--branch` の値に使える文字と長さの案内。claim と update のヘルプ（ticket-claim.ts・ticket.ts）と dg next の案内（next.ts）が同じ文を使う */
 export const BRANCH_VALUE_FORM = `in lowercase letters, digits, and hyphens, up to ${BRANCH_VALUE_MAX} characters`;
 
 /**
