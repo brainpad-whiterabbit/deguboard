@@ -1,0 +1,18 @@
+ticket: t1554
+rounds:
+  - at: 2026-12-30T18:35:54Z
+    findings:
+      - severity: light
+        category: 失敗時の扱い
+        cause: implementation
+        file: packages/core/src/commands/hook.ts
+        line: 680
+        reason: bindPending は takePendingReview で保留の結果のファイルを消してから adoptPendingRounds を呼ぶ。この PR で adoptPendingRounds は回のロックを待ち時間の上限（10 秒）まで取れないと GIT_ERROR を投げるようになったので、そのときは保留の結果が消え、amendRunning に届かず Run の review は null のまま残る。後で SessionEnd などが bindPending を呼び直しても保留はもうなく、回だけが Run に結び付き、Run は結果なし（interrupted）で閉じる。record.ts のロックのコメントは二重に数えないことだけを書き、この失い方に触れていない。起きるのは、持ち主が 10 秒以上止まったときか、pid を書く前に落ちて中身が空のロックが残ったときに限られ、run review-result の呼び直しで戻せるので軽いとした。adoptReviewRecord（takePendingReviewEntry の後の adoptPendingRounds）も同じ順序
+        fix: bindPending では adoptPendingRounds を先に呼び、成功してから takePendingReview で保留を消す（投げても保留が残り、次の機会に結び付けられる）。adoptReviewRecord は relink の判定に保留の中身が要るので、読むのと消すのを分け、結び付けた後に消す
+      - severity: light
+        category: コメントの漏れ
+        cause: implementation
+        file: packages/core/src/run/record.ts
+        line: 147
+        reason: ロックの順序のコメントは、書き込みのロックの外から adoptPendingRounds を呼ぶ経路をフックだけとしているが、dg sync も syncLocked が返った後に closeStoppedRuns → stopSubagentRun → bindPending で呼ぶ（commands/sync.ts の 549 行）。書き込みのロックを放した後なので順序は守られているが、一覧だけを読むと dg sync は書き込みのロックの中からしか呼ばないように見える
+        fix: 外から呼ぶ経路に「dg sync の止まった Run の掃除（closeStoppedRuns。syncLocked が書き込みのロックを放した後）」を足す
