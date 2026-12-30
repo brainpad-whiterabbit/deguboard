@@ -16,12 +16,9 @@
 // guide.notes.* の表の変更した行の印が 1 つだけであることも、左パネルとパネルの配置で確かめる
 // ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
 
-import { access } from "node:fs/promises";
-import path from "node:path";
-import { chromium, type Browser, type Page } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Page } from "playwright-core";
+import { describe, expect, it } from "vitest";
 import {
-  init,
   iterationClose,
   iterationStart,
   openContext,
@@ -30,12 +27,10 @@ import {
   runFinish,
 } from "../../packages/core/src/index.js";
 import { amendRunning } from "../../packages/core/src/run/record.js";
-import { createFixture, type Fixture } from "../../packages/core/test/helpers/git-fixture.js";
-import { startServer } from "../../packages/server/src/index.js";
 import { LANGUAGES, useLanguage } from "./language.js";
+import { browser, call, fixture, server, setupServe } from "./serve.js";
 import { SETUP_OVERRIDE } from "./setup-override.js";
 
-const WEB_DIST = path.resolve(import.meta.dirname, "../../packages/web/dist");
 const WIDTHS = [300, 260];
 const SCHEMES = ["light", "dark"] as const;
 /**
@@ -70,21 +65,6 @@ const RUN_CASES = [
   { ticket: "t20", result: "waiting", tone: "waiting" },
 ] as const;
 
-let fixture: Fixture;
-let server: { url: string; close(): Promise<void> };
-let browser: Browser;
-
-async function call(name: string, input: Record<string, unknown>): Promise<unknown> {
-  const res = await fetch(`${server.url}api/commands/${name}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ input }),
-  });
-  const body = (await res.json()) as { ok: boolean; data?: unknown; error?: unknown };
-  if (!body.ok) throw new Error(`${name} が失敗した: ${JSON.stringify(body.error)}`);
-  return body.data;
-}
-
 /** 決めた日時を今の時刻としてコマンドを呼ぶ（Iteration の started_at・closed_at を固定するため。dg serve の API は時刻を渡せない） */
 async function atTime(
   iso: string,
@@ -99,15 +79,7 @@ async function atTime(
   await runCommand(command, ctx, input);
 }
 
-beforeAll(async () => {
-  await access(path.join(WEB_DIST, "index.html")).catch(() => {
-    throw new Error("packages/web/dist がない。先に mise run build を実行する");
-  });
-  fixture = await createFixture();
-  await runCommand(init, await openContext({ cwd: fixture.cloneA, initialize: {} }), {
-    template: "software-development",
-  });
-  server = await startServer({ cwd: fixture.cloneA, port: 0, user: "layout", staticDir: WEB_DIST });
+setupServe(async () => {
   // 閉じた Iteration（履歴）・進行中の Iteration・長い名前の Epic と、状態の揃ったチケット。
   // ほかの Iteration を始める前に active のものを閉じる（IT-1）
   await call("iteration.create", { name: "終わった週" });
@@ -224,17 +196,6 @@ beforeAll(async () => {
   await call("config.set", { key: "actions.test", value: TEST_COMMAND });
   // guide.notes.* の表の、変更した行（印が 1 つだけかを確かめる）
   await call("config.set", { key: "guide.notes.plan", value: "Plan の前に読む" });
-  browser = await chromium.launch().catch((error: unknown) => {
-    throw new Error(
-      `Chromium を起動できない。mise run playwright:install を実行する（${String(error)}）`,
-    );
-  });
-}, 120_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-  await fixture?.cleanup();
 });
 
 /**

@@ -7,17 +7,13 @@
 // 帯を押したままなぞると通った行をまとめて選ぶ（マウスとペン。タッチは選ばずスクロール）、帯の外から始めたなぞりは選ばず、一覧の端では画面の外の行まで続けて選べることも確かめる。
 // ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
 
-import { access } from "node:fs/promises";
-import path from "node:path";
-import { chromium, type Browser, type Locator, type Page } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { findCommand, init, openContext, runCommand } from "../../packages/core/src/index.js";
-import { createFixture, type Fixture } from "../../packages/core/test/helpers/git-fixture.js";
-import { startServer } from "../../packages/server/src/index.js";
+import type { Locator, Page } from "playwright-core";
+import { beforeAll, describe, expect, it } from "vitest";
+import { findCommand } from "../../packages/core/src/index.js";
 import { useLanguage } from "./language.js";
+import { browser, call, server, setupServe } from "./serve.js";
 import { SETUP_OVERRIDE } from "./setup-override.js";
 
-const WEB_DIST = path.resolve(import.meta.dirname, "../../packages/web/dist");
 /** 左パネルの幅 */
 const WIDTH = 300;
 /** 実機の既定の幅の左パネルで、選択の帯が使える幅（test:vscode の左パネルで測った値） */
@@ -26,21 +22,6 @@ const DEFAULT_SIDEBAR_WIDTH = 257;
 const NARROW_WIDTH = 200;
 /** エディタのパネルの幅（Iteration の詳細は段分けの一覧で出す） */
 const PANEL_WIDTH = 800;
-
-let fixture: Fixture;
-let server: { url: string; close(): Promise<void> };
-let browser: Browser;
-
-async function call<O = unknown>(name: string, input: Record<string, unknown>): Promise<O> {
-  const res = await fetch(`${server.url}api/commands/${name}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ input }),
-  });
-  const body = (await res.json()) as { ok: boolean; data: O; error?: unknown };
-  if (!body.ok) throw new Error(`${name} が失敗した: ${JSON.stringify(body.error)}`);
-  return body.data;
-}
 
 const show = (ticket: string) =>
   call<{ status: string; iteration?: string }>("ticket.show", { ticket });
@@ -85,15 +66,7 @@ async function openMenu(page: Page, spot: Locator, width = WIDTH): Promise<strin
   return menu.locator("[role=menuitem]").allTextContents();
 }
 
-beforeAll(async () => {
-  await access(path.join(WEB_DIST, "index.html")).catch(() => {
-    throw new Error("packages/web/dist がない。先に mise run build を実行する");
-  });
-  fixture = await createFixture();
-  await runCommand(init, await openContext({ cwd: fixture.cloneA, initialize: {} }), {
-    template: "software-development",
-  });
-  server = await startServer({ cwd: fixture.cloneA, port: 0, user: "layout", staticDir: WEB_DIST });
+setupServe(async () => {
   await call("iteration.create", { name: "今週" });
   await call("iteration.start", { iteration: "s1" });
   await call("iteration.create", { name: "来週" });
@@ -101,17 +74,6 @@ beforeAll(async () => {
   await call("ticket.create", { title: "もう 1 つのチケット", iteration: "s1" });
   await call("ticket.create", { title: "未割り当てのチケット" });
   await call("ticket.move", { ticket: "t2", status: "in_progress" });
-  browser = await chromium.launch().catch((error: unknown) => {
-    throw new Error(
-      `Chromium を起動できない。mise run playwright:install を実行する（${String(error)}）`,
-    );
-  });
-}, 120_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-  await fixture?.cleanup();
 });
 
 describe("吹き出しの一覧（UI-15）", () => {
