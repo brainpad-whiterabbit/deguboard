@@ -10,6 +10,7 @@
 import path from "node:path";
 import { errorLine, OperationError } from "../errors.js";
 import { defaultWorktreePath, ensureBranchWorktree } from "../git/branch-worktree.js";
+import { readHead } from "../git/default-branch.js";
 import { createBase, freshBaseTip, probeBase } from "../git/facts.js";
 import { onBase } from "../git/repo.js";
 import { runProcess } from "../git/run.js";
@@ -24,6 +25,7 @@ import {
   decideBaseCreation,
   type BaseCreationFacts,
 } from "./base-create-judge.js";
+import { worktreeFailureWarning } from "./base-missing-judge.js";
 import type { CommandContext } from "./define.js";
 import { startIterationForWork, workIterationDecision } from "./work-iteration.js";
 
@@ -252,14 +254,20 @@ export async function runSetupInWorktree(
 /**
  * claim したブランチの worktree を用意して場所を返す（手順は git の層の ensureBranchWorktree。ST-3）。
  * created は今作ったかどうか（既存のものは false）。worktree.setup はここでは回さず、呼ぶ側が Run を開いた後に runSetupInWorktree で回す。
- * 作れなければ warnings に理由を書いて null
+ * 作れなければ warnings に理由を書いて null。base のブランチがなくて作れなかったとき（既定のブランチが main でないリポジトリ・
+ * コミットのないリポジトリ）は、原因と直し方を書く（文は base-missing-judge.ts の worktreeFailureWarning。事実は失敗した後にだけ読む）
  */
 export async function prepareWorktreeForClaim(
   ctx: CommandContext,
   branch: string,
   requestedPath: string | undefined,
   warnings: string[],
-  from: { base: string; start?: string | undefined },
+  from: {
+    ticket: string;
+    base: string;
+    baseFrom?: string | undefined;
+    start?: string | undefined;
+  },
 ): Promise<{ path: string; created: boolean } | null> {
   const repo = ctx.repo;
   // 作れなかったときの警告に場所を出すので、try の外で決める（依頼の path か既定の場所。t617）
@@ -270,9 +278,23 @@ export async function prepareWorktreeForClaim(
   try {
     return await ensureBranchWorktree(repo, { branch, base: from.base, dir, start: from.start });
   } catch (error) {
-    const reason = errorLine(error);
+    // 起点を記録できた claim（start がある）は base があったので、base がないかは読まない
+    const baseAbsent =
+      from.start === undefined &&
+      (await probeBase(onBase(repo, from.base)).catch(() => undefined))?.presence === "absent";
+    const head = baseAbsent ? await readHead(repo) : { current: undefined, unborn: false };
     warnings.push(
-      `Could not create the worktree of branch ${branch} (${reason}). The claim is done, so create the worktree in ${dir} by hand and continue`,
+      worktreeFailureWarning({
+        ticket: from.ticket,
+        branch,
+        dir,
+        reason: errorLine(error),
+        base: from.base,
+        baseFrom: from.baseFrom,
+        baseAbsent,
+        remote: repo.codeRemote ?? undefined,
+        ...head,
+      }),
     );
     return null;
   }

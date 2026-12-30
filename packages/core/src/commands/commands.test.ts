@@ -73,10 +73,12 @@ describe("init", () => {
   it("--branching を省くと、base を main にするだけの config を書く（プリセットを足す前と同じ）", async () => {
     const f = await fixture();
     const ctx = await openContext({ cwd: f.cloneA, initialize: {} });
-    await runCommand(init, ctx, {});
+    const r = await runCommand(init, ctx, {});
     expect(await ctx.store.readTeamConfigRaw()).toEqual({
       git: { remote: "origin", base_branch: "main" },
     });
+    // main があるリポジトリでは、base のことは何も知らせない（main がないときは commands-default-branch.test.ts）
+    expect(r.warnings.join("\n")).not.toContain("git.base_branch");
   });
 
   it("--branching のプリセットの決まりを書き、既にある config は書き換えずに警告する", async () => {

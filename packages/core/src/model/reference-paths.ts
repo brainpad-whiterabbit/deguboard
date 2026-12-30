@@ -2,10 +2,8 @@
 // 起票の時に開いて確かめる決まり（dg guide import に差し込む補足）が守られたかを dg が見る（t1290）。
 // git もファイルも読まない（あるかを調べるのは commands/lint.ts）
 
+import { OPEN_STATUSES } from "./common.js";
 import { bodySection } from "./ticket.js";
-
-/** 指摘する（これから変える）チケットの Status。done・abandoned は終わったので、後でファイルが動いても直さない */
-const OPEN_STATUSES = new Set(["todo", "in_progress", "review"]);
 
 /** これから作るファイルの印。パスの直後に `(new)`（全角の括弧も可）を書く */
 const PLANNED_MARK = "(new)";
@@ -152,7 +150,10 @@ export interface TicketReferences {
   paths: ReferencePath[];
 }
 
-/** todo・in_progress・review のチケットの References を 1 回ずつ解析する（候補と指摘はこの結果から作る） */
+/**
+ * 未完了のチケットの References を 1 回ずつ解析する（候補と指摘はこの結果から作る）。
+ * done・abandoned は終わったので、後でファイルが動いても直さない
+ */
 export function openTicketReferences(
   tickets: Iterable<{ id: string; status: string; body: string }>,
 ): TicketReferences[] {
