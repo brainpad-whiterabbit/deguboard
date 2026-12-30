@@ -111,7 +111,7 @@ describe("拡張ホストの文言の置き場所", () => {
 /** 表示言語が日本語のときの manifest の文言（Walkthrough の本文のファイルを指す鍵を除く）。package.nls.ja.json がこのとおりに出すことを確かめる */
 const MANIFEST_JA: Record<string, string> = {
   description:
-    "インフラなしで始められるソフトウェアファクトリー。何を作り、何をリリースするかは人が決め、AI エージェントが小さなチケットを品質ゲートを通るまで並列に進めます。進み具合は VS Code のカンバンで見え、作業はすべて測れます。Agentic-Agile の考え方を土台にしています。",
+    "インフラなしで始められるソフトウェアファクトリー。何を作り、何をリリースするかは人が決め、AI エージェントが小さなチケットを品質ゲートを通るまで並列に進めます。進み具合は VS Code のカンバンで見え、エージェントの実行はすべて測れます。Agentic-Agile の考え方を土台にしています。",
   "command.gotoTicket.title": "チケットへ移動",
   "command.sync.title": "同期",
   "command.config.title": "設定",
