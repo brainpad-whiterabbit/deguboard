@@ -44,7 +44,7 @@ export const SCREEN_PATHS = [
   },
   {
     pattern:
-      /^packages\/core\/src\/(?:workflow\/(?:resolve|diagram|conditions)\.ts|commands\/(?:ticket|ticket-claim|iteration|epic|plan|run|setup|sync|lint|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge|branching|branching-set-judge|close-base|close-base-judge|ask|history)\.ts|model\/(?:branching|branching-graph|ticket-base|promote|merge-method|workflow)\.ts|run\/record\.ts|git\/write\.ts)$/,
+      /^packages\/core\/src\/(?:workflow\/(?:resolve|diagram|conditions)\.ts|commands\/(?:ticket|ticket-claim|iteration|epic|plan|run|setup|sync|lint|lint-judge|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge|branching|branching-set-judge|close-base|close-base-judge|ask|history)\.ts|model\/(?:branching|branching-graph|ticket-base|promote|merge-method|workflow)\.ts|run\/record\.ts|git\/write\.ts)$/,
     suites: ["test:layout", "test:vscode"],
   },
   {

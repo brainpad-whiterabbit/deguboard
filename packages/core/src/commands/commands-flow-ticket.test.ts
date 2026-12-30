@@ -22,7 +22,6 @@ import {
   iterationShow,
   iterationStart,
 } from "./iteration.js";
-import { lint } from "./lint.js";
 import { configSet, configUnset, whoami } from "./setup.js";
 import { sync } from "./sync.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
@@ -1176,19 +1175,13 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
 });
 
 describe("Epic と Iteration", () => {
-  it("Epic の雛形は ## Summary を書き、lint は英語と日本語のどちらの名前の節も読む", async () => {
+  it("Epic の雛形は ## Summary を書く", async () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);
     const created = await runCommand(epicCreate, ctx, { title: "E", summary: "目的" });
     expect((await runCommand(epicShow, ctx, { epic: created.data.id })).data.body).toBe(
       "## Summary\n\n目的\n",
     );
-    await runCommand(epicCreate, ctx, { title: "F", body: "## 概要\n\n前の版\n" });
-    await runCommand(epicCreate, ctx, { title: "G", body: "本文だけ\n" });
-    const issues = (await runCommand(lint, ctx, {})).data.issues.filter(
-      (i) => i.code === "lint_summary_missing",
-    );
-    expect(issues.map((i) => i.id)).toEqual(["e3"]);
   });
 
   it("Epic は進捗を都度求め、終わっていないチケットが残ると force なしでは閉じられない", async () => {
@@ -1582,59 +1575,5 @@ describe("Epic と Iteration", () => {
     expect(racer.store.iterations.get("s1")?.data.status).toBe("closed");
     expect(racer.store.iterations.get("s2")?.data.status).toBe("active");
     expect((await git(racer.repo.dataDir, ["status", "--porcelain"])).stdout).toBe("");
-  });
-
-  it("lint は 2 つ以上ある active の Iteration を指摘する", async () => {
-    const f = await initializedLocalFixture();
-    const ctx = await reopenInitialized(f);
-    for (const name of ["Sprint 1", "Sprint 2", "Sprint 3"])
-      await runCommand(iterationCreate, ctx, { name });
-    await runCommand(iterationStart, ctx, { iteration: "s1" });
-    const multiple = async () =>
-      (await runCommand(lint, ctx, {})).data.issues
-        .filter((i) => i.code === "lint_iteration_multiple_active")
-        .map((i) => [i.id, i.message]);
-    expect(await multiple()).toEqual([]);
-    // 手の編集やマージで 2 つ目の active ができた場合（start の検査を通らない）
-    await ctx.store.update("iteration", "s3", { status: "active" });
-    const message = "There are 2 active Iterations (s1, s3)";
-    expect(await multiple()).toEqual([
-      ["s1", message],
-      ["s3", message],
-    ]);
-  });
-
-  it("lint は Iteration が active でない作業中（in_progress・review）のチケットを、戻しと同じ出口とともに指摘する。active・Iteration なし・todo は指摘しない（IT-4）", async () => {
-    const f = await initializedLocalFixture();
-    const ctx = await reopenInitialized(f);
-    for (const name of ["Sprint 1", "Sprint 2", "Sprint 3"])
-      await runCommand(iterationCreate, ctx, { name });
-    for (const title of ["A", "B", "C", "D", "E"])
-      await runCommand(ticketCreate, ctx, { title, approved_by: "human" });
-    await runCommand(iterationStart, ctx, { iteration: "s1" });
-    await ctx.store.update("iteration", "s3", { status: "closed" });
-    // 規則を通らない直接の編集やマージで、作業中のチケットが active でない Iteration に残った場合
-    await ctx.store.update("ticket", "t1", { status: "in_progress", iteration: "s2" });
-    await ctx.store.update("ticket", "t2", { status: "review", iteration: "s3" });
-    await ctx.store.update("ticket", "t3", { status: "in_progress", iteration: "s1" });
-    await ctx.store.update("ticket", "t4", { status: "in_progress" });
-    await ctx.store.update("ticket", "t5", { iteration: "s2" });
-    const found = (await runCommand(lint, ctx, {})).data.issues
-      .filter((i) => i.code === "lint_iteration_not_active")
-      .map((i) => [i.id, i.message]);
-    expect(found).toEqual([
-      [
-        "t1",
-        expect.stringMatching(
-          /^in_progress in s2 \(planned, and s1 is active\).*Ask a person which to do: move t1 into s1 \(dg iteration add s1 t1\), or close s1 .*and start s2/,
-        ),
-      ],
-      [
-        "t2",
-        expect.stringMatching(
-          /^review in s3 \(closed, and s1 is active\).*move t2 into s1.*reopen s3/,
-        ),
-      ],
-    ]);
   });
 });

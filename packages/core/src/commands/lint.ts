@@ -1,9 +1,10 @@
-// dg lint：チケット・Epic・Iteration・Plan の間の食い違いの指摘（PL-3、IT-1、IT-4、TK-3、RN-5、RN-6）。ほかの用意のコマンドは setup.ts
+// dg lint：チケット・Epic・Iteration・Plan の間の食い違いの指摘（PL-3、IT-1、IT-4、TK-3、RN-5、RN-6）。ほかの用意のコマンドは setup.ts。
+// ここは事実（索引・作業ツリーのパス・Run・作業ブランチのコミット）を集めて指摘を並べるだけにし、判定は git・ファイルを読まない
+// lint-judge.ts と、model/ の label-lint.ts・reference-paths.ts・run-gaps.ts に置く
 
 import path from "node:path";
 import { z } from "zod";
 import { branchCommitTimes } from "../git/facts.js";
-import { isFinishedSet, isTerminal } from "../model/common.js";
 import { labelLintFindings } from "../model/label-lint.js";
 import {
   openTicketReferences,
@@ -12,18 +13,24 @@ import {
 } from "../model/reference-paths.js";
 import { inRunGapScope, runGapFindings, runGapNeedsCommits } from "../model/run-gaps.js";
 import type { Run } from "../model/run.js";
-import { hasBodySection, parseAcceptance, type Ticket } from "../model/ticket.js";
 import { peekRunningRuns } from "../run/record.js";
-import type { Doc } from "../storage/documents.js";
 import { pathExists } from "../storage/exists.js";
 import type { Issue } from "../storage/issue.js";
 import { LABELS_FILE } from "../storage/paths.js";
-import { cyclePath, findCrossingCycle } from "../storage/wait-cycle.js";
+import { findCrossingCycle } from "../storage/wait-cycle.js";
 import { defineCommand, ok } from "./define.js";
-import { sortedDocs } from "./helpers.js";
+import {
+  acceptanceFindings,
+  epicFindings,
+  iterationMissingFindings,
+  iterationNotActiveFindings,
+  multipleActiveFindings,
+  planCycleFindings,
+  planFinishedFindings,
+  summaryFindings,
+} from "./lint-judge.js";
 import { repoOfTicket } from "./ticket-base.js";
-import { workIterationDecision } from "./work-iteration.js";
-import { WORK_ITERATION_RULE, WORK_STATUSES } from "./work-iteration-judge.js";
+import { workIterationFactsOf } from "./work-iteration.js";
 
 export const lint = defineCommand({
   name: "lint",
@@ -35,124 +42,64 @@ export const lint = defineCommand({
   needs: "store",
   async run(ctx) {
     const issues: Issue[] = [];
-    const warn = (path: string, id: string, code: string, message: string) =>
-      issues.push({ severity: "warning", code, path, id, message });
-    for (const doc of ctx.store.tickets.values()) {
-      if (!hasBodySection(doc.body, "summary"))
-        warn(doc.path, doc.id, "lint_summary_missing", "The body has no ## Summary (or ## 概要)");
-      const acceptance = parseAcceptance(doc.body);
-      if (acceptance === undefined)
-        warn(
-          doc.path,
-          doc.id,
-          "lint_acceptance_missing",
-          "The body has no ## Acceptance criteria (or ## 受け入れ条件) section",
-        );
-      else if (acceptance.length === 0)
-        warn(doc.path, doc.id, "lint_acceptance_empty", "The acceptance criteria have no items");
-      if (ctx.store.config.lint.require_iteration && !doc.data.iteration) {
-        const status = doc.data.status;
-        const closedEpic =
-          doc.data.epic !== undefined &&
-          ctx.store.epics.get(doc.data.epic)?.data.status === "closed";
-        if (status !== "todo" && status !== "abandoned" && !(status === "done" && closedEpic))
-          warn(
-            doc.path,
-            doc.id,
-            "lint_iteration_missing",
-            `Moved to ${status} without being in an Iteration`,
-          );
-      }
-    }
-    for (const doc of ctx.store.epics.values()) {
-      if (!hasBodySection(doc.body, "summary"))
-        warn(doc.path, doc.id, "lint_summary_missing", "The body has no ## Summary (or ## 概要)");
-    }
-    // Epic・Plan の状態と、所属するチケットの状態の食い違い。Iteration は閉じると終わっていないチケットを外すので見ない
+    /** 指摘を doc のファイルと ID に置く */
+    const warn = (
+      doc: { path: string; id: string },
+      findings: readonly { code: string; message: string }[],
+    ) => {
+      for (const { code, message } of findings)
+        issues.push({ severity: "warning", code, path: doc.path, id: doc.id, message });
+    };
     const tickets = [...ctx.store.tickets.values()];
-    const finished = (t: Doc<Ticket>) => isTerminal(t.data.status);
-    const unfinished = (members: Doc<Ticket>[]) =>
-      members
-        .filter((t) => !finished(t))
-        .map((t) => t.id)
-        .join(", ");
-    for (const doc of ctx.store.epics.values()) {
-      const members = tickets.filter((t) => t.data.epic === doc.id);
-      const left = unfinished(members);
-      if (doc.data.status === "closed" && left)
-        warn(
-          doc.path,
-          doc.id,
-          "lint_epic_closed_unfinished",
-          `Unfinished tickets ${left} remain in a closed Epic`,
-        );
-      if (doc.data.status === "open" && isFinishedSet(members.map((t) => t.data.status)))
-        warn(
-          doc.path,
-          doc.id,
-          "lint_epic_finished_open",
-          "All tickets are finished, but the Epic is open",
-        );
-    }
-    for (const doc of ctx.store.plans.values()) {
-      if (doc.data.closed_at !== undefined || doc.data.tickets.length === 0) continue;
-      if (isFinishedSet(doc.data.tickets.map((id) => ctx.store.tickets.get(id)?.data.status)))
-        warn(
-          doc.path,
-          doc.id,
-          "lint_plan_finished_open",
-          "All tickets are finished, but the Plan is open",
-        );
-    }
-    // 開いた Plan の after と depends_on をまたぐ循環（PL-3）。直接の編集や、終わったチケットを戻したことでできたものを拾う
-    for (const doc of ctx.store.plans.values()) {
-      if (doc.data.closed_at !== undefined) continue;
-      const crossing = findCrossingCycle(ctx.store, doc.data.tickets, doc.data.after);
-      if (crossing)
-        warn(
-          doc.path,
-          doc.id,
-          "lint_plan_wait_cycle",
-          `after and depends_on form a cycle: ${cyclePath(crossing, true)}`,
-        );
-    }
-    // active の Iteration はカンバンに 1 つ（IT-1）。同時の start や直接の編集・マージで 2 つになったものを拾う
-    const active = sortedDocs([...ctx.store.iterations.values()]).filter(
-      (doc) => doc.data.status === "active",
-    );
-    if (active.length >= 2) {
-      const ids = active.map((d) => d.id).join(", ");
-      for (const doc of active)
-        warn(
-          doc.path,
-          doc.id,
-          "lint_iteration_multiple_active",
-          `There are ${active.length} active Iterations (${ids})`,
-        );
-    }
-    // 作業中（in_progress・review）のチケットの Iteration は active（IT-4）。規則の前に作業中になったものや、直接の編集・マージで
-    // 外れたものを拾う。出口は戻し（return）の決定（work-iteration-judge.ts）と同じものを案内する。戻しは Iteration を開始しないので、
-    // planned でほかに active がないときも開始を人に頼む出口になる。Iteration のないチケットは lint_iteration_missing が見る
+    const epics = [...ctx.store.epics.values()];
+    const plans = [...ctx.store.plans.values()];
+    const iterations = [...ctx.store.iterations.values()];
+    // 本文の節と、Epic・Plan・Iteration の状態の食い違い。判定は lint-judge.ts
     for (const doc of tickets) {
-      if (!WORK_STATUSES.includes(doc.data.status)) continue;
-      const decision = workIterationDecision(ctx, "return", doc.id, doc.data.iteration);
-      if (decision.kind === "reject")
-        warn(
-          doc.path,
-          doc.id,
-          "lint_iteration_not_active",
-          `${doc.data.status} in ${doc.data.iteration} (${decision.state}), but ${WORK_ITERATION_RULE}. Ask a person which to do: ${decision.ways}`,
-        );
+      const { status, iteration, epic } = doc.data;
+      warn(doc, summaryFindings(doc.body));
+      warn(doc, acceptanceFindings(doc.body));
+      warn(
+        doc,
+        iterationMissingFindings({
+          requireIteration: ctx.store.config.lint.require_iteration,
+          status,
+          iteration,
+          epicStatus: epic === undefined ? undefined : ctx.store.epics.get(epic)?.data.status,
+        }),
+      );
+    }
+    for (const doc of epics) warn(doc, summaryFindings(doc.body));
+    for (const doc of epics) {
+      const members = tickets.filter((t) => t.data.epic === doc.id).map((t) => t.data);
+      warn(doc, epicFindings(doc.data.status, members));
+    }
+    for (const doc of plans) {
+      const statuses = doc.data.tickets.map((id) => ctx.store.tickets.get(id)?.data.status);
+      warn(doc, planFinishedFindings(doc.data, statuses));
+    }
+    for (const doc of plans) {
+      const crossing = findCrossingCycle(ctx.store, doc.data.tickets, doc.data.after);
+      warn(doc, planCycleFindings(doc.data, crossing));
+    }
+    for (const f of multipleActiveFindings(iterations.map((d) => d.data))) {
+      const doc = iterations.find((d) => d.id === f.iteration);
+      if (doc) warn(doc, [f]);
+    }
+    for (const doc of tickets) {
+      const { status, iteration } = doc.data;
+      const facts = workIterationFactsOf(ctx, iteration);
+      warn(doc, iterationNotActiveFindings({ ticket: doc.id, status, ...facts }));
     }
     // ラベルと語彙のずれ。軸がオフのボードは見ない。判定は model/label-lint.ts。チケットの指摘はチケットに、語彙の指摘は labels.yaml に置く
     for (const f of labelLintFindings(
       ctx.store.teamConfig.labels.axes,
       ctx.store.labels,
       tickets.map((t) => t.data),
-      [...ctx.store.iterations.values()].map((d) => d.data),
+      iterations.map((d) => d.data),
     )) {
       const doc = f.ticket === undefined ? undefined : tickets.find((t) => t.id === f.ticket);
-      if (doc) warn(doc.path, doc.id, f.code, f.message);
+      if (doc) warn(doc, [f]);
       else
         issues.push({ severity: "warning", code: f.code, path: LABELS_FILE, message: f.message });
     }
@@ -169,7 +116,7 @@ export const lint = defineCommand({
     const ticketById = new Map(tickets.map((t) => [t.id, t]));
     for (const f of referencePathFindings(refs, existing)) {
       const doc = ticketById.get(f.ticket);
-      if (doc) warn(doc.path, doc.id, f.code, f.message);
+      if (doc) warn(doc, [f]);
     }
     // 実装・手直しの Run の抜け（RN-5・RN-6）。判定は model/run-gaps.ts。ここは記録済みと実行中の Run を重ねずに集め、
     // 判定がコミットを要るチケットだけ作業ブランチのコミットを読む
@@ -194,8 +141,7 @@ export const lint = defineCommand({
         doc.data.branch !== undefined && runGapNeedsCommits(doc.data, runs)
           ? await branchCommitTimes(repoOfTicket(ctx, doc.data), doc.data.branch)
           : undefined;
-      for (const f of runGapFindings({ ticket: doc.data, runs, commits }))
-        warn(doc.path, doc.id, f.code, f.message);
+      warn(doc, runGapFindings({ ticket: doc.data, runs, commits }));
     }
     return ok({ ok: issues.length === 0, issues });
   },

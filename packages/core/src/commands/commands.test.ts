@@ -1,4 +1,4 @@
-// コマンドの結合テストのうち、init・用意（setup のコマンド）・仮番号の振り直し。チケット・Epic・Iteration・Plan は commands-*.test.ts、照合は sync-reconcile.test.ts
+// コマンドの結合テストのうち、init・用意（setup のコマンド）・仮番号の振り直し。チケット・Epic・Iteration・Plan は commands-*.test.ts、照合は sync-reconcile.test.ts、lint は lint.test.ts
 
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -12,11 +12,7 @@ import { configFields, defaultConfig, flattenConfig } from "../model/config.js";
 import { REMOVED_CONFIG_KEYS } from "../storage/removed-config-keys.js";
 import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
-import { epicClose, epicCreate } from "./epic.js";
 import { findCommand } from "./index.js";
-import { iterationAdd, iterationCreate } from "./iteration.js";
-import { lint } from "./lint.js";
-import { planClose, planCreate } from "./plan.js";
 import { retroPerspective } from "./retro.js";
 import {
   configSet,
@@ -27,7 +23,7 @@ import {
   type ConfigShowView,
 } from "./setup.js";
 import { sync } from "./sync.js";
-import { ticketCheck, ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
+import { ticketCreate, ticketUpdate } from "./ticket.js";
 import {
   cleanups,
   fixture,
@@ -36,7 +32,6 @@ import {
   initializedFixture,
   reopenInitialized,
   runCleanups,
-  setDependsOn,
 } from "../../test/helpers/commands-context.js";
 
 afterEach(runCleanups);
@@ -139,59 +134,20 @@ describe("init", () => {
 });
 
 describe("用意", () => {
-  it("validate と lint が指摘を出し、config.set が 1 項目を変える", async () => {
+  it("validate は本文の節の欠け（lint の指摘）を誤りにせず、config.set が 1 項目を変える", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);
     await runCommand(ticketCreate, ctx, { title: "A", body: "本文だけ\n" });
     // 雛形のまま（項目が空）
     await runCommand(ticketCreate, ctx, { title: "B", summary: "s" });
-    // 概要にだけチェックリストがあっても、受け入れ条件は空
-    await runCommand(ticketCreate, ctx, {
-      title: "C",
-      body: "## 概要\n\n- [ ] x\n\n## 受け入れ条件\n\n- [ ] \n",
-    });
-    // 項目があれば指摘しない。済みの項目と占位の … も項目として数える
-    await runCommand(ticketCreate, ctx, { title: "D", acceptance: ["a"] });
-    await runCommand(ticketCreate, ctx, {
-      title: "E",
-      body: "## 概要\n\ns\n\n## 受け入れ条件\n\n- [x] 済み\n- [ ] …\n",
-    });
     await expect(
-      runCommand(ticketCreate, ctx, { title: "F", acceptance: ["a\nb"] }),
+      runCommand(ticketCreate, ctx, { title: "C", acceptance: ["a\nb"] }),
     ).rejects.toMatchObject({
       code: "INVALID_INPUT",
       detail: expect.stringContaining("Write each item on one line"),
     });
-    // done のチケットは未チェックが残っていても（F）、全部付いていても（G）指摘しない。未チェックは照合で done に進めたときだけ sync が警告する
-    await runCommand(ticketCreate, ctx, { title: "F", acceptance: ["a", "b", "c"] });
-    await runCommand(ticketCheck, ctx, { ticket: "t6", items: [2] });
-    await runCommand(ticketMove, ctx, { ticket: "t6", status: "done", override: "PR なし" });
-    await runCommand(ticketCreate, ctx, { title: "G", acceptance: ["a"] });
-    await runCommand(ticketCheck, ctx, { ticket: "t7", all: true });
-    await runCommand(ticketMove, ctx, { ticket: "t7", status: "done", override: "PR なし" });
-    // 英語の名前の節も日本語と同じに読む（H は指摘なし、I は項目が空）
-    await runCommand(ticketCreate, ctx, {
-      title: "H",
-      body: "## Summary\n\ns\n\n## Acceptance criteria\n\n- [ ] a\n",
-    });
-    await runCommand(ticketCreate, ctx, {
-      title: "I",
-      body: "## Summary\n\ns\n\n## Acceptance criteria\n\n- [ ] \n",
-    });
     const v = await runCommand(validate, ctx, {});
     expect(v.data.ok).toBe(true);
-    const l = await runCommand(lint, ctx, {});
-    expect(l.data.issues.map((i) => [i.id, i.code, i.message])).toEqual([
-      ["t1", "lint_summary_missing", "The body has no ## Summary (or ## 概要)"],
-      [
-        "t1",
-        "lint_acceptance_missing",
-        "The body has no ## Acceptance criteria (or ## 受け入れ条件) section",
-      ],
-      ["t2", "lint_acceptance_empty", "The acceptance criteria have no items"],
-      ["t3", "lint_acceptance_empty", "The acceptance criteria have no items"],
-      ["t9", "lint_acceptance_empty", "The acceptance criteria have no items"],
-    ]);
     const c = await runCommand(configSet, ctx, { key: "commit.mode", value: "each" });
     expect(c.data.commit.mode).toBe("each");
     expect(c.data.git.remote).toBe("origin");
@@ -769,141 +725,6 @@ describe("用意", () => {
     ]);
     expect(ctx.store.runs.get("r20261031-041500-3fa2")?.data.usage.estimated).toBe(true);
     expect(ctx.store.tickets.has("t1")).toBe(true);
-  });
-
-  it("lint は閉じた Epic に残る終わっていないチケットと、すべて終わったのに開いている Epic・Plan を指摘する", async () => {
-    const f = await initializedFixture();
-    const ctx = await reopenInitialized(f);
-    const acceptance = ["a"];
-    await runCommand(epicCreate, ctx, { title: "閉じた", summary: "s" });
-    await runCommand(epicCreate, ctx, { title: "終わった", summary: "s" });
-    await runCommand(epicCreate, ctx, { title: "途中", summary: "s" });
-    await runCommand(ticketCreate, ctx, { title: "A", summary: "s", acceptance, epic: "e1" });
-    await runCommand(ticketCreate, ctx, { title: "B", summary: "s", acceptance, epic: "e2" });
-    await runCommand(ticketCreate, ctx, { title: "C", summary: "s", acceptance, epic: "e3" });
-    await runCommand(ticketCreate, ctx, { title: "D", summary: "s", acceptance, epic: "e3" });
-    await runCommand(epicClose, ctx, { epic: "e1", force: true });
-    await runCommand(planCreate, ctx, { tickets: ["t2"] });
-    await runCommand(planCreate, ctx, { tickets: ["t3"] });
-    for (const ticket of ["t2", "t3"])
-      await runCommand(ticketMove, ctx, { ticket, status: "done", override: "PR なし" });
-    await runCommand(planClose, ctx, { plan: "p2" });
-    const l = await runCommand(lint, ctx, {});
-    expect(l.data.issues.map((i) => [i.id, i.code, i.message])).toEqual([
-      ["e1", "lint_epic_closed_unfinished", "Unfinished tickets t1 remain in a closed Epic"],
-      ["e2", "lint_epic_finished_open", "All tickets are finished, but the Epic is open"],
-      ["p1", "lint_plan_finished_open", "All tickets are finished, but the Plan is open"],
-    ]);
-  });
-
-  it("lint は todo のチケットの References のうち、作業ツリーにないパスを指摘し、ある・印の付いたパスと done のチケットは指摘しない", async () => {
-    const f = await initializedFixture();
-    const ctx = await reopenInitialized(f);
-    await mkdir(path.join(ctx.repo.topLevel, "src"), { recursive: true });
-    await writeFile(path.join(ctx.repo.topLevel, "src", "here.ts"), "");
-    const body =
-      "## Summary\n\ns\n\n## Acceptance criteria\n\n- [ ] a\n\n## References\n\n- src/here.ts、src/gone.ts\n- src/made.ts (new)\n- `dg lint --help`、t1\n";
-    await runCommand(ticketCreate, ctx, { title: "A", body });
-    await runCommand(ticketCreate, ctx, { title: "B", body });
-    await runCommand(ticketMove, ctx, { ticket: "t2", status: "done", override: "PR なし" });
-    const l = await runCommand(lint, ctx, {});
-    expect(l.data.issues.map((i) => [i.id, i.code, i.message])).toEqual([
-      [
-        "t1",
-        "lint_reference_missing",
-        "## References names paths that are not in the repository: src/gone.ts. Fix the path, or write (new) right after a path that the ticket will create",
-      ],
-    ]);
-    // 印は dg lint --help にも書く（dg guide import と同じ印）
-    expect(lint.summary).toContain(
-      "Write (new) right after the path of a file that the ticket will create",
-    );
-  });
-
-  it("lint は Plan を作った後の depends_on の変更でできた after とまたぐ循環を、開いた Plan だけ経路つきで指摘する", async () => {
-    const f = await initializedFixture();
-    const ctx = await reopenInitialized(f);
-    const acceptance = ["a"];
-    await runCommand(ticketCreate, ctx, { title: "A", summary: "s", acceptance });
-    await runCommand(ticketCreate, ctx, { title: "B", summary: "s", acceptance });
-    await runCommand(planCreate, ctx, { tickets: ["t1", "t2"], after: { t1: "t2" } });
-    // 作ったときは循環しないが、後から t2 が t1 を待つようにするとまたぐ循環になる。dg の書き込みは拒否するので、直接の編集で作る
-    await setDependsOn(ctx, "t2", "[t1]");
-    await ctx.store.rescan();
-    const l = await runCommand(lint, ctx, {});
-    expect(l.data.issues.map((i) => [i.id, i.code, i.message])).toEqual([
-      [
-        "p1",
-        "lint_plan_wait_cycle",
-        "after and depends_on form a cycle: t1 →(after) t2 →(depends_on) t1",
-      ],
-    ]);
-    // 終わったチケットは待ちにならないので、そこを通る循環は指摘しない
-    await runCommand(ticketMove, ctx, { ticket: "t2", status: "abandoned" });
-    const through = await runCommand(lint, ctx, {});
-    expect(through.data.issues.map((i) => i.code)).not.toContain("lint_plan_wait_cycle");
-    // Plan の外の t3 まで回る循環は経路つきで指摘し、t3 が終わると（終わったチケットへの depends_on は待ちにならないので）指摘しない
-    await runCommand(ticketMove, ctx, { ticket: "t2", status: "todo" });
-    await runCommand(ticketCreate, ctx, {
-      title: "C",
-      summary: "s",
-      acceptance,
-      depends_on: ["t1"],
-    });
-    await setDependsOn(ctx, "t2", "[t3]");
-    await ctx.store.rescan();
-    const outer = await runCommand(lint, ctx, {});
-    expect(outer.data.issues.map((i) => i.message)).toEqual([
-      "after and depends_on form a cycle: t1 →(after) t2 →(depends_on) t3 →(depends_on) t1",
-    ]);
-    await runCommand(ticketMove, ctx, { ticket: "t3", status: "done", override: "PR なし" });
-    const outerDone = await runCommand(lint, ctx, {});
-    expect(outerDone.data.issues.map((i) => i.code)).not.toContain("lint_plan_wait_cycle");
-    // 閉じた Plan は指摘しない
-    await runCommand(planClose, ctx, { plan: "p1" });
-    const closed = await runCommand(lint, ctx, {});
-    expect(closed.data.issues.map((i) => i.code)).not.toContain("lint_plan_wait_cycle");
-  });
-
-  it("lint.require_iteration が true のときだけ、Iteration に入らずに todo・abandoned 以外に進んだチケットを指摘し、閉じた Epic の done は除く", async () => {
-    const f = await initializedFixture();
-    const ctx = await reopenInitialized(f);
-    const acceptance = ["a"];
-    await runCommand(epicCreate, ctx, { title: "閉じた", summary: "s" });
-    await runCommand(epicCreate, ctx, { title: "開いた", summary: "s" });
-    await runCommand(iterationCreate, ctx, { name: "Sprint 1" });
-    // t1: todo / t2: abandoned / t3: in_progress / t4: Iteration に入った in_progress
-    // t5: 閉じた Epic の done / t6: 開いた Epic の done / t7: Epic のない done / t8: 閉じた Epic の in_progress
-    for (const title of ["A", "B", "C", "D"])
-      await runCommand(ticketCreate, ctx, { title, summary: "s", acceptance });
-    await runCommand(ticketCreate, ctx, { title: "E", summary: "s", acceptance, epic: "e1" });
-    await runCommand(ticketCreate, ctx, { title: "F", summary: "s", acceptance, epic: "e2" });
-    await runCommand(ticketCreate, ctx, { title: "G", summary: "s", acceptance });
-    await runCommand(ticketCreate, ctx, { title: "H", summary: "s", acceptance, epic: "e1" });
-    await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t4"] });
-    await runCommand(ticketMove, ctx, { ticket: "t2", status: "abandoned" });
-    for (const ticket of ["t3", "t4", "t8"])
-      await runCommand(ticketMove, ctx, { ticket, status: "in_progress" });
-    for (const ticket of ["t5", "t6", "t7"])
-      await runCommand(ticketMove, ctx, { ticket, status: "done", override: "PR なし" });
-    await runCommand(epicClose, ctx, { epic: "e1", force: true });
-    const missing = async () =>
-      (await runCommand(lint, ctx, {})).data.issues
-        .filter((i) => i.code === "lint_iteration_missing")
-        .map((i) => [i.id, i.message]);
-    // 既定（false）では指摘しない
-    expect(ctx.store.config.lint.require_iteration).toBe(false);
-    expect(await missing()).toEqual([]);
-    const c = await runCommand(configSet, ctx, { key: "lint.require_iteration", value: "true" });
-    expect(c.data.lint.require_iteration).toBe(true);
-    expect(await missing()).toEqual([
-      ["t3", "Moved to in_progress without being in an Iteration"],
-      ["t6", "Moved to done without being in an Iteration"],
-      ["t7", "Moved to done without being in an Iteration"],
-      ["t8", "Moved to in_progress without being in an Iteration"],
-    ]);
-    await runCommand(configSet, ctx, { key: "lint.require_iteration", value: "false" });
-    expect(await missing()).toEqual([]);
   });
 
   it("入力の形が違えば UsageError、sprint は iteration のエイリアス", async () => {
