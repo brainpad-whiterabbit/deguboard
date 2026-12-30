@@ -7,6 +7,7 @@ import { addDataRemote, git } from "../../test/helpers/git-fixture.js";
 import { fixture, runCleanups } from "../../test/helpers/commands-context.js";
 import { fastHook } from "../fast-hook.js";
 import { checkOutside } from "../git/outside.js";
+import { unresolvableRemedy } from "../git/write.js";
 import { Store } from "../storage/store.js";
 import { openContext, openContextFor } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
@@ -233,6 +234,28 @@ describe("データのブランチ名を変える（git.data_branch）", () => {
     await runCommand(ticketCreate, b, { title: "B" });
     expect(await tipOf(dataDir, "deguboard-webapp")).toBe(await headOf(b));
     expect(await tipOf(dataDir, "deguboard")).toBe(await headOf(a));
+  });
+
+  it("config.yaml が競合した sync の警告は、設定したデータのリモートとブランチへの rebase を案内する（--resolve の後も同じ）", async () => {
+    const f = await fixture();
+    await addDataRemote(f, [f.cloneA, f.cloneB]);
+    const a = await initWith(f.cloneA, "data", "deguboard-webapp");
+    const b = await initWith(f.cloneB, "data", "deguboard-webapp");
+    await runCommand(configSet, a, { key: "commit.mode", value: "each" });
+    await runCommand(sync, a, {});
+    await runCommand(configSet, b, { key: "commit.mode", value: "manual" });
+    for (const input of [{}, { resolve: "remote" as const }]) {
+      const synced = await runCommand(sync, b, input);
+      expect(synced.data.conflicts).toEqual(["config.yaml"]);
+      expect(synced.warnings.join("\n")).toContain(
+        "git rebase data/deguboard-webapp in the deguboard worktree",
+      );
+    }
+  });
+
+  it("手で解く競合の案内は、シェルで特別な文字を含むリモートの名前を引用符で囲む", () => {
+    const text = unresolvableRemedy({ dataRemote: "team;data", dataBranch: "deguboard-webapp" });
+    expect(text).toContain("git rebase 'team;data/deguboard-webapp' in the deguboard worktree");
   });
 
   /** A がデータのブランチを deguboard から deguboard-webapp へ移す：設定の変更を元のブランチへ、続く sync で新しいブランチへ */
