@@ -4,7 +4,7 @@
 // --override では越えられない。事実を集めて決定を行う（開始を書く・拒否を投げる）のは work-iteration.ts の startIterationForWork。
 // 作業中のチケットを Iteration に入れる操作（iteration add・ticket update --iteration）は decideWorkAssignment で、照合（dg sync）が
 // todo を作業中へ進めるのは reconcile-judge.ts が decideWorkIteration で同じ規則を守る。dg next（next.ts）は claim が拒否する todo に
-// 着手の手でなく人に聞く手を返し、lint（setup.ts）は規則から外れた作業中のチケットを戻しの出口とともに指摘する。
+// 着手の手でなく人に聞く手を返し、lint（lint.ts）は規則から外れた作業中のチケットを戻しの出口とともに指摘する。
 // todo に戻す経路（ticket move・ticket unclaim）で、閉じた Iteration のチケットを Iteration から外すのは leftClosedIteration（IT-2）。
 // 組み合わせは work-iteration-judge.test.ts が確かめ、git を通すテストは経路の代表だけを見る
 
@@ -52,7 +52,7 @@ export function workRouteOfMove(from: Status, to: Status): "move" | "return" | u
   return undefined;
 }
 
-/** 規則の文。lint（setup.ts）は、--override を受け付けない指摘なのでこれだけを添える */
+/** 規則の文。lint（lint.ts）は、--override を受け付けない指摘なのでこれだけを添える */
 export const WORK_ITERATION_RULE =
   "a ticket in progress or in review must be in the active Iteration";
 /**

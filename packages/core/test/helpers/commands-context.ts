@@ -59,7 +59,7 @@ export async function initializedFixture(): Promise<Fixture> {
  *   plan create の即時の push の 1 件だけリモート付き
  * - run・hook：Run の記録とフック。push.mode auto の finish の push（run の RN-3）と、手直しの Run を閉じる作業ブランチの push（hook）だけリモート付き
  * - workflow：Workflow の検証と書き込み。workflow set の push.mode auto の push と別の clone での読み取りだけリモート付き
- * - flow・flow-permission・governance・checkpoint・retro・metrics・next・brief：判定と集計と文の組み立てで、すべてリモートなし
+ * - flow・flow-permission・governance・checkpoint・retro・metrics・next・brief・lint：判定と集計と文の組み立てで、すべてリモートなし
  *
  * リモート付きのまま残すファイル（同期・取り込み・push・リモート・即時の操作の取得そのものを確かめる）：
  * commands・commands-offline・commands-data-remote・commands-data-branch（書き込みの単位・push の再送・git の起動の上限・
