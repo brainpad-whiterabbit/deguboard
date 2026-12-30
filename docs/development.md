@@ -135,7 +135,7 @@ core の `commands` を commander（`program.ts`）と MCP のツール（`mcp.t
 - guide の出力の snapshot（`packages/cli/src/__snapshots__/guide.test.ts.snap`）に足す。書き直す手順は「[ビルドとテスト](#ビルドとテスト)」の節から引く
 - Skill を持つトピックは `packages/cli/src/skill.test.ts` の Skill の名前の一覧に足す
 - `.claude/.gitignore` に `skills/dg<トピック>/` の行が `dg skill install` で足されるので、その行をコミットに含める
-- 設定の画面の表示（web）: `packages/web/src/pages/config.tsx` の `NAMES`（`guide.notes.<トピック>` の「差し込む文書（…）」）と `NOTE_LABELS`（表の行の名前）、英語の訳は `packages/web/src/l10n-en.ts`、画面の文言の snapshot（`packages/web/src/__snapshots__/l10n-screens.ja.txt`・`.en.txt`）は、書き直す手順を「[ビルドとテスト](#ビルドとテスト)」の節から引き、`l10n-screens.test.tsx` が出す差分を読んでから書き直す
+- 設定の画面の表示（web）: `packages/web/src/pages/config.tsx` の `NOTE_LABELS`（差し込む先の名前）、英語の訳は `packages/web/src/l10n-en.ts`、画面の文言の snapshot（`packages/web/src/__snapshots__/l10n-screens.ja.txt`・`.en.txt`）は、書き直す手順を「[ビルドとテスト](#ビルドとテスト)」の節から引き、`l10n-screens.test.tsx` が出す差分を読んでから書き直す
 
 ### `packages/server`（`@deguboard/server`）
 
