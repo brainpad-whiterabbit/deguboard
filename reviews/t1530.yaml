@@ -1,0 +1,11 @@
+ticket: t1530
+rounds:
+  - at: 2026-12-30T06:16:15Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/shell-quote.ts
+        line: 1
+        reason: 冒頭のコメントは shellQuote の使い手を並べているが、この PR で増えた使い手（guide/guide.ts の commandValue）が入っていない。以前から next.ts・brief.ts なども漏れており、一覧として古い。
+        fix: 使い手の列挙をやめて「写して実行するコマンドの行」などの用途で書くか、guide.ts を含めて一覧を合わせる。
