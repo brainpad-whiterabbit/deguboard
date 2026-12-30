@@ -126,8 +126,9 @@ export function createIdIndexStore(
   const retryMs = options.retryMs ?? ID_INDEX_RETRY_MS;
   const indexes = new Map<string, IdIndex>();
   const failedAt = new Map<string, number>();
-  // 読み込み中の読み込み。forget・clear で外れた読み込みは、ここの値と自分が一致しなくなるので、結果を書かない
+  // 読み込み中の読み込みと、その印。forget・clear で外れた読み込みは、印が自分のものと一致しなくなるので、結果を書かない
   const loading = new Map<string, Promise<IdIndex | undefined>>();
+  const tokens = new Map<string, object>();
   const dirty = new Set<string>();
 
   function load(
@@ -140,15 +141,17 @@ export function createIdIndexStore(
       if (changed) dirty.add(key);
       return running;
     }
-    const current: Promise<IdIndex | undefined> = (async () => {
-      // loading に入れてから読み始める（read が同期的に進んでも、自分が今の読み込みかを確かめられる）
+    const token = {};
+    tokens.set(key, token);
+    const current = (async () => {
+      // loading に入れてから読み始める（read がその場で投げても、finally が loading から消せる）
       await Promise.resolve();
       try {
         for (;;) {
           dirty.delete(key);
           const index = await read();
           // 読んでいる間に外された。索引も失敗の時刻も書かない
-          if (loading.get(key) !== current) return undefined;
+          if (tokens.get(key) !== token) return undefined;
           if (dirty.has(key)) continue;
           if (index) {
             indexes.set(key, index);
@@ -161,7 +164,10 @@ export function createIdIndexStore(
         }
       } finally {
         // 外された後に同じ key で始まった次の読み込みを消さない
-        if (loading.get(key) === current) loading.delete(key);
+        if (tokens.get(key) === token) {
+          tokens.delete(key);
+          loading.delete(key);
+        }
       }
     })();
     loading.set(key, current);
@@ -185,12 +191,14 @@ export function createIdIndexStore(
       indexes.delete(key);
       failedAt.delete(key);
       loading.delete(key);
+      tokens.delete(key);
       dirty.delete(key);
     },
     clear() {
       indexes.clear();
       failedAt.clear();
       loading.clear();
+      tokens.clear();
       dirty.clear();
     },
   };
