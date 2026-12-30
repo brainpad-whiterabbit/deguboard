@@ -230,7 +230,7 @@ describe("runCliOnly（CLI だけの操作の結果と失敗の出し方）", ()
     });
   });
 
-  it("結果を出した後の失敗（dg serve --open でブラウザが開かないときなど）も、続けて失敗として出す", async () => {
+  it("結果を出した後に投げた例外も、続けて失敗として出す", async () => {
     const result = await record(false, async (print, streams) => {
       print({ data: null, human: () => streams.out("started") });
       throw new Error("later");

@@ -115,7 +115,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
   const jsonMode = (): boolean => program.opts<{ json?: boolean }>().json === true;
   program
     .description(
-      "Builds into your Git repository a development flow for handing development to AI agents; the kanban board is your window onto that flow. Inspired by Agentic-Agile. Data lives on the data branch (deguboard by default)",
+      "A software factory with no infrastructure to set up. You decide what to build and what ships; AI agents work small tickets in parallel through a quality gate. Grounded in Agentic-Agile. Data lives on the data branch (deguboard by default)",
     )
     .version(version(), "-v, --version", "Print the version")
     .helpOption("-h, --help", "Show usage")

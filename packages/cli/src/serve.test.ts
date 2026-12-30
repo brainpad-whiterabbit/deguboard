@@ -131,6 +131,49 @@ describe("dg serve / dg open", () => {
     expect(seen).toMatchObject({ ok: true });
   });
 
+  it.each([{ json: true }, { json: false }])(
+    "serve --open でブラウザを開けないとき、結果は 1 つだけで、理由と URL を標準エラーに警告し、サーバーを続ける（json: $json）",
+    async ({ json }) => {
+      const f = await fixture();
+      await runCommand(init, await openContext({ cwd: f.cloneA, initialize: {} }), {});
+      const before = process.exitCode;
+      const out: string[] = [];
+      const err: string[] = [];
+      let url = "";
+      let seen: unknown;
+      const program = new Command("dg").option("--json").exitOverride();
+      addServeCommands(program, {
+        streams: { out: (t) => out.push(t), err: (t) => err.push(t) },
+        resolveCwd: () => f.cloneA,
+        openUrl: async () => {
+          // 結果は開く前に出ている
+          expect(out).toHaveLength(1);
+          throw new Error("Cannot open the browser with xdg-open: spawn xdg-open ENOENT\n");
+        },
+        onListening: async (u) => {
+          url = u;
+          seen = await (await fetch(`${u}api/commands`)).json();
+        },
+      });
+      try {
+        await program.parseAsync([...(json ? ["--json"] : []), "serve", "--port", "0", "--open"], {
+          from: "user",
+        });
+        expect(process.exitCode).toBe(0);
+      } finally {
+        process.exitCode = before;
+      }
+      expect(seen).toMatchObject({ ok: true });
+      expect(out).toHaveLength(1);
+      if (json)
+        expect(JSON.parse(out[0]!)).toMatchObject({ ok: true, data: { url }, warnings: [] });
+      else expect(out[0]).toContain(url);
+      expect(err).toEqual([
+        `Warning: The server is running at ${url}, but the browser did not open. Cannot open the browser with xdg-open: spawn xdg-open ENOENT`,
+      ]);
+    },
+  );
+
   it("serve は差し替えた env の DEGUBOARD_USER を読み、whoami の user_source が env になる", async () => {
     const f = await fixture();
     await runCommand(init, await openContext({ cwd: f.cloneA, initialize: {} }), {});
