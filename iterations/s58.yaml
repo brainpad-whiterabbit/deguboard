@@ -35,3 +35,7 @@ checkpoints:
         - t1537
         - t1538
         - t1539
+  - name: release
+    at: 2026-12-30T13:52:18Z
+    by: maji/agent
+    approved_by: maji
