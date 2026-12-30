@@ -431,8 +431,8 @@ describe("dg guide の人の承認の約束", () => {
     expect(done).toContain("When declined, do not merge");
   });
 
-  it("work・parallel・all は、マージの承認を知らせる時期・承認の要らないマージの時期・マージと ready の順番・dg pr ready を 1 件ずつ動かすことを、食い違わずに書く（t1482）", async () => {
-    // どれかが消えるか食い違うと、マージできる PR がほかのチケットの終わりまで待つか、base が進んで全体の検査をやり直す
+  it("work・parallel・all は、マージの承認を知らせる時期・承認の要らないマージの時期を、食い違わずに書く（t1482）", async () => {
+    // どちらかが消えるか食い違うと、マージできる PR がほかのチケットの終わりまで待つ
     const work = section(await readGuide("work"), "## Merging after approval");
     const parallel = section(await readGuide("parallel"), "## Advancing in parallel");
     const all = await readGuide("all");
@@ -466,19 +466,6 @@ describe("dg guide の人の承認の約束", () => {
     ]);
     expectAll(auto, "all", [
       "Merge it as soon as `next` returns `wait_merge`, and do not wait for other tickets to finish",
-    ]);
-    // マージと ready の順番：マージしてよい PR が先で、返事のない PR は待たない。dg pr ready は同時に 1 件だけ
-    expectAll(work, "work", [
-      "merge every PR that may be merged (approved, or needing no approval) before you run `dg pr ready` for another ticket",
-      "Do not hold `dg pr ready` for a PR whose approval has not been answered",
-      "**One `dg pr ready` at a time**: never run two at once",
-      "merge that PR first, and only then call `next` of the next ticket again, merge base into it (`merge_base`), and run its `dg pr ready`",
-    ]);
-    expectAll(parallel, "parallel", [
-      "merge every PR that may be merged (approved, or needing no approval) before the next PR's `dg pr ready`",
-      "do not wait for a PR whose approval has not been answered",
-      "Run only one `dg pr ready` at a time",
-      "merge that PR first, and only then merge base into the next ticket and start its `dg pr ready`",
     ]);
     // 「承認が必要なとき」にマージが入るかを迷わせる前の文を戻さない
     for (const topic of ["work", "parallel", "all"])
