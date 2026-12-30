@@ -57,6 +57,7 @@ const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   hookTiming.settleMs = 3000;
   hookTiming.pollMs = 100;
+  hookTiming.onWait = undefined;
   hookTiming.onGiveUp = undefined;
   await Promise.all(cleanups.splice(0).map((c) => c()));
 });
@@ -843,13 +844,19 @@ describe("サブエージェントの止まりと再開（RN-7）", () => {
 
   it("記録の最後の api-request の後に応答が出れば、待ってから閉じる", async () => {
     const { ctx, parent, subagent } = await prepared();
-    hookTiming.pollMs = 20;
+    // 上限をなくし、遅い機械でも待ちきれずに終わらないようにする
+    hookTiming.settleMs = Infinity;
+    hookTiming.pollMs = 1;
     const prompt = "deguboard: ticket=t1 step=investigate";
     await call(ctx, "PostToolUse", launched(parent, "a1", prompt));
     await subagentRecord(subagent("a1"), prompt, 1, [], [{ type: "api-request", id: "q1" }]);
-    const late = setTimeout(() => void appendResponses(subagent("a1"), 5, ["m3"]), 100);
+    // 応答は待ちに入ってから書く。決まった時間の後に書くと、待つ前に書かれて待ちを通らずに通りうる
+    let waits = 0;
+    hookTiming.onWait = async () => {
+      if (++waits === 1) await appendResponses(subagent("a1"), 5, ["m3"]);
+    };
     const { view } = await stop(ctx, subagent("a1"));
-    clearTimeout(late);
+    expect(waits).toBe(1);
     expect(view.done).toEqual([expect.stringContaining("with success")]);
     const [run] = (await runCommand(runList, ctx, { ticket: "t1" })).data as RunView[];
     expect(run).toMatchObject({ usage: { input: 7 } });
