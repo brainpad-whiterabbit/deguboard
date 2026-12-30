@@ -377,7 +377,7 @@ export const configSchema = z.looseObject({
       mode: described(z.enum(COMMIT_MODES).default("batch"), {
         summary: "When ticket writes are committed",
         description:
-          "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations. Immediate operations (creating, claiming, starting or reopening an Iteration; recording an approval, the reason of --override, or --auto, except by dg pr ready and dg pr merge, which record it on the PR; recording a checkpoint, the Workflow, or a merge by dg merge; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree",
+          "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations. Immediate operations (creating, claiming, starting or reopening an Iteration, or a dg ticket move that adds the ticket to an Iteration or starts one; recording an approval given with --approved-by, the reason of --override, or --auto, except by dg pr ready and dg pr merge, which record it on the PR; recording a checkpoint, the Workflow, or a merge by dg merge; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree",
         options: {
           each: "Commit on every write",
           batch:
