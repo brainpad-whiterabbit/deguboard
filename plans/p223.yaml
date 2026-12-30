@@ -1,0 +1,17 @@
+id: p223
+tickets: [t1578, t1579, t1580]
+after: {}
+pending_approval: true
+details:
+  t1578:
+    scope: guide-overview.md の、すぐ push する操作・競合・push の拒否・リモートに届かないときの説明と、guide のスナップショットと、git/write.ts の冒頭のコメント。実装の振る舞い・要件・usage は変えない
+    approach: cas と immediate を指定する全コマンドをコードで洗い出し、要件 SY-3・CL-3 と commit.mode の説明に照らして、操作の並びと承認の条件を直す
+    tier: standard
+  t1579:
+    scope: how-it-works の英日の、Run を残さない作業の説明の 1 項だけ。実装と usage は変えない
+    approach: dg next の merge_base の手の案内に合わせ、low で手直しの Run が開く場合と、free では開かないことを短く書く
+    tier: light
+  t1580:
+    scope: README.ja.md の冒頭と拡張の日本語の説明の、記録と計測の範囲を述べる部分と、その文を照合するテスト。英語版とほかの文は変えない
+    approach: 英語版の every agent run に合わせて、記録し測るものをエージェントの実行に限る
+    tier: light
