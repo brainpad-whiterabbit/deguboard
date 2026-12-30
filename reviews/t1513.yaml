@@ -1,0 +1,11 @@
+ticket: t1513
+rounds:
+  - at: 2026-12-30T04:14:33Z
+    findings:
+      - severity: light
+        category: 範囲の外（前からある振る舞い）
+        cause: ticket
+        file: packages/vscode/src/terminals.ts
+        line: 662
+        reason: 貼り付けのコマンド（io.paste）が失敗すると、クリップボードを元に戻さずに投げる。利用者の元の中身は失われて依頼文が残り、画面には送れなかったことだけが出る。移す前の extension.ts と同じ振る舞いで、受け入れ条件にもない場合なので、この PR の誤りではない。docs/usage.ja.md の「クリップボードは後で元に戻す」とは、この場合だけ食い違う
+        fix: 直すなら別のチケットで、paste の失敗のときも読めていた中身を書き戻してから元のエラーを投げ、「貼り付けが失敗したら、そのまま投げる」のテストで戻ったことも確かめる
