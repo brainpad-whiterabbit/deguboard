@@ -1,0 +1,11 @@
+ticket: t1510
+rounds:
+  - at: 2026-12-30T07:11:43Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/ticket-claim-again.test.ts
+        line: 12
+        reason: 参考の節と差分がずれている。節にない ticket-claim-again.test.ts と packages/core/test/helpers/commands-context.ts を変えており（どちらも lint の移動に伴う import とコメントだけ）、節にある commands-flow-reclaim.test.ts は作業ツリーになく、registry.ts は変えていない（setupCommands の並びが変わらないので変更は要らない）。
+        fix: コードの変更は要らない。直すなら、チケットの参考の節の commands-flow-reclaim.test.ts を ticket-claim-again.test.ts に替え、commands-context.ts を足し、registry.ts を外す。
