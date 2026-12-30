@@ -16,7 +16,7 @@ export function isTestFile(file) {
 }
 
 /** 名前で対になるテストを探すソースのファイルか（型の宣言だけのファイルは除く） */
-export function isSourceFile(file) {
+function isSourceFile(file) {
   return /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/.test(file) && !/\.d\.[mc]?ts$/.test(file);
 }
 
