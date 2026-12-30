@@ -4,7 +4,8 @@
 // 積み上げた作業が base にしている作業ブランチは、マージでは消さずに、付け替えた後の sync に任せる（keptForStackedWork）。
 // 統合チケットの元のブランチは、dg が作ったと記録したものだけ消す（branchDeletionFor）。dg pr merge・dg merge は、この 2 つを
 // deletesBranchAfterMerge で合わせて決める。
-// エージェントが git を直接呼んで片付けないように、消すのも、消せない理由と消し方を伝えるのも dg が行う（t849）
+// エージェントが git を直接呼んで片付けないように、消すのも、消せない理由と消し方を伝えるのも dg が行う（t849）。
+// 残りを消してよいかの判定は、何も読まない branch-cleanup-judge.ts にある。ここは事実を読んで渡し、決まったとおりに消す
 
 import path from "node:path";
 import { firstLine } from "../errors.js";
@@ -19,13 +20,18 @@ import {
   type BranchDeletion,
 } from "../model/promote.js";
 import type { Ticket } from "../model/ticket.js";
-import { shellQuote as q } from "../shell-quote.js";
+import {
+  cleanupByHand,
+  cleanupTargetsOf,
+  deleteLocalBranch,
+  deleteRemoteBranch,
+  judgeMergedCleanup,
+  type WorktreeState,
+} from "./branch-cleanup-judge.js";
 import type { CommandContext } from "./define.js";
 import { sortedDocs } from "./helpers.js";
-import { prBaseEditHow } from "./pr-base.js";
 import {
   promoteBranchInUseWarning,
-  remoteBranchKeptWarning,
   stackedBranchKeptWarning,
   ticketsStackedOn,
   type PrLeftOnBranch,
@@ -52,27 +58,6 @@ export interface MergedWork {
    * （チケットの merged.head）。どちらもない・読めないときは undefined（base に入っているかだけで判定する）
    */
   mergedHead?: string | undefined;
-}
-
-/** 手で消すコマンド。どれも、名前とパスをシェルにそのまま打てる形に囲む */
-const deleteLocalBranch = (branch: string): string => `git branch -D ${q(branch)}`;
-const deleteRemoteBranch = (remote: string, branch: string): string =>
-  `git push ${q(remote)} --delete ${q(branch)}`;
-
-/** 作業ブランチの残りを手で消すコマンドの列（worktree・ローカル・リモートの順）。残っていないものは null を渡す */
-export function cleanupByHand(left: {
-  worktree: { dir: string; force: boolean } | null;
-  localBranch: string | null;
-  remoteBranch: { remote: string; branch: string } | null;
-}): string {
-  const { worktree, localBranch, remoteBranch } = left;
-  return [
-    ...(worktree
-      ? [`git worktree remove ${worktree.force ? "--force " : ""}${q(worktree.dir)}`]
-      : []),
-    ...(localBranch !== null ? [deleteLocalBranch(localBranch)] : []),
-    ...(remoteBranch ? [deleteRemoteBranch(remoteBranch.remote, remoteBranch.branch)] : []),
-  ].join(", ");
 }
 
 /**
@@ -238,12 +223,9 @@ export function removedByMerge(
 /**
  * 照合が done にしたチケットの、残っている worktree・ローカルとリモートのブランチを消す（config の merge.delete_branch が true のとき。ST-4）。
  * 人が GitHub の画面でマージしたときや、dg pr merge が消せなかったときの残りを拾う。消したものを返す。
- * 作業を失わないよう、次のどれかに当たれば何も消さず、理由と手で消すコマンドを warnings に出す：
- *   - 呼んだ作業ツリーがそのブランチの worktree
- *   - worktree にコミットしていない変更がある（追跡していないファイルを含む。無視されたファイルは見ない）
- *   - ローカルかリモートの先端が、マージされた PR の先端と違い、チケットの base にも入っていない（マージされていないコミットがある）
- * leftPrs（このブランチを向いたままの PR。sync が向き先を変えられなかった、積み上げた作業の PR。ST-11）があれば、リモートのブランチ
- * だけは消さずに warnings に出す（消すと GitHub がその PR を閉じる）。worktree とローカルのブランチは消す。
+ * 作業を失わないよう、コミットしていない変更やマージされていないコミットがあれば何も消さず、理由と手で消すコマンドを warnings に出す。
+ * leftPrs（このブランチを向いたままの PR。ST-11）があれば、リモートのブランチだけは消さずに warnings に出す。
+ * 消す対象と残す理由を決めるのは branch-cleanup-judge.ts の cleanupTargetsOf と judgeMergedCleanup（条件はそこに書く）。
  * 書き込みのロックの外で呼ぶ（リモートを待つ間、ほかの書き込みを止めない）
  */
 export async function removeMergedWork(
@@ -255,68 +237,54 @@ export async function removeMergedWork(
   const { id, branch } = work;
   const remote = ctx.repo.codeRemote;
   const removed: RemovedWork = { worktree: null, local_branch: null, remote_branch: null };
-  const dir = await findBranchWorktree(ctx.repo, branch);
   const tips = await branchTips(ctx, branch);
-  // PR が向いたままのリモートのブランチは、ないものとして扱う（消さず、手で消すコマンドにも入れず、先端も確かめない）
-  const keepRemote = leftPrs.length > 0 && typeof tips.remote === "string" && !!remote;
-  if (keepRemote)
-    warnings.push(
-      remoteBranchKeptWarning(
-        id,
-        `${remote}/${branch}`,
-        leftPrs.map(({ pr, to }) => ({ pr, how: prBaseEditHow(pr, to) })),
-        deleteRemoteBranch(remote, branch),
-      ),
-    );
-  const remoteTip = typeof tips.remote === "string" && !keepRemote ? tips.remote : undefined;
-  // リモートを読めなかったときは、残っているかもしれないことを伝える（リモートのないリポジトリでは言わない）。手元の分は続けて片付ける
-  if (remote && tips.remote === undefined) {
-    warnings.push(
-      `${id}: could not read the remote to see whether work branch ${branch} remains. If it does, delete it with ${deleteRemoteBranch(remote, branch)}`,
-    );
-  }
-  if (dir === null && tips.local === undefined && remoteTip === undefined) return removed;
-
-  // 手で消すコマンド（残っているものだけ）
-  const byHand = cleanupByHand({
-    worktree: dir !== null ? { dir, force: true } : null,
-    localBranch: tips.local !== undefined ? branch : null,
-    remoteBranch: remoteTip !== undefined && remote ? { remote, branch } : null,
+  const targets = cleanupTargetsOf({
+    id,
+    branch,
+    remote: remote ?? undefined,
+    calledFrom: ctx.repo.topLevel,
+    worktree: await findBranchWorktree(ctx.repo, branch),
+    localTip: tips.local,
+    remoteTip: tips.remote,
+    leftPrs,
   });
+  warnings.push(...targets.warnings);
+  if (targets.kind === "none") return removed;
 
+  // 対象の事実だけを読む：worktree の状態（呼んだ作業ツリーなら読まない）と、残っている先端が base に入っているか
+  let worktreeState: WorktreeState | undefined;
+  if (targets.worktree !== null && !targets.calledFromWorktree) {
+    const status = await runGit(targets.worktree, ["status", "--porcelain"], {
+      allowFailure: true,
+    });
+    worktreeState =
+      status.code !== 0 ? "unreadable" : status.stdout.trim() !== "" ? "dirty" : "clean";
+  }
   const base = await baseTip(onBase(ctx.repo, work.base));
-  /** 先端がマージ済みか（マージされた PR の先端と同じか、base に入っている）。消しても失うコミットがない */
-  const merged = async (tip: string): Promise<boolean> => {
-    if (work.mergedHead !== undefined && tip === work.mergedHead) return true;
-    if (base === undefined) return false;
+  const inBase = async (tip: string | undefined): Promise<boolean> => {
+    if (tip === undefined || base === undefined) return false;
     const r = await runGit(ctx.repo.topLevel, ["merge-base", "--is-ancestor", tip, base], {
       allowFailure: true,
     });
     return r.code === 0;
   };
-  const unmerged = (where: string, tip: string) =>
-    work.mergedHead !== undefined
-      ? `the tip of the ${where} branch (${tip.slice(0, 7)}) differs from the commit that was merged (${work.mergedHead.slice(0, 7)})`
-      : `the tip of the ${where} branch (${tip.slice(0, 7)}) is not in ${work.base}`;
-
-  const reasons: string[] = [];
-  if (dir !== null && path.resolve(dir) === path.resolve(ctx.repo.topLevel)) {
-    reasons.push(`it was called from the worktree of the branch (${dir})`);
-  } else if (dir !== null) {
-    const status = await runGit(dir, ["status", "--porcelain"], { allowFailure: true });
-    if (status.code !== 0) reasons.push(`the state of worktree ${dir} could not be read`);
-    else if (status.stdout.trim() !== "") reasons.push(`worktree ${dir} has uncommitted changes`);
-  }
-  if (tips.local !== undefined && !(await merged(tips.local)))
-    reasons.push(unmerged("local", tips.local));
-  if (remoteTip !== undefined && !(await merged(remoteTip)))
-    reasons.push(unmerged("remote", remoteTip));
-  if (reasons.length > 0) {
-    warnings.push(
-      `${id}: the worktree and work branch ${branch} were not deleted, because ${reasons.join(", and ")}. Move anything you need out, then delete them by hand: ${byHand}`,
-    );
+  const judged = judgeMergedCleanup({
+    id,
+    branch,
+    base: work.base,
+    mergedHead: work.mergedHead,
+    targets,
+    worktreeState,
+    localInBase: await inBase(targets.localTip),
+    remoteInBase: await inBase(targets.remoteTip),
+  });
+  if (judged.kind === "keep") {
+    warnings.push(judged.warning);
     return removed;
   }
+  const { byHand } = targets;
+  const dir = judged.worktree;
+  const { remoteTip } = judged;
 
   if (dir !== null) {
     const r = await runGit(ctx.repo.topLevel, ["worktree", "remove", "--", dir], {
@@ -331,7 +299,7 @@ export async function removeMergedWork(
     }
     removed.worktree = dir;
   }
-  if (tips.local !== undefined) {
+  if (judged.localBranch) {
     // squash マージの先端は base の祖先でないので -D で消す（マージ済みかは上で確かめた）
     const r = await runGit(ctx.repo.topLevel, ["branch", "-D", "--", branch], {
       allowFailure: true,
