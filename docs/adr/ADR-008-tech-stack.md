@@ -35,6 +35,7 @@
 
 - Release を公開したとき（`release: published`）だけ走るワークフロー（`.github/workflows/publish-extension.yml`）が、その Release に添付した VSIX を VS Code Marketplace に出す。build も検査もしない。出すのは手元で検査を通して作り、Release に添付した VSIX そのもの
 - Marketplace へは PAT を置かず、trusted publishing（`vsce publish --oidc`。GitHub の OIDC のトークンを引き換える）で出す。secret は置かない
+- 公開の job は GitHub の environment で人の承認を待つ。承認は公開した本人がしてもよい。防ぐのは誤った公開で、承認者のアカウントから漏れたトークンは防がない
 
 ### lint は oxlint、整形は oxfmt
 
@@ -91,6 +92,7 @@
 - **`dg` を npm に公開して `npm i -g` で入れてもらう**：利用者に Node.js と npm を求め、入口が拡張と npm の 2 つになり、拡張と CLI の版がずれる。拡張に `dg` を同梱して入口を 1 つにする
 - **Marketplace の PAT を secret に置いて出す**：期限が来るたびに人が作り直し、漏れると誰でも出せる。trusted publishing なら置く秘密がない
 - **Open VSX にも出す**：出すには期限のあるトークンを secret に置いて人が持ち回すことになる。Marketplace を使えないエディタ（Cursor・VSCodium など）には、GitHub Releases の VSIX を手で入れてもらう（手順は [README の「Installation」](../../README.md#installation)）
+- **Marketplace への公開に、公開した人と別のアカウントの承認を必須にする**：漏れたトークンにもある程度効くが、リリースのたびに手間が増える
 - **公開のワークフローで build と検査を回してから出す**：手元で検査して Release に添付した VSIX と別のものが出て、検査も二重になる
 - **拡張を esbuild や webpack で束ねる**：web のビルドに使っている Vite で足りる
 - **oxlint の版を留めたまま、規則 `react(immutability)` を off にする**：web の React の不変性の違反を検査で見つけられなくなる
