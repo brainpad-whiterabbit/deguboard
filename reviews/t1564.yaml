@@ -1,0 +1,18 @@
+ticket: t1564
+rounds:
+  - at: 2026-12-30T19:43:37Z
+    findings:
+      - severity: light
+        category: コメントのずれ
+        cause: implementation
+        file: packages/web/src/components/setup-checklist.tsx
+        line: 43
+        reason: Guide.place のコメントは「操作が働く場所（git init するフォルダ）」のままだが、この PR は no_directory の項目で、操作の場所ではない「確かめたフォルダ」のパスにも place を使う（332 行）。コメントが実際の使い方より狭くなった。
+        fix: コメントを「操作が働く場所か、確かめた場所（git init するフォルダ・ないと分かったフォルダ）」のように、両方の使い方を含む文に直す。
+      - severity: light
+        category: 参考の節との不一致
+        cause: ticket
+        file: packages/core/src/commands/setup-check.ts
+        line: 327
+        reason: 参考の節にないファイルへ広がっている：cli の program.ts、core の setup-check.ts と client.ts、web の setup-checklist.tsx と l10n-en.ts（とテスト）。逆に、節にある packages/core/src/git/run.ts は変えていない。広がりは題から導ける：dg setup check も -C を受け、resolveRepoPaths の文を捨てて「リポジトリの中にない」と git init を返していたため、直さないと同じ誤りが残る。画面は同じ項目を id と state から描くので、state に合わせた表示も要る。
+        fix: コードの手直しは要らない。広がりの理由は PR の本文にあるので、人がマージの前に範囲を確かめる。
