@@ -8,6 +8,10 @@ checkpoints:
     at: 2026-12-30T03:18:50Z
     by: maji/agent
     approved_by: maji
+  - name: retro
+    at: 2026-12-30T03:47:45Z
+    by: maji/agent
+    approved_by: maji
 closed_at: 2026-12-30T03:41:09Z
 completed: 20
 carried_over: 0
