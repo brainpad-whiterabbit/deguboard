@@ -4,8 +4,7 @@
 // 経路の代表だけを見る
 
 import { shellQuote as q } from "../shell-quote.js";
-
-const short = (sha: string) => sha.slice(0, 8);
+import { short } from "../short-sha.js";
 
 /** ローカルの base に触れてよいか（git を読む前に決める）を決める事実 */
 export interface BaseUpdateScope {

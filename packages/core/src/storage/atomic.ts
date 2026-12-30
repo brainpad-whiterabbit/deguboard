@@ -13,12 +13,15 @@ export async function writeFileAtomic(filePath: string, content: string): Promis
   );
   const handle = await open(tmp, "w");
   try {
-    await handle.writeFile(content, "utf8");
-    await handle.sync();
-  } finally {
+    try {
+      await handle.writeFile(content, "utf8");
+      await handle.sync();
+    } catch (error) {
+      // 後始末の失敗で、元の失敗（容量の不足など）を隠さない。下の unlink も同じ
+      await handle.close().catch(() => undefined);
+      throw error;
+    }
     await handle.close();
-  }
-  try {
     await rename(tmp, filePath);
   } catch (error) {
     await unlink(tmp).catch(() => undefined);

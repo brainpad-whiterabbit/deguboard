@@ -1,6 +1,7 @@
 // dg lint のラベルの指摘：語彙（labels.yaml）・軸（labels.axes）・チケットのラベルのずれ（requirements.md TK-3、ADR-037）。
 // 意味が重なるかはエージェントが点検で判断するので、ここは数えて指摘するだけにする。git もファイルも読まない（読むのは commands/lint.ts）
 
+import { OPEN_STATUSES } from "./common.js";
 import type { LabelAxis } from "./config.js";
 import { isProcedureLabel, labelKey, labelListView, type Vocabulary } from "./labels.js";
 
@@ -16,9 +17,6 @@ export interface LabelFinding {
   ticket?: string;
   message: string;
 }
-
-/** 軸を 2 つ以上付けてはいけない（作業の途中の）Status。done・abandoned は終わったチケットなので直さない */
-const OPEN_STATUSES = new Set(["todo", "in_progress", "review"]);
 
 /**
  * 軸・語彙・チケット・Iteration から、ラベルのずれの指摘を出す。軸が書いていない・`[]` のボードは仕組みがオフなので何も出さない。
@@ -99,6 +97,7 @@ export function labelLintFindings(
 
   for (const t of list) {
     const labels = [...new Set(t.labels)];
+    // 軸を 2 つ以上付けてはいけないのは未完了のチケットだけ。done・abandoned は終わったチケットなので直さない
     if (OPEN_STATUSES.has(t.status)) {
       const byAxis = new Map<string, string[]>();
       for (const name of labels) {
