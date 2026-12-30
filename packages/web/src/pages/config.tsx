@@ -1,66 +1,14 @@
-// 設定画面（#/config）。config.show の fields で葉の項目を既定値・文（configDescription で表示言語の訳にする）・範囲（scope）つきで読み、
-// 「設定」のタブの 1 つの一覧に出す。欄は効いている値（個人の上書きがあれば自分の値、なければチームの値）を出し、
-// 直すとその値の出どころ（チームの config.yaml か、個人の deguboard-local/config.yaml）に書く（決めるのは config-source.ts）。
-// 値を変えるたびに 1 項目ずつ保存する。
-// もう 1 つのタブ「Workflow」は workflow.yaml を読むだけで出す（書き先ではない。中身は config-workflow.tsx）。
-// 振り返りの観点（retro.perspectives）は観点ごとの入れ子で 1 つの欄に収まらず fields に入らないので、「振り返り」の節に
-// view.team から読むだけで出す（入力欄は置かない。書くのは振り返りの dg retro。観点はチームだけが持つ）。
-// 名前と問いが既定（view.defaults）のままの観点は表示言語の訳で出し、書き換えた観点は書いたまま出す（shownRetroPerspectives）。
-// 観点はほかの項目と同じ行（名前・ID・指標の数、下に問い）で出し、その下に指標の ID のチップを並べる。指標の定義・出どころ・
-// 測れないものはチップを押したときだけ出す。既定と違う観点（名前・問いを変えた、足した）にはほかの項目と同じ左の線と「変更あり」を付ける（retroChanges）。
-// 検索は観点の名前・問いと、指標の ID・数え方・出どころ・測れないものに当て、当たった指標の定義を開いて出す。
-// ラベルの軸（labels.axes）も軸の一覧で fields に入らないので、「ラベル」の節に view.team から読むだけで出す
-// （書くのは dg label axis。チームだけが持つ）。書いていない（まだ決めていない）・[]（使わないと決めた）は
-// その旨の 1 行を出し（どちらかは画面で見分けず、core が返す view.label_axes_state を出す）、一覧は軸ごとに名前と説明を出す。
-// 名前と説明が dg の候補（view.label_axis_candidates）のままの軸は説明を表示言語の訳で出す（shownLabelAxes）。検索は軸の名前と説明に当てる。
-// 「ブランチ戦略」のまとまりは、先頭に、モードと中の値を選んでブランチ戦略の値をまとめて書く欄を出す（config-branching-set.tsx。値と前後を
-// 決めるのは core の config.branching.set）。その下に、core の config.branching が値から読み取ったモードと git のグラフを出す（config-branching.tsx。
-// 選んでいる間は選んだ値の下見）。config.show と一緒に読み、値を保存するたびに読み直す（モードもグラフも、保存した値で描き直す）。
-// モードと単位はその欄だけで変え、項目の行を出さない（印・説明・検索の当たりもその欄に出す。branchingChooser）。git.base_branch はその下に出し、
-// merge.* は「マージの設定」に畳む（mergeSettings）。
-// 項目の行は 2 段にする：1 段目に名前（横に小さな「既定に戻す」と札）と欄を並べ（狭い幅では折り返す）、
-// 2 段目に要約（summary）を 1 行出す（上書き中の行は、その前に「自分」の印・チームの値・「チームの値を変える」・「外す」を、
-// 上書きできて上書きしていない行は「自分だけ変える」を出す）。
-// 要約は「詳しく」の開け閉めを兼ね、開くとキー・選んでいる値の説明（option_descriptions）・
-// 空のときの動き（empty）・詳しい説明（description）の全文を出す。空のときの動きは、欄の値が空のときだけ欄の下にも出す。
-// 例（example）は入力欄のプレースホルダに出す。
-// リモートの欄（git.remote・git.data_remote）は、欄の下に欄の値が指すリモートの URL を出す（config.show の remotes と、
-// 保存済みのデータのリモートは core が決めた data_remotes。remoteHintOf）。
-// guide.notes.* は同じ説明の項目なので、説明を節の頭に 1 つだけ出し、値のある差し込み先だけを行の表にする。値のない差し込み先は
-// 説明の下の「差し込み先を足す」で選ぶと行が開き、空にして保存すると候補に戻る。検索語があるときは当たった差し込み先をすべて行に出す。
-// models.<tier> は、行が段階の 1 つの表にする（分け方は config-models.ts、描くのは modelsTable）。
-// 欄ごとの保存・上書き・既定に戻す・検索と絞り込みはほかの行と同じ。
-// 表は項目の名前と要約を出さないので、検索語があるときは表の上の「詳しく」を開き、当たった項目の名前と文をそこで見せる。
-// 検索は表示名・キー・要約・詳しい説明に当て、畳んだ文（キー・詳しい説明）だけに当たった項目は「詳しく」を開いて出す（当たった文が畳まれて見えないため）。
-// 節（まとまり・振り返り・ラベル）は見出しを押して開け閉めし、見出しに項目の数・チームが既定から変えた数・自分で上書きしている数を出す。
-// ブランチ戦略の節は閉じている間、見出しに読み取ったモードも出す。開け閉めは見た目の状態（ui-state.ts の CONFIG_SECTIONS_KEY）に残し、
-// 人が開け閉めしていない節は、変えた項目か上書きのある節と「コミットと push」の節を開く（sectionOpen）。そうして開いた節は、
-// その項目を既定に戻して保存しても（上書きを外しても）画面を開いている間は閉じない。検索か絞り込みをしている間は当たった節をすべて開く。
-// 検索欄の横には絞り込み（すべて・チームで変えた・自分で変えている・自分で変えられる。判定は config-source.ts の filterHit）を
-// 検索に当たった数（行に出るものだけ。「差し込み先を足す」の候補は数えない）と一緒に並べ、検索と重ねて当てる。
-// 節の見出しの数・節に出す項目・絞り込みの数と当たり・差し込み先の行の出し方は config-counts.ts が決める。
-// 読んだ設定とモード・グラフ、保存の状態（入力中の値・確かめの待ち・開いた欄・保存中・「保存した」・項目の下のメッセージ）と
-// その読み書きは config-state.ts の ConfigStateStore が持ち、ConfigPage は読んで描き、操作を渡すだけにする。
-// 書き先の範囲の説明は、検索欄の下の一覧の先頭に 1 行（見出しだけ。押すと説明を開く）で出す（上に貼り付けない）。
-// - 上書きしていない項目：欄はチームで共有する config.yaml の値（view.team。書いていなければ既定）を出し、config.set で書く。
-//   既定から変えた項目には左の線・「変更あり」・「既定に戻す」を出す。個人で上書きできる項目（scope が local）には
-//   「自分だけ変える」を出し、押すとチームの値を入れた欄を行の下に開く。値を変えて確定するまで書かず（開いただけで
-//   チームと同じ値の上書きを作ると、チームの値が変わっても追わなくなる）、変えたら config.set --local で上書きを始める
-// - 上書きしている項目（view.local にキーがある）：欄は自分の値を出し、config.set --local で deguboard-local/config.yaml に書く。
-//   チームの値を欄に重ねて隠さず、2 段目に「自分」の印とチームの値を並べ、左の線は別の色にする。「外す」は config.unset --local で
-//   上書きを外す。自分の値がチームの値と同じ行は、その旨と、チームの値が変わっても追わないことを出す。
-//   「チームの値を変える」はチームの値を入れた欄を行の下に開き、変えたら config.set でチームに書く（自分の値は効いたまま残る）
-// 行の下に開く欄（OpenedField）は 1 度に 1 つで、書き先（この clone だけか、全員か）を 1 行で出す。開いている間は行の欄を触れない。
-// 「自分だけ変える」で空にすると既定に戻る項目を空にして確定したら、書かずに欄をチームの値に戻し、その理由を欄の下に出す
-// VS Code の settings.json は使わない（requirements.md 5.10）。左パネルのビューのタイトル行の歯車で開け閉めする。
-// 選択欄とチェックは変えたらすぐ、テキストと数は Enter か欄を離れたとき、リストは足す・外すたびに保存する。
-// 同期先とブランチの判定・worktree の置き場所・実行するコマンドを変える項目（CONFIRM_KEYS）は、書き先がどちらでも保存の前に欄の下で確かめる
-// （空にすると既定に戻る項目を空にするときは、戻る既定の値を出す）。上書きを外して効く値が変わるときは、どの項目でも戻るチームの値を出して確かめる。
-// 拒否されたら理由を項目の下にだけ出し（上の通知の帯には出さない）、値を保存されている値に戻す。
-// 保存は通って読み直しだけが失敗したら、保存できたことと読み直せないことを分けて出し、欄は保存した値で出す。
-// 項目の行と観点の行の名前の横には、エージェントに頼む吹き出しを出す（UI-15）。項目の行はそのキーを、観点の行は retro.perspectives.<id> を
-// 渡すだけで、候補（項目は /dgconfig の説明と変更、観点は /dgretro の振り返り）と依頼文は core の ask が決める。
-// 頼める場所は名前の行だけにする（行の全体にすると、入力欄の右クリックの切り取り・貼り付けまで止める）
+// 設定画面（#/config）。ここに置くのは画面の部品と、項目・節の表示名、検索の当たり方。値の決め方と状態は下のファイルに分ける。
+// 細部は、下の部品・関数のコメントと、分けた先のファイルの冒頭にある。
+// - 「設定」のタブ：config.show の fields を節（GROUPS）に分けた 1 つの一覧と、fields に入らない振り返りの観点・ラベルの軸の節（読むだけ）
+//   - config-source.ts：欄に出す値の出どころと書き先、絞り込みの判定
+//   - config-state.ts：読んだ設定と保存の状態、その読み書き
+//   - config-counts.ts：見出しと絞り込みの数、節に出す項目
+//   - config-models.ts：models.<tier> の表の分け方
+//   - config-list.tsx：リストの入力欄
+//   - config-branching-set.tsx・config-branching.tsx：ブランチ戦略のモードを選んで書く欄と、git のグラフ
+// - 「Workflow」のタブ：config-workflow.tsx（読むだけ）
+// 正本：画面の約束は docs/requirements.md の UI-14・UI-15 と 5.10、項目の意味・既定値・範囲は packages/core/src/model/config.ts
 
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
@@ -201,7 +149,7 @@ export function sectionOpen(
   return changed > 0 || autoOpened.has(id) || id === DEFAULT_OPEN_GROUP;
 }
 
-/** 項目の表示名。ないものはキーをそのまま出す */
+/** 項目の表示名（guide.notes.* の名前は NOTE_LABELS から作る。nameOf）。ないものはキーをそのまま出す */
 const NAMES: Record<string, string> = {
   "commit.mode": msg("コミットの仕方"),
   "push.mode": msg("push の仕方"),
@@ -234,30 +182,11 @@ const NAMES: Record<string, string> = {
   "priority.high": msg("優先度 high の判断基準"),
   "priority.medium": msg("優先度 medium の判断基準"),
   "priority.low": msg("優先度 low の判断基準"),
-  "guide.notes.overview": msg("差し込む文書（概要）"),
-  "guide.notes.import": msg("差し込む文書（起票）"),
-  "guide.notes.assign": msg("差し込む文書（割り当て）"),
-  "guide.notes.check": msg("差し込む文書（点検）"),
-  "guide.notes.plan": msg("差し込む文書（計画）"),
-  "guide.notes.work": msg("差し込む文書（作業）"),
-  "guide.notes.run": msg("差し込む文書（Run）"),
-  "guide.notes.parallel": msg("差し込む文書（並べて進める）"),
-  "guide.notes.review": msg("差し込む文書（見直しと品質ゲート）"),
-  "guide.notes.audit": msg("差し込む文書（リポジトリの見直し）"),
-  "guide.notes.release": msg("差し込む文書（リリース）"),
-  "guide.notes.done": msg("差し込む文書（完了）"),
-  "guide.notes.change": msg("差し込む文書（書き換え）"),
-  "guide.notes.discuss": msg("差し込む文書（検討）"),
-  "guide.notes.status": msg("差し込む文書（様子）"),
-  "guide.notes.explain": msg("差し込む文書（説明）"),
-  "guide.notes.retro": msg("差し込む文書（振り返り）"),
-  "guide.notes.config": msg("差し込む文書（設定）"),
-  "guide.notes.all": msg("差し込む文書（一気通し）"),
 };
 
 /**
- * guide.notes.* の表の行に出す、差し込む先（ガイドの topic）の短い名前。ないものは topic をそのまま出す。
- * core の GUIDE_TOPICS を写すので、topic を足したらここにも足す（どの topic にも名前があることをテストが確かめる）
+ * 差し込む先（ガイドの topic）の名前。guide.notes.* の表の行にはこのまま（noteLabel）、ほかでは「差し込む文書（…）」の中に入れて出す（nameOf）。
+ * ないものは topic かキーをそのまま出す。core の GUIDE_TOPICS を写すので、topic を足したらここにも足す（どの topic にも名前があることをテストが確かめる）
  */
 const NOTE_LABELS: Record<string, string> = {
   overview: msg("概要"),
@@ -291,11 +220,15 @@ function isNoteKey(key: string): boolean {
   return key.startsWith(NOTE_PREFIX);
 }
 
+/** guide.notes.* の差し込む先の名前（今の言語）。表にない topic は undefined */
+function noteTarget(key: string): string | undefined {
+  const label = NOTE_LABELS[key.slice(NOTE_PREFIX.length)];
+  return label === undefined ? undefined : tr(label);
+}
+
 /** guide.notes.* の表の行の名前 */
 function noteLabel(key: string): string {
-  const topic = key.slice(NOTE_PREFIX.length);
-  const label = NOTE_LABELS[topic];
-  return label === undefined ? topic : tr(label);
+  return noteTarget(key) ?? key.slice(NOTE_PREFIX.length);
 }
 
 /**
@@ -336,7 +269,12 @@ export function groupOf(key: string, branchingKeys: readonly string[]): string {
   return GROUPS.find((g) => g.tops.includes(top))?.id ?? OTHER_GROUP.id;
 }
 
+/** 項目の表示名（今の言語）。guide.notes.* は差し込む先の名前から作る。表にないものはキーのまま */
 export function nameOf(key: string): string {
+  if (isNoteKey(key)) {
+    const target = noteTarget(key);
+    return target === undefined ? key : tr("差し込む文書（{0}）", target);
+  }
   const name = NAMES[key];
   return name === undefined ? key : tr(name);
 }
@@ -1277,7 +1215,8 @@ function FieldRow({
       {message ? <FieldMessageLine message={message} /> : null}
     </>
   );
-  // 行からエージェントに頼む（UI-15）。対象は持たず、項目のキーを渡す（候補と依頼文は core の ask が決める）
+  // 行からエージェントに頼む（UI-15）。対象は持たず、項目のキーを渡す（候補と依頼文は core の ask が決める）。
+  // 頼める場所は名前の行だけにする（行の全体にすると、入力欄の右クリックの切り取り・貼り付けまで止める）
   const askSpot = {
     targets: [],
     label: tr("設定の項目 {0}", field.key),
@@ -2005,7 +1944,8 @@ function inputId(key: string): string {
 
 /**
  * 項目の型に合う入力欄。id と label は行の下に開いた欄（OpenedField）が渡す：行の欄と id が重ならないようにし、
- * 行の名前の label（行の欄を指す）の代わりに欄の名前を付ける
+ * 行の名前の label（行の欄を指す）の代わりに欄の名前を付ける。
+ * 選択欄とチェックは変えたらすぐ、テキストと数は Enter か欄を離れたとき、リストは足す・外すたびに保存する
  */
 function FieldInput({
   field,
