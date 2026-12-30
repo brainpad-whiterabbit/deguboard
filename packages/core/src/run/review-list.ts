@@ -7,8 +7,6 @@
 //     このマシンでだけ意味があるので deguboard-local に置き（record.ts）、回の時刻（at）で結び付ける
 //   - ここの関数はファイルを読み書きするだけで、コミットしない。書く関数は呼び出し側の書き込み（withWrite の変更か sync の照合）の中で呼ぶ
 //   - マージドライバは当てない（行単位のマージ）。見直しと手直しを進めるのは担当の 1 人なので、同じチケットの一覧を 2 台が同時には書かない
-//   - 前の版はこのマシンの deguboard-local にだけ一覧を置いた（record.ts の ReviewRound の findings・handed）。読むときはそれを
-//     合わせて読み、次に一覧を書くとき（run review-result・run handoff）にここへ移す。書かずに終わったチケットの一覧は、前の版と同じくそのマシンにだけ残る
 
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
@@ -19,7 +17,6 @@ import type { Issue } from "../storage/issue.js";
 import { reviewListPath } from "../storage/paths.js";
 import { newYamlDocument, parseYamlValue, stringifyYaml } from "../storage/yaml.js";
 import { keepUnresolved, type StoredFinding } from "./findings.js";
-import { dropLegacyFindings, readReviewRounds } from "./record.js";
 
 /** 見直しの 1 回分の指摘。一覧なしの呼び方（数だけ）は findings を null にする（前の回の一覧を最新として使わせない） */
 export interface ListedRound {
@@ -38,8 +35,6 @@ export interface ReviewList {
   /** 見直しの回。時刻の順（末尾が最新） */
   rounds: ListedRound[];
 }
-
-type Dirs = Pick<GitRepo, "dataDir" | "localDir">;
 
 const listFile = (repo: Pick<GitRepo, "dataDir">, ticket: TicketId) =>
   path.join(repo.dataDir, reviewListPath(ticket));
@@ -108,34 +103,23 @@ export async function reviewListIssues(repo: Pick<GitRepo, "dataDir">): Promise<
   return issues;
 }
 
-/**
- * チケットの見直しの回の指摘：データのブランチの一覧に、前の版がこのマシンに置いた一覧（まだ移していない回）を合わせ、時刻の順に並べる。
- * 同じ時刻の回はデータのブランチの側を使う。どちらにもなければ undefined
- */
+/** チケットの見直しの回の指摘。データのブランチの一覧の回を、時刻の順に並べる。読める回がなければ undefined */
 export async function readReviewFindings(
-  repo: Dirs,
+  repo: Pick<GitRepo, "dataDir">,
   ticket: TicketId,
 ): Promise<ReviewList | undefined> {
   const listed = await readListed(repo, ticket);
-  const times = new Set(listed.map((r) => r.at));
-  const legacy = ((await readReviewRounds(repo, ticket))?.rounds ?? []).flatMap(
-    (r): ListedRound[] =>
-      r.findings === undefined || times.has(r.at)
-        ? []
-        : [{ at: r.at, findings: r.findings, ...(r.handed ? { handed: r.handed } : {}) }],
-  );
-  if (listed.length === 0 && legacy.length === 0) return undefined;
+  if (listed.length === 0) return undefined;
   // 同じ時刻は置いた順のまま（sort は安定）
-  const rounds = [...listed, ...legacy].sort((a, b) => a.at.localeCompare(b.at));
-  return { ticket, rounds };
+  return { ticket, rounds: listed.sort((a, b) => a.at.localeCompare(b.at)) };
 }
 
 /**
- * 一覧を書き換える。change に今の回（前の版の一覧を合わせたもの）を渡し、返した回を片付いていない指摘だけにして書く。
- * 回がなくなればファイルを消す。前の版がこのマシンに置いた一覧は、ここで移したことになるので消す
+ * 一覧を書き換える。change に今の回を渡し、返した回を片付いていない指摘だけにして書く。
+ * 回がなくなればファイルを消す
  */
 export async function updateReviewList(
-  repo: Dirs,
+  repo: Pick<GitRepo, "dataDir">,
   ticket: TicketId,
   heavyCategories: readonly string[],
   change: (rounds: ListedRound[]) => ListedRound[],
@@ -148,7 +132,6 @@ export async function updateReviewList(
     await mkdir(path.dirname(file), { recursive: true });
     await writeFileAtomic(file, stringifyYaml(newYamlDocument({ ticket, rounds })));
   }
-  await dropLegacyFindings(repo, ticket);
 }
 
 /**
@@ -156,7 +139,7 @@ export async function updateReviewList(
  * （同じ Run への呼び直しで置き換わった回と、Run にまとめて外した保留の回。record.ts の putReviewRound・adoptPendingRounds が返す）
  */
 export async function putListedRound(
-  repo: Dirs,
+  repo: Pick<GitRepo, "dataDir">,
   ticket: TicketId,
   heavyCategories: readonly string[],
   round: ListedRound,
@@ -171,7 +154,7 @@ export async function putListedRound(
 
 /** dropped の時刻の回を外す（書き直されて Run に結び付かなかった保留の回）。外す回がなければ何も書かない */
 export async function dropListedRounds(
-  repo: Dirs,
+  repo: Pick<GitRepo, "dataDir">,
   ticket: TicketId,
   heavyCategories: readonly string[],
   dropped: readonly string[],
@@ -184,10 +167,12 @@ export async function dropListedRounds(
 }
 
 /**
- * チケットの一覧を消す（done・abandoned になるときと todo に戻るとき、チケットを消すとき）。前の版がこのマシンに置いた一覧も消す。
+ * チケットの一覧を消す（done・abandoned になるときと todo に戻るとき、チケットを消すとき）。
  * 回と Run の結び付き（deguboard-local）は残す（保留の見直しの数え方は branch_at で区切るので、次の着手には効かない）
  */
-export async function removeReviewList(repo: Dirs, ticket: TicketId): Promise<void> {
+export async function removeReviewList(
+  repo: Pick<GitRepo, "dataDir">,
+  ticket: TicketId,
+): Promise<void> {
   await rm(listFile(repo, ticket), { force: true });
-  await dropLegacyFindings(repo, ticket);
 }

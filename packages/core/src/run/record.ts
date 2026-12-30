@@ -37,7 +37,6 @@ import { pathExists } from "../storage/exists.js";
 import type { Issue } from "../storage/issue.js";
 import { DIRS, runPath, TRANSCRIPTS_DIR, transcriptPath } from "../storage/paths.js";
 import type { Store } from "../storage/store.js";
-import type { StoredFinding } from "./findings.js";
 
 /**
  * 書く先の見直しの Run がまだないときに置く、保留の見直しの結果（deguboard-local/reviews/<ticket>.json。RN-9）。
@@ -100,7 +99,8 @@ export async function takePendingReviewEntry(
 /**
  * 見直しの回と Run の結び付き（run review-result）の置き場所：deguboard-local/review-findings/<ticket>.json。見直しの回ごとに 1 つ置き、回の順に並べる。
  * ここに置くのは、このマシンでだけ意味のあるもの：どの Run の回か（保留なら null）、結果を書いたセッション、見直した先端の SHA、数。
- * 指摘の一覧はデータのブランチに置き（review-list.ts）、回の時刻（at）で結び付ける。ディレクトリの名前は、一覧もここに置いていた前の版のまま。
+ * 指摘の一覧はデータのブランチに置き（review-list.ts）、回の時刻（at）で結び付ける。v1.6.0 以前の版は一覧（findings・handed）も
+ * ここの回に置いたので、手元の回に残っていることがある。今の版は使わない。
  * Git の Run には数と通ったか（review）だけを書き、一覧は書かない。理由：
  *   - Run に写すのは数だけにする（MT-4）。品質ゲートと修正ループの回数（dg gate）も数だけで決まる（RN-9）
  *   - 閉じた Run は書き換えない（RN-4）ので、前景の見直し役のように Run より先に結果が来る形では、Run に一覧を後から足せない
@@ -115,11 +115,6 @@ export interface ReviewRound {
   at: string;
   review: RunReview;
   /**
-   * 前の版がここに置いた指摘の一覧（一覧なしの呼び方は null）。今の版は書かない。読む側（review-list.ts の readReviewFindings）が
-   * データのブランチの一覧に合わせて読み、次に一覧を書くとき（run review-result・run handoff）にデータのブランチへ移してここから消す
-   */
-  findings?: StoredFinding[] | null;
-  /**
    * 結果を書いたセッション（run review-result の sessionOf）。保留から書く見直しの記録の session に写し、前景の見直し役が返ったときに
    * 起動のフックが同じセッションの記録だけを引き取る（t701）。分からなければ省く。この項目より前の回にもない
    */
@@ -129,8 +124,6 @@ export interface ReviewRound {
    * Run に書いた回・読めなかった回・この項目より前の回にはない
    */
   head?: string;
-  /** 前の版がここに置いた、親が手直しに渡した指摘（run handoff）。findings と同じく今の版は書かない */
-  handed?: StoredFinding[];
 }
 
 export interface StoredReviewRounds {
@@ -175,23 +168,6 @@ export async function putReviewRound(
   else rounds.push(round);
   await writeReviewRounds(repo, ticket, rounds);
   return droppedTimes(before, rounds);
-}
-
-/**
- * 前の版が置いた指摘の一覧（ReviewRound の findings・handed）を消す。データのブランチへ移した後と、チケットの一覧を消すとき
- * （done・abandoned・unclaim）に呼ぶ。残すと、読む側が移した後・消した後の一覧に古い回を足し戻す
- */
-export async function dropLegacyFindings(
-  repo: Pick<GitRepo, "localDir">,
-  ticket: TicketId,
-): Promise<void> {
-  const stored = await readReviewRounds(repo, ticket);
-  if (!stored?.rounds.some((r) => r.findings !== undefined || r.handed !== undefined)) return;
-  await writeReviewRounds(
-    repo,
-    ticket,
-    stored.rounds.map(({ findings: _findings, handed: _handed, ...rest }) => rest),
-  );
 }
 
 /**
