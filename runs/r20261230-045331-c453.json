@@ -1,0 +1,35 @@
+{
+  "id": "r20261230-045331-c453",
+  "ticket": "t1538",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-haiku-5-5",
+  "started_at": "2026-12-30T04:53:31Z",
+  "finished_at": "2026-12-30T04:54:26Z",
+  "result": "success",
+  "error": null,
+  "retries": 1,
+  "retry_reasons": [
+    "plan.md の決まりが、承認を聞かずに進む場合（--auto で plan approve --auto）に頼む場所を決めていない"
+  ],
+  "usage": {
+    "input": 14,
+    "output": 2207,
+    "cache_read": 256644,
+    "cache_write": 29369
+  },
+  "tools": {
+    "read": 1,
+    "search": 0,
+    "write": 1,
+    "bash": 4,
+    "other": 1,
+    "read_before_write": 1,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "a408e7d8-593e-48e9-a1e4-cb7373ab7188",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 34
+}
