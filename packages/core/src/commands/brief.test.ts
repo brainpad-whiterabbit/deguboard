@@ -16,7 +16,8 @@ import { next, type NextStep } from "./next.js";
 import { runReviewResult } from "./run.js";
 import { findCommand } from "./registry.js";
 import { configSet } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketUpdate } from "./ticket.js";
 import { workflowSet } from "./workflow.js";
 
 // 依頼文の組み立ては同期を確かめないので、データのリモートのない initializedLocalFixture で回す（SY-6）

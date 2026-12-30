@@ -79,12 +79,12 @@ export const NO_DATA_REMOTE = "none";
  */
 export function localOnlyOf(view: {
   config?: { git?: { data_remote?: string | undefined } | undefined } | undefined;
-  team?: { git?: { data_remote?: string | undefined } | undefined } | undefined;
-  local?: Record<string, unknown> | undefined;
+  team: { git: { data_remote?: string | undefined } };
+  local: Record<string, unknown>;
 }): LocalOnly | null {
   if (view.config?.git?.data_remote !== NO_DATA_REMOTE) return null;
-  if (view.local?.["git.data_remote"] !== NO_DATA_REMOTE) return "team";
-  return view.team?.git?.data_remote === NO_DATA_REMOTE ? "both" : "local";
+  if (view.local["git.data_remote"] !== NO_DATA_REMOTE) return "team";
+  return view.team.git.data_remote === NO_DATA_REMOTE ? "both" : "local";
 }
 
 /** ボードをこのマシンだけに置く none を書いてある場所（localOnlyOf） */
@@ -96,20 +96,19 @@ interface Snapshot {
   epics: EpicRow[];
   iterations: Iteration[];
   plans: PlanRow[];
-  workflow: WorkflowView | null;
-  /** 前の版の cache にはないことがある */
-  me?: WhoamiView | null | undefined;
-  /** ラベルの語彙。前の版の cache にはないことがある */
-  labels?: LabelListView | null | undefined;
+  workflow: WorkflowView;
+  me: WhoamiView;
+  /** ラベルの語彙。一度も読めていなければ null */
+  labels: LabelListView | null;
 }
 
 /**
- * cache の置き場の鍵。形が変わったら番号を上げて古いものを読まない。
+ * cache の置き場の鍵。形（core が返す一覧と Workflow の形を含む）が変わったら、項目を省略可能にせず番号を上げて古いものを読まない。
  * 本番で使うのはこのファイルだけ。export するのは、テストが今の鍵で cache を用意して読むため（番号を上げてもテストを直さずに済む）
  */
-export const SNAPSHOT_KEY = "store.snapshot.v4";
-/** 前の版の鍵。読み直しの書き込みのときに消し、保存量を増やさない */
-const OLD_SNAPSHOT_KEYS = ["store.snapshot.v1", "store.snapshot.v2", "store.snapshot.v3"];
+export const SNAPSHOT_KEY = "store.snapshot.v5";
+/** 公開済みの版が残した鍵。読み直しの書き込みのときに消し、保存量を増やさない */
+const OLD_SNAPSHOT_KEY = "store.snapshot.v4";
 
 export interface Notice {
   kind: "error" | "info";
@@ -342,7 +341,7 @@ export function StoreProvider({
         // 読めなかったときは前に残した語彙を残す
         labels: l ?? cache?.get<Snapshot>(SNAPSHOT_KEY)?.labels ?? null,
       } satisfies Snapshot);
-      for (const key of OLD_SNAPSHOT_KEYS) cache?.remove(key);
+      cache?.remove(OLD_SNAPSHOT_KEY);
       void refreshStatus();
       // 推奨の項目（Skill と hooks・dg コマンドなど）の帯のために確かめる。一覧を描くのを待たせない。
       // 確かめるのは最初と、必須を満たした直後だけ（読み直しのたびに git と dg を起こさない。その後の変化は入口が setup の通知で知らせる）

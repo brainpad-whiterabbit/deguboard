@@ -1,7 +1,7 @@
 // 作業中のチケットの Iteration は active、という規則の決定の組み合わせ（経路 claim・move・戻し × Iteration の状態
 // active・planned でほかに active あり／なし・closed・Iteration なし）と、作業中のチケットを Iteration に入れてよいか
 // （Status × 入れ先の状態）と、todo に戻すときに閉じた Iteration から外すか（移動先 × Iteration の状態）を、git・ファイルなしで確かめる。
-// 事実を集めて開始と拒否を行う経路は commands-claim-setup.test.ts の代表の件が見る
+// 事実を集めて開始と拒否を行う経路は ticket-claim-setup.test.ts の代表の件が見る
 import { describe, expect, it } from "vitest";
 import { STATUSES, type Status } from "../model/common.js";
 import {

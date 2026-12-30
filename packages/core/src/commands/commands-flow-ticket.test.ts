@@ -23,16 +23,15 @@ import {
   iterationStart,
 } from "./iteration.js";
 import { configSet, configUnset, lint, sync, whoami } from "./setup.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
 import {
   ticketCheck,
-  ticketClaim,
   ticketCreate,
   ticketDelete,
   ticketImport,
   ticketList,
   ticketMove,
   ticketShow,
-  ticketUnclaim,
   ticketUpdate,
 } from "./ticket.js";
 import {

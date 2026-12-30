@@ -80,6 +80,7 @@ function workflowView(def: WorkflowDefinition, over: Partial<WorkflowView> = {})
     labels: resolved.labels,
     default_labels: DEFAULT_WORKFLOW.labels,
     moves: [],
+    steps: [],
     exists: true,
     sections: workflowSections(resolved),
     diagram: workflowShowDiagram(resolved),
@@ -182,7 +183,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
   it("段階・Status・境目を core の diagram の順に並べ、Status と境目は実装の段階の中の線に入れる", async () => {
     const c = client(workflowView(WRITTEN_OVER_BASE));
     await mountFlow(c);
-    const stages = c.data.workflow.diagram!.stages;
+    const stages = c.data.workflow.diagram.stages;
     expect(
       [...document.querySelectorAll("[data-stage]")].map((s) => s.getAttribute("data-stage")),
     ).toEqual(stages.map((s) => s.id));
@@ -234,7 +235,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       "exception-abandon",
       "exception-back",
       "exception-reopen",
-      ...c.data.workflow.diagram!.governance.map((g) => `governance-${g.operation}`),
+      ...c.data.workflow.diagram.governance.map((g) => `governance-${g.operation}`),
     ];
     expect([...flowRows(sectionOf("exceptions")), ...flowRows(sectionOf("governance"))]).toEqual(
       outside,
@@ -393,7 +394,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     openRow("stage-audit");
     toggleAll("すべて開く");
     expect(document.querySelectorAll('.config-flow-head[aria-expanded="false"]')).toHaveLength(0);
-    const keys = c.data.workflow.sections!.flatMap((s) => s.rows.map((r) => r.key));
+    const keys = c.data.workflow.sections.flatMap((s) => s.rows.map((r) => r.key));
     for (const key of keys)
       expect(
         within(panel()).getAllByRole("button", {
@@ -406,7 +407,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       e.getAttribute("data-key")!.slice(WORKFLOW_ITEM_PREFIX.length),
     );
     expect([...shown].sort()).toEqual(
-      [...workflowDiagramKeys(c.data.workflow.diagram!), "flow.skip"].sort(),
+      [...workflowDiagramKeys(c.data.workflow.diagram), "flow.skip"].sort(),
     );
     toggleAll("すべて閉じる");
     expect(document.querySelectorAll('.config-flow-head[aria-expanded="true"]')).toHaveLength(0);
@@ -506,9 +507,9 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     const noteOf = (id: string) => head(id).querySelector(".config-flow-note")?.textContent;
     // core の規則が変わったときの値を、図に直に書いて渡す
     const changed = {
-      ...view.diagram!,
-      stages: view.diagram!.stages.map((s) => ({ ...s, targets: null })),
-      exceptions: view.diagram!.exceptions.map((e) =>
+      ...view.diagram,
+      stages: view.diagram.stages.map((s) => ({ ...s, targets: null })),
+      exceptions: view.diagram.exceptions.map((e) =>
         e.move === "abandon"
           ? { ...e, to: ["done" as const, "abandoned" as const] }
           : e.move === "reopen"
@@ -524,19 +525,22 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     cleanup();
     // core が今返す値では、対象の種類を持つ段階（割り当て）のどれにも文がある（文のない組み合わせを core が返すと落ちる）
     await mountFlow(client(view));
-    const limited = view.diagram!.stages.filter((s) => s.targets);
+    const limited = view.diagram.stages.filter((s) => s.targets);
     expect(limited.map((s) => s.id)).toEqual(["assign"]);
     for (const s of limited) expect(noteOf(`stage-${s.id}`), s.id).toBeTruthy();
   });
 
-  it("workflow.yaml がなければ、どの値も既定で出してそう知らせる。図の並びのない応答（前の版の cache）では読み込み中を出す", async () => {
+  it("workflow.yaml がなければ、どの値も既定で出してそう知らせる。Workflow をまだ読めていないときは読み込み中を出す", async () => {
     await mountFlow(client(workflowView({}, { exists: false })));
     expect(screen.getByText("workflow.yaml がないので、どの値も既定の値")).toBeTruthy();
     expect(document.querySelectorAll(".modified")).toHaveLength(0);
     expect(marks("skip")).toEqual(["なし"]);
     cleanup();
-    const { diagram: _diagram, effects: _effects, ...old } = workflowView({});
-    await mount(client(old));
+    const failing = client();
+    failing.handlers["workflow.show"] = () => {
+      throw new Error("workflow.yaml を読めない");
+    };
+    await mount(failing);
     expect(within(panel()).getByText("読み込み中…")).toBeTruthy();
     expect(document.querySelector("section[data-section]")).toBeNull();
   });
@@ -561,7 +565,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
           .flatMap((x) => (x.input as { sets: string[] }).sets),
       ).toEqual(
         expect.arrayContaining(
-          c.data.workflow.sections!.flatMap((s) => s.rows.map((r) => `=workflow.${r.key}`)),
+          c.data.workflow.sections.flatMap((s) => s.rows.map((r) => `=workflow.${r.key}`)),
         ),
       ),
     );
@@ -801,8 +805,6 @@ describe("Workflow のタブの部品", () => {
     for (const kind of WORKFLOW_ROW_KINDS.filter((k) => k !== "decision"))
       expect(workflowValueWord(kind, "anyone"), kind).toBeUndefined();
     expect(workflowValueWord("limit", "3")).toBeUndefined();
-    // 種類のない行（前の版の画面が残した cache）は言葉を持たず、元の値だけを出す
-    expect(workflowValueWord(undefined, "anyone")).toBeUndefined();
   });
 
   it("core が返すどの行の値も、その行の値の種類の表で言葉を引ける（種類を足したときの漏れを防ぐ）", () => {

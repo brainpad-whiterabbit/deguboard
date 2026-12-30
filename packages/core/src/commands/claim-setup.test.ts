@@ -1,6 +1,6 @@
 // 着手（claim・todo からの ticket move）でチケットを入れる Iteration の決定（decideIterationToJoin）の組み合わせ
 // （lint.require_iteration × チケットの Iteration の有無 × Iteration の並び：active・planned 1 つ・planned 複数・closed だけ・なし）を、
-// git・ファイルなしで確かめる。索引と config を読んで claim と ticket move に渡す経路は commands-claim-setup.test.ts の代表の件が見る
+// git・ファイルなしで確かめる。索引と config を読んで claim と ticket move に渡す経路は ticket-claim-setup.test.ts の代表の件が見る
 import { describe, expect, it } from "vitest";
 import type { Iteration } from "../model/iteration.js";
 import type { Doc } from "../storage/documents.js";

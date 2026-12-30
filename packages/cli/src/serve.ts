@@ -7,9 +7,7 @@ import type { startServer as StartServer } from "@deguboard/server";
 // サーバーの本体は dg serve を実行するときだけ読む（ほかのコマンド、とくにツールのたびに呼ばれる dg hook の起動を遅くしない。t554）
 import { DEFAULT_HOST, DEFAULT_PORT } from "@deguboard/server/defaults";
 import type { Command } from "commander";
-import { toErrorView } from "./errors.js";
-import { printWarnings } from "./hook-print.js";
-import { printError, printJsonError, type Streams } from "./output.js";
+import { runCliOnly, type Streams } from "./output.js";
 
 export interface ServeDeps {
   streams: Streams;
@@ -83,7 +81,7 @@ export function addServeCommands(program: Command, deps: ServeDeps): void {
     .option("--open", "Open the browser after starting")
     .action(async (opts: { host: string; port: number; open?: boolean }) => {
       const global = program.opts<{ json?: boolean; C?: string; user?: string }>();
-      try {
+      await runCliOnly(deps.streams, global.json, async (print) => {
         const startServer = deps.startServer ?? (await import("@deguboard/server")).startServer;
         const running = await startServer({
           cwd: deps.resolveCwd(global.C),
@@ -93,20 +91,11 @@ export function addServeCommands(program: Command, deps: ServeDeps): void {
           staticDir: deps.staticDir,
           mergeDriver: deps.mergeDriver,
         });
-        const warnings = serveWarnings(running.host);
-        if (global.json)
-          deps.streams.out(
-            JSON.stringify({
-              ok: true,
-              data: { url: running.url, host: running.host, port: running.port },
-              warnings,
-              write: null,
-            }),
-          );
-        else {
-          deps.streams.out(`deguboard server: ${running.url} (stop with Ctrl+C)`);
-          printWarnings(deps.streams, warnings);
-        }
+        print({
+          data: { url: running.url, host: running.host, port: running.port },
+          warnings: serveWarnings(running.host),
+          human: () => deps.streams.out(`deguboard server: ${running.url} (stop with Ctrl+C)`),
+        });
         if (opts.open) await (deps.openUrl ?? openInBrowser)(running.url);
         if (deps.onListening) {
           await deps.onListening(running.url);
@@ -120,12 +109,7 @@ export function addServeCommands(program: Command, deps: ServeDeps): void {
           process.once("SIGINT", stop);
           process.once("SIGTERM", stop);
         });
-      } catch (error) {
-        const view = toErrorView(error);
-        if (global.json) printJsonError(deps.streams, view);
-        else printError(deps.streams, view);
-        process.exitCode = view.exitCode;
-      }
+      });
     });
 
   program
@@ -138,16 +122,9 @@ export function addServeCommands(program: Command, deps: ServeDeps): void {
     .action(async (opts: { host: string; port: number }) => {
       const global = program.opts<{ json?: boolean }>();
       const url = `http://${opts.host}:${opts.port}/`;
-      try {
+      await runCliOnly(deps.streams, global.json, async (print) => {
         await (deps.openUrl ?? openInBrowser)(url);
-        if (global.json)
-          deps.streams.out(JSON.stringify({ ok: true, data: { url }, warnings: [], write: null }));
-        else deps.streams.out(url);
-      } catch (error) {
-        const view = toErrorView(error);
-        if (global.json) printJsonError(deps.streams, view);
-        else printError(deps.streams, view);
-        process.exitCode = 1;
-      }
+        print({ data: { url }, human: () => deps.streams.out(url) });
+      });
     });
 }

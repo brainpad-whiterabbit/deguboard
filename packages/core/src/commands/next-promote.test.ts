@@ -34,7 +34,8 @@ import {
   type StageFacts,
 } from "./next.js";
 import { configSet } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketMove } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketMove } from "./ticket.js";
 
 afterEach(runCleanups);
 

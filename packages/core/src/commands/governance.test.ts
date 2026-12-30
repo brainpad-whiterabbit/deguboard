@@ -16,14 +16,8 @@ import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import { epicClose, epicCreate, epicReopen } from "./epic.js";
 import { configSet, configUnset } from "./setup.js";
-import {
-  ticketClaim,
-  ticketCreate,
-  ticketDelete,
-  ticketImport,
-  ticketUnclaim,
-  ticketUpdate,
-} from "./ticket.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
+import { ticketCreate, ticketDelete, ticketImport, ticketUpdate } from "./ticket.js";
 import { workflowSet, workflowShow } from "./workflow.js";
 
 afterEach(runCleanups);

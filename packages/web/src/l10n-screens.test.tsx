@@ -25,6 +25,7 @@ import { StoreProvider } from "./store.js";
 import {
   boardFixture,
   iteration,
+  configShowRest,
   iterationDetail,
   mockClient,
   plan,
@@ -223,7 +224,9 @@ function richClient(): MockClient {
   // 個人の上書き：チームの値と違うもの（commit.mode）と同じもの（git.remote）を 1 つずつ持たせ、設定画面の上書き中の行の文言を出す
   const local = { "commit.mode": "manual", "git.remote": "origin" };
   client.handlers["config.show"] = (input) =>
-    (input as { fields?: boolean }).fields ? { config, team: config, local, fields } : config;
+    (input as { fields?: boolean }).fields
+      ? { config, team: config, local, ...configShowRest(), fields }
+      : config;
   return client;
 }
 

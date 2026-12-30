@@ -204,15 +204,11 @@ export function fieldLocks(
   };
 }
 
-/**
- * ブランチ戦略のモードを書いた結果を、config.branching の結果に当てる。モード・グラフ・入れ始めの中の値（starts）を書いた値にする。
- * graph を返さない応答（前の版の core）では、モードと図が食い違わないよう何も変えない
- */
+/** ブランチ戦略のモードを書いた結果を、config.branching の結果に当てる。モード・グラフ・入れ始めの中の値（starts）を書いた値にする */
 function branchingAfterSet(view: BranchingView, { mode, graph }: BranchingSetResult) {
-  if (!graph) return view;
   const written = mode as unknown as Record<string, unknown>;
   const starts = Object.fromEntries(
-    Object.entries(view.starts ?? {}).map(([name, start]) => [
+    Object.entries(view.starts).map(([name, start]) => [
       name,
       Object.fromEntries(
         Object.entries(start).map(([key, value]) => [
@@ -222,7 +218,7 @@ function branchingAfterSet(view: BranchingView, { mode, graph }: BranchingSetRes
       ),
     ]),
   ) as unknown as BranchingView["starts"];
-  return { ...view, mode, graph, starts: view.starts && starts };
+  return { ...view, mode, graph, starts };
 }
 
 /**

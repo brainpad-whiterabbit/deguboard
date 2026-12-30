@@ -9,7 +9,7 @@
 // 事実を集めるのは setup.ts の collectReconcileFacts（ロックの外）と reconcileAll（ロックの中の読み直し）で、列を上から順に行うのも
 // reconcileAll。決定の組み合わせ（PR の有無と作成時刻と Run の開始の前後・前の作業の PR・止められた遷移・done への前進と消えたブランチ・
 // 手直しの Run の区切りと finished_at・終わった・戻った・取られたチケットの Run）は reconcile-judge.test.ts が git なしで確かめ、
-// git を通すテスト（commands-flow-reconcile.test.ts・commands-flow-reclaim.test.ts）は経路の代表だけを見る
+// git を通すテスト（commands-flow-reconcile.test.ts・ticket-claim-again.test.ts）は経路の代表だけを見る
 //   - 列の順は警告と書き込みの順になる（sync の warnings の並びと、1 件のチケットへの書き込みが 1 回であること）
 //   - 持ち主のない保留の見直しは、書く位置（record_reviews）だけを列に置く（数え方は orphan-review-judge.ts）
 
