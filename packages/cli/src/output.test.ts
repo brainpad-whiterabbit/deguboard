@@ -1,13 +1,14 @@
-// 人向けの出力の形を確かめる（printHuman）
+// 人向けの出力の形（printHuman）と、CLI だけの操作の出し方（runCliOnly）を確かめる
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
+  UsageError,
   decisionEffects,
   resolveWorkflow,
   workflowShowDiagram,
   workflowSections,
 } from "@deguboard/core";
-import { printHuman, type Streams } from "./output.js";
+import { printHuman, runCliOnly, type CliOnlyResult, type Streams } from "./output.js";
 
 function capture(): Streams & { text(): string } {
   const out: string[] = [];
@@ -163,6 +164,84 @@ describe("printHuman の dg workflow show", () => {
       ["decision", "human", "agent", "agent_auto"],
       ...decisionEffects().map((e) => [e.decision, e.human, e.agent, e.agent_auto]),
     ]);
+  });
+});
+
+describe("runCliOnly（CLI だけの操作の結果と失敗の出し方）", () => {
+  const before = process.exitCode;
+  afterEach(() => {
+    process.exitCode = before;
+  });
+
+  /** 書いた順に、標準出力は out、標準エラーは err を付けて返す */
+  async function record(
+    json: boolean,
+    operate: (print: (result: CliOnlyResult) => void, streams: Streams) => Promise<void>,
+  ): Promise<{ lines: [string, string][]; code: typeof process.exitCode }> {
+    const lines: [string, string][] = [];
+    const streams: Streams = {
+      out: (t) => lines.push(["out", t]),
+      err: (t) => lines.push(["err", t]),
+    };
+    await runCliOnly(streams, json, (print) => operate(print, streams));
+    return { lines, code: process.exitCode };
+  }
+
+  it("成功は、--json なら字下げした 1 つの JSON、人向けなら本文と警告を書き、0 で終える", async () => {
+    const operate =
+      (warningsFirst: boolean) =>
+      async (print: (result: CliOnlyResult) => void, streams: Streams) =>
+        print({
+          data: { a: 1 },
+          warnings: ["w"],
+          human: () => streams.out("body"),
+          warningsFirst,
+        });
+    expect(await record(true, operate(false))).toEqual({
+      lines: [
+        [
+          "out",
+          JSON.stringify({ ok: true, data: { a: 1 }, warnings: ["w"], write: null }, null, 2),
+        ],
+      ],
+      code: 0,
+    });
+    const body = ["out", "body"];
+    const warning = ["err", "Warning: w"];
+    expect(await record(false, operate(false))).toEqual({ lines: [body, warning], code: 0 });
+    expect(await record(false, operate(true))).toEqual({ lines: [warning, body], code: 0 });
+  });
+
+  it("失敗は、--json なら標準出力の JSON、人向けなら標準エラーの文にし、例外の終了コードで終える", async () => {
+    const operate = async () => {
+      throw new UsageError("bad", "why");
+    };
+    const error = { code: "INVALID_INPUT", message: "bad", detail: "why" };
+    expect(await record(true, operate)).toEqual({
+      lines: [["out", JSON.stringify({ ok: false, error }, null, 2)]],
+      code: 2,
+    });
+    expect(await record(false, operate)).toEqual({
+      lines: [
+        ["err", "Error: bad"],
+        ["err", "  why"],
+      ],
+      code: 2,
+    });
+  });
+
+  it("結果を出した後の失敗（dg serve --open でブラウザが開かないときなど）も、続けて失敗として出す", async () => {
+    const result = await record(false, async (print, streams) => {
+      print({ data: null, human: () => streams.out("started") });
+      throw new Error("later");
+    });
+    expect(result).toEqual({
+      lines: [
+        ["out", "started"],
+        ["err", "Error: later"],
+      ],
+      code: 1,
+    });
   });
 });
 
