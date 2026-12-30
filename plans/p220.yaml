@@ -1,0 +1,116 @@
+id: p220
+tickets: [t1516, t1521, t1512, t1513, t1517, t1511, t1528, t1509, t1510, t1523, t1529, t1534, t1531, t1520, t1522, t1524, t1518, t1526, t1530, t1527]
+after:
+  t1511:
+    - t1516
+  t1528:
+    - t1521
+  t1509:
+    - t1511
+    - t1521
+  t1510:
+    - t1509
+  t1529:
+    - t1521
+    - t1523
+  t1534:
+    - t1510
+    - t1529
+  t1531:
+    - t1509
+    - t1528
+  t1520:
+    - t1521
+  t1524:
+    - t1523
+  t1527:
+    - t1512
+    - t1513
+    - t1520
+    - t1522
+    - t1524
+    - t1530
+    - t1531
+    - t1534
+pending_approval: true
+details:
+  t1516:
+    scope: 偽の gh と、claim して Run を取り出す準備の写しだけ。振る舞いの違う偽の gh はまとめない
+    approach: commands-context.ts に補助を足し、reconcile・reclaim・base-retarget のテストを置き換える。テストの件数と確かめる内容は前後で照らす
+    tier: standard
+  t1521:
+    scope: 廃止した Skill の片付け、projects/ と default_project の削除、日本語の「結果未記録」の読み替えの 3 つ。default_workflow の片付けと、チケットなどの project の読み書きは残す
+    approach: コード・テスト・fixture・ヘルプを消し、残す動きのテストを足してから、要件 5.3 と ADR-034 を残した動きだけに直す
+    tier: standard
+  t1512:
+    scope: branch-cleanup.ts の、消す対象と残す理由の判定。結果と警告の文は変えない
+    approach: 集めた事実を受け取る関数を branch-cleanup-judge.ts に置き、組み合わせをそのテストで網羅する。git を通すテストは代表だけにする
+    tier: heavy
+  t1513:
+    scope: ID の索引の状態の管理と、クリップボードを借りて戻す処理。読み込み中に外したフォルダの索引が残る不具合も直す
+    approach: 索引の状態を VS Code の API に触れない形で ids.ts に、クリップボードの処理を読み書きの関数を受け取る形で terminals.ts に移し、呼ぶ順までテストする
+    tier: heavy
+  t1517:
+    scope: test/layout の 6 ファイルの起動・API の呼び出し・後始末。検査の中身は変えない
+    approach: serve.ts に補助を置いて 6 ファイルを置き換え、Chromium を起動できないときの案内をその中の 1 か所にする
+    tier: standard
+  t1511:
+    scope: claim と unclaim の移動とテストの改名だけ。振る舞いは変えない
+    approach: ticket-claim.ts に移し、テスト 2 ファイルは git mv で改名して import だけ直す。画面のテストの表と、文書とコメントのパスも直す
+    tier: standard
+  t1528:
+    scope: 会話記録が見つからずに落ちる原因の確定と修正
+    approach: fresh の更新時刻の比べ方を、本文の有力な候補から順にコードの順序で確かめ、時刻を固定したテストで起こしてから直す。再現は繰り返さない
+    tier: heavy
+  t1509:
+    scope: 同期と照合の移動とテストの改名だけ。振る舞いは変えない
+    approach: sync.ts に移し、commands-flow-reconcile.test.ts は git mv で改名して import だけ直す。画面のテストの表と、文書とコメントのパスも直す
+    tier: standard
+  t1510:
+    scope: lint の移動と、残りの判定を読まない関数にすること。config は t1534
+    approach: 先に lint.ts へ移すコミット、次に判定を関数に分けるコミットにし、組み合わせをその関数のテストで確かめる
+    tier: standard
+  t1523:
+    scope: 文書の名前の 2 つの表、styles.css の写しと効かない gap、config.tsx の冒頭のコメント。見た目は変えない
+    approach: 名前の表を 1 つにして長い名前はそこから作り、見た目が変わらないことを前後のスクリーンショットで確かめる
+    tier: standard
+  t1529:
+    scope: 説明の文だけ。コマンドの動きは変えない
+    approach: 消えた言い方を検索で洗い出し、要件・guide・ヘルプ・使い方（英日）・画面の訳を同じ PR で揃える
+    tier: standard
+  t1534:
+    scope: config の読み書きの移動だけ。振る舞いは変えない
+    approach: commands/config.ts に移し、config のテストを commands.test.ts から config.test.ts に移す。画面のテストの表と、文書とコメントのパスも直す
+    tier: standard
+  t1531:
+    scope: run prune-transcripts の結果と警告。--dry-run の結果と dg sync の警告は変えない
+    approach: pruneTranscripts の failed を removed から除いて kept に数え、件数と理由を警告に出す
+    tier: standard
+  t1520:
+    scope: CLI だけの操作の結果と失敗の出し方と、server のエラーの整形。serve と open は字下げを付ける
+    approach: output.ts に共通の関数を置いて各操作を通し、server は core の toCommandFailure を使う。形の変化を PR の本文に書く
+    tier: standard
+  t1522:
+    scope: 公開前の鍵の片付けと、前の版の core に備えた分岐。まだ読めていないときの分岐は残す
+    approach: 保存の鍵を v5 に上げ、公開済みの v4 だけを書き込みのときに消す。型で必ず返る項目を必須にし、要らない分岐を消す
+    tier: standard
+  t1524:
+    scope: 振り返りとラベルの節の移動だけ。表示と絞り込みは変えない
+    approach: config-retro.tsx と config-labels.tsx に移し、関わるテストを名前が対になるファイルに移す
+    tier: standard
+  t1518:
+    scope: 履歴の描画の準備、「振り返る」の 2 件、「ほか N」の重なり
+    approach: 描画の補助を 1 つ置いて置き換え、「ほか N」の開け閉めは chips.test.tsx に任せて、カンバンとバックログは出ることを確かめる
+    tier: standard
+  t1526:
+    scope: フックの待ちのテスト 1 件と、guide の順番の文言の検査。承認の約束の検査は残す
+    approach: 待ちに入ったことを合図にして応答を書き、待ちを外すと落ちることを 1 回確かめる。順番の文言は snapshot に任せて消す
+    tier: standard
+  t1530:
+    scope: guide のコマンドの中に差し込む config の値。文の中で見せる値は変えない
+    approach: コマンドの中の差し込みだけ shellQuote を通す印を付け、印のない差し込みをテストで落とす
+    tier: standard
+  t1527:
+    scope: 関数と定数の export だけ。型だけのものと、テストだけが使うものは対象外
+    approach: 名前がほかのファイルに出てくるかを見るスクリプトを scripts に足して check から呼び、今ある約 46 件を消すか、理由つきの例外にする
+    tier: heavy
