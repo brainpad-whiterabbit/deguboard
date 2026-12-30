@@ -809,10 +809,7 @@ export const EN: Readonly<Record<string, string>> = {
   "{0} 項目": "{0} settings",
   "変更 {0}": "{0} changed",
   "自分の値 {0}": "{0} mine",
-  "モード {0}": "Mode: {0}",
   マージの設定: "Merge settings",
-  "観点 {0}": "Perspectives: {0}",
-  "軸 {0}": "Axes: {0}",
   "既定は {0}": "Default: {0}",
   変更あり: "Modified",
   "自分だけの値で上書きしている（{0}）": "Overridden with your own value ({0})",
@@ -866,10 +863,14 @@ export const EN: Readonly<Record<string, string>> = {
     "Writes to your own settings and applies to this clone only. Set {0} to {1}. This {2}. Save?",
   保存する: "Save",
   やめる: "Cancel",
+  "設定の項目 {0}": "Setting {0}",
+  // pages/config-fold.tsx
+  "モード {0}": "Mode: {0}",
+  // pages/config-retro.tsx
+  "観点 {0}": "Perspectives: {0}",
   "振り返りの観点と、人が承認した指標の定義。ここでは読むだけで、定義は振り返りで承認したものを {0} が書く":
     "Perspectives of the retrospective and the metric definitions a person approved. Read-only here: {0} writes the definitions approved in a retrospective",
   観点がない: "No perspectives",
-  "設定の項目 {0}": "Setting {0}",
   "振り返りの観点 {0}": "Retrospective perspective {0}",
   "指標 {0}": "Metrics: {0}",
   指標なし: "No metrics",
@@ -884,6 +885,8 @@ export const EN: Readonly<Record<string, string>> = {
     "Higher is better. {0} or more is A, {1} or more is B, and anything else is C",
   "低いほど良い。{0} 以下は A、{1} 以下は B、ほかは C":
     "Lower is better. {0} or less is A, {1} or less is B, and anything else is C",
+  // pages/config-labels.tsx
+  "軸 {0}": "Axes: {0}",
   "チケットのラベルを付ける軸（触る部分・変更の種類など）。ここでは読むだけで、軸は {0} が書く":
     "Axes the labels of a ticket follow (such as the part it touches and the kind of change). Read-only here: {0} writes the axes",
   "軸をまだ決めていない（ラベルは自由に付けられる）":

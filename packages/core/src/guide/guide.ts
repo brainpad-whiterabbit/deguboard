@@ -12,6 +12,7 @@ import { bundleLayout } from "../bundle-layout.js";
 import { UsageError } from "../errors.js";
 import { type Config } from "../model/config.js";
 import { recommendedRetroMetricsTable } from "../model/retro-recommended.js";
+import { shellQuote } from "../shell-quote.js";
 import { findGuideSection } from "./sections.js";
 import { GUIDE_TOPICS, type GuideTopic } from "./topics.js";
 
@@ -25,21 +26,40 @@ function isGuideTopic(topic: string): topic is GuideTopic {
   return (GUIDE_TOPICS as readonly string[]).includes(topic);
 }
 
-/** `{{git.base_branch}}` のような項目を config の値で埋める。配列は `, ` でつなぎ、空の配列と空の文字列は none（英語の guide に日本語を混ぜない） */
+/**
+ * コマンドの中の値。囲む必要があるときだけ shellQuote で囲む（隣の `/audit-<S>` などとつながっても 1 つの引数のまま）。
+ * worktree.root の `<repo>` は、`<S>` と同じく読み手が置き換える印なので、囲む理由に数えない（既定の `../<repo>.worktrees` をそのまま出す）。
+ * 二重引用符の中（dq）では、いったん閉じて、囲んだ値をつなぎ、開き直す
+ */
+function commandValue(key: string, value: string, mark: "sh" | "dq"): string {
+  const filled = key === "worktree.root" ? value.replaceAll("<repo>", "repo") : value;
+  if (shellQuote(filled) === filled) return value;
+  return mark === "dq" ? `"${shellQuote(value)}"` : shellQuote(value);
+}
+
+/**
+ * `{{git.base_branch}}` のような項目を config の値で埋める。配列は `, ` でつなぎ、空の配列と空の文字列は none（英語の guide に日本語を混ぜない）。
+ * 写して実行するコマンドの中では `{{sh:git.base_branch}}`、その二重引用符の中では `{{dq:git.base_branch}}` と書く（文字列の項目だけ。付け忘れは guide.test.ts が見る）
+ */
 export function fillPlaceholders(text: string, config: Config): string {
-  return text.replace(/\{\{([a-z_.]+)\}\}/g, (whole, key: string) => {
-    const value = key
-      .split(".")
-      .reduce<unknown>(
-        (cur, k) =>
-          cur && typeof cur === "object" ? (cur as Record<string, unknown>)[k] : undefined,
-        config,
-      );
-    if (value === undefined || value === null) return whole;
-    if (Array.isArray(value)) return value.length === 0 ? "none" : value.map(String).join(", ");
-    if (value === "") return "none";
-    return String(value);
-  });
+  return text.replace(
+    /\{\{(?:(sh|dq):)?([a-z_.]+)\}\}/g,
+    (whole, mark: string | undefined, key: string) => {
+      const value = key
+        .split(".")
+        .reduce<unknown>(
+          (cur, k) =>
+            cur && typeof cur === "object" ? (cur as Record<string, unknown>)[k] : undefined,
+          config,
+        );
+      if (value === undefined || value === null) return whole;
+      if (mark === "sh" || mark === "dq")
+        return typeof value === "string" ? commandValue(key, value, mark) : whole;
+      if (Array.isArray(value)) return value.length === 0 ? "none" : value.map(String).join(", ");
+      if (value === "") return "none";
+      return String(value);
+    },
+  );
 }
 
 /** 先頭の frontmatter を外し、メタデータと本文に分ける */
