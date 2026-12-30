@@ -24,7 +24,9 @@ export const MERGE_DRIVER_NAME = "deguboard";
 /**
  * ドライバを当てるパス。frontmatter を持つ Markdown（チケット・墓標・Epic）と、素の YAML（Plan・Iteration・ラベルの語彙）。
  * 語彙（labels.yaml）は最上位のキーがラベルの名前なので、フィールド単位のマージがラベルごとのマージになる（model/labels.ts）。
- * config.yaml と workflows は人が手で書く設定なので外し、行単位のマージのままにする
+ * config.yaml と workflow.yaml は人が手で書く設定なので外し、行単位のマージのままにする。
+ * 見直しの一覧（reviews/。理由は run/review-list.ts）と Run の集計（runs/）など、ここにないほかのファイルも行単位のマージになる。
+ * 当てるファイルを変えたら、dg sync のヘルプ（commands/sync.ts）の対象でないファイルの説明も直す
  */
 const ATTRIBUTE_LINES = [
   `tickets/*.md merge=${MERGE_DRIVER_NAME}`,
