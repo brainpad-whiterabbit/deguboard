@@ -4,22 +4,11 @@
 // web の URL は画面が /api/status の web_url で受け取るので、GitHub の URL の形に書き換えて見せる（手元の bare リモートは GitHub ではないため）。
 // ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
 
-import { access } from "node:fs/promises";
-import path from "node:path";
-import {
-  chromium,
-  type Browser,
-  type BrowserContext,
-  type Locator,
-  type Page,
-} from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { init, openContext, runCommand } from "../../packages/core/src/index.js";
-import { createFixture, type Fixture } from "../../packages/core/test/helpers/git-fixture.js";
-import { startServer } from "../../packages/server/src/index.js";
+import type { BrowserContext, Locator, Page } from "playwright-core";
+import { describe, expect, it } from "vitest";
+import { browser, call, server, setupServe } from "./serve.js";
 import { SETUP_OVERRIDE } from "./setup-override.js";
 
-const WEB_DIST = path.resolve(import.meta.dirname, "../../packages/web/dist");
 /** 左パネルの幅 */
 const WIDTH = 300;
 /** パネルの幅（詳細の画面） */
@@ -32,21 +21,6 @@ const PR = 7;
 const PR_TODO = 142;
 /** 終えたチケットの PR の番号（t5。履歴の行を見る） */
 const PR_DONE = 1234;
-
-let fixture: Fixture;
-let server: { url: string; close(): Promise<void> };
-let browser: Browser;
-
-async function call<O = unknown>(name: string, input: Record<string, unknown>): Promise<O> {
-  const res = await fetch(`${server.url}api/commands/${name}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ input }),
-  });
-  const body = (await res.json()) as { ok: boolean; data: O; error?: unknown };
-  if (!body.ok) throw new Error(`${name} が失敗した: ${JSON.stringify(body.error)}`);
-  return body.data;
-}
 
 /** 行の包み（選べる行の ID を持つ要素）。t1 は PR のない行、t2 は PR のある行 */
 const rowOf = (page: Page, id: string) => page.locator(`[data-select-id="${id}"]`);
@@ -84,15 +58,7 @@ async function expectTitleAfterNumberColumn(pr: Locator, plain: Locator): Promis
   ).toBeLessThan(0.5);
 }
 
-beforeAll(async () => {
-  await access(path.join(WEB_DIST, "index.html")).catch(() => {
-    throw new Error("packages/web/dist がない。先に mise run build を実行する");
-  });
-  fixture = await createFixture();
-  await runCommand(init, await openContext({ cwd: fixture.cloneA, initialize: {} }), {
-    template: "software-development",
-  });
-  server = await startServer({ cwd: fixture.cloneA, port: 0, user: "layout", staticDir: WEB_DIST });
+setupServe(async () => {
   await call("iteration.create", { name: "今週" });
   await call("iteration.start", { iteration: "s1" });
   await call("ticket.create", { title: "PR のないチケット", iteration: "s1" });
@@ -114,17 +80,6 @@ beforeAll(async () => {
   await call("ticket.update", { ticket: "t7", pr: PR });
   for (const ticket of ["t5", "t6", "t7"])
     await call("ticket.move", { ticket, status: "done", override: SETUP_OVERRIDE });
-  browser = await chromium.launch().catch((error: unknown) => {
-    throw new Error(
-      `Chromium を起動できない。mise run playwright:install を実行する（${String(error)}）`,
-    );
-  });
-}, 120_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-  await fixture?.cleanup();
 });
 
 /**
