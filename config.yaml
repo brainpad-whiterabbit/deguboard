@@ -150,7 +150,7 @@ retro:
           grade:
             better: lower
             a: 0.2
-            b: 0.5
+            b: 0.35
     slicing:
       name: Slicing
       question: Was the work divided into sizes and boundaries that can advance side by side without colliding?
