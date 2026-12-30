@@ -289,7 +289,9 @@ export const iterationRemove = defineCommand({
   name: "iteration.remove",
   positionals: ["iteration", "tickets"],
   group: "iteration",
-  summary: "Remove tickets from an Iteration. " + ASSIGN_NOTE,
+  summary:
+    "Remove tickets from an Iteration. Nothing is removed if any ticket is rejected. " +
+    ASSIGN_NOTE,
   input: membership,
   write: true,
   needs: "store",
@@ -298,11 +300,13 @@ export const iterationRemove = defineCommand({
       ctx,
       async () => {
         const it = ctx.store.require("iteration", input.iteration);
-        const ids: string[] = [];
-        for (const ref of input.tickets) {
-          const t = ctx.store.require("ticket", ref);
+        // 1 件でも拒否なら何も書かないよう、書く前にすべて確かめる（iteration add と同じ）
+        const tickets = input.tickets.map((ref) => ctx.store.require("ticket", ref));
+        for (const t of tickets)
           if (t.data.iteration !== it.id)
             throw new OperationError("REJECTED", `${t.id} is not in ${it.id}`);
+        const ids: string[] = [];
+        for (const t of tickets) {
           await ctx.store.update("ticket", t.id, { iteration: undefined, updated_at: nowIso(ctx) });
           ids.push(t.id);
         }
