@@ -1,10 +1,17 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { configSchema, type Config } from "../model/config.js";
 import { BRANCH_VALUE_MAX } from "../model/ticket.js";
-import { composeGuide, readGuide, readGuideNotes, readStageGuide } from "./guide.js";
+import {
+  composeGuide,
+  fillPlaceholders,
+  readGuide,
+  readGuideNotes,
+  readStageGuide,
+} from "./guide.js";
 
 let root: string;
 
@@ -180,6 +187,89 @@ describe("独自の段階の手順の文書（workflow.yaml の flow の guide�
       expect(doc.warnings, rel).toHaveLength(1);
       expect(doc.warnings[0], rel).toContain(`flow.deploy-staging.guide ${problem}, ${tail}`);
     }
+  });
+});
+
+describe("コマンドの中の config の値（CL-5）", () => {
+  /** コマンドではない、値に文字が続くコード（場所や参照の名前を文の中で見せる所）。ここにないものはコマンドと見なす */
+  const PROSE_SPANS = [
+    "guide-release.md: {{git.remote}}/<branch>",
+    "guide-work.md: {{worktree.root}}/<branch name>",
+    "guide-work.md: {{worktree.root}}/<branch name>",
+  ];
+
+  /** guide-*.md の全部の、項目を含むコード（1 行のコードと、コードブロックの行） */
+  async function codeWithPlaceholders(): Promise<{ file: string; code: string }[]> {
+    const dir = new URL("./", import.meta.url);
+    const found: { file: string; code: string }[] = [];
+    for (const file of (await readdir(dir)).filter((f) => /^guide-.+\.md$/.test(f)).sort()) {
+      let fenced = false;
+      for (const line of (await readFile(new URL(file, dir), "utf8")).split("\n")) {
+        if (/^\s*```/.test(line)) fenced = !fenced;
+        const codes = fenced ? [line] : [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1]!);
+        for (const code of codes) if (code.includes("{{")) found.push({ file, code });
+      }
+    }
+    return found;
+  }
+
+  const configOf = (remote: string, base_branch: string, worktreeRoot: string): Config =>
+    configSchema.parse({ git: { remote, base_branch }, worktree: { root: worktreeRoot } });
+
+  /** コマンドを sh に読ませ、引数の並びにする。読み手が置き換える `<S>` などは語に直しておく */
+  function argvOf(command: string): string[] {
+    const line = command.replace(/<[^<>]+>/g, "X");
+    const r = spawnSync("sh", ["-c", `printf '%s\\n' ${line}`], { encoding: "utf8" });
+    expect(r.stderr, command).toBe("");
+    return r.stdout.trimEnd().split("\n");
+  }
+
+  it("コマンドの中の項目には印（sh: か dq:）が付いている", async () => {
+    // 項目だけのコード（`{{review.mode}}` など）は、今の値を文の中で見せる所
+    const unmarked = (await codeWithPlaceholders())
+      .filter(({ code }) => /\{\{(?!sh:|dq:)/.test(code) && !/^\{\{[a-z_.]+\}\}$/.test(code))
+      .map(({ file, code }) => `${file}: ${code}`);
+    expect(
+      unmarked,
+      "コマンドの中なら {{sh:…}}（二重引用符の中は {{dq:…}}）と書く。文の中で見せる値なら PROSE_SPANS に足す",
+    ).toEqual(PROSE_SPANS);
+  });
+
+  it("空白や記号のある値でも、すべてのコマンドを sh が同じ引数の並びとして読む", async () => {
+    const nasty = { REMOTE: "my $(x) remote", BASE: "it's;`b`", ROOT: '../a "b" & <repo> c' };
+    const plain = configOf("REMOTE", "BASE", "ROOT");
+    const config = configOf(nasty.REMOTE, nasty.BASE, nasty.ROOT);
+    const commands = (await codeWithPlaceholders()).filter(({ code }) => /\{\{(sh|dq):/.test(code));
+    expect(commands.length).toBeGreaterThan(0);
+    for (const { file, code } of commands) {
+      const expected = argvOf(fillPlaceholders(code, plain)).map((arg) =>
+        arg.replace(/REMOTE|BASE|ROOT/g, (k) =>
+          nasty[k as keyof typeof nasty].replace("<repo>", "X"),
+        ),
+      );
+      expect(argvOf(fillPlaceholders(code, config)), `${file}: ${code}`).toEqual(expected);
+    }
+  });
+
+  it("worktree.root に空白があれば、audit と release の git worktree のパスを囲む", async () => {
+    const config = configOf("origin", "main", "../my trees");
+    const audit = (await composeGuide("audit", config, root)).text;
+    expect(audit).toContain("`git worktree add --detach '../my trees'/audit-<S> origin/<base>`");
+    expect(audit).toContain("`git worktree remove '../my trees'/audit-<S>`");
+    const release = (await composeGuide("release", config, root)).text;
+    expect(release).toContain(
+      "`git worktree add --detach '../my trees'/release-<S> origin/<base>`",
+    );
+  });
+
+  it("囲む必要のない値はそのまま出し、worktree.root の <repo> は囲む理由に数えない", () => {
+    const text = '{{sh:worktree.root}}/x "{{dq:git.remote}}/y" {{sh:git.base_branch}}';
+    expect(fillPlaceholders(text, configSchema.parse({}))).toBe(
+      '../<repo>.worktrees/x "origin/y" main',
+    );
+    expect(fillPlaceholders(text, configOf("o", "a<repo>", "../my <repo>"))).toBe(
+      `'../my <repo>'/x "o/y" 'a<repo>'`,
+    );
   });
 });
 
