@@ -6,6 +6,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { OperationError } from "../errors.js";
+import { readInitBaseFacts } from "../git/default-branch.js";
 import { withLock } from "../git/lock.js";
 import { checkOutside, describeOutside, recordBaseline } from "../git/outside.js";
 import { settleRebase } from "../git/rebase.js";
@@ -35,6 +36,7 @@ import { checkReferences } from "../storage/integrity.js";
 import { CONFIG_FILE, WORKFLOW_FILE } from "../storage/paths.js";
 import { REMOVED_CONFIG_KEYS, removedConfigIssues } from "../storage/removed-config-keys.js";
 import { defaultWorkflowFile } from "../workflow/resolve.js";
+import { decideInitBase, type InitBaseDecision } from "./base-missing-judge.js";
 import { unusedValueRejection } from "./branching-set-judge.js";
 import { configSet, configShow, configUnset } from "./config.js";
 import { initDataRemoteProblem, initNoneRecord, initNotes } from "./data-remote-none.js";
@@ -79,7 +81,7 @@ export const init = defineCommand({
       .string()
       .optional()
       .describe(
-        "Base of the branching mode (config's git.base_branch) on a new board; dg config branching set --help tells what it is in each mode. Defaults to main when omitted",
+        "Base of the branching mode (config's git.base_branch) on a new board; dg config branching set --help tells what it is in each mode. When omitted, it is main; on a repository where neither the clone nor the code's remote has a branch named main, it is the remote's default branch when that can be read (the warnings name the branch written), and otherwise main, with a warning that tells what to do before the first claim",
       ),
     branching: z
       .enum(BRANCHING_PRESETS)
@@ -130,6 +132,8 @@ export const init = defineCommand({
     await ensureMergeDriver(ctx.repo, ctx.mergeDriver);
     let record: ReturnType<typeof initNoneRecord> = null;
     let newConfig = false;
+    // 新しいボードに書く base の決定（--base-branch を渡さないときだけ読む）。書き込みのやり直しの回は、最初に読んだ事実で決めたまま使う
+    let baseDecision: InitBaseDecision | undefined;
     const result = await withWrite(
       ctx,
       async () => {
@@ -144,7 +148,16 @@ export const init = defineCommand({
         });
         if (newConfig) {
           // --base-branch と --unit は、プリセットのモードの値を替えてから値を作る
-          const preset = presetValuesOf(presetName, { base: input.base_branch, unit: input.unit });
+          // --base-branch を渡さないとき、モードの既定の base（main）のブランチが手元にもコードのリモートにもなければ、
+          // リモートの既定のブランチを書く（決定は base-missing-judge.ts の decideInitBase。既定のブランチが master などの
+          // リポジトリで、最初の claim が作業ブランチを切れないまま進むのを防ぐ）
+          const fallback = presetValuesOf(presetName, { unit: input.unit }).git.base_branch;
+          baseDecision ??= decideInitBase(
+            input.base_branch !== undefined
+              ? { given: input.base_branch, fallback, fallbackExists: false, unborn: false }
+              : { fallback, ...(await readInitBaseFacts(ctx.repo, fallback)) },
+          );
+          const preset = presetValuesOf(presetName, { base: baseDecision.base, unit: input.unit });
           const { base_branch: baseBranch, ...presetRules } = preset.git;
           await store.writeConfig({
             git: {
@@ -226,6 +239,7 @@ export const init = defineCommand({
       [
         ...(result.write.committed ? [] : result.write.warnings),
         ...notes,
+        ...(newConfig && baseDecision?.note ? [baseDecision.note] : []),
         // 既にある config は書き換えない：プリセットはチームの決まりを覆すので、黙って捨てずに知らせる
         ...(input.branching !== undefined && !newConfig
           ? [

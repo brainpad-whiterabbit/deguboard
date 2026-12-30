@@ -36,7 +36,7 @@ import {
   type LockEntry,
   requireDataRemote,
   stopIfDataRemoteChanged,
-  UNRESOLVABLE_REMEDY,
+  unresolvableRemedy,
   withWriteLock,
 } from "../git/write.js";
 import { isTerminal } from "../model/common.js";
@@ -688,9 +688,9 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
     // どちらかを選ぶ手順ではなく手で解く手順を出す。フィールドが 1 つでもあれば、選ぶ手順で先にそれを解く（t802）
     warnings.push(
       resolve
-        ? `Conflicts that --resolve cannot resolve remain (files outside the merge driver, or files that cannot be read): ${conflicts.join(", ")}. ${UNRESOLVABLE_REMEDY}`
+        ? `Conflicts that --resolve cannot resolve remain (files outside the merge driver, or files that cannot be read): ${conflicts.join(", ")}. ${unresolvableRemedy(repo)}`
         : fields.length === 0
-          ? `Conflicts with remote changes that --resolve cannot resolve (files outside the merge driver, or files that cannot be read): ${conflicts.join(", ")}. ${UNRESOLVABLE_REMEDY}`
+          ? `Conflicts with remote changes that --resolve cannot resolve (files outside the merge driver, or files that cannot be read): ${conflicts.join(", ")}. ${unresolvableRemedy(repo)}`
           : `Conflicts with remote changes: ${conflicts.join(", ")}.${describeConflictFields(fields)} ${CONFLICT_REMEDY}`,
     );
   }

@@ -220,6 +220,25 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
     });
   });
 
+  it("依存の版を上げたら（package.json と pnpm-lock.yaml の変更）、test:layout と test:vscode の両方を回す", () => {
+    expect(planScreenRun(["package.json", "packages/web/package.json", "pnpm-lock.yaml"])).toEqual({
+      suites: both,
+      messages: both.map((suite) => `test:screens: running ${suite} for pnpm-lock.yaml`),
+    });
+  });
+
+  it("パッケージの版だけを上げたら（全パッケージの package.json の変更）、拡張の manifest で test:vscode だけを回す", () => {
+    // release:version は pnpm-lock.yaml を変えない。test:layout はリリースの手順が手で 1 回回す（docs/development.md の「リリース」）
+    const manifests = readdirSync(path.join(repoRoot, "packages"))
+      .map((name) => `packages/${name}/package.json`)
+      .filter((file) => existsSync(path.join(repoRoot, file)));
+    expect(manifests).toContain("packages/web/package.json");
+    expect(planScreenRun(manifests)).toEqual({
+      suites: ["test:vscode"],
+      messages: ["test:screens: running test:vscode for packages/vscode/package.json"],
+    });
+  });
+
   it("変えたファイルがなければ何も回さない", () => {
     expect(planScreenRun([]).suites).toEqual([]);
   });
@@ -261,6 +280,7 @@ describe("対象のパスの表（SCREEN_PATHS）", () => {
       "packages/web/vite.config.ts",
       "packages/vscode/package.json",
       "packages/vscode/vite.config.ts",
+      "pnpm-lock.yaml",
       "vitest.layout.config.ts",
       "vitest.vscode.config.ts",
     ];

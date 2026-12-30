@@ -169,7 +169,9 @@ export const epicAdd = defineCommand({
   name: "epic.add",
   positionals: ["epic", "tickets"],
   group: "epic",
-  summary: "Add tickets to an Epic. Tickets cannot be added to a closed Epic. " + ASSIGN_NOTE,
+  summary:
+    "Add tickets to an Epic. Tickets cannot be added to a closed Epic, and nothing is added if any ticket is rejected. " +
+    ASSIGN_NOTE,
   input: membership,
   write: true,
   needs: "store",
@@ -178,9 +180,10 @@ export const epicAdd = defineCommand({
       ctx,
       async () => {
         const epic = requireOpenEpic(ctx.store, input.epic, (id) => id);
+        // 1 件でも拒否なら何も書かないよう、書く前にすべて確かめる（iteration add と同じ）
+        const tickets = input.tickets.map((ref) => ctx.store.require("ticket", ref));
         const ids: string[] = [];
-        for (const ref of input.tickets) {
-          const t = ctx.store.require("ticket", ref);
+        for (const t of tickets) {
           await ctx.store.update("ticket", t.id, { epic, updated_at: nowIso(ctx) });
           ids.push(t.id);
         }
@@ -199,7 +202,8 @@ export const epicRemove = defineCommand({
   name: "epic.remove",
   positionals: ["epic", "tickets"],
   group: "epic",
-  summary: "Remove tickets from an Epic. " + ASSIGN_NOTE,
+  summary:
+    "Remove tickets from an Epic. Nothing is removed if any ticket is rejected. " + ASSIGN_NOTE,
   input: membership,
   write: true,
   needs: "store",
@@ -208,11 +212,13 @@ export const epicRemove = defineCommand({
       ctx,
       async () => {
         const epic = ctx.store.require("epic", input.epic);
-        const ids: string[] = [];
-        for (const ref of input.tickets) {
-          const t = ctx.store.require("ticket", ref);
+        // 1 件でも拒否なら何も書かないよう、書く前にすべて確かめる（iteration add と同じ）
+        const tickets = input.tickets.map((ref) => ctx.store.require("ticket", ref));
+        for (const t of tickets)
           if (t.data.epic !== epic.id)
             throw new OperationError("REJECTED", `${t.id} is not in ${epic.id}`);
+        const ids: string[] = [];
+        for (const t of tickets) {
           await ctx.store.update("ticket", t.id, { epic: undefined, updated_at: nowIso(ctx) });
           ids.push(t.id);
         }
