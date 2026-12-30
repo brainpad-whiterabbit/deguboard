@@ -71,7 +71,7 @@ export type EpicRow = Epic & { progress: Progress };
 /** epic.show の出力 */
 export type EpicDetail = EpicRow & { body: string; tickets: Ticket[] };
 
-export const epicList = defineCommand({
+const epicList = defineCommand({
   name: "epic.list",
   group: "epic",
   summary:

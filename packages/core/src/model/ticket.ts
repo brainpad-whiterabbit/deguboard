@@ -22,7 +22,7 @@ export type Priority = (typeof PRIORITIES)[number];
  */
 export const GATE_LEVELS = ["high", "low", "free"] as const;
 export type GateLevel = (typeof GATE_LEVELS)[number];
-export const DEFAULT_GATE_LEVEL: GateLevel = "high";
+const DEFAULT_GATE_LEVEL: GateLevel = "high";
 
 /** 段が判定する条件の範囲（PR の条件 pr・mergeable は段によらず判定するので含めない） */
 export interface GateScope {

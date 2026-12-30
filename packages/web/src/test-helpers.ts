@@ -267,9 +267,7 @@ export interface MockClient extends CommandClient {
 }
 
 /** 導入のチェックリストの 1 項目。省けば満たしている必須の項目で、message は画面に出ないので空 */
-export function setupItem(
-  partial: Partial<SetupViewItem> & { id: SetupViewItem["id"] },
-): SetupViewItem {
+function setupItem(partial: Partial<SetupViewItem> & { id: SetupViewItem["id"] }): SetupViewItem {
   return { label: partial.id, level: "required", status: "ok", message: "", fix: [], ...partial };
 }
 

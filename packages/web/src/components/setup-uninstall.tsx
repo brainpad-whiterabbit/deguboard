@@ -77,7 +77,7 @@ const DETAILED: ReadonlySet<UninstallBlocker["kind"]> = new Set([
 ]);
 
 /** 画面が流す dg uninstall の 1 行（拡張の setupCommands が流すものと同じ。packages/vscode/src/setup.ts） */
-export function uninstallCommandLine(personal: boolean): string {
+function uninstallCommandLine(personal: boolean): string {
   return personal ? "dg uninstall --personal" : "dg uninstall";
 }
 

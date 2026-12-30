@@ -253,7 +253,7 @@ export const TEAM_GOVERNANCE_NOTE =
   "Changing the team's config.yaml is judged by the Workflow's governance.config (dg workflow show gives its value; see dg workflow show --help for the values): an agent passes --approved-by after a person approved the change, and the approver is recorded in the commit message (--auto goes ahead without asking only when the value is ask_unless_auto).";
 
 /** dg config set と dg config unset のヘルプの決まり。--local を持つので、個人の設定が判定されないことを足す */
-export const TEAM_CONFIG_NOTE = `${TEAM_GOVERNANCE_NOTE} Personal settings (--local) are not judged`;
+const TEAM_CONFIG_NOTE = `${TEAM_GOVERNANCE_NOTE} Personal settings (--local) are not judged`;
 
 /** config.set と config.unset のヘルプに足す、git.base_branch を変えるときの書き込みの案内（pinBaseBeforeChange） */
 export const BASE_PIN_NOTE =

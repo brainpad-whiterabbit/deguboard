@@ -100,7 +100,7 @@ export interface Stage {
 }
 
 /** 次の 1 手の種類 */
-export const NEXT_KINDS = [
+const NEXT_KINDS = [
   "implement",
   "review",
   "fix",
@@ -152,10 +152,7 @@ const MODEL_KINDS: readonly NextKind[] = ["implement", "fix"];
  * plan.tier を config の models.<tier> のモデル名に対応させる。tier を省いた段階は standard（guide-plan の `--tier` と同じ）。
  * 空なら null（親のモデル）
  */
-export function modelOf(
-  tier: PlanTier | null | undefined,
-  models: Config["models"],
-): string | null {
+function modelOf(tier: PlanTier | null | undefined, models: Config["models"]): string | null {
   return models[tier ?? "standard"] || null;
 }
 

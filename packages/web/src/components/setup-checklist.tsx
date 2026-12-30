@@ -907,7 +907,7 @@ function BandRestore() {
 }
 
 /** 推奨の満たさない項目 */
-export function unmetRecommended(view: SetupView): SetupViewItem[] {
+function unmetRecommended(view: SetupView): SetupViewItem[] {
   return view.items.filter((i) => i.level === "recommended" && i.status === "unmet");
 }
 

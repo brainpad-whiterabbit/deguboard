@@ -335,7 +335,7 @@ export async function writeSkillFiles(
  * Skill は各自が入れるものなので、リポジトリに書いたら追跡させない（AG-2）。dg skill install と、拡張の案内の Install（installMissingSkills）が通す。
  * dg で始まる名前で括らず名前ごとに書くのは、利用者が自分で作った dg で始まる Skill まで無視しないため（t804）。足した .gitignore の絶対パスを返し、足さなければ null
  */
-export async function ignoreSkills(dir: string, names: readonly string[]): Promise<string | null> {
+async function ignoreSkills(dir: string, names: readonly string[]): Promise<string | null> {
   const file = join(dirname(dir), ".gitignore");
   return (await ensureIgnoreLines(
     file,

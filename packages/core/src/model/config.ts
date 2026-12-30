@@ -199,7 +199,7 @@ export type RetroGrade = z.output<typeof retroGradeSchema>;
  * 振り返りの指標の定義（1 つ）。dg が実行する式ではなく、エージェントが読んで計算する数え方の文と、
  * 数字の出どころのコマンド。人が承認したものだけを `dg retro metric` が書く
  */
-export const retroMetricSchema = z.looseObject({
+const retroMetricSchema = z.looseObject({
   definition: z
     .string()
     .min(1)
@@ -222,7 +222,7 @@ export const retroMetricSchema = z.looseObject({
 export type RetroMetric = z.output<typeof retroMetricSchema>;
 
 /** 振り返りの観点（1 つ）。名前と問いと、承認した指標の定義（指標の ID → 定義。空なら定義のない観点） */
-export const retroPerspectiveSchema = z.looseObject({
+const retroPerspectiveSchema = z.looseObject({
   name: z.string().min(1).describe("Name of the perspective"),
   question: z.string().min(1).describe("The question the perspective answers"),
   metrics: z
@@ -287,7 +287,7 @@ const DEFAULT_RETRO_PERSPECTIVES: Record<string, RetroPerspective> = {
 };
 
 /** ラベルの軸（1 つ）。名前と 1 行の説明 */
-export const labelAxisSchema = z.looseObject({
+const labelAxisSchema = z.looseObject({
   name: slugSchema.describe("Name of the axis (a slug, such as area)"),
   description: z
     .string()
@@ -673,7 +673,7 @@ const LOCAL_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** 項目（ドット区切りの名前）の範囲。スキーマにない名前は team（個人のファイルでは無視する） */
-export function configScopeOf(key: string): ConfigScope {
+function configScopeOf(key: string): ConfigScope {
   return LOCAL_KEYS.has(key) ? "local" : "team";
 }
 

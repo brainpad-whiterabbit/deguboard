@@ -228,7 +228,7 @@ export async function openRun(
  * 前面で起動した見直しは、フックが見直し役の戻った後に Run を開く（hook.ts が started_at を起動の時刻に戻す）ので、
  * 記録するのは戻ったときの先端になる。見直しの間は親が待つのでふつうはコミットしないが、その間のコミットは見直したとみなされる
  */
-export async function reviewedHead(
+async function reviewedHead(
   ctx: CommandContext,
   ticket: Pick<Ticket, "branch">,
 ): Promise<string | undefined> {
@@ -384,7 +384,7 @@ export const transcriptFields = {
 };
 
 /** 操作が開く Run の呼び名（警告とコミットメッセージ）。claim は実装、reclaim は手直し */
-export const openedRunLabel = (opener: StepOpener): string =>
+const openedRunLabel = (opener: StepOpener): string =>
   opener === "claim" ? "implementation" : "fix";
 
 // 警告の文は、操作が開いた Run の呼び名（implementation・fix）ごとに 1 つの文字列に書く。画面の訳の表（web/src/l10n-core.ts の
@@ -428,7 +428,7 @@ export interface ClosedOpenedRun {
  * 操作が開いた Run をチケットの操作か照合に付随して閉じる（RN-6）。呼び出し側の書き込みの中で呼び、コミットの後に dropRunning で実行中の記録を消す。
  * 使用量は finish と同じく Adapter が会話記録から取り込む。finishedAt（PR の作成時刻・最後の push の時刻など）を渡せばその時刻までの応答を数える
  */
-export async function closeOpenedRun(
+async function closeOpenedRun(
   ctx: CommandContext,
   running: Doc<Run>,
   input: {
@@ -520,7 +520,7 @@ class AlreadyClosed extends AbortWrite {}
  * Run を開く処理が、開いたままの前の手直しの Run を次の Run の開始の区切りとして閉じるのに使う（RN-6）。
  * 別の文脈が先に閉じていた Run は、何も書かずに警告だけ返す（run は undefined）
  */
-export async function closeOpenedRunAlone(
+async function closeOpenedRunAlone(
   ctx: CommandContext,
   running: Doc<Run>,
   input: Parameters<typeof closeOpenedRun>[2],
@@ -1191,7 +1191,7 @@ export const runList = defineCommand({
 });
 
 /** run.recent がチケットごとに返す Run の要約の件数の上限（カンバンの行に並べる数） */
-export const RECENT_RUN_LIMIT = 3;
+const RECENT_RUN_LIMIT = 3;
 
 /**
  * Run の要約の 1 件（カンバンの行に並べる分だけ。使用量・ツールの回数は run.list で読む）。

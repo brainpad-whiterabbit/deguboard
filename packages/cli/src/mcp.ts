@@ -43,7 +43,7 @@ const INSTRUCTIONS = [
 ].join("\n");
 
 /** MCP のツール名。Claude などの API はツール名に `.` を許さないので `_` にする */
-export function toolName(commandName: string): string {
+function toolName(commandName: string): string {
   return commandName.replaceAll(".", "_");
 }
 

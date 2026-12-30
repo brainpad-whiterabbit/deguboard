@@ -24,7 +24,7 @@ export function defaultWorktreePath(
 }
 
 /** 作業ブランチの起点。リモートがあれば取り込んでから <remote>/<base>、なければローカルの <base> */
-export async function branchStartPoint(
+async function branchStartPoint(
   cwd: string,
   repo: Pick<GitRepo, "codeRemote">,
   base: string,
@@ -42,7 +42,7 @@ export async function branchStartPoint(
  * base から作業ブランチ branch を切り、dir に checkout した worktree を作る。上流は付けない（--no-track）。
  * start（コミットの SHA）を渡すと取り込まずにそこから切る（claim が `branch_base` に記録した起点と同じにする。ST-4）
  */
-export async function createBranchWorktree(
+async function createBranchWorktree(
   cwd: string,
   repo: Pick<GitRepo, "codeRemote">,
   input: { branch: string; base: string; dir: string; start?: string | undefined },
