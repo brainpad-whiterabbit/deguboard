@@ -2,7 +2,7 @@
 // 同期を確かめないテストはデータのリモートのない initializedLocalFixture で回す（即時の操作のたびの取り込みと push を省く）。
 // 2 つの clone が claim・Iteration の start・reopen を競う（即時の操作の取得。SY-3）テストだけ、リモート付きの initializedFixture で回す
 
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git } from "../../test/helpers/git-fixture.js";
@@ -823,6 +823,73 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
       const imported = await runCommand(ticketImport, ctx, { source });
       expect(imported.data).toMatchObject([{ title: "A" }]);
     }
+  });
+
+  describe("import は、取り込めない下書きがあれば 1 件も起票しない（CL-4）", () => {
+    /** チケットが 1 件ある盤面と、いまのデータ（コミット・未コミットの変更・チケットのファイルの中身・索引の ID）を読む関数 */
+    async function boardWithTicket() {
+      const ctx = await reopenInitialized(await initializedLocalFixture());
+      await runCommand(ticketCreate, ctx, { title: "既存" });
+      const dir = path.join(ctx.repo.dataDir, "tickets");
+      const state = async () => ({
+        head: (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim(),
+        status: (await git(ctx.repo.dataDir, ["status", "--porcelain"])).stdout,
+        files: await Promise.all(
+          (await readdir(dir))
+            .sort()
+            .map(async (f) => [f, await readFile(path.join(dir, f), "utf8")]),
+        ),
+        ids: (await runCommand(ticketList, ctx, {})).data.map((t) => t.id),
+      });
+      return { ctx, state };
+    }
+
+    it("仮キーが重複した下書きは VALIDATION_FAILED で拒む", async () => {
+      const { ctx, state } = await boardWithTicket();
+      const before = await state();
+      // 拒まないと、C の依存が後ろの B に黙って付く
+      await expect(
+        runCommand(ticketImport, ctx, {
+          drafts: [
+            { key: "same", title: "A" },
+            { key: "same", title: "B" },
+            { title: "C", depends_on: ["same"] },
+          ],
+        }),
+      ).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+        message: "Provisional key same is duplicated",
+      });
+      expect(await state()).toEqual(before);
+    });
+
+    it.each([
+      ["チケットの ID でも仮キーでもない名前", "missing"],
+      ["ないチケットの ID", "t99"],
+    ])("depends_on に %s を書いた下書きは NOT_FOUND で拒む", async (_, dep) => {
+      const { ctx, state } = await boardWithTicket();
+      const before = await state();
+      // 前に正しい下書きを置き、途中まで起票して止まることもないと確かめる
+      await expect(
+        runCommand(ticketImport, ctx, {
+          drafts: [
+            { key: "a", title: "A" },
+            { title: "B", depends_on: ["a", dep] },
+          ],
+        }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringContaining(dep) });
+      expect(await state()).toEqual(before);
+    });
+
+    it("drafts も source も渡さないと、使い方の誤り（INVALID_INPUT）で拒む", async () => {
+      const { ctx, state } = await boardWithTicket();
+      const before = await state();
+      await expect(runCommand(ticketImport, ctx, {})).rejects.toMatchObject({
+        code: "INVALID_INPUT",
+        message: "Pass the drafts with either drafts or source",
+      });
+      expect(await state()).toEqual(before);
+    });
   });
 
   it("update は属性と本文を直し、循環する依存を拒否する", async () => {
