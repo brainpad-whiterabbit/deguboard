@@ -1,0 +1,120 @@
+id: p225
+tickets: [t1550, t1553, t1551, t1552, t1576, t1554, t1583, t1587, t1588, t1555, t1558, t1559, t1560, t1556, t1557, t1581, t1582, t1564, t1561, t1562, t1563, t1577]
+after:
+  t1554:
+    - t1576
+  t1583:
+    - t1554
+  t1556:
+    - t1550
+  t1557:
+    - t1556
+  t1581:
+    - t1555
+  t1582:
+    - t1581
+  t1564:
+    - t1550
+    - t1553
+  t1561:
+    - t1552
+  t1562:
+    - t1552
+    - t1559
+    - t1564
+  t1577:
+    - t1560
+  t1588:
+    - t1587
+  t1555:
+    - t1587
+pending_approval: true
+details:
+  t1550:
+    scope: dg init の既定のブランチの検出と、base がないときの警告・要件・README/usage（英日）。--base-branch を渡したときと main があるときの値は変えない
+    approach: main が手元にもリモートにもないときだけリモートの既定のブランチを git.base_branch に書き、決める判定は git を読まない関数に置いてテストで網羅する
+    tier: heavy
+  t1553:
+    scope: git と gh の失敗の文に入る URL の認証情報を伏せる。標準出力と、リモートの URL の照合は変えない
+    approach: 失敗の文を作る共通の場所（git/run.ts）で redactUrlCredentials を通し、フックの速い経路のファイルの一覧を import に合わせる
+    tier: heavy
+  t1551:
+    scope: iteration remove・epic remove・epic add の拒否を書き込みの前にまとめる。書き込みの共通の処理で作業ツリーを戻す案は含めない
+    approach: iteration add と同じく、すべてのチケットを確かめてから書く形に揃える
+    tier: standard
+  t1552:
+    scope: 手で解く競合の警告が指すリモートとブランチの名前だけ。競合の解き方は変えない
+    approach: 固定の deguboard をやめ、git.data_remote と git.data_branch から決まる実際の宛先を警告の文に渡す
+    tier: standard
+  t1576:
+    scope: 手元の回の findings と handed を読む・消す処理とそのテストを消す。今の版の記録と一覧の動きは変えない
+    approach: 型と dropLegacyFindings と呼ぶ側を消し、前の版の回が残っていても失敗しないテストを足す
+    tier: standard
+  t1554:
+    scope: 見直しの回を読んで書き直す処理をすべて同じロックで囲む。回の形は変えない
+    approach: record.ts に回の専用のロックを置き、書き込みのロックとの取る順序を揃え、割り込みで回が消えないことをテストで示す
+    tier: heavy
+  t1583:
+    scope: Run の集計がコミットされるまで実行中の記録を消さない。コミットの後の片付けは今と同じにする
+    approach: 実行中の記録を消す条件を、集計のファイルの有無から、集計がコミット済みかどうかに変える
+    tier: heavy
+  t1555:
+    scope: dg mcp の SDK を v2 のパッケージに移す。移せないときは留める理由と見直す時期を development.md に書く
+    approach: v2 の型と API の差を先に確かめて mcp.ts を移し、今のテストと標準入力が閉じたときのテスト、ライセンスの一覧、ADR-008 の名前を合わせる
+    tier: standard
+  t1558:
+    scope: recordAroundHook が受け止める失敗のテストだけ。振る舞いは変えない
+    approach: hook-records.test.ts を新しく作り、記録の置き場所に書けないときと、処理が例外を投げるときを通す
+    tier: standard
+  t1559:
+    scope: ticket import の拒否のテストだけ。振る舞いは変えない
+    approach: commands-flow-ticket.test.ts に、仮キーの重複・存在しない依存・下書きなしの 3 つを足す
+    tier: standard
+  t1560:
+    scope: 依存の変更で画面の検査を選ぶ。版だけを上げる変更で選ばれる検査は変えない
+    approach: screen-tests.mjs の表に package.json ではなく pnpm-lock.yaml を足し、テストと mise.toml の説明を合わせる
+    tier: standard
+  t1556:
+    scope: データの置き場所とブランチ名を変える手順の、ほかのクローンの段だけ。実装は変えない
+    approach: usage（英日）と guide-overview.md に、dg sync を 2 回実行することと 1 回目が止まる理由を書き、snapshot を更新する
+    tier: standard
+  t1557:
+    scope: usage（英日）の WSL の手順と、usage.ja.md の文体と呼び方
+    approach: VS Code の公式の文書で WSL の側へ拡張を入れる操作を確かめて段を足し、確かめ方を PR に書く
+    tier: light
+  t1581:
+    scope: CLAUDE.md の重複と写しの整理とずれの修正。規約の意味は変えず、Release と見直しの規約の移動は t1582 で行う
+    approach: 規約を 1 か所に寄せ、細部は mise.toml・dg のヘルプ・development.md への案内に替える
+    tier: standard
+  t1582:
+    scope: Release の本文の規約と見直しの 3 項の移動。意味は変えない
+    approach: development.md の「リリース」と docs/guide-notes/review.md（英語）へ移し、人の承認を得てマージの直前に guide.notes.review を設定する
+    tier: standard
+  t1564:
+    scope: ないフォルダーを -C に渡したときのエラーと、その訳。git がないときのエラーは変えない
+    approach: git の起動の失敗のとき作業フォルダーの有無を確かめ、フォルダーがないエラーを分ける
+    tier: standard
+  t1561:
+    scope: ADR-034・merge.ts のコメント・dg sync のヘルプの説明だけ。決定と動きは変えない
+    approach: なくなった workflows の記述を消し、マージドライバの対象でないファイルの細部をコードかヘルプに任せる
+    tier: standard
+  t1562:
+    scope: 再送の失敗と削除の警告のテストを足し、通らない分岐と重なるテストを消す
+    approach: 先に足すテストを通してから、CAS でない書き込みの分岐とその訳、重なるドラッグのテストを消す
+    tier: standard
+  t1563:
+    scope: 定数の写しと使わない再 export の整理と、writeFileAtomic の後始末。実行中の記録の扱いは t1583 で行う
+    approach: OPEN_STATUSES と short を 1 か所に置いて import し、書き込みの失敗でも一時ファイルを消す
+    tier: standard
+  t1577:
+    scope: mise.toml の 3 つのタスクの説明と tsconfig.json のコメントだけ
+    approach: 実際の対象と出力を確かめて、説明の文を合わせる
+    tier: light
+  t1587:
+    scope: 外す条件に当たった 5 つの決まりの削除と、500 行の決まりの外す条件の書き換え、development.md の guide.notes の節。残すほかの決まりの文は変えない
+    approach: 中身がなくなる assign.md と work.md は文書ごと消し、人の承認を得てマージの直前に config の guide.notes.assign と guide.notes.work を外す
+    tier: standard
+  t1588:
+    scope: docs/guide-notes/import.md に、同じ見直しから出た小さな文の直しをまとめる決まりを 1 つ足す。ほかの決まりは変えない
+    approach: まとめる条件と大きさの上限、origin が違う直しの扱いを、s59 の値を根拠に 1〜2 文と根拠の 1 行で書く
+    tier: standard
