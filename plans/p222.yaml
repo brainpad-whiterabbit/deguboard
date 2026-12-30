@@ -1,0 +1,41 @@
+id: p222
+tickets: [t1540, t1541, t1543, t1544, t1549, t1546, t1542, t1545]
+after:
+  t1542:
+    - t1543
+  t1545:
+    - t1549
+pending_approval: true
+details:
+  t1540:
+    scope: pasteViaClipboard の貼り付けが失敗したときのクリップボードの復元だけ。成功時と、最初に読めなかったときの動きは変えない
+    approach: 貼り付けの失敗を受けて元の中身を書き戻してから、貼り付けのエラーを投げ直す。書き戻しの失敗は貼り付けのエラーを隠さない
+    tier: standard
+  t1541:
+    scope: dg serve --open でブラウザを開けないときの扱いだけ。dg open は変えない
+    approach: 結果を出してから開く順番は保ち、開く処理の失敗だけを受けて理由と URL の警告を標準エラーに出し、サーバーを続ける
+    tier: standard
+  t1543:
+    scope: 名前で対になるテストの数え方だけ。commands-flow-ticket.test.ts を選ぶ対応は足さない
+    approach: 分けたテストは、名前の前半が最も長く一致するソースの対だけに数え、関数のテストで組み合わせを示す
+    tier: standard
+  t1544:
+    scope: 説明（ADR-008・vite.config.ts・.vscodeignore）と許可の一覧だけ。束ね方は変えない
+    approach: 今のビルドの出力に説明を合わせ、vsix-files.test.ts の許可の一覧から dist/assets の行を外す
+    tier: standard
+  t1549:
+    scope: 本文の文案のとおりの紹介文の差し替えだけ。箇条書き・how-it-works・usage・GitHub の description と topics は変えない
+    approach: 承認済みの文案を写し、requirements.md・CLAUDE.md・package.json・dg --help を同じ位置づけにそろえ、古い言い方が残っていないことを検索で確かめる
+    tier: standard
+  t1546:
+    scope: date-time・timeline・parts の実行時の import の輪をほどくことだけ。表示は変えない
+    approach: formatTime を輪を作らない場所に移し、読み込み元を直す
+    tier: standard
+  t1542:
+    scope: 本文に挙げた小さな指摘だけ
+    approach: 文書・guide・コメントを今の動きに合わせ、使わない export の検査はコメントに見える行の ${名前} を使用に数え、要らない export を外す
+    tier: standard
+  t1545:
+    scope: commit.mode の説明（英語と日本語訳）と要件 CL-3 の文だけ。振る舞いは変えない
+    approach: Iteration に関わる ticket move を足し、承認の記録は --approved-by を渡したときと書き、訳の表と snapshot を更新する
+    tier: standard
