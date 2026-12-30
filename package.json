@@ -2,7 +2,7 @@
   "name": "deguboard-monorepo",
   "version": "0.0.0",
   "private": true,
-  "description": "AI エージェントに開発を任せるための開発の流れを Git リポジトリに組み込むツールで、VS Code のカンバンはその窓口。Agentic-Agile に着想を得た。CLI は dg",
+  "description": "インフラなしで始められるソフトウェアファクトリー。何を作り、何をリリースするかは人が決め、AI エージェントが小さなチケットを品質ゲートを通るまで並列に進める。Agentic-Agile の考え方を土台にしている。CLI は dg",
   "license": "MIT",
   "type": "module",
   "scripts": {
