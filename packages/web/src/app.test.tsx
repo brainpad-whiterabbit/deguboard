@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, INFO_NOTICE_MS } from "./app.js";
 import { PICK_SETTLE_MS } from "./components/inline-edit.js";
 import { ClientError, type SetupOptions } from "./client/http.js";
-import { formatShortTime } from "./components/date-time.js";
-import { formatTime } from "./components/timeline.js";
+import { formatShortTime, formatTime } from "./components/date-time.js";
 import type { WebviewClient } from "./client/webview.js";
 import {
   NO_DATA_REMOTE as CORE_NO_DATA_REMOTE,

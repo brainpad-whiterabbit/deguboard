@@ -16,8 +16,7 @@ import {
   runResultKey,
   type RunResultKey,
 } from "./run-parts.js";
-import { formatTime } from "./timeline.js";
-import { shortSpan, useMinuteNow } from "./date-time.js";
+import { formatTime, shortSpan, useMinuteNow } from "./date-time.js";
 import {
   isOwnAssignee,
   type PlanRow,

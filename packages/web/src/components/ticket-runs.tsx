@@ -18,7 +18,7 @@ import {
   runErrorText,
   runResultKey,
 } from "./run-parts.js";
-import { formatTime } from "./timeline.js";
+import { formatTime } from "./date-time.js";
 import { tr } from "../l10n.js";
 import { trNode } from "../l10n-node.js";
 
