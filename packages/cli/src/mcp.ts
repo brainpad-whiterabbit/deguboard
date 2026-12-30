@@ -3,7 +3,7 @@
 //   - 実行は core の createLocalClient（文脈の管理・再走査・直列化・入力の検証・Workflow の governance と Core の固定の判定）に任せる
 //   - 主体は常に agent（<ユーザ>/agent）。結果は CLI の --json と同じ形（ok・data・warnings・write / error）
 
-import type { Readable, Writable } from "node:stream";
+import { PassThrough, type Readable, type Writable } from "node:stream";
 import {
   createLocalClient,
   toCommandFailure,
@@ -11,14 +11,8 @@ import {
   type UserSource,
 } from "@deguboard/core";
 import { describeCommands } from "@deguboard/server";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-  type CallToolResult,
-  type Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+import { Server, type CallToolResult, type Tool } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 export interface McpOptions {
   /** 対象のリポジトリ */
@@ -80,8 +74,8 @@ export async function serveMcp(options: McpOptions): Promise<void> {
     { capabilities: { tools: {} }, instructions: INSTRUCTIONS },
   );
   const inflight = new Set<Promise<unknown>>();
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
-  server.setRequestHandler(CallToolRequestSchema, async (req): Promise<CallToolResult> => {
+  server.setRequestHandler("tools/list", () => ({ tools }));
+  server.setRequestHandler("tools/call", async (req): Promise<CallToolResult> => {
     const name = byTool.get(req.params.name) ?? req.params.name;
     const call = client.run(name, req.params.arguments ?? {}).then(
       (result) => ({
@@ -108,25 +102,34 @@ export async function serveMcp(options: McpOptions): Promise<void> {
   });
 
   const stdin = options.stdin ?? process.stdin;
-  const transport = new StdioServerTransport(stdin, options.stdout ?? process.stdout);
+  // SDK の transport は、渡した入力が閉じるとすぐに接続を閉じ、処理中の要求の応答を捨てる。
+  // 中継の流れを渡して標準入力が閉じたことを伝えず、閉じる時機は下の stop で決める
+  const input = new PassThrough();
+  const transport = new StdioServerTransport(input, options.stdout ?? process.stdout);
   const closed = new Promise<void>((resolve) => {
     server.onclose = resolve;
   });
   // 標準入力が閉じたら、受け付け済みの呼び出しの応答を返してから止まる。
-  // SDK は要求の処理と応答の送信を Promise の後続で行うので、前後を 1 tick ずらして取りこぼさない
+  // 中継と SDK は要求の受け取り・処理・応答の送信を nextTick と Promise の後続で行うので、前後を 1 tick ずらして取りこぼさない
   const stop = () => {
     setImmediate(() => {
       void Promise.allSettled(inflight).then(() => setImmediate(() => void server.close()));
     });
   };
   stdin.once("end", stop);
+  // 読み取りの失敗では end が来ない。中継は失敗を伝えないので、ここで受けて止まる
+  stdin.once("error", stop);
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   try {
     await server.connect(transport);
+    stdin.pipe(input, { end: false });
     await closed;
   } finally {
+    // 中継を外すと標準入力の読み取りも止まり、シグナルで止まるときにプロセスが残らない
+    stdin.unpipe(input);
     stdin.off("end", stop);
+    stdin.off("error", stop);
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }

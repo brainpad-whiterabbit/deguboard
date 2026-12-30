@@ -203,6 +203,109 @@ describe("dg mcp", () => {
     expect(body(viaMcp.results[0]!)).toEqual(JSON.parse(out.join("\n")));
   });
 
+  it("要求をまとめて受け取った直後に標準入力が閉じても、処理中の呼び出しの応答をすべて返してから終わる", async () => {
+    const f = await initializedFixture();
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const finished: string[] = [];
+    // 標準入力が閉じた後まで終わらないコマンド
+    const slow = defineCommand({
+      name: "demo.slow",
+      group: "demo",
+      summary: "合図まで待って返す",
+      input: z.object({ text: z.string() }),
+      write: false,
+      needs: "store",
+      run: async (_ctx, input) => {
+        await released;
+        finished.push(input.text);
+        return ok({ echoed: input.text });
+      },
+    });
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const out: Buffer[] = [];
+    stdout.on("data", (chunk: Buffer) => out.push(chunk));
+    const responses = () =>
+      Buffer.concat(out)
+        .toString("utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as RpcResponse);
+    const err: string[] = [];
+    const exit = run(["-C", f.cloneA, "mcp"], {
+      env: cliEnv(),
+      stdio: { stdin, stdout },
+      streams: { out: () => {}, err: (t) => err.push(t) },
+      commands: [...commands, slow],
+    });
+    const call = (id: number, text: string) => ({
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name: "demo_slow", arguments: { text } },
+    });
+    const ended = new Promise<void>((resolve) => stdin.once("end", resolve));
+    stdin.end(
+      [
+        {
+          jsonrpc: "2.0",
+          id: 0,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "test", version: "0" },
+          },
+        },
+        { jsonrpc: "2.0", method: "notifications/initialized" },
+        call(1, "一"),
+        call(2, "二"),
+      ]
+        .map((m) => `${JSON.stringify(m)}\n`)
+        .join(""),
+    );
+    await ended;
+    // 閉じた合図が行き渡っても、呼び出しは終わっておらず、応答も出ていない
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(finished).toEqual([]);
+    expect(responses().map((r) => r.id)).toEqual([0]);
+    release();
+    expect(await exit).toBe(0);
+    expect(err).toEqual([]);
+    const byId = new Map(responses().map((r) => [r.id, r]));
+    expect([...byId.keys()].sort()).toEqual([0, 1, 2]);
+    expect(body(byId.get(1)!).data).toEqual({ echoed: "一" });
+    expect(body(byId.get(2)!).data).toEqual({ echoed: "二" });
+  });
+
+  it("前からある版のクライアントは、名乗った版のまま initialize でつながる。新しい版の server/discover には、initialize に戻れるように「メソッドがない」と答える", async () => {
+    const f = await initializedFixture();
+    const connect = (protocolVersion: string) => ({
+      method: "initialize",
+      params: { protocolVersion, capabilities: {}, clientInfo: { name: "test", version: "0" } },
+    });
+    const versions = ["2024-10-07", "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+    for (const version of versions) {
+      const { code, results } = await session(
+        ["-C", f.cloneA],
+        [
+          connect(version),
+          { method: "tools/call", params: { name: "demo_echo", arguments: { text: version } } },
+        ],
+      );
+      expect(code, version).toBe(0);
+      expect(results[0]!.result, version).toMatchObject({
+        protocolVersion: version,
+        capabilities: { tools: {} },
+        serverInfo: { name: "deguboard" },
+      });
+      expect(body(results[1]!).data, version).toEqual({ echoed: version });
+    }
+    const probe = await session(["-C", f.cloneA], [{ method: "server/discover", params: {} }]);
+    expect(probe.results[0]!.error?.code).toBe(-32601);
+  });
+
   it("環境変数 DEGUBOARD_USER で主体名を渡すと、whoami の user_source が env になる", async () => {
     const f = await initializedFixture();
     const { code, results, err } = await session(
