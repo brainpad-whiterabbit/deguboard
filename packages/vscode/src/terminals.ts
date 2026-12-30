@@ -59,7 +59,8 @@ export interface ClipboardPaste {
  * - show の後に書き込みの一往復を待ってから貼るので、その間にメインスレッドが送り先を active にしている（書き込みを show の前に置くと待ちがなくなる）
  * - paste は警告の小窓を出す前にクリップボードを読むので、paste の await の後に戻して安全
  * clipboardKept は、依頼文がクリップボードに残っていること：最初に読めなかった（戻すものが分からない）か、戻す書き込みが失敗したとき。
- * 依頼文の書き込みと貼り付けの失敗はそのまま投げる（送れていない）
+ * 依頼文の書き込みと貼り付けの失敗はそのまま投げる（送れていない）。貼り付けの失敗は、元へ戻してから投げる。
+ * そのとき戻す書き込みも失敗したら、送れなかった理由を隠さないように貼り付けのエラーの方を投げる
  */
 export async function pasteViaClipboard(
   text: string,
@@ -71,16 +72,25 @@ export async function pasteViaClipboard(
   } catch {
     previous = undefined;
   }
+  /** 元の中身に戻す。失敗しても投げず、依頼文が残っているかを返す */
+  const restore = async (): Promise<TerminalSendResult> => {
+    if (previous === undefined) return { clipboardKept: true };
+    try {
+      await io.write(previous);
+      return { clipboardKept: false };
+    } catch {
+      return { clipboardKept: true };
+    }
+  };
   io.show();
   await io.write(text);
-  await io.paste();
-  if (previous === undefined) return { clipboardKept: true };
   try {
-    await io.write(previous);
-    return { clipboardKept: false };
-  } catch {
-    return { clipboardKept: true };
+    await io.paste();
+  } catch (e) {
+    await restore();
+    throw e;
   }
+  return restore();
 }
 
 /**
