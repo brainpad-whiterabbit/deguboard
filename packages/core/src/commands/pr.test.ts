@@ -10,7 +10,6 @@ import { resetGhCache } from "../git/facts.js";
 import { toIsoDateTime } from "../model/common.js";
 import type { Run } from "../model/run.js";
 import { putReviewRound, readReviewRounds } from "../run/record.js";
-import { readReviewFindings } from "../run/review-list.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { brief } from "./brief.js";
@@ -979,42 +978,58 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     expect(existsSync(list)).toBe(false);
   });
 
-  it("前の版が deguboard-local にだけ置いた一覧は、手直しの文と PR の本文に合わせて読み、次に一覧を書くときにデータのブランチへ移して手元から消す（t1247）", async () => {
-    const { ctx } = await prepared();
-    const at = toIsoDateTime(await afterTip(ctx, 60));
+  it("v1.6.0 以前の版が指摘の一覧を持つ回を deguboard-local に残していても、dg は失敗せず、その一覧を使わない。見直し直せば今の一覧で PR の ready まで進み、unclaim もできる（t1576）", async () => {
+    const { ctx, editedBody } = await prepared();
     const old = {
-      severity: "light" as const,
-      category: "受け入れ条件の漏れ",
-      cause: "ticket" as const,
-      file: null,
-      line: null,
-      reason: "前の版の一覧の指摘",
+      severity: "heavy" as const,
+      category: "不具合",
+      cause: "implementation" as const,
+      file: "src/a.ts",
+      line: 1,
+      reason: "前の版の重い指摘",
       fix: null,
     };
-    const wording = { ...old, category: "言い回し", reason: "前の版の軽い指摘" };
-    // 前の版の形：指摘の一覧を deguboard-local の回に持つ
-    await putReviewRound(ctx.repo, "t1", {
+    const light = {
+      ...old,
+      severity: "light" as const,
+      category: "言い回し",
+      reason: "前の版の軽い指摘",
+    };
+    // 今の版はこの形を書かないので、ファイルを直接置く
+    const local = path.join(ctx.repo.localDir, "review-findings", "t1.json");
+    await mkdir(path.dirname(local), { recursive: true });
+    const round = {
       run: null,
-      at,
-      review: { heavy: 0, light: 2, passed: true },
-      findings: [old, wording],
-    });
-    const list = path.join(ctx.repo.dataDir, "reviews", "t1.yaml");
-    expect(existsSync(list)).toBe(false);
+      at: toIsoDateTime(await afterTip(ctx, 60)),
+      review: { heavy: 1, light: 1, passed: false },
+      findings: [old, light],
+      handed: [light],
+    };
+    await writeFile(local, JSON.stringify({ ticket: "t1", rounds: [round] }));
+
+    // 読む側：指摘の文は出さず、手直しの文は一覧のないときと同じく貼る場所を空ける
     const fix = (await runCommand(brief, ctx, { ticket: "t1", role: "fix" })).data as {
       text: string;
     };
-    expect(fix.text).toContain("前の版の一覧の指摘");
-    // 一覧を書く操作（run handoff）が、前の版の回ごとデータのブランチへ移す
-    await runCommand(runHandoff, ctx, { ticket: "t1", findings: [wording] });
-    const moved = await readFile(list, "utf8");
-    expect(moved).toContain("前の版の一覧の指摘");
-    expect((await readReviewFindings(ctx.repo, "t1"))!.rounds).toEqual([
-      { at, findings: [old, wording], handed: [wording] },
-    ]);
-    // 手元には Run との結び付きだけが残る
-    const local = (await readReviewRounds(ctx.repo, "t1"))!.rounds;
-    expect(local).toEqual([{ run: null, at, review: { heavy: 0, light: 2, passed: true } }]);
+    expect(fix.text).toContain("(paste the list of findings here");
+    expect(fix.text).not.toContain("前の版の");
+    await runCommand(next, ctx, { ticket: "t1" });
+    const shown = (await runCommand(ticketShow, ctx, { ticket: "t1" })).data as TicketDetail;
+    expect(shown.review_findings).toBeNull();
+
+    // 書く側：sync の照合と見直し直しと PR の ready が通り、一覧と PR の本文に前の版の指摘は入らない
+    await runCommand(sync, ctx, {});
+    await reviewRound(ctx, 120, [{ severity: "light", category: "言い回し", reason: "今の指摘" }]);
+    const list = path.join(ctx.repo.dataDir, "reviews", "t1.yaml");
+    const listed = await readFile(list, "utf8");
+    expect(listed).toContain("今の指摘");
+    expect(listed).not.toContain("前の版の");
+    await runCommand(prReady, ctx, { ticket: "t1" });
+    const body = await editedBody();
+    expect(body).toContain("今の指摘");
+    expect(body).not.toContain("前の版の");
+    await runCommand(ticketUnclaim, asHuman(ctx), { ticket: "t1" });
+    expect(existsSync(list)).toBe(false);
   });
 
   it("本文の読み取りの失敗は本文を書き足せなかったと OperationError で返し、ready を呼ばない（t600）", async () => {
