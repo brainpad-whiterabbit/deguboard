@@ -24,7 +24,7 @@ after:
     - t1564
   t1577:
     - t1560
-pending_approval: true
+pending_approval: false
 details:
   t1550:
     scope: dg init の既定のブランチの検出と、base がないときの警告・要件・README/usage（英日）。--base-branch を渡したときと main があるときの値は変えない
@@ -106,3 +106,5 @@ details:
     scope: mise.toml の 3 つのタスクの説明と tsconfig.json のコメントだけ
     approach: 実際の対象と出力を確かめて、説明の文を合わせる
     tier: light
+approved_by: maji
+approved_at: 2026-12-30T17:09:19Z
