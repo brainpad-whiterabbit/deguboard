@@ -6,31 +6,17 @@
 // 節の画像を .playwright-mcp/ に出す。
 // ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
 
-import { access } from "node:fs/promises";
-import path from "node:path";
-import { chromium, type Browser, type Page } from "playwright-core";
-import { afterAll, beforeAll, expect, it } from "vitest";
-import { init, openContext, runCommand, workflowSet } from "../../packages/core/src/index.js";
-import { createFixture, type Fixture } from "../../packages/core/test/helpers/git-fixture.js";
-import { startServer } from "../../packages/server/src/index.js";
+import type { Page } from "playwright-core";
+import { expect, it } from "vitest";
+import { openContext, runCommand, workflowSet } from "../../packages/core/src/index.js";
 import { useLanguage } from "./language.js";
-
-const WEB_DIST = path.resolve(import.meta.dirname, "../../packages/web/dist");
+import { browser, fixture, server, setupServe } from "./serve.js";
 
 /** 広い画面での図の幅の上限（styles.css の .config-flow の max-width） */
 const MAX_WIDTH = 640;
 
-let fixture: Fixture;
-let server: { url: string; close(): Promise<void> };
-let browser: Browser;
-
-beforeAll(async () => {
-  await access(path.join(WEB_DIST, "index.html")).catch(() => {
-    throw new Error("packages/web/dist がない。先に mise run build を実行する");
-  });
-  fixture = await createFixture();
-  const ctx = await openContext({ cwd: fixture.cloneA, initialize: {} });
-  await runCommand(init, ctx, { template: "software-development" });
+setupServe(async () => {
+  const ctx = await openContext({ cwd: fixture.cloneA });
   // 5 つの権限の値・長い条件・長い名前と guide の独自の段階・外した段階を 1 つの図に出す
   await runCommand(workflowSet, ctx, {
     definition: {
@@ -57,14 +43,6 @@ beforeAll(async () => {
       },
     },
   });
-  server = await startServer({ cwd: fixture.cloneA, port: 0, user: "layout", staticDir: WEB_DIST });
-  browser = await chromium.launch();
-}, 120_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-  await fixture?.cleanup();
 });
 
 /** 図と文書の横のはみ出しと、線の位置を測る */

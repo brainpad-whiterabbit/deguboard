@@ -9,17 +9,12 @@
 // チケット詳細の検査は、表示言語の日本語と英語（language.ts）の両方で確かめる（t383）
 // ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
 
-import { access } from "node:fs/promises";
-import path from "node:path";
-import { chromium, type Browser, type Page } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { init, openContext, runCommand } from "../../packages/core/src/index.js";
-import { createFixture, type Fixture } from "../../packages/core/test/helpers/git-fixture.js";
-import { startServer } from "../../packages/server/src/index.js";
+import type { Page } from "playwright-core";
+import { describe, expect, it } from "vitest";
 import { LANGUAGES, useLanguage, type Language } from "./language.js";
+import { browser, call, server, setupServe } from "./serve.js";
 import { SETUP_OVERRIDE } from "./setup-override.js";
 
-const WEB_DIST = path.resolve(import.meta.dirname, "../../packages/web/dist");
 const SCHEMES = ["light", "dark"] as const;
 /** 本文を長くして、2 列でも左の列の中でスクロールできるようにする */
 const LONG_BODY = [
@@ -38,30 +33,7 @@ const LONG_BODY = [
 /** 長いモデル名。Run の 1 行に入らなければ省略され、横にスクロールしてはいけない */
 const LONG_MODEL = "a-very-long-model-name-for-checking-the-panel-run-list-layout-20261103";
 
-let fixture: Fixture;
-let server: { url: string; close(): Promise<void> };
-let browser: Browser;
-
-async function call<O = unknown>(name: string, input: Record<string, unknown>): Promise<O> {
-  const res = await fetch(`${server.url}api/commands/${name}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ input }),
-  });
-  const body = (await res.json()) as { ok: boolean; data: O; error?: unknown };
-  if (!body.ok) throw new Error(`${name} が失敗した: ${JSON.stringify(body.error)}`);
-  return body.data;
-}
-
-beforeAll(async () => {
-  await access(path.join(WEB_DIST, "index.html")).catch(() => {
-    throw new Error("packages/web/dist がない。先に mise run build を実行する");
-  });
-  fixture = await createFixture();
-  await runCommand(init, await openContext({ cwd: fixture.cloneA, initialize: {} }), {
-    template: "software-development",
-  });
-  server = await startServer({ cwd: fixture.cloneA, port: 0, user: "layout", staticDir: WEB_DIST });
+setupServe(async () => {
   await call("iteration.create", { name: "今週" });
   await call("iteration.start", { iteration: "s1" });
   await call("epic.create", { title: "パネルの配置を確かめる Epic" });
@@ -106,17 +78,6 @@ beforeAll(async () => {
     tier: { t2: "heavy" },
   });
   await call("plan.approve", { plan: "p1" });
-  browser = await chromium.launch().catch((error: unknown) => {
-    throw new Error(
-      `Chromium を起動できない。mise run playwright:install を実行する（${String(error)}）`,
-    );
-  });
-}, 120_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-  await fixture?.cleanup();
 });
 
 /** 幅 width・高さ height の ?surface=panel でチケット t2 の詳細を開き、Run と属性が出るまで待つ */
