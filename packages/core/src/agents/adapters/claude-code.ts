@@ -13,7 +13,7 @@
 //     分かれるので message.id で重ねない。subagents/ の外のファイルの isSidechain の行（古い版が親のファイルに書くサブエージェントの行）は数えない。
 //     同じファイルで期間が重なるほかの Run があれば、応答は ID が先に出ていて開いている Run のうち最も新しく始まったものにだけ数える（OverlapClaims）。
 //     ほかのファイルで ID が同じか先に出た Run には譲らない（その Run の記録はそちらのファイル）。すべて譲ったら量は 0
-//   - 探す範囲：projects/ の下のすべて（別の worktree・別のディレクトリで始めたセッションも）のうち、started_at より後に書かれたファイル。
+//   - 探す範囲：projects/ の下のすべて（別の worktree・別のディレクトリで始めたセッションも）のうち、started_at より後に書かれたファイル（更新時刻の刻みの分だけ前でも探す。transcript.ts の fresh）。
 //     どのファイルも Run の ID と譲る相手の ID が最初に出るまでと、finished_at を過ぎるまでしか読まない。数える行を読むのは選んだファイルだけ
 //   - ツールの回数：数える行の message.content の tool_use を、tool_use の id で重ねずに名前で種類に分けて数える（TOOL_KINDS）。
 //     最初に書く（write）までの読む・探すも数える。Bash はコマンドで種類を分けない
@@ -87,7 +87,7 @@ async function projectFiles(dir: string): Promise<string[]> {
   return files;
 }
 
-/** projects/ の下のすべての会話記録のうち、started_at より後に書かれたもの */
+/** projects/ の下のすべての会話記録のうち、started_at より後に書かれたもの（fresh） */
 async function allCandidates(query: UsageQuery, projects: string): Promise<string[]> {
   const files: string[] = [];
   for (const dir of await list(projects))
