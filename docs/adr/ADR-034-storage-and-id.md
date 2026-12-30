@@ -4,7 +4,7 @@
 
 ## 要約
 
-チケットなどのデータは orphan ブランチ `deguboard`（データのリモートでのブランチ名は config の `git.data_branch` で変えられる）に 1 件 1 ファイルで置き、ID は `t12` のような連番をそのままファイル名にする。作成は採番から push までを 1 単位にし、衝突は push の拒否で検出する。取り込みはフィールド単位のマージドライバで行い、config.yaml と workflows は行単位のままにする。1 つのカンバンが 1 つの区切りで、カンバンの中を分ける単位（Project）は持たない。
+チケットなどのデータは orphan ブランチ `deguboard`（データのリモートでのブランチ名は config の `git.data_branch` で変えられる）に 1 件 1 ファイルで置き、ID は `t12` のような連番をそのままファイル名にする。作成は採番から push までを 1 単位にし、衝突は push の拒否で検出する。取り込みはフィールド単位のマージドライバで行い、人が手で書く設定（`config.yaml` と `workflow.yaml`）は行単位のままにする。1 つのカンバンが 1 つの区切りで、カンバンの中を分ける単位（Project）は持たない。
 
 ## 背景
 
@@ -42,9 +42,9 @@
 
 ### 同期の競合：フィールド単位でマージする
 
-- 取り込みは rebase で行い、git のマージドライバを、チケット・墓標・Epic の Markdown と、`plans/`・`iterations/`・`labels.yaml` の YAML に当てる。規則の正本は core の `git/merge.ts`
+- 取り込みは rebase で行い、git のマージドライバを、チケット・Epic・Plan・Iteration・ラベルの語彙に当てる。当てるファイルと規則の正本は core の `git/merge.ts`
 - frontmatter と素の YAML（最上位）はフィールドごとに 3-way で決め、片側だけ変えた値を採る。両側が違う値に変えたフィールドと本文の同じ行のぶつかりを競合にする。ただし両側が同じ状態で、状態と一緒に書く時刻だけがずれたときは早い方を採り（SY-4）、消さずに足すだけの記録（Iteration の `checkpoints`）は和集合にする
-- `config.yaml` と `workflow.yaml` は当てず、行単位のマージのままにする
+- 人が手で書く設定（`config.yaml` と `workflow.yaml`）には当てず、行単位のマージのままにする。ほかに当てないファイルは `dg sync --help`
 - 登録は `dg init` と `dg sync` が行い、ドライバは絶対パスで指す。`.gitattributes` はデータのブランチにコミットし、既にあるものには足りない行を足す
 - VS Code 拡張の同期も、同梱の `dg` を呼ぶドライバを登録する
 
