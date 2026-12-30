@@ -83,7 +83,7 @@ reviews/t12.yaml            # 見直しの片付いていない指摘（RN-11）
 
 1 つのカンバンが 1 つの区切りで、カンバンの中を分ける単位（Project）は持たない。チケットは Epic・Iteration・ラベルで束ね、別の区切りが要るときはカンバンを分ける（5.1。理由は [ADR-034](adr/ADR-034-storage-and-id.md)）。
 
-前の版が書いた `project` の項目は読めて、書くときに消える（DT-2）。前の版の `projects/` と config の `default_project` は、`dg` が同期か書き込みのときに印を付けたコミットで一度だけ消す（細部は `packages/core/src/git/retire-projects.ts`）。
+前の版が書いた `project` の項目は読めて、書くときに消える（DT-2）。
 
 ### 5.4 Ticket（`tickets/t12.md`）
 

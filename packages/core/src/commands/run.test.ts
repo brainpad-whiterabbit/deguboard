@@ -966,22 +966,6 @@ describe("run review-result（見直しの結果。RN-9）", () => {
     });
   });
 
-  it("前の版が日本語で書いた「結果の記録なし」の failure も、結果を書けば success に直す（t943）", async () => {
-    const ctx = await prepared();
-    const review = await start(ctx, "t1", "review");
-    await runCommand(runFinish, ctx, {
-      run: review.id,
-      result: "failure",
-      error: "見直し役が結果を記録せずに終わった（dg run review-result で書く）",
-    });
-    expect((await record(ctx, "t1", 0, 1)).data).toMatchObject({
-      id: review.id,
-      result: "success",
-      error: null,
-      review: { heavy: 0, light: 1 },
-    });
-  });
-
   it("dg が Run を閉じるときに書く error は英語で、前の版が日本語で書いた error は書いたまま出す（CL-8、t943）", async () => {
     for (const error of [
       REVIEW_UNRECORDED,

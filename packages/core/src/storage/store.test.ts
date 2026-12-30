@@ -326,17 +326,13 @@ describe("Store", () => {
     ).toBe(true);
   });
 
-  it("前の版が書いた config の default_workflow と default_project は誤りにせずに読み、値に出さず、config を書くときに消える", async () => {
+  it("前の版が書いた config の default_workflow は誤りにせずに読み、値に出さず、config を書くときに消える", async () => {
     const root = await fixture({});
     const config = path.join(root, "config.yaml");
-    await writeFile(
-      config,
-      "default_project: web\ndefault_workflow: custom # 前の版のキー\ncommit:\n  mode: batch\n",
-    );
+    await writeFile(config, "default_workflow: custom # 前の版のキー\ncommit:\n  mode: batch\n");
     const store = await Store.open(root);
     expect(store.issues).toEqual([]);
     expect(store.config).not.toHaveProperty("default_workflow");
-    expect(store.config).not.toHaveProperty("default_project");
     expect(store.config.commit.mode).toBe("batch");
     // 読むだけではファイルを変えない
     expect(await readFile(config, "utf8")).toContain("default_workflow: custom");
@@ -438,19 +434,6 @@ describe("Store", () => {
     expect(await readFile(path.join(root, "tickets/t1.md"), "utf8")).toContain(
       "labels: [frontend]",
     );
-  });
-
-  it("projects/ が残っていても、Project の Workflow は config の値に出さず、default_project も値に出さない", async () => {
-    const root = await fixture({
-      "projects/default.yaml": "id: default\nname: Default\nworkflow: software-development\n",
-      "projects/web.yaml": "id: web\nname: Web\nworkflow: general\n",
-    });
-    const config = path.join(root, "config.yaml");
-    await writeFile(config, "default_project: web\n");
-    const store = await Store.open(root);
-    expect(store.issues).toEqual([]);
-    expect(store.config).not.toHaveProperty("default_workflow");
-    expect(store.config).not.toHaveProperty("default_project");
   });
 
   it("参照の整合を検査し、依存の循環を見つける", async () => {
