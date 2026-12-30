@@ -5,13 +5,13 @@
 //     効いている予約は holdingReservation、読み書きは reservations.ts）が claim・予約・dg next を止めるかも、同じ関数で決める。
 //     `--reserve` の予約は decideReservation、claim が push の前に書く予約は decideClaimReservation、取れなかった claim の
 //     予約の戻し方は decideReservationRollback。呼んだセッションの記録（予約と claim の記録）を書けるかは recordableSession
-//   - decideClaim：新しい claim に進むか・もう一度の claim か・拒否か。ticket.ts の ticketClaim が、書き込みの中（取り込みと索引の
+//   - decideClaim：新しい claim に進むか・もう一度の claim か・拒否か。ticket-claim.ts の ticketClaim が、書き込みの中（取り込みと索引の
 //     読み直しの後）で呼ぶ。push が拒否されて最新の状態からやり直す（git/write.ts の cas）たびに、やり直した後の値で決め直される
 //   - decideReclaim：もう一度の claim を拒むか（ブランチは変えられない）、手直しの始まりとして進めるか
 //     （Run を開くかは run-open-judge.ts の decideRunOpen）
-// 境目の方針（requires・decide）と担当の付け替えの許可、ブランチ名が使えるかは、事実を読むので ticket.ts に残す。
+// 境目の方針（requires・decide）と担当の付け替えの許可、ブランチ名が使えるか（ticket.ts の requireBranchAvailable）は、事実を読むので ticket-claim.ts が確かめる。
 // 前の手直しの Run の閉じ方は run-close-judge.ts の decidePreviousFixRunClose。組み合わせは claim-judge.test.ts が git なしで確かめ、
-// git を通すテスト（commands-flow-reclaim.test.ts）は経路の代表だけを見る
+// git を通すテスト（ticket-claim-again.test.ts）は経路の代表だけを見る
 
 import { OperationError, UsageError, type DeguboardError } from "../errors.js";
 import { sameUser, type ActorKind } from "../model/actor.js";
@@ -333,7 +333,7 @@ const OPERATION_WORDS: Record<SessionOperation, { did: string; cannot: string; m
  *   - セッションがわからない呼び出し（フックもセッション ID もない製品）は、別のセッションと言えないので止めずに知らせる
  *   - --take-over は越えて、引き継いだことを知らせる
  *   - ほかは拒み、記録したセッションと越え方を示す
- * 記録を書く・移す・消すのは行う側（claim-sessions.ts・reservations.ts と ticket.ts）
+ * 記録を書く・移す・消すのは行う側（claim-sessions.ts・reservations.ts と ticket-claim.ts）
  */
 export function decideSessionClaim(f: SessionClaimFacts): SessionClaimDecision {
   const { record, ticket } = f;

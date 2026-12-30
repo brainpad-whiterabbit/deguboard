@@ -56,6 +56,7 @@ const coreFiles = [
   "packages/core/src/workflow/conditions.ts",
   "packages/core/src/model/workflow.ts",
   "packages/core/src/commands/ticket.ts",
+  "packages/core/src/commands/ticket-claim.ts",
   "packages/core/src/commands/iteration.ts",
   "packages/core/src/commands/epic.ts",
   "packages/core/src/commands/plan.ts",

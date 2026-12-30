@@ -33,7 +33,8 @@ import { orphanReviewRuns } from "./orphan-review.js";
 import { prReady, type PrAdvanceView } from "./pr.js";
 import { runFinish, runReviewResult, runStart } from "./run.js";
 import { configSet, init, lint, sync } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketUpdate } from "./ticket.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {

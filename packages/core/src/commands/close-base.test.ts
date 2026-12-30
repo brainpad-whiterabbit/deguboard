@@ -26,7 +26,8 @@ import { epicClose, epicCreate, epicReopen, epicUpdate } from "./epic.js";
 import { iterationClose, iterationCreate, iterationUpdate } from "./iteration.js";
 import { next, type NextStep } from "./next.js";
 import { configSet, sync } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);
 

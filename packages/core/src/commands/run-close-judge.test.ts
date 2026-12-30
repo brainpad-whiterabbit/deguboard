@@ -1,7 +1,7 @@
 // Run を開く操作が、開いたままの前の手直しの Run を閉じるか・その結果・finished_at の決定の組み合わせ（区切り・push の時刻・
 // セッション・step・二重起動）と、move に付随して閉じる Run（runsClosedByMove）・区切りの前後（startsAtOrAfterFixRun）を、
 // git なしで確かめる。事実を集めて閉じる経路（最後の push の読み取り・セッションの決め方・
-// 閉じる書き込み・別の文脈が先に閉じた Run）は commands-flow-reclaim.test.ts の代表の件が見る。
+// 閉じる書き込み・別の文脈が先に閉じた Run）は ticket-claim-again.test.ts の代表の件が見る。
 // fixRunFinishedAt そのものの組み合わせは run.test.ts、照合が閉じる手直しの Run は reconcile-judge.test.ts
 import { describe, expect, it } from "vitest";
 import type { Status } from "../model/common.js";
