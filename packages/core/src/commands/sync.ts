@@ -50,7 +50,13 @@ import {
 } from "../model/run.js";
 import { parseAcceptance, type Ticket } from "../model/ticket.js";
 import { basesInUse } from "../model/ticket-base.js";
-import { dropRunning, peekRunningRuns, pruneTranscripts, readRunningRuns } from "../run/record.js";
+import {
+  dropRunning,
+  failedPruneWarning,
+  peekRunningRuns,
+  pruneTranscripts,
+  readRunningRuns,
+} from "../run/record.js";
 import { removeReviewList } from "../run/review-list.js";
 import type { Doc } from "../storage/documents.js";
 import { retargetWork, type RetargetedBase } from "./base-retarget.js";
@@ -841,20 +847,17 @@ async function reconcileLocked(
  * 期間の中の Run を集計のないものと取り違えて消すため
  */
 async function pruneExpiredTranscripts(ctx: CommandContext, warnings: string[]): Promise<void> {
-  const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
   try {
     const { failed } = await pruneTranscripts(
       ctx.repo,
       (id) => ctx.store.runs.get(id as RunId)?.data,
       ctx.now(),
     );
-    if (failed.length > 0)
-      warnings.push(
-        `Cannot delete ${failed.length} expired conversation record paths in deguboard-local/transcripts/ (${failed[0]!.id}: ${reasonOf(failed[0]!.error)}). The next dg sync tries again`,
-      );
+    const warning = failedPruneWarning(failed);
+    if (warning) warnings.push(warning);
   } catch (error) {
     warnings.push(
-      `Cannot delete the expired conversation record paths in deguboard-local/transcripts/: ${reasonOf(error)}. The next dg sync tries again`,
+      `Cannot delete the expired conversation record paths in deguboard-local/transcripts/: ${error instanceof Error ? error.message : String(error)}. The next dg sync tries again`,
     );
   }
 }

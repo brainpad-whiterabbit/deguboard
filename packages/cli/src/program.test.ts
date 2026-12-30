@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -625,6 +625,26 @@ describe("dg", () => {
     expect(
       (await dg(f.cloneA, ["--json", "run", "recent", "--iteration", "s9"])).json().data,
     ).toEqual([]);
+  });
+
+  it("run prune-transcripts は、消せなかった会話記録のパスの警告を --json の warnings と人向けの出力の両方に出す（t1531）", async () => {
+    const f = await fixture();
+    await dg(f.cloneA, ["init"]);
+    // ディレクトリは unlink できない（権限で消せない形は root で動かすと消せてしまう）
+    const id = "r20200101-000000-abcd";
+    await mkdir(path.join(f.cloneA, ".git/deguboard-local/transcripts", `${id}.json`), {
+      recursive: true,
+    });
+    const warning = `Cannot delete 1 expired conversation record paths in deguboard-local/transcripts/ (${id}: `;
+    const json = await dg(f.cloneA, ["--json", "run", "prune-transcripts"]);
+    expect(json.json()).toMatchObject({
+      ok: true,
+      data: { removed: [], kept: 1 },
+      warnings: [expect.stringContaining(warning)],
+    });
+    const text = await dg(f.cloneA, ["run", "prune-transcripts"]);
+    expect(text.code).toBe(0);
+    expect(text.err).toContain(`Warning: ${warning}`);
   });
 
   it("拒否された遷移は終了コード 1 と error.code、入力の誤りと未知のコマンドは 2", async () => {

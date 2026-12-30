@@ -2535,6 +2535,36 @@ describe("run prune-transcripts（会話記録の場所の片付け。RN-3・MT-
     expect(r.warnings.filter((w) => w.includes("transcripts"))).toEqual([]);
   });
 
+  it("消せなかった場所は removed に入れずに kept に数え、件数と理由を警告する。--dry-run は消すことになるものとして返し、警告しない", async () => {
+    const { ctx, dir, startAt, finish, entries } = await located();
+    const old = await finish(await startAt("t1", "implement", "s1/subagents/agent-a.jsonl"));
+    // ディレクトリは unlink できない（権限で消せない形は root で動かすと消せてしまう）
+    const stuck = ["r20200101-000000-abcd", "r20200102-000000-abcd"];
+    for (const id of stuck) await mkdir(path.join(dir, `${id}.json`));
+    ctx.now = () => new Date(Date.parse(old.finished_at!) + TRANSCRIPT_RETENTION_DAYS * 86400_000);
+
+    const dry = await runCommand(runPruneTranscripts, ctx, { dry_run: true });
+    expect(dry.data).toEqual({
+      removed: [
+        ...stuck.map((id) => ({ id, reason: "orphan" })),
+        { id: old.id, reason: "expired" },
+      ],
+      kept: 0,
+    });
+    expect(dry.warnings).toEqual([]);
+
+    const r = await runCommand(runPruneTranscripts, ctx, {});
+    expect(r.data).toEqual({ removed: [{ id: old.id, reason: "expired" }], kept: 2 });
+    expect(r.warnings).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `^Cannot delete 2 expired conversation record paths in deguboard-local/transcripts/ \\(${stuck[0]}: E[A-Z]+: .*\\)\\. The next dg sync tries again$`,
+        ),
+      ),
+    ]);
+    expect(await entries()).toEqual(stuck.map((id) => `${id}.json`));
+  });
+
   it("sync は消せない場所があっても止まらず、ほかを消して警告する", async () => {
     const { ctx, dir, startAt, finish, entries } = await located();
     const stuck = await finish(await startAt("t1", "implement", "s1/subagents/agent-a.jsonl"));

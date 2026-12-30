@@ -570,13 +570,19 @@ export interface PrunedTranscript {
   reason: "expired" | "orphan";
 }
 
+/** 消す対象だが、ファイルを消せなかった会話記録のパスと、そのエラー */
+interface FailedPrune {
+  id: string;
+  error: unknown;
+}
+
 /**
  * deguboard-local/transcripts/ から、要らなくなった会話記録のパスを消す（RN-3）。消すのは、終了の時刻から期間を過ぎた Run と、
  * 実行中の記録も runs/ の集計もない ID のもの。期間の中の Run・実行中の Run と同じファイルを指すものは、その Run の数え始め
  * （同じファイルを先に使った Run の終わり。Adapter が others で見る）に要るので残す。start・finish と同じロックの中で、実行中の記録を見てから集計のファイルを見る
  * （finish は集計を書いてから実行中の記録を消すので、間に閉じた Run を集計のないものと取り違えない）。
  * closed は索引の閉じた Run。集計のファイルがあって索引にない Run（読んだ後に閉じたもの）は期間の中として残す。
- * failed は removed のうちファイルを消せなかったもの（既になかったものは含まない）
+ * failed は消す対象のうちファイルを消せなかったもの（既になかったものは含まない）。まだ残っているので removed に入れず、kept に数える
  */
 export async function pruneTranscripts(
   repo: RunDirs,
@@ -586,7 +592,7 @@ export async function pruneTranscripts(
 ): Promise<{
   removed: PrunedTranscript[];
   kept: number;
-  failed: { id: string; error: unknown }[];
+  failed: FailedPrune[];
 }> {
   const dir = path.join(repo.localDir, TRANSCRIPTS_DIR);
   return withRunLock(repo, async () => {
@@ -614,21 +620,32 @@ export async function pruneTranscripts(
       if (reason) candidates.push({ id, reason });
       else if (paths.has(id)) keptPaths.add(paths.get(id)!);
     }
-    const removed = candidates.filter(
+    const targets = candidates.filter(
       (c) => c.reason === "orphan" || !keptPaths.has(paths.get(c.id) ?? ""),
     );
-    const failed: { id: string; error: unknown }[] = [];
-    if (!dryRun) {
-      for (const { id } of removed) {
-        try {
-          await unlink(path.join(repo.localDir, transcriptPath(id)));
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") failed.push({ id, error });
+    const removed: PrunedTranscript[] = [];
+    const failed: FailedPrune[] = [];
+    for (const target of targets) {
+      try {
+        if (!dryRun) await unlink(path.join(repo.localDir, transcriptPath(target.id)));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          failed.push({ id: target.id, error });
+          continue;
         }
       }
+      removed.push(target);
     }
     return { removed, kept: ids.length - removed.length, failed };
   });
+}
+
+/** 消せなかった会話記録のパスの警告（sync と run prune-transcripts が同じ文で出す）。なければ undefined。理由は最初の 1 件のもの */
+export function failedPruneWarning(failed: readonly FailedPrune[]): string | undefined {
+  const first = failed[0];
+  if (!first) return undefined;
+  const reason = first.error instanceof Error ? first.error.message : String(first.error);
+  return `Cannot delete ${failed.length} expired conversation record paths in deguboard-local/transcripts/ (${first.id}: ${reason}). The next dg sync tries again`;
 }
 
 /**

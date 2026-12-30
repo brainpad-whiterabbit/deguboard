@@ -65,6 +65,7 @@ import {
   dropRunning,
   finishRun,
   isLiveSubagent,
+  failedPruneWarning,
   pruneTranscripts,
   readRunningRuns,
   readTranscriptPaths,
@@ -1491,14 +1492,14 @@ export const runRefresh = defineCommand({
 export interface RunPruneTranscriptsResult {
   /** 消した（--dry-run では消すことになる）会話記録のパスの Run の ID と理由 */
   removed: PrunedTranscript[];
-  /** 残した数 */
+  /** 残っている数（残したものと、消せなかったもの） */
   kept: number;
 }
 
 export const runPruneTranscripts = defineCommand({
   name: "run.prune-transcripts",
   group: "run",
-  summary: `Delete the conversation record paths in deguboard-local/transcripts/ on this machine for Runs more than ${TRANSCRIPT_RETENTION_DAYS} days past their finished_at (expired), and for IDs that have neither a running record nor an aggregate in runs/ (orphan). Records that point to the same file as a Run in the window are kept. Runs deleted here are not re-read by run refresh. Nothing is written to Git. dg sync deletes the same records each time it runs, so run this only to delete them without a sync or to see what would be deleted. With --dry-run nothing is deleted; only what would be deleted is returned`,
+  summary: `Delete the conversation record paths in deguboard-local/transcripts/ on this machine for Runs more than ${TRANSCRIPT_RETENTION_DAYS} days past their finished_at (expired), and for IDs that have neither a running record nor an aggregate in runs/ (orphan). Records that point to the same file as a Run in the window are kept. Runs deleted here are not re-read by run refresh. Nothing is written to Git. dg sync deletes the same records each time it runs, so run this only to delete them without a sync or to see what would be deleted. The ones that cannot be deleted are left out of removed and counted in kept, and warnings give how many there are and the reason. With --dry-run nothing is deleted; only what would be deleted is returned`,
   input: z.object({
     dry_run: z.boolean().optional().describe("Delete nothing; return only what would be deleted"),
   }),
@@ -1506,14 +1507,15 @@ export const runPruneTranscripts = defineCommand({
   write: true,
   needs: "store",
   async run(ctx, input) {
-    const { removed, kept } = await pruneTranscripts(
+    const { removed, kept, failed } = await pruneTranscripts(
       ctx.repo,
       (id) => ctx.store.runs.get(id as RunId)?.data,
       ctx.now(),
       input.dry_run ?? false,
     );
     const result: RunPruneTranscriptsResult = { removed, kept };
-    return ok(result);
+    const warning = failedPruneWarning(failed);
+    return ok(result, undefined, warning ? [warning] : []);
   },
 });
 
