@@ -27,7 +27,8 @@ import { runCommand, type CommandContext } from "./define.js";
 import { assignTargetKinds } from "./flow.js";
 import { commands } from "./registry.js";
 import { commit, configSet, init } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketMove, ticketShow } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketMove, ticketShow } from "./ticket.js";
 import { workflowSet, workflowShow, workflowValidate } from "./workflow.js";
 
 const cleanups: Array<() => Promise<void>> = [];

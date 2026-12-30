@@ -21,15 +21,14 @@ import { prMerge, prReady, type PrAdvanceView } from "./pr.js";
 import { ready, type ReadyView } from "./ready.js";
 import { runFinish, runHandoff, runReviewResult, runStart } from "./run.js";
 import { configSet, init, sync } from "./setup.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
 import {
   ticketCheck,
-  ticketClaim,
   ticketCreate,
   ticketDelete,
   ticketList,
   ticketMove,
   ticketShow,
-  ticketUnclaim,
   ticketUpdate,
   type TicketDetail,
   type TicketRow,

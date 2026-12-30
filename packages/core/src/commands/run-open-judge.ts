@@ -3,7 +3,7 @@
 // だけにする（t1303）。親が自分で開く Run は、待った秒数を数えられず、親の長い文脈が使用量に入るのでほかの Run と比べられず、
 // 止まっても返事待ちの印が付かないので人の指示を待つ間も実行中に見える。フックが届かないセッションでは印で頼んでも Run が
 // 開かないので、今までどおり claim と run start が開く。フックが届いているかを読むのは hook-sessions.ts の agentHooksReach、
-// 決まったとおりに行うのは ticket.ts と run.ts。組み合わせは run-open-judge.test.ts が確かめる
+// 決まったとおりに行うのは ticket-claim.ts と run.ts。組み合わせは run-open-judge.test.ts が確かめる
 
 import type { ActorKind } from "../model/actor.js";
 

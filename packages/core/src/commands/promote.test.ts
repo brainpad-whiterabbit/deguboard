@@ -24,14 +24,8 @@ import { judgeCheck } from "./gate-check.js";
 import { gate } from "./gate.js";
 import { prMerge, type PrAdvanceView } from "./pr.js";
 import { configSet, sync } from "./setup.js";
-import {
-  ticketClaim,
-  ticketCreate,
-  ticketImport,
-  ticketShow,
-  ticketUnclaim,
-  ticketUpdate,
-} from "./ticket.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
+import { ticketCreate, ticketImport, ticketShow, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);
 

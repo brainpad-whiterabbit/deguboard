@@ -20,7 +20,8 @@ import { next, type NextStep } from "./next.js";
 import { ready } from "./ready.js";
 import { runReviewResult } from "./run.js";
 import { configSet, init, sync } from "./setup.js";
-import { ticketCheck, ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCheck, ticketCreate, ticketUpdate } from "./ticket.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {

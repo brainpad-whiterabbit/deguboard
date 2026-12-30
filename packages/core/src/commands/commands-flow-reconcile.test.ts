@@ -14,15 +14,8 @@ import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { runFinish } from "./run.js";
 import { commit, configSet, sync } from "./setup.js";
-import {
-  ticketCheck,
-  ticketClaim,
-  ticketCreate,
-  ticketMove,
-  ticketShow,
-  ticketUnclaim,
-  ticketUpdate,
-} from "./ticket.js";
+import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
+import { ticketCheck, ticketCreate, ticketMove, ticketShow, ticketUpdate } from "./ticket.js";
 import {
   initializedBothFixture,
   initializedFixture,
