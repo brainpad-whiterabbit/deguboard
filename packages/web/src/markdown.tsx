@@ -23,7 +23,7 @@ const ACCEPTANCE_NAMES: (typeof BODY_HEADINGS)["acceptance"] = {
   en: "Acceptance criteria",
   ja: "受け入れ条件",
 };
-/** core の ticket.ts の ACCEPTANCE_HEADING と CHECK_LINE と同じ形。節は最初の見出しから次の `## ` の行まで */
+/** 次の 2 つは、core の ticket.ts の bodyHeadingPattern("acceptance") と CHECK_LINE に合わせた形。節は最初の見出しから次の `## ` の行まで */
 const ACCEPTANCE_HEADING = new RegExp(
   `^## (?:${ACCEPTANCE_NAMES.en}|${ACCEPTANCE_NAMES.ja})[ \\t]*$`,
   "i",

@@ -194,9 +194,9 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 
 同じ中身のコードには、`check`・`test:layout`・`test:vscode` を 1 回ずつにする。
 
-- **PR の作業**：`test:vscode` は見直しの前の検査が回す（版を上げると `packages/vscode/package.json` が変わるため）。手で回すのは `test:layout` と `audit` だけにし、通した先端の SHA を PR の本文に書く
+- **PR の作業**：`test:vscode` は見直しの前の検査が回す（版を上げると `packages/vscode/package.json` が変わるため）。手で回すのは `test:layout` と `audit` だけにし、通した先端の SHA を PR の本文に書く。`test:layout` を通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で `test:layout` を回し直し、本文の SHA を書き換える（回し直さないと、3 つの検査がすべて通った先端がなくなり、マージ後に全部回すことになる）
 - **`dg pr ready`**：`check` を回す。手では回さない
-- **マージ後**：main の tree を、検査済みの先端（`check`・`test:layout`・`test:vscode` がすべて通ったコミット）の tree と比べる。同じなら `audit` と VSIX の作成だけにする。違うとき（検査の後に base を取り込んだときなど）は、タグを打つ前に `mise run check && mise run test:layout && mise run test:vscode` を全部回す
+- **マージ後**：main の tree を、検査済みの先端（`check`・`test:layout`・`test:vscode` がすべて通ったコミット）の tree と比べる。同じなら `audit` と VSIX の作成だけにする。違うとき（検査の後に base を取り込み、回し直していないときなど）は、タグを打つ前に `mise run check && mise run test:layout && mise run test:vscode` を全部回す
 
 `audit` を公開の直前にも回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。
 
