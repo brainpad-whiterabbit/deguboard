@@ -1,11 +1,12 @@
 // git.data_remote にデータのリポジトリの URL を書く（t1261）。dg は URL を手元のリモートの名前に結び、なければ足す。
 // 比べ方と結び方の組み合わせは model/remote-url.test.ts が網羅し、ここは git を通す経路の代表を確かめる
 
-import { rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { addDataRemote, git, type Fixture } from "../../test/helpers/git-fixture.js";
-import { fixture, runCleanups } from "../../test/helpers/commands-context.js";
+import { cleanups, fixture, runCleanups } from "../../test/helpers/commands-context.js";
 import type { OperationError } from "../errors.js";
 import { resolveDataRemote, resolveRepoPaths } from "../git/repo.js";
 import { DATA_REMOTE_NAME } from "../model/remote-url.js";
@@ -335,5 +336,79 @@ describe("git.data_remote に URL を書く", () => {
       value: "ssh://git@example.com/acme/kanban.git",
       local: true,
     });
+  });
+});
+
+describe("データのリモートの URL の認証情報（t1553）", () => {
+  const TOKEN = "dummy-token";
+  const URL_WITH_TOKEN = `https://${TOKEN}@example.invalid/team/kanban.git`;
+  const AUTH_FAILURE_SHOWN =
+    "fatal: could not read Password for 'https://example.invalid': terminal prompts disabled";
+
+  /**
+   * データのリモート data への fetch と push だけ、サーバーが認証を求めたときの git の文で失敗させ、ほかは本物の git に渡す
+   * （本物のトークンも外のホストも使わず、core のテストはサーバーも立てない）。git は接続の失敗と違い、この文の利用者名を伏せない
+   */
+  async function withAuthFailure<T>(fn: () => Promise<T>): Promise<T> {
+    const bin = await realpath(await mkdtemp(path.join(os.tmpdir(), "deguboard-fake-git-")));
+    cleanups.push(() => rm(bin, { recursive: true, force: true }));
+    const before = process.env["PATH"];
+    await writeFile(
+      path.join(bin, "git"),
+      `#!/bin/sh
+remote_call=
+to_data=
+for a in "$@"; do
+  case "$a" in
+    fetch|push) remote_call=1 ;;
+    data) to_data=1 ;;
+  esac
+done
+if [ -n "$remote_call" ] && [ -n "$to_data" ]; then
+  echo "fatal: could not read Password for 'https://${TOKEN}@example.invalid': terminal prompts disabled" >&2
+  exit 128
+fi
+PATH='${before}' exec git "$@"
+`,
+    );
+    await chmod(path.join(bin, "git"), 0o755);
+    // runGit は呼ぶたびに process.env を読む
+    process.env["PATH"] = `${bin}${path.delimiter}${before ?? ""}`;
+    try {
+      return await fn();
+    } finally {
+      process.env["PATH"] = before;
+    }
+  }
+
+  it("データの取得と送信が認証で失敗したとき、警告にトークンを出さない。リモートの URL の照合は書いたままの URL で続く", async () => {
+    const { f, a } = await boardByName();
+    // 利用者名の位置にトークンを書いた URL（git remote add はそのまま受ける）
+    await git(f.cloneA, ["remote", "set-url", "data", URL_WITH_TOKEN]);
+    const { synced, created } = await withAuthFailure(async () => {
+      const ctx = await openContext({ cwd: f.cloneA, actor });
+      const synced = await runCommand(sync, ctx, {});
+      // 手元に送るコミットを作ってから、書き込みの後の送信を失敗させる
+      const created = await runCommand(ticketCreate, ctx, { title: "B" });
+      return { synced, created };
+    });
+    expect(synced.warnings).toContain(`Cannot fetch from the remote: ${AUTH_FAILURE_SHOWN}`);
+    expect(created.write).toMatchObject({ committed: true, pushed: false });
+    expect(created.warnings.join("\n")).toContain(AUTH_FAILURE_SHOWN);
+    const again = await withAuthFailure(async () =>
+      runCommand(sync, await openContext({ cwd: f.cloneA, actor }), {}),
+    );
+    expect(again.warnings).toContain(`Cannot push: ${AUTH_FAILURE_SHOWN}`);
+    for (const result of [synced, created, again])
+      expect(JSON.stringify(result)).not.toContain(TOKEN);
+    // 標準出力は変えない：git から読む URL は書いたままで、認証情報の違う同じリポジトリの値を同じリモートに結ぶ
+    expect(await urlOf(f.cloneA, "data")).toBe(URL_WITH_TOKEN);
+    await runCommand(configSet, a, {
+      key: "git.data_remote",
+      value: "https://example.invalid/team/kanban",
+      local: true,
+    });
+    expect((await openContext({ cwd: f.cloneA, actor })).repo.dataRemote).toBe("data");
+    expect(await remotesOf(f.cloneA)).toEqual(["data", "origin"]);
   });
 });

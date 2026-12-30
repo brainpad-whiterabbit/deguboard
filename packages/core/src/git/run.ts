@@ -2,6 +2,7 @@
 
 import { execFile } from "node:child_process";
 import path from "node:path";
+import { redactUrlCredentials } from "../model/remote-url.js";
 
 export interface ExecResult {
   stdout: string;
@@ -11,9 +12,21 @@ export interface ExecResult {
 
 export type GitErrorKind = "missing" | "exit" | "timeout";
 
+/**
+ * 失敗の文に入る URL の認証情報の扱い。git と gh は伏せる（redact）。ほかのプログラム（runProcess）は書いたまま出す。
+ * 伏せるのは失敗の文になるものだけ：エラーの文（コマンドの行と stderr）、エラーに載せる引数、結果の stderr。
+ * 標準出力は変えない（リモートの URL を読んで照合に使う。git remote get-url・git config --get-regexp）。
+ * git は接続の失敗では URL を自分で伏せるが、認証の失敗では利用者名の位置のトークンを残す
+ * （could not read Password for 'https://<token>@host'）。fetch・push・ls-remote のどれを呼ぶ側も stderr をそのまま警告や
+ * エラーに載せるので、呼ぶ側ごとでなく、文を作るここで通す（t1553）
+ */
+type Shown = (text: string) => string;
+const asWritten: Shown = (text) => text;
+
 export class GitError extends Error {
   constructor(
     readonly kind: GitErrorKind,
+    /** 呼んだ引数（git と gh は、URL の認証情報を伏せたもの） */
     readonly args: readonly string[],
     readonly result: ExecResult | undefined,
     message: string,
@@ -57,7 +70,10 @@ function exec(
   args: readonly string[],
   cwd: string,
   opts: RunOptions,
+  shown: Shown,
 ): Promise<ExecResult> {
+  /** エラーに載せる引数（実際に呼ぶ引数は args のまま） */
+  const shownArgs = args.map(shown);
   return new Promise((resolve, reject) => {
     const child = execFile(
       file,
@@ -69,21 +85,22 @@ function exec(
         maxBuffer: 64 * 1024 * 1024,
         encoding: "utf8",
       },
-      (error, stdout, stderr) => {
+      (error, stdout, rawStderr) => {
+        const stderr = shown(rawStderr);
         const e = error as
           | (NodeJS.ErrnoException & { code?: number | string; killed?: boolean; signal?: string })
           | null;
         if (e && e.code === "ENOENT") {
-          reject(new GitError("missing", args, undefined, `${file} not found`));
+          reject(new GitError("missing", shownArgs, undefined, `${file} not found`));
           return;
         }
         if (e && (e.killed || e.signal === "SIGTERM") && typeof e.code !== "number") {
           reject(
             new GitError(
               "timeout",
-              args,
+              shownArgs,
               { stdout, stderr, code: -1 },
-              `${file} ${args[0] ?? ""} did not finish in time`,
+              `${file} ${shownArgs[0] ?? ""} did not finish in time`,
             ),
           );
           return;
@@ -94,9 +111,9 @@ function exec(
           reject(
             new GitError(
               "exit",
-              args,
+              shownArgs,
               result,
-              `${file} ${args.join(" ")} failed (exit ${code}): ${stderr.trim()}`,
+              `${file} ${shownArgs.join(" ")} failed (exit ${code}): ${stderr.trim()}`,
             ),
           );
           return;
@@ -127,10 +144,13 @@ export async function runGit(
   args: readonly string[],
   opts: RunOptions & { localDir?: string } = {},
 ): Promise<ExecResult> {
-  return exec("git", [...gitBaseArgs(opts.localDir), ...args], cwd, {
-    ...opts,
-    env: { ...NO_OPTIONAL_LOCKS, ...opts.env },
-  });
+  return exec(
+    "git",
+    [...gitBaseArgs(opts.localDir), ...args],
+    cwd,
+    { ...opts, env: { ...NO_OPTIONAL_LOCKS, ...opts.env } },
+    redactUrlCredentials,
+  );
 }
 
 export async function runGh(
@@ -138,15 +158,18 @@ export async function runGh(
   args: readonly string[],
   opts: RunOptions = {},
 ): Promise<ExecResult> {
-  return exec("gh", args, cwd, opts);
+  return exec("gh", args, cwd, opts, redactUrlCredentials);
 }
 
-/** git・gh 以外のプログラムを引数配列で呼ぶ（品質ゲートの検査・worktree.setup・dg hooks check のハンドラの確かめ） */
+/**
+ * git・gh 以外のプログラムを引数配列で呼ぶ（品質ゲートの検査・worktree.setup・dg hooks check のハンドラの確かめ）。
+ * 出力は書いたまま返す（利用者が設定したコマンドの出力で、git の失敗の文ではない）
+ */
 export async function runProcess(
   cwd: string,
   file: string,
   args: readonly string[],
   opts: RunOptions = {},
 ): Promise<ExecResult> {
-  return exec(file, args, cwd, opts);
+  return exec(file, args, cwd, opts, asWritten);
 }
