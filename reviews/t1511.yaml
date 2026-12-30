@@ -1,0 +1,11 @@
+ticket: t1511
+rounds:
+  - at: 2026-12-30T05:46:08Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/commands.test.ts
+        line: 1
+        reason: 冒頭のコメントが、チケットの結合テストの場所を commands-*.test.ts とだけ案内している。この PR で claim の結合テスト 2 本が ticket-claim-*.test.ts に改名され、この型から外れた（同じ案内をする test/helpers/commands-context.ts の冒頭は直してある）。
+        fix: 「チケット・Epic・Iteration・Plan は commands-*.test.ts、claim は ticket-claim-*.test.ts」のように足す。
