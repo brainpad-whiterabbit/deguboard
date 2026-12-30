@@ -1,7 +1,7 @@
 // 照合が読む事実の導出のうち、読んだ値から決めるだけの判定（ST-4・ST-6、ADR-028）。git・gh を読まない（import は型だけ）。
 // 作業ブランチの先端が base を取り込んだだけのマージコミット（の連なり）かの判定（RN-10）もここに置く（値を読むのは tip-merge.ts）。
 // 値を読むのは facts.ts で、読んだ値をここへ渡す。判定の組み合わせは facts-judge.test.ts が git・gh なしで確かめ、
-// git を通すテスト（facts.test.ts・commands-flow-reconcile.test.ts）は経路の代表だけを見る
+// git を通すテスト（facts.test.ts・sync-reconcile.test.ts）は経路の代表だけを見る
 
 import type { Status } from "../model/common.js";
 

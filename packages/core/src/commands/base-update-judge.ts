@@ -1,6 +1,6 @@
 // PR のマージを見た後に、ローカルの base を取り込んだリモートの base の先端へ早送りするかの決定（config の merge.update_base。ST-4）。
 // 事実を受け取って決めるだけで、git・ファイルを読まない。事実を集めて git を動かすのは base-update.ts。
-// 決定の組み合わせは base-update-judge.test.ts が git なしで確かめ、git を通すテスト（pr.test.ts・commands-flow-reconcile.test.ts）は
+// 決定の組み合わせは base-update-judge.test.ts が git なしで確かめ、git を通すテスト（pr.test.ts・sync-reconcile.test.ts）は
 // 経路の代表だけを見る
 
 import { shellQuote as q } from "../shell-quote.js";

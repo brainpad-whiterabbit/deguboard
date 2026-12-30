@@ -19,7 +19,8 @@ import { merge, type MergeView } from "./merge.js";
 import { next, type NextStep } from "./next.js";
 import { ready } from "./ready.js";
 import { runReviewResult } from "./run.js";
-import { configSet, init, sync } from "./setup.js";
+import { configSet, init } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim } from "./ticket-claim.js";
 import { ticketCheck, ticketCreate, ticketUpdate } from "./ticket.js";
 

@@ -1,6 +1,6 @@
 // マージの後の片付け（作業ブランチの worktree・ローカルとリモートのブランチを消す）。
 // dg pr merge（pr.ts。gh の --delete-branch の前後）と、dg merge（merge.ts。手元の squash の後）と、
-// 照合がチケットを done にしたとき（setup.ts の sync）が使う。
+// 照合がチケットを done にしたとき（sync.ts の sync）が使う。
 // 積み上げた作業が base にしている作業ブランチは、マージでは消さずに、付け替えた後の sync に任せる（keptForStackedWork）。
 // 統合チケットの元のブランチは、dg が作ったと記録したものだけ消す（branchDeletionFor）。dg pr merge・dg merge は、この 2 つを
 // deletesBranchAfterMerge で合わせて決める。

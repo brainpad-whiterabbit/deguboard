@@ -3,7 +3,7 @@
 // git もファイルも読まない：branch-cleanup.ts が読んだ事実（worktree のパスと状態・ローカルとリモートの先端・先端が base に
 // 入っているか）を受けて決める。2 段に分ける：片付けの対象（cleanupTargetsOf）を決めてから、呼び手がその対象の事実だけを読み、
 // 消すか残すか（judgeMergedCleanup）を決める。組み合わせは branch-cleanup-judge.test.ts が網羅し、git を通す経路の代表は
-// merge.test.ts・commands-flow-reconcile.test.ts・base-retarget.test.ts
+// merge.test.ts・sync-reconcile.test.ts・base-retarget.test.ts
 
 import path from "node:path";
 import { shellQuote as q } from "../shell-quote.js";

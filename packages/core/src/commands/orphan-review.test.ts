@@ -32,7 +32,8 @@ import { next, type NextStep } from "./next.js";
 import { orphanReviewRuns } from "./orphan-review.js";
 import { prReady, type PrAdvanceView } from "./pr.js";
 import { runFinish, runReviewResult, runStart } from "./run.js";
-import { configSet, init, lint, sync } from "./setup.js";
+import { configSet, init, lint } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim } from "./ticket-claim.js";
 import { ticketCreate, ticketUpdate } from "./ticket.js";
 

@@ -22,7 +22,8 @@ import {
   iterationShow,
   iterationStart,
 } from "./iteration.js";
-import { configSet, configUnset, lint, sync, whoami } from "./setup.js";
+import { configSet, configUnset, lint, whoami } from "./setup.js";
+import { sync } from "./sync.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
 import {
   ticketCheck,
