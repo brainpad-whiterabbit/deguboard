@@ -204,7 +204,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
   skillCmd
     .command("install")
     .description(
-      "Write the Claude Code Skills that read dg guide at each stage (dgimport, dgplan, dgwork, etc.) into <repository>/.claude/skills/. Skills you have not edited are updated to the latest, and retired deguboard Skills are deleted. Each person installs the Skills on their own machine: it adds a line per Skill it installs (skills/dgwork/ and so on) to <repository>/.claude/.gitignore when the line is missing (commit that .gitignore), and warns if those Skills are already tracked by git. Your own Skills are not ignored, even when their names start with dg",
+      "Write the Claude Code Skills that read dg guide at each stage (dgimport, dgplan, dgwork, etc.) into <repository>/.claude/skills/. Skills you have not edited are updated to the latest. Each person installs the Skills on their own machine: it adds a line per Skill it installs (skills/dgwork/ and so on) to <repository>/.claude/.gitignore when the line is missing (commit that .gitignore), and warns if those Skills are already tracked by git. Your own Skills are not ignored, even when their names start with dg",
     )
     .option(
       "--personal",
@@ -213,7 +213,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
     .option("--force", "Also overwrite SKILL.md files you have edited")
     .option(
       "--dry-run",
-      "Write and delete nothing; print where files would go and the SKILL.md contents (to check before installing). --json returns name, path, and content in data.files",
+      "Write nothing; print where files would go and the SKILL.md contents (to check before installing). --json returns name, path, and content in data.files",
     )
     .exitOverride()
     .configureOutput(program.configureOutput())
@@ -235,7 +235,6 @@ export function buildProgram(options: ProgramOptions = {}): Command {
             [result.dryRun ? "Would write" : "Wrote", result.written],
             [result.dryRun ? "Would update" : "Updated", result.updated],
             ["Already up to date", result.unchanged],
-            [result.dryRun ? "Would retire and remove" : "Retired and removed", result.retired],
           ] as const;
           if (result.dryRun) streams.out("--dry-run: nothing was written");
           streams.out(`Skill directory: ${result.dir}`);
@@ -257,7 +256,7 @@ export function buildProgram(options: ProgramOptions = {}): Command {
   skillCmd
     .command("uninstall")
     .description(
-      "Remove the Claude Code Skills that dg distributes (the ones this dg installs, and retired deguboard Skills) from <repository>/.claude/skills/. Only SKILL.md is removed; a Skill folder that holds other files is kept. Your own Skills are not touched, even when their names start with dg. It does not change <repository>/.claude/.gitignore: the team commits that file and the others still use the Skills, so removing the ignore lines would let git track the Skills they installed",
+      "Remove the Claude Code Skills that dg distributes from <repository>/.claude/skills/. Only SKILL.md is removed; a Skill folder that holds other files is kept. Your own Skills are not touched, even when their names start with dg. It does not change <repository>/.claude/.gitignore: the team commits that file and the others still use the Skills, so removing the ignore lines would let git track the Skills they installed",
     )
     .option("--personal", "Remove from ~/.claude/skills instead of the repository")
     .option("--force", "Also remove the dg Skills you have edited")

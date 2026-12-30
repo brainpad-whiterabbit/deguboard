@@ -1,6 +1,6 @@
 // なくした config の項目が、前の版の書いたチームの config.yaml に残っているかを調べる（ファイルは読まない）。
 // config はスキーマにない項目も通す（looseObject）ので、調べないと、書いた値が黙って効かなくなったことに気づけない。
-// 同じ「前の版のキー」でも、retired-projects.ts の RETIRED_CONFIG_KEYS は dg が書くたびに自分で消すので知らせない。
+// 同じ「前の版のキー」でも、retired-config-keys.ts の RETIRED_CONFIG_KEYS は dg が書くたびに自分で消すので知らせない。
 // ここの項目は人が決めた値を持つので、勝手に消さずに知らせ、消すのは人に任せる
 
 import { FORMER_MODEL_AGENTS } from "../agents/index.js";

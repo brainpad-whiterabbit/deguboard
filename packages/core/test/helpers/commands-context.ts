@@ -3,11 +3,14 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { openContext, type ContextOptions } from "../../src/commands/context.js";
 import { runCommand, type CommandContext } from "../../src/commands/define.js";
 import { init } from "../../src/commands/setup.js";
+import { ticketClaim } from "../../src/commands/ticket.js";
 import { resetGhCache } from "../../src/git/facts.js";
 import { recordBaseline } from "../../src/git/outside.js";
+import type { RunId } from "../../src/model/run.js";
 import { pathExists } from "../../src/storage/exists.js";
 import { newYamlDocument, stringifyYaml } from "../../src/storage/yaml.js";
 import { linesOverTestWorkflow, TEST_WORKFLOW_FILE } from "./workflow.js";
@@ -187,8 +190,98 @@ export async function agentWithRuns(cwd: string, now: () => Date): Promise<Comma
   return agent;
 }
 
-/** 偽の gh を PATH の先頭に置く。pr view の番号かブランチ名ごとに返す JSON を渡す。戻り値で PATH を戻す */
-export async function fakeGh(root: string, cases: Record<string, string>): Promise<() => void> {
+/**
+ * チケットを claim し、開いた Run（実装か、もう一度の claim なら手直し）の ID を返す。agent の文脈（agentWithRuns）で、
+ * 人の承認を付け、worktree を作らずに呼ぶ。claim の結果や警告を見るテストは ticketClaim を直に呼ぶ
+ */
+export async function claimRun(
+  agent: CommandContext,
+  input: {
+    ticket: string;
+    branch?: string;
+    without_branch?: boolean;
+    retry_reasons?: string[];
+    session?: string;
+  },
+): Promise<RunId> {
+  const claimed = await runCommand(ticketClaim, agent, {
+    approved_by: "human",
+    no_worktree: true,
+    ...input,
+  });
+  const run = claimed.data.run;
+  if (!run) throw new Error(`${input.ticket} の claim が Run を開かなかった`);
+  return run;
+}
+
+/** 偽の gh が、知らない番号・ブランチ名に「PR なし」と答える sh の文 */
+const GH_NO_PR = 'echo "no pull requests found for branch $3" >&2; exit 1';
+
+/**
+ * 偽の gh を PATH の先頭に置く。pr view の番号かブランチ名（sh の case のパターン）ごとに返す JSON を渡す。戻り値で PATH を戻す。
+ * pr view のほかの呼び出しにも答えるテストは、先に回す sh の行を before に渡す
+ */
+export function fakeGh(
+  root: string,
+  cases: Record<string, string>,
+  opts: { before?: string[] } = {},
+): Promise<() => void> {
+  const answers = Object.entries(cases).map(([key, json]) => `  ${key}) echo '${json}';;`);
+  return installGh(root, opts.before ?? [], answers);
+}
+
+/** fakeWaitingGh の操作 */
+export interface WaitingGh {
+  /** 待たせる応答を gh が聞かれるまで待つ（上限 15 秒）。聞かれたら true */
+  started: () => Promise<boolean>;
+  /** 待たせた応答を返させる */
+  release: () => Promise<void>;
+  /** release を済ませたか */
+  released: () => Promise<boolean>;
+  /** 待たせたままの gh を終わらせて、PATH を戻す */
+  restore: () => Promise<void>;
+}
+
+/**
+ * 応答を待たせる偽の gh を PATH の先頭に置く。waits の番号かブランチ名は、release するまで（上限 15 秒）答えず、
+ * その後に JSON（null なら PR なし）を返す。cases は fakeGh と同じく、すぐに返す
+ */
+export async function fakeWaitingGh(
+  root: string,
+  waits: Record<string, string | null>,
+  cases: Record<string, string> = {},
+): Promise<WaitingGh> {
+  const started = path.join(root, "gh-started");
+  const released = path.join(root, "gh-release");
+  const wait = `: > '${started}'; i=0; while [ ! -f '${released}' ] && [ $i -lt 300 ]; do sleep 0.05; i=$((i+1)); done`;
+  // waits には * も渡せるので、cases を先に置く
+  const restorePath = await installGh(
+    root,
+    [],
+    [
+      ...Object.entries(cases).map(([key, json]) => `  ${key}) echo '${json}';;`),
+      ...Object.entries(waits).map(
+        ([key, json]) => `  ${key}) ${wait}; ${json === null ? GH_NO_PR : `echo '${json}'`};;`,
+      ),
+    ],
+  );
+  const release = () => writeFile(released, "");
+  return {
+    started: async () => {
+      for (let i = 0; i < 300 && !(await pathExists(started)); i++) await sleep(50);
+      return pathExists(started);
+    },
+    release,
+    released: () => pathExists(released),
+    restore: async () => {
+      await release();
+      restorePath();
+    },
+  };
+}
+
+/** 偽の gh のスクリプトを書いて PATH の先頭に置く。answers は pr view の番号かブランチ名（$3）で分ける case の行 */
+async function installGh(root: string, before: string[], answers: string[]): Promise<() => void> {
   const bin = path.join(root, "fake-bin");
   await mkdir(bin, { recursive: true });
   await writeFile(
@@ -196,9 +289,10 @@ export async function fakeGh(root: string, cases: Record<string, string>): Promi
     [
       "#!/bin/sh",
       'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
+      ...before,
       'case "$3" in',
-      ...Object.entries(cases).map(([key, json]) => `  ${key}) echo '${json}';;`),
-      '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
+      ...answers,
+      `  *) ${GH_NO_PR};;`,
       "esac",
       "",
     ].join("\n"),

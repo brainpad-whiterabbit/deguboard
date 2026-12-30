@@ -408,7 +408,7 @@ const IDENTITY_KEYS = ["deguboard.user", "user.name", "user.email"] as const;
 type IdentityKey = (typeof IDENTITY_KEYS)[number];
 
 // 主体と作者の git config の値を、1 回の操作の中で GitRepo ごとに覚える（t1075）。文脈を開くときの defaultUser と、書き込みの中の
-// requireIdentity（やめた Project の片付け・書き込みの入口・まとめ待ちのコミットがそれぞれ呼ぶ）が、同じ 3 つのキーを 1 回の git で読む。
+// requireIdentity（書き込みの入口・まとめ待ちのコミットがそれぞれ呼ぶ）が、同じ 3 つのキーを 1 回の git で読む。
 // git config は dg の書き込みでは変わらないので、操作の途中で読み直す理由がない。操作の終わり（runCommand）に forgetIdentityConfig で捨てる：
 // 文脈を持ち続ける入口（dg serve・VS Code 拡張）で、人が操作の間に git config を直したら、次の操作が読み直す
 const identityConfigs = new WeakMap<object, Promise<Partial<Record<IdentityKey, string>>>>();
