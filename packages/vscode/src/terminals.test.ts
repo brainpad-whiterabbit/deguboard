@@ -5,7 +5,9 @@ import path from "node:path";
 import { bundleTranslator, setTranslator } from "./l10n.js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  type ClipboardPaste,
   describeTerminals,
+  pasteViaClipboard,
   setupCommandLine,
   startTerminalPlan,
   terminalInput,
@@ -19,6 +21,72 @@ setTranslator(
     ) as Record<string, string>,
   ),
 );
+
+describe("pasteViaClipboard", () => {
+  /** 呼ばれた順を記録する操作。fail に入れた操作（read、write の n 回目は write1・write2）は失敗する */
+  function fakeIo(clipboard: string, fail: readonly string[] = []) {
+    const calls: string[] = [];
+    let writes = 0;
+    const state = { clipboard };
+    const io: ClipboardPaste = {
+      read: async () => {
+        calls.push("read");
+        if (fail.includes("read")) throw new Error("read");
+        return state.clipboard;
+      },
+      write: async (text) => {
+        writes++;
+        calls.push(`write:${text}`);
+        if (fail.includes(`write${writes}`)) throw new Error("write");
+        state.clipboard = text;
+      },
+      show: () => void calls.push("show"),
+      paste: async () => {
+        calls.push(`paste:${state.clipboard}`);
+        if (fail.includes("paste")) throw new Error("paste");
+      },
+    };
+    return { io, calls, state };
+  }
+
+  it("読む → show → 書く → 貼る → 戻す の順に呼び、クリップボードを元に戻す", async () => {
+    const { io, calls, state } = fakeIo("前の中身");
+    expect(await pasteViaClipboard("a\nb", io)).toEqual({ clipboardKept: false });
+    expect(calls).toEqual(["read", "show", "write:a\nb", "paste:a\nb", "write:前の中身"]);
+    expect(state.clipboard).toBe("前の中身");
+  });
+
+  it("空のクリップボードも、空に戻す", async () => {
+    const { io, state } = fakeIo("");
+    expect(await pasteViaClipboard("a\nb", io)).toEqual({ clipboardKept: false });
+    expect(state.clipboard).toBe("");
+  });
+
+  it("最初に読めないときも貼り、戻さずに clipboardKept を返す", async () => {
+    const { io, calls, state } = fakeIo("前の中身", ["read"]);
+    expect(await pasteViaClipboard("a\nb", io)).toEqual({ clipboardKept: true });
+    expect(calls).toEqual(["read", "show", "write:a\nb", "paste:a\nb"]);
+    expect(state.clipboard).toBe("a\nb");
+  });
+
+  it("戻す書き込みが失敗したら、投げずに clipboardKept を返す", async () => {
+    const { io, calls, state } = fakeIo("前の中身", ["write2"]);
+    expect(await pasteViaClipboard("a\nb", io)).toEqual({ clipboardKept: true });
+    expect(calls).toEqual(["read", "show", "write:a\nb", "paste:a\nb", "write:前の中身"]);
+    expect(state.clipboard).toBe("a\nb");
+  });
+
+  it("依頼文を書けなければ、貼らずに投げる（送れていない）", async () => {
+    const { io, calls } = fakeIo("前の中身", ["write1"]);
+    await expect(pasteViaClipboard("a\nb", io)).rejects.toThrow("write");
+    expect(calls).toEqual(["read", "show", "write:a\nb"]);
+  });
+
+  it("貼り付けが失敗したら、そのまま投げる", async () => {
+    const { io } = fakeIo("前の中身", ["paste"]);
+    await expect(pasteViaClipboard("a\nb", io)).rejects.toThrow("paste");
+  });
+});
 
 describe("describeTerminals", () => {
   it("開いているターミナルを id と表示名にし、同じ名前は 2 つ目から番号を足して見分ける", () => {

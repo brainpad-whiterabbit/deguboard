@@ -1,7 +1,7 @@
 // 頼む小窓の依頼文を、すでに開いているターミナルの入力へ送る部分のうち、VS Code の API に触れない純粋な処理（UI-15・ADR-027）。
 // 拡張はターミナルを起動しない（EX-1）。送り先は vscode.window.terminals の中から人が選ぶ
 
-import { shellQuote, type TerminalChoice } from "@deguboard/core";
+import { shellQuote, type TerminalChoice, type TerminalSendResult } from "@deguboard/core";
 import { t } from "./l10n.js";
 
 /**
@@ -40,6 +40,47 @@ export function terminalInput(text: string): TerminalInput {
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "")
     .replace(/\t/g, " ");
   return clean.includes("\n") ? { kind: "paste", text: clean } : { kind: "line", text: clean };
+}
+
+/** pasteViaClipboard が使う操作。extension.ts が VS Code の API（クリップボード・ターミナル・貼り付けのコマンド）を渡す */
+export interface ClipboardPaste {
+  /** 今のクリップボードを読む */
+  read(): Promise<string>;
+  /** クリップボードに書く */
+  write(text: string): Promise<void>;
+  /** 送り先のターミナルを前に出す（貼り付けは今アクティブなターミナルに入る） */
+  show(): void;
+  /** VS Code の貼り付け（workbench.action.terminal.paste） */
+  paste(): Promise<void>;
+}
+
+/**
+ * 複数行の依頼文を、利用者のクリップボードを借りてターミナルに貼り、貼った後に元へ戻す。順は 読む → show → 書く → 貼る → 戻す：
+ * - show の後に書き込みの一往復を待ってから貼るので、その間にメインスレッドが送り先を active にしている（書き込みを show の前に置くと待ちがなくなる）
+ * - paste は警告の小窓を出す前にクリップボードを読むので、paste の await の後に戻して安全
+ * clipboardKept は、依頼文がクリップボードに残っていること：最初に読めなかった（戻すものが分からない）か、戻す書き込みが失敗したとき。
+ * 依頼文の書き込みと貼り付けの失敗はそのまま投げる（送れていない）
+ */
+export async function pasteViaClipboard(
+  text: string,
+  io: ClipboardPaste,
+): Promise<TerminalSendResult> {
+  let previous: string | undefined;
+  try {
+    previous = await io.read();
+  } catch {
+    previous = undefined;
+  }
+  io.show();
+  await io.write(text);
+  await io.paste();
+  if (previous === undefined) return { clipboardKept: true };
+  try {
+    await io.write(previous);
+    return { clipboardKept: false };
+  } catch {
+    return { clipboardKept: true };
+  }
 }
 
 /**

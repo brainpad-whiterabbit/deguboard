@@ -65,6 +65,7 @@ import { dgCheckCwd, resolveDg } from "./dg.js";
 import { GOTO_COMMAND, gotoItems } from "./goto.js";
 import {
   buildIdIndex,
+  createIdIndexStore,
   linksOf,
   openIdArgs,
   hoverMarkdown,
@@ -108,6 +109,7 @@ import {
 import { pickedSide, syncNotice } from "./sync-resolve.js";
 import {
   describeTerminals,
+  pasteViaClipboard,
   setupCommandLine,
   START_TERMINAL_NAME,
   startTerminalPlan,
@@ -185,15 +187,8 @@ let approvalGeneration = 0;
 /** 今の承認待ちの件数（最初の作業フォルダ）。サイドバーのタイトルに出す */
 let approvalCount = 0;
 
-/** フォルダごとの存在する ID の索引。データの見張り（watchData）で作り直し、毎回 dg を呼ばない */
-const idIndexes = new Map<string, IdIndex>();
-/** 索引を読めなかった時刻（ミリ秒）。データのないリポジトリで要求のたびに dg を呼ばないよう覚える。ID_INDEX_RETRY_MS を過ぎたら読み直す */
-const idIndexFailedAt = new Map<string, number>();
-/** 読めなかったことを覚えておく時間。ターミナルの dg init などで後からデータができても、これを過ぎれば拾う */
-const ID_INDEX_RETRY_MS = 30_000;
-/** 読み込み中の索引（同じフォルダで重ねて読まない）と、読み込み中に変化が来て読み直しが要るフォルダ */
-const idIndexLoading = new Map<string, Promise<IdIndex | undefined>>();
-const idIndexDirty = new Set<string>();
+/** フォルダごとの存在する ID の索引の状態（ids.ts）。データの見張り（watchData）で作り直し、毎回 dg を呼ばない */
+const idIndexStore = createIdIndexStore();
 /**
  * チェックリストのボタンの 1 行をまだ実行中のターミナル（UI-12）。送ったら入り、そのターミナルで最初に実行が終わったら外す。
  * シェルは 1 つずつ実行するので、送った後に最初に終わる実行は送った 1 行に当たる。実行の始まり・終わりは
@@ -554,8 +549,7 @@ export function deactivate(): void {
   setupBoards.clear();
   sidebarSetupChecks.clear();
   clients.clear();
-  idIndexes.clear();
-  idIndexFailedAt.clear();
+  idIndexStore.clear();
 }
 
 /**
@@ -924,25 +918,15 @@ async function sendToTerminal(id: number, text: string): Promise<TerminalSendRes
     return { clipboardKept: false };
   }
   // 複数行は VS Code の貼り付けに任せる（対応しない入力では VS Code が警告を出す）。使うのは既にあるコマンドだけで、起動はしない。
-  // 貼り付けは今アクティブなターミナルに入るので、show() で選んだものを前に出してから呼ぶ。
-  // show の後に writeText の一往復を待ってから貼るので、その間にメインスレッドが送り先を active にしている（writeText を show の前に置くと待ちがなくなる）。
-  // 利用者のクリップボードを借りるので、貼った後に元へ戻す（paste は警告の小窓を出す前にクリップボードを読むので、await の後に戻して安全）
-  let previous: string | undefined;
-  try {
-    previous = await vscode.env.clipboard.readText();
-  } catch {
-    previous = undefined;
-  }
-  terminal.show();
-  await vscode.env.clipboard.writeText(input.text);
-  await vscode.commands.executeCommand("workbench.action.terminal.paste");
-  if (previous === undefined) return { clipboardKept: true };
-  try {
-    await vscode.env.clipboard.writeText(previous);
-    return { clipboardKept: false };
-  } catch {
-    return { clipboardKept: true };
-  }
+  // 利用者のクリップボードを借りて戻す順は terminals.ts の pasteViaClipboard が決める
+  return pasteViaClipboard(input.text, {
+    read: async () => vscode.env.clipboard.readText(),
+    write: async (value) => vscode.env.clipboard.writeText(value),
+    show: () => terminal.show(),
+    paste: async () => {
+      await vscode.commands.executeCommand("workbench.action.terminal.paste");
+    },
+  });
 }
 
 /** 文字をクリップボードに入れる。Webview の画面のコピー（依頼文・ブランチ名）と、バックログの「ID をコピー」で使う */
@@ -1231,8 +1215,7 @@ function forgetFolder(folder: vscode.WorkspaceFolder): void {
   panels.get(key)?.dispose();
   panels.delete(key);
   clients.delete(key);
-  idIndexes.delete(key);
-  idIndexFailedAt.delete(key);
+  idIndexStore.forget(key);
   approvalSeen.delete(key);
 }
 
@@ -1282,7 +1265,7 @@ async function watchData(folder: vscode.WorkspaceFolder, client: CommandClient):
     broadcast(folder, { kind: "event", name: "reload" });
     void refreshApprovals();
     // 変化があったので、読み込み中なら終わった後にもう 1 回読み直させる
-    void loadIdIndex(folder, { changed: true });
+    void idIndexStore.load(key, () => readIdIndex(folder), { changed: true });
   }, 200);
   const fsWatchers = watchTargets(dataDir).map((target) => {
     const watcher = vscode.workspace.createFileSystemWatcher(
@@ -1400,8 +1383,8 @@ async function notifyApprovals(
 }
 
 /**
- * 文書のあるフォルダ（なければ最初の作業フォルダ）の ID の索引と、そのフォルダの URI。まだなければ 1 回だけ読む（読み込み中ならそれを待つだけ）。
- * 読めなかったことは ID_INDEX_RETRY_MS の間覚えるので、データのないリポジトリで要求のたびに dg を呼ばない。読めなければ undefined。
+ * 文書のあるフォルダ（なければ最初の作業フォルダ）の ID の索引と、そのフォルダの URI。読めなければ undefined。
+ * 読み込みの相乗り・読み直し・失敗の記憶は ids.ts の createIdIndexStore が決める。
  * コミットメッセージの入力欄（vscode-scm）の文書はどの作業フォルダにも属さないので、最初の作業フォルダの索引を使う（制約）。
  * 見張りで索引を作り直しても、すでに開いている文書のリンクは付け直されない（VS Code はリンクを文書の編集のときに取り直す）
  */
@@ -1412,16 +1395,9 @@ async function idIndexFor(
   const folder =
     vscode.workspace.getWorkspaceFolder(uri) ?? (vscode.workspace.workspaceFolders ?? [])[0];
   if (!folder) return undefined;
-  // retry: 利用者が自分で起動したときは、覚えた失敗があっても読み直す
-  if (options.retry) forgetIdIndexFailure(folder);
   const key = folder.uri.toString();
-  let index = idIndexes.get(key);
-  if (!index) {
-    const failedAt = idIndexFailedAt.get(key);
-    if (failedAt !== undefined && Date.now() - failedAt < ID_INDEX_RETRY_MS) return undefined;
-    // 読み込み中ならそれを待つだけ（読み直しの印は立てない）
-    index = await (idIndexLoading.get(key) ?? loadIdIndex(folder));
-  }
+  // retry: 利用者が自分で起動したときは、覚えた失敗があっても読み直す
+  const index = await idIndexStore.get(key, () => readIdIndex(folder), options);
   return index ? { index, folder: key } : undefined;
 }
 
@@ -1461,48 +1437,13 @@ async function gotoTicket(context: vscode.ExtensionContext): Promise<void> {
 
 /** 覚えた「読めなかった」を忘れる。データの見張り・同期・利用者が「チケットへ移動」を起動したとき、次の要求で読み直させる */
 function forgetIdIndexFailure(folder: vscode.WorkspaceFolder): void {
-  idIndexFailedAt.delete(folder.uri.toString());
+  idIndexStore.forgetFailure(folder.uri.toString());
 }
 
 /**
- * チケット（abandoned も）・Iteration・Epic・Plan の一覧を読んで索引を作り直す。読めないとき（データのないリポジトリなど）は
- * 通知を出さず、読めなかった時刻を覚える。changed（データの見張りからの呼び出し）が読み込み中に来たら、
- * 終わったあとで 1 回だけ読み直す（変化を取りこぼさない）。要求が読み込みを待つだけの呼び出しでは印を立てない
+ * チケット（abandoned も）・Iteration・Epic・Plan の一覧を読んで索引を作る。読めないとき（データのないリポジトリなど）は
+ * 通知を出さず、undefined を返す
  */
-function loadIdIndex(
-  folder: vscode.WorkspaceFolder,
-  options: { changed?: boolean } = {},
-): Promise<IdIndex | undefined> {
-  const key = folder.uri.toString();
-  const running = idIndexLoading.get(key);
-  if (running) {
-    if (options.changed) idIndexDirty.add(key);
-    return running;
-  }
-  const load = (async () => {
-    try {
-      for (;;) {
-        idIndexDirty.delete(key);
-        const index = await readIdIndex(folder);
-        if (idIndexDirty.has(key)) continue;
-        if (index) {
-          idIndexes.set(key, index);
-          idIndexFailedAt.delete(key);
-          return index;
-        }
-        // 読み直しが一時的に失敗しても、前の索引があれば残す。失敗の時刻は索引がないときだけ覚える
-        const previous = idIndexes.get(key);
-        if (!previous) idIndexFailedAt.set(key, Date.now());
-        return previous;
-      }
-    } finally {
-      idIndexLoading.delete(key);
-    }
-  })();
-  idIndexLoading.set(key, load);
-  return load;
-}
-
 async function readIdIndex(folder: vscode.WorkspaceFolder): Promise<IdIndex | undefined> {
   try {
     const client = clientFor(folder);

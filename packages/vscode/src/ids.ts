@@ -1,5 +1,5 @@
 // コード中の ID（t12・s3・e2・p7）へのホバーとリンク（UI-12）。VS Code の API に触れない部分で、extension.ts から呼ぶ。
-// 存在する ID の索引（ticket.list などの行から作る）、ホバーの文言、開くルートを決める。
+// 存在する ID の索引（ticket.list などの行から作る）とその状態（読み込みの相乗り・読み直し・失敗の記憶）、ホバーの文言、開くルートを決める。
 // 文章から ID を拾う規則は core の findIdsInText、種類と開くルートは core の idKindOf・detailRouteOf で決める
 
 import { detailRouteOf, findIdsInText, type FoundId, type IdKind } from "@deguboard/core";
@@ -77,6 +77,123 @@ export function buildIdIndex(src: IdSources): IdIndex {
     });
   }
   return index;
+}
+
+/** 読めなかったことを覚えておく時間。ターミナルの dg init などで後からデータができても、これを過ぎれば拾う */
+export const ID_INDEX_RETRY_MS = 30_000;
+
+/** 索引を読む関数。読めないとき（データのないリポジトリなど）は undefined を返し、投げない */
+export type IdIndexReader = () => Promise<IdIndex | undefined>;
+
+/** フォルダ（key）ごとの索引の状態。extension.ts が、一覧を読む関数を渡して使う */
+export interface IdIndexStore {
+  /**
+   * 索引を返す。まだなければ 1 回だけ読む（読み込み中ならそれを待つだけで、読み直しの印は立てない）。
+   * 読めなかったことは retryMs の間覚え、その間は読まずに undefined を返す（データのないリポジトリで要求のたびに dg を呼ばない）。
+   * retry（利用者が自分で起動したとき）は、覚えた失敗があっても読み直す
+   */
+  get(
+    key: string,
+    read: IdIndexReader,
+    options?: { retry?: boolean },
+  ): Promise<IdIndex | undefined>;
+  /**
+   * 索引を作り直す。読み込み中なら重ねて読まず、その読み込みに相乗りする。changed（データの変化からの呼び出し）が
+   * 読み込み中に来たら、終わったあとで 1 回だけ読み直す（変化を取りこぼさない）。
+   * 読み直しが失敗しても前の索引があれば残し、失敗の時刻は索引がないときだけ覚える
+   */
+  load(
+    key: string,
+    read: IdIndexReader,
+    options?: { changed?: boolean },
+  ): Promise<IdIndex | undefined>;
+  /** 覚えた「読めなかった」を忘れ、次の get で読み直させる */
+  forgetFailure(key: string): void;
+  /**
+   * フォルダを外したときに、その状態をすべて捨てる。読み込み中の読み込みも無効にし、終わっても索引を書かせない
+   * （書かせると、外したフォルダの索引が戻り、足し直したときに古い索引を使う）。待っていた呼び出しには undefined が返る
+   */
+  forget(key: string): void;
+  /** すべてのフォルダの状態を捨てる（forget と同じく、読み込み中のものも無効にする） */
+  clear(): void;
+}
+
+/** 索引の状態を作る。now は今の時刻（ミリ秒）で、テストが差し替える */
+export function createIdIndexStore(
+  options: { now?: () => number; retryMs?: number } = {},
+): IdIndexStore {
+  const now = options.now ?? Date.now;
+  const retryMs = options.retryMs ?? ID_INDEX_RETRY_MS;
+  const indexes = new Map<string, IdIndex>();
+  const failedAt = new Map<string, number>();
+  // 読み込み中の読み込み。forget・clear で外れた読み込みは、ここの値と自分が一致しなくなるので、結果を書かない
+  const loading = new Map<string, Promise<IdIndex | undefined>>();
+  const dirty = new Set<string>();
+
+  function load(
+    key: string,
+    read: IdIndexReader,
+    { changed = false }: { changed?: boolean } = {},
+  ): Promise<IdIndex | undefined> {
+    const running = loading.get(key);
+    if (running) {
+      if (changed) dirty.add(key);
+      return running;
+    }
+    const current: Promise<IdIndex | undefined> = (async () => {
+      // loading に入れてから読み始める（read が同期的に進んでも、自分が今の読み込みかを確かめられる）
+      await Promise.resolve();
+      try {
+        for (;;) {
+          dirty.delete(key);
+          const index = await read();
+          // 読んでいる間に外された。索引も失敗の時刻も書かない
+          if (loading.get(key) !== current) return undefined;
+          if (dirty.has(key)) continue;
+          if (index) {
+            indexes.set(key, index);
+            failedAt.delete(key);
+            return index;
+          }
+          const previous = indexes.get(key);
+          if (!previous) failedAt.set(key, now());
+          return previous;
+        }
+      } finally {
+        // 外された後に同じ key で始まった次の読み込みを消さない
+        if (loading.get(key) === current) loading.delete(key);
+      }
+    })();
+    loading.set(key, current);
+    return current;
+  }
+
+  return {
+    async get(key, read, { retry = false } = {}) {
+      if (retry) failedAt.delete(key);
+      const index = indexes.get(key);
+      if (index) return index;
+      const failed = failedAt.get(key);
+      if (failed !== undefined && now() - failed < retryMs) return undefined;
+      return load(key, read);
+    },
+    load,
+    forgetFailure(key) {
+      failedAt.delete(key);
+    },
+    forget(key) {
+      indexes.delete(key);
+      failedAt.delete(key);
+      loading.delete(key);
+      dirty.delete(key);
+    },
+    clear() {
+      indexes.clear();
+      failedAt.clear();
+      loading.clear();
+      dirty.clear();
+    },
+  };
 }
 
 /** ホバーに出す Markdown。1 行目に ID・Status と見出し、続けて補足。タイトルは Markdown として解釈させない */
