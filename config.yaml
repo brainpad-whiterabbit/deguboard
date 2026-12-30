@@ -51,7 +51,6 @@ guide:
   notes:
     overview: ""
     import: docs/guide-notes/import.md
-    assign: docs/guide-notes/assign.md
     check: ""
     plan: docs/guide-notes/plan.md
     work: docs/guide-notes/work.md
