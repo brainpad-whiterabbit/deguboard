@@ -6,7 +6,6 @@ import {
   readFile,
   rm,
   symlink,
-  utimes,
   writeFile,
 } from "node:fs/promises";
 import os from "node:os";
@@ -1929,12 +1928,6 @@ describe("run finish のモデル名と finished_at", () => {
       await mkdir(projectDir, { recursive: true });
       const file = path.join(projectDir, `${run.id}.jsonl`);
       await writeFile(file, [intro, line].map((l) => JSON.stringify(l)).join("\n") + "\n");
-      // ファイルの更新時刻を、最後の行の時刻に決める。決めないと、finish が確率でこの記録を読まない（t977）：
-      // Adapter は更新時刻が started_at（秒に切り捨てた start の時刻）より前のファイルを探す範囲から外す（transcript.ts の fresh）。
-      // ファイルシステムが付ける更新時刻は最後のタイマー割り込みの時刻で、Date.now() より数ミリ秒遅れる。
-      // start が秒の境目の直後で、この書き込みが次の割り込みより前だと、更新時刻が境目の手前（started_at より前）になり、
-      // モデル名が会話記録でなく finish・start の別名になった
-      await utimes(file, new Date(at), new Date(at));
       return run;
     };
     return { ctx, startWith };
@@ -2035,12 +2028,6 @@ describe("run refresh の取り直し（RN-4・MT-5）", () => {
       await mkdir(projectDir, { recursive: true });
       const file = path.join(projectDir, `${run.id}.jsonl`);
       await writeFile(file, [intro, line].map((l) => JSON.stringify(l)).join("\n") + "\n");
-      // ファイルの更新時刻を、最後の行の時刻（started_at の後）に決める。決めないと、refresh が確率でこの記録を見つけない：
-      // Adapter は更新時刻が started_at（秒に切り捨てた start の時刻）より前のファイルを探す範囲から外す（transcript.ts の fresh）。
-      // ファイルシステムが付ける更新時刻は最後のタイマー割り込みの時刻で、Date.now() より数ミリ秒遅れる。
-      // 本物の時計で開いた Run の start が秒の境目の直後で、この書き込みが次の割り込みより前だと、
-      // 更新時刻が境目の手前（started_at より前）になる（withModelTranscript の t977 と同じ原因）
-      await utimes(file, at, at);
     };
     /** 会話記録のないまま閉じた Run（使用量は null、モデル名は start の別名） */
     const closedRun = async (ticket: string, model = "opus") => {
