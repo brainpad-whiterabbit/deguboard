@@ -7,10 +7,12 @@
 //   - config-models.ts：models.<tier> の表の分け方
 //   - config-list.tsx：リストの入力欄
 //   - config-branching-set.tsx・config-branching.tsx：ブランチ戦略のモードを選んで書く欄と、git のグラフ
+//   - config-retro.tsx・config-labels.tsx：振り返りの観点の節と、ラベルの軸の節
+//   - config-fold.tsx：どの節も使う、見出しで開け閉めする枠
 // - 「Workflow」のタブ：config-workflow.tsx（読むだけ）
 // 正本：画面の約束は docs/requirements.md の UI-14・UI-15 と 5.10、項目の意味・既定値・範囲は packages/core/src/model/config.ts
 
-import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { NO_DATA_REMOTE, useStore } from "../store.js";
 import type {
   BranchingChange,
@@ -18,14 +20,9 @@ import type {
   ConfigScope,
   ConfigShowView,
   DataRemoteView,
-  LabelAxis,
-  LabelAxisCandidate,
-  RetroMetric,
-  RetroPerspective,
 } from "../types.js";
 import {
   configDescription,
-  isDefaultPerspective,
   shownDefault,
   shownDefaultText,
   storedDefault,
@@ -37,8 +34,17 @@ import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import { useUiState } from "../host.js";
 import { CONFIG_SECTIONS_KEY, type ConfigSectionsOpen } from "../ui-state.js";
 import { BranchingSection, CHOOSER_KEYS } from "./config-branching-set.js";
+import { ConfigFold } from "./config-fold.js";
+import { labelAxisMatches, LABELS_GROUP, LabelsSection, shownLabelAxes } from "./config-labels.js";
 import { ListInput } from "./config-list.js";
 import { modelRows, type ModelRow } from "./config-models.js";
+import {
+  RETRO_GROUP,
+  retroChanges,
+  retroMatches,
+  RetroSection,
+  shownRetroPerspectives,
+} from "./config-retro.js";
 import {
   configSections,
   fieldFilterCounts,
@@ -70,9 +76,6 @@ import {
   type Pending,
 } from "./config-state.js";
 import { WorkflowPanel } from "./config-workflow.js";
-
-/** 振り返りの観点の行から頼むときに渡す項目の頭（core の ask の key：retro.perspectives.<id>。ASK_PERSPECTIVE_KEY の写しで、一致はテストが確かめる） */
-export const RETRO_ITEM_PREFIX = "retro.perspectives.";
 
 /** 「ブランチ戦略」のまとまりの ID */
 const BRANCHING_GROUP = "branching";
@@ -113,9 +116,6 @@ const GROUPS: { id: string; label: string; tops: string[] }[] = [
 ];
 /** GROUPS に入っていない項目（スキーマに足したばかりのもの）の受け皿 */
 const OTHER_GROUP = { id: "other", label: msg("その他") };
-/** 振り返りとラベルの節の ID（開け閉めを残す鍵に使う） */
-const RETRO_GROUP = "retro";
-const LABELS_GROUP = "labels";
 
 /** 変えた項目がなくても初めから開いておく節。よく変える項目（コミットと push の仕方）の節 */
 export const DEFAULT_OPEN_GROUP = "commit";
@@ -1076,65 +1076,6 @@ export function ConfigPage() {
   }
 }
 
-/**
- * 設定画面の 1 つの節。見出しを押すと開け閉めし、見出しに節の名前・項目の数（count）・チームが既定から変えた数（changed）・
- * 自分で上書きしている数（own。どちらもないときは null）と、ブランチ戦略の節が閉じている間は読み取ったモード（mode）を出す。開いているか（open）は親が決め（sectionOpen）、
- * 人が見出しを押したときだけ onOpen を呼ぶ（親が open を変えて描き直したときにも toggle は起きるが、そのときは
- * 要素の開け閉めが open と同じなので呼ばない。呼ぶと既定で開いた節まで人が開けたものとして残る）
- */
-function ConfigFold({
-  id,
-  label,
-  count,
-  changed,
-  own,
-  mode,
-  open,
-  onOpen,
-  className,
-  children,
-}: {
-  id: string;
-  label: string;
-  count: string;
-  changed: string | null;
-  own?: string | null;
-  mode?: string | null;
-  open: boolean;
-  onOpen(open: boolean): void;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      className={`config-group${className ? ` ${className}` : ""}`}
-      data-group={id}
-      aria-labelledby={`config-group-${id}`}
-    >
-      <details
-        className="config-fold fold"
-        open={open}
-        onToggle={(e) => {
-          if (e.currentTarget.open !== open) onOpen(e.currentTarget.open);
-        }}
-      >
-        <summary>
-          <h3 id={`config-group-${id}`}>{label}</h3>
-          <span className="config-group-count muted">{count}</span>
-          {changed !== null ? <span className="badge config-group-changed">{changed}</span> : null}
-          {own ? <span className="badge config-group-own">{own}</span> : null}
-          {mode ? (
-            <span className="config-group-mode muted">
-              {trNode("モード {0}", <span className="badge">{mode}</span>)}
-            </span>
-          ) : null}
-        </summary>
-        {children}
-      </details>
-    </section>
-  );
-}
-
 function FieldRow({
   field,
   layout,
@@ -1569,366 +1510,6 @@ function NoteAdd({
         {tr("足す")}
       </button>
     </div>
-  );
-}
-
-/**
- * 振り返りの観点を画面に出す形にする。既定（config.show の defaults の同じ ID の観点）のままの観点（isDefaultPerspective）だけ、
- * 名前と問いを表示言語の訳で出す（shownDefaultText。UI-11）。片方でも書き換えた観点と、既定にない観点は書いたまま出す
- * （観点ごとに決める。名前だけ訳して問いが別の言語になるのを避ける）。指標の定義は訳さない
- */
-export function shownRetroPerspectives(
-  perspectives: Record<string, RetroPerspective>,
-  defaults: Record<string, RetroPerspective>,
-): Record<string, RetroPerspective> {
-  return Object.fromEntries(
-    Object.entries(perspectives).map(([id, p]) => {
-      const d = defaultPerspectiveOf(id, defaults);
-      if (d === undefined || !isDefaultPerspective(p, d)) return [id, p];
-      // 名前と問いは既定と同じと決まったので、比べずに既定の文の訳を引く
-      return [
-        id,
-        {
-          ...p,
-          name: String(shownDefaultText(d.name)),
-          question: String(shownDefaultText(d.question)),
-        },
-      ];
-    }),
-  );
-}
-
-function defaultPerspectiveOf(
-  id: string,
-  defaults: Record<string, RetroPerspective>,
-): RetroPerspective | undefined {
-  return Object.hasOwn(defaults, id) ? defaults[id] : undefined;
-}
-
-/**
- * 既定と違う観点（ほかの項目の「変更あり」と同じ印を付ける）。値は名前か問いを書き換えた観点の既定の観点で、既定にない ID の観点は "added"。
- * 既定と同じかは shownRetroPerspectives と同じ isDefaultPerspective で決める
- */
-export function retroChanges(
-  perspectives: Record<string, RetroPerspective>,
-  defaults: Record<string, RetroPerspective>,
-): Record<string, RetroPerspective | "added"> {
-  const out: Record<string, RetroPerspective | "added"> = {};
-  for (const [id, p] of Object.entries(perspectives)) {
-    const d = defaultPerspectiveOf(id, defaults);
-    if (d === undefined) out[id] = "added";
-    else if (!isDefaultPerspective(p, d)) out[id] = d;
-  }
-  return out;
-}
-
-/** 振り返りの節に出す観点 1 つ。指標の open は検索に当たったので定義を開いて出す */
-export interface RetroMatch {
-  id: string;
-  perspective: RetroPerspective;
-  metrics: { id: string; metric: RetroMetric; open: boolean }[];
-}
-
-/** 評価の基準を画面に出す文（表示言語の訳）。検索もこの文に当てるので、出す文と検索する文を 1 か所で作る */
-function gradeText(grade: NonNullable<RetroMetric["grade"]>): string {
-  return grade.better === "higher"
-    ? tr("高いほど良い。{0} 以上は A、{1} 以上は B、ほかは C", grade.a, grade.b)
-    : tr("低いほど良い。{0} 以下は A、{1} 以下は B、ほかは C", grade.a, grade.b);
-}
-
-/**
- * 振り返りの節に出す観点と指標。検索語が空ならすべてを、定義を閉じて出す。検索語があれば、名前・問いに当たった観点は指標をすべて、
- * 指標の ID・数え方・出どころ・測れないもの・評価の基準（画面に出す文）に当たった観点はその指標だけを出し、当たった指標の定義を開く（大文字小文字は区別しない）
- */
-export function retroMatches(
-  perspectives: Record<string, RetroPerspective>,
-  query: string,
-): RetroMatch[] {
-  const q = query.trim().toLowerCase();
-  const hit = (s: string | undefined) => s !== undefined && s.toLowerCase().includes(q);
-  const out: RetroMatch[] = [];
-  for (const [id, perspective] of Object.entries(perspectives)) {
-    const metrics = Object.entries(perspective.metrics).map(([mid, metric]) => ({
-      id: mid,
-      metric,
-      open:
-        q !== "" &&
-        [
-          mid,
-          metric.definition,
-          metric.unmeasured,
-          ...metric.sources,
-          metric.grade !== undefined ? gradeText(metric.grade) : undefined,
-        ].some((s) => hit(s)),
-    }));
-    if (!q) {
-      out.push({ id, perspective, metrics });
-      continue;
-    }
-    const own = hit(perspective.name) || hit(perspective.question);
-    const shown = own ? metrics : metrics.filter((m) => m.open);
-    if (own || shown.length > 0) out.push({ id, perspective, metrics: shown });
-  }
-  return out;
-}
-
-/**
- * 「振り返り」の節。読むだけで入力欄は置かない（観点と定義は振り返りの dg retro が検査して書く）。
- * 観点はほかの項目と同じ行（名前・ID・札、その下に問いを 1 行の説明として折り返して出す）にし、その下に指標の ID のチップを並べる。
- * 指標の定義・出どころ・測れないもの・評価の基準（ある指標だけ）は、チップを押したときと検索で当たったときだけ出す（RetroMetrics）。
- * changes は既定と違う観点（retroChanges）で、ほかの項目と同じ左の線と「変更あり」の札を付ける
- */
-function RetroSection({
-  perspectives,
-  query,
-  count,
-  changes,
-  open,
-  onOpen,
-}: {
-  perspectives: RetroMatch[];
-  /** 検索語。変わったら、押して開いた指標を忘れて検索に当たった指標を開く（RetroMetrics） */
-  query: string;
-  /** 見出しに出す観点の数（検索で絞る前） */
-  count: number;
-  changes: Record<string, RetroPerspective | "added">;
-  open: boolean;
-  onOpen(open: boolean): void;
-}) {
-  const changed = Object.keys(changes).length;
-  return (
-    <ConfigFold
-      id={RETRO_GROUP}
-      className="config-retro"
-      label={tr("振り返り")}
-      count={tr("観点 {0}", count)}
-      changed={changed > 0 ? tr("変更 {0}", changed) : null}
-      open={open}
-      onOpen={onOpen}
-    >
-      <p className="config-summary muted">
-        {trNode(
-          "振り返りの観点と、人が承認した指標の定義。ここでは読むだけで、定義は振り返りで承認したものを {0} が書く",
-          <code>dg retro metric</code>,
-        )}
-      </p>
-      {perspectives.length === 0 ? <p className="empty">{tr("観点がない")}</p> : null}
-      {perspectives.map(({ id, perspective, metrics }) => {
-        const count = Object.keys(perspective.metrics).length;
-        const change = Object.hasOwn(changes, id) ? changes[id] : undefined;
-        return (
-          <div
-            key={id}
-            className={`config-field config-retro-perspective${change !== undefined ? " modified" : ""}`}
-            data-perspective={id}
-          >
-            {/* 観点の行からは、その観点だけの振り返りを頼む（項目は retro.perspectives.<id>。候補と依頼文は core の ask が決める） */}
-            <AskSpotBox
-              className="config-field-head"
-              targets={[]}
-              label={tr("振り返りの観点 {0}", id)}
-              section={ASK_SECTIONS.configRow}
-              item={`${RETRO_ITEM_PREFIX}${id}`}
-            >
-              <strong className="config-name">{perspective.name}</strong>
-              <code className="config-key">{id}</code>
-              {change !== undefined ? (
-                <span
-                  className="badge config-modified"
-                  title={
-                    change === "added"
-                      ? tr("既定にない観点")
-                      : tr(
-                          "既定は {0}",
-                          `${String(shownDefaultText(change.name))}: ${String(shownDefaultText(change.question))}`,
-                        )
-                  }
-                >
-                  {tr("変更あり")}
-                </span>
-              ) : null}
-              {count > 0 ? (
-                <span className="badge config-retro-count">{tr("指標 {0}", count)}</span>
-              ) : (
-                <span className="badge config-retro-none">{tr("指標なし")}</span>
-              )}
-            </AskSpotBox>
-            <p className="config-summary muted config-retro-question">{perspective.question}</p>
-            {count === 0 ? (
-              <p className="config-hint muted">
-                {tr("指標は振り返りで提案し、人が承認するとここに出る")}
-              </p>
-            ) : null}
-            {metrics.length > 0 ? (
-              <RetroMetrics perspective={id} metrics={metrics} query={query} />
-            ) : null}
-          </div>
-        );
-      })}
-    </ConfigFold>
-  );
-}
-
-/**
- * 観点の指標。ID のチップ（押すと開け閉めするボタン。aria-expanded で開いているかを伝える）を折り返して並べ、
- * 開いた指標だけ、チップの下に定義（数え方の全文）・出どころ・測れないもの・評価の基準（ある指標だけ）を出す。定義の文は dg retro が照らす正本なので訳さない。
- * 開いているかは、利用者が押したチップはその向き、押していないチップは検索に当たったか（RetroMatch の open）で決め、検索語が変わったら押した分を忘れる
- */
-function RetroMetrics({
-  perspective,
-  metrics,
-  query,
-}: {
-  perspective: string;
-  metrics: RetroMatch["metrics"];
-  query: string;
-}) {
-  const [pressed, setPressed] = useState<{ query: string; open: Record<string, boolean> }>({
-    query,
-    open: {},
-  });
-  // 検索語が変わったら、押して開け閉めした分を捨てて検索に当たった指標を開く（描画の中で前の検索語と比べて直す）
-  if (pressed.query !== query) setPressed({ query, open: {} });
-  const isOpen = (m: RetroMatch["metrics"][number]) =>
-    pressed.query === query && Object.hasOwn(pressed.open, m.id) ? pressed.open[m.id]! : m.open;
-  const baseId = useId();
-  const detailId = (mid: string) => `${baseId}-${mid}`;
-  return (
-    <>
-      <div className="chip-row config-retro-chips">
-        {metrics.map((m) => {
-          const open = isOpen(m);
-          return (
-            <button
-              key={m.id}
-              type="button"
-              className="chip config-retro-chip"
-              data-metric={`${perspective}.${m.id}`}
-              aria-expanded={open}
-              aria-controls={open ? detailId(m.id) : undefined}
-              onClick={() =>
-                setPressed((p) => ({ query: p.query, open: { ...p.open, [m.id]: !open } }))
-              }
-            >
-              <code>{m.id}</code>
-            </button>
-          );
-        })}
-      </div>
-      {metrics
-        .filter((m) => isOpen(m))
-        .map((m) => (
-          <div
-            key={m.id}
-            id={detailId(m.id)}
-            className="config-retro-metric"
-            data-metric-detail={`${perspective}.${m.id}`}
-          >
-            <code className="config-key">{m.id}</code>
-            <dl className="config-detail">
-              <dt>{tr("数え方")}</dt>
-              <dd>{m.metric.definition}</dd>
-              <dt>{tr("数字の出どころ")}</dt>
-              <dd>
-                <ul>
-                  {m.metric.sources.map((s, i) => (
-                    <li key={`${i}-${s}`}>
-                      <code>{s}</code>
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-              {m.metric.unmeasured !== undefined ? (
-                <>
-                  <dt>{tr("この指標で測れないもの")}</dt>
-                  <dd>{m.metric.unmeasured}</dd>
-                </>
-              ) : null}
-              {/* 評価の基準は任意。基準のない指標は評価しないので、見出しごと出さない */}
-              {m.metric.grade !== undefined ? (
-                <>
-                  <dt>{tr("評価の基準")}</dt>
-                  <dd className="config-retro-grade">{gradeText(m.metric.grade)}</dd>
-                </>
-              ) : null}
-            </dl>
-          </div>
-        ))}
-    </>
-  );
-}
-
-/**
- * ラベルの軸を画面に出す形にする。名前と説明が dg の候補（config.show の label_axis_candidates の同じ名前の軸）のままの軸だけ、
- * 説明を表示言語の訳で出す（shownDefaultText。UI-11）。説明を書き換えた軸と、候補にない軸は書いたまま出す。名前は ID なので訳さない
- */
-export function shownLabelAxes(
-  axes: readonly LabelAxis[],
-  candidates: readonly LabelAxisCandidate[],
-): LabelAxis[] {
-  return axes.map((axis) => {
-    const candidate = candidates.find((c) => c.name === axis.name);
-    return candidate !== undefined && candidate.description === axis.description
-      ? { ...axis, description: String(shownDefaultText(candidate.description)) }
-      : axis;
-  });
-}
-
-/** ラベルの節に出す軸。検索語が空ならすべてを、あれば名前か説明に当たった軸だけを出す（大文字小文字は区別しない） */
-export function labelAxisMatches(axes: readonly LabelAxis[], query: string): LabelAxis[] {
-  const q = query.trim().toLowerCase();
-  return axes.filter((a) => [a.name, a.description].some((s) => s.toLowerCase().includes(q)));
-}
-
-/**
- * 「ラベル」の節。読むだけで入力欄は置かない（軸は dg label axis が検査して書く）。
- * 軸を書いていない（undecided）ときと、使わないと決めた（off。labels.axes が []）ときは、その旨の 1 行だけを出す。
- * 軸はほかの項目と同じ行（名前と、その下に説明を 1 行の説明として折り返して出す）にする
- */
-function LabelsSection({
-  state,
-  axes,
-  count,
-  open,
-  onOpen,
-}: {
-  state: ConfigShowView["label_axes_state"];
-  axes: LabelAxis[];
-  /** 見出しに出す軸の数（検索で絞る前） */
-  count: number;
-  open: boolean;
-  onOpen(open: boolean): void;
-}) {
-  return (
-    <ConfigFold
-      id={LABELS_GROUP}
-      className="config-labels"
-      label={tr("ラベル")}
-      count={tr("軸 {0}", count)}
-      changed={null}
-      open={open}
-      onOpen={onOpen}
-    >
-      <p className="config-summary muted">
-        {trNode(
-          "チケットのラベルを付ける軸（触る部分・変更の種類など）。ここでは読むだけで、軸は {0} が書く",
-          <code>dg label axis set</code>,
-        )}
-      </p>
-      {state === "undecided" ? (
-        <p className="empty">{tr("軸をまだ決めていない（ラベルは自由に付けられる）")}</p>
-      ) : state === "off" ? (
-        <p className="empty">{tr("軸を使わないと決めている（ラベルは自由に付けられる）")}</p>
-      ) : null}
-      {axes.map((axis) => (
-        <div key={axis.name} className="config-field config-label-axis" data-axis={axis.name}>
-          <div className="config-field-head">
-            <code className="config-name">{axis.name}</code>
-          </div>
-          <p className="config-summary muted">{axis.description}</p>
-        </div>
-      ))}
-    </ConfigFold>
   );
 }
 
