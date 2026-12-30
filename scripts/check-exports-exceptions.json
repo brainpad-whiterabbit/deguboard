@@ -1,0 +1,12 @@
+[
+  {
+    "file": "packages/vscode/src/extension.ts",
+    "name": "activate",
+    "reason": "VS Code が拡張の入口（package.json の main）から名前で呼ぶ"
+  },
+  {
+    "file": "packages/vscode/src/extension.ts",
+    "name": "deactivate",
+    "reason": "VS Code が拡張の入口（package.json の main）から名前で呼ぶ"
+  }
+]

@@ -6,7 +6,7 @@ import { STATUSES, byPriorityThenNumber, isFinished, type Status, type Ticket } 
 import { tr, msg } from "../l10n.js";
 
 /** 一覧の段。未完了は開いたまま、完了と中止は既定で畳む。0 件の段は出さない */
-export const TICKET_SECTIONS = [
+const TICKET_SECTIONS = [
   { key: "open", label: msg("未完了"), folded: false },
   { key: "done", label: msg("完了"), folded: true },
   { key: "abandoned", label: msg("中止"), folded: true },

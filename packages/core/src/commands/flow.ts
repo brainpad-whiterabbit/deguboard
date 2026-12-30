@@ -50,7 +50,7 @@ import { wipCheckOf } from "./next.js";
  * 流れの段階。飛ばせる段階（workflow.yaml の flow の skip に書ける、dg flow next が返す段階）に、終わった Plan を閉じる close
  * （規則 4 の一部で、飛ばせない）と、規則 8（どれにも当たらない）と同じ段階が事実も変わらずに続いたときの stop を足す
  */
-export const FLOW_STAGES = [
+const FLOW_STAGES = [
   "assign",
   "check",
   "plan",
@@ -340,7 +340,7 @@ export function assignTargetKinds(): FlowTargetKind[] {
  * 段階に入るのを誰が決めるかの値（workflow.yaml の enter）。同梱の段階は関所を持つ段階（assign・check・audit・release）、
  * 独自の段階はその定義の値。enter を持たない段階（plan・work・close・stop）は undefined
  */
-export function enterDecisionOf(
+function enterDecisionOf(
   stage: Pick<FlowStage, "name" | "after">,
   flow: Pick<ResolvedWorkflow["flow"], "enter" | "custom">,
 ): Decision | undefined {
@@ -371,7 +371,7 @@ export function needsEnter(
  * 続くのは、関所（入る関所を含む）を呼び忘れた割り当て・点検・見直し・リリース・独自の段階（記録が足されないので同じ段階のまま）、
  * 承認が得られない計画、マージを待つ作業のとき
  */
-export function isRepeated(
+function isRepeated(
   prev: { stage: string; facts: string } | undefined,
   stage: string,
   facts: string,
@@ -541,10 +541,7 @@ function judgedApproval(
  * 独自の段階の承認の要否。段階の decide をエージェントに当てる（同梱の段階と同じ判定）。
  * 何を聞くかは手順の文書が持つので、what は段階の判断とだけ書く
  */
-export function customApprovalOf(
-  stage: Pick<CustomStage, "id" | "decide">,
-  auto: boolean,
-): FlowApproval {
+function customApprovalOf(stage: Pick<CustomStage, "id" | "decide">, auto: boolean): FlowApproval {
   const what = `The decision of the ${stage.id} stage (its steps say what to ask)`;
   return judgedApproval(auto, `flow.${stage.id}.decide`, stage.decide, what, what);
 }
@@ -718,7 +715,7 @@ function commandsOf(
  * 流れの事実と、同じ段階が続いたかを見るためのハッシュの材料を集める。
  * localAssign は、Iteration の決まらない流れの割り当ての記録（deguboard-local）。Iteration の記録と合わせて数える
  */
-export function flowFactsOf(
+function flowFactsOf(
   ctx: CommandContext,
   refs: readonly string[],
   noAssign: boolean,

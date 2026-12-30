@@ -80,7 +80,7 @@ export function buildIdIndex(src: IdSources): IdIndex {
 }
 
 /** 読めなかったことを覚えておく時間。ターミナルの dg init などで後からデータができても、これを過ぎれば拾う */
-export const ID_INDEX_RETRY_MS = 30_000;
+const ID_INDEX_RETRY_MS = 30_000;
 
 /** 索引を読む関数。読めないとき（データのないリポジトリなど）は undefined を返し、投げない */
 export type IdIndexReader = () => Promise<IdIndex | undefined>;

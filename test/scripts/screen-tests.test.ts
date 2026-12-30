@@ -113,15 +113,15 @@ function sourcesIn(...dirs: readonly string[]): string[] {
   );
 }
 
-/** core のコマンドの定義（defineCommand）。id は export の名前、name はコマンドの名前 */
+/** core のコマンドの定義（defineCommand）。id は定義の定数の名前（ほかのファイルが使わない定義は export しない）、name はコマンドの名前 */
 const definitions = readdirSync(path.join(repoRoot, "packages/core/src/commands"))
   .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
   .flatMap((name) => {
     const file = `packages/core/src/commands/${name}`;
     const source = readFileSync(path.join(repoRoot, file), "utf8");
-    return [...source.matchAll(/^export const (\w+) = defineCommand\(\{\s*name: "([^"]+)"/gm)].map(
-      (match) => ({ id: match[1] ?? "", name: match[2] ?? "", file }),
-    );
+    return [
+      ...source.matchAll(/^(?:export )?const (\w+) = defineCommand\(\{\s*name: "([^"]+)"/gm),
+    ].map((match) => ({ id: match[1] ?? "", name: match[2] ?? "", file }));
   });
 
 /** sources が文字列の名前で呼ぶコマンド（画面と拡張の client.run・store.run・useCommandData と、test/layout の準備の call） */

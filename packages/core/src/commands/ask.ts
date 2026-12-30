@@ -29,7 +29,7 @@ import { WEBVIEW_CONTRACT } from "./client.js";
  * 今は historyRow（履歴のタブの行・見出し）からだけ、閉じた Iteration に振り返るを候補に足す。細部はテストが正本。
  * configRow（設定画面の項目の行）は候補を変えない（その行の候補は、渡した設定の項目（AskConfigItem）が決める）
  */
-export const ASK_PLACES = WEBVIEW_CONTRACT.askSections;
+const ASK_PLACES = WEBVIEW_CONTRACT.askSections;
 export type AskPlace = (typeof ASK_PLACES)[number];
 
 /** 頼むこと。どの対象で候補に出るかは askCandidates が決める */
@@ -62,7 +62,7 @@ export const ASK_ACTIONS = [
 ] as const;
 export type AskAction = (typeof ASK_ACTIONS)[number];
 
-export const ASK_FORMATS = ["skill", "text"] as const;
+const ASK_FORMATS = ["skill", "text"] as const;
 export type AskFormat = (typeof ASK_FORMATS)[number];
 
 export type PlanState = "pending_approval" | "approved" | "closed";
@@ -300,7 +300,7 @@ export const ASK_DG_USAGE_EN = `Call dg as \`dg … --json --actor agent\`, and 
  * 依頼文の定型の文の言語（UI-11）。英語の画面から日本語の定型の文が渡らないよう、画面の表示言語で組む。指示（note）とチケットの中身は書いた言葉のまま入れ、言語では変えない。
  * 言語を選べるのは依頼文と札の説明の定型の文（候補の 1 文・対象の 1 行）だけ。候補の名前・札の sub・人が打つコマンドの雛形は dg の出力なので、dg ask・ask-menu とも英語で返す
  */
-export const ASK_LANGUAGES = ["ja", "en"] as const;
+const ASK_LANGUAGES = ["ja", "en"] as const;
 export type AskLanguage = (typeof ASK_LANGUAGES)[number];
 
 /** 言語に合わせて、日本語と英語の定型の文のどちらかを選ぶ */

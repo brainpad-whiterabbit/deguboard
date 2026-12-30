@@ -18,7 +18,7 @@ import { labelAxesState, type LabelAxesState } from "./label-axes.js";
  *   その規則の名前はどれも `_` を含むので、名前を並べずに `_` を拒んで外す。`_` なしで通る checkpoints（UNION_RECORDS）は、
  *   両側が配列のときだけ効く規則で、語彙の項目はマッピングなので当たらない
  */
-export const labelNameSchema = z
+const labelNameSchema = z
   .string()
   .regex(
     /^[^\s,_-][^\s,_]*$/,
@@ -58,7 +58,7 @@ export const releaseLabeled =
     s !== null && t.labels.includes(`${RELEASE_LABEL_PREFIX}${s}`);
 
 /** 語彙の 1 項目。merged_into・merged_at を持つものは統合の記録で、語彙としては使わない（付けられる名前に数えない） */
-export const labelEntrySchema = z
+const labelEntrySchema = z
   .looseObject({
     axis: slugSchema.describe("Name of the axis the label belongs to"),
     description: z.string().min(1).describe("What the label covers, in one line"),

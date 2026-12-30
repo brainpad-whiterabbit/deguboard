@@ -30,7 +30,7 @@ function hasField(input: Record<string, unknown>, dotted: string): boolean {
 }
 
 /** 受け取った入力の項目の有無を記録する。一時ファイルに書いてから置き換え、読む側が途中の内容を見ないようにする */
-export async function recordHookInput(
+async function recordHookInput(
   localDir: string,
   event: string,
   receivedAt: string,

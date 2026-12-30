@@ -17,7 +17,7 @@ function shareAgain(scope: "team" | "local"): string {
  * データを手元だけに置くと決めたときの知らせ：dg は送らないが、人の git push --all・--mirror では手元の deguboard ブランチが出ることと、
  * 共有に戻す方法（戻すと、それまでの履歴が丸ごと push される）
  */
-export function localOnlyNote(scope: "team" | "local"): string {
+function localOnlyNote(scope: "team" | "local"): string {
   return `The board's data stays on this machine: dg does not fetch or push it (git.data_remote is ${NO_DATA_REMOTE}), and work branches and pull requests still use the code's remote. git push --all and git push --mirror still send the local deguboard branch to a remote, so do not use them in this repository. To share the board later, run ${shareAgain(scope)}, then dg sync: the whole history of the data, including the Run records, is pushed`;
 }
 
@@ -25,7 +25,7 @@ export function localOnlyNote(scope: "team" | "local"): string {
  * チームと共有しているボード（データのブランチが target にある）で、このクローンだけデータのリモートをなしにしたときの警告：
  * claim がほかの人を排他しなくなること（push の成功で取得とする仕組みが働かない。SY-3）と、戻し方
  */
-export function sharedBoardLeftWarning(target: string): string {
+function sharedBoardLeftWarning(target: string): string {
   return `This clone no longer fetches or pushes the board's data, but the team's board is still on ${target} (the data branch there is not deleted): a claim made here does not keep the others from claiming the same ticket, and what is written here does not reach them. To share again, run ${shareAgain("local")}, then dg sync: it takes in the team's changes and pushes what was committed here meanwhile`;
 }
 
@@ -33,7 +33,7 @@ export function sharedBoardLeftWarning(target: string): string {
  * データのリモートにボードがある（target）のに、--no-data-remote で新しいボードを作ったときの警告：
  * 作ったのは別のボードで、後で共有に戻すと DATA_HISTORY_UNRELATED で止まる（init はリモートを確かめないので、手元の追跡 ref で分かるときだけ出す）
  */
-export function separateBoardWarning(target: string): string {
+function separateBoardWarning(target: string): string {
   return `${target} already holds a board, and the board created here is a separate one that shares no history with it: sharing it on that branch later stops dg sync with DATA_HISTORY_UNRELATED. dg init without --no-data-remote, in a clone that has no board yet, is what takes in the board on the remote`;
 }
 

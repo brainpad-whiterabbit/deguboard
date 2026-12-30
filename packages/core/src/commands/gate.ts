@@ -169,7 +169,7 @@ async function withPromoteBase(
  * gh・Git が読めなかったことも値で持つ（判定が満たさないとする）。
  * warnings には、フックが結ばなかった見直しを数えたときの警告を足す（t702。dg gate だけが渡す）
  */
-export async function collectGateFacts(
+async function collectGateFacts(
   ctx: CommandContext,
   ticket: Ticket,
   stage: GateStage,

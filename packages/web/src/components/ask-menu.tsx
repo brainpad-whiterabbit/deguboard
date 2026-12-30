@@ -425,7 +425,7 @@ const TEXT_INPUT = "input, textarea, select, [contenteditable]:not([contentedita
  * Ctrl/⌘+C を選んだ行の ID のコピーに使うか。行を選んでいて、文字を選んでおらず、入力欄にフォーカスがないときだけ
  * （文字のコピーを横取りしない）。変換中（IME）・Alt・Shift つきは受けない
  */
-export function isCopyIdsKey(
+function isCopyIdsKey(
   e: Pick<
     globalThis.KeyboardEvent,
     "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "isComposing" | "defaultPrevented"

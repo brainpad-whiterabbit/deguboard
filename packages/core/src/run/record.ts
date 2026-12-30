@@ -228,7 +228,7 @@ export async function adoptPendingRounds(
  * linkHeldRounds が保留の回を結び付けた後の回（読まない関数）。written は書いた記録（started_at が保留の回の at）。
  * since 以降の保留の回のうち、記録の時刻の回はその Run の回にし、最後の記録までのほかの保留の回は外す
  */
-export function linkedRounds(
+function linkedRounds(
   rounds: readonly ReviewRound[],
   since: string | undefined,
   written: readonly Pick<Run, "id" | "started_at">[],

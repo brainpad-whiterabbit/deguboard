@@ -48,7 +48,7 @@ export function serveWarnings(host: string): string[] {
 }
 
 /** OS の既定のブラウザで開く。Linux は xdg-open、macOS は open */
-export async function openInBrowser(url: string): Promise<void> {
+async function openInBrowser(url: string): Promise<void> {
   const cmd = process.platform === "darwin" ? "open" : "xdg-open";
   await new Promise<void>((resolve, reject) => {
     execFile(cmd, [url], (error) =>

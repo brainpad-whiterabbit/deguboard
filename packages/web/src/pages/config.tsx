@@ -83,7 +83,7 @@ const BRANCHING_GROUP = "branching";
  * ブランチ戦略の節の「マージの設定」の ID（開け閉めを残す鍵。節と同じく sectionOpen で決めるが、変えた項目があっても既定では閉じ、
  * 見出しに変えた数を出す）。前の名前のときに残した開け閉めを引き継ぐため、ID は変えない
  */
-export const BRANCHING_MORE_GROUP = "branching-more";
+const BRANCHING_MORE_GROUP = "branching-more";
 
 /** ブランチ戦略の節で「マージの設定」に畳む項目か */
 function isMergeSetting(f: ConfigField): boolean {

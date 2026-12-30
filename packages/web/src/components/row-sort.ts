@@ -22,7 +22,7 @@ export interface RowSort {
 }
 
 /** 基準を選んだときの向き。既定（優先度 desc）は今までの並び（byPriorityThenNumber）と同じ */
-export const NATURAL_DIR: Readonly<Record<RowSortKey, RowSortDir>> = {
+const NATURAL_DIR: Readonly<Record<RowSortKey, RowSortDir>> = {
   priority: "desc",
   number: "asc",
   updated: "desc",

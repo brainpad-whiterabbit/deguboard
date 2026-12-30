@@ -66,7 +66,7 @@ export function labelFilterTitle(label: LabelFilterValue): string {
 }
 
 /** 行に並べるラベルの数。超える分は「+N」にまとめる */
-export const ROW_LABEL_LIMIT = 3;
+const ROW_LABEL_LIMIT = 3;
 
 /** 行に出すラベル（先頭から limit 個まで）と、「+N」にまとめる残り */
 export function splitRowLabels(

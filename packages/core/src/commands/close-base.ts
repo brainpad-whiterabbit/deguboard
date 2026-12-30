@@ -107,7 +107,7 @@ export interface CloseBaseRead {
  * 閉じる前に、まとまりの base に既定の base にない変更があるかを git から読む。比べる組がなければ（base がない・人が用意した
  * base）読まずに undefined。リモートからの取り込みを含むので、書き込みのロックの外で呼ぶ
  */
-export async function readCloseBase(
+async function readCloseBase(
   ctx: Pick<CommandContext, "repo" | "store">,
   group: CloseGroupFacts,
 ): Promise<CloseBaseRead | undefined> {

@@ -13,7 +13,7 @@ export interface GuideSection {
 }
 
 /** 末尾の補足（全角「（…）」か、半角の空白に続く「 (…)」）を除く。check-docs の guideSectionNames と同じ正規表現 */
-export function guideSectionName(heading: string): string {
+function guideSectionName(heading: string): string {
   return heading.replace(/（[^（）]*）$| \([^()]*\)$/, "");
 }
 
