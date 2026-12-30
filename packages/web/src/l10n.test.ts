@@ -9,6 +9,7 @@ import {
   dataTargetOf,
   decideWorkAssignment,
   decideWorkIteration,
+  decisionEffects,
   DEFAULT_WORKFLOW,
   defaultConfig,
   describeAutoResolved,
@@ -29,6 +30,8 @@ import {
   stopIfDataRemoteChanged,
   UNCLAIMED_ERROR,
   validateWorkflow,
+  workflowSections,
+  workflowShowDiagram,
   type AskSubject,
 } from "@deguboard/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1126,13 +1129,17 @@ describe("Workflow の表示名の表示（UI-11）", () => {
       moves: [],
       default_labels: DEFAULT_WORKFLOW.labels,
       steps: RUN_STEPS,
+      exists: true,
+      sections: workflowSections(workflow!),
+      diagram: workflowShowDiagram(workflow!),
+      effects: decisionEffects(),
     };
   };
 
   it("日本語の表示では、states を書いていない Workflow の Status の表示名と、Run の step の表示名を日本語で出す", () => {
     const shown = shownWorkflow(viewOf());
     expect(shown.labels).toEqual(LABELS_JA);
-    expect(shown.steps?.map((s) => [s.id, s.label])).toEqual([
+    expect(shown.steps.map((s) => [s.id, s.label])).toEqual([
       ["investigate", "調査"],
       ["implement", "実装"],
       ["review", "見直し"],
@@ -1142,7 +1149,7 @@ describe("Workflow の表示名の表示（UI-11）", () => {
   });
   it("Review の Status の表示名は、Review の step の表示名と同じ訳で出す", () => {
     const shown = shownWorkflow(viewOf());
-    expect(shown.labels.review).toBe(shown.steps?.find((s) => s.id === "review")?.label);
+    expect(shown.labels.review).toBe(shown.steps.find((s) => s.id === "review")?.label);
   });
   it("英語の表示では、core の文のまま出す", () => {
     setLanguage("en");
@@ -1166,11 +1173,5 @@ describe("Workflow の表示名の表示（UI-11）", () => {
       done: "完了済み",
       abandoned: "中止",
     });
-  });
-  it("default_labels と steps のない Workflow（前の版の画面が残した cache）は、Status の表示名を訳さず、steps のないまま返す", () => {
-    const { default_labels: _labels, steps: _steps, ...view } = viewOf();
-    const shown = shownWorkflow(view);
-    expect(shown.labels).toEqual(view.labels);
-    expect(shown).not.toHaveProperty("steps");
   });
 });

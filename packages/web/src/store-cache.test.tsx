@@ -5,6 +5,7 @@ import { App } from "./app.js";
 import { HostProvider, type Host } from "./host.js";
 import { SNAPSHOT_KEY, StoreProvider } from "./store.js";
 import { boardFixture, fixture, mockClient, ticket } from "./test-helpers.js";
+import type { WhoamiView } from "./types.js";
 import { createUiState, memoryBackend, type UiState } from "./ui-state.js";
 
 afterEach(() => {
@@ -15,6 +16,15 @@ afterEach(() => {
 function sidebarHost(state: UiState): Host {
   return { surface: "sidebar", open: () => {}, show: () => {}, copy: async () => {}, state };
 }
+
+/** 前回の cache に残っている、操作している人 */
+const ME: WhoamiView = {
+  id: "eiki",
+  user: "eiki",
+  user_source: "user.name",
+  kind: "human",
+  own_ids: ["eiki", "eiki/agent"],
+};
 
 /** 一覧の読み込みを止めておける client。release で読み込みを進める */
 function slowClient() {
@@ -49,6 +59,8 @@ describe("前回の一覧の cache", () => {
       iterations: before.iterations,
       plans: before.plans,
       workflow: before.workflow,
+      me: ME,
+      labels: before.labels,
     });
     const { client, release } = slowClient();
     mount(client, state, state);
@@ -61,23 +73,32 @@ describe("前回の一覧の cache", () => {
     expect(saved.tickets.map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
   });
 
-  it("読み直しで cache を書くとき、前の版の鍵（store.snapshot.v1 と、Project を持っていた v3）を消す", async () => {
+  it("公開済みの版が残した前の鍵（store.snapshot.v4）は読まずに読み込み中を出し、読み直しで cache を書くときに消す", async () => {
+    const before = boardFixture();
     const backend = memoryBackend({
-      "store.snapshot.v1": { tickets: [] },
-      "store.snapshot.v3": { projectId: "default", projects: [], tickets: [] },
+      "store.snapshot.v4": {
+        tickets: [ticket({ id: "t9", title: "前回の題", iteration: "s0" })],
+        epics: before.epics,
+        iterations: before.iterations,
+        plans: before.plans,
+        workflow: { labels: before.workflow.labels },
+      },
       other: 1,
     });
     const state = createUiState(backend);
-    mount(mockClient(boardFixture()), state, state);
+    const { client, release } = slowClient();
+    mount(client, state, state);
+    expect(screen.getByText("読み込み中…")).toBeTruthy();
+    expect(screen.queryByText("前回の題")).toBeNull();
+    release();
     await screen.findByText("ログイン");
     const saved = backend.getState() as Record<string, unknown>;
-    expect("store.snapshot.v1" in saved).toBe(false);
-    expect("store.snapshot.v3" in saved).toBe(false);
+    expect("store.snapshot.v4" in saved).toBe(false);
     expect(saved[SNAPSHOT_KEY]).toBeTruthy();
     expect(saved["other"]).toBe(1);
   });
 
-  it("cache に操作している人（me）がなければ、バックログの「自分」のチップは whoami を読み終えるまで出さない", async () => {
+  it("cache に操作している人（me）があるので、バックログの「自分」のチップは whoami を読み終えるのを待たずに出す", async () => {
     window.location.hash = "#/backlog";
     const state = createUiState(memoryBackend());
     const before = fixture();
@@ -87,23 +108,14 @@ describe("前回の一覧の cache", () => {
       iterations: before.iterations,
       plans: before.plans,
       workflow: before.workflow,
+      me: ME,
+      labels: before.labels,
     });
     const client = mockClient();
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const run = client.run.bind(client);
-    client.run = (async (name: string, input?: unknown) => {
-      if (name === "whoami") await gate;
-      return run(name, input);
-    }) as typeof client.run;
+    client.handlers["whoami"] = () => new Promise(() => {});
     mount(client, state, state);
     const group = screen.getByRole("group", { name: "絞り込み" });
-    expect([...group.querySelectorAll(".chip")].map((c) => c.textContent)).toEqual([
-      "作業中",
-      "high",
-    ]);
-    release();
-    expect(await within(group).findByRole("button", { name: "自分" })).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "自分" })).toBeTruthy();
   });
 
   it("cache を渡さなければ（dg serve）前回の一覧はなく、「読み込み中…」と節と行の骨組みを出し、読み終えたら消す", async () => {
@@ -165,16 +177,20 @@ describe("ラベルの語彙（label.list）が読めないとき", () => {
     const state = createUiState(memoryBackend());
     const before = boardFixture();
     state.set(SNAPSHOT_KEY, {
-      tickets: before.tickets,
+      tickets: [],
       epics: before.epics,
       iterations: before.iterations,
       plans: before.plans,
       workflow: before.workflow,
+      me: ME,
       labels: vocabulary,
     });
     mount(failingLabels(mockClient(boardFixture())), state, state);
-    // 読み直して cache を書き直す（前回の cache は me を持たない）まで待つ
-    await waitFor(() => expect(state.get<{ me?: unknown }>(SNAPSHOT_KEY)?.me).toBeTruthy());
+    // 読み直して cache を書き直す（前回の cache はチケットを持たない）まで待つ
+    await waitFor(() =>
+      expect(state.get<{ tickets: unknown[] }>(SNAPSHOT_KEY)?.tickets).toHaveLength(3),
+    );
+    await screen.findByText("ログイン");
     expect(screen.getByRole("button", { name: "web" }).className).toBe("row-label label-color-1");
     expect(state.get<{ labels?: unknown }>(SNAPSHOT_KEY)?.labels).toEqual(vocabulary);
   });

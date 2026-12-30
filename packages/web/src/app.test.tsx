@@ -423,6 +423,7 @@ describe("画面", () => {
     window.location.hash = "#/tickets/t9";
     const data = fixture({ tickets: [ticket({ id: "t9", title: "別の流れ" })] });
     data.workflow = {
+      ...data.workflow,
       labels: { ...data.workflow.labels, todo: "Backlog" },
       moves: [
         {
@@ -3251,17 +3252,9 @@ describe("画面", () => {
       expect(localOnlyOf(view("none", { "git.data_remote": "none" }, "kanban"))).toBe("local");
       // 個人の上書きを消すだけではチームの none が残るので、local にしない
       expect(localOnlyOf(view("none", { "git.data_remote": "none" }, "none"))).toBe("both");
-      // チームの値のない応答（前の版の core）は、個人の上書きだけとして扱う
-      expect(
-        localOnlyOf({
-          config: { git: { data_remote: "none" } },
-          local: { "git.data_remote": "none" },
-        }),
-      ).toBe("local");
       expect(localOnlyOf(view(""))).toBeNull();
       expect(localOnlyOf(view("kanban", { "git.data_remote": "kanban" }))).toBeNull();
       expect(localOnlyOf(view(undefined))).toBeNull();
-      expect(localOnlyOf({})).toBeNull();
     });
 
     it("git.data_remote が none のときだけ出し、開くと共有に戻すコマンドを示す", async () => {

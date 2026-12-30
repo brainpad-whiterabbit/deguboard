@@ -6,6 +6,8 @@ import {
   askMenuKey,
   branchingStartsOf,
   buildAsk,
+  decisionEffects,
+  DEFAULT_WORKFLOW,
   defaultConfig,
   MODE_VALUE_CHOICES,
   MODE_VALUE_INPUTS,
@@ -13,6 +15,8 @@ import {
   planReadiness,
   progressOf,
   setAcceptance,
+  workflowSections,
+  workflowShowDiagram,
   type AskMenu,
   type AskSubject,
 } from "@deguboard/core";
@@ -207,7 +211,14 @@ export function fixture(partial: Partial<Fixture> = {}): Fixture {
         done: "Done",
         abandoned: "Abandoned",
       },
+      // 既定を labels と違う文にして、どの表示名も書き換えたものとして訳さずに出させる（訳を確かめるテストが core の既定に替える）
+      default_labels: { todo: "", in_progress: "", review: "", done: "", abandoned: "" },
       moves: [],
+      steps: [],
+      exists: true,
+      sections: workflowSections(DEFAULT_WORKFLOW),
+      diagram: workflowShowDiagram(DEFAULT_WORKFLOW),
+      effects: decisionEffects(),
     },
     status: {
       ahead: 0,
@@ -305,7 +316,7 @@ export function mockClient(data = fixture()): MockClient {
   const bodies: Record<string, string> = {};
   /** ask の key に受ける Workflow の節と行（core の askWorkflowKeys と同じく、今の workflow.show の sections の key） */
   const workflowKeys = () =>
-    (data.workflow.sections ?? []).flatMap((s) => [s.key, ...s.rows.map((r) => r.key)]);
+    data.workflow.sections.flatMap((s) => [s.key, ...s.rows.map((r) => r.key)]);
   const handlers: MockClient["handlers"] = {
     "config.show": (input) => {
       const config = {

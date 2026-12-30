@@ -189,12 +189,9 @@ function lookup(table: Record<string, string>, value: string): string | undefine
 /**
  * 行の値 1 つの言葉（今の言語）。どの表で引くかは、値でも行の key の形でもなく、core が行に付けた値の種類（kind）で決める
  * （表示名に anyone と書いても訳さず、requires という名前の独自の段階の行も権限の値として引く）。
- * 表示名（name）と WIP の上限（limit）は言葉を持たず、undefined。知らない種類と、種類のない行（前の版の画面が残した cache）も undefined で、元の値だけを出す
+ * 表示名（name）と WIP の上限（limit）は言葉を持たず、undefined で、元の値だけを出す
  */
-export function workflowValueWord(
-  kind: WorkflowRow["kind"] | undefined,
-  value: string,
-): string | undefined {
+export function workflowValueWord(kind: WorkflowRow["kind"], value: string): string | undefined {
   switch (kind) {
     case "fact": {
       const negated = value.startsWith("!");
@@ -277,7 +274,7 @@ function itemMatches(item: FlowItem, query: string, effects: readonly DecisionEf
   );
 }
 
-/** Workflow のタブの中身。workflow は store が読んだ workflow.show（読み終えるまでと、図の並びを持たない前の版の cache では読み込み中を出す） */
+/** Workflow のタブの中身。workflow は store が読んだ workflow.show（読み終えるまでは null で、読み込み中を出す） */
 export function WorkflowPanel({
   workflow,
   query,
@@ -285,15 +282,15 @@ export function WorkflowPanel({
   workflow: WorkflowView | null;
   query: string;
 }) {
-  const { sections, diagram, effects } = workflow ?? {};
-  if (!sections || !diagram || !effects) return <p className="muted">{tr("読み込み中…")}</p>;
+  if (!workflow) return <p className="muted">{tr("読み込み中…")}</p>;
+  const { exists, sections, diagram, effects } = workflow;
   return (
     <>
-      {workflow!.exists === false ? (
+      {exists ? null : (
         <p className="config-hint config-workflow-missing muted">
           {tr("workflow.yaml がないので、どの値も既定の値")}
         </p>
-      ) : null}
+      )}
       <WorkflowFlow sections={sections} diagram={diagram} effects={effects} query={query} />
     </>
   );
