@@ -2,3 +2,10 @@ id: s59
 name: s59
 goal: s58 の見直しで残った説明のずれと検査の穴、拡張と CLI の小さな不具合を直し、製品の紹介を「インフラなしで始められるソフトウェアファクトリー」にそろえる
 status: planned
+checkpoints:
+  - name: assign
+    at: 2026-12-30T14:14:58Z
+    by: maji/agent
+    approved_by: maji
+    basis:
+      candidates: []
