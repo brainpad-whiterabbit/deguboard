@@ -1,0 +1,18 @@
+ticket: t1588
+rounds:
+  - at: 2026-12-30T19:34:19Z
+    findings:
+      - severity: light
+        category: 文言
+        cause: implementation
+        file: docs/guide-notes/import.md
+        line: 10
+        reason: 上限（5 ファイル・30 行）を超えたときの扱いが書かれていない。「as long as ...」だけなので、上限に収まる組に分けるのか、直しごとに 1 件へ戻すのかが読み取れない。根拠の行が挙げる s59 の 3 件（t1578・t1579・t1580）は合わせて 8 ファイル・32 行で上限を超え、この決まりでは 1 件にならない（PR の本文は 2 件になると説明するが、決まりの文にはない）。直しごとに 1 件へ戻すと読まれると、根拠にした例で効果が出ない
+        fix: "決まりの文に、超えるときは上限に収まるできるだけ少ない数のチケットに分けることを足す（例: when they exceed it, divide them into as few tickets within the limit as you can）"
+      - severity: light
+        category: 文言
+        cause: implementation
+        file: docs/guide-notes/import.md
+        line: 10
+        reason: origin のない直し（origin_cause もない）と、origin・origin_cause のある直しをまとめてよいかが少し曖昧。「or with none」はまとめると読めるが、続く「file fixes whose origin_cause differs separately」は、値がないことも「違う」と読める。s59 の t1579（なし）と t1580（origin は t1549、origin_cause は ticket）がこの組み合わせに当たる
+        fix: "分けるのは、両方に origin_cause があり種類が違うときだけだと書く（例: file fixes that have different origin_cause values separately; a fix with no origin has none and can join either）"
