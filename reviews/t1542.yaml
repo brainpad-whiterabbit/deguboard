@@ -16,3 +16,11 @@ rounds:
         line: 24
         reason: 残る誤った指摘の形の括弧の中の例に、JSX の文の行（.tsx で行頭が * や // の文に続く {名前}）がない。$ が付かないので codeLines はこの行を空にし、そこだけで使う export を指摘する。「コメントの印で始まるコードの行」に含めて読めるので誤りではないが、例の並びからは気づきにくい
         fix: 括弧の例に「JSX の文の `* {名前}`」を足す
+    handed:
+      - severity: light
+        category: 文書の言い回し
+        cause: implementation
+        file: docs/development.md
+        line: 197
+        reason: 足した文は、手直しと base の取り込みのどちらで先端が変わっても test:layout だけを回し直せば「3 つの検査がすべて通った先端」が残るように読める。手直しの後は dg gate --only check が test:vscode も回すが、見直しの後（dg pr ready の前後）に base を取り込んだときは見直しの前の検査を回し直す手順がなく、check だけが回るので、新しい先端で test:vscode が通っていないことがある。マージ後の項は 3 つとも通った先端と比べると書いているので、誤って公開には進まず、余分に回すか読み手が迷うだけにとどまる
+        fix: base の取り込みで先端が変わったときは、新しい先端で見直しの前の検査（test:vscode も回る）と test:layout の両方を通す、と 1 句足す
