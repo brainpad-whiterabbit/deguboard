@@ -369,38 +369,6 @@ export interface RefreshedSkills extends SkillPlace {
   edited: string[];
 }
 
-/** 廃止した Skill と、手を加えていないとみなす中身の sha256。一致すれば消し、違えば残して知らせる */
-const RETIRED_SKILLS: Record<string, string[]> = {
-  deguboard: ["490a7544e6cb3b3c697b76113bd496fb7b2dd9e531e87762b08b83e5cd4e3606"],
-};
-
-/**
- * dir（Skill のディレクトリ）に残っている廃止済みの Skill を片付ける（dg skill install）。
- * 手を加えていないものは消して retired に、手を加えたものは残して retiredKept に返す。dryRun なら消さずに同じ分け方を返す
- */
-export async function removeRetiredSkills(
-  dir: string,
-  options: { dryRun?: boolean } = {},
-): Promise<{ retired: string[]; retiredKept: string[] }> {
-  const result: { retired: string[]; retiredKept: string[] } = { retired: [], retiredKept: [] };
-  for (const [name, hashes] of Object.entries(RETIRED_SKILLS)) {
-    const path = join(dir, name, "SKILL.md");
-    const current = await readFile(path, "utf8").catch(() => undefined);
-    if (current === undefined) continue;
-    if (!hashes.includes(sha256(current))) {
-      result.retiredKept.push(name);
-      continue;
-    }
-    if (!options.dryRun) {
-      await rm(path);
-      // ほかのファイルを置いていればフォルダは残す
-      await rmdir(dirname(path)).catch(() => undefined);
-    }
-    result.retired.push(name);
-  }
-  return result;
-}
-
 export interface SkillInstallResult {
   /** project（リポジトリの Skill のディレクトリ）か personal（ホームディレクトリの下の Skill のディレクトリ）。エージェントの製品の呼び名に合わせる */
   scope: "project" | "personal";
@@ -414,11 +382,7 @@ export interface SkillInstallResult {
   unchanged: string[];
   /** 手を加えてあるので残した Skill。--force で上書きする */
   conflicts: string[];
-  /** 消した廃止済みの Skill */
-  retired: string[];
-  /** 手を加えてあるので残した廃止済みの Skill */
-  retiredKept: string[];
-  /** --dry-run のとき true。書かず消さずに、書く（書いた・更新した）ことになる Skill の置き先と中身を files に返す */
+  /** --dry-run のとき true。書かずに、書く（書いた・更新した）ことになる Skill の置き先と中身を files に返す */
   dryRun: boolean;
   /** --dry-run のときは、書くことになる SKILL.md の絶対パスと中身。それ以外は空の配列 */
   files: Array<{ name: string; path: string; content: string }>;
@@ -432,17 +396,16 @@ export interface SkillInstallResult {
  * dg skill install：dg guide を読む薄い Skill を段階ごとに置く（AG-2）。置き場所は既定のエージェント（DEFAULT_SKILL_AGENT）の Adapter の skillDirs が決め、
  * ask が Skill の有無を見る先と同じになる（AG-5）。
  * scope が project なら cwd を含むリポジトリの最上位、personal ならホームディレクトリ（env の HOME、空か未設定なら OS のホーム）の下。
- * 手を加えていない Skill は最新の中身で上書きし、手を加えたものは force がなければ残す（writeSkillFiles）。廃止した Skill は removeRetiredSkills で片付ける。
+ * 手を加えていない Skill は最新の中身で上書きし、手を加えたものは force がなければ残す（writeSkillFiles）。
  * project では、Skill は各自が入れるものなので、実行のたびに Skill のディレクトリの親の .gitignore に dg が入れる Skill ごとの無視の行（skills/<名前>/）がなければ足す（--dry-run では書かない）。
- * 無視の行（ignoreSkills）と追跡済みの検出は dg が入れる Skill の名前だけを見る。dg で始まる名前で括ると、利用者が自分で作った dg で始まる Skill まで無視し、git rm --cached を案内してしまう（t804）。
- * 廃止した Skill（RETIRED_SKILLS）の行は足さない。新しく入れることはなく、残っていれば消すか利用者に任せる
+ * 無視の行（ignoreSkills）と追跡済みの検出は dg が入れる Skill の名前だけを見る。dg で始まる名前で括ると、利用者が自分で作った dg で始まる Skill まで無視し、git rm --cached を案内してしまう（t804）
  */
 export async function installSkill(options: {
   cwd: string;
   scope: "project" | "personal";
   env: AgentEnv;
   force: boolean;
-  /** true なら何も書かず消さず、書く先と中身だけを返す */
+  /** true なら何も書かず、書く先と中身だけを返す */
   dryRun?: boolean;
 }): Promise<SkillInstallResult> {
   const { dir, topLevel } = await skillDirFor(options);
@@ -454,8 +417,6 @@ export async function installSkill(options: {
     updated: [],
     unchanged: [],
     conflicts: [],
-    retired: [],
-    retiredKept: [],
     dryRun,
     files: [],
     ignoreFile: null,
@@ -477,7 +438,6 @@ export async function installSkill(options: {
     });
   }
   Object.assign(result, await writeSkillFiles(dir, { force: options.force, dryRun, skills }));
-  Object.assign(result, await removeRetiredSkills(dir, { dryRun }));
   return result;
 }
 
@@ -502,7 +462,7 @@ export interface SkillUninstallResult {
   scope: "project" | "personal";
   /** Skill を消したディレクトリの絶対パス */
   dir: string;
-  /** 消した（--dry-run では消すことになる）dg の Skill の名前。廃止した Skill と、--force で消した手を加えた Skill も含む */
+  /** 消した（--dry-run では消すことになる）dg の Skill の名前。--force で消した手を加えた Skill も含む */
   removed: string[];
   /** 手を加えてあるので残した dg の Skill の名前。--force で消す */
   kept: string[];
@@ -511,9 +471,9 @@ export interface SkillUninstallResult {
 }
 
 /**
- * dg skill uninstall：dir に入れてある dg が配る Skill（今の dg が配るものと、廃止した Skill（RETIRED_SKILLS））の SKILL.md を消す（AG-2）。
+ * dg skill uninstall：dir に入れてある dg が配る Skill の SKILL.md を消す（AG-2）。
  * 名前で選ぶので、dg で始まる名前でも dg が配らない Skill（利用者が自分で作ったもの）には触れない（t804 と同じ）。
- * 手を加えていないかは、今の dg が配る Skill は印のハッシュ（どの版の dg が書いたものでも見分けられる）で、廃止した Skill は配っていたときの中身のハッシュで見る。
+ * 手を加えていないかは、印のハッシュ（どの版の dg が書いたものでも見分けられる）で見る。
  * 手を加えたものは force がなければ残して kept に返す。消すのは SKILL.md だけで、ほかのファイルを置いた Skill のフォルダは残す（利用者のファイル）。
  * ignoreSkills が無視の行を足す .gitignore（agent の設定のディレクトリの .gitignore）は書き換えない。チームでコミットしているファイルで、消した人のほかはまだ Skill を使っており、行を消すと各自が入れた Skill が追跡に上がる
  */
@@ -534,18 +494,11 @@ export async function uninstallSkill(options: {
     kept: [],
     dryRun,
   };
-  const candidates: Array<{ name: string; unmodified: (text: string) => boolean }> = [
-    ...(await buildSkills()).map((s) => ({ name: s.name, unmodified: isUnmodified })),
-    ...Object.entries(RETIRED_SKILLS).map(([name, hashes]) => ({
-      name,
-      unmodified: (text: string) => hashes.includes(sha256(text)),
-    })),
-  ];
-  for (const { name, unmodified } of candidates) {
+  for (const { name } of await buildSkills()) {
     const path = join(dir, name, "SKILL.md");
     const current = await readFile(path, "utf8").catch(() => undefined);
     if (current === undefined) continue;
-    if (!unmodified(current) && !options.force) {
+    if (!isUnmodified(current) && !options.force) {
       result.kept.push(name);
       continue;
     }
@@ -590,10 +543,6 @@ export function skillInstallWarnings(result: SkillInstallResult): string[] {
       (name) =>
         `${name}: it was edited by hand, so it ${result.dryRun ? "will not be" : "was not"} overwritten. To overwrite it, add --force. ` +
         `Move the text you added out of SKILL.md into a document and insert it with dg config set guide.notes.${name.replace(/^dg/, "")} <path> (guide and the Skill keep receiving updates)`,
-    ),
-    ...result.retiredKept.map(
-      (name) =>
-        `${name}: this Skill is retired, but it was edited by hand, so it ${result.dryRun ? "will not be" : "was not"} removed. Remove it yourself if you do not need it`,
     ),
   ];
 }
