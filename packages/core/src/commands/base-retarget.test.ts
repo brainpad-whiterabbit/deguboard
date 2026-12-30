@@ -16,7 +16,8 @@ import {
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { configSet, sync } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);
 

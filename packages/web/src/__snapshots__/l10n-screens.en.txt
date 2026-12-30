@@ -867,7 +867,7 @@ Retro
 Settings
 All
 Add
-[title] Document inserted into plan (guide.notes.plan)
+[title] Document inserted into the Planning guide (guide.notes.plan)
 Planning
 [title] Reset to default 
 [aria-label] Reset to Default

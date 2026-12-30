@@ -39,7 +39,7 @@ export interface RetroInput {
     string,
     { metrics?: Record<string, { definition?: string; grade?: RetroGrade }> }
   >;
-  /** 計算が前提にする定義の文（指標の ID → 文。推薦の指標を expectedDefinitions にしたもの） */
+  /** 計算が前提にする推薦の定義の文（指標の ID → 文。expectedDefinitions の結果。チームの定義の文は TEAM_METRICS が持つ） */
   expected: Readonly<Record<string, string>>;
   /** 古い順の回の事実（出す回） */
   iterations: IterationFacts[];
@@ -94,6 +94,10 @@ export function expectedDefinitions(
   recommended: Readonly<Record<string, Readonly<Record<string, { definition: string }>>>>,
 ): Record<string, string>;
 export const CALCULATED_METRICS: string[];
+export const TEAM_METRICS: Record<
+  string,
+  { definition: string; calculate: (facts: any, ctx: any) => any }
+>;
 export const GH_METRICS: Set<string>;
 export function valueMarks(id: string, result: unknown, isTarget: boolean): ValueMark[];
 export function perspectiveGrades(metrics: MetricResult[], target: string): PerspectiveGrade[];

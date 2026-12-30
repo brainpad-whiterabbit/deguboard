@@ -7,50 +7,11 @@
 // PR に載せられるよう、節の画像を .playwright-mcp/ に出す。
 // ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
 
-import { access } from "node:fs/promises";
-import path from "node:path";
-import { chromium, type Browser } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { init, openContext, runCommand } from "../../packages/core/src/index.js";
-import { createFixture, type Fixture } from "../../packages/core/test/helpers/git-fixture.js";
-import { startServer } from "../../packages/server/src/index.js";
+import { beforeAll, describe, expect, it } from "vitest";
 import { useLanguage } from "./language.js";
+import { browser, call, server, setupServe } from "./serve.js";
 
-const WEB_DIST = path.resolve(import.meta.dirname, "../../packages/web/dist");
-
-let fixture: Fixture;
-let server: { url: string; close(): Promise<void> };
-let browser: Browser;
-
-beforeAll(async () => {
-  await access(path.join(WEB_DIST, "index.html")).catch(() => {
-    throw new Error("packages/web/dist がない。先に mise run build を実行する");
-  });
-  fixture = await createFixture();
-  await runCommand(init, await openContext({ cwd: fixture.cloneA, initialize: {} }), {
-    template: "software-development",
-  });
-  server = await startServer({ cwd: fixture.cloneA, port: 0, user: "layout", staticDir: WEB_DIST });
-  browser = await chromium.launch();
-}, 120_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-  await fixture?.cleanup();
-});
-
-/** 一時リポジトリの dg serve でコマンドを呼ぶ */
-async function call(name: string, input: Record<string, unknown>): Promise<unknown> {
-  const res = await fetch(`${server.url}api/commands/${name}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ input }),
-  });
-  const body = (await res.json()) as { ok: boolean; data?: unknown; error?: unknown };
-  if (!body.ok) throw new Error(`${name} が失敗した: ${JSON.stringify(body.error)}`);
-  return body.data;
-}
+setupServe();
 
 /** 今のブランチ戦略のモードを dg serve に聞く */
 async function savedMode(): Promise<unknown> {

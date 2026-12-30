@@ -26,7 +26,8 @@ import { next, nextOf, stageFactsOf, stageOf, withBaseFact } from "./next.js";
 import { prMerge, prReady } from "./pr.js";
 import { runFinish, runReviewResult, runStart } from "./run.js";
 import { configSet, init, sync } from "./setup.js";
-import { ticketCheck, ticketClaim, ticketCreate, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCheck, ticketCreate, ticketUpdate } from "./ticket.js";
 import type { Run } from "../model/run.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];

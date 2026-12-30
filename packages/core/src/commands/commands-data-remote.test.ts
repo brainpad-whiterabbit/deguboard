@@ -16,7 +16,8 @@ import { runCommand, type CommandContext } from "./define.js";
 import { hook, type HookView } from "./hook.js";
 import { createLocalClient } from "./local.js";
 import { commit, configSet, init, sync } from "./setup.js";
-import { ticketClaim, ticketCreate, ticketList, ticketMove, ticketUpdate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate, ticketList, ticketMove, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);
 

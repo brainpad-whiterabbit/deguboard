@@ -10,7 +10,7 @@ import {
   type RunOpening,
 } from "./run-open-judge.js";
 import { runStart } from "./run.js";
-import { ticketClaim } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
 
 const CLAIMS = ["claim", "reclaim", "claim_without_branch"] as const;
 const OPERATIONS: readonly RunOpening[] = [...CLAIMS, "run_start"];

@@ -1997,6 +1997,21 @@ describe("設定画面の部品", () => {
     }
   });
 
+  it("guide.notes.* の表示名は、表の行と同じ差し込む先の名前から作る。知らない topic はキーのまま出す", () => {
+    expect(nameOf("guide.notes.import")).toBe("差し込む文書（チケットの起票）");
+    expect(nameOf("guide.notes.run")).toBe("差し込む文書（Run）");
+    expect(nameOf("guide.notes.unknown")).toBe("guide.notes.unknown");
+    setLanguage("en");
+    try {
+      expect(nameOf("guide.notes.import")).toBe("Document inserted into the Import guide");
+      expect(nameOf("guide.notes.review")).toBe(
+        "Document inserted into the Review and quality gate guide",
+      );
+    } finally {
+      setLanguage("ja");
+    }
+  });
+
   it("保存の前に確かめるのは、同期と照合・worktree・実行するコマンドを変える項目だけ", () => {
     expect([...CONFIRM_KEYS.keys()].sort()).toEqual([
       "actions.light_test",

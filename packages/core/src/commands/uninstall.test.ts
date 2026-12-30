@@ -20,7 +20,8 @@ import { pathExists } from "../storage/exists.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { installHooks } from "./hook-settings.js";
 import { installSkill } from "./skill-files.js";
-import { ticketClaim, ticketCreate } from "./ticket.js";
+import { ticketClaim } from "./ticket-claim.js";
+import { ticketCreate } from "./ticket.js";
 import { uninstall, unpushedNext } from "./uninstall.js";
 
 afterEach(runCleanups);

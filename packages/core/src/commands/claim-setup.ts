@@ -236,7 +236,7 @@ export async function setupFailureIn(ctx: CommandContext, dir: string): Promise<
 /**
  * claim が作った worktree で config の worktree.setup を回す（t621）。空なら回さない。
  * 失敗は claim を失敗させず、warnings に失敗と手で回すコマンドを書く。
- * 準備は pnpm install などで長くかかるので、呼ぶ側は実装の Run を開いた後に回す（ticket.ts の claim）
+ * 準備は pnpm install などで長くかかるので、呼ぶ側は実装の Run を開いた後に回す（ticket-claim.ts の ticketClaim）
  */
 export async function runSetupInWorktree(
   ctx: CommandContext,
