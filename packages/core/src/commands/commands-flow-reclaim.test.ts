@@ -18,6 +18,7 @@ import {
   initializedFixture,
   reopenInitialized,
   agentWithRuns,
+  claimRun,
   fakeGh,
   pushCommitAt,
   runCleanups,
@@ -49,14 +50,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     const human = await reopenInitialized(f, { now: () => clock });
     await runCommand(ticketCreate, human, { title: "Reviewed" });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    const implement = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t1",
-        branch: "t1",
-      })
-    ).data.run!;
+    const implement = await claimRun(agent, { ticket: "t1", branch: "t1" });
     await git(f.cloneA, ["branch", "t1"]);
     const restore = await fakeGh(f.root, {
       "t1|41":
@@ -196,13 +190,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       await runCommand(ticketUpdate, agent, { ticket: "t1", pr: 41 });
       clock = new Date("2026-11-06T01:00:00Z");
       subagentOf("s-old");
-      const fix1 = (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-        })
-      ).data.run!;
+      const fix1 = await claimRun(agent, { ticket: "t1" });
       // 開いた手直しの Run に、起動した親のセッションの ID が入る
       expect((await peekRunningRuns(agent.repo)).map((r) => [r.id, r.session])).toEqual([
         [fix1, "s-old"],
@@ -254,12 +242,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     const human = await reopenInitialized(f, { now: () => clock });
     await runCommand(ticketCreate, human, { title: "Raced fix" });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    await runCommand(ticketClaim, agent, {
-      approved_by: "human",
-      no_worktree: true,
-      ticket: "t1",
-      branch: "t1",
-    });
+    await claimRun(agent, { ticket: "t1", branch: "t1" });
     const restore = await fakeGh(f.root, {
       "41": '{"number":41,"state":"OPEN","isDraft":true,"mergedAt":null,"createdAt":"2026-11-06T00:20:00Z"}',
     });
@@ -267,14 +250,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       clock = new Date("2026-11-06T00:30:00Z");
       await runCommand(ticketUpdate, agent, { ticket: "t1", pr: 41 });
       clock = new Date("2026-11-06T01:00:00Z");
-      const fix1 = (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-          retry_reasons: ["指摘 A"],
-        })
-      ).data.run!;
+      const fix1 = await claimRun(agent, { ticket: "t1", retry_reasons: ["指摘 A"] });
       // 別の文脈（同じマシンの sync に相当）が、もう一度の claim が fix1 を閉じる直前に先に閉じる
       const otherCtx = await agentWithRuns(f.cloneA, () => new Date("2026-11-06T01:10:00Z"));
       race.beforeClose = async () => {
@@ -401,14 +377,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       });
       await runCommand(ticketUpdate, agent, { ticket: "t1", pr: 41 });
       clock = new Date("2026-11-06T01:00:00Z");
-      const fix = (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-          session: "s-old",
-        })
-      ).data.run!;
+      const fix = await claimRun(agent, { ticket: "t1", session: "s-old" });
       await runCommand(sync, agent, {});
       // 同じユーザの別のマシン（clone B）が unclaim する。clone A の手直しの Run は閉じられずに残る
       const b = await openContext({
@@ -544,12 +513,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       branch: "t1",
       no_run: true,
     });
-    await runCommand(ticketClaim, agent, {
-      approved_by: "human",
-      no_worktree: true,
-      ticket: "t2",
-      branch: "t2",
-    });
+    await claimRun(agent, { ticket: "t2", branch: "t2" });
     await runCommand(ticketClaim, human, { no_worktree: true, ticket: "t3", branch: "t3" });
     for (const t of ["t1", "t2", "t3"]) await git(f.cloneA, ["branch", `${t}`]);
     await runCommand(ticketUpdate, agent, { ticket: "t1", pr: 41 });
@@ -582,12 +546,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       acceptance: ["a"],
     });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    await runCommand(ticketClaim, agent, {
-      approved_by: "human",
-      no_worktree: true,
-      ticket: "t1",
-      branch: "t1",
-    });
+    await claimRun(agent, { ticket: "t1", branch: "t1" });
     await git(f.cloneA, ["branch", "t1"]);
     await pushCommitAt(f.cloneA, "t1", "2026-11-06T00:30:00Z");
     // PR の作成（gh がないので今の時刻）で実装の Run を閉じる
@@ -610,7 +569,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     ]);
     // 手直しの Run（開いたまま）の期間に入れば指摘しない。もう一度の claim は PR のある自分の claim なので fix を開く
     clock = new Date("2026-11-06T01:30:00Z");
-    await runCommand(ticketClaim, agent, { approved_by: "human", no_worktree: true, ticket: "t1" });
+    await claimRun(agent, { ticket: "t1" });
     expect(await outside()).toEqual([]);
   });
 
@@ -666,12 +625,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       acceptance: ["a"],
     });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    await runCommand(ticketClaim, agent, {
-      approved_by: "human",
-      no_worktree: true,
-      ticket: "t1",
-      branch: "t1",
-    });
+    await claimRun(agent, { ticket: "t1", branch: "t1" });
     await git(f.cloneA, ["branch", "t1"]);
     await pushCommitAt(f.cloneA, "t1", "2026-11-06T00:30:00Z");
     clock = new Date("2026-11-06T01:00:00Z");
@@ -708,12 +662,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       await runCommand(ticketCreate, human, { title, summary: "s", acceptance: ["a"] });
     const agent = await agentWithRuns(f.cloneA, () => clock);
     for (const t of ["t1", "t2", "t3"]) {
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: t,
-        branch: `${t}`,
-      });
+      await claimRun(agent, { ticket: t, branch: t });
       await git(f.cloneA, ["branch", `${t}`]);
     }
     clock = new Date("2026-11-06T01:00:00Z");
@@ -749,12 +698,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     ]);
     // t2 は手直しの claim（fix の Run）を開いたので指摘しない。t1 は開くまで指摘のまま
     clock = new Date("2026-11-06T01:40:00Z");
-    await runCommand(ticketClaim, agent, {
-      approved_by: "human",
-      no_worktree: true,
-      ticket: "t2",
-      retry_reasons: ["指摘 A"],
-    });
+    await claimRun(agent, { ticket: "t2", retry_reasons: ["指摘 A"] });
     expect((await missing()).map(([id]) => id)).toEqual(["t1"]);
   });
 
@@ -764,12 +708,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     const human = await reopenInitialized(f, { now: () => clock });
     await runCommand(ticketCreate, human, { title: "Twice", summary: "s", acceptance: ["a"] });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    await runCommand(ticketClaim, agent, {
-      approved_by: "human",
-      no_worktree: true,
-      ticket: "t1",
-      branch: "t1",
-    });
+    await claimRun(agent, { ticket: "t1", branch: "t1" });
     await git(f.cloneA, ["branch", "t1"]);
     clock = new Date("2026-11-06T01:00:00Z");
     await runCommand(ticketUpdate, agent, { ticket: "t1", pr: 41 });
@@ -781,12 +720,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     clock = new Date("2026-11-06T01:20:00Z");
     await runCommand(runFinish, agent, { run: review1, result: "success" });
     clock = new Date("2026-11-06T01:25:00Z");
-    await runCommand(ticketClaim, agent, {
-      approved_by: "human",
-      no_worktree: true,
-      ticket: "t1",
-      retry_reasons: ["指摘 A"],
-    });
+    await claimRun(agent, { ticket: "t1", retry_reasons: ["指摘 A"] });
     await pushCommitAt(f.cloneA, "t1", "2026-11-06T01:30:00Z");
     // 2 回目の見直し（01:40〜01:45）のあとは手直しをせず、push だけする（01:50）
     clock = new Date("2026-11-06T01:40:00Z");
@@ -819,13 +753,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     for (const title of ["Next run", "Done by move", "Unclaimed"])
       await runCommand(ticketCreate, human, { title });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    for (const t of ["t1", "t2", "t3"])
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: t,
-        branch: `${t}`,
-      });
+    for (const t of ["t1", "t2", "t3"]) await claimRun(agent, { ticket: t, branch: t });
     for (const t of ["t1", "t2", "t3"]) await git(f.cloneA, ["branch", `${t}`]);
     const claimT2 = (await peekRunningRuns(agent.repo)).find((r) => r.ticket === "t2")!.id;
     // t2・t3 は PR 番号だけ記録する（gh は知らない）
@@ -847,14 +775,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       const openWithoutClosing = async (ticket: TicketId, step: string) =>
         (await startRun(agent.repo, { ticket, step, agent: "claude-code", now: clock })).id;
       clock = new Date("2026-11-06T01:00:00Z");
-      const fix1 = (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-          retry_reasons: ["A"],
-        })
-      ).data.run!;
+      const fix1 = await claimRun(agent, { ticket: "t1", retry_reasons: ["A"] });
       await pushCommitAt(f.cloneA, "t1", "2026-11-06T01:30:00Z");
       // 区切りがなければ閉じない
       expect((await runCommand(sync, agent, {})).data.runs_closed).toEqual([]);
@@ -882,14 +803,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
 
       // 区切り 2：マージ（done への前進）。push より後に始まった次の Run はないので、最後の push の時刻
       clock = new Date("2026-11-06T03:00:00Z");
-      const fix2 = (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-          retry_reasons: ["B"],
-        })
-      ).data.run!;
+      const fix2 = await claimRun(agent, { ticket: "t1", retry_reasons: ["B"] });
       await pushCommitAt(f.cloneA, "t1", "2026-11-06T03:30:00Z");
       restore();
       restore = await fakeGh(f.root, {
@@ -897,14 +811,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
           '{"number":41,"state":"MERGED","isDraft":false,"mergedAt":"2026-11-06T04:00:00Z","createdAt":"2026-11-06T00:20:00Z"}',
       });
       // 区切り 3：終わったチケット。t2 は PR 番号だけあり、手直しの Run を開いた後に人が done にした（branch があるので move は閉じない）
-      const fix3 = (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t2",
-          retry_reasons: ["C"],
-        })
-      ).data.run!;
+      const fix3 = await claimRun(agent, { ticket: "t2", retry_reasons: ["C"] });
       await human.store.rescan();
       await runCommand(ticketMove, human, { ticket: "t2", status: "done", override: "PR なし" });
       await agent.store.rescan();
@@ -939,13 +846,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
       });
 
       // unclaim は実装の Run と手直しの Run の両方を failure で閉じる
-      const fix6 = (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t3",
-        })
-      ).data.run!;
+      const fix6 = await claimRun(agent, { ticket: "t3" });
       const unclaimed = await runCommand(ticketUnclaim, agent, { ticket: "t3" });
       expect(unclaimed.warnings.filter((w) => /^Closed the .* with failure/.test(w))).toEqual([
         expect.stringMatching(/^Closed the implementation Run r\S+ of t3 with failure/),
@@ -972,8 +873,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     for (const title of ["Abandoned elsewhere", "Taken", "Mine", "Done with PR elsewhere"])
       await runCommand(ticketCreate, human, { title });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    for (const t of ["t1", "t2", "t3", "t4"])
-      await runCommand(ticketClaim, agent, { approved_by: "human", no_worktree: true, ticket: t });
+    for (const t of ["t1", "t2", "t3", "t4"]) await claimRun(agent, { ticket: t });
     const opened = new Map(
       (await peekRunningRuns(agent.repo)).map((r) => [r.ticket, r.id] as const),
     );
@@ -1061,14 +961,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
     const human = await reopenInitialized(f, { now: () => clock });
     await runCommand(ticketCreate, human, { title: "Review loop" });
     const agent = await agentWithRuns(f.cloneA, () => clock);
-    const implement = (
-      await runCommand(ticketClaim, agent, {
-        approved_by: "human",
-        no_worktree: true,
-        ticket: "t1",
-        branch: "t1",
-      })
-    ).data.run!;
+    const implement = await claimRun(agent, { ticket: "t1", branch: "t1" });
     await git(f.cloneA, ["branch", "t1"]);
     let restore = await fakeGh(f.root, {
       "t1|41":
@@ -1134,14 +1027,7 @@ describe("チケットの流れ（もう一度の claim と手直し）", () => 
 
       // 2 回目の手直し：直して push した後に親が PR を ready にすると、照合が review に進めて push の時刻で閉じる
       clock = new Date("2026-11-06T02:00:00Z");
-      const fix2 = (
-        await runCommand(ticketClaim, agent, {
-          approved_by: "human",
-          no_worktree: true,
-          ticket: "t1",
-          retry_reasons: ["指摘 B"],
-        })
-      ).data.run!;
+      const fix2 = await claimRun(agent, { ticket: "t1", retry_reasons: ["指摘 B"] });
       await pushCommitAt(f.cloneA, "t1", "2026-11-06T02:20:00Z");
       restore();
       restore = await fakeGh(f.root, {

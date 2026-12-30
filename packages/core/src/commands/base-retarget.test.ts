@@ -8,11 +8,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git } from "../../test/helpers/git-fixture.js";
 import {
+  fakeGh,
   initializedFixture,
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
-import { resetGhCache } from "../git/facts.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { configSet, sync } from "./setup.js";
@@ -49,6 +49,23 @@ async function stacked(ctx: CommandContext) {
   return { oneHead, claimed: second.data, twoDir };
 }
 
+/** stacked の 2 枚の偽の gh：t1 の PR（#11）はマージ済み、t2 の PR（#12）は開いている。向き先の変更への答えは before の sh の行で渡す */
+function stackedGh(root: string, oneHead: string, before: string[]) {
+  return fakeGh(
+    root,
+    {
+      "t1-one|11": JSON.stringify({
+        number: 11,
+        state: "MERGED",
+        isDraft: false,
+        headRefOid: oneHead,
+      }),
+      "t2-two|12": JSON.stringify({ number: 12, state: "OPEN", isDraft: true, mergedAt: null }),
+    },
+    { before },
+  );
+}
+
 describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () => {
   it("claim は指定した前のチケットの作業ブランチから切り、前が done になった sync は base を前の base に書き換え、前のブランチを消す前に PR の向き先を変えて、新しい base を merge で取り込む", async () => {
     const f = await initializedFixture();
@@ -65,39 +82,14 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
     await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
     const mainTip = await commitFile(f.cloneB, "main", "one.txt", "前の作業\n");
 
-    // 偽の gh：t1 の PR はマージ済み、t2 の PR（#12）は開いている。pr edit は、呼ばれたときにリモートに前のブランチが
-    // 残っているか（消す前に呼ばれたか）を引数と一緒に記録する
-    const bin = path.join(f.root, "fake-bin");
+    // 偽の gh の pr edit は、呼ばれたときにリモートに前のブランチが残っているか（消す前に呼ばれたか）を引数と一緒に記録する
     const log = path.join(f.root, "gh-edit.log");
-    await mkdir(bin, { recursive: true });
-    const open = JSON.stringify({ number: 12, state: "OPEN", isDraft: true, mergedAt: null });
-    const merged = JSON.stringify({
-      number: 11,
-      state: "MERGED",
-      isDraft: false,
-      headRefOid: oneHead,
-    });
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        'if [ "$1 $2" = "pr edit" ]; then',
-        `  echo "$3 $4 $5 previous=$(git -C '${f.cloneA}' ls-remote --heads origin t1-one | wc -l | tr -d ' ')" >> '${log}'`,
-        "  exit 0",
-        "fi",
-        'case "$3" in',
-        `  t1-one|11) echo '${merged}';;`,
-        `  t2-two|12) echo '${open}';;`,
-        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
-        "esac",
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
+    const restore = await stackedGh(f.root, oneHead, [
+      'if [ "$1 $2" = "pr edit" ]; then',
+      `  echo "$3 $4 $5 previous=$(git -C '${f.cloneA}' ls-remote --heads origin t1-one | wc -l | tr -d ' ')" >> '${log}'`,
+      "  exit 0",
+      "fi",
+    ]);
     try {
       const synced = await runCommand(sync, ctx, {});
       expect(synced.data.reconciled).toMatchObject([
@@ -145,8 +137,7 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
       expect(again.data.retargeted).toEqual([]);
       expect((await readFile(log, "utf8")).trim().split("\n")).toHaveLength(1);
     } finally {
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      restore();
     }
   });
 
@@ -160,37 +151,13 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
     await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
     await commitFile(f.cloneB, "main", "one.txt", "前の作業\n");
 
-    // 偽の gh：t1 の PR はマージ済み、t2 の PR（#12）は開いている。向き先の変更は、pr edit も REST（gh api）も失敗する
-    const bin = path.join(f.root, "fake-bin");
-    await mkdir(bin, { recursive: true });
-    const open = JSON.stringify({ number: 12, state: "OPEN", isDraft: true, mergedAt: null });
-    const merged = JSON.stringify({
-      number: 11,
-      state: "MERGED",
-      isDraft: false,
-      headRefOid: oneHead,
-    });
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        'if [ "$1 $2" = "pr edit" ] || [ "$1" = "api" ]; then',
-        '  echo "HTTP 502: Bad Gateway" >&2',
-        "  exit 1",
-        "fi",
-        'case "$3" in',
-        `  t1-one|11) echo '${merged}';;`,
-        `  t2-two|12) echo '${open}';;`,
-        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
-        "esac",
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
+    // 偽の gh での向き先の変更は、pr edit も REST（gh api）も失敗する
+    const restore = await stackedGh(f.root, oneHead, [
+      'if [ "$1 $2" = "pr edit" ] || [ "$1" = "api" ]; then',
+      '  echo "HTTP 502: Bad Gateway" >&2',
+      "  exit 1",
+      "fi",
+    ]);
     try {
       const synced = await runCommand(sync, ctx, {});
       expect(synced.data.retargeted).toMatchObject([
@@ -210,8 +177,7 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
         synced.warnings.filter((w) => w.includes("PR #12 could not be pointed at main")),
       ).toHaveLength(1);
     } finally {
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      restore();
     }
   });
 
@@ -225,43 +191,19 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
     await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
     await commitFile(f.cloneB, "main", "one.txt", "前の作業\n");
 
-    // 偽の gh：t1 の PR はマージ済み、t2 の PR（#12）は開いている。pr edit は呼ばれた引数を記録する
-    const bin = path.join(f.root, "fake-bin");
+    // 偽の gh の pr edit は、呼ばれた引数を記録する
     const log = path.join(f.root, "gh-edit.log");
-    await mkdir(bin, { recursive: true });
-    const open = JSON.stringify({ number: 12, state: "OPEN", isDraft: true, mergedAt: null });
-    const merged = JSON.stringify({
-      number: 11,
-      state: "MERGED",
-      isDraft: false,
-      headRefOid: oneHead,
-    });
-    await writeFile(
-      path.join(bin, "gh"),
-      [
-        "#!/bin/sh",
-        'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-        'if [ "$1 $2" = "pr edit" ]; then',
-        `  echo "$3 $4 $5" >> '${log}'`,
-        "  exit 0",
-        "fi",
-        'case "$3" in',
-        `  t1-one|11) echo '${merged}';;`,
-        `  t2-two|12) echo '${open}';;`,
-        '  *) echo "no pull requests found for branch $3" >&2; exit 1;;',
-        "esac",
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
     // 追跡 ref のロックが残っていて fetch だけが失敗する形：ls-remote と push --delete はリモートに届く
     const gitDir = (await git(f.cloneA, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
     const lock = path.join(gitDir, "refs", "remotes", "origin", "main.lock");
     await mkdir(path.dirname(lock), { recursive: true });
     await writeFile(lock, "");
-    const savedPath = process.env["PATH"];
-    process.env["PATH"] = bin + path.delimiter + (savedPath ?? "");
-    resetGhCache();
+    const restore = await stackedGh(f.root, oneHead, [
+      'if [ "$1 $2" = "pr edit" ]; then',
+      `  echo "$3 $4 $5" >> '${log}'`,
+      "  exit 0",
+      "fi",
+    ]);
     try {
       const synced = await runCommand(sync, ctx, {});
       expect(synced.warnings.some((w) => w.startsWith("Cannot fetch from"))).toBe(true);
@@ -296,8 +238,7 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
       ]);
       expect((await readFile(log, "utf8")).trim()).toBe("12 --base main");
     } finally {
-      process.env["PATH"] = savedPath;
-      resetGhCache();
+      restore();
     }
   });
 
