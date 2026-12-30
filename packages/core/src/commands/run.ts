@@ -788,15 +788,6 @@ export interface PendingReviewView {
 export const REVIEW_UNRECORDED =
   "The reviewer ended without recording a result (write it with dg run review-result)";
 
-/**
- * 前の版が日本語で書いた REVIEW_UNRECORDED。その Run に後から結果を書いたときも success に直すために見分ける（error の文はそのまま出す）
- */
-const LEGACY_REVIEW_UNRECORDED =
-  "見直し役が結果を記録せずに終わった（dg run review-result で書く）";
-
-const isReviewUnrecorded = (error: string | null): boolean =>
-  error === REVIEW_UNRECORDED || error === LEGACY_REVIEW_UNRECORDED;
-
 const findingCount = z.number().int().nonnegative();
 
 /**
@@ -984,7 +975,7 @@ export const runReviewResult = defineCommand({
             "REJECTED",
             `A result was written to the closed review Run ${doc.id} during the write (the result of a closed Run is not rewritten)`,
           );
-        const unrecorded = doc.data.result === "failure" && isReviewUnrecorded(doc.data.error);
+        const unrecorded = doc.data.result === "failure" && doc.data.error === REVIEW_UNRECORDED;
         const updated = (
           await ctx.store.update("run", doc.id, {
             review,

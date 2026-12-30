@@ -7,7 +7,7 @@ import { z } from "zod";
 import { configSchema, type Config } from "../model/config.js";
 import type { Issue } from "./issue.js";
 import { CONFIG_FILE, LOCAL_CONFIG_LABEL } from "./paths.js";
-import { withoutRetiredConfigKeys } from "./retired-projects.js";
+import { withoutRetiredConfigKeys } from "./retired-config-keys.js";
 import { parseYamlDocument } from "./yaml.js";
 
 /** YAML のファイルを文書として読む。ファイルがなければ空の文書 */
@@ -39,7 +39,7 @@ export async function loadTeamConfig(file: string): Promise<{ config: Config; is
     };
   }
   const raw = (doc.toJS() ?? {}) as Record<string, unknown>;
-  // やめたキー（default_project・default_workflow）は値に出さない。前の版が書いた config も誤りにせずに読む
+  // やめたキー（default_workflow）は値に出さない。前の版が書いた config も誤りにせずに読む
   const parsed = configSchema.safeParse(withoutRetiredConfigKeys(raw));
   if (!parsed.success) {
     return {

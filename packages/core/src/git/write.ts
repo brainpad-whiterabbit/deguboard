@@ -13,7 +13,6 @@ import {
   type WorktreeState,
 } from "./outside.js";
 import { settleRebase } from "./rebase.js";
-import { retireProjects } from "./retire-projects.js";
 import { displayRemoteUrl } from "../model/remote-url.js";
 import {
   dataRemoteMissingError,
@@ -262,11 +261,9 @@ async function writeLocked<T>(
   const shouldPush = wantsPush && repo.dataRemote !== null;
   const maxAttempts = opts.maxAttempts ?? 3;
 
-  // やめた Project の残り（projects/）は、書く前に印付きのコミットで一度だけ消す（retire-projects.ts）
-  const retired = await retireProjects(repo, ctx.store);
-  // ロックの入口で読んだ HEAD と作業ツリーの変更（LockEntry の state）。消したとき（コミットした）は使わない。
+  // ロックの入口で読んだ HEAD と作業ツリーの変更（LockEntry の state）。
   // 下で HEAD か作業ツリーを変えるたびに、変わった方を捨てて、その後は git に聞き直す（t1075）
-  const known = retired ? undefined : entry.state;
+  const known = entry.state;
 
   if (!shouldCommit) {
     // batch / manual：作業ツリーに残す。コミットは dg commit・dg sync・即時の操作が行う。
