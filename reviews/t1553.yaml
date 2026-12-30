@@ -1,0 +1,11 @@
+ticket: t1553
+rounds:
+  - at: 2026-12-30T17:37:10Z
+    findings:
+      - severity: light
+        category: テストの安定性
+        cause: implementation
+        file: packages/core/src/git/run.test.ts
+        line: 111
+        reason: "時間切れのテストは timeoutMs: 300 で偽の git / gh を止め、115 行でそれまでの stderr に認証の失敗の文があることを確かめる。並列のテストなどで機械が混み、偽のシェルスクリプトが 300ms の内に echo まで進まないと、stderr が空のまま止められ、コードが正しくてもテストが落ちる（コードの順序からの判断で、再現は試していない）。"
+        fix: "偽のプログラムが書き終わるまでに余裕のある時間にする（たとえば timeoutMs: 2000。slow は 30 秒待つので時間切れになることは変わらない）。"
