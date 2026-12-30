@@ -2,9 +2,16 @@
 // 履歴の日付は今日・昨日を言葉にし、ほかは月日にする（formatShortDay）。履歴の閉じた Iteration の期間は時刻と所要時間で出す（formatPeriod）。チケット詳細の作成・更新と Plan 詳細の日時は経過と同じ手元時刻で、今年なら年を省く
 
 import { useEffect, useState } from "react";
-import { formatTime } from "./timeline.js";
 import { tr } from "../l10n.js";
 import { trNode } from "../l10n-node.js";
+
+/** ISO の時刻を手元の時刻で `2026-11-01 13:48` の形に。読めなければそのまま */
+export function formatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 /** 手元時刻の日時（2026-11-01 13:48）。now と同じ年なら年を省く（11-01 13:48） */
 export function formatShortTime(iso: string, now: Date = new Date()): string {

@@ -5,16 +5,9 @@
 import { useCommandData } from "../command-data.js";
 import { useStore } from "../store.js";
 import type { HistoryChange, HistoryEvent, HistoryLog, Status } from "../types.js";
+import { formatTime } from "./date-time.js";
 import { StatusDot } from "./parts.js";
 import { tr } from "../l10n.js";
-
-/** ISO の時刻を手元の時刻で `2026-11-01 13:48` の形に */
-export function formatTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
 
 /** ISO の時刻を手元の日付で `2026-11-01` の形に。読めなければそのまま */
 export function formatDay(iso: string): string {

@@ -69,7 +69,7 @@ export function readHeadCommit(root) {
 }
 
 /** dist の build-info.json に書いたコミット。読めなければ undefined */
-export function readBuiltCommit(distDir) {
+function readBuiltCommit(distDir) {
   try {
     const commit = JSON.parse(readText(path.join(distDir, BUILD_INFO_FILE)) ?? "")?.commit;
     return typeof commit === "string" && SHA.test(commit) ? commit : undefined;

@@ -15,7 +15,7 @@ import {
   stepLabelOf,
   waitLabel,
 } from "./row-end.js";
-import { formatTime } from "./timeline.js";
+import { formatTime } from "./date-time.js";
 
 describe("左パネルのカンバンの行の Plan の番号と待ち", () => {
   it("開いた Plan に入っているチケットだけに、Plan の番号・承認待ちか・core の waiting の待ちの相手を持たせる", () => {
