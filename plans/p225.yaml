@@ -28,7 +28,7 @@ after:
     - t1587
   t1555:
     - t1587
-pending_approval: true
+pending_approval: false
 details:
   t1550:
     scope: dg init の既定のブランチの検出と、base がないときの警告・要件・README/usage（英日）。--base-branch を渡したときと main があるときの値は変えない
@@ -118,3 +118,5 @@ details:
     scope: docs/guide-notes/import.md に、同じ見直しから出た小さな文の直しをまとめる決まりを 1 つ足す。ほかの決まりは変えない
     approach: まとめる条件と大きさの上限、origin が違う直しの扱いを、s59 の値を根拠に 1〜2 文と根拠の 1 行で書く
     tier: standard
+approved_by: maji
+approved_at: 2026-12-30T17:27:35Z
