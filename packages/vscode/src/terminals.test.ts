@@ -82,9 +82,23 @@ describe("pasteViaClipboard", () => {
     expect(calls).toEqual(["read", "show", "write:a\nb"]);
   });
 
-  it("貼り付けが失敗したら、そのまま投げる", async () => {
-    const { io } = fakeIo("前の中身", ["paste"]);
+  it("貼り付けが失敗したら、クリップボードを元に戻してから、貼り付けのエラーを投げる", async () => {
+    const { io, calls, state } = fakeIo("前の中身", ["paste"]);
     await expect(pasteViaClipboard("a\nb", io)).rejects.toThrow("paste");
+    expect(calls).toEqual(["read", "show", "write:a\nb", "paste:a\nb", "write:前の中身"]);
+    expect(state.clipboard).toBe("前の中身");
+  });
+
+  it("貼り付けの失敗の後に、戻す書き込みも失敗したら、貼り付けのエラーを投げる", async () => {
+    const { io, calls } = fakeIo("前の中身", ["paste", "write2"]);
+    await expect(pasteViaClipboard("a\nb", io)).rejects.toThrow("paste");
+    expect(calls).toEqual(["read", "show", "write:a\nb", "paste:a\nb", "write:前の中身"]);
+  });
+
+  it("最初に読めず、貼り付けも失敗したら、戻さずに貼り付けのエラーを投げる", async () => {
+    const { io, calls } = fakeIo("前の中身", ["read", "paste"]);
+    await expect(pasteViaClipboard("a\nb", io)).rejects.toThrow("paste");
+    expect(calls).toEqual(["read", "show", "write:a\nb", "paste:a\nb"]);
   });
 });
 
