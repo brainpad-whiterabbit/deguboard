@@ -2,13 +2,6 @@ ticket: t1590
 rounds:
   - at: 2026-12-31T02:50:43Z
     findings:
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: packages/core/src/commands/base-create-judge.ts
-        line: 110
-        reason: "With no remote, no commits yet, and the checkout on another unborn branch (git init with master while git.base_branch is main), the advice is 'Make the first commit on main, or set config's git.base_branch to ... a branch that this repository has (dg config set git.base_branch <branch>; this checkout is on master), then claim again'. No branch exists in that repository, so the second option cannot work: after setting it to master without a commit, readFallbackBranch reads refs/heads/master as absent and the next claim is refused again. dg knows this (the code drops the Epic/Iteration option for exactly this reason in the next lines), so acceptance criterion 1 (do not recommend a command known to fail) is not met in this state. The test 'Make the first commit on main, or set ...' pins the wrong text. worktreeFailureWarning and decideInitBase already say it correctly for the same state (commit there, then set the branch)."
-        fix: "When unborn, there is no remote, and current differs from the fallback, tie the commit to the setting, as worktreeFailureWarning does: for example 'Make the first commit on main, or commit on master, which this checkout is on, and set config's git.base_branch to it (dg config set git.base_branch master)'. Consider the same order for a remote (commit there, push it, then set). Update the expectation in base-create-judge.test.ts."
       - severity: light
         category: wording
         cause: implementation
@@ -16,3 +9,12 @@ rounds:
         line: 81
         reason: kind unknown covers every fetch failure other than a missing remote ref, but the advice always says 'Claim again when origin is reachable'. The integration test's own case (a ref refs/remotes/origin/develop/x blocks the tracking ref) has a reachable remote, and claiming again fails the same way until the ref is removed. The git error in the reason softens this, and acceptance criterion 2 (an unreachable remote) is met.
         fix: Word it to cover both, for example 'Fix what git reports above (when origin cannot be reached, wait until it can), then claim again'.
+  - at: 2026-12-31T03:05:57Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/git/default-branch.ts
+        line: 2
+        reason: "The header comment lists the uses of the facts read here as dg init and the claim warning for a worktree that could not be made, decided in commands/base-missing-judge.ts. This PR adds a third use: readFallbackBranch in claim-setup.ts passes readHead to the refusal advice in base-create-judge.ts. The comment no longer names every use."
+        fix: Add the refusal of a claim whose base could not be created (commands/base-create-judge.ts) to the uses in the header comment.
