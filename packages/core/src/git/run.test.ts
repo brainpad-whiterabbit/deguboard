@@ -2,6 +2,7 @@
 // 文の中の URL の落とし方の組み合わせは model/remote-url.test.ts が網羅し、ここは失敗の文が出ていく道ごとに確かめる。
 // 偽の git と gh を PATH の先頭に置く（本物のトークンも外のホストも使わない。core のテストはサーバーを立てない）
 
+import { existsSync } from "node:fs";
 import { chmod, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -23,7 +24,7 @@ const AUTH_FAILURE_SHOWN =
 
 /**
  * 引数の言葉で動きを決める偽のプログラム：auth は受け取った引数を標準出力に、認証の失敗の文を stderr に書いて 128、
- * ok は URL を標準出力と stderr に書いて 0、slow は stderr に書いてから終わらない
+ * ok は URL を標準出力と stderr に書いて 0、slow は stderr に書き、書き終えた印（<自分のパス>.written）を置いてから終わらない
  */
 const FAKE = `#!/bin/sh
 for a in "$@"; do
@@ -40,6 +41,7 @@ for a in "$@"; do
       ;;
     slow)
       echo "${AUTH_FAILURE}" >&2
+      : > "$0.written"
       exec sleep 30
       ;;
   esac
@@ -71,6 +73,27 @@ async function thrown(run: () => Promise<unknown>): Promise<GitError> {
   );
   expect(error).toBeInstanceOf(GitError);
   return error as GitError;
+}
+
+/**
+ * 偽のコマンドが書いた stderr を読んでから時間切れになった呼び出しのエラー。混んだマシンでは、起動だけで時間切れになるか、
+ * 書いた stderr を読む前に時間切れで捨てられ、コードが正しくても stderr が空になるので、時間切れを延ばして呼び直す。
+ * stderr をいつも落とす不具合は、どの回も空になって最後の throw で落ちる
+ */
+async function timedOutAfterReading(
+  name: "git" | "gh",
+  run: (dir: string, timeoutMs: number) => Promise<unknown>,
+): Promise<GitError> {
+  for (const timeoutMs of [300, 1_200, 4_800, 9_600]) {
+    const { error, written } = await withFakes(async (dir) => ({
+      error: await thrown(() => run(dir, timeoutMs)),
+      written: existsSync(path.join(dir, `${name}.written`)),
+    }));
+    if (written && error.result?.stderr) return error;
+  }
+  throw new Error(
+    `時間切れの前に、偽の ${name} が stderr を書き終えなかったか、書いた stderr を読めなかった`,
+  );
 }
 
 /** エラーから読める文字をすべてつなぐ（文・引数・stderr。標準出力は除く） */
@@ -107,8 +130,8 @@ describe("git と gh の失敗の文の URL の認証情報", () => {
     });
 
     it(`${name}：時間切れのエラーの文と、それまでの stderr から落とす（allowFailure でも投げる）`, async () => {
-      const e = await withFakes((dir) =>
-        thrown(() => run(dir, [URL_WITH_TOKEN, "slow"], { allowFailure: true, timeoutMs: 300 })),
+      const e = await timedOutAfterReading(name, (dir, timeoutMs) =>
+        run(dir, [URL_WITH_TOKEN, "slow"], { allowFailure: true, timeoutMs }),
       );
       expect(e.kind).toBe("timeout");
       expect(e.message).toBe(`${name} ${URL_SHOWN} did not finish in time`);
