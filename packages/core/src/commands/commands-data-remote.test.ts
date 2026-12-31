@@ -3,8 +3,14 @@
 import { mkdir, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDataRemote, git, type Fixture } from "../../test/helpers/git-fixture.js";
-import { fixture, openForInit, runCleanups } from "../../test/helpers/commands-context.js";
+import { addDataRemote, git, tipOf, type Fixture } from "../../test/helpers/git-fixture.js";
+import {
+  fixture,
+  headOf,
+  openForInit,
+  openRacer,
+  runCleanups,
+} from "../../test/helpers/commands-context.js";
 import { fastHook } from "../fast-hook.js";
 import { checkOutside } from "../git/outside.js";
 import { dataRemoteRef } from "../git/repo.js";
@@ -24,15 +30,6 @@ import { ticketCreate, ticketList, ticketMove, ticketUpdate } from "./ticket.js"
 afterEach(runCleanups);
 
 const actor = { kind: "human" as const, user: "eiki" };
-
-/** bare リモートのブランチの先端。なければ undefined */
-async function tipOf(bare: string, branch: string): Promise<string | undefined> {
-  const r = await git(bare, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`]);
-  return r.stdout.trim() || undefined;
-}
-
-const headOf = async (ctx: CommandContext) =>
-  (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
 
 /** clone で、データのリモート name を指して init する（init の後の文脈を返す） */
 async function initWith(cwd: string, dataRemote: string): Promise<CommandContext> {
@@ -267,14 +264,10 @@ describe("データを別のリポジトリに置く（git.data_remote）", () =
     // B は書き込みのたびにコミットして push する（cas でない書き込みが push まで進む）
     await runCommand(configSet, b, { key: "commit.mode", value: "each", local: true });
     // B が自分の変更をコミットして push する直前に、A がデータを data2 へ移す（設定の変更を元のリモートと新しいリモートへ）
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        await runCommand(configSet, a, { key: "git.data_remote", value: "data2" });
-        await runCommand(sync, await openContext({ cwd: f.cloneA, actor }), {});
-      },
-    };
-    const racer = await openContext({ cwd: f.cloneB, actor, hooks });
+    const racer = await openRacer({ cwd: f.cloneB, actor }, async () => {
+      await runCommand(configSet, a, { key: "git.data_remote", value: "data2" });
+      await runCommand(sync, await openContext({ cwd: f.cloneA, actor }), {});
+    });
     const oldTip = async () => tipOf(dataDir, "deguboard");
     await expect(
       runCommand(ticketUpdate, racer, { ticket: "t1", priority: "high" }),
@@ -534,14 +527,10 @@ describe("データを別のリポジトリに置く（git.data_remote）", () =
       await runCommand(configSet, b, { key: "commit.mode", value: "each", local: true });
       await runCommand(configSet, a, { key: "commit.mode", value: "each", local: true });
       // B の push の直前に、A が同じフィールドを別の値にして push する
-      const hooks = {
-        beforePush: async () => {
-          hooks.beforePush = async () => {};
-          const other = await openContext({ cwd: f.cloneA, actor });
-          await runCommand(ticketUpdate, other, { ticket: "t1", priority: "low" });
-        },
-      };
-      const racer = await openContext({ cwd: f.cloneB, actor, hooks });
+      const racer = await openRacer({ cwd: f.cloneB, actor }, async () => {
+        const other = await openContext({ cwd: f.cloneA, actor });
+        await runCommand(ticketUpdate, other, { ticket: "t1", priority: "low" });
+      });
       const updated = await runCommand(ticketUpdate, racer, { ticket: "t1", priority: "high" });
       expect(updated.write).toMatchObject({ committed: true, pushed: false });
       expect(updated.warnings.join("\n")).toMatch(

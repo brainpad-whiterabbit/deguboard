@@ -7,6 +7,7 @@ import {
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
+import { runOf, stageFacts as facts } from "../../test/helpers/run-facts.js";
 import type { Run, RunReview } from "../model/run.js";
 import { BRANCH_VALUE_MAX } from "../model/ticket.js";
 import { openContext } from "./context.js";
@@ -40,58 +41,20 @@ afterEach(runCleanups);
 let seq = 0;
 /** 閉じた（finished を渡せば）か実行中の Run。at は開始の時刻の分（2026-11-07T10:<at>:00Z） */
 function run(step: string, at: number, over: Partial<Run> = {}): Run {
-  const t = `2026-11-07T10:${String(at).padStart(2, "0")}:00Z`;
-  return {
-    id: `r20261107-10${String(at).padStart(2, "0")}00-${(seq++).toString(16).padStart(4, "0")}` as Run["id"],
-    ticket: "t1",
+  const minute = String(at).padStart(2, "0");
+  return runOf({
+    id: `r20261107-10${minute}00-${(seq++).toString(16).padStart(4, "0")}`,
     step,
-    agent: "claude-code",
-    model: null,
-    started_at: t,
-    finished_at: `2026-11-07T10:${String(at).padStart(2, "0")}:30Z`,
+    started_at: `2026-11-07T10:${minute}:00Z`,
+    finished_at: `2026-11-07T10:${minute}:30Z`,
     result: "success",
-    error: null,
-    retries: 0,
-    retry_reasons: [],
-    usage: { input: null, output: null, cache_read: null, cache_write: null },
-    tools: null,
-    session: null,
-    review: null,
-    waited_seconds: null,
-    check_seconds: null,
-    waiting_since: null,
-    settling_since: null,
     ...over,
-  };
+  });
 }
 const review = (at: number, r: RunReview | null, over: Partial<Run> = {}) =>
   run("review", at, { review: r, ...over });
 const passed: RunReview = { heavy: 0, light: 1, passed: true };
 const heavy: RunReview = { heavy: 2, light: 0, passed: false };
-
-type TicketFacts = StageFacts["ticket"];
-/** 段階の事実。ticket は既定（in_progress・PR #7・t1）に重ねる。pr: undefined で PR を外す */
-const facts = (
-  over: Omit<Partial<StageFacts>, "ticket"> & {
-    ticket?: { [K in keyof TicketFacts]?: TicketFacts[K] | undefined };
-  } = {},
-): StageFacts =>
-  ({
-    waiting: [],
-    runs: [],
-    implementStep: "implement",
-    fixStep: "fix",
-    pushedAt: "2026-11-07T10:05:00Z",
-    ...over,
-    ticket: {
-      id: "t1",
-      status: "in_progress",
-      pr: 7,
-      branch: "t1",
-      branch_at: "2026-11-07T10:00:00Z",
-      ...over.ticket,
-    },
-  }) as StageFacts;
 
 describe("作業の段階（stageOf。EX-3）", () => {
   it("todo は待ちがなければ todo、Plan の待ちか依存先があれば blocked。done・abandoned は merged・closed", () => {
@@ -1064,7 +1027,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     const withModels = { ...ctx, config: { ...ctx.config, models } };
     const kind = (f: StageFacts) => nextOf(withModels, f);
     const todo = (id: string) =>
-      facts({ ticket: { id: id as TicketFacts["id"], status: "todo", pr: undefined } });
+      facts({ ticket: { id: id as StageFacts["ticket"]["id"], status: "todo", pr: undefined } });
     // tier に対応するモデル（heavy は opus、light は haiku）
     expect(kind(todo("t1"))).toMatchObject({ kind: "implement", model: "opus" });
     expect(kind(todo("t2"))).toMatchObject({ kind: "implement", model: "haiku" });
@@ -1106,7 +1069,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     };
     const withModels = { ...ctx, config: { ...ctx.config, models } };
     const todo = (id: string) =>
-      facts({ ticket: { id: id as TicketFacts["id"], status: "todo", pr: undefined } });
+      facts({ ticket: { id: id as StageFacts["ticket"]["id"], status: "todo", pr: undefined } });
     expect(nextOf(withModels, todo("t1")).model).toBe("opus");
     expect(nextOf(withModels, todo("t2")).model).toBe("haiku");
     expect(nextOf(withModels, facts({ runs: [review(6, heavy)] }))).toMatchObject({

@@ -4,14 +4,16 @@ import { existsSync } from "node:fs";
 import { chmod, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
+import { asHuman, openForInit, rejected } from "../../test/helpers/commands-context.js";
 import {
+  checkoutInWorktree,
   createFixtureFrom,
   git,
+  pushToMainFromB,
   removeRemotes,
+  revOf,
   type Layout,
 } from "../../test/helpers/git-fixture.js";
-import { OperationError } from "../errors.js";
 import type { MergeRecord } from "../model/ticket.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
@@ -80,8 +82,7 @@ async function prepared(opts: { gate?: "high" | "low" | "free"; remote?: boolean
   await runCommand(ticketCheck, first, { ticket: "t1", items: [1] });
   const ctx = await openContext({ cwd: f.cloneA, actor });
   expect(ctx.repo.reviewMode).toBe("local");
-  const rev = async (ref: string, cwd = f.cloneA) =>
-    (await git(cwd, ["rev-parse", ref])).stdout.trim();
+  const rev = (ref: string, cwd = f.cloneA) => revOf(cwd, ref);
   const ticket = async () => {
     await ctx.store.rescan();
     return ctx.store.require("ticket", "t1").data;
@@ -94,11 +95,6 @@ async function prepared(opts: { gate?: "high" | "low" | "free"; remote?: boolean
   return { f, ctx, rev, ticket, remoteMain, dataSubject, tip: await rev("refs/heads/t1") };
 }
 
-const rejection = (p: Promise<unknown>) =>
-  p.then(
-    () => undefined,
-    (e: unknown) => (e instanceof OperationError ? e : Promise.reject(e)),
-  );
 const mergeOf = async (ctx: CommandContext, input: Record<string, unknown> = {}) =>
   (await runCommand(merge, ctx, { ticket: "t1", ...input })).data as MergeView;
 
@@ -108,7 +104,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     await runCommand(configSet, asHuman(ctx), { key: "review.mode", value: "pr" });
     const pr = await openContext({ cwd: ctx.repo.topLevel, actor });
     const before = await rev("refs/heads/main");
-    const err = await rejection(runCommand(merge, pr, { ticket: "t1", approved_by: "human" }));
+    const err = await rejected(runCommand(merge, pr, { ticket: "t1", approved_by: "human" }));
     expect(err!.code).toBe("REJECTED");
     expect(err!.message).toContain("use dg pr merge t1");
     expect(await rev("refs/heads/main")).toBe(before);
@@ -131,7 +127,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     const { ctx, rev, ticket, remoteMain, dataSubject, tip } = await prepared({ gate: "high" });
     const base = await rev("refs/remotes/origin/main");
     // high で見直しがない：承認がなければ、満たさない条件と承認を得る道を返して何も変えない
-    const failed = await rejection(runCommand(merge, ctx, { ticket: "t1" }));
+    const failed = await rejected(runCommand(merge, ctx, { ticket: "t1" }));
     expect(failed!.code).toBe("GATE_FAILED");
     expect(failed!.message).toBe(
       "t1 does not meet the quality gate (dg gate t1 --for merge), so the work branch is not merged",
@@ -201,7 +197,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     // done にした照合が、チケットの見直しの一覧を消す（t1247）
     expect(existsSync(list)).toBe(false);
     // done のチケットはもうマージしない
-    const again = await rejection(runCommand(merge, ctx, { ticket: "t1", approved_by: "human" }));
+    const again = await rejected(runCommand(merge, ctx, { ticket: "t1", approved_by: "human" }));
     expect(again!.code).toBe("REJECTED");
     expect(again!.message).toContain("t1 is done");
     expect(await remoteMain()).toBe(commit);
@@ -213,7 +209,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     const base = await rev("refs/heads/main");
     // dg ready で review に進めてからマージする（PR を使わない形の流れ）
     await runCommand(ready, ctx, { ticket: "t1" });
-    const asked = await rejection(runCommand(merge, ctx, { ticket: "t1" }));
+    const asked = await rejected(runCommand(merge, ctx, { ticket: "t1" }));
     expect(asked!.code).toBe("TRANSITION_REJECTED");
     expect(asked!.message).toContain("merging the work branch of t1");
     expect(await rev("refs/heads/main")).toBe(base);
@@ -354,9 +350,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     const { f, ctx, ticket } = await prepared();
     await runCommand(configSet, asHuman(ctx), { key: "merge.delete_branch", value: "true" });
     // t1 を cloneA から外し、別の worktree に checkout する。dg merge は main の worktree から呼ぶ
-    await git(f.cloneA, ["checkout", "-q", "main"]);
-    const wt = path.join(path.dirname(f.cloneA), "wt-t1");
-    await git(f.cloneA, ["worktree", "add", "-q", wt, "t1"]);
+    const wt = await checkoutInWorktree(f.cloneA, "t1");
     const fresh = await openContext({ cwd: f.cloneA, actor });
     const merged = await runCommand(merge, fresh, { ticket: "t1", approved_by: "human" });
     // 片付けの警告（`t1:` で始まる）は出ない
@@ -375,9 +369,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     // 別の雛形：worktree にコミットしていない変更があれば、マージはするが、worktree もブランチも消さない
     const other = await prepared();
     await runCommand(configSet, asHuman(other.ctx), { key: "merge.delete_branch", value: "true" });
-    await git(other.f.cloneA, ["checkout", "-q", "main"]);
-    const dirty = path.join(path.dirname(other.f.cloneA), "wt-t1");
-    await git(other.f.cloneA, ["worktree", "add", "-q", dirty, "t1"]);
+    const dirty = await checkoutInWorktree(other.f.cloneA, "t1");
     await writeFile(path.join(dirty, "note.txt"), "まだコミットしていない\n");
     const main = await openContext({ cwd: other.f.cloneA, actor });
     const kept = await runCommand(merge, main, { ticket: "t1", approved_by: "human" });
@@ -417,7 +409,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
       '#!/bin/sh\nwhile read local_ref local_sha remote_ref remote_sha; do\n  if [ "$remote_ref" = refs/heads/main ]; then echo "main への push は止めている" >&2; exit 1; fi\ndone\nexit 0\n',
     );
     await chmod(hook, 0o755);
-    const refused = await rejection(
+    const refused = await rejected(
       runCommand(merge, fresh, { ticket: "t1", approved_by: "human" }),
     );
     expect(refused!.code).toBe("GIT_ERROR");
@@ -464,12 +456,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
   it("free でも mergeable は手元で判定する：base と衝突する先端は、承認があっても GATE_FAILED でマージしない。衝突しなければ、base の今の先端を親に、マージした結果を squash する", async () => {
     const { f, ctx, rev, ticket, remoteMain, tip } = await prepared({ gate: "free" });
     // 別の clone が main に、作業と重ならない変更を入れる（free は base を含むことを条件にしない）
-    await git(f.cloneB, ["fetch", "-q", "origin"]);
-    await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
-    await writeFile(path.join(f.cloneB, "other.txt"), "main の変更\n");
-    await git(f.cloneB, ["add", "other.txt"]);
-    await git(f.cloneB, ["commit", "-q", "-m", "main を進める"]);
-    await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+    await pushToMainFromB(f, "other.txt", "main の変更\n");
     const moved = await remoteMain();
     const view = await mergeOf(ctx, { approved_by: "human" });
     expect(view.gate!.conditions.map((c) => c.id)).toEqual(["mergeable"]);
@@ -482,14 +469,9 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
 
     // 衝突する先端：別の雛形で、main が同じファイルを別の中身で持つ
     const other = await prepared({ gate: "free" });
-    await git(other.f.cloneB, ["fetch", "-q", "origin"]);
-    await git(other.f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
-    await writeFile(path.join(other.f.cloneB, "work.txt"), "main の別の中身\n");
-    await git(other.f.cloneB, ["add", "work.txt"]);
-    await git(other.f.cloneB, ["commit", "-q", "-m", "main が同じファイルを変える"]);
-    await git(other.f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+    await pushToMainFromB(other.f, "work.txt", "main の別の中身\n");
     const conflicted = await other.remoteMain();
-    const err = await rejection(
+    const err = await rejected(
       runCommand(merge, other.ctx, { ticket: "t1", approved_by: "human" }),
     );
     expect(err!.code).toBe("GATE_FAILED");
@@ -571,7 +553,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
       handed.push(at.toISOString().replace(".000Z", "Z"));
       return at;
     };
-    const err = await rejection(runCommand(merge, ctx, { ticket: "t1", approved_by: "human" }));
+    const err = await rejected(runCommand(merge, ctx, { ticket: "t1", approved_by: "human" }));
     expect(err!.code).toBe("GATE_FAILED");
     expect(err!.detail).toContain("base: ");
     expect(err!.detail).not.toContain("check: ");

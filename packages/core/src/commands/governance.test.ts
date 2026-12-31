@@ -2,17 +2,15 @@
 // 同期を確かめないので、すべてデータのリモートのない initializedLocalFixture で回す
 
 import { afterEach, describe, expect, it } from "vitest";
-import { git } from "../../test/helpers/git-fixture.js";
 import {
-  initializedLocalFixture,
-  reopenInitialized,
+  humanAndAgentContexts,
+  rejected,
   runCleanups,
   writeWorkflowYaml,
 } from "../../test/helpers/commands-context.js";
 import { overTestWorkflow, TEST_WORKFLOW } from "../../test/helpers/workflow.js";
 import { GOVERNANCE_OPERATIONS } from "../model/workflow.js";
 import { CORE_FIXED, commandsRejectedForAgent } from "../workflow/resolve.js";
-import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import { epicClose, epicCreate, epicReopen } from "./epic.js";
 import { configSet, configUnset } from "./config.js";
@@ -24,10 +22,7 @@ afterEach(runCleanups);
 
 /** 人（eiki）と、別のユーザのエージェント（claude/agent）の文脈。索引は同じものを使う。agent の --approved-by human は claude になる */
 async function humanAndAgent() {
-  const f = await initializedLocalFixture();
-  const human = await reopenInitialized(f);
-  const opened = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "claude" } });
-  const agent = { ...human, actor: opened.actor };
+  const { human, agent, subject } = await humanAndAgentContexts();
   /** governance の値だけを書いた workflow.yaml を置く（extra はほかの項目の行） */
   const governance = (values: Record<string, string>, extra: string[] = []) =>
     writeWorkflowYaml(human, [
@@ -35,16 +30,8 @@ async function humanAndAgent() {
       ...(Object.keys(values).length > 0 ? ["governance:"] : []),
       ...Object.entries(values).map(([key, value]) => `  ${key}: ${value}`),
     ]);
-  const subject = async () =>
-    (await git(human.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
-  return { f, human, agent, governance, subject };
+  return { human, agent, governance, subject };
 }
-
-const rejected = (p: Promise<unknown>) =>
-  p.then(
-    () => undefined,
-    (e: unknown) => e as { code: string; message: string; detail?: string },
-  );
 
 describe("カンバンの管理の操作は governance の値で判定される", () => {
   // 「土台の値」は、雛形のカンバンに置いた helpers/workflow.ts の値（Core の既定に頼らない）

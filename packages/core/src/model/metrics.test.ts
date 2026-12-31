@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runOf } from "../../test/helpers/run-facts.js";
 import {
   measureRuns,
   placeRun,
@@ -11,28 +12,15 @@ import { emptyCauseCounts, emptyUsage, type CauseCounts, type Run } from "./run.
 import type { Ticket } from "./ticket.js";
 
 function run(id: string, over: Partial<Run> = {}): Run {
-  return {
-    id: `r20261031-0400${id}-0001` as Run["id"],
-    ticket: "t1",
-    step: "implement",
-    agent: "claude-code",
+  return runOf({
+    id: `r20261031-0400${id}-0001`,
     model: "opus",
     started_at: "2026-10-31T04:00:00Z",
     finished_at: "2026-10-31T04:01:00Z",
     result: "success",
-    error: null,
-    retries: 0,
-    retry_reasons: [],
     usage: { input: 100, output: 10, cache_read: 0, cache_write: 5 },
-    tools: null,
-    session: null,
-    review: null,
-    waited_seconds: null,
-    check_seconds: null,
-    waiting_since: null,
-    settling_since: null,
     ...over,
-  };
+  });
 }
 
 const ticket = (id: string, over: Partial<Ticket> = {}) => ({ id, ...over }) as unknown as Ticket;

@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  headOf,
   initializedLocalFixture,
   reopenInitialized,
   runCleanups,
@@ -88,7 +89,7 @@ describe("config.branching", () => {
     }
     await runCommand(iterationClose, ctx, { iteration: "s2" });
 
-    const head = async () => (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout;
+    const head = () => headOf(ctx);
     const before = await head();
     const result = await runCommand(configBranching, ctx, {});
 
@@ -147,7 +148,7 @@ describe("config.branching.set", () => {
     await runCommand(configSet, first, { key: "commit.mode", value: "each" });
     await runCommand(commit, first, {});
     const ctx = await reopenInitialized(f);
-    const head = async () => (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
+    const head = () => headOf(ctx);
     const subject = async () =>
       (await git(ctx.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
     const file = () => readFile(path.join(ctx.store.root, "config.yaml"), "utf8");

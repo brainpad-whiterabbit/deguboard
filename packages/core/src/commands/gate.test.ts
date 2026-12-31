@@ -5,6 +5,7 @@ import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
 import {
   createFixtureFrom,
   git,
+  pushToMainFromB,
   removeRemotes,
   type Layout,
 } from "../../test/helpers/git-fixture.js";
@@ -215,12 +216,7 @@ describe("dg gate（品質ゲート。t532）", () => {
     const { ctx, f } = await prepared();
     await review(ctx, 1, 0);
     // 別の clone が main を進め、作業ブランチに取り込んで push する
-    await git(f.cloneB, ["fetch", "-q", "origin"]);
-    await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
-    await writeFile(path.join(f.cloneB, "main.txt"), "main\n");
-    await git(f.cloneB, ["add", "--", "main.txt"]);
-    await git(f.cloneB, ["commit", "-q", "-m", "main を進める"]);
-    await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+    await pushToMainFromB(f, "main.txt", "main\n");
     await git(f.cloneA, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"]);
     await git(f.cloneA, ["merge", "-q", "--no-edit", "origin/main"]);
     await git(f.cloneA, ["push", "-q", "origin", "t1"]);
@@ -239,10 +235,7 @@ describe("dg gate（品質ゲート。t532）", () => {
     });
     expect(await worktrees()).toBe(before);
     // main がまた進んで取り込み直しても（マージコミットの親がまたマージコミット）、連なりを辿って前の見直しを数える（t1162）
-    await writeFile(path.join(f.cloneB, "main2.txt"), "main 2\n");
-    await git(f.cloneB, ["add", "--", "main2.txt"]);
-    await git(f.cloneB, ["commit", "-q", "-m", "main をまた進める"]);
-    await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+    await pushToMainFromB(f, "main2.txt", "main 2\n");
     await git(f.cloneA, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"]);
     await git(f.cloneA, ["merge", "-q", "--no-edit", "origin/main"]);
     await git(f.cloneA, ["push", "-q", "origin", "t1"]);
@@ -508,14 +501,7 @@ describe("dg gate の検査（actions.test。t601）", () => {
     await review(ctx, 1, 0);
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
     // 別の clone が main を進める（この clone は fetch していない。base の今の先端は gate が取り込んで読む）
-    const advanceMain = async (file: string) => {
-      await git(f.cloneB, ["fetch", "-q", "origin"]);
-      await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
-      await writeFile(path.join(f.cloneB, file), "main\n");
-      await git(f.cloneB, ["add", "--", file]);
-      await git(f.cloneB, ["commit", "-q", "-m", "main を進める"]);
-      await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
-    };
+    const advanceMain = (file: string) => pushToMainFromB(f, file, "main\n");
     const base = (view: GateView) => view.conditions.find((c) => c.id === "base")!;
     await advanceMain("main-1.txt");
     const stale = await judge(ctx);

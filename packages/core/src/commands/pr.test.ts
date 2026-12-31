@@ -2,8 +2,16 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
-import { createFixtureFrom, git, type Layout } from "../../test/helpers/git-fixture.js";
+import { asHuman, openForInit, rejected } from "../../test/helpers/commands-context.js";
+import {
+  checkoutInWorktree,
+  commitFile,
+  createFixtureFrom,
+  git,
+  pushToMainFromB,
+  revOf,
+  type Layout,
+} from "../../test/helpers/git-fixture.js";
 import { overTestWorkflow } from "../../test/helpers/workflow.js";
 import { OperationError } from "../errors.js";
 import { resetGhCache } from "../git/facts.js";
@@ -202,7 +210,7 @@ async function prepared(free = true) {
     base: "main",
   };
   // 今の push した先端（PR の headRefOid。偽の gh が __TIP__ をリモートの先端に置き換える）
-  const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+  const tip = await revOf(f.cloneA);
   const prJson = (merged: boolean) =>
     JSON.stringify({
       number: 7,
@@ -303,16 +311,10 @@ async function passedReview(ctx: CommandContext) {
   await runCommand(runFinish, ctx, { run: run.id, result: "success" });
 }
 
-const rejection = (p: Promise<unknown>) =>
-  p.then(
-    () => undefined,
-    (e: unknown) => e as OperationError,
-  );
-
 describe("dg pr ready・dg pr merge（t545）", () => {
   it("品質ゲートを満たさなければ GATE_FAILED で満たさない条件と理由を返し、gh を呼ばない", async () => {
     const { ctx, calls } = await prepared();
-    const ready = await rejection(runCommand(prReady, ctx, { ticket: "t1" }));
+    const ready = await rejected(runCommand(prReady, ctx, { ticket: "t1" }));
     expect(ready).toBeInstanceOf(OperationError);
     expect(ready!.code).toBe("GATE_FAILED");
     expect(ready!.message).toContain("dg gate t1 --for ready");
@@ -322,7 +324,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     expect(ready!.detail).toContain("dg ticket update t1 --gate <level>");
     expect(ready!.detail).toContain("then run dg pr ready again");
     expect(ready!.detail).not.toContain("version-bump");
-    const merge = await rejection(runCommand(prMerge, ctx, { ticket: "t1" }));
+    const merge = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(merge!.code).toBe("GATE_FAILED");
     expect(merge!.detail).toContain("acceptance:");
     expect(await calls()).toEqual([]);
@@ -349,12 +351,12 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const { ctx, calls, retarget } = await prepared();
     await passedReview(ctx);
     await retarget("develop");
-    const other = await rejection(runCommand(prReady, ctx, { ticket: "t1" }));
+    const other = await rejected(runCommand(prReady, ctx, { ticket: "t1" }));
     expect(other!.code).toBe("REJECTED");
     expect(other!.message).toContain("PR #7 targets develop, not main");
     expect(other!.detail).toContain("gh pr edit 7 --base main");
     await retarget(undefined);
-    const unread = await rejection(runCommand(prReady, ctx, { ticket: "t1" }));
+    const unread = await rejected(runCommand(prReady, ctx, { ticket: "t1" }));
     expect(unread!.code).toBe("REJECTED");
     expect(unread!.message).toContain("Could not read the base branch of PR #7");
     expect(await calls()).toEqual([]);
@@ -370,15 +372,13 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await undraft();
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     for (const ref of ["agent", "eiki/agent"]) {
-      const rejected = await rejection(
-        runCommand(prMerge, ctx, { ticket: "t1", approved_by: ref }),
-      );
-      expect(rejected!.code).toBe("VALIDATION_FAILED");
-      expect(rejected!.message).toContain("eiki/agent is an agent");
+      const refused = await rejected(runCommand(prMerge, ctx, { ticket: "t1", approved_by: ref }));
+      expect(refused!.code).toBe("VALIDATION_FAILED");
+      expect(refused!.message).toContain("eiki/agent is an agent");
     }
     await failMergeCall();
     expect(
-      await rejection(runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" })),
+      await rejected(runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" })),
     ).toBeDefined();
     expect(await calls()).toEqual([]);
     await allowMergeCall();
@@ -409,15 +409,15 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const { ctx, tip, calls, undraft } = await prepared(false);
     await undraft();
     // 見直しがなく、受け入れ条件に印がない。聞かずに進める流れ（--auto）でも、人の承認なしでは越えない（Core の固定）
-    const auto = await rejection(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
+    const auto = await rejected(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
     expect(auto!.code).toBe("GATE_FAILED");
-    const unapproved = await rejection(runCommand(prMerge, ctx, { ticket: "t1" }));
+    const unapproved = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(unapproved!.code).toBe("GATE_FAILED");
     expect(unapproved!.detail).toContain("acceptance:");
     expect(unapproved!.detail).toContain("review:");
     expect(unapproved!.detail).toContain("it always needs a person's approval (fixed in Core");
     // 人が呼んでも、承認者を渡さなければ越えない（いつも --approved-by を求め、承認者を PR に残す）
-    expect((await rejection(runCommand(prMerge, asHuman(ctx), { ticket: "t1" })))!.code).toBe(
+    expect((await rejected(runCommand(prMerge, asHuman(ctx), { ticket: "t1" })))!.code).toBe(
       "GATE_FAILED",
     );
     // 人に gh を打ってもらう案内は出さず、人に聞いて承認者を渡す道を案内する
@@ -447,7 +447,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const ctx = await openContext({ cwd: first.repo.topLevel, actor: first.actor });
     await undraft();
     // 見直しがなく受け入れ条件に印がないので、承認がなければ検査は回らない（エージェントは検査を回して解消できない）
-    const unapproved = await rejection(runCommand(prMerge, ctx, { ticket: "t1" }));
+    const unapproved = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(unapproved!.code).toBe("GATE_FAILED");
     expect(unapproved!.detail).toContain("the check (actions.test) was not run");
     expect(unapproved!.detail).toContain("ask whether to merge anyway");
@@ -501,9 +501,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     // t1 を cloneA から外し、別の worktree に checkout する
     const main = ctx.repo.topLevel;
-    await git(main, ["checkout", "-q", "main"]);
-    const wt = path.join(path.dirname(main), "wt-t1");
-    await git(main, ["worktree", "add", "-q", wt, "t1"]);
+    const wt = await checkoutInWorktree(main, "t1");
     // その worktree から呼ぶと、自分の作業ツリーは消さない
     const inner = await openContext({ cwd: wt, actor: ctx.actor });
     const fromInside = await runCommand(prMerge, inner, { ticket: "t1", delete_branch: true });
@@ -525,9 +523,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await undraft();
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     const main = ctx.repo.topLevel;
-    await git(main, ["checkout", "-q", "main"]);
-    const wt = path.join(path.dirname(main), "wt-t1");
-    await git(main, ["worktree", "add", "-q", wt, "t1"]);
+    const wt = await checkoutInWorktree(main, "t1");
     const kept = await runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false });
     expect((kept.data as PrAdvanceView).removed).toBeUndefined();
     expect(existsSync(wt)).toBe(true);
@@ -553,9 +549,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await runCommand(ticketCreate, ctx, { title: "B", approved_by: "human" });
     await runCommand(ticketUpdate, asHuman(ctx), { ticket: "t2", base: "t1" });
     const main = ctx.repo.topLevel;
-    await git(main, ["checkout", "-q", "main"]);
-    const wt = path.join(path.dirname(main), "wt-t1");
-    await git(main, ["worktree", "add", "-q", wt, "t1"]);
+    const wt = await checkoutInWorktree(main, "t1");
     // gh がブランチを消すのは --delete-branch を受けたときだけなので、渡さなかったことを呼び出しの記録で確かめる
     const merged = await runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true });
     expect(await calls()).toEqual([`pr merge 7 --squash --match-head-commit ${tip}`]);
@@ -583,11 +577,9 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await undraft();
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     const main = ctx.repo.topLevel;
-    await git(main, ["checkout", "-q", "main"]);
-    const wt = path.join(path.dirname(main), "wt-t1");
-    await git(main, ["worktree", "add", "-q", wt, "t1"]);
+    const wt = await checkoutInWorktree(main, "t1");
     await failMergeCall();
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("GIT_ERROR");
     expect(err!.detail).toContain("the deleted worktree");
@@ -620,9 +612,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await undraft();
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     const main = ctx.repo.topLevel;
-    await git(main, ["checkout", "-q", "main"]);
-    const wt = path.join(path.dirname(main), "wt-t1");
-    await git(main, ["worktree", "add", "-q", wt, "t1"]);
+    const wt = await checkoutInWorktree(main, "t1");
     await failMergeCall();
     return { ctx, main, wt, calls, mergedThenFail };
   }
@@ -631,7 +621,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     // node で印のファイルを書くだけの準備のコマンド（シェルを通さない）
     const marker = ["node", "-e", "require('node:fs').writeFileSync('setup-ran.txt', 'ok')"];
     const { ctx, main, wt, calls } = await setupWorktreeMergeFails(marker);
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
     expect(err!.code).toBe("GIT_ERROR");
     expect(err!.detail).toContain("was restored (you can continue working)");
     expect(err!.detail).toContain("The setup command (node -e");
@@ -667,7 +657,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
       "-e",
       "console.error('準備の失敗'); process.exit(3)",
     ]);
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
     expect(err!.code).toBe("GIT_ERROR");
     expect(err!.detail).toContain("was restored (you can continue working)");
     expect(err!.detail).toContain("exit code 3");
@@ -689,11 +679,9 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     // t1 を main の worktree から外し、別の worktree に checkout する（検査はその worktree で回る）
     const main = ctx.repo.topLevel;
-    await git(main, ["checkout", "-q", "main"]);
-    const wt = path.join(path.dirname(main), "wt-t1");
-    await git(main, ["worktree", "add", "-q", wt, "t1"]);
+    const wt = await checkoutInWorktree(main, "t1");
     // --delete-branch でも、品質ゲートを通らなければ worktree は消さない（消すのは通った後だけ）
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("GATE_FAILED");
     expect(err!.detail).toContain("check: The check");
@@ -789,7 +777,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
 
   it("手直しに渡す指摘は最新の見直しの一覧にあるものだけ。ないものは VALIDATION_FAILED で、一覧がなければ同じく止まる。渡した軽い指摘は手直しの文（brief --role fix）の直す指摘に入り、直したかによらず PR の本文に書かない。渡さなかった軽い指摘は本文に載る（t639）", async () => {
     const { ctx, editedBody } = await prepared();
-    const none = await rejection(
+    const none = await rejected(
       runCommand(runHandoff, ctx, {
         ticket: "t1",
         findings: [
@@ -807,7 +795,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
       },
       { severity: "light", category: "言い回し", file: "src/c.ts", reason: "渡さなかった言い回し" },
     ]);
-    const err = await rejection(
+    const err = await rejected(
       runCommand(runHandoff, ctx, {
         ticket: "t1",
         findings: [{ severity: "light", category: "言い回し", reason: "一覧にない" }],
@@ -1036,7 +1024,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const { ctx, calls, failBodyView } = await prepared();
     await reviewRound(ctx, 60, [{ severity: "light", category: "言い回し", reason: "軽い" }]);
     await failBodyView();
-    const err = await rejection(runCommand(prReady, ctx, { ticket: "t1" }));
+    const err = await rejected(runCommand(prReady, ctx, { ticket: "t1" }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("GIT_ERROR");
     expect(err!.message).toContain("Could not append to the body");
@@ -1048,7 +1036,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const { ctx, calls, failBodyWrite } = await prepared();
     await reviewRound(ctx, 60, [{ severity: "light", category: "言い回し", reason: "軽い" }]);
     await failBodyWrite();
-    const err = await rejection(runCommand(prReady, ctx, { ticket: "t1" }));
+    const err = await rejected(runCommand(prReady, ctx, { ticket: "t1" }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("GIT_ERROR");
     expect(err!.message).toContain("writing the body failed");
@@ -1075,7 +1063,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     // gh が比べる前に、リモートの先端が判定したコミットから進む（ゲートは判定の後に走らないので、これは gh の段で止まる）
     await pushBeforeMerge();
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false }));
     expect(err!.message).toContain("Head branch was modified");
     expect(await calls()).toEqual([]);
     const remoteTip = (await git(f.cloneA, ["ls-remote", "origin", "refs/heads/t1"])).stdout
@@ -1094,7 +1082,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await git(f.cloneB, ["checkout", "-q", "-B", "t1", "FETCH_HEAD"]);
     await git(f.cloneB, ["commit", "-q", "--allow-empty", "-m", "別の clone の作業"]);
     await git(f.cloneB, ["push", "-q", "origin", "t1"]);
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("GATE_FAILED");
     expect(err!.detail).toContain("head: PR #7's head");
@@ -1108,14 +1096,9 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await undraft();
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     // 別の clone が main を進める
-    await git(f.cloneB, ["fetch", "-q", "origin"]);
-    await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
-    await writeFile(path.join(f.cloneB, "main.txt"), "main\n");
-    await git(f.cloneB, ["add", "--", "main.txt"]);
-    await git(f.cloneB, ["commit", "-q", "-m", "main を進める"]);
-    await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+    await pushToMainFromB(f, "main.txt", "main\n");
     for (const approved_by of [undefined, "human"]) {
-      const err = await rejection(
+      const err = await rejected(
         runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false, approved_by }),
       );
       expect(err).toBeInstanceOf(OperationError);
@@ -1128,7 +1111,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     // 取り込んだだけのマージコミットを push する（前の見直しは数えたまま）
     await git(f.cloneA, ["merge", "-q", "--no-edit", "origin/main"]);
     await git(f.cloneA, ["push", "-q", "origin", "t1"]);
-    const merged = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    const merged = await revOf(f.cloneA);
     expect(merged).not.toBe(tip);
     const view = (await runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false }))
       .data as PrAdvanceView;
@@ -1144,7 +1127,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await passedReview(ctx);
     await undraft();
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
-    const rev = async (ref: string) => (await git(f.cloneA, ["rev-parse", ref])).stdout.trim();
+    const rev = (ref: string) => revOf(f.cloneA, ref);
     const before = await rev("refs/heads/main");
     expect(before).not.toBe(tip);
     // リモートの base が進まないマージ（偽の gh の既定）では、進めるものがないので null で、警告もしない
@@ -1170,14 +1153,11 @@ describe("dg pr ready・dg pr merge（t545）", () => {
   it("merge.update_base が false（個人の設定でも）ならローカルの base に触れない。未 push のコミット・rebase の途中・worktree の変更との重なりでは何も変えず、マージは成功のまま理由と手で進めるコマンドを警告する。早送りできれば base の worktree で ff-only で進める（t1315）", async () => {
     const { ctx: first, f, calls, undraft, advanceMainOnMerge } = await prepared();
     // マージで base に入るファイル（worktree の変更と重なるかを見る）
-    await writeFile(path.join(f.cloneA, "work.txt"), "作業\n");
-    await git(f.cloneA, ["add", "--", "work.txt"]);
-    await git(f.cloneA, ["commit", "-q", "-m", "ファイルを足す"]);
+    const tip = await commitFile(f.cloneA, "work.txt", "作業\n", "ファイルを足す");
     await git(f.cloneA, ["push", "-q", "origin", "t1"]);
-    const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
     const wt = path.join(f.root, "wt-main");
     await git(f.cloneA, ["worktree", "add", "-q", wt, "main"]);
-    const rev = async (ref: string) => (await git(wt, ["rev-parse", ref])).stdout.trim();
+    const rev = (ref: string) => revOf(wt, ref);
     const before = await rev("HEAD");
     await runCommand(configSet, asHuman(first), {
       key: "merge.update_base",
@@ -1219,7 +1199,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     expect(await rev("refs/heads/main")).toBe(local);
 
     // base を rebase している途中（HEAD が外れ、git の一覧は main を checkout していると答えない）
-    await rejection(git(wt, ["rebase", "-q", "--exec", "false", "HEAD~1"]));
+    await rejected(git(wt, ["rebase", "-q", "--exec", "false", "HEAD~1"]));
     expect((await git(wt, ["branch", "--show-current"])).stdout.trim()).toBe("");
     const rebasing = await merge(ctx);
     expect(rebasing.data.base_updated).toBeNull();
@@ -1262,7 +1242,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     await runCommand(ticketUpdate, asHuman(ctx), { ticket: "t1", gate: "free" });
     await undraft();
     await withoutHead();
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: false }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("GATE_FAILED");
     expect(err!.detail).toContain("head: cannot read the PR head commit from gh");
@@ -1367,12 +1347,12 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     // さらに新しいコミットを push して見直す。merge の検査が落ちた回は記録を変えない
     await git(p.f.cloneA, ["commit", "-q", "--allow-empty", "-m", "直し 2"]);
     await git(p.f.cloneA, ["push", "-q", "origin", "t1"]);
-    const tip = (await git(p.f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    const tip = await revOf(p.f.cloneA);
     await passedReview(ctx);
     await p.undraft();
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     await setCode(1);
-    const failed = await rejection(runCommand(prMerge, ctx, { ticket: "t1" }));
+    const failed = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(failed!.code).toBe("GATE_FAILED");
     expect(await runs()).toBe(3);
     expect((await stored()).full_check).toEqual(first);
@@ -1485,15 +1465,15 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
 
   it("dg pr merge が承認がなくて止まったとき・gh がマージしなかったときも、回して通った回を記録する（次は覚えた結果を使うので、測り直せない）", async () => {
     const asked = await mergeableWithProbe(false);
-    const rejected = await rejection(runCommand(prMerge, asked.ctx, { ticket: "t1" }));
-    expect(rejected!.code).toBe("TRANSITION_REJECTED");
+    const refused = await rejected(runCommand(prMerge, asked.ctx, { ticket: "t1" }));
+    expect(refused!.code).toBe("TRANSITION_REJECTED");
     expect(await asked.runs()).toBe(1);
     expect(await asked.p.calls()).toEqual([]);
     expect((await asked.stored()).full_check).toMatchObject({ commit: asked.p.tip });
 
     const failing = await mergeableWithProbe(true);
     await failing.p.failMergeCall();
-    const failed = await rejection(runCommand(prMerge, failing.ctx, { ticket: "t1" }));
+    const failed = await rejected(runCommand(prMerge, failing.ctx, { ticket: "t1" }));
     expect(failed).toBeDefined();
     expect(await failing.runs()).toBe(1);
     // 失敗した gh の呼び出しの時点でも、まだ書かれていない（偽の gh は失敗する前に見る）
@@ -1525,7 +1505,7 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     await git(p.f.cloneB, ["fetch", "-q", "origin"]);
     await git(p.f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
     await git(p.f.cloneB, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
-    const moved = (await git(p.f.cloneB, ["rev-parse", "HEAD"])).stdout.trim();
+    const moved = await revOf(p.f.cloneB);
     const { ctx, runs, stored } = await withCheck(
       p.ctx,
       p.f.root,
@@ -1536,9 +1516,7 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     await p.undraft();
     const clock = steppingClock(await afterTip(ctx, 300), 13);
     ctx.now = clock.now;
-    const failed = await rejection(
-      runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" }),
-    );
+    const failed = await rejected(runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" }));
     expect(failed!.code).toBe("GATE_FAILED");
     expect(failed!.detail).toContain("base: ");
     expect(failed!.detail).toContain("acceptance: ");
@@ -1607,7 +1585,7 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
 
   it("review → done が ask_unless_auto（土台の Workflow の値）：エージェントのマージは --approved-by がなければ拒否され gh を呼ばず、付ければ通る。人は聞かずに通る", async () => {
     const { ctx, human, tip, calls } = await mergeable();
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1" }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("TRANSITION_REJECTED");
     expect(err!.message).toContain("asks for a person's approval for merging the PR of t1");
@@ -1633,20 +1611,20 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
       "api POST issues/7/comments body=Merged with `dg pr merge` by eiki/agent, without asking a person (--auto, where the Workflow's value is ask_unless_auto; the approver is recorded as eiki/agent).",
     ]);
     // --auto はエージェントのもので、人の承認（--approved-by）とは一緒に渡せない。どちらも gh を呼ぶ前に止まる
-    const byHuman = await rejection(runCommand(prMerge, human, { ticket: "t1", auto: true }));
+    const byHuman = await rejected(runCommand(prMerge, human, { ticket: "t1", auto: true }));
     expect(byHuman!.code).toBe("VALIDATION_FAILED");
-    const both = await rejection(
+    const both = await rejected(
       runCommand(prMerge, ctx, { ticket: "t1", auto: true, approved_by: "human" }),
     );
     expect(both!.code).toBe("VALIDATION_FAILED");
     expect(both!.message).toContain("--auto cannot be combined with --approved-by");
     await setBoundary(ctx, "review", "done", "always_ask");
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1" }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(err!.code).toBe("TRANSITION_REJECTED");
     expect(err!.message).toContain("always_ask");
     // always_ask の案内は --auto を勧めない
     expect(err!.detail).not.toContain("--auto");
-    const asked = await rejection(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
+    const asked = await rejected(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
     expect(asked!.code).toBe("TRANSITION_REJECTED");
     expect(asked!.message).toContain(
       // t1 は in_progress のまま（照合していない）なので、手前の境目（anyone）の値も並ぶ
@@ -1656,7 +1634,7 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
     await runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" });
     // 聞かない値（anyone）に付けた --auto も拒否する（聞かずに進めるのを ask_unless_auto の場面に限る）
     await setBoundary(ctx, "review", "done", "anyone");
-    const free = await rejection(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
+    const free = await rejected(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
     expect(free!.code).toBe("TRANSITION_REJECTED");
     expect(free!.detail).toContain("run the command again without --auto");
     expect((await calls()).filter((c) => c.startsWith("pr merge"))).toEqual([
@@ -1668,7 +1646,7 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
   it("human_only はエージェントを --approved-by があっても拒否し、anyone と agent_only は聞かずに通す。agent_only は人を拒否し、人は --override の理由で越えて理由が PR のコメントに残る。エージェントの --override は値によらず拒否される", async () => {
     const { ctx, human, tip, calls } = await mergeable();
     await setBoundary(ctx, "review", "done", "human_only");
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" }));
     expect(err!.code).toBe("TRANSITION_REJECTED");
     expect(err!.message).toContain("limits merging the PR of t1 to a person");
     expect(await calls()).toEqual([]);
@@ -1684,11 +1662,11 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
     const before = (await calls()).length;
     const since = async () => (await calls()).slice(before);
     await human.store.rescan();
-    const byHuman = await rejection(runCommand(prMerge, human, { ticket: "t1" }));
+    const byHuman = await rejected(runCommand(prMerge, human, { ticket: "t1" }));
     expect(byHuman!.code).toBe("TRANSITION_REJECTED");
     expect(byHuman!.message).toContain("leaves merging the PR of t1 to an agent");
     expect(byHuman!.detail).toContain("--override");
-    const byAgent = await rejection(
+    const byAgent = await rejected(
       runCommand(prMerge, ctx, { ticket: "t1", override: "急ぎ", approved_by: "human" }),
     );
     expect(byAgent!.code).toBe("TRANSITION_REJECTED");
@@ -1706,10 +1684,10 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
     const { ctx, tip, calls } = await mergeable();
     // t1 は in_progress（照合していない）。review → done は ask_unless_auto だが、手前の境目が always_ask なので --auto は効かない
     await setBoundary(ctx, "in_progress", "review", "always_ask");
-    const auto = await rejection(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
+    const auto = await rejected(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
     expect(auto!.code).toBe("TRANSITION_REJECTED");
     expect(auto!.message).toContain("is not such a place");
-    const err = await rejection(runCommand(prMerge, ctx, { ticket: "t1" }));
+    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(err!.code).toBe("TRANSITION_REJECTED");
     expect(err!.message).toContain("in_progress → review, review → done: always_ask");
     await runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" });
@@ -1720,9 +1698,9 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
     const { ctx, calls } = await prepared(false);
     await setBoundary(ctx, "in_progress", "review", "always_ask");
     // 見直しがまだ：承認を求める前に、満たさない条件を返す
-    expect((await rejection(runCommand(prReady, ctx, { ticket: "t1" })))!.code).toBe("GATE_FAILED");
+    expect((await rejected(runCommand(prReady, ctx, { ticket: "t1" })))!.code).toBe("GATE_FAILED");
     await passedReview(ctx);
-    const err = await rejection(runCommand(prReady, ctx, { ticket: "t1" }));
+    const err = await rejected(runCommand(prReady, ctx, { ticket: "t1" }));
     expect(err!.code).toBe("TRANSITION_REJECTED");
     expect(err!.message).toContain("taking the PR of t1 out of draft");
     expect(await calls()).toEqual([]);
@@ -1733,7 +1711,7 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
       "api POST issues/7/comments body=Made ready with `dg pr ready` by eiki/agent, after eiki approved the ready.",
     ]);
     await setBoundary(ctx, "in_progress", "review", "human_only");
-    expect((await rejection(runCommand(prReady, ctx, { ticket: "t1" })))!.code).toBe(
+    expect((await rejected(runCommand(prReady, ctx, { ticket: "t1" })))!.code).toBe(
       "TRANSITION_REJECTED",
     );
   });
@@ -1762,7 +1740,7 @@ describe("PR を使わない形の dg ready（review.mode: local。t1241）", ()
 
   it("pr の形のボードでは、ゲートを判定する前に REJECTED で拒み、dg pr ready を案内する", async () => {
     const { ctx, calls } = await prepared();
-    const err = await rejection(runCommand(ready, ctx, { ticket: "t1" }));
+    const err = await rejected(runCommand(ready, ctx, { ticket: "t1" }));
     expect(err!.code).toBe("REJECTED");
     expect(err!.message).toContain("use dg pr ready t1");
     expect(ctx.store.require("ticket", "t1").data.status).toBe("in_progress");
@@ -1771,7 +1749,7 @@ describe("PR を使わない形の dg ready（review.mode: local。t1241）", ()
 
   it("品質ゲートを満たさなければ GATE_FAILED で条件と理由を返してチケットを書き換えず、満たせば gh を呼ばずに review に進める。review のチケットは REJECTED で拒む", async () => {
     const { ctx, status, calls } = await local();
-    const failed = await rejection(runCommand(ready, ctx, { ticket: "t1" }));
+    const failed = await rejected(runCommand(ready, ctx, { ticket: "t1" }));
     expect(failed!.code).toBe("GATE_FAILED");
     expect(failed!.message).toBe(
       "t1 does not meet the quality gate (dg gate t1 --for ready), so t1 is not moved to review",
@@ -1793,7 +1771,7 @@ describe("PR を使わない形の dg ready（review.mode: local。t1241）", ()
     // 照合は PR を読まないので review を in_progress に戻さない（branch_exists のきっかけは後ろを指す）
     await runCommand(sync, ctx, {});
     expect(await status()).toBe("review");
-    const again = await rejection(runCommand(ready, ctx, { ticket: "t1" }));
+    const again = await rejected(runCommand(ready, ctx, { ticket: "t1" }));
     expect(again!.code).toBe("REJECTED");
     expect(again!.message).toContain("t1 is review");
     expect(await calls()).toEqual([]);
@@ -1803,23 +1781,23 @@ describe("PR を使わない形の dg ready（review.mode: local。t1241）", ()
     const { ctx, human, status, subject } = await local();
     await passedReview(ctx);
     await setBoundary(ctx, "in_progress", "review", "always_ask");
-    const asked = await rejection(runCommand(ready, ctx, { ticket: "t1" }));
+    const asked = await rejected(runCommand(ready, ctx, { ticket: "t1" }));
     expect(asked!.code).toBe("TRANSITION_REJECTED");
     expect(asked!.message).toContain("asks for a person's approval for moving t1 to review");
-    const auto = await rejection(runCommand(ready, ctx, { ticket: "t1", auto: true }));
+    const auto = await rejected(runCommand(ready, ctx, { ticket: "t1", auto: true }));
     expect(auto!.code).toBe("TRANSITION_REJECTED");
     expect(auto!.detail).toContain("--auto never skips this approval");
-    const forced = await rejection(
+    const forced = await rejected(
       runCommand(ready, ctx, { ticket: "t1", override: "急ぎ", approved_by: "human" }),
     );
     expect(forced!.message).toContain("--override is for a person only");
     await setBoundary(ctx, "in_progress", "review", "human_only");
     expect(
-      (await rejection(runCommand(ready, ctx, { ticket: "t1", approved_by: "human" })))!.code,
+      (await rejected(runCommand(ready, ctx, { ticket: "t1", approved_by: "human" })))!.code,
     ).toBe("TRANSITION_REJECTED");
     await setBoundary(ctx, "in_progress", "review", "agent_only");
     await human.store.rescan();
-    const byHuman = await rejection(runCommand(ready, human, { ticket: "t1" }));
+    const byHuman = await rejected(runCommand(ready, human, { ticket: "t1" }));
     expect(byHuman!.message).toContain("leaves moving t1 to review to an agent");
     expect(await status()).toBe("in_progress");
     const overridden = await runCommand(ready, human, { ticket: "t1", override: "緊急の修正" });
@@ -1859,7 +1837,7 @@ describe("PR を使わない形の dg ready（review.mode: local。t1241）", ()
         ],
       }),
     });
-    const unmet = await rejection(runCommand(ready, other.ctx, { ticket: "t1" }));
+    const unmet = await rejected(runCommand(ready, other.ctx, { ticket: "t1" }));
     expect(unmet!.code).toBe("TRANSITION_REJECTED");
     expect(unmet!.message).toContain("!branch_exists");
     expect(await other.status()).toBe("in_progress");

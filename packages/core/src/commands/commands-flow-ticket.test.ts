@@ -5,12 +5,12 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { git } from "../../test/helpers/git-fixture.js";
+import { git, type Fixture } from "../../test/helpers/git-fixture.js";
 import { pickUser } from "../model/actor.js";
 import { recordBaseline } from "../git/outside.js";
 import { osUserName } from "../git/repo.js";
 import { openContext } from "./context.js";
-import { runCommand } from "./define.js";
+import { runCommand, type CommandContext } from "./define.js";
 import { history } from "./history.js";
 import { epicAdd, epicClose, epicCreate, epicRemove, epicReopen, epicShow } from "./epic.js";
 import {
@@ -38,8 +38,12 @@ import {
   ticketUpdate,
 } from "./ticket.js";
 import {
+  headOf,
+  humanAndAgentContexts,
   initializedFixture,
   initializedLocalFixture,
+  openRacer,
+  rejected,
   reopenInitialized,
   writeWorkflowYaml,
   runCleanups,
@@ -47,24 +51,27 @@ import {
 
 afterEach(runCleanups);
 
+/** clone A が最初の push をする直前に、clone B（agent の b）が rival を済ませる競合。push に負ける clone A の文脈（a）を返す */
+async function racingWith(
+  f: Fixture,
+  kind: "agent" | "human",
+  rival: (b: CommandContext) => Promise<unknown>,
+): Promise<CommandContext> {
+  const b = await openContext({
+    cwd: f.cloneB,
+    initialize: {},
+    actor: { kind: "agent", user: "b" },
+  });
+  return openRacer({ cwd: f.cloneA, actor: { kind, user: "a" } }, () => rival(b));
+}
+
 describe("チケットの流れ（遷移・担当・編集）", () => {
   /** 人と agent の文脈。agent の --approved-by human は自分のユーザ本人（claude）になる */
   async function humanAndAgent() {
-    const f = await initializedLocalFixture();
-    const human = await reopenInitialized(f);
-    // 主体だけが違う文脈（索引は人の文脈と同じものを使い、相手が書いた変更を読み直さずに済ませる）
-    const opened = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "claude" } });
-    const agent = { ...human, actor: opened.actor };
-    const workflow = (lines: string[]) => writeWorkflowYaml(human, lines);
-    const subject = async () =>
-      (await git(human.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
-    return { f, human, agent, workflow, subject };
+    const contexts = await humanAndAgentContexts();
+    const workflow = (lines: string[]) => writeWorkflowYaml(contexts.human, lines);
+    return { ...contexts, workflow };
   }
-  const rejected = (p: Promise<unknown>) =>
-    p.then(
-      () => undefined,
-      (e: unknown) => e as { code: string; message: string; detail?: string },
-    );
 
   it("土台の Workflow：claim と前へ進む move は境目の requires と decide で、abandoned・戻す・done の取り消しは exceptions の値で判定される", async () => {
     const { human, agent, subject } = await humanAndAgent();
@@ -687,18 +694,9 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     const f = await initializedFixture();
     const a = await reopenInitialized(f);
     await runCommand(ticketCreate, a, { title: "A" });
-    const b = await openContext({
-      cwd: f.cloneB,
-      initialize: {},
-      actor: { kind: "agent", user: "b" },
-    });
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        await runCommand(ticketClaim, b, { no_worktree: true, ticket: "t1", approved_by: "human" });
-      },
-    };
-    const racer = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "a" }, hooks });
+    const racer = await racingWith(f, "agent", (b) =>
+      runCommand(ticketClaim, b, { no_worktree: true, ticket: "t1", approved_by: "human" }),
+    );
     await expect(
       runCommand(ticketClaim, racer, { no_worktree: true, ticket: "t1", approved_by: "human" }),
     ).rejects.toMatchObject({
@@ -761,7 +759,7 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
   it("import の本文は、本文の項目の引用しない値に行末コメントがあると INVALID_INPUT で起票しない（drafts と一緒の指定も拒む）。ほかの項目の行末コメント・行だけのコメント・引用した値・body の | の中の # と、引用しない値の次の行の深く字下げした行だけのコメントは拒まずに本文として残す", async () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);
-    const head = async () => (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
+    const head = () => headOf(ctx);
     const before = await head();
     const cases: Array<[string, string]> = [
       ["- title: 設定 #/config の画面\n", "title of draft 1"],
@@ -833,7 +831,7 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
       await runCommand(ticketCreate, ctx, { title: "既存" });
       const dir = path.join(ctx.repo.dataDir, "tickets");
       const state = async () => ({
-        head: (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim(),
+        head: await headOf(ctx),
         status: (await git(ctx.repo.dataDir, ["status", "--porcelain"])).stdout,
         files: await Promise.all(
           (await readdir(dir))
@@ -1102,7 +1100,7 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);
     await runCommand(ticketCreate, ctx, { title: "A", summary: "s", acceptance: ["a"] });
-    const head = async () => (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
+    const head = () => headOf(ctx);
     const before = await head();
     const text = () => readFile(path.join(ctx.repo.dataDir, "tickets/t1.md"), "utf8");
     const original = await text();
@@ -1312,7 +1310,7 @@ describe("Epic と Iteration", () => {
     // 書けば updated_at が変わるように時刻を進める
     clock = new Date("2026-11-04T00:00:00Z");
     const state = async () => ({
-      head: (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout,
+      head: await headOf(ctx),
       changes: (await git(ctx.repo.dataDir, ["status", "--porcelain", "-uall"])).stdout,
       tickets: [...ctx.store.tickets.values()].map((t) => t.data),
     });
@@ -1395,7 +1393,7 @@ describe("Epic と Iteration", () => {
         ids.map((id) => readFile(path.join(ctx.repo.dataDir, `tickets/${id}.md`), "utf8")),
       ),
       indexed: ids.map((id) => ctx.store.require("ticket", id).data),
-      head: (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout,
+      head: await headOf(ctx),
       changes: (await git(ctx.repo.dataDir, ["status", "--porcelain", "-uall"])).stdout,
     });
     const before = await state();
@@ -1662,18 +1660,9 @@ describe("Epic と Iteration", () => {
     const f = await initializedFixture();
     const a = await reopenInitialized(f);
     for (const name of ["Sprint 1", "Sprint 2"]) await runCommand(iterationCreate, a, { name });
-    const b = await openContext({
-      cwd: f.cloneB,
-      initialize: {},
-      actor: { kind: "agent", user: "b" },
-    });
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        await runCommand(iterationStart, b, { iteration: "s2" });
-      },
-    };
-    const racer = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "a" }, hooks });
+    const racer = await racingWith(f, "agent", (b) =>
+      runCommand(iterationStart, b, { iteration: "s2" }),
+    );
     await expect(runCommand(iterationStart, racer, { iteration: "s1" })).rejects.toMatchObject({
       code: "REJECTED",
       message: expect.stringContaining("s2 is active"),
@@ -1691,18 +1680,9 @@ describe("Epic と Iteration", () => {
     await runCommand(iterationAdd, a, { iteration: "s1", tickets: ["t1"] });
     await runCommand(iterationClose, a, { iteration: "s1" });
     await runCommand(sync, a, {});
-    const b = await openContext({
-      cwd: f.cloneB,
-      initialize: {},
-      actor: { kind: "agent", user: "b" },
-    });
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        await runCommand(iterationCreate, b, { name: "Sprint 2" });
-      },
-    };
-    const racer = await openContext({ cwd: f.cloneA, actor: { kind: "human", user: "a" }, hooks });
+    const racer = await racingWith(f, "human", (b) =>
+      runCommand(iterationCreate, b, { name: "Sprint 2" }),
+    );
     const reopened = await runCommand(iterationReopen, racer, { iteration: "s1" });
     expect(reopened.data.status).toBe("active");
     expect(reopened.warnings).toEqual([
@@ -1719,18 +1699,9 @@ describe("Epic と Iteration", () => {
     for (const name of ["Sprint 1", "Sprint 2"]) await runCommand(iterationCreate, a, { name });
     await runCommand(iterationClose, a, { iteration: "s1" });
     await runCommand(sync, a, {});
-    const b = await openContext({
-      cwd: f.cloneB,
-      initialize: {},
-      actor: { kind: "agent", user: "b" },
-    });
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        await runCommand(iterationStart, b, { iteration: "s2" });
-      },
-    };
-    const racer = await openContext({ cwd: f.cloneA, actor: { kind: "human", user: "a" }, hooks });
+    const racer = await racingWith(f, "human", (b) =>
+      runCommand(iterationStart, b, { iteration: "s2" }),
+    );
     await expect(runCommand(iterationReopen, racer, { iteration: "s1" })).rejects.toMatchObject({
       code: "REJECTED",
       message: expect.stringContaining("s2 is active"),

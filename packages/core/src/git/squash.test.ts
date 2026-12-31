@@ -5,7 +5,14 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createFixture, git, openRepo } from "../../test/helpers/git-fixture.js";
+import {
+  commitFile,
+  createFixture,
+  git,
+  openRepo,
+  pushToMainFromB,
+  revOf,
+} from "../../test/helpers/git-fixture.js";
 import {
   advanceLocalBase,
   createSquashCommit,
@@ -21,16 +28,8 @@ afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((c) => c()));
 });
 
-const rev = async (cwd: string, ref = "HEAD") => (await git(cwd, ["rev-parse", ref])).stdout.trim();
 const remoteMain = async (cwd: string) =>
   (await git(cwd, ["ls-remote", "origin", "refs/heads/main"])).stdout.split(/\s+/)[0];
-
-async function commitFile(cwd: string, file: string, text: string, message: string) {
-  await writeFile(path.join(cwd, file), text);
-  await git(cwd, ["add", "--", file]);
-  await git(cwd, ["commit", "-q", "-m", message]);
-  return rev(cwd);
-}
 
 /**
  * main に shared.txt を置いて push し、clone A で作業ブランチ t1 に 2 コミットを積んだ形（clone A は t1 を checkout したまま、
@@ -47,16 +46,10 @@ async function prepared() {
   await commitFile(a, "work.txt", "作業 1\n", "作業 1");
   const work = await commitFile(a, "work.txt", "作業 1\n作業 2\n", "作業 2");
   /** 別の clone で main を進めて push する */
-  const advanceRemoteMain = async (file: string, text: string) => {
-    await git(f.cloneB, ["fetch", "-q", "origin"]);
-    await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
-    const sha = await commitFile(f.cloneB, file, text, `main を進める（${file}）`);
-    await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
-    return sha;
-  };
+  const advanceRemoteMain = (file: string, text: string) => pushToMainFromB(f, file, text);
   const squash = async () => {
     const created = await createSquashCommit(repo, {
-      tree: await rev(a, `${work}^{tree}`),
+      tree: await revOf(a, `${work}^{tree}`),
       parent: main,
       message: "t1 を squash",
     });
@@ -74,13 +67,13 @@ describe("base の今の先端に squash する事実を読み、squash のコ�
       kind: "read",
       base: main,
       contained: true,
-      tree: await rev(a, `${work}^{tree}`),
+      tree: await revOf(a, `${work}^{tree}`),
     });
     if (read.kind !== "read" || read.tree === null) throw new Error("読めていない");
 
     // 作業ブランチに base を取り込んだマージコミットがあっても、件名に入れない
     await git(a, ["merge", "-q", "--no-ff", "--no-edit", "main"]);
-    expect(await squashedSubjects(repo, main, await rev(a))).toEqual(["作業 1", "作業 2"]);
+    expect(await squashedSubjects(repo, main, await revOf(a))).toEqual(["作業 1", "作業 2"]);
     expect(await squashedSubjects(repo, main, "存在しない")).toEqual([]);
 
     const created = await createSquashCommit(repo, {
@@ -89,10 +82,10 @@ describe("base の今の先端に squash する事実を読み、squash のコ�
       message: "t1 を squash\n\n- 作業 1",
     });
     if (!("commit" in created)) throw new Error(created.reason);
-    expect(await rev(a, `${created.commit}^@`)).toBe(main);
-    expect(await rev(a, `${created.commit}^{tree}`)).toBe(read.tree);
+    expect(await revOf(a, `${created.commit}^@`)).toBe(main);
+    expect(await revOf(a, `${created.commit}^{tree}`)).toBe(read.tree);
     // ref は動かさない
-    expect(await rev(a, "refs/heads/main")).toBe(main);
+    expect(await revOf(a, "refs/heads/main")).toBe(main);
 
     // 作れない tree は理由を返す
     const bad = await createSquashCommit(repo, {
@@ -145,11 +138,11 @@ describe("ローカルの base を進めて戻す（advanceLocalBase・restoreLo
     const commit = await squash();
     const advanced = await advanceLocalBase(repo, commit);
     expect(advanced).toEqual({ before: main, worktree: null });
-    expect(await rev(a, "refs/heads/main")).toBe(commit);
+    expect(await revOf(a, "refs/heads/main")).toBe(commit);
     if ("reason" in advanced) throw new Error(advanced.reason);
 
     expect(await restoreLocalBase(repo, commit, advanced)).toBeUndefined();
-    expect(await rev(a, "refs/heads/main")).toBe(main);
+    expect(await revOf(a, "refs/heads/main")).toBe(main);
 
     // 進めた後に base が別のコミットへ動いたら、戻さずに理由を返す
     await advanceLocalBase(repo, commit);
@@ -157,7 +150,7 @@ describe("ローカルの base を進めて戻す（advanceLocalBase・restoreLo
     expect(await restoreLocalBase(repo, commit, advanced)).toEqual({
       reason: "local main moved on after the merge",
     });
-    expect(await rev(a, "refs/heads/main")).toBe(main);
+    expect(await revOf(a, "refs/heads/main")).toBe(main);
   });
 
   it("ローカルの base がなければ作り、戻すときは消す", async () => {
@@ -166,7 +159,7 @@ describe("ローカルの base を進めて戻す（advanceLocalBase・restoreLo
     await git(a, ["branch", "-q", "-D", "main"]);
     const advanced = await advanceLocalBase(repo, commit);
     expect(advanced).toEqual({ before: undefined, worktree: null });
-    expect(await rev(a, "refs/heads/main")).toBe(commit);
+    expect(await revOf(a, "refs/heads/main")).toBe(commit);
     if ("reason" in advanced) throw new Error(advanced.reason);
     expect(await restoreLocalBase(repo, commit, advanced)).toBeUndefined();
     expect((await git(a, ["branch", "--list", "main"])).stdout.trim()).toBe("");
@@ -181,12 +174,12 @@ describe("ローカルの base を進めて戻す（advanceLocalBase・restoreLo
 
     const advanced = await advanceLocalBase(repo, commit);
     expect(advanced).toEqual({ before: main, worktree: wt });
-    expect(await rev(wt)).toBe(commit);
+    expect(await revOf(wt)).toBe(commit);
     expect((await git(wt, ["status", "--porcelain"])).stdout.trim()).toBe("M shared.txt");
     if ("reason" in advanced) throw new Error(advanced.reason);
 
     expect(await restoreLocalBase(repo, commit, advanced)).toBeUndefined();
-    expect(await rev(wt)).toBe(main);
+    expect(await revOf(wt)).toBe(main);
     // 戻したコミットのファイルは消え、手元の変更は残る
     expect((await git(wt, ["status", "--porcelain"])).stdout.trim()).toBe("M shared.txt");
   });
@@ -201,14 +194,14 @@ describe("ローカルの base を進めて戻す（advanceLocalBase・restoreLo
     await writeFile(path.join(wt, "work.txt"), "手元\n");
     const refused = await advanceLocalBase(repo, commit);
     expect(refused).toEqual({ reason: expect.any(String) });
-    expect(await rev(wt)).toBe(main);
+    expect(await revOf(wt)).toBe(main);
 
     // ローカルの base に squash のコミットにないコミットがあれば、早送りにならない
     const local = await commitFile(wt, "local.txt", "手元のコミット\n", "手元のコミット");
     expect(await advanceLocalBase(repo, commit)).toEqual({
       reason: `local main (${local.slice(0, 8)}) cannot be fast-forwarded to ${commit.slice(0, 8)}`,
     });
-    expect(await rev(a, "refs/heads/main")).toBe(local);
+    expect(await revOf(a, "refs/heads/main")).toBe(local);
   });
 });
 

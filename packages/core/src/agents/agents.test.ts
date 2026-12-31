@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:f
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runOf } from "../../test/helpers/run-facts.js";
 import { defaultConfig } from "../model/config.js";
 import { waitedSeconds, type Run } from "../model/run.js";
 import { claudeCodeAdapter, inSession } from "./adapters/claude-code.js";
@@ -32,28 +33,7 @@ const STARTED = "2026-01-01T10:00:00Z";
 const FINISHED = "2026-01-01T10:30:00Z";
 const at = (minutes: number) => new Date(Date.parse(STARTED) + minutes * 60_000).toISOString();
 
-const run = (over: Partial<Run> = {}): Run => ({
-  id: RUN_ID,
-  ticket: "t1",
-  step: "implement",
-  agent: "claude-code",
-  model: null,
-  started_at: STARTED,
-  finished_at: null,
-  result: null,
-  error: null,
-  retries: 0,
-  retry_reasons: [],
-  usage: { input: null, output: null, cache_read: null, cache_write: null },
-  tools: null,
-  session: null,
-  review: null,
-  waited_seconds: null,
-  check_seconds: null,
-  waiting_since: null,
-  settling_since: null,
-  ...over,
-});
+const run = (over: Partial<Run> = {}): Run => runOf({ id: RUN_ID, started_at: STARTED, ...over });
 
 /** 偽の assistant の行。同じ id の行は同じ応答の分かれた行 */
 function assistant(id: string, minutes: number, tokens: number[], model = "claude-test-1") {

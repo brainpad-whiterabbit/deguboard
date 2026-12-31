@@ -8,8 +8,10 @@ import { openContext, type ContextOptions } from "../../src/commands/context.js"
 import { runCommand, type CommandContext } from "../../src/commands/define.js";
 import { init } from "../../src/commands/setup.js";
 import { ticketClaim } from "../../src/commands/ticket-claim.js";
+import { DeguboardError } from "../../src/errors.js";
 import { resetGhCache } from "../../src/git/facts.js";
 import { recordBaseline } from "../../src/git/outside.js";
+import { GitError } from "../../src/git/run.js";
 import type { RunId } from "../../src/model/run.js";
 import { pathExists } from "../../src/storage/exists.js";
 import { newYamlDocument, stringifyYaml } from "../../src/storage/yaml.js";
@@ -19,6 +21,7 @@ import {
   createFixtureFrom,
   git,
   removeRemotes,
+  revOf,
   type Fixture,
 } from "./git-fixture.js";
 
@@ -110,6 +113,67 @@ export function asHuman(ctx: CommandContext): CommandContext {
 }
 
 /**
+ * 同じ索引のまま、主体だけを agent（claude）にした文脈。相手が書いた変更を読み直さずに済む。
+ * agent の --approved-by human は自分のユーザ本人（claude）になる
+ */
+export async function asAgent(ctx: CommandContext): Promise<CommandContext> {
+  const opened = await openContext({
+    cwd: ctx.repo.topLevel,
+    actor: { kind: "agent", user: "claude" },
+  });
+  return { ...ctx, actor: opened.actor };
+}
+
+/** 人と agent（asAgent）の文脈（initializedLocalFixture から写す）。subject はデータの最後のコミットの件名 */
+export async function humanAndAgentContexts(opts: Partial<ContextOptions> = {}) {
+  const f = await initializedLocalFixture();
+  const human = await reopenInitialized(f, opts);
+  const agent = await asAgent(human);
+  const subject = async () =>
+    (await git(human.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
+  return { f, human, agent, subject };
+}
+
+/** 拒まれた操作のエラー。code と detail は dg のエラー（DeguboardError）だけが持ち、git・gh の失敗（GitError）にはない */
+type Rejection = Error & { code?: string; detail?: string | undefined };
+
+/** 操作が拒まれたエラーを返す。通れば undefined。dg のエラーでも git・gh の失敗でもないもの（テストの誤りなど）はそのまま投げる */
+export function rejected(p: Promise<unknown>): Promise<Rejection | undefined> {
+  return p.then(
+    () => undefined,
+    (e: unknown) => {
+      if (e instanceof DeguboardError || e instanceof GitError) return e;
+      throw e;
+    },
+  );
+}
+
+/** データのリポジトリの先端（書き込みがコミットされたかを見る） */
+export function headOf(ctx: CommandContext): Promise<string> {
+  return revOf(ctx.repo.dataDir);
+}
+
+/** 別の文脈の変更を索引に読み直してから使う（CLI では毎回読む） */
+export async function fresh(ctx: CommandContext): Promise<CommandContext> {
+  await ctx.store.rescan();
+  return ctx;
+}
+
+/** 最初の push の直前に rival を 1 度だけ済ませる文脈を開く。相手が先に push し、この文脈の push が負ける競合を作る */
+export function openRacer(
+  opts: ContextOptions,
+  rival: () => Promise<unknown>,
+): Promise<CommandContext> {
+  const hooks = {
+    beforePush: async () => {
+      hooks.beforePush = async () => {};
+      await rival();
+    },
+  };
+  return openContext({ ...opts, hooks });
+}
+
+/**
  * workflow.yaml をデータディレクトリに置いて索引を作り直す（カンバンのどのチケットにも効く）。
  * 書いた行は土台の値（helpers/workflow.ts の TEST_WORKFLOW_FILE）に重ねて置く。書いていない値を Core の既定に落とさず、
  * 既定を変えてもテストが落ちないようにするため。省いた値が既定になること・読めないファイルを確かめるテストは raw で書いたままを置く
@@ -187,6 +251,17 @@ export async function agentWithRuns(cwd: string, now: () => Date): Promise<Comma
   const home = await mkdtemp(path.join(os.tmpdir(), "dg-home-"));
   cleanups.push(() => rm(home, { recursive: true, force: true }));
   agent.env = { CLAUDECODE: "1", HOME: home };
+  return agent;
+}
+
+/** セッション ID を環境に持つ agent の文脈（Claude Code が Bash の環境に付ける ID。サブエージェントでも親のセッション） */
+export async function inSession(
+  cwd: string,
+  session: string,
+  now: () => Date,
+): Promise<CommandContext> {
+  const agent = await agentWithRuns(cwd, now);
+  agent.env = { ...agent.env, CLAUDE_CODE_SESSION_ID: session };
   return agent;
 }
 

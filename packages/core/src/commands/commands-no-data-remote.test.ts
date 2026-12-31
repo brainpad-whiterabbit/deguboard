@@ -3,11 +3,13 @@
 
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { addDataRemote, git, type Fixture } from "../../test/helpers/git-fixture.js";
+import { addDataRemote, git, tipOf, type Fixture } from "../../test/helpers/git-fixture.js";
 import {
   fixture,
+  headOf,
   initializedBothFixture,
   openForInit,
+  openRacer,
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
@@ -24,15 +26,6 @@ import { ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
 afterEach(runCleanups);
 
 const actor = { kind: "human" as const, user: "eiki" };
-
-/** bare リモートのブランチの先端。なければ undefined */
-async function tipOf(bare: string, branch: string): Promise<string | undefined> {
-  const r = await git(bare, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`]);
-  return r.stdout.trim() || undefined;
-}
-
-const headOf = async (ctx: CommandContext) =>
-  (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
 
 const clean = async (ctx: CommandContext) =>
   (await git(ctx.repo.dataDir, ["status", "--porcelain"])).stdout;
@@ -372,13 +365,7 @@ describe("共有しているボード（データのブランチがデータの�
     // B は書き込みのたびにコミットして push する（cas でない書き込みが push まで進む）
     await runCommand(configSet, b, { key: "commit.mode", value: "each", local: true });
     // B が自分の変更をコミットして push する直前に、A の側でチームの値が none になる
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        await pushTeamNone(a);
-      },
-    };
-    const racer = await openContext({ cwd: f.cloneB, actor, hooks });
+    const racer = await openRacer({ cwd: f.cloneB, actor }, () => pushTeamNone(a));
     await expect(
       runCommand(ticketUpdate, racer, { ticket: "t1", priority: "high" }),
     ).rejects.toMatchObject({ code: "DATA_REMOTE_CHANGED" });

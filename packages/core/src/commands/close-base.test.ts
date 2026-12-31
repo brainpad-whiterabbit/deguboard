@@ -8,19 +8,21 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { git, type Fixture } from "../../test/helpers/git-fixture.js";
+import { git, revOf, type Fixture } from "../../test/helpers/git-fixture.js";
 import {
+  asAgent,
   cleanups,
   fakeGh,
   initializedBothFixture,
   initializedFixture,
+  rejected,
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
+import { pushFileOn } from "../../test/helpers/promotion-fixture.js";
 import { readPromotion } from "../git/promotion.js";
 import { withWrite } from "../git/write.js";
 import { closeGroupOf, judgeMergedBase, readBoardPromotion, withCloseBase } from "./close-base.js";
-import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { epicClose, epicCreate, epicReopen, epicUpdate } from "./epic.js";
 import { iterationClose, iterationCreate, iterationUpdate } from "./iteration.js";
@@ -31,23 +33,6 @@ import { ticketClaim } from "./ticket-claim.js";
 import { ticketCreate, ticketMove, ticketUpdate } from "./ticket.js";
 
 afterEach(runCleanups);
-
-const rejected = (p: Promise<unknown>) =>
-  p.then(
-    () => undefined,
-    (e: unknown) => e as { code: string; message: string; detail?: string },
-  );
-
-/** branch の先端に、file を content にしたコミットを積んで origin へ push する（checkout は main に戻す） */
-async function pushFileOn(f: Fixture, branch: string, file: string, content: string) {
-  await git(f.cloneA, ["fetch", "-q", "origin"]);
-  await git(f.cloneA, ["checkout", "-q", "--detach", `origin/${branch}`]);
-  await writeFile(path.join(f.cloneA, file), content);
-  await git(f.cloneA, ["add", file]);
-  await git(f.cloneA, ["commit", "-q", "-m", `${branch}: ${file}`]);
-  await git(f.cloneA, ["push", "-q", "origin", `HEAD:refs/heads/${branch}`]);
-  await git(f.cloneA, ["checkout", "-q", "main"]);
-}
 
 /** Iteration s1 に base（feature/s1）を書き、最初の claim に作らせて記録させる（IT-5）。チケット t1 は done にする */
 async function iterationWithCreatedBase(ctx: CommandContext) {
@@ -119,8 +104,7 @@ describe("dg iteration close は、dg の作った base に統合していない
     const human = await reopenInitialized(f);
     await iterationWithCreatedBase(human);
     await pushFileOn(f, "feature/s1", "a.txt", "feature\n");
-    const opened = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "claude" } });
-    const agent = { ...human, actor: opened.actor };
+    const agent = await asAgent(human);
     expect(
       await rejected(runCommand(iterationClose, agent, { iteration: "s1", approved_by: "human" })),
     ).toMatchObject({
@@ -158,7 +142,7 @@ describe("squash で統合した後に、既定の base が同じ行を変えた
   }
   const tipOf = async (f: Fixture, branch: string) => {
     await git(f.cloneA, ["fetch", "-q", "origin"]);
-    return (await git(f.cloneA, ["rev-parse", `origin/${branch}`])).stdout.trim();
+    return revOf(f.cloneA, `origin/${branch}`);
   };
 
   it("PR を使う形：終わった統合チケットの、統合する先へマージされた PR の先端が base の先端のままなら、dg next は勧めず、close は拒まない。PR を読めない間（PR と理由を出す）・別のブランチへマージされた PR・統合の後に base へ積んだコミットは、統合していない変更として勧めて拒む", async () => {
@@ -288,7 +272,7 @@ describe("終わった統合チケットの PR の読み方（EP-4・IT-6）", (
     await iterationWithCreatedBase(ctx);
     await pushFileOn(f, "feature/s1", "a.txt", "feature\n");
     await git(f.cloneA, ["fetch", "-q", "origin"]);
-    const head = (await git(f.cloneA, ["rev-parse", "origin/feature/s1"])).stdout.trim();
+    const head = await revOf(f.cloneA, "origin/feature/s1");
     // 同じ組の終わった統合チケットが 2 枚：t2（PR #300。古い）と t3（PR #301。新しい）
     for (const pr of [300, 301]) {
       const made = await runCommand(ticketCreate, ctx, {
@@ -499,16 +483,12 @@ describe("終わっていないチケットと、統合していない base が�
 describe("dg が作った base を外す・変える update は、エージェントには人の承認を求め、通れば警告する（EP-6・IT-5）", () => {
   const subjectOf = async (ctx: CommandContext) =>
     (await git(ctx.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
-  const agentOf = async (f: Fixture, human: CommandContext): Promise<CommandContext> => {
-    const opened = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "claude" } });
-    return { ...human, actor: opened.actor };
-  };
 
   it("dg epic update：エージェントは承認なしでも --auto でも拒まれて何も書かない。承認があれば外れて、承認者をコミットに残し、残りうるブランチを警告する。base に触れない編集・同じ値・外した後に元へ戻すのは聞かない", async () => {
     const f = await initializedFixture();
     const human = await reopenInitialized(f);
     await epicWithCreatedBase(human);
-    const agent = await agentOf(f, human);
+    const agent = await asAgent(human);
     const baseOf = () => human.store.require("epic", "e1").data.base;
 
     const refused = await rejected(
@@ -563,7 +543,7 @@ describe("dg が作った base を外す・変える update は、エージェ�
     const f = await initializedFixture();
     const human = await reopenInitialized(f);
     await iterationWithCreatedBase(human);
-    const agent = await agentOf(f, human);
+    const agent = await asAgent(human);
     const change = { iteration: "s1", base: "release/1.x" };
 
     expect(await rejected(runCommand(iterationUpdate, agent, change))).toMatchObject({
@@ -590,7 +570,7 @@ describe("dg が作った base を外す・変える update は、エージェ�
     const human = await reopenInitialized(f);
     await runCommand(epicCreate, human, { title: "E" });
     await runCommand(iterationCreate, human, { name: "S1" });
-    const agent = await agentOf(f, human);
+    const agent = await asAgent(human);
     const targets = [
       {
         update: (input: object) =>

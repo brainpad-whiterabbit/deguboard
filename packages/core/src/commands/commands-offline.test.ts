@@ -7,12 +7,12 @@ import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
 import {
   agentWithRuns,
   cleanups,
+  headOf,
   initialized,
   initializedFixture,
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
-import type { CommandContext } from "./define.js";
 import { runCommand } from "./define.js";
 import { epicCreate } from "./epic.js";
 import { iterationClose, iterationCreate, iterationReopen, iterationStart } from "./iteration.js";
@@ -25,10 +25,6 @@ import { ticketCreate } from "./ticket.js";
 afterEach(runCleanups);
 
 const NOW = new Date("2026-11-12T03:00:00Z");
-
-/** データのリポジトリの HEAD（失敗した操作がコミットを残さないことを見る） */
-const head = async (ctx: CommandContext) =>
-  (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
 
 /** clone の worktree とブランチの一覧（claim が worktree も作業ブランチも作らないことを見る） */
 const worktreesAndBranches = async (cwd: string) => ({
@@ -46,7 +42,7 @@ describe("push 先に届かないときの即時の操作（SY-3）", () => {
     await runCommand(ticketCreate, human, { title: "A" });
     const agent = await agentWithRuns(f.cloneA, () => NOW);
     await goOffline(f);
-    const before = await head(agent);
+    const before = await headOf(agent);
     const layout = await worktreesAndBranches(f.cloneA);
 
     await expect(
@@ -54,7 +50,7 @@ describe("push 先に届かないときの即時の操作（SY-3）", () => {
     ).rejects.toMatchObject({
       code: "PUSH_FAILED",
     });
-    expect(await head(agent)).toBe(before);
+    expect(await headOf(agent)).toBe(before);
     expect(agent.store.tickets.get("t1")?.data).toMatchObject({ status: "todo" });
     expect(agent.store.tickets.get("t1")?.data.assignee).toBeUndefined();
     expect(await worktreesAndBranches(f.cloneA)).toEqual(layout);
@@ -79,7 +75,7 @@ describe("push 先に届かないときの即時の操作（SY-3）", () => {
     // close はまとめ待ちに残るので、先に送っておく（即時の操作が先にまとめ待ちをコミットする分を HEAD の比べから外す）
     await runCommand(sync, ctx, {});
     await goOffline(f);
-    const before = await head(ctx);
+    const before = await headOf(ctx);
 
     await expect(runCommand(iterationStart, ctx, { iteration: "s2" })).rejects.toMatchObject({
       code: "PUSH_FAILED",
@@ -87,7 +83,7 @@ describe("push 先に届かないときの即時の操作（SY-3）", () => {
     await expect(runCommand(iterationReopen, ctx, { iteration: "s1" })).rejects.toMatchObject({
       code: "PUSH_FAILED",
     });
-    expect(await head(ctx)).toBe(before);
+    expect(await headOf(ctx)).toBe(before);
     expect(ctx.store.iterations.get("s1")?.data.status).toBe("closed");
     expect(ctx.store.iterations.get("s2")?.data.status).toBe("planned");
   });
@@ -101,7 +97,7 @@ describe("push 先に届かないときの即時の操作（SY-3）", () => {
     // close はまとめ待ちに残る。届かない start が先にそれをコミットする
     await runCommand(iterationClose, ctx, { iteration: "s1" });
     await goOffline(f);
-    const before = await head(ctx);
+    const before = await headOf(ctx);
 
     await expect(runCommand(iterationStart, ctx, { iteration: "s2" })).rejects.toThrow(
       /pending changes committed before it stay locally, and the next dg sync sends them/,
@@ -153,7 +149,7 @@ describe("push 先に届かないときの即時の操作（SY-3）", () => {
     const ctx = await reopenInitialized(f, { now: () => NOW });
     await runCommand(ticketCreate, ctx, { title: "A" });
     await goOffline(f);
-    const before = await head(ctx);
+    const before = await headOf(ctx);
 
     await expect(runCommand(epicCreate, ctx, { title: "E" })).rejects.toMatchObject({
       code: "PUSH_FAILED",
@@ -164,7 +160,7 @@ describe("push 先に届かないときの即時の操作（SY-3）", () => {
     await expect(runCommand(planCreate, ctx, { tickets: ["t1"] })).rejects.toMatchObject({
       code: "PUSH_FAILED",
     });
-    expect(await head(ctx)).toBe(before);
+    expect(await headOf(ctx)).toBe(before);
     expect(ctx.store.epics.size).toBe(0);
     expect(ctx.store.iterations.size).toBe(0);
     expect(ctx.store.plans.size).toBe(0);

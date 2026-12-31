@@ -5,12 +5,13 @@ import { existsSync } from "node:fs";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { git, type Fixture } from "../../test/helpers/git-fixture.js";
+import { git, tipOf, type Fixture } from "../../test/helpers/git-fixture.js";
 import { recordBaseline } from "../git/outside.js";
 import { runGit } from "../git/run.js";
 import { toIsoDateTime } from "../model/common.js";
 import {
   initializedFixture,
+  openRacer,
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
@@ -64,6 +65,16 @@ async function requiringIteration(f: Fixture): Promise<CommandContext> {
 
 /** git の標準出力（前後の空白を除く） */
 const out = async (dir: string, args: string[]) => (await git(dir, args)).stdout.trim();
+
+/** コードのリモートのブランチの先端。なければ空文字 */
+const remoteHead = async (f: Fixture, branch: string) => (await tipOf(f.remoteDir, branch)) ?? "";
+
+/** clone B（人の b）の文脈。最初の push の直前に rival（clone A の側の書き込み）を済ませ、b の push を負けさせる */
+const racingB = (f: Fixture, rival: () => Promise<unknown>) =>
+  openRacer(
+    { cwd: f.cloneB, initialize: {}, actor: { kind: "human", user: "b" }, now: () => NOW },
+    rival,
+  );
 
 const iterationOf = async (ctx: CommandContext, id: string) =>
   (await runCommand(ticketShow, ctx, { ticket: id })).data.iteration;
@@ -308,21 +319,9 @@ describe("claim の Iteration の準備", () => {
     for (const name of ["S1", "S2", "S3"]) await runCommand(iterationCreate, a, { name });
     await runCommand(ticketCreate, a, { title: "A", iteration: "s2" });
     await runCommand(iterationStart, a, { iteration: "s1" });
-    // b の手元の索引では s1 が active。この後に a が s1 を閉じる
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        // b が s2 の開始を push する直前に、a が s3 を開始して push する
-        await runCommand(iterationStart, a, { iteration: "s3" });
-      },
-    };
-    const b = await openContext({
-      cwd: f.cloneB,
-      initialize: {},
-      actor: { kind: "human", user: "b" },
-      now: () => NOW,
-      hooks,
-    });
+    // b の手元の索引では s1 が active。この後に a が s1 を閉じる。
+    // b が s2 の開始を push する直前に、a が s3 を開始して push する
+    const b = await racingB(f, () => runCommand(iterationStart, a, { iteration: "s3" }));
     expect((await runCommand(iterationShow, b, { iteration: "s1" })).data.status).toBe("active");
     const closed = await runCommand(iterationClose, a, { iteration: "s1" });
     expect(closed.write).toMatchObject({ pushed: true });
@@ -354,20 +353,10 @@ describe("claim の Iteration の準備", () => {
     const a = await requiringIteration(f);
     await runCommand(configSet, a, { key: "commit.mode", value: "each" });
     await runCommand(ticketCreate, a, { title: "A" });
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        // b が s1 への追加と開始を push する直前に、a が s2 を作って開始し、push する
-        await runCommand(iterationCreate, a, { name: "S2" });
-        await runCommand(iterationStart, a, { iteration: "s2" });
-      },
-    };
-    const b = await openContext({
-      cwd: f.cloneB,
-      initialize: {},
-      actor: { kind: "human", user: "b" },
-      now: () => NOW,
-      hooks,
+    const b = await racingB(f, async () => {
+      // b が s1 への追加と開始を push する直前に、a が s2 を作って開始し、push する
+      await runCommand(iterationCreate, a, { name: "S2" });
+      await runCommand(iterationStart, a, { iteration: "s2" });
     });
     // b の手元の索引には Iteration がない。この後に a が s1 を作る
     expect(b.store.iterations.size).toBe(0);
@@ -681,13 +670,6 @@ describe("claim の worktree の準備のコマンド（worktree.setup）", () =
 });
 
 describe("claim がリモートにない Epic・Iteration の base を作る（EP-6・IT-5）", () => {
-  const remoteHead = async (f: Fixture, branch: string) =>
-    (
-      await runGit(f.remoteDir, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], {
-        allowFailure: true,
-      })
-    ).stdout.trim();
-
   it("Epic の base がリモートになければ、既定の base の先端から作って push し、Epic に記録して結果に出す。2 枚目の claim は作らない", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f, { now: () => NOW });
@@ -898,12 +880,6 @@ describe("claim がリモートにない Epic・Iteration の base を作る（E
 // 導くか・何を書くかの組み合わせは model/ticket-base.test.ts（derivedBaseOf・decideTicketBase）と base-create-judge.test.ts
 // （decideGroupBaseWrite）が git なしで確かめる。ここは git を通す経路の代表だけ
 describe("feature モードの claim が、Epic・Iteration ごとの feature ブランチを base に書いて作る（EP-6・IT-5）", () => {
-  const remoteHead = async (f: Fixture, branch: string) =>
-    (
-      await runGit(f.remoteDir, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], {
-        allowFailure: true,
-      })
-    ).stdout.trim();
   const featureMode = async (ctx: CommandContext, unit?: "epic" | "iteration") => {
     await runCommand(configSet, ctx, { key: "git.branching.mode", value: "feature" });
     if (unit) await runCommand(configSet, ctx, { key: "git.branching.unit", value: unit });
@@ -1246,19 +1222,9 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
     await runCommand(sync, a, {});
     const main = await out(f.cloneA, ["rev-parse", "origin/main"]);
     let raced: unknown;
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        // b が e1 を作って claim を push する直前に、a が同じ Epic の別のチケットを claim して先に push する
-        raced = (await runCommand(ticketClaim, a, { ticket: "t1", no_worktree: true })).data;
-      },
-    };
-    const b = await openContext({
-      cwd: f.cloneB,
-      initialize: {},
-      actor: { kind: "human", user: "b" },
-      now: () => NOW,
-      hooks,
+    const b = await racingB(f, async () => {
+      // b が e1 を作って claim を push する直前に、a が同じ Epic の別のチケットを claim して先に push する
+      raced = (await runCommand(ticketClaim, a, { ticket: "t1", no_worktree: true })).data;
     });
 
     const claimed = await runCommand(ticketClaim, b, { ticket: "t2", no_worktree: true });
@@ -1308,20 +1274,10 @@ describe("feature モードの claim が、Epic・Iteration ごとの feature �
     let raced: Awaited<ReturnType<typeof claimLogin>> | undefined;
     const claimLogin = () =>
       runCommand(ticketClaim, a, { ticket: "t1", no_worktree: true, feature_branch: "login" });
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        // b が e1-auth を作って claim を push する直前に、a が同じ Epic の別のチケットを e1-login で claim して先に push する
-        expect(await remoteHead(f, "e1-auth")).toBe(main);
-        raced = await claimLogin();
-      },
-    };
-    const b = await openContext({
-      cwd: f.cloneB,
-      initialize: {},
-      actor: { kind: "human", user: "b" },
-      now: () => NOW,
-      hooks,
+    const b = await racingB(f, async () => {
+      // b が e1-auth を作って claim を push する直前に、a が同じ Epic の別のチケットを e1-login で claim して先に push する
+      expect(await remoteHead(f, "e1-auth")).toBe(main);
+      raced = await claimLogin();
     });
 
     const claimed = await runCommand(ticketClaim, b, {

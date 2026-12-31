@@ -2,7 +2,7 @@
 
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { git, type Fixture } from "./git-fixture.js";
+import { commitFile, git, type Fixture } from "./git-fixture.js";
 
 /** branch の先端に、file を content にしたコミットを積んで origin へ push する（checkout は main に戻す）。積んだ先端を返す */
 export async function pushFileOn(
@@ -13,11 +13,8 @@ export async function pushFileOn(
 ): Promise<string> {
   await git(f.cloneA, ["fetch", "-q", "origin"]);
   await git(f.cloneA, ["checkout", "-q", "--detach", `origin/${branch}`]);
-  await writeFile(path.join(f.cloneA, file), content);
-  await git(f.cloneA, ["add", file]);
-  await git(f.cloneA, ["commit", "-q", "-m", `${branch}: ${file}`]);
+  const tip = await commitFile(f.cloneA, file, content, `${branch}: ${file}`);
   await git(f.cloneA, ["push", "-q", "origin", `HEAD:refs/heads/${branch}`]);
-  const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
   await git(f.cloneA, ["checkout", "-q", "main"]);
   return tip;
 }

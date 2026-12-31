@@ -2,7 +2,7 @@
 // 読んだ事実から何を決めるかは、読まない関数のテスト（commands の promote-next・close-base-judge・gate-judge）が網羅する
 
 import { afterEach, describe, expect, it } from "vitest";
-import { git } from "../../test/helpers/git-fixture.js";
+import { git, revOf } from "../../test/helpers/git-fixture.js";
 import {
   initializedFixture,
   reopenInitialized,
@@ -33,7 +33,7 @@ describe("from に to にない変更があるかの読み（readPromotion）", 
       changes,
       promoted,
     });
-    const tip = async (ref: string) => (await git(f.cloneA, ["rev-parse", ref])).stdout.trim();
+    const tip = (ref: string) => revOf(f.cloneA, ref);
     // 同じ先端：入れるものはない
     expect(await readPromotion(ctx.repo, "develop", "main")).toEqual(read(0, false));
     // develop が進む：手元の追跡ブランチが古くても、取り込んで読む
@@ -125,8 +125,7 @@ describe("from が to の先端を含まないときの、to の側の事実の�
   it("to に自分のコミットがないときだけマージの結果を比べ、from の tree と同じか・違うか・競合して作れないかを見分ける。普通のチケットと、含むときは読まない", async () => {
     const f = await initializedFixture();
     const { repo } = await reopenInitialized(f);
-    const tip = async (branch: string) =>
-      (await git(f.cloneA, ["rev-parse", `origin/${branch}`])).stdout.trim();
+    const tip = (branch: string) => revOf(f.cloneA, `origin/${branch}`);
     const read = async () => readPromoteBase(repo, await tip("develop"), await tip("main"));
     await developFromMain(f);
     await pushFileOn(f, "develop", "a.txt", "1\n");

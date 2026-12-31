@@ -6,7 +6,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { git } from "../../test/helpers/git-fixture.js";
+import { commitFile, git } from "../../test/helpers/git-fixture.js";
 import {
   fakeGh,
   initializedFixture,
@@ -23,12 +23,10 @@ import { ticketCreate, ticketUpdate } from "./ticket.js";
 afterEach(runCleanups);
 
 /** dir でファイルを書いてコミットし、branch を push して先端を返す */
-async function commitFile(dir: string, branch: string, file: string, content: string) {
-  await writeFile(path.join(dir, file), content);
-  await git(dir, ["add", "--", file]);
-  await git(dir, ["commit", "-q", "-m", `${branch}: ${file}`]);
+async function commitAndPush(dir: string, branch: string, file: string, content: string) {
+  const tip = await commitFile(dir, file, content, `${branch}: ${file}`);
   await git(dir, ["push", "-q", "origin", `HEAD:refs/heads/${branch}`]);
-  return (await git(dir, ["rev-parse", "HEAD"])).stdout.trim();
+  return tip;
 }
 
 /**
@@ -38,7 +36,7 @@ async function commitFile(dir: string, branch: string, file: string, content: st
 async function stacked(ctx: CommandContext) {
   await runCommand(ticketCreate, ctx, { title: "one" });
   const first = await runCommand(ticketClaim, ctx, { ticket: "t1", branch: "t1-one" });
-  const oneHead = await commitFile(first.data.worktree!, "t1-one", "one.txt", "前の作業\n");
+  const oneHead = await commitAndPush(first.data.worktree!, "t1-one", "one.txt", "前の作業\n");
   await runCommand(ticketCreate, ctx, { title: "two", depends_on: ["t1"] });
   await runCommand(ticketUpdate, ctx, { ticket: "t2", base: "t1-one" });
   // 依存先が終わっていない着手は境目の requires（deps_done）が止めるので、人が理由を付けて越える
@@ -78,11 +76,11 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
     // claim：base は指定した前のチケットの作業ブランチで、起点と worktree はその先端
     expect(claimed).toMatchObject({ base: "t1-one", base_from: "ticket", branch_base: oneHead });
     expect((await git(twoDir, ["rev-parse", "HEAD"])).stdout.trim()).toBe(oneHead);
-    const twoHead = await commitFile(twoDir, "t2-two", "two.txt", "後の作業\n");
+    const twoHead = await commitAndPush(twoDir, "t2-two", "two.txt", "後の作業\n");
 
     // 人が GitHub の画面で t1 の PR を squash マージした形：main に同じ中身の別のコミットが入り、作業ブランチはリモートに残る
     await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
-    const mainTip = await commitFile(f.cloneB, "main", "one.txt", "前の作業\n");
+    const mainTip = await commitAndPush(f.cloneB, "main", "one.txt", "前の作業\n");
 
     // 偽の gh の pr edit は、呼ばれたときにリモートに前のブランチが残っているか（消す前に呼ばれたか）を引数と一緒に記録する
     const log = path.join(f.root, "gh-edit.log");
@@ -149,9 +147,9 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
     await runCommand(configSet, first, { key: "merge.delete_branch", value: "true" });
     const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
     const { oneHead, twoDir } = await stacked(ctx);
-    await commitFile(twoDir, "t2-two", "two.txt", "後の作業\n");
+    await commitAndPush(twoDir, "t2-two", "two.txt", "後の作業\n");
     await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
-    await commitFile(f.cloneB, "main", "one.txt", "前の作業\n");
+    await commitAndPush(f.cloneB, "main", "one.txt", "前の作業\n");
 
     // 偽の gh での向き先の変更は、pr edit も REST（gh api）も失敗する
     const restore = await stackedGh(f.root, oneHead, [
@@ -189,9 +187,9 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
     await runCommand(configSet, first, { key: "merge.delete_branch", value: "true" });
     const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
     const { oneHead, twoDir } = await stacked(ctx);
-    await commitFile(twoDir, "t2-two", "two.txt", "後の作業\n");
+    await commitAndPush(twoDir, "t2-two", "two.txt", "後の作業\n");
     await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
-    await commitFile(f.cloneB, "main", "one.txt", "前の作業\n");
+    await commitAndPush(f.cloneB, "main", "one.txt", "前の作業\n");
 
     // 偽の gh の pr edit は、呼ばれた引数を記録する
     const log = path.join(f.root, "gh-edit.log");
@@ -249,12 +247,12 @@ describe("積み上げた作業の base の付け替え（TK-15・ST-4）", () =
     const ctx = await reopenInitialized(f);
     // t2 は、t1 が足した one.txt を書き換える
     const { twoDir } = await stacked(ctx);
-    const twoHead = await commitFile(twoDir, "t2-two", "one.txt", "後の作業\n");
+    const twoHead = await commitAndPush(twoDir, "t2-two", "one.txt", "後の作業\n");
     // t1 の作業ブランチが main に入り、その後に main で同じファイルが別の中身に変わる
     await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
     await git(f.cloneB, ["fetch", "-q", "origin"]);
     await git(f.cloneB, ["merge", "-q", "--no-ff", "--no-edit", "origin/t1-one"]);
-    await commitFile(f.cloneB, "main", "one.txt", "main の変更\n");
+    await commitAndPush(f.cloneB, "main", "one.txt", "main の変更\n");
 
     const synced = await runCommand(sync, ctx, {});
     expect(synced.data.reconciled).toMatchObject([

@@ -259,3 +259,48 @@ export async function openRepo(
 }
 
 export const git = (dir: string, args: string[]) => runGit(dir, args);
+
+/** dir で読んだ ref（既定は checkout している先端）の SHA。ref がなければ失敗する */
+export async function revOf(dir: string, ref = "HEAD"): Promise<string> {
+  return (await git(dir, ["rev-parse", ref])).stdout.trim();
+}
+
+/** bare リモートのブランチの先端。なければ undefined */
+export async function tipOf(bare: string, branch: string): Promise<string | undefined> {
+  const r = await git(bare, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`]);
+  return r.stdout.trim() || undefined;
+}
+
+/** checkout している先端に、file を text にしたコミットを積む（push はしない）。積んだ先端を返す */
+export async function commitFile(
+  dir: string,
+  file: string,
+  text: string,
+  message: string,
+): Promise<string> {
+  await writeFile(path.join(dir, file), text);
+  await git(dir, ["add", "--", file]);
+  await git(dir, ["commit", "-q", "-m", message]);
+  return revOf(dir);
+}
+
+/** 別の clone（clone B）が、main の今の先端に file を text にしたコミットを積んで push する。進めた main の先端を返す */
+export async function pushToMainFromB(
+  f: Pick<Fixture, "cloneB">,
+  file: string,
+  text: string,
+): Promise<string> {
+  await git(f.cloneB, ["fetch", "-q", "origin"]);
+  await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
+  const tip = await commitFile(f.cloneB, file, text, `main を進める（${file}）`);
+  await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+  return tip;
+}
+
+/** clone の checkout を main に戻し、作業ブランチ branch を clone の隣の worktree（wt-<branch>）に checkout する。その場所を返す */
+export async function checkoutInWorktree(clone: string, branch: string): Promise<string> {
+  await git(clone, ["checkout", "-q", "main"]);
+  const dir = path.join(path.dirname(clone), `wt-${branch}`);
+  await git(clone, ["worktree", "add", "-q", dir, branch]);
+  return dir;
+}
