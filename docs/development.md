@@ -41,6 +41,7 @@ mise run dg -- guide done      # マージ後の後始末
 このリポジトリに固有の決まり：
 
 - `dg` は `mise run install`・`setup`・`build` のいずれかのあと `mise run dg -- <引数>` で動く。`core`・`server`・`cli` を変えた PR を取り込んだら、もう一度 `mise run build` する（`bin/dg.js` は、dist をビルドしたコミットがその worktree の今の HEAD と違えば、stderr に英語で警告する。比べるのはコミットだけなので、作業用の worktree では文書だけのコミットのあとも、ビルドし直すまで毎回出る。ビルドが読まないファイル（`docs/` など）だけの差分なら無視してよい）
+- base を取り込んで `pnpm-lock.yaml` が変わったら、`mise run setup` で依存を入れ直す（`build` だけでは古い `node_modules` が残り、型の検査などが落ちてコードの誤りに見える）。作業ブランチに取り込んだときが対象で、マージの後の main は下の手順に従う
 - worktree は `../deguboard.worktrees/<ブランチ名>` に置く（`dg` の `worktree.root` の既定と同じで、リポジトリの外なので `.gitignore` は要らない）。`mise trust` と `node_modules` は worktree ごとに要る。worktree では `mise run setup`（依存とビルドだけ）を使い、`mise run install` は使わない（作業中のブランチの拡張で VS Code の拡張を差し替えてしまう）。`dg ticket claim` はチケットの base（ふだんは `main`）から作業ブランチと worktree を切り、config の `worktree.setup`（このリポジトリは `mise run setup`）をそこで回すので、手で作るのは claim しない作業のときだけ（その場合も `mise run setup` を手で回す）
 
   ```sh
@@ -49,7 +50,7 @@ mise run dg -- guide done      # マージ後の後始末
   cd ../deguboard.worktrees/<ブランチ名> && mise trust && mise run setup
   ```
 
-- PR は `gh pr create --base <base>` で出す（向き先と、本文に書く ID の規約は [CLAUDE.md](../CLAUDE.md)）。Core に固定した照合のきっかけ（[ADR-003](adr/ADR-003-status-and-workflow.md)）で、下書きでない PR が開けば `dg sync` が review に、マージされれば done に進める（`gh` が要る）
+- PR は `gh pr create --base <base>` で出す（向き先は [CLAUDE.md の「ブランチ・PR・マージ」](../CLAUDE.md#ブランチprマージ)、本文に書く ID は [CLAUDE.md の「チケット」](../CLAUDE.md#チケット)）。Core に固定した照合のきっかけ（[ADR-003](adr/ADR-003-status-and-workflow.md)）で、下書きでない PR が開けば `dg sync` が review に、マージされれば done に進める（`gh` が要る）
 - PR に載せるスクリーンショット（要る PR と画像の置き場所の規約は [CLAUDE.md](../CLAUDE.md#ブランチprマージ)）の撮り方と貼り方。左パネルとパネルの画面は `mise run test:vscode` が VS Code の実機でライトとダークを `test/vscode/screenshots/` に出したものを既定とする（「`packages/vscode`」の節。ほかの画面を撮るときは `test/vscode/sidebar.vscode.ts` に操作を足す。導入のチェックリストは dg init していないフォルダが要るので `test/vscode/onboarding.vscode.ts`）。`dg serve` で撮るのは VS Code を起動できないときだけとし、Playwright MCP で一時リポジトリの `dg serve` を `?surface=` の配置で開き（「`packages/web`」の節）、ライトとダーク（`browser_emulate_media` の `colorScheme`）で撮る。幅の目安は sidebar が 360×800、panel が 960×800。画像は次の手順で `pr-screenshots` の `<チケット ID>/` に push する
 
   ```sh
@@ -70,6 +71,8 @@ mise run dg -- guide done      # マージ後の後始末
   mise run dg -- pr merge <チケット ID> --approved-by human --delete-branch
   mise run build && mise run dg -- sync
   ```
+
+  マージで `pnpm-lock.yaml` が変わったときは、上の `mise run build` の代わりに `mise run setup`（依存を入れ直してからビルドする）を回す。`build` だけでは古い `node_modules` が残る
 
   config の `merge.update_base` が true のとき、`dg pr merge` はマージの後に、チケットを done にする `dg sync` は done にしたときに、ローカルの base を取り込んだリモートの先端へ早送りする（base を checkout した worktree があればその worktree を、なければ ref だけを進める）ので、`git pull` は要らない。進められなかったときは warnings に理由と手で進めるコマンドが出る（細部は `dg pr merge --help`）
 
@@ -95,6 +98,7 @@ mise run dg -- guide done      # マージ後の後始末
 - 依存を足すときは `mise exec -- pnpm add <名前>@<版> --filter <パッケージ>` で足し（版は `1.2.3` の完全な形で書く。`pnpm-workspace.yaml` の `savePrefix` で固定の版で書かれるが、`7`・`^7` のような範囲を渡すと範囲のまま書かれる。版を上げるのも `add <名前>@<新しい版>`、削除は `remove`、開発用は `-D` を付ける、ルートに足すときは `--filter` を外す。overrides を変えたときは `mise exec -- pnpm install`）、更新した lockfile もコミットする（`mise run install` は `--frozen-lockfile`）
 - package.json にはコメントを置けないので、ほかの依存と揃えずに留めている版の理由はここに書く
   - `packages/vscode` の `engines.vscode` は、拡張ホストが Node 24 になった最初の版（1.123。Electron 42.3、Node 24.15）にする。束ねる core の `engines.node`（>=24）と Vite の `target: "node24"` に揃う。1.122 までは Node 22（1.104 は Electron 37.3、Node 22.18）
+  - `@types/node` は 24 系に留める。動かす Node の最低の版（`engines.node` の `>=24`）に型を合わせるため。上げるのは Node の最低の版を上げるときに、`engines` と一緒に
   - `@types/vscode` は API が変わった版しか公開されない（DefinitelyTyped の運用。1.120.0 の次は 1.125.0）ので、`engines.vscode` を超えない最新の公開版に固定する。engines と番号が揃わなくても上げない（vsce が engines を超えていないか検査する）
   - ルートの `playwright-core` は安定版にせず、`@playwright/mcp` が依存に完全一致で固定する版（alpha）に揃える。別の版にすると playwright-core が二重に入り、`mise run playwright:install` が入れるブラウザと MCP が使う版がずれる。@playwright/mcp が安定版を要求するようになったら一緒に移す
 - oxlint は最新の版に上げ、版を留めない（package.json に固定する）。新しい版で増えた規則が既存のコードで失敗したら、その指摘は上げる PR の中で直す。上げるのを指摘の直しの後に回さない
@@ -199,6 +203,8 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 - **マージ後**：main の tree を、検査済みの先端（`check`・`test:layout`・`test:vscode` がすべて通ったコミット）の tree と比べる。同じなら `audit` と VSIX の作成だけにする。違うとき（検査の後に base を取り込み、回し直していないときなど）は、タグを打つ前に `mise run check && mise run test:layout && mise run test:vscode` を全部回す
 
 `audit` を公開の直前にも回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。
+
+`mise run audit`（`pnpm audit --prod`）は lockfile に入った依存だけを見る。MCP の SDK が中に束ねて配るパッケージ（`packages/vscode/inlined-licenses.txt` の `## ` の一覧。ajv など）は lockfile に入らないので、対象に入らない。確かめるには、その一覧の名前と版を一時のディレクトリで lockfile にして `npm audit` を回す（`npm install --package-lock-only --ignore-scripts <名前>@<版> …` のあとで `npm audit`。pnpm のままでは見えない）。直すのは束ねている SDK を上げること（依存を上げる手順は「[ビルドとテスト](#ビルドとテスト)」の節）で、上げて一覧と違う版になったら、ビルドが止まるので、一覧も同じ PR で直す。
 
 GitHub Release の本文（`<本文>`）は利用者向けに書く（言語は [CLAUDE.md の「コードの規約」](../CLAUDE.md#コードの規約)）。内部の識別子（チケット・Iteration・Epic・Plan の ID、要件番号、ADR 番号）と、利用者に効果のない変更（テスト、検査の結果、内部の作り替え、開発ツール、貢献者向けの文書）は書かない。残すのは、利用者に見える変化、互換性を壊す変更と移行の手順、セキュリティの修正、動かす条件の変化、利用者向け文書の変更、導入の方法と SHA256 の確かめ方。内部の変更でも利用者に効果があれば、その効果として書く。
 

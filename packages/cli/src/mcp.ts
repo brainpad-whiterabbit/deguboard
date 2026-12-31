@@ -116,9 +116,10 @@ export async function serveMcp(options: McpOptions): Promise<void> {
       void Promise.allSettled(inflight).then(() => setImmediate(() => void server.close()));
     });
   };
-  stdin.once("end", stop);
-  // 読み取りの失敗では end が来ない。中継は失敗を伝えないので、ここで受けて止まる
-  stdin.once("error", stop);
+  // 読み取りの失敗では end が来ず、end も error もなく close だけが来る閉じ方もある。中継はどちらも伝えないので、
+  // どれが来ても同じ止まり方をする（続けて来て stop が重なっても、閉じ終えた server.close は何もしない）
+  const inputOver = ["end", "error", "close"] as const;
+  for (const event of inputOver) stdin.once(event, stop);
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   try {
@@ -128,8 +129,7 @@ export async function serveMcp(options: McpOptions): Promise<void> {
   } finally {
     // 中継を外すと標準入力の読み取りも止まり、シグナルで止まるときにプロセスが残らない
     stdin.unpipe(input);
-    stdin.off("end", stop);
-    stdin.off("error", stop);
+    for (const event of inputOver) stdin.off(event, stop);
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }

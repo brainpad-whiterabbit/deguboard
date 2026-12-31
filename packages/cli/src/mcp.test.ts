@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -203,10 +204,46 @@ describe("dg mcp", () => {
     expect(body(viaMcp.results[0]!)).toEqual(JSON.parse(out.join("\n")));
   });
 
-  it("要求をまとめて受け取った直後に標準入力が閉じても、処理中の呼び出しの応答をすべて返してから終わる", async () => {
+  it.each<{
+    how: string;
+    /** 要求を渡して、標準入力を終える。started は呼び出しの処理が始まると解決する */
+    finish: (stdin: PassThrough, requests: string, started: Promise<void>) => Promise<unknown>;
+  }>([
+    {
+      how: "要求をまとめて受け取った直後に標準入力が終わっても",
+      finish: async (stdin, requests) => {
+        const ended = once(stdin, "end");
+        stdin.end(requests);
+        await ended;
+      },
+    },
+    {
+      how: "標準入力の読み取りが失敗しても",
+      finish: async (stdin, requests, started) => {
+        stdin.write(requests);
+        await started;
+        // events の once は error でも失敗するので使わない
+        const closed = new Promise<void>((resolve) => stdin.once("close", resolve));
+        stdin.destroy(new Error("読み取りの失敗"));
+        await closed;
+      },
+    },
+    {
+      how: "標準入力が終わりも失敗も知らせずに閉じても",
+      finish: async (stdin, requests, started) => {
+        stdin.write(requests);
+        await started;
+        const closed = once(stdin, "close");
+        stdin.destroy();
+        await closed;
+      },
+    },
+  ])("$how、処理中の呼び出しの応答をすべて返してから終わる", async ({ finish }) => {
     const f = await initializedFixture();
     let release!: () => void;
     const released = new Promise<void>((resolve) => (release = resolve));
+    let start!: () => void;
+    const started = new Promise<void>((resolve) => (start = resolve));
     const finished: string[] = [];
     // 標準入力が閉じた後まで終わらないコマンド
     const slow = defineCommand({
@@ -217,6 +254,7 @@ describe("dg mcp", () => {
       write: false,
       needs: "store",
       run: async (_ctx, input) => {
+        start();
         await released;
         finished.push(input.text);
         return ok({ echoed: input.text });
@@ -245,8 +283,8 @@ describe("dg mcp", () => {
       method: "tools/call",
       params: { name: "demo_slow", arguments: { text } },
     });
-    const ended = new Promise<void>((resolve) => stdin.once("end", resolve));
-    stdin.end(
+    await finish(
+      stdin,
       [
         {
           jsonrpc: "2.0",
@@ -264,8 +302,8 @@ describe("dg mcp", () => {
       ]
         .map((m) => `${JSON.stringify(m)}\n`)
         .join(""),
+      started,
     );
-    await ended;
     // 閉じた合図が行き渡っても、呼び出しは終わっておらず、応答も出ていない
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(finished).toEqual([]);
