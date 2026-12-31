@@ -1,0 +1,18 @@
+ticket: t1581
+rounds:
+  - at: 2026-12-31T01:33:56Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/development.md
+        line: 52
+        reason: PR の向き先と本文に書く ID の規約への案内が [CLAUDE.md](../CLAUDE.md) だけで、見出しのアンカーがない。向き先は「ブランチ・PR・マージ」、ID は「チケット」と別の節にあり、読み手が探すことになる。同じ PR で足したほかの CLAUDE.md への案内（53・67 行）にはアンカーがある。
+        fix: 向き先は ../CLAUDE.md#ブランチprマージ、本文に書く ID は ../CLAUDE.md#チケット と、2 つのリンクに分けて指す。
+      - severity: light
+        category: wording
+        cause: implementation
+        file: CLAUDE.md
+        line: 35
+        reason: Git 操作のテストの項は、1 文目が「bare リモート付きリポジトリで行う」と例外なしに言い切り、2 文目が「リモートを外した雛形から写す」と続くので、2 文目が 1 文目の例外だとすぐには読めない。また 2 文目の条件の列挙（同期・取り込み・push・リモート・即時の操作の取得）は、docs/development.md の「ビルドとテスト」の文とほぼ同じ写しで、片方だけ直すとずれる。中身は今の決まりと合っている。
+        fix: 2 文目を「ただし、リモートの動きを確かめないテストは、リモートを外した雛形から写す（当たる場面と雛形の選び方は development.md の「ビルドとテスト」）」のように例外とわかる形に縮め、条件の列挙は development.md だけに置く。
