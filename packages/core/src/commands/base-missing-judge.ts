@@ -6,6 +6,7 @@
 
 import { isSafeBranchName } from "../model/common.js";
 import { DEFAULT_DATA_BRANCH } from "../model/config.js";
+import { sameRemoteRepo } from "../model/remote-url.js";
 
 /** 既定の base を直すコマンド（init と claim の文が同じ書き方で示す。base-create-judge.ts の拒否の案内も使う） */
 export const setBaseBranch = (branch = "<branch>") => `dg config set git.base_branch ${branch}`;
@@ -18,8 +19,8 @@ export interface InitBaseFacts {
   fallback: string;
   /** fallback のブランチが、手元かコードのリモートにある */
   fallbackExists: boolean;
-  /** このボードが使うデータのブランチの名前（repo.dataBranch） */
-  dataBranch: string;
+  /** コードのリモートの同じ名前のブランチをデータとみなす、このボードのデータのブランチの名前（dataBranchOnCodeRemote）。みなさなければ undefined */
+  dataBranch?: string | undefined;
   /** コードのリモートの名前。なければ undefined */
   remote?: string | undefined;
   /** コードのリモートの既定のブランチ（リモートの HEAD が指すブランチ）。読めなければ undefined */
@@ -36,13 +37,41 @@ export interface InitBaseDecision {
   note?: string;
 }
 
+/** データのブランチ名をコードのリモートのブランチと比べてよいかを決めるのに要る事実 */
+export interface DataBranchPlace {
+  /** コードのリモートの名前。なければ null（repo.codeRemote） */
+  codeRemote: string | null;
+  /** データのリモートの名前。ないか、なしにした（--no-data-remote）なら null（repo.dataRemote） */
+  dataRemote: string | null;
+  /** このボードのデータのブランチの名前（repo.dataBranch） */
+  dataBranch: string;
+  /** このクローンのリモートと URL。2 つのリモートの名前が違うときだけ見る */
+  remotes: readonly { name: string; url: string }[];
+}
+
+/**
+ * コードのリモートの同じ名前のブランチをこのボードのデータとみなすなら、その名前を返す。データが別のリポジトリにあれば
+ * undefined：そこのデータのブランチが master でも、コードのリモートの master はふつうのブランチなので。名前の違うリモートでも、
+ * 同じリポジトリを指せば同じとみなす。データのリモートがなければ、人が選んだ名前のブランチはチームのボードかもしれないので比べる
+ */
+export function dataBranchOnCodeRemote(place: DataBranchPlace): string | undefined {
+  const { codeRemote, dataRemote, dataBranch, remotes } = place;
+  if (dataRemote === null || dataRemote === codeRemote) return dataBranch;
+  const urlOf = (name: string | null) => remotes.find((r) => r.name === name)?.url;
+  const code = urlOf(codeRemote);
+  const data = urlOf(dataRemote);
+  return code !== undefined && data !== undefined && sameRemoteRepo(code, data)
+    ? dataBranch
+    : undefined;
+}
+
 /**
  * 新しいボードの git.base_branch を決める。--base-branch を渡したときと、fallback（main）のブランチがあるときは、今までと同じ値で
  * 何も知らせない。fallback が手元にもリモートにもなく、リモートの既定のブランチがわかるときだけ、それを書いて知らせる。
  * わからなければ fallback を書き、最初の claim の前にすること（直すコマンドか、最初のコミット）を知らせる。
  * 手元のブランチ（current）からは決めない：1 人の clone がたまたま checkout していたブランチを、チームの config に書かないため。
  * リモートの既定のブランチが fallback と同じ名前で、そのブランチがない（空のリモート）ときは、わからないときと同じに扱う。
- * 既定のブランチがカンバンのデータのブランチ（このボードが使う名前か、既定の名前）のときも同じ：書くと、作業ブランチがデータの
+ * 既定のブランチがカンバンのデータのブランチ（facts.dataBranch か、既定の名前）のときも同じ：書くと、作業ブランチがデータの
  * 履歴から切られる。別の名前を付けたほかのボードのデータのブランチは名前では見分けられないので、書いたときの文で気づけるようにする
  */
 export function decideInitBase(facts: InitBaseFacts): InitBaseDecision {
@@ -50,7 +79,7 @@ export function decideInitBase(facts: InitBaseFacts): InitBaseDecision {
   if (facts.given !== undefined) return { base: facts.given };
   if (facts.fallbackExists) return { base: fallback };
   const holdsData = (name: string | undefined) =>
-    name === facts.dataBranch || name === DEFAULT_DATA_BRANCH;
+    name !== undefined && (name === facts.dataBranch || name === DEFAULT_DATA_BRANCH);
   const detected = facts.remoteDefault;
   if (
     remote &&

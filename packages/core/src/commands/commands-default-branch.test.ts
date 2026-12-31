@@ -54,6 +54,7 @@ async function initIn(
     initialize: {
       newBoard: input.new_board,
       noDataRemote: input.no_data_remote,
+      dataRemote: input.data_remote,
       dataBranch: input.data_branch,
     },
   });
@@ -105,6 +106,18 @@ describe("既定のブランチが main でないリポジトリの init と最�
     expect(warnings).toContain(
       "Config's git.base_branch is main, the branch that work branches are cut from and merged into, but there is no branch named main in this repository or on origin, and the default branch of origin, kanban, is a branch for kanban data. Before the first claim, set it to the branch that work starts from: dg config set git.base_branch <branch> (this checkout is on master)",
     );
+  });
+
+  it("データを別のリポジトリの master に置くボードでも、main がなくコードのリモートの既定のブランチが master なら、init は master を書く", async () => {
+    const clone = await masterRemoteClone();
+    const data = path.join(clone, "..", "data.git");
+    await git(clone, ["init", "--quiet", "--bare", data]);
+    const { warnings, ctx } = await initIn(clone, { data_remote: data, data_branch: "master" });
+    expect(ctx.store.teamConfig.git).toMatchObject({
+      base_branch: "master",
+      data_branch: "master",
+    });
+    expect(warnings.join("\n")).not.toContain("is a branch for kanban data");
   });
 
   it("--base-branch を渡したときは、main のないリポジトリでも渡した値を書き、base のことは知らせない。リモートにない base の claim は、原因と直し方を警告する", async () => {

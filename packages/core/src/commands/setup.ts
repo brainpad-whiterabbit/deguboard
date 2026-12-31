@@ -10,7 +10,7 @@ import { readInitBaseFacts } from "../git/default-branch.js";
 import { withLock } from "../git/lock.js";
 import { checkOutside, describeOutside, recordBaseline } from "../git/outside.js";
 import { settleRebase } from "../git/rebase.js";
-import { findDataRemote } from "../git/repo.js";
+import { findDataRemote, listRemotes } from "../git/repo.js";
 import { ensureGitattributes, ensureMergeDriver } from "../git/merge.js";
 import { push } from "../git/sync.js";
 import { flushPending, requireDataRemote, withWrite, withWriteLock } from "../git/write.js";
@@ -36,7 +36,11 @@ import { checkReferences } from "../storage/integrity.js";
 import { CONFIG_FILE, WORKFLOW_FILE } from "../storage/paths.js";
 import { REMOVED_CONFIG_KEYS, removedConfigIssues } from "../storage/removed-config-keys.js";
 import { defaultWorkflowFile } from "../workflow/resolve.js";
-import { decideInitBase, type InitBaseDecision } from "./base-missing-judge.js";
+import {
+  dataBranchOnCodeRemote,
+  decideInitBase,
+  type InitBaseDecision,
+} from "./base-missing-judge.js";
 import { unusedValueRejection } from "./branching-set-judge.js";
 import { configSet, configShow, configUnset } from "./config.js";
 import { initDataRemoteProblem, initNoneRecord, initNotes } from "./data-remote-none.js";
@@ -81,7 +85,7 @@ export const init = defineCommand({
       .string()
       .optional()
       .describe(
-        "Base of the branching mode (config's git.base_branch) on a new board; dg config branching set --help tells what it is in each mode. When omitted, it is main; on a repository where neither the clone nor the code's remote has a branch named main, it is the remote's default branch when that can be read and is not a branch for kanban data (this board's data branch, or deguboard); the warnings name the branch written. Otherwise it is main, with a warning that tells what to do before the first claim",
+        "Base of the branching mode (config's git.base_branch) on a new board; dg config branching set --help tells what it is in each mode. When omitted, it is main; on a repository where neither the clone nor the code's remote has a branch named main, it is the remote's default branch when that can be read and is not a branch for kanban data (deguboard, or this board's data branch unless the data is kept in a repository other than the code's); the warnings name the branch written. Otherwise it is main, with a warning that tells what to do before the first claim",
       ),
     branching: z
       .enum(BRANCHING_PRESETS)
@@ -152,17 +156,24 @@ export const init = defineCommand({
           // リモートの既定のブランチを書く（決定は base-missing-judge.ts の decideInitBase。既定のブランチが master などの
           // リポジトリで、最初の claim が作業ブランチを切れないまま進むのを防ぐ）
           const fallback = presetValuesOf(presetName, { unit: input.unit }).git.base_branch;
-          const { dataBranch } = ctx.repo;
+          const { codeRemote, dataRemote, dataBranch } = ctx.repo;
           baseDecision ??= decideInitBase(
             input.base_branch !== undefined
-              ? {
-                  given: input.base_branch,
+              ? { given: input.base_branch, fallback, fallbackExists: false, unborn: false }
+              : {
                   fallback,
-                  fallbackExists: false,
-                  dataBranch,
-                  unborn: false,
-                }
-              : { fallback, dataBranch, ...(await readInitBaseFacts(ctx.repo, fallback)) },
+                  dataBranch: dataBranchOnCodeRemote({
+                    codeRemote,
+                    dataRemote,
+                    dataBranch,
+                    // 同じ名前か、データのリモートがなければ URL は見ない
+                    remotes:
+                      dataRemote === null || dataRemote === codeRemote
+                        ? []
+                        : await listRemotes(ctx.repo),
+                  }),
+                  ...(await readInitBaseFacts(ctx.repo, fallback)),
+                },
           );
           const preset = presetValuesOf(presetName, { base: baseDecision.base, unit: input.unit });
           const { base_branch: baseBranch, ...presetRules } = preset.git;
