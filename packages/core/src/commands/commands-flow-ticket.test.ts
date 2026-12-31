@@ -934,6 +934,21 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     expect(shown.data.dependents).toEqual(["t2"]);
   });
 
+  it("依存されているチケットを delete すると、消した上で、依存する側の ID を警告に出す。依存されていなければ警告しない", async () => {
+    const f = await initializedLocalFixture();
+    const ctx = await reopenInitialized(f);
+    await runCommand(ticketCreate, ctx, { title: "A" });
+    await runCommand(ticketCreate, ctx, { title: "B", depends_on: ["t1"] });
+    await runCommand(ticketCreate, ctx, { title: "C", depends_on: ["t1"] });
+    await runCommand(ticketCreate, ctx, { title: "D" });
+    const deleted = await runCommand(ticketDelete, ctx, { ticket: "t1" });
+    expect(deleted.data.id).toBe("t1");
+    expect(deleted.warnings).toContain("t1 is depended on by t2, t3. Fix depends_on");
+    expect(ctx.store.tickets.has("t1")).toBe(false);
+    const alone = await runCommand(ticketDelete, ctx, { ticket: "t4" });
+    expect(alone.warnings.join("\n")).not.toContain("is depended on by");
+  });
+
   it("ゲートの段（gate。TK-9）は create・import・update で付き、update の null で外れ、段にない値は拒む", async () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);

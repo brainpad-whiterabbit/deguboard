@@ -133,6 +133,7 @@ export interface WriteOptions<T> {
    * push すると、手元だけに置くと決めたボードが、今のデータのリモートに出てしまう
    */
   push?: false;
+  /** CAS の書き込みだけに効く、push を試す回数の上限（既定は 3）。CAS でない書き込みは、取り込み直した後に 1 回だけ再送する */
   maxAttempts?: number;
 }
 
@@ -412,15 +413,6 @@ async function writeLocked<T>(
         );
       }
       continue;
-    }
-    if (attempts >= maxAttempts) {
-      warnings.push(
-        `The push was rejected ${attempts} times. The commit is kept locally and the next dg sync sends it again`,
-      );
-      return {
-        value,
-        write: { committed: true, pushed: false, provisional: false, attempts, warnings },
-      };
     }
     // 自分のコミットは残したまま rebase して再 push する。
     // ここから push の前までに例外で止まるときは、エラーの種類によらず、自分のコミットだけを捨ててから投げ直す（dropOwnCommit）。

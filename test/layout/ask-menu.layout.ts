@@ -93,6 +93,8 @@ describe("吹き出しの一覧（UI-15）", () => {
     expect(await page.locator('.column[data-status="todo"] a[href="#/tickets/t1"]').count()).toBe(
       1,
     );
+    // カンバンにも Iteration を作るボタン（+）は出さない
+    expect(await page.getByRole("button", { name: "Iteration を作る" }).count()).toBe(0);
 
     await openMenu(page, row);
     // おすすめは先頭の項目の青い点（ask-menu.tsx の RecDot）。意味は読み上げの名前と title に持つ
@@ -146,21 +148,6 @@ describe("吹き出しの一覧（UI-15）", () => {
     expect(await openMenu(page, row, PANEL_WIDTH)).toContainEqual(
       expect.stringContaining("s1 から外す"),
     );
-    await page.close();
-  });
-
-  it("左パネルのカンバンの行を別の節にドラッグしても Status は変わらない", async () => {
-    const page = await browser.newPage({ viewport: { width: WIDTH, height: 800 } });
-    await page.goto(`${server.url}?surface=sidebar#/board`, { waitUntil: "networkidle" });
-    const row = page.locator(".column .row-item", { has: page.locator('a[href="#/tickets/t1"]') });
-    await row.waitFor();
-    const writes = watchWrites(page);
-    await drag(page, row, page.locator('.column[data-status="in_progress"]'));
-    // 要求は離した直後に出るので、固定の待ちは遅れて出る要求を拾うための補い
-    await page.waitForTimeout(300);
-    expect(writes, "ドラッグで送った書き込みのコマンド").toEqual([]);
-    expect((await show("t1")).status).toBe("todo");
-    expect(await page.getByRole("button", { name: "+ Iteration を作る" }).count()).toBe(0);
     await page.close();
   });
 

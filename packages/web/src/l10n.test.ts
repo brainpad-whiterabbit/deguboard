@@ -605,7 +605,6 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
       "Cannot reach the remote, so your change was not applied and its commit was discarded. Retry the same operation when the remote is reachable",
       "Cannot reach the remote, so your change was not applied and its commit was discarded. The pending changes committed before it stay locally, and the next dg sync sends them. Retry the same operation when the remote is reachable",
       "The push was rejected 3 times, so the change could not be applied",
-      "The push was rejected 3 times. The commit is kept locally and the next dg sync sends it again",
       "Set user.name and user.email in git (used as the author of claims and records)",
       "The data remote origin (config's git.data_remote) is not in this clone, so the data cannot be fetched or pushed. Add it with git remote add origin <URL of the data repository>, then run the command again",
     ];
