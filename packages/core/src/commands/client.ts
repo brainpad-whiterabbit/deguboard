@@ -41,7 +41,7 @@ export interface StatusView extends SyncStatus {
  */
 export interface SetupViewItem extends Omit<SetupCheckItem, "id" | "state"> {
   id: SetupItemId | "folder" | "os" | "dg_command";
-  /** 細かい状態。ボードは BoardState、dg_command は拡張が決める（packages/vscode/src/setup.ts の DgCommandState） */
+  /** 細かい状態。ボードは BoardState、Git リポジトリは RepositoryState、dg_command は拡張が決める（packages/vscode/src/setup.ts の DgCommandState） */
   state?: string | undefined;
   /** 満たす項目の行に添える短い値（フォルダのパス・dg の版） */
   value?: string | undefined;

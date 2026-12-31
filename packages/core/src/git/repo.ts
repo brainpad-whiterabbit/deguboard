@@ -1,6 +1,6 @@
 // リポジトリの位置の解決（requirements.md 5.1、ADR-034）
 
-import { mkdir } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { OperationError } from "../errors.js";
@@ -89,6 +89,23 @@ export async function hasDataRemoteRef(
   return found.code === 0;
 }
 
+/**
+ * 作業フォルダに使えない（ない・フォルダでない）ときの文。使えるか、確かめられなければ undefined。
+ * node は、プログラムがないときも作業フォルダがないときも同じ ENOENT を返すので、git の失敗だけからは見分けられない。
+ * git が失敗した後にだけ呼ぶ（普段の呼び出しでは確かめない）
+ */
+export async function directoryProblem(cwd: string): Promise<string | undefined> {
+  try {
+    if ((await stat(cwd)).isDirectory()) return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    // ENOTDIR は、途中がファイルのパス（<ファイル>/x）
+    if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+    return `The directory ${cwd} does not exist. Check the path (the one given with -C, or the folder that is open), then run dg again`;
+  }
+  return `${cwd} is not a directory. Check the path (the one given with -C, or the folder that is open), then run dg again`;
+}
+
 export async function resolveRepoPaths(cwd: string): Promise<RepoPaths> {
   let topLevel: string;
   let commonDir: string;
@@ -97,6 +114,8 @@ export async function resolveRepoPaths(cwd: string): Promise<RepoPaths> {
     const raw = (await runGit(topLevel, ["rev-parse", "--git-common-dir"])).stdout.trim();
     commonDir = path.resolve(topLevel, raw);
   } catch (error) {
+    const problem = await directoryProblem(cwd);
+    if (problem !== undefined) throw new OperationError("GIT_ERROR", problem);
     if (error instanceof GitError && error.kind === "missing") {
       throw new OperationError("GIT_ERROR", "git not found. Install git 2.30 or later");
     }

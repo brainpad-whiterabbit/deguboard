@@ -391,6 +391,18 @@ describe("dg", () => {
     });
   });
 
+  it("-C に渡したフォルダがなければ、git がないと言わずに、フォルダがないことを伝える（t1564）", async () => {
+    const outside = await mkdtemp(path.join(os.tmpdir(), "deguboard-outside-"));
+    cleanups.push(() => rm(outside, { recursive: true, force: true }));
+    const missing = path.join(outside, "missing");
+    const ran = await dg(outside, ["-C", "missing", "--json", "ticket", "list"]);
+    expect(ran.code).toBe(1);
+    expect(ran.json().error).toMatchObject({
+      code: "GIT_ERROR",
+      message: expect.stringContaining(`The directory ${missing} does not exist. `),
+    });
+  });
+
   it("setup check は、リポジトリの外でも init の前でも、導入の項目を上から順に core の判定のまま返す（t1006）", async () => {
     const home = await mkdtemp(path.join(os.tmpdir(), "deguboard-home-"));
     const outside = await mkdtemp(path.join(os.tmpdir(), "deguboard-outside-"));

@@ -191,6 +191,12 @@ export const EN: Readonly<Record<string, string>> = {
   見つからない: "Not found",
   "使える git（2.30 以上）が PATH にありません。": "No usable git (2.30 or later) is on your PATH.",
   "git 2.30 以上を入れてから、確かめ直します。": "Install git 2.30 or later, then check again.",
+  フォルダがない: "No folder",
+  "このフォルダがないか、フォルダではありません。":
+    "This folder does not exist, or it is not a folder.",
+  確かめたフォルダ: "Folder checked",
+  "フォルダのパスを確かめて直してから、確かめ直します。":
+    "Check and fix the folder's path, then check again.",
   リポジトリではない: "Not a repository",
   "このフォルダは Git リポジトリではありません。": "This folder is not a Git repository.",
   次のフォルダに作る: "Created in this folder",
