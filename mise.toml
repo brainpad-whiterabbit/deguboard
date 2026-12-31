@@ -104,11 +104,21 @@ run = "pnpm run check:docs"
 description = "宣言したファイルの外から使わない関数と定数の export があれば、場所を出して失敗する。調べるのは packages の .ts・.tsx（テストの *.test.ts(x) と *.d.ts を除く）の、行頭の export function・export const と from のない export { 名前 }。型・class・export default・再 export・分割代入の export は調べない。名前がほかのコードのファイル（テスト・scripts・設定を含む。git が無視するビルドの成果物は読まない）に語として出てくれば使っているとみなすので、テストだけが使う export と、同じ名前が別の所にある export は指摘しない。行がコメントで始まる行に出る名前は、${ の後ろのものだけを数える。名前で呼ばれるために残す export（VS Code が呼ぶ拡張の入口など）は scripts/check-exports-exceptions.json に理由つきで書き、要らなくなった例外も指摘する（判定と理由は scripts/lib/unused-exports.mjs）。check と check:pre-review が回す"
 run = "pnpm run check:exports"
 
+[tasks."check:viewpoints"]
+description = "テストの観点の一覧（test/viewpoints.yaml）の観点・コンテナ・テストタイプ・フレームと、要件の ID・テストファイルの対応に食い違いがあれば、場所を出して失敗する（食い違いの種類は scripts/lib/viewpoints.mjs と test/scripts/viewpoints.test.ts）。どのフレームにも属さないテストファイルの数・テストファイルのないフレームの数・どの観点にも当たらない要件の ID は、出すだけで落とさない。check・check:pre-review・check:light が回す"
+run = "pnpm run check:viewpoints"
+
+# 観点の対応の検査を軽い検査にも入れるのは、要件だけを直す PR で、観点が指す要件の ID が消えたことを見つけるため。
 # 軽い検査は文書を読むテストも回す。文書のテスト（check-docs.test.ts）は実際の docs・CLAUDE.md の値を確かめるので、
 # 文書だけの PR で check を落とさないように、そのテストを軽い検査に入れる（テストの値を写したファイルに替えるより、同じ入力で確かめる方を選んだ）
 [tasks."check:light"]
-description = "軽い検査。書式と文書の検査と、文書を読むテスト（test:docs）を回す。変更が config の actions.light_paths に入るファイル（文書・アセット）だけのとき、check の代わりにコミットの前と品質ゲート（actions.light_test）で回す。ルートの README.md は actions.light_paths に入れていない。test/scripts/vscode-readme.test.ts（check:light の外）が、Marketplace の README として相対リンクがないかを読むため、README.md を変えたときは check を回す"
-run = ["pnpm run format:check", "pnpm run check:docs", "pnpm run test:docs"]
+description = "軽い検査。書式と文書の検査と、観点の対応の検査（check:viewpoints）と、文書を読むテスト（test:docs）を回す。変更が config の actions.light_paths に入るファイル（文書・アセット）だけのとき、check の代わりにコミットの前と品質ゲート（actions.light_test）で回す。ルートの README.md は actions.light_paths に入れていない。test/scripts/vscode-readme.test.ts（check:light の外）が、Marketplace の README として相対リンクがないかを読むため、README.md を変えたときは check を回す"
+run = [
+  "pnpm run format:check",
+  "pnpm run check:docs",
+  "pnpm run check:viewpoints",
+  "pnpm run test:docs",
+]
 
 [tasks."test:docs"]
 description = "文書を読むテスト（test/scripts/check-docs.test.ts）だけを回す。実際の docs・CLAUDE.md・README を写して、check:docs の検査とテストの期待の値が合うかを確かめる。軽い検査（check:light）にも入っている"
@@ -116,9 +126,10 @@ run = "pnpm run test:docs"
 
 # 見直しの前の検査は全体のテストを回さない。全体（check）は dg pr ready の検査が、開く前の先端で 1 回回す
 [tasks."check:pre-review"]
-description = "見直しの前の検査。文書の検査（check:docs）を先に回し、使わない export の検査（check:exports）・型・lint と、変えたファイルに関わるテスト（test:related）と、変えたファイルが画面に関わるときの test:layout・test:vscode（test:screens）を順に回す。チケットの作業で、変えたファイルに config の actions.light_paths の外のものがあるときに dg gate <id> --only check（config の actions.pre_review_test）が push の前に回す。全体のテストと書式の検査は回さないので、check の代わりにはならない（check は dg pr ready・dg pr merge の検査が回す）"
+description = "見直しの前の検査。文書の検査（check:docs）を先に回し、観点の対応の検査（check:viewpoints）・使わない export の検査（check:exports）・型・lint と、変えたファイルに関わるテスト（test:related）と、変えたファイルが画面に関わるときの test:layout・test:vscode（test:screens）を順に回す。チケットの作業で、変えたファイルに config の actions.light_paths の外のものがあるときに dg gate <id> --only check（config の actions.pre_review_test）が push の前に回す。全体のテストと書式の検査は回さないので、check の代わりにはならない（check は dg pr ready・dg pr merge の検査が回す）"
 depends = ["check:docs"]
 run = [
+  "pnpm run check:viewpoints",
   "pnpm run check:exports",
   "pnpm run typecheck",
   "pnpm run lint",
@@ -129,11 +140,12 @@ run = [
 # テストの段（test:locked）は、別の worktree の全体のテストと重ならないように lock を取ってから回す。
 # lock の処理と理由は scripts/test-locked.sh
 [tasks.check]
-description = "コミット前の確認。書式・lint・使わない export（check:exports）・型・テスト・文書を順に検査する。テストの段だけは、別の worktree の全体のテストと CPU を取り合って遅くなり落ちないように、git-common-dir の下の lock を flock で取ってから回す（取れなければ lock の場所を 1 行出して待つ。flock がないか lock を作れなければ lock なしで回す）"
+description = "コミット前の確認。書式・lint・使わない export（check:exports）・観点の対応（check:viewpoints）・型・テスト・文書を順に検査する。テストの段だけは、別の worktree の全体のテストと CPU を取り合って遅くなり落ちないように、git-common-dir の下の lock を flock で取ってから回す（取れなければ lock の場所を 1 行出して待つ。flock がないか lock を作れなければ lock なしで回す）"
 run = [
   "pnpm run format:check",
   "pnpm run lint",
   "pnpm run check:exports",
+  "pnpm run check:viewpoints",
   "pnpm run typecheck",
   "pnpm run test:locked",
   "pnpm run check:docs",
