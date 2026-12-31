@@ -2,13 +2,6 @@ ticket: t1569
 rounds:
   - at: 2026-12-31T05:41:08Z
     findings:
-      - severity: heavy
-        category: 受け入れ条件の漏れ
-        cause: implementation
-        file: packages/core/src/commands/commands-data-remote.test.ts
-        line: 530
-        reason: 受け入れ条件 2（2 つの clone の競合の準備も 1 か所にある）を満たしていない。「競合で止まったときは…」のテストに、openRacer と同じ準備（最初の push の直前に 1 度だけ相手の書き込みを済ませる hooks と、それを渡す openContext）がそのまま残っている。同じファイルの 267 行付近の写しは openRacer に置き換えてある。PR の本文は、このファイルに残したものを「動きの違うフックを使う競合の準備」と書いているが、この箇所のフックの動きは openRacer と同じ（違うのは fail と hooks を渡す rejectedThenStopped の方だけ）。
-        fix: "openRacer({ cwd: f.cloneB, actor }, async () => { …A が priority を low にする… }) に置き換え、PR の本文の「残したもの」の説明を実際に残すものに合わせる。"
       - severity: light
         category: 重複の残り
         cause: implementation
@@ -37,3 +30,12 @@ rounds:
         line: 1
         reason: 参考の節が挙げるテストは 7 ファイルだが、差分は 32 のテストに広がっている（merge・gate・promote・flow・governance・checkpoint・ticket-claim-setup・sync-reconcile・git/squash・git/tip-merge など 25 ファイルが節にない）。補助も git-fixture.ts と新規の run-facts.ts が節にない。どれも準備の置き換えで、チケットの目的の外の変更は見つからなかった。
         fix: 直しは要らない。広がりを人が確かめるための報告。
+  - at: 2026-12-31T05:54:53Z
+    findings:
+      - severity: light
+        category: 重複の残り
+        cause: implementation
+        file: packages/core/src/commands/ticket-claim-setup.test.ts
+        line: 181
+        reason: "拒否を受け取る .catch((e: unknown) => e) が、このファイルの 181・227・329・407・459・464・830・1187 行に直に書かれて残っている（前回の指摘は 830・1187 行だけを挙げていた）。このファイルはこの PR で触っており、PR の本文は、拒否を受け取る準備を rejected にまとめたと書いている。名前の付いた補助の写しではないので軽い指摘にする。"
+        fix: commands-context.ts の rejected に置き換える（(error as Error).message の型の付け直しも要らなくなる）。残すなら PR の本文に残したものとして書く。
