@@ -50,6 +50,8 @@ describe("Run を開く操作が閉じる、前の手直しの Run（RN-6）", (
       opener: "reclaim",
       result: "success",
       finishedAt: PUSHED_AT,
+      // 区切りは開く Run の開始。push の時刻で閉じるときも、保留の理由を結び付ける範囲の終わりは区切りのまま
+      boundaryAt: NEXT_AT,
       note: `t1: closing the earlier fix Run ${FIX} with the start of the next fix Run as the boundary, at the time of the last push`,
     });
   });
@@ -85,6 +87,7 @@ describe("Run を開く操作が閉じる、前の手直しの Run（RN-6）", (
       result: "interrupted",
       error: STALE_SESSION_ERROR,
       finishedAt: PUSHED_AT,
+      boundaryAt: NEXT_AT,
       note: `t1: the earlier fix Run ${FIX} was still open in another session (s1), so it is treated as left over from a crashed session and closed as interrupted`,
     });
     expect(
@@ -116,6 +119,7 @@ describe("Run を開く操作が閉じる、前の手直しの Run（RN-6）", (
         opener: "reclaim",
         result: "success",
         finishedAt: NEXT_AT,
+        boundaryAt: NEXT_AT,
         note: noPushNote(step),
       });
     }

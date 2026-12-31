@@ -1,7 +1,7 @@
 // チケットの流れのうち、起票・claim・照合と、それに付随して閉じる実装の Run
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { git } from "../../test/helpers/git-fixture.js";
@@ -9,7 +9,7 @@ import { OperationError, UsageError } from "../errors.js";
 import type { RunId } from "../model/run.js";
 import { recordBaseline } from "../git/outside.js";
 import { syncStatus } from "../git/sync.js";
-import { closeRun, peekRunningRuns, startRun } from "../run/record.js";
+import { closeRun, peekRunningRuns, putPendingRetryReasons, startRun } from "../run/record.js";
 import { TEST_WORKFLOW } from "../../test/helpers/workflow.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
@@ -1571,6 +1571,55 @@ describe("チケットの流れ（照合と claim）", () => {
       expect(b.store.tickets.get("t1")?.data.pr).toBe(41);
     } finally {
       race.beforeClose = undefined;
+      restore();
+    }
+  });
+
+  it("照合が次の Run の開始を区切りに手直しの Run を閉じるとき、区切りより前に置いた保留のやり直しの理由を結び付けてから閉じ、区切り以降の理由は保留に残す（RN-8。t1593）", async () => {
+    const f = await initializedFixture();
+    let clock = new Date("2026-11-05T23:00:00Z");
+    const human = await reopenInitialized(f, { now: () => clock });
+    await runCommand(ticketCreate, human, { title: "Fix Run" });
+    const agent = await agentWithRuns(f.cloneA, () => clock);
+    await claimRun(agent, { ticket: "t1", branch: "t1" });
+    await git(f.cloneA, ["branch", "t1"]);
+    // gh はまだ置かないので、実装の Run は今の時刻で閉じる
+    await runCommand(ticketUpdate, agent, { ticket: "t1", pr: 42 });
+    clock = new Date("2026-11-06T00:00:00Z");
+    const fix = await claimRun(agent, { ticket: "t1" });
+    // 前景の手直しの起動のフックが、Run のロックを取れずに結び付けに失敗した後の形：Run は理由なしで開いたまま、理由は保留に残っている
+    await putPendingRetryReasons(agent.repo, "t1", ["型の誤り"], "2026-11-06T00:05:00Z");
+    // 次の見直しの Run が、手直しを閉じずに始まって終わった形（開くときに閉じられなかった・別の版の dg）
+    clock = new Date("2026-11-06T00:10:00Z");
+    const review = (
+      await startRun(agent.repo, { ticket: "t1", step: "review", agent: "claude-code", now: clock })
+    ).id;
+    await runCommand(runFinish, agent, { run: review, result: "success" });
+    // 見直しの後に前景で動いている次の手直しが置いた理由。前の手直しの Run には入れない
+    const next = { reason: "次の指摘", at: "2026-11-06T00:15:00Z" };
+    await putPendingRetryReasons(agent.repo, "t1", [next.reason], next.at);
+    const restore = await fakeGh(f.root, {
+      "t1|42":
+        '{"number":42,"state":"OPEN","isDraft":true,"mergedAt":null,"createdAt":"2026-11-05T23:30:00Z"}',
+    });
+    try {
+      const synced = await runCommand(sync, agent, {});
+      expect(synced.data.runs_closed).toEqual([
+        { id: "t1", run: fix, opener: "reclaim", result: "success" },
+      ]);
+      expect(agent.store.runs.get(fix)!.data).toMatchObject({
+        result: "success",
+        finished_at: "2026-11-06T00:10:00Z",
+        retries: 1,
+        retry_reasons: ["型の誤り"],
+      });
+      const pending = path.join(agent.repo.localDir, "retry-reasons", "t1.json");
+      expect(JSON.parse(await readFile(pending, "utf8"))).toEqual([next]);
+      // もう一度照合しても、閉じた Run にも保留にも触れない
+      expect((await runCommand(sync, agent, {})).data.runs_closed).toEqual([]);
+      expect(agent.store.runs.get(fix)!.data.retry_reasons).toEqual(["型の誤り"]);
+      expect(JSON.parse(await readFile(pending, "utf8"))).toEqual([next]);
+    } finally {
       restore();
     }
   });

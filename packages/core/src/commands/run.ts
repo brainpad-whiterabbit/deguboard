@@ -57,6 +57,7 @@ import { findingText, isHeavyFinding, latestRoundSince, matchFindings } from "..
 import {
   amendRunning,
   appendRetryReasons,
+  bindPendingRetryReasons,
   closeRun,
   adoptPendingRounds,
   putPendingReview,
@@ -65,6 +66,7 @@ import {
   dropRunning,
   finishRun,
   isLiveSubagent,
+  readStopFailed,
   failedPruneWarning,
   pruneTranscripts,
   readRunningRuns,
@@ -426,7 +428,17 @@ export interface ClosedOpenedRun {
 
 /**
  * 操作が開いた Run をチケットの操作か照合に付随して閉じる（RN-6）。呼び出し側の書き込みの中で呼び、コミットの後に dropRunning で実行中の記録を消す。
- * 使用量は finish と同じく Adapter が会話記録から取り込む。finishedAt（PR の作成時刻・最後の push の時刻など）を渡せばその時刻までの応答を数える
+ * 使用量は finish と同じく Adapter が会話記録から取り込む。finishedAt（PR の作成時刻・最後の push の時刻など）を渡せばその時刻までの応答を数える。
+ * 手直しの Run（opener が reclaim）は、閉じる前に保留のやり直しの理由を結び付ける（RN-8）。前景の手直しの起動のフックが結び付けに
+ * 失敗して開いたまま残した Run と、止まるときに失敗した背景の手直しの Run は、ここ（次の Run の開始・照合・チケットの操作）が
+ * 閉じることがあり、結び付けずに閉じると、閉じた Run は書き換えない（RN-4）ので理由を書く先がなくなる。
+ *   - 対象は、その Run の開始から区切り（boundaryAt。同じチケットの次の Run の開始）より前に置いた理由。区切り以降の理由は、
+ *     前景で動いている次の手直しのものなので保留に残す
+ *   - 結び付けに失敗したら（Run か保留のロックを取れない・保留に書く先を残せない）、理由なしでは閉じずに例外を返す。
+ *     Run は開いたまま、保留も残るので、次に閉じに来る処理（照合・次の Run の開始・セッションの終わり）がもう一度結び付ける。
+ *     呼び出し側の扱いは、すぐ下の closeRun が Run のロックを取れないときと同じ：次の Run を開く操作は警告して開くのを続け
+ *     （closePreviousFixRunOrWarn）、照合とチケットの操作はその回を失敗にする。新しく増える失敗は保留のロックと保留のファイルの
+ *     書き込みだけで、どちらもファイル 1 つの読み書きの間しか持たない
  */
 async function closeOpenedRun(
   ctx: CommandContext,
@@ -436,10 +448,15 @@ async function closeOpenedRun(
     result: RunResult;
     error?: string | undefined;
     finishedAt?: string | undefined;
+    boundaryAt?: string | undefined;
   },
 ): Promise<ClosedOpenedRun> {
   const now = ctx.now();
   const finishedAt = input.finishedAt ?? toIsoDateTime(now);
+  if (input.opener === "reclaim") {
+    const { id, ticket, started_at } = running.data;
+    await bindPendingRetryReasons(ctx.repo, id, ticket, started_at, input.boundaryAt);
+  }
   const local = (await readRunningRuns(ctx.repo)).runs;
   const { others, transcriptOf } = await usageContext(ctx, local);
   const query = {
@@ -588,6 +605,7 @@ async function closePreviousFixRun(
     result: action.result,
     error: action.error,
     finishedAt: action.finishedAt,
+    boundaryAt: action.boundaryAt,
   });
   // 別の文脈が先に閉じていたら、閉じずに警告だけ出す
   if (closed.run && action.note !== undefined) warnings.push(action.note);
@@ -819,7 +837,7 @@ export const runReviewResult = defineCommand({
   positionals: ["ticket"],
   group: "run",
   summary:
-    "Write the review result (the counts of heavy and light findings, and whether it passed) to the Run of the ticket's review step. Call it once before the reviewer returns its list of findings. If a review Run is running on this machine, the result is written to it (calling again replaces it); otherwise it is written to the ticket's latest Run only when that is a closed review Run with no result yet (committed per commit.mode. If a later Run such as a fix has started, or a result already exists, it belongs to an earlier review and is not written). " +
+    "Write the review result (the counts of heavy and light findings, and whether it passed) to the Run of the ticket's review step. Call it once before the reviewer returns its list of findings. If a review Run is running on this machine, the result is written to it (calling again replaces it; if that Run was left open because a hook failed while closing it after its reviewer stopped, the call is rejected so that a later reviewer's result does not replace the earlier one: run dg sync to close it, then call again); otherwise it is written to the ticket's latest Run only when that is a closed review Run with no result yet (committed per commit.mode. If a later Run such as a fix has started, or a result already exists, it belongs to an earlier review and is not written). " +
     "A closed Run that closed with failure and no result record is changed to success. If neither applies (a reviewer started in the foreground), the result is held (pending: true), and the hook links it when it closes the review Run. A held result the hook does not link (no hook) is counted as a review by dg next and dg gate, and dg sync and dg pr ready write it as a closed review Run marked capture: none, with the session that wrote the result. If that happens while the foreground reviewer is still running, the hook takes that record over when the reviewer returns instead of opening a new Run. " +
     "Findings are passed with --findings-file (a JSON or YAML array; each item has severity, category, cause, file, line, reason, and fix). dg validates them against the schema (an error shows its location, as INVALID_INPUT); heavy is the findings with severity heavy or a category in review.heavy_categories, light is the rest, and passed means no heavy findings. " +
     `cause is required and says why the finding came about, apart from category (what is wrong in the deliverable). It is one of ${CAUSE_LIST}: ticket (the acceptance criteria or scope of the ticket did not cover the case; this is not a PR that fails the acceptance criteria), plan (the scope or approach of the Plan led to it), implementation (the ticket and the Plan covered it, and the implementation got it wrong or left it out), tests (missing or wrong tests let it through), documents (the requirements, ADRs, guides, or conventions were wrong, stale, or unclear), environment (tools, checks, dependencies, or the machine), unknown (cannot tell; do not guess). ` +
@@ -915,6 +933,15 @@ export const runReviewResult = defineCommand({
     const local = (await readRunningRuns(ctx.repo)).runs;
     const running = local.find((r) => r.data.ticket === ticket.id && r.data.step === REVIEW_STEP);
     if (running) {
+      // 止まった扱いが失敗して残った Run（hook.ts の stopSubagentRun が残す印）の見直し役は、もう止まっている。今の呼び出しは
+      // 次の見直し役のものなので、その Run には書かない。書くと、前の見直しの保留の結果を置き換えて 2 回の見直しが 1 回になり、
+      // 結果が前の見直しの先端（head）と組になる。保留にもしない（保留はチケットに 1 つで、前の保留を置き換える）。
+      // ふつうは、次の見直し役が始まるときのフックが先にその Run を閉じている。ここに来るのは、そのやり直しも失敗したときだけ
+      if ((await readStopFailed(ctx.repo, running.data.id)) !== undefined)
+        throw new OperationError(
+          "REJECTED",
+          `The review Run ${running.data.id} of ${ticket.id} belongs to an earlier reviewer and is still open because a hook failed while closing it. Run dg sync to close it, then call again`,
+        );
       let amended: Run | undefined;
       try {
         amended = await amendRunning(ctx.repo, running.data.id, { review });
@@ -1007,7 +1034,7 @@ export const runRetryReason = defineCommand({
   group: "run",
   summary:
     "Add the reason for a fix retry (a one-line summary of a finding that was fixed) to the retry_reasons of the ticket's open fix Run. A usage error for a ticket with no PR. The count becomes the number of reasons. A fix sub-agent started with the marker step=fix calls it before it starts fixing. " +
-    "If a fix Run on this machine is running and started after the ticket's last review Run, the reason is added to it. Otherwise (a fix started in the foreground, or only an earlier fix Run is open), the reason is held (pending: true), and when the hook closes the fix Run, the reasons placed after that Run's start are linked to it",
+    "If a fix Run on this machine is running and started after the ticket's last review Run, the reason is added to it. Otherwise (a fix started in the foreground, or only an earlier fix Run is open), the reason is held (pending: true), and when the fix Run is closed (by the hook, or by the start of the ticket's next Run or dg sync if the hook could not link them), the reasons placed after that Run's start and before the next Run's start are linked to it",
   input: z.object({
     ticket: ticketRef,
     reasons: z

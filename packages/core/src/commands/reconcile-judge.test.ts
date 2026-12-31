@@ -549,13 +549,23 @@ describe("後退を指す事実（ST-5）", () => {
   });
 });
 
-/** 手直しの Run を success で閉じる。basis は finished_at の根拠で、区切りの文と一緒に、閉じたときの知らせになる */
-const closeFix = (finishedAt: string | undefined, why: string, basis: string): ReconcileAction => ({
+/**
+ * 手直しの Run を success で閉じる。basis は finished_at の根拠で、区切りの文と一緒に、閉じたときの知らせになる。
+ * boundaryAt は区切りにした次の Run の開始（保留の理由を結び付ける範囲の終わり。push の時刻で閉じるときも区切りのまま）。
+ * 次の Run のない区切り（前進・終わったチケット）にはない
+ */
+const closeFix = (
+  finishedAt: string | undefined,
+  why: string,
+  basis: string,
+  boundaryAt: string | undefined = why === nextRun ? NEXT_AT : undefined,
+): ReconcileAction => ({
   kind: "close_run",
   run: fixing().id,
   opener: "reclaim",
   result: "success",
   finishedAt,
+  ...(boundaryAt !== undefined ? { boundaryAt } : {}),
   note: `t1: closed with ${why} as the boundary (${basis})`,
 });
 const BY_PUSH = "time of the last push";
@@ -605,7 +615,7 @@ describe("開いたままの手直しの Run（RN-6）", () => {
   it("手直しの Run と同じ秒に始まった次の Run も区切りに数える（秒までの記録では前後を決められない）", () => {
     const same = reviewing({ started_at: FIX_AT });
     expect(decide({ ...drafted, running: [fixing(), same] })).toEqual([
-      closeFix(FIX_AT, nextRun, BY_BOUNDARY),
+      closeFix(FIX_AT, nextRun, BY_BOUNDARY, FIX_AT),
       REVIEWS,
     ]);
   });

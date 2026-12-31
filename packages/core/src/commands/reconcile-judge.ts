@@ -199,6 +199,7 @@ function fixRunActions(
       opener: "reclaim",
       result: "success",
       finishedAt,
+      ...(boundary.at !== undefined ? { boundaryAt: boundary.at } : {}),
       note: `${ticket}: closed with ${boundary.why} as the boundary (${basis})`,
     },
   ];
