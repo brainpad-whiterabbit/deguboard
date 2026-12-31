@@ -253,18 +253,21 @@ async function handle(
   view: HookView,
   warnings: string[],
 ): Promise<void> {
-  const calledAt = toIsoDateTime(ctx.now());
+  const called = ctx.now();
+  const calledAt = toIsoDateTime(called);
   switch (event.kind) {
     case "session_start":
       return sessionStart(event, view, warnings);
     case "subagent_launched":
       // 起動では、Run を開く前に掃除する。止まった Run の扱いが途中で失敗して開いたまま残った Run（同じチケットの前の見直しなど）を
-      // 先に閉じないと、同じ step の起動が二重の起動として拒まれ、次の見直し役の結果がその Run に入って前の結果を置き換える
+      // 先に閉じないと、同じ step の起動が二重の起動として拒まれ、次の見直し役の結果がその Run に入って前の結果を置き換える。
+      // 開く Run の開始は、掃除の前に取った時刻（called）から決める。掃除（書き終わりの待ち・gh と fetch・ロックの待ち）の後の時刻に
+      // すると開始が実際の起動より後ろにずれ、前景の手直し役が起動の直後に置いた理由が、開始より前のものとして結び付かずに消える
       await closeStoppedRuns(ctx, warnings, view, {
         session: event.session,
         markedBefore: calledAt,
       });
-      return subagentLaunched(ctx, agent, event, view, warnings);
+      return subagentLaunched(ctx, agent, event, view, warnings, called);
     case "subagent_started":
       await subagentStarted(ctx, agent, event, view);
       break;
@@ -307,6 +310,8 @@ async function subagentLaunched(
   event: Extract<HookEvent, { kind: "subagent_launched" }>,
   view: HookView,
   warnings: string[],
+  /** フックが呼ばれた時刻（Run を開く前の掃除より前に取ったもの） */
+  now: Date,
 ): Promise<void> {
   const marker = parseMarker(event.prompt);
   // 印のないサブエージェント（調べものなど）は Run にしない
@@ -317,7 +322,6 @@ async function subagentLaunched(
     return;
   }
   if (event.transcript && !(await underRoot(ctx, agent, event.transcript, warnings))) return;
-  const now = ctx.now();
   // 前景の起動は終わってから返るので、かかった時間だけ開始を前にする。かかった時間が渡されなければ、サブエージェントの記録の
   // 最初の行（頼んだ文）の時刻を起動の時刻にする（今の時刻にすると、見直し役が古い Run に書いた結果を起動より前のものと見誤る）
   const startedAt = !event.finished
@@ -348,7 +352,8 @@ async function subagentLaunched(
       model: event.model ?? undefined,
       session: event.session,
       transcript: event.transcript ?? undefined,
-      startedAt,
+      // バックグラウンドの起動も、掃除の前の時刻を開始にする
+      startedAt: startedAt ?? now,
       reopensFix: true,
     });
     run = opened.run;
@@ -843,8 +848,10 @@ async function closeSubagentRun(
  * ここで待ち、書き終わらなくても閉じる（開いたまま残すと、次の見直し役の run review-result が拒まれる。run.ts の runReviewResult）。
  * フックのたびと dg sync が呼ぶ。止まって待っている印（質問への答え待ち）だけの Run は、再開で続くので閉じない。
  * session を渡せばそのセッションの Run だけ、markedBefore を渡せばその時刻より前に印を付けたものだけ（今のフックで残した Run を、
- * 同じフックの中で閉じない）。reviewSession を渡せば、見直しの Run のうちそのセッションと別のセッションのものを閉じない（dg sync。
- * 落ちたセッションの見直しの Run には、前景で動いている今回の見直し役が結果を書いているかもしれない。次の見直しの起動が振り分けて閉じる）
+ * 同じフックの中で閉じない）。reviewSession を渡せば、書き終わり待ちの見直しの Run のうちそのセッションと別のセッションのものを閉じない（dg sync。
+ * 落ちたセッションの見直しの Run には、前景で動いている今回の見直し役が結果を書いているかもしれない。次の見直しの起動が振り分けて閉じる）。
+ * 失敗の印の見直しの Run は、別のセッションのものも閉じる：その Run には run review-result が書けない（拒んで dg sync を案内する）ので
+ * 今回の結果は入っておらず、ここで閉じないと、前景の見直し役（起動のフックは返った後にしか来ない）の拒否を解く手がない
  */
 export async function closeStoppedRuns(
   ctx: CommandContext,
@@ -866,7 +873,12 @@ export async function closeStoppedRuns(
     if (markedAt === null) continue;
     if (session !== undefined && run.session !== session) continue;
     if (markedBefore !== undefined && markedAt >= markedBefore) continue;
-    if (run.step === REVIEW_STEP && openedInOtherSession(run, reviewSession)) continue;
+    if (
+      failedAt === undefined &&
+      run.step === REVIEW_STEP &&
+      openedInOtherSession(run, reviewSession)
+    )
+      continue;
     if (failedAt === undefined) {
       // まだ書き終わっていない記録は、待たずに次の機会に回す
       if (!(await hooksOf(run.agent)!.transcriptSettled(transcript))) continue;
@@ -963,7 +975,8 @@ async function hasPrOf(ctx: CommandContext, ticket: Ticket): Promise<boolean> {
 
 /**
  * セッションの終わり（RN-7）。このセッションのサブエージェントの Run（記録の場所がサブエージェントの記録のもの）のうち開いたままのものを閉じる。
- * step を終えた事実があれば成功で閉じ、なければ見直し・手直しなどは interrupted、実装は PR（PR を使わない形は開始より後のコミット）がないので failure。親が自分で進める Run は残す
+ * step を終えた事実があれば成功で閉じ、なければ見直し・手直しなどは interrupted、実装は PR（PR を使わない形は開始より後のコミット）がないので failure。親が自分で進める Run は残す。
+ * 止まった Run の扱いが失敗した印の残った Run を成功で閉じるときは、ほかのやり直しと同じく、初めに失敗した時刻で閉じる
  */
 async function sessionEnd(
   ctx: CommandContext,
@@ -983,13 +996,16 @@ async function sessionEnd(
       continue;
     try {
       const ticket = ctx.store.tickets.get(run.ticket)?.data;
+      const failedAt = await readStopFailed(ctx.repo, run.id);
       const current = await bindPending(ctx, run, ticket, view, warnings);
       const decided = await resultOf(ctx, current, ticket);
       const claimStep = ticket ? OPENED_STEPS.claim : undefined;
       const closing =
-        decided.result === "success" || run.step === claimStep
-          ? decided
-          : { result: "interrupted" as const, error: OPEN_AT_SESSION_END_ERROR };
+        decided.result === "success"
+          ? { ...decided, finishedAt: failedAt }
+          : run.step === claimStep
+            ? decided
+            : { result: "interrupted" as const, error: OPEN_AT_SESSION_END_ERROR };
       await closeSubagentRun(ctx, current, transcript!, closing, view, warnings);
     } catch (e) {
       warnings.push(
