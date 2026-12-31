@@ -1,0 +1,62 @@
+id: p226
+tickets: [t1590, t1593, t1594, t1595, t1596, t1591, t1597, t1598, t1600, t1592, t1599]
+after:
+  t1591:
+    - t1590
+  t1597:
+    - t1596
+  t1598:
+    - t1595
+  t1600:
+    - t1593
+  t1592:
+    - t1591
+  t1599:
+    - t1594
+    - t1598
+pending_approval: true
+details:
+  t1590:
+    scope: base を Epic・Iteration から取るチケットの着手の拒否の案内と、guide・ヘルプ・usage（英日）の説明。拒否する条件は変えない
+    approach: 案内を決める純粋な関数で、git.base_branch が読めない原因ごとに直し方を分け、組み合わせをその関数のテストで網羅する
+    tier: standard
+  t1593:
+    scope: フックが保留の見直しの結果と手直しの理由を Run に移す順序。記録の形と、ロックを待つ長さは変えない
+    approach: Run に書き終えてから保留を消す順にし、やり直しで二重に記録しない見分け方を先に決めて、失敗を挟むテストで守る
+    tier: heavy
+  t1594:
+    scope: 実機のテストの後始末と、時間に左右される確かめ方。製品のコードは変えない
+    approach: 選択と小窓を必ず片付け、消える知らせは撮影の前に確かめ、時間切れのテストは偽のコマンドが書き終えたことを待てる形にする。上限を延ばすだけにしない
+    tier: standard
+  t1595:
+    scope: リモートに届かないときの既定のブランチの読み方のテストと、dg mcp が入力の失敗・閉じで止まること
+    approach: 既定のブランチは今の結合テストに 1 例足し、dg mcp は入力の終わり・失敗・閉じを同じ終わり方にまとめて、処理中の呼び出しがある例で確かめる
+    tier: standard
+  t1596:
+    scope: development.md の 3 か所。検査の道具は変えない
+    approach: audit が見ないパッケージは、audit を広げずに、確かめ方と直し方を文書に書く
+    tier: light
+  t1591:
+    scope: DATA_HISTORY_UNRELATED の戻し方の、ほかのクローンの手順。dg の振る舞いは変えない
+    approach: 先に 2 つ目のクローンのテストで通る手順を確かめ、その手順を guide と usage（英日）に書く
+    tier: standard
+  t1597:
+    scope: 起票の補足の 2 点と、development.md・CLAUDE.md の 2 か所の文
+    approach: 上限を超えたら変えるファイルが重ならないように分け、origin のない直しは origin_cause のある直しと別のチケットにする、と決めて書く
+    tier: light
+  t1598:
+    scope: dg init がリモートの既定のブランチを git.base_branch に書く条件と、その警告の文
+    approach: 判定の純粋な関数にデータのブランチ名を渡し、当たれば既定がわからないときと同じ扱いにする
+    tier: standard
+  t1600:
+    scope: 実行中の記録を消してよいかの判定の通らない分岐と、重なるテスト。振る舞いは変えない
+    approach: 集計のない場合の分岐とその 3 例を消し、record-running.test.ts だけが見ていた 2 点は残す
+    tier: standard
+  t1592:
+    scope: 置き場所の移動とブランチ名の変更の手順の文。dg sync の振る舞いは変えない
+    approach: 2 回目の警告の見方と、1 回目が止まらない場合を、usage（英日）と guide overview に同じ内容で書く
+    tier: light
+  t1599:
+    scope: 動作中にフォルダーが消えたときのエラーと、ないフォルダーでの dg guide の警告。git がないときのエラーは変えない
+    approach: 実行の失敗のときだけフォルダーの有無を調べ、t1564 の文を使い回す。速い経路の読むファイルを増やさない
+    tier: standard
