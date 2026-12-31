@@ -46,9 +46,51 @@ const DEPENDENCIES: [path: string, spec: string, restricted: boolean][] = [
   ["packages/web/src/rel-core.test.tsx", "../../core/test/helpers/workflow.js", false],
 ];
 
+/** core の *-judge.ts の見本：[置く位置, import 先, 落ちる理由の一部（null は通る）] */
+const JUDGES: [path: string, spec: string, reason: string | null][] = [
+  // 判定のファイルだけの制限
+  ["packages/core/src/commands/fs-judge.ts", "node:fs", "ファイルも子プロセスも使わない"],
+  ["packages/core/src/commands/fsp-judge.ts", "node:fs/promises", "ファイルも子プロセスも使わない"],
+  ["packages/core/src/commands/bare-fs-judge.ts", "fs", "ファイルも子プロセスも使わない"],
+  [
+    "packages/core/src/commands/cp-judge.ts",
+    "node:child_process",
+    "ファイルも子プロセスも使わない",
+  ],
+  ["packages/core/src/commands/cluster-judge.ts", "node:cluster", "ファイルも子プロセスも使わない"],
+  ["packages/core/src/commands/git-run-judge.ts", "../git/run.js", "git を呼ばない"],
+  ["packages/core/src/git/fs-judge.ts", "node:fs", "ファイルも子プロセスも使わない"],
+  ["packages/core/src/git/own-run-judge.ts", "./run.js", "git を呼ばない"],
+  ["packages/core/src/git/git-run-judge.ts", "../git/run.js", "git を呼ばない"],
+  // core の制限は判定のファイルでも効く
+  ["packages/core/src/commands/react-judge.ts", "react", "core は何にも依存しない"],
+  ["packages/core/src/commands/http-judge.ts", "node:http", "HTTP と通信のモジュール"],
+  [
+    "packages/core/src/commands/cli-judge.ts",
+    "../../../cli/src/main.js",
+    "他のパッケージを相対パス",
+  ],
+  ["packages/core/src/commands/adapter-judge.ts", "../agents/adapters/x.js", "特定の AI 製品"],
+  ["packages/core/src/git/react-judge.ts", "react", "core は何にも依存しない"],
+  ["packages/core/src/git/http-judge.ts", "node:http", "HTTP と通信のモジュール"],
+  ["packages/core/src/git/cli-judge.ts", "../../../cli/src/main.js", "他のパッケージを相対パス"],
+  ["packages/core/src/git/adapter-judge.ts", "../agents/adapters/x.js", "特定の AI 製品"],
+  // 読まない取り込みと、名前が run の別のファイルは通る
+  ["packages/core/src/commands/path-judge.ts", "node:path", null],
+  ["packages/core/src/commands/facts-judge.ts", "../git/facts-judge.js", null],
+  ["packages/core/src/commands/own-run-judge.ts", "./run.js", null],
+  ["packages/core/src/commands/model-run-judge.ts", "../model/run.js", null],
+  ["packages/core/src/git/model-run-judge.ts", "../model/run.js", null],
+  // 判定のファイルでなければ通る
+  ["packages/core/src/commands/git-run.ts", "../git/run.js", null],
+  ["packages/core/src/git/fs.ts", "node:fs", null],
+  ["packages/core/src/commands/fs-judge.test.ts", "node:fs", null],
+];
+
 /** 見本のファイル。path は設定の overrides の files と照らす、リポジトリの根からの位置 */
 const SAMPLES: Record<string, string> = {
   ...Object.fromEntries(DEPENDENCIES.map(([path, spec]) => [path, importOf(spec)])),
+  ...Object.fromEntries(JUDGES.map(([path, spec]) => [path, importOf(spec)])),
   "packages/web/src/fast-hook-value-import.ts": importOf("@deguboard/core/fast-hook"),
   "packages/web/src/value-import.ts":
     'import { progressOf } from "@deguboard/core";\nexport const f = progressOf;\n',
@@ -73,6 +115,8 @@ const SAMPLES: Record<string, string> = {
 interface Diagnostic {
   code: string;
   filename: string;
+  message: string;
+  help?: string;
 }
 
 let dir: string;
@@ -80,6 +124,8 @@ let dir: string;
 let linted = 0;
 /** ファイルごとの no-restricted-imports の指摘の数 */
 const restricted = new Map<string, number>();
+/** ファイルごとの no-restricted-imports の指摘の文 */
+const reasons = new Map<string, string>();
 
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "dg-oxlint-"));
@@ -109,6 +155,7 @@ beforeAll(async () => {
     if (d.code !== "eslint(no-restricted-imports)") continue;
     const file = d.filename.replaceAll("\\", "/");
     restricted.set(file, (restricted.get(file) ?? 0) + 1);
+    reasons.set(file, `${reasons.get(file) ?? ""}${d.message}\n${d.help ?? ""}\n`);
   }
 });
 
@@ -150,6 +197,13 @@ describe("web の import の制限（.oxlintrc.json）", () => {
 describe("パッケージの依存の向きと相対パスの制限（.oxlintrc.json）", () => {
   it.each(DEPENDENCIES)("%s から %s の import が落ちる：%s", (path, _spec, expected) => {
     expect(restricted.get(path) ?? 0).toBe(expected ? 1 : 0);
+  });
+});
+
+describe("core の *-judge.ts の import の制限（.oxlintrc.json）", () => {
+  it.each(JUDGES)("%s から %s の import の指摘：%s", (path, _spec, reason) => {
+    expect(restricted.get(path) ?? 0).toBe(reason === null ? 0 : 1);
+    if (reason !== null) expect(reasons.get(path)).toContain(reason);
   });
 });
 

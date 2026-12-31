@@ -1,6 +1,7 @@
 // .oxlintrc.json の no-restricted-imports の写しがずれていないことを確かめる（ADR-033）。
 // 同じファイルに当たる override は前の制限を上書きするので、狭い override には広い override の patterns を手で写している。
-// 片方だけ直すと黙って制限が抜けるので、テストの override が、本体の patterns から相対パスの制限だけを除いた写しであることを見る。
+// 片方だけ直すと黙って制限が抜けるので、テストの override が、本体の patterns から相対パスの制限だけを除いた写しであることと、
+// core の *-judge.ts の override が、本体の patterns をすべて含むことを見る。
 // web の paths も core の入口（package.json の exports）を手で写しているので、揃っていることを見る
 
 import { readFile } from "node:fs/promises";
@@ -44,6 +45,15 @@ describe(".oxlintrc.json の制限の写し", () => {
       );
     },
   );
+
+  it("core の *-judge.ts の override は、本体の patterns をすべて写してから制限を足す", async () => {
+    const { overrides } = await readConfig();
+    const main = restrictionOf(overrides, "packages/core/**").patterns;
+    const judge = restrictionOf(overrides, "packages/core/**/*-judge.ts").patterns;
+    const gitJudge = restrictionOf(overrides, "packages/core/src/git/*-judge.ts").patterns;
+    expect(judge.slice(0, main.length)).toEqual(main);
+    expect(gitJudge.slice(0, judge.length)).toEqual(judge);
+  });
 
   // 書き忘れた入口は patterns の否定（!@deguboard/core）に当たり、web からの値の import が黙って通る
   it("web の paths は、core の package.json の exports の入口をすべて並べる", async () => {

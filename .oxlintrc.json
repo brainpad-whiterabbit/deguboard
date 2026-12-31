@@ -55,6 +55,120 @@
         ]
       }
     },
+    // 判定だけの関数を置く *-judge.ts は、ファイル・子プロセス・git を読む処理を直に取り込まない（間接の取り込みは見ない）。前の 4 つの patterns は上の packages/core/** の写し（ずれは test/lint/oxlint-copies.test.ts が捕まえる）
+    {
+      "files": ["packages/core/**/*-judge.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@deguboard/*",
+                  "deguboard-vscode",
+                  "vscode",
+                  "react",
+                  "react-dom",
+                  "react-dom/*"
+                ],
+                "message": "core は何にも依存しない（ADR-033）"
+              },
+              {
+                "group": [
+                  "node:http",
+                  "node:https",
+                  "node:net",
+                  "node:tls",
+                  "node:http2",
+                  "http",
+                  "https",
+                  "net",
+                  "tls",
+                  "http2"
+                ],
+                "message": "core は HTTP と通信のモジュールを import しない（ADR-033）"
+              },
+              {
+                "regex": "^\\.\\.?/(\\.\\./)*(packages/)?(cli|server|web|vscode)(/|$)",
+                "message": "core は他のパッケージを相対パスでも import しない（ADR-033）"
+              },
+              {
+                "regex": "^\\.\\.?/(\\.\\./)*agents/adapters(/|$)",
+                "message": "特定の AI 製品の Adapter は agents の外から import しない。agents/index.ts の一覧を通す（AG-5、ADR-033）"
+              },
+              {
+                "regex": "^(node:)?(fs|fs/promises|child_process|cluster)$",
+                "message": "*-judge.ts は判定だけを置き、ファイルも子プロセスも使わない。読むのはコマンドの側で行い、読んだ事実を引数で渡す（ADR-033）"
+              },
+              {
+                "regex": "^\\.\\.?/(.*/)?git/run(\\.[jt]s)?$",
+                "message": "*-judge.ts は判定だけを置き、git を呼ばない。読むのはコマンドの側で行い、読んだ事実を引数で渡す（ADR-033）"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    // git/ の中の *-judge.ts からは git/run.ts が ./run.js になる。commands/ の ./run.js は別のファイル（commands/run.ts）で取り込んでよいので、git/ だけ分ける。最後の 1 つのほかは上の写し
+    {
+      "files": ["packages/core/src/git/*-judge.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@deguboard/*",
+                  "deguboard-vscode",
+                  "vscode",
+                  "react",
+                  "react-dom",
+                  "react-dom/*"
+                ],
+                "message": "core は何にも依存しない（ADR-033）"
+              },
+              {
+                "group": [
+                  "node:http",
+                  "node:https",
+                  "node:net",
+                  "node:tls",
+                  "node:http2",
+                  "http",
+                  "https",
+                  "net",
+                  "tls",
+                  "http2"
+                ],
+                "message": "core は HTTP と通信のモジュールを import しない（ADR-033）"
+              },
+              {
+                "regex": "^\\.\\.?/(\\.\\./)*(packages/)?(cli|server|web|vscode)(/|$)",
+                "message": "core は他のパッケージを相対パスでも import しない（ADR-033）"
+              },
+              {
+                "regex": "^\\.\\.?/(\\.\\./)*agents/adapters(/|$)",
+                "message": "特定の AI 製品の Adapter は agents の外から import しない。agents/index.ts の一覧を通す（AG-5、ADR-033）"
+              },
+              {
+                "regex": "^(node:)?(fs|fs/promises|child_process|cluster)$",
+                "message": "*-judge.ts は判定だけを置き、ファイルも子プロセスも使わない。読むのはコマンドの側で行い、読んだ事実を引数で渡す（ADR-033）"
+              },
+              {
+                "regex": "^\\.\\.?/(.*/)?git/run(\\.[jt]s)?$",
+                "message": "*-judge.ts は判定だけを置き、git を呼ばない。読むのはコマンドの側で行い、読んだ事実を引数で渡す（ADR-033）"
+              },
+              {
+                "regex": "^\\./run(\\.[jt]s)?$",
+                "message": "*-judge.ts は判定だけを置き、git を呼ばない。読むのはコマンドの側で行い、読んだ事実を引数で渡す（ADR-033）"
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       "files": ["packages/server/**", "packages/vscode/**"],
       "rules": {
