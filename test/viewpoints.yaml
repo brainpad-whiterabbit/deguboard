@@ -504,7 +504,7 @@ frames:
     viewpoints: [B1, B3]
     varies: 止まる場所 × 再開する人とセッション
     priority: 高
-    tests: []
+    tests: [test/e2e/approval-resume.test.ts]
   install-uninstall:
     name: 導入と取り外し
     container: install-lifecycle
