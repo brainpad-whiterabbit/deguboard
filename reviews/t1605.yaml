@@ -1,0 +1,18 @@
+ticket: t1605
+rounds:
+  - at: 2026-12-31T05:09:08Z
+    findings:
+      - severity: heavy
+        category: mismatch with the documents
+        cause: implementation
+        file: test/viewpoints.yaml
+        line: 211
+        reason: H2 の checks「必須のツールがない・古いときは、直し方を示して止まる」が、要件とコードの振る舞いに合わない。(1) gh が要るのは dg pr ready・dg pr merge と PR の事実の照合だけ（docs/requirements.md の「必須ツール」）で、gh がなければ照合は PR の事実を不明として続ける（ST-5、packages/core/src/git/facts.ts の hasGh を使う所）。(2) 古い git を見るのは dg setup check だけで（packages/core/src/commands/setup-check.ts の MIN_GIT）、ほかのコマンドは版を見ず止まらない。止まるのは、git がないときと node が古いとき。この一覧は正本になるので、このまま必須ツールの版のフレームのテストを書くと、ない約束を確かめることになる。
+        fix: どの操作でも止まるとは読めない 1 行にする。例：「git・Node・gh がない・古いとき、それが要る操作は理由か直し方を示し、要らない操作は続けられる」。古い git は dg setup check が知らせるだけであることと食い違わない文にする。
+      - severity: light
+        category: wording of acceptance criteria
+        cause: ticket
+        file: test/viewpoints.yaml
+        line: 210
+        reason: 受け入れ条件 4 は H2 に当たる要件の ID がないとするが、AG-11（Node 24 より古い node では止まる）と CL-9（dg setup check が git の版を確かめる）が H2 の約束の一部に当たる。今は AG-11 が F1、CL-9 が E5 だけにあり、先頭のコメントの「checks は当たる要件の ID がない観点だけ」とも食い違う。PR はチケットと検討用のページのとおりで、原因はチケットの側。
+        fix: H2 の requirements に AG-11 と CL-9 を足して checks を消すか、今のままにするかを人が決める。足すなら受け入れ条件 4 の「G1・H2〜H4」も「G1・H3・H4」に直す（この場合、上の重い指摘は checks を消すことで解ける）。
