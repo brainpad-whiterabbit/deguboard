@@ -1,0 +1,48 @@
+id: p227
+tickets: [t1605, t1569, t1617, t1606, t1610, t1608, t1609, t1611]
+after:
+  t1606:
+    - t1605
+  t1610:
+    - t1606
+  t1608:
+    - t1569
+    - t1610
+  t1609:
+    - t1608
+  t1611:
+    - t1609
+pending_approval: true
+details:
+  t1605:
+    scope: test/viewpoints.yaml と先頭のコメントだけ。検査とテストのコードは含めない
+    approach: 観点図のページのデータ（観点 39・コンテナ 10・テストタイプ 3・フレーム 34・要件の当て先）を写し、テストファイルは空で始める
+    tier: heavy
+  t1569:
+    scope: core のテストの準備の写しだけ。テストの数と確かめることは変えない
+    approach: Run の既定の値と、写された準備を packages/core/test/helpers の補助かファイル内の補助にまとめる
+    tier: standard
+  t1617:
+    scope: 直に取り込む場合だけを lint で落とす。間接の取り込みと製品のコードは変えない
+    approach: .oxlintrc.json に *-judge.ts の制限を足し、core の今の制限が効いたままになることを見本のテストで確かめる
+    tier: standard
+  t1606:
+    scope: 対応の食い違いの検査と、check・check:pre-review・check:light への組み込み、development.md の短い決まり
+    approach: 食い違いを見つける処理をファイルを読まない関数に置き、種類ごとにテストする。未移行の数は出すだけにする
+    tier: standard
+  t1610:
+    scope: 承認待ちで止まり、別のセッションで再開してマージする流れ 1 本。細かい条件は足さない
+    approach: "同じ流れを確かめる今のテストがないかを先に調べ、review.mode: local と本物の git で CLI を通す"
+    tier: standard
+  t1608:
+    scope: Status の動きと PR の ready・マージの権限だけ。流れの段階とカンバンの管理の権限は触らない
+    approach: permission.test.ts で組み合わせを網羅し、わざと壊して新旧のテストが落ちることを確かめてから、git を通すテストを代表に絞る
+    tier: heavy
+  t1609:
+    scope: 着手の競争だけ。Iteration の開始と再開の競争は移さない
+    approach: ticket-claim-race.test.ts に集め、わざと壊して確かめてから元のファイルのテストを消す
+    tier: standard
+  t1611:
+    scope: 3 フレームの結果の比較と人の決定、決めた形に合わせた文書とデータの直し
+    approach: 試しの前と後のコミットを同じマシンで続けて測り、別のエージェントに観点を選ばせたぶれと合わせて表にし、人に決めてもらってから文書を直す
+    tier: heavy
