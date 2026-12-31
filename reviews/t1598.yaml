@@ -1,0 +1,11 @@
+ticket: t1598
+rounds:
+  - at: 2026-12-31T03:19:34Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/setup.ts
+        line: 155
+        reason: データのブランチ名を、データのリモートがコードのリモートと別でも、コードのリモートの既定のブランチと名前だけで比べている。データを別のリポジトリに置く構成（dg init --data-remote <別のリポジトリ> --data-branch master）で、コードの既定も master で main がないとき、コードの origin/master はふつうのブランチなのに git.base_branch に書かれず、存在しない main が書かれる。警告も「the default branch of origin, master, is a branch for kanban data」と事実と違うことを言い、current が master でも候補として示さない。この PR の前は master が書かれていたので後退で、受け入れ条件 2（ふつうのブランチのときの値は変わらない）に反する。一時リポジトリで 1 回動かして確かめた。
+        fix: このボードのデータのブランチ名と比べるのは、データのリモートがコードのリモートと同じか、ない（--no-data-remote）ときだけにする（例：ctx.repo.dataRemote が null でも codeRemote でもなければ dataBranch を渡さず、InitBaseFacts.dataBranch を省ける項目にする）。既定の名前 deguboard との比較は残す。decideInitBase のテストに、データが別のリモートにあり名前が同じ場合を足し、--base-branch のヘルプの this board's data branch も条件に合わせる。
