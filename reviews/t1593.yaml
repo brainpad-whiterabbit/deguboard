@@ -1,18 +1,39 @@
 ticket: t1593
 rounds:
-  - at: 2026-12-31T02:49:16Z
+  - at: 2026-12-31T03:11:26Z
     findings:
       - severity: heavy
         category: missed acceptance criteria
         cause: implementation
         file: packages/core/src/commands/hook.ts
-        line: 700
-        reason: 受け入れ条件 2（次のフックかセッションの終わりが手直しの理由を書き終える）を、修正ループのふつうの順で満たさない。順序：前景の手直しの起動のフックが bindPendingRetryReasons で Run のロックを取れずに終わる → 手直しの Run F1 は印なしで開いたまま、保留の理由は残る → 同じセッションで次の見直しを起動する → そのフックの openRun（引き取りなら adoptReviewRecord）が closePreviousFixRun → closeOpenedRun で F1 を success で閉じる。この経路は bindPending も bindPendingRetryReasons も通らないので、理由なしの F1 が Git に入る → SessionEnd には F1 が見えず、保留の理由は次の手直しの Run の開始より前なので捨てられる。dg sync の照合が手直しの Run を閉じる経路（closeOpenedRunUnlessClosed）も同じ。SubagentStop で失敗した背景の手直しも同じ。テストは失敗の直後に SessionEnd を呼ぶ形だけなので通る。PR の本文の「途中のほかのフックは拾わず、セッションの終わりが書く」は、間に次の見直しが入ると成り立たない
-        fix: 手直しの Run を閉じる共通の処理（run.ts の closeOpenedRun で opener が reclaim のとき）で、closeRun の前に保留の理由を結び付ける。取る順は 書き込みのロック → Run のロック → 保留のロック で今の順と矛盾しない。前景の次の手直しが置いた理由を前の Run に入れないよう、区切り（次の Run の開始）より前に置いた理由だけを対象にし、残りは保留に残す。失敗の後に次の見直しの起動と sync が F1 を閉じても、理由が 1 回だけ入ることをテストに足す
+        line: 679
+        reason: "受け入れ条件 1（見直しの結果を次のフックかセッションの終わりが書き終える）を、修正ループのふつうの順で満たさない。手直しの理由で前回指摘した形の、見直しの側。順序：前景の見直し役 1 が結果を保留にして返る → 起動のフックが見直しの Run R1 を開き、bindPending が回か Run のロックを取れずに終わる（R1 は review: null、waiting_since も settling_since も null のまま開いて残り、保留も残る） → 同じセッションで手直しを起動する。このフックは closeStoppedRuns が settling_since のない Run を飛ばし、openRun が閉じるのは手直しの Run だけなので、R1 にも保留にも触れない → 次の見直し役 2 の run review-result が、開いたままの R1 を書く先に選んで結果 2 を書く（run.ts の running）。続く keep が takePendingReview で保留の結果 1 を消し、putReviewRound と adoptPendingRounds が結果 1 の回も置き換える → 見直し 2 の起動のフックは、R1 が同じセッションで開いているので二重起動として Run を開けない → SessionEnd は R1 を結果 2 で閉じる。結果 1 はどの Run にも入らず、2 回の見直しが 1 回になる。R1 の head は見直し 1 の先端のままなので、結果 2 は dg gate で古い見直しと判定されうる。テストは失敗の直後に同じ SubagentStop か SessionEnd を呼ぶ形だけなので通る。PR の本文の「同じチケットの次の Run の開始（次の見直しの起動・引き取り）が書き終える。どれが先に来ても」は、見直しの結果では成り立たない（コードの根拠による。再現はしていない）"
+        fix: 結び付けに失敗して残った Run を、次のフックで拾う。例：closeStoppedRuns の対象に、同じセッションのサブエージェントの Run のうち、動いている印（live）がなく waiting_since も settling_since もないもの（止まった処理が途中で失敗した形）を足し、stopSubagentRun をやり直す。手直しの起動のフックでも、openRun の前か後のこの掃除で R1 が結果 1 で閉じるので、見直し 2 は自分の Run を持てる。見直しの結び付けの失敗 → 手直しの起動 → 次の見直しの順で、結果 1 と 2 が別々の Run に 1 回ずつ入ることをテストに足す
       - severity: heavy
-        category: missed acceptance criteria
+        category: documents
         cause: implementation
-        file: packages/core/src/run/record.ts
-        line: 396
-        reason: 受け入れ条件 3（やり直しても同じ理由が二重に記録されない）を満たさない順序がある。unrecordedReasons は Run の理由の末尾だけを保留の先頭と比べる。順序：保留 [A] を Run に書く → 保留を消す前に止まる（unlink の失敗も握りつぶすので同じ）→ Run は開いたまま、再開したサブエージェントの run retry-reason が B を Run に直接足す（appendRetryReasons は保留を見ない）→ 次の結び付けで末尾 [B] が [A] と合わず、A をもう一度書く。一時ディレクトリで record.js の関数をこの順に 1 回呼び、retry_reasons が [A, B, A]、つまり二重になることを確かめた。コメントと PR の本文は、見誤るのは同じ文を直接書いたときだけとしており、この場合を挙げていない
-        fix: 文の一致で推し量らず、書いたことを事実で見分ける。例：Run に書く前に、保留のファイルに書く先の Run の ID と、そのときの Run の理由の数を残し、やり直しではその位置からの並びが保留と同じかで書いたかを決める（同じ文を直接書いた場合の見誤りも減る）。A を書いた後に B が直接足された形のテストを足し、コメントの見誤る条件を直す
+        file: docs/adr/ADR-025-runs-by-hooks.md
+        line: 53
+        reason: 「Run のない間の書き込みは deguboard-local に保留する」の節が「見直しの結果とやり直しの理由は…フックがその Run を閉じるときに結び付ける」のまま残っている。この PR で、やり直しの理由は次の Run の開始・dg sync の照合・チケットの操作が閉じるときも結び付くようになり、同じ約束の requirements.md RN-8 からは「フックが」を外したのに、ADR は直していない。この PR が誤りにした記述が ADR に残る
+        fix: 同じ PR でこの文を直す。例：見直しの結果はフックが、やり直しの理由は手直しの Run を閉じる処理が、その Run を閉じるときに結び付ける（細部は足さない）
+      - severity: light
+        category: robustness
+        cause: ticket
+        file: packages/core/src/commands/hook.ts
+        line: 530
+        reason: closeStaleRuns（別のセッションの落ちた残りを閉じる処理）は bindPending も bindPendingRetryReasons も通らずに interrupted で閉じる。結び付けに失敗した後、SessionEnd が届かずにセッションが落ちると、次のセッションの起動のフックが理由か結果なしで Run を閉じ、残った保留は次の Run の開始より前なので捨てられる。ロックの失敗とセッションの落ちが重なるときだけで、前からの動き。PR の本文にも残る場合として書いてある。受け入れ条件は落ちたセッションを挙げていないので軽い指摘にする
+        fix: 直すなら、closeStaleRuns が閉じる前に、その Run の開始から今の起動の時刻より前に置いた保留だけを結び付ける。直さないなら PR の本文の説明のままでよい
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/run.ts
+        line: 1085
+        reason: run retry-reason が保留にしたときの警告「The hook links them when it closes the fix Run」が、この PR で直したヘルプ（次の Run の開始か dg sync も結び付ける）と合わない。ふつうはフックが結び付けるので、誤った操作には導かない
+        fix: 「They are linked when the fix Run is closed」のように、閉じる側を限らない文にする
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/run.ts
+        line: 442
+        reason: 手直しのコミットで、参考の節にない run.ts・run-close-judge.ts・reconcile-judge.ts・sync.ts とそのテスト、docs/requirements.md に広がった。前回の重い指摘が求めた、閉じる側の結び付けに要る広がりで、範囲の外の変更は見当たらない
+        fix: コードの直しは要らない
