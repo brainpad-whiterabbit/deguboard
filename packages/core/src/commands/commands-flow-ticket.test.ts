@@ -1,6 +1,7 @@
 // チケットの流れのうち、遷移の制約・依存・担当・起票者・import・update・check と、Epic と Iteration
 // 同期を確かめないテストはデータのリモートのない initializedLocalFixture で回す（即時の操作のたびの取り込みと push を省く）。
-// 2 つの clone が claim・Iteration の start・reopen を競う（即時の操作の取得。SY-3）テストだけ、リモート付きの initializedFixture で回す
+// 2 つの clone が Iteration の start・reopen を競う（即時の操作の取得。SY-3）テストだけ、リモート付きの initializedFixture で回す。
+// claim の競争は ticket-claim-race.test.ts
 
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -579,22 +580,6 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     const released = await runCommand(ticketUnclaim, ctx, { ticket: "t1", force: true });
     expect(released.data.assignee).toBeUndefined();
     expect(await readFile(file, "utf8")).not.toContain("claimed_by");
-  });
-
-  it("同じチケットを 2 つの clone が claim すると、負けた側は CLAIM_LOST で assignee を書き換えない", async () => {
-    const f = await initializedFixture();
-    const a = await reopenInitialized(f);
-    await runCommand(ticketCreate, a, { title: "A" });
-    const racer = await racingWith(f, "agent", (b) =>
-      runCommand(ticketClaim, b, { no_worktree: true, ticket: "t1", approved_by: "human" }),
-    );
-    await expect(
-      runCommand(ticketClaim, racer, { no_worktree: true, ticket: "t1", approved_by: "human" }),
-    ).rejects.toMatchObject({
-      code: "CLAIM_LOST",
-    });
-    expect(racer.store.tickets.get("t1")?.data.assignee).toBe("b/agent");
-    expect((await git(racer.repo.dataDir, ["status", "--porcelain"])).stdout).toBe("");
   });
 
   it("ticket list の query は前後の空白を除き大文字小文字を区別せず、番号・タイトル・ラベルの部分一致で当たり、空白だけならすべてに当たる", async () => {

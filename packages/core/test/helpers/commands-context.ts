@@ -58,7 +58,7 @@ export async function initializedFixture(): Promise<Fixture> {
  * 文脈は reopenInitialized で開く。
  *
  * データのリモートのない雛形で回すファイル（同期を確かめない。押し出しや取得を確かめる数件だけリモート付きの雛形に残す）：
- * - commands-flow-ticket・commands-plan：遷移・担当・Plan の判定。2 つの clone の claim・start・reopen の競合（SY-3）と
+ * - commands-flow-ticket・commands-plan：遷移・担当・Plan の判定。2 つの clone の start・reopen の競合（SY-3）と
  *   plan create の即時の push の 1 件だけリモート付き
  * - run・hook：Run の記録とフック。push.mode auto の finish の push（run の RN-3）と、手直しの Run を閉じる作業ブランチの push（hook）だけリモート付き
  * - workflow：Workflow の検証と書き込み。workflow set の push.mode auto の push と別の clone での読み取りだけリモート付き
@@ -67,7 +67,7 @@ export async function initializedFixture(): Promise<Fixture> {
  * リモート付きのまま残すファイル（同期・取り込み・push・リモート・即時の操作の取得そのものを確かめる）：
  * commands・config・commands-offline・commands-data-remote・commands-data-branch（書き込みの単位・push の再送・git の起動の上限・
  * リモートの有無と別のリポジトリ）、sync-reconcile・ticket-claim-again・pr・gate・orphan-review（作業ブランチの push と
- * PR の照合・sync の取り込み）、ticket-claim-setup（claim の取得と作業ブランチ）、history（浅い clone の fetch）、git/ の各テスト（取り込み・
+ * PR の照合・sync の取り込み）、ticket-claim-setup（claim の取得と作業ブランチ）、ticket-claim-race（claim の競争）、history（浅い clone の fetch）、git/ の各テスト（取り込み・
  * マージドライバ・採番の振り直し）、cli の program・mcp と server の app（入口から init と push を通す）
  *
  * 上の 2 つの一覧は、t1078 で時間を測って見直したファイルだけを分けたもの。一覧にないファイル（core の ask・iteration-next・
@@ -159,18 +159,25 @@ export async function fresh(ctx: CommandContext): Promise<CommandContext> {
   return ctx;
 }
 
-/** 最初の push の直前に rival を 1 度だけ済ませる文脈を開く。相手が先に push し、この文脈の push が負ける競合を作る */
-export function openRacer(
-  opts: ContextOptions,
+/** 最初の push の直前に rival を 1 度だけ済ませる差し込み。開いた後の文脈（agentWithRuns など）の hooks に置く */
+export function rivalBeforePush(
   rival: () => Promise<unknown>,
-): Promise<CommandContext> {
+): NonNullable<CommandContext["hooks"]> {
   const hooks = {
     beforePush: async () => {
       hooks.beforePush = async () => {};
       await rival();
     },
   };
-  return openContext({ ...opts, hooks });
+  return hooks;
+}
+
+/** 最初の push の直前に rival を 1 度だけ済ませる文脈を開く。相手が先に push し、この文脈の push が負ける競合を作る */
+export function openRacer(
+  opts: ContextOptions,
+  rival: () => Promise<unknown>,
+): Promise<CommandContext> {
+  return openContext({ ...opts, hooks: rivalBeforePush(rival) });
 }
 
 /**

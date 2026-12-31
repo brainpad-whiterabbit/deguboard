@@ -394,7 +394,7 @@ frames:
     viewpoints: [A2, D3]
     varies: 相手の変更（同じチケット・別のチケット）× push の結果
     priority: 高
-    tests: []
+    tests: [packages/core/src/commands/ticket-claim-race.test.ts]
   offline-create:
     name: 届かないときの起票
     container: git-integration
