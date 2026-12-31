@@ -181,6 +181,26 @@ describe("checkSetup：Git リポジトリ", () => {
     ]);
   });
 
+  it("確かめるフォルダがないか、フォルダでなければ、git init を勧めずに、そのことを返す（t1564）", async () => {
+    const dir = await tempDir();
+    const file = path.join(dir, "file");
+    await writeFile(file, "");
+    for (const [cwd, message] of [
+      [path.join(dir, "missing"), "does not exist"],
+      [file, "is not a directory"],
+    ] as const) {
+      const items = byId(await checkSetup({ cwd, env: await emptyEnv() }));
+      expect(items.git.status).toBe("ok");
+      expect(items.repository).toMatchObject({
+        status: "unmet",
+        state: "no_directory",
+        message: expect.stringContaining(`${cwd} ${message}`),
+        fix: [],
+      });
+      expect(items.board.status).toBe("pending");
+    }
+  });
+
   it("直すコマンドのとおりに git init すると満たす", async () => {
     const dir = await tempDir();
     await runProcess(dir, "sh", ["-c", "git init"]);

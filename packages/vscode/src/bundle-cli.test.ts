@@ -74,6 +74,28 @@ describe("同梱の dg の束ね方（vite.cli.config.ts）", () => {
     }
   });
 
+  it("ライセンスの一覧は、束ねた依存と、MCP SDK が先に束ねて入れているパッケージの両方を、文つきで 1 度ずつ載せる（t1555）", async () => {
+    const text = await readFile(path.join(outDir, "THIRD_PARTY_LICENSES.md"), "utf8");
+    // 版は依存を上げるたびに変わるので、名前だけを比べる（SDK の中の版の食い違いはビルドが止める）
+    const sections = text.split(/^## (?=.+ - \d\S* \([^()]+\)$)/m).slice(1);
+    const names = sections.map((s) => s.slice(0, s.indexOf(" - ")));
+    expect(names.sort()).toEqual([
+      "@modelcontextprotocol/core",
+      "@modelcontextprotocol/server",
+      "@opentelemetry/api",
+      "ajv",
+      "ajv-formats",
+      "commander",
+      "content-type",
+      "fast-deep-equal",
+      "fast-uri",
+      "json-schema-traverse",
+      "yaml",
+      "zod",
+    ]);
+    for (const s of sections) expect(s).toMatch(/Copyright|Apache License/);
+  });
+
   // NODE_COMPILE_CACHE は環境に置かず、入口の呼び出しだけで既定の置き場所（TMPDIR の下）が使われることを確かめる（t780）。
   // 置き場所は TMPDIR で一時ディレクトリに隔離する。入口の呼び出しを消すと、置き場所もキャッシュのファイルもできない
   const envWithTmpDir = (dir: string): NodeJS.ProcessEnv => {

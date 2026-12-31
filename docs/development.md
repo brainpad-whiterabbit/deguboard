@@ -49,8 +49,8 @@ mise run dg -- guide done      # マージ後の後始末
   cd ../deguboard.worktrees/<ブランチ名> && mise trust && mise run setup
   ```
 
-- PR は `gh pr create --base <チケットの base>`（ふだんは `main`）で出し、本文にチケットの ID（`t12`）を書く。Core に固定した照合のきっかけ（[ADR-003](adr/ADR-003-status-and-workflow.md)）で、下書きでない PR が開けば `dg sync` が review に、マージされれば done に進める（`gh` が要る）
-- 画面の見た目を変える PR は、変えた画面のスクリーンショットを本文に載せる。左パネルとパネルの画面は `mise run test:vscode` が VS Code の実機でライトとダークを `test/vscode/screenshots/` に出したものを既定とする（「`packages/vscode`」の節。ほかの画面を撮るときは `test/vscode/sidebar.vscode.ts` に操作を足す。導入のチェックリストは dg init していないフォルダが要るので `test/vscode/onboarding.vscode.ts`）。`dg serve` で撮るのは VS Code を起動できないときだけとし、Playwright MCP で一時リポジトリの `dg serve` を `?surface=` の配置で開き（「`packages/web`」の節）、ライトとダーク（`browser_emulate_media` の `colorScheme`）で撮る。幅の目安は sidebar が 360×800、panel が 960×800。画像は orphan ブランチ `pr-screenshots` の `<チケット ID>/` に置く（作業ブランチに入れるとマージで base に入る）
+- PR は `gh pr create --base <base>` で出す（向き先と、本文に書く ID の規約は [CLAUDE.md](../CLAUDE.md)）。Core に固定した照合のきっかけ（[ADR-003](adr/ADR-003-status-and-workflow.md)）で、下書きでない PR が開けば `dg sync` が review に、マージされれば done に進める（`gh` が要る）
+- PR に載せるスクリーンショット（要る PR と画像の置き場所の規約は [CLAUDE.md](../CLAUDE.md#ブランチprマージ)）の撮り方と貼り方。左パネルとパネルの画面は `mise run test:vscode` が VS Code の実機でライトとダークを `test/vscode/screenshots/` に出したものを既定とする（「`packages/vscode`」の節。ほかの画面を撮るときは `test/vscode/sidebar.vscode.ts` に操作を足す。導入のチェックリストは dg init していないフォルダが要るので `test/vscode/onboarding.vscode.ts`）。`dg serve` で撮るのは VS Code を起動できないときだけとし、Playwright MCP で一時リポジトリの `dg serve` を `?surface=` の配置で開き（「`packages/web`」の節）、ライトとダーク（`browser_emulate_media` の `colorScheme`）で撮る。幅の目安は sidebar が 360×800、panel が 960×800。画像は次の手順で `pr-screenshots` の `<チケット ID>/` に push する
 
   ```sh
   git fetch origin pr-screenshots
@@ -64,7 +64,7 @@ mise run dg -- guide done      # マージ後の後始末
 
   本文には、出たコミット SHA を入れた `![カンバン（ライト）](https://github.com/brainpad-whiterabbit/deguboard/blob/<SHA>/t12/board-light.png?raw=true)` で貼る（SHA で固定し、`?raw=true` で private リポジトリでも出る）。`pr-screenshots` は消さない（PR の画像が切れる）
 
-- マージは `main` の worktree から行う。エージェントは、人がマージを承認してから `dg pr merge` で行い（承認者を `--approved-by human` で渡す。品質ゲートを満たすときだけ gh を呼び、`--delete-branch` なら gh を呼ぶ前に作業ブランチの worktree を消し、マージに失敗したらそれを戻して worktree.setup を回し直す（PR がマージ済みなら戻さず、失敗は warnings に出す）。worktree は先に消さない）。`--method` を省けば、普通のチケットは squash、統合チケットはマージコミットで入る。品質ゲートを満たさない PR も、満たさない条件を示して人に聞き、承認されたら同じコマンドでマージする（承認で越えられないのは PR の状態・衝突・判定した先端・base の今の先端を含むこと（含まないときは base を取り込んで push し直す。統合チケットは、base に自分の変更がなければ含まなくても満たす。`dg gate --help`）。人に `gh` を打ってもらわない）
+- マージは `main` の worktree から行う。エージェントは、人がマージを承認してから `dg pr merge` で行い（承認者を `--approved-by human` で渡す。品質ゲートを満たすときだけ gh を呼び、`--delete-branch` なら gh を呼ぶ前に作業ブランチの worktree を消し、マージに失敗したらそれを戻して worktree.setup を回し直す（PR がマージ済みなら戻さず、失敗は warnings に出す）。worktree は先に消さない）。`--method` を省けば、dg が [CLAUDE.md](../CLAUDE.md#ブランチprマージ) の規約の方式を選ぶ。品質ゲートを満たさないときは、満たさない条件を示して人に聞き、承認されたら同じコマンドを打つ（人に `gh` を打ってもらわない）。承認で越えられない条件と、base の今の先端を含まないときの直し方は `dg gate --help`
 
   ```sh
   mise run dg -- pr merge <チケット ID> --approved-by human --delete-branch
