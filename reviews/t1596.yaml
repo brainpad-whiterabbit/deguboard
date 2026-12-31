@@ -1,0 +1,18 @@
+ticket: t1596
+rounds:
+  - at: 2026-12-31T02:32:48Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/development.md
+        line: 207
+        reason: 「pnpm のままでは見えない」は何が見えないのかがわからない。リポジトリの lockfile に対する pnpm audit のことなら前の文の繰り返しで、一時のディレクトリでも pnpm では確かめられないという意味に読むと、その根拠が書かれていない。また npm を直に案内していて、同じ文書のほかの箇所（mise exec -- pnpm）と形が揃わない（手順そのものは一覧の 6 つで回し、動くことを確かめた）
+        fix: 「pnpm のままでは見えない」を消すか、npm を使う理由を具体的に書く。npm は mise exec -- npm の形にすると揃う
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/development.md
+        line: 75
+        reason: 「build だけでは古い node_modules が残る」という理由が 44 行目と 75 行目に重複している
+        fix: 75 行目の最後の 1 文を消し、理由は 44 行目だけに残す
