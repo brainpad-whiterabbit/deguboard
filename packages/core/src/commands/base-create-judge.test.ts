@@ -159,8 +159,26 @@ describe("Epic・Iteration の base を作るかの決定（decideBaseCreation�
       `Make the first commit on main, ${AGAIN}`,
     );
     expect(cannot({ ...absent({ unborn: true }), remote: undefined }).how).toBe(
-      `Make the first commit on main, or set config's git.base_branch to ${IN_REPO} (${SET}; this checkout is on master), ${AGAIN}`,
+      `Make the first commit on main, or commit on master, which this checkout is on, and set config's git.base_branch to it (dg config set git.base_branch master), ${AGAIN}`,
     );
+  });
+
+  it("最初のコミットの前に既定の base でないブランチにいるときは、git.base_branch をそれに変える前に、コミット（リモートがあれば push も）が要ると示す", () => {
+    const UNBORN =
+      "this checkout is on master, which has no commits yet: unless origin already has master, commit there and push it to origin first";
+    expect(cannot(absent({ unborn: true })).how).toBe(
+      `Make the first commit on main and push it to origin, or set config's git.base_branch to ${ON_ORIGIN} (${SET}; ${UNBORN}), or ${E1}, ${AGAIN}`,
+    );
+    expect(cannot(absent({ unborn: true, local: true })).how).toBe(
+      `Push main to origin (git push origin main), or set config's git.base_branch to ${ON_ORIGIN} (${SET}; ${UNBORN}), or ${E1}, ${AGAIN}`,
+    );
+    // 作る base と同じブランチにいるときと、今いるブランチがわからないときは、それを git.base_branch の候補として示さない
+    for (const current of ["feature/pay", undefined]) {
+      expect(cannot({ ...absent({ unborn: true, current }), remote: undefined }).how).toBe(
+        `Make the first commit on main, ${AGAIN}`,
+      );
+      expect(cannot(absent({ unborn: true, current })).how).toContain(`(${SET}),`);
+    }
   });
 
   it("既定の base のブランチがなければ、どの原因でも、そこから base を作るコマンドを勧めない", () => {
@@ -170,7 +188,12 @@ describe("Epic・Iteration の base を作るかの決定（decideBaseCreation�
           for (const unborn of [true, false]) {
             const { how } = cannot({ ...absent({ local, unborn }), remote, base });
             expect(how).not.toMatch(/Create the branch yourself|git branch |:refs\/heads\//);
-            expect(how).toContain(SET);
+            // リモートのない最初のコミットの前は、もうあるブランチがないので、今いるブランチにコミットしてから変えるよう示す
+            expect(how).toContain(
+              !remote && unborn
+                ? "commit on master, which this checkout is on, and set config's git.base_branch to it (dg config set git.base_branch master)"
+                : SET,
+            );
           }
   });
 

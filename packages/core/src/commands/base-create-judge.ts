@@ -84,15 +84,21 @@ const whenReachable = (remote: string | undefined) =>
 /**
  * 既定の base（git.base_branch）のブランチがないときの直し方。既定の base から base を作るコマンドは必ず失敗するので示さず、
  * ない原因に合う手を先に示す：手元にだけあるなら push、最初のコミットの前ならコミット、ほかは git.base_branch の変更。
- * 逃げ道の Epic・Iteration の base は、作る元がないので、もうあるブランチに限る
+ * 逃げ道の Epic・Iteration の base は、作る元がないので、もうあるブランチに限る。
+ * 最初のコミットの前は、今いるブランチもまだないので、git.base_branch をそれに変える前にコミット（リモートがあれば push も）が要ると示す
  */
 function missingFallbackHow(
   f: BaseCreationFacts,
   missing: Extract<FallbackBranch, { kind: "absent" }>,
 ): string {
   const { current } = missing;
-  const elsewhere = current !== undefined && current !== f.fallback;
-  const here = elsewhere && current !== f.base ? `; this checkout is on ${current}` : "";
+  // 今いるブランチが、git.base_branch の新しい値の候補になるか（作る base と同じなら、候補として示さない）
+  const candidate = current !== f.fallback && current !== f.base ? current : undefined;
+  const commitFirst =
+    missing.unborn && f.remote
+      ? `, which has no commits yet: unless ${f.remote} already has ${candidate}, commit there and push it to ${f.remote} first`
+      : "";
+  const here = candidate !== undefined ? `; this checkout is on ${candidate}${commitFirst}` : "";
   const existing = f.remote
     ? `a branch that is on ${f.remote}`
     : "a branch that this repository has";
@@ -107,7 +113,11 @@ function missingFallbackHow(
     fixes.push(
       `Make the first commit on ${f.fallback}${f.remote ? ` and push it to ${f.remote}` : ""}`,
     );
-    if (f.remote || elsewhere) fixes.push(`set ${set}`);
+    if (f.remote) fixes.push(`set ${set}`);
+    else if (candidate !== undefined)
+      fixes.push(
+        `commit on ${candidate}, which this checkout is on, and set config's git.base_branch to it (${setBaseBranch(q(candidate))})`,
+      );
   } else fixes.push(`Set ${set}`);
   // 最初のコミットの前の、リモートのないリポジトリには、base にできるブランチがない
   if (f.remote || !missing.unborn)
