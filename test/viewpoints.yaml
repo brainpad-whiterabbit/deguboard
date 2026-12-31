@@ -294,7 +294,9 @@ frames:
     viewpoints: [A1, B1, B2]
     varies: 今の状態 × 移る先 × 主体 × 方針の値
     priority: 高
-    tests: []
+    tests:
+      - packages/core/src/commands/permission.test.ts
+      - packages/core/src/workflow/workflow.test.ts
   merge-eligibility:
     name: マージの可否
     container: decision-rules

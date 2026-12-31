@@ -1583,115 +1583,50 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
     });
   const mergeCall = (tip: string) => `pr merge 7 --squash --match-head-commit ${tip}`;
 
-  it("review → done が ask_unless_auto（土台の Workflow の値）：エージェントのマージは --approved-by がなければ拒否され gh を呼ばず、付ければ通る。人は聞かずに通る", async () => {
+  // 値 × 主体 × 承認の渡し方の組み合わせと、今の Status ごとに越える境目は permission.test.ts が git なしで網羅する。
+  // ここの 3 件は、判定の結果が gh の呼び出し（拒否なら呼ばない）と PR のコメントにつながることを見る代表
+  it("review → done が ask_unless_auto（土台の Workflow の値）：エージェントのマージは --approved-by がなければ拒否され gh を呼ばず、付ければ通る。人は聞かずに通り、--auto は承認者にエージェントを PR のコメントに残す", async () => {
     const { ctx, human, tip, calls } = await mergeable();
     const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("TRANSITION_REJECTED");
-    expect(err!.message).toContain("asks for a person's approval for merging the PR of t1");
-    expect(err!.message).toContain("ask_unless_auto");
+    // t1 は in_progress のまま（照合していない）なので、手前の境目（anyone）の値も並ぶ（今の Status から飛ばす境目をすべて越える）
+    expect(err!.message).toBe(
+      "The Workflow asks for a person's approval for merging the PR of t1 (boundaries in_progress → review, review → done: anyone, ask_unless_auto)",
+    );
     expect(err!.detail).toContain("--approved-by human");
     expect(await calls()).toEqual([]);
     const approved = await runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" });
     expect(approved.data).toMatchObject({ action: "merge", approved_by: "eiki" });
     const byHuman = await runCommand(prMerge, human, { ticket: "t1" });
     expect(byHuman.data).toMatchObject({ action: "merge", approved_by: null });
-    expect((await calls()).filter((c) => c.startsWith("pr merge"))).toEqual([
-      mergeCall(tip),
-      mergeCall(tip),
-    ]);
-  });
-
-  it("ask_unless_auto は --auto のときだけ聞かずに通り、承認者にエージェントを PR のコメントに残す。always_ask と anyone の --auto は拒否され、always_ask は --approved-by が要る", async () => {
-    const { ctx, human, tip, calls } = await mergeable();
     const auto = await runCommand(prMerge, ctx, { ticket: "t1", auto: true });
     expect(auto.data).toMatchObject({ action: "merge", approved_by: "eiki/agent" });
+    // 人が聞かれずにしたマージは、コメントを残さない
     expect(await calls()).toEqual([
+      mergeCall(tip),
+      "api POST issues/7/comments body=Merged with `dg pr merge` by eiki/agent, after eiki approved the merge.",
+      mergeCall(tip),
       mergeCall(tip),
       "api POST issues/7/comments body=Merged with `dg pr merge` by eiki/agent, without asking a person (--auto, where the Workflow's value is ask_unless_auto; the approver is recorded as eiki/agent).",
     ]);
-    // --auto はエージェントのもので、人の承認（--approved-by）とは一緒に渡せない。どちらも gh を呼ぶ前に止まる
-    const byHuman = await rejected(runCommand(prMerge, human, { ticket: "t1", auto: true }));
-    expect(byHuman!.code).toBe("VALIDATION_FAILED");
-    const both = await rejected(
-      runCommand(prMerge, ctx, { ticket: "t1", auto: true, approved_by: "human" }),
-    );
-    expect(both!.code).toBe("VALIDATION_FAILED");
-    expect(both!.message).toContain("--auto cannot be combined with --approved-by");
-    await setBoundary(ctx, "review", "done", "always_ask");
-    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
-    expect(err!.code).toBe("TRANSITION_REJECTED");
-    expect(err!.message).toContain("always_ask");
-    // always_ask の案内は --auto を勧めない
-    expect(err!.detail).not.toContain("--auto");
-    const asked = await rejected(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
-    expect(asked!.code).toBe("TRANSITION_REJECTED");
-    expect(asked!.message).toContain(
-      // t1 は in_progress のまま（照合していない）なので、手前の境目（anyone）の値も並ぶ
-      "--auto goes ahead without asking only where the value is ask_unless_auto, and merging the PR of t1 is not such a place (boundaries in_progress → review, review → done: anyone, always_ask)",
-    );
-    expect(asked!.detail).toContain("--auto never skips this approval");
-    await runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" });
-    // 聞かない値（anyone）に付けた --auto も拒否する（聞かずに進めるのを ask_unless_auto の場面に限る）
-    await setBoundary(ctx, "review", "done", "anyone");
-    const free = await rejected(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
-    expect(free!.code).toBe("TRANSITION_REJECTED");
-    expect(free!.detail).toContain("run the command again without --auto");
-    expect((await calls()).filter((c) => c.startsWith("pr merge"))).toEqual([
-      mergeCall(tip),
-      mergeCall(tip),
-    ]);
   });
 
-  it("human_only はエージェントを --approved-by があっても拒否し、anyone と agent_only は聞かずに通す。agent_only は人を拒否し、人は --override の理由で越えて理由が PR のコメントに残る。エージェントの --override は値によらず拒否される", async () => {
+  it("workflow.yaml の review → done が agent_only：人のマージは拒否されて gh を呼ばず、--override の理由で越えて、理由が PR のコメントに残る", async () => {
     const { ctx, human, tip, calls } = await mergeable();
-    await setBoundary(ctx, "review", "done", "human_only");
-    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" }));
-    expect(err!.code).toBe("TRANSITION_REJECTED");
-    expect(err!.message).toContain("limits merging the PR of t1 to a person");
-    expect(await calls()).toEqual([]);
-    for (const decide of ["anyone", "agent_only"]) {
-      await setBoundary(ctx, "review", "done", decide);
-      expect((await runCommand(prMerge, ctx, { ticket: "t1" })).data).toMatchObject({
-        approved_by: null,
-      });
-    }
-    expect(await calls()).toEqual([mergeCall(tip), mergeCall(tip)]);
-
-    // review → done は上の繰り返しの最後の agent_only のまま。ここから後の呼び出しだけを見る
-    const before = (await calls()).length;
-    const since = async () => (await calls()).slice(before);
+    await setBoundary(ctx, "review", "done", "agent_only");
     await human.store.rescan();
     const byHuman = await rejected(runCommand(prMerge, human, { ticket: "t1" }));
     expect(byHuman!.code).toBe("TRANSITION_REJECTED");
     expect(byHuman!.message).toContain("leaves merging the PR of t1 to an agent");
     expect(byHuman!.detail).toContain("--override");
-    const byAgent = await rejected(
-      runCommand(prMerge, ctx, { ticket: "t1", override: "急ぎ", approved_by: "human" }),
-    );
-    expect(byAgent!.code).toBe("TRANSITION_REJECTED");
-    expect(byAgent!.message).toContain("--override is for a person only");
-    expect(await since()).toEqual([]);
+    expect(await calls()).toEqual([]);
     const forced = await runCommand(prMerge, human, { ticket: "t1", override: "緊急の修正" });
     expect(forced.data).toMatchObject({ action: "merge", approved_by: null });
-    expect(await since()).toEqual([
+    expect(await calls()).toEqual([
       mergeCall(tip),
       "api POST issues/7/comments body=Merged with `dg pr merge` by eiki. eiki forced it with --override: 緊急の修正",
     ]);
-  });
-
-  it("飛ばすマージ（in_progress のままのチケット）は、間の境目（in_progress → review）の値も効く", async () => {
-    const { ctx, tip, calls } = await mergeable();
-    // t1 は in_progress（照合していない）。review → done は ask_unless_auto だが、手前の境目が always_ask なので --auto は効かない
-    await setBoundary(ctx, "in_progress", "review", "always_ask");
-    const auto = await rejected(runCommand(prMerge, ctx, { ticket: "t1", auto: true }));
-    expect(auto!.code).toBe("TRANSITION_REJECTED");
-    expect(auto!.message).toContain("is not such a place");
-    const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
-    expect(err!.code).toBe("TRANSITION_REJECTED");
-    expect(err!.message).toContain("in_progress → review, review → done: always_ask");
-    await runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" });
-    expect((await calls()).filter((c) => c.startsWith("pr merge"))).toEqual([mergeCall(tip)]);
   });
 
   it("pr ready は in_progress → review の decide で判定し、承認者を PR のコメントに残す。品質ゲートを満たさなければ先に GATE_FAILED を返す", async () => {
@@ -1702,7 +1637,10 @@ describe("dg pr ready・dg pr merge の権限（境目の decide。WF-1）", () 
     await passedReview(ctx);
     const err = await rejected(runCommand(prReady, ctx, { ticket: "t1" }));
     expect(err!.code).toBe("TRANSITION_REJECTED");
-    expect(err!.message).toContain("taking the PR of t1 out of draft");
+    // 越えるのは in_progress → review だけ（review → done の値は並ばない）
+    expect(err!.message).toBe(
+      "The Workflow asks for a person's approval for taking the PR of t1 out of draft (boundaries in_progress → review: always_ask)",
+    );
     expect(await calls()).toEqual([]);
     const ready = await runCommand(prReady, ctx, { ticket: "t1", approved_by: "human" });
     expect(ready.data).toMatchObject({ action: "ready" });
@@ -1784,17 +1722,7 @@ describe("PR を使わない形の dg ready（review.mode: local。t1241）", ()
     const asked = await rejected(runCommand(ready, ctx, { ticket: "t1" }));
     expect(asked!.code).toBe("TRANSITION_REJECTED");
     expect(asked!.message).toContain("asks for a person's approval for moving t1 to review");
-    const auto = await rejected(runCommand(ready, ctx, { ticket: "t1", auto: true }));
-    expect(auto!.code).toBe("TRANSITION_REJECTED");
-    expect(auto!.detail).toContain("--auto never skips this approval");
-    const forced = await rejected(
-      runCommand(ready, ctx, { ticket: "t1", override: "急ぎ", approved_by: "human" }),
-    );
-    expect(forced!.message).toContain("--override is for a person only");
-    await setBoundary(ctx, "in_progress", "review", "human_only");
-    expect(
-      (await rejected(runCommand(ready, ctx, { ticket: "t1", approved_by: "human" })))!.code,
-    ).toBe("TRANSITION_REJECTED");
+    // 値と渡し方のほかの組み合わせは permission.test.ts が網羅する
     await setBoundary(ctx, "in_progress", "review", "agent_only");
     await human.store.rescan();
     const byHuman = await rejected(runCommand(ready, human, { ticket: "t1" }));
