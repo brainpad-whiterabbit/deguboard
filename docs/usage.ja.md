@@ -68,7 +68,7 @@ dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選�
 | `github-flow`（既定） | `git.base_branch: main`                                                            | 作業ブランチを `main` から切り、`main` へマージする。`--branching` なしの `dg init` と同じ                                                                                   |
 | `feature`             | `git.base_branch: main`・`git.branching.mode: feature`・`git.branching.unit: epic` | 作業ブランチをチケットの Epic の feature ブランチ（`e3-login`）から切り、そこへマージする。`--unit iteration` なら Iteration ごとに 1 本。単位の外のチケットは `main` を使う |
 
-- 表の `main` は `git.base_branch` で、`dg init --base-branch <ブランチ>` で選べる。`--base-branch` を省くと `dg init` は `main` を書く。`main` というブランチが手元のクローンにもコードのリモートにもないときは、リモートの既定のブランチ（`master` など）を書き、警告でその名前を示す。既定のブランチを読めないとき（リモートがない、コミットがまだない）は `main` を書き、最初の claim の前にすること（`dg config set git.base_branch <ブランチ>` で設定するか、最初のコミットをする）を警告が示す
+- 表の `main` は `git.base_branch` で、`dg init --base-branch <ブランチ>` で選べる。`--base-branch` を省くと `dg init` は `main` を書く。`main` というブランチが手元のクローンにもコードのリモートにもないときは、リモートの既定のブランチ（`master` など）を書き、警告でその名前を示す。既定のブランチを読めないとき（リモートがない、コミットがまだない）と、それがカンバンのデータのブランチのときは、`main` を書き、最初の claim の前にすること（`dg config set git.base_branch <ブランチ>` で設定するか、最初のコミットをする）を警告が示す
 - **claim のときに base のブランチがない場合**：結果は、base の出どころで変わる
   - `git.base_branch` かチケットの指定から来た base：claim は成功して警告が出るが、作業ブランチも worktree も切られない。警告が、直し方と、unclaim して claim し直すことを示す
   - Epic か Iteration から来た base（feature ブランチを含む）：claim が `git.base_branch` からブランチを作る。`git.base_branch` のブランチもない、リモートに届かないなどで作れないときは、claim は拒否され、チケットは着手されない。エラーが、claim し直す前に直すことを示す

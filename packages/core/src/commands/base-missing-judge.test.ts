@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  dataBranchOnCodeRemote,
   decideInitBase,
   worktreeFailureWarning,
   type InitBaseFacts,
@@ -13,6 +14,7 @@ describe("decideInitBase（dg init が新しいボードに書く git.base_branc
   const facts = (over: Partial<InitBaseFacts>): InitBaseFacts => ({
     fallback: "main",
     fallbackExists: false,
+    dataBranch: "deguboard",
     unborn: false,
     ...over,
   });
@@ -37,6 +39,7 @@ describe("decideInitBase（dg init が新しいボードに書く git.base_branc
       { remote: "origin" },
       { remote: "origin", remoteDefault: "develop" },
       { current: "develop" },
+      { remote: "origin", remoteDefault: "deguboard" },
     ])
       expect(decideInitBase(facts({ ...over, fallbackExists: true }))).toEqual({ base: "main" });
   });
@@ -47,12 +50,66 @@ describe("decideInitBase（dg init が新しいボードに書く git.base_branc
     );
     expect(decided.base).toBe("master");
     expect(decided.note).toBe(
-      "Neither this repository nor origin has a branch named main, so config's git.base_branch is master, the default branch of origin: work branches are cut from it and merged into it. To use another branch, run dg config set git.base_branch <branch>",
+      "Neither this repository nor origin has a branch named main, so config's git.base_branch is master, the default branch of origin: work branches are cut from it and merged into it. To use another branch (for example, when master holds the kanban data of a dg board, not code), run dg config set git.base_branch <branch>",
     );
     // コミットのない clone でも、リモートの既定がわかれば同じ
     expect(
       decideInitBase(facts({ remote: "origin", remoteDefault: "master", unborn: true })).base,
     ).toBe("master");
+  });
+
+  it("main がなく、リモートの既定のブランチがデータのブランチ（使う名前か deguboard）のときは main を書き、わからないときと同じ直し方を知らせる", () => {
+    const lead =
+      "Config's git.base_branch is main, the branch that work branches are cut from and merged into, but";
+    for (const [dataBranch, remoteDefault] of [
+      ["deguboard", "deguboard"],
+      ["kanban", "kanban"],
+      // 別の名前のデータのブランチを使うボードでも、deguboard はほかのボードのデータとみなす
+      ["kanban", "deguboard"],
+    ] as const) {
+      const data = { dataBranch, remote: "origin", remoteDefault };
+      const fix = `${lead} there is no branch named main in this repository or on origin, and the default branch of origin, ${remoteDefault}, is a branch for kanban data. Before the first claim, set it to the branch that work starts from: dg config set git.base_branch <branch>`;
+      expect(decideInitBase(facts({ ...data, current: "topic" }))).toEqual({
+        base: "main",
+        note: `${fix} (this checkout is on topic)`,
+      });
+      // データのブランチを checkout していても、作業の元の候補として示さない
+      expect(decideInitBase(facts({ ...data, current: remoteDefault })).note).toBe(fix);
+      expect(decideInitBase(facts({ ...data, unborn: true, current: "main" }))).toEqual({
+        base: "main",
+        note: `${lead} this repository has no commits yet. Before the first claim, make the first commit and push it to origin`,
+      });
+    }
+    // 使っていない名前は、データのブランチとはわからない
+    expect(decideInitBase(facts({ remote: "origin", remoteDefault: "kanban" })).base).toBe(
+      "kanban",
+    );
+  });
+
+  it("データが別のリポジトリにある（dataBranch なし）ときは、データのブランチと同じ名前でも既定のブランチを書く。deguboard は書かない", () => {
+    const place = {
+      codeRemote: "origin",
+      dataRemote: "data",
+      dataBranch: "master",
+      remotes: [
+        { name: "origin", url: "https://example.com/team/code.git" },
+        { name: "data", url: "https://example.com/team/kanban.git" },
+      ],
+    };
+    const elsewhere = { dataBranch: dataBranchOnCodeRemote(place), remote: "origin" };
+    const decided = decideInitBase(
+      facts({ ...elsewhere, remoteDefault: "master", current: "master" }),
+    );
+    expect(decided.base).toBe("master");
+    expect(decided.note).toContain("git.base_branch is master, the default branch of origin");
+    // 既定を読めないときは、checkout しているブランチを候補として示し、データのブランチとは言わない
+    const unread = decideInitBase(facts({ ...elsewhere, current: "master" }));
+    expect(unread.base).toBe("main");
+    expect(unread.note).toContain("the default branch of origin could not be read");
+    expect(unread.note).toContain("(this checkout is on master)");
+    const other = decideInitBase(facts({ ...elsewhere, remoteDefault: "deguboard" }));
+    expect(other.base).toBe("main");
+    expect(other.note).toContain("deguboard, is a branch for kanban data");
   });
 
   it("リモートの既定のブランチがわからない・main と同じ名前（空のリモート）・ブランチ名に使えないときは main を書き、直し方を知らせる", () => {
@@ -90,6 +147,34 @@ describe("decideInitBase（dg init が新しいボードに書く git.base_branc
     expect(decideInitBase(facts({ unborn: true, current: "master" })).note).toBe(
       "Config's git.base_branch is main, the branch that work branches are cut from and merged into, but this repository has no commits yet and its checkout is on master. Before the first claim, make the first commit, and when it is not on main, set git.base_branch to its branch: dg config set git.base_branch master",
     );
+  });
+});
+
+describe("dataBranchOnCodeRemote（データのブランチ名をコードのリモートのブランチと比べるか）", () => {
+  const code = { name: "origin", url: "https://example.com/team/code.git" };
+  const at = (
+    codeRemote: string | null,
+    dataRemote: string | null,
+    remotes: { name: string; url: string }[] = [],
+  ) => dataBranchOnCodeRemote({ codeRemote, dataRemote, dataBranch: "kanban", remotes });
+
+  it("データのリモートがコードのリモートと同じか、ないときは比べる", () => {
+    expect(at("origin", "origin")).toBe("kanban");
+    expect(at("origin", null)).toBe("kanban");
+    expect(at(null, null)).toBe("kanban");
+  });
+
+  it("名前の違うリモートは、同じリポジトリを指すときだけ比べる", () => {
+    const data = (url: string) => at("origin", "data", [code, { name: "data", url }]);
+    expect(data(code.url)).toBe("kanban");
+    expect(data("git@example.com:team/code.git")).toBe("kanban");
+    expect(data("https://example.com/team/kanban.git")).toBeUndefined();
+  });
+
+  it("コードのリモートがないか、URL がわからなければ、別のリポジトリとみなして比べない", () => {
+    expect(at(null, "data", [{ ...code, name: "data" }])).toBeUndefined();
+    expect(at("origin", "data", [code])).toBeUndefined();
+    expect(at("origin", "data")).toBeUndefined();
   });
 });
 
