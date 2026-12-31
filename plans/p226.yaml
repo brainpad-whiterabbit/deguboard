@@ -14,7 +14,7 @@ after:
   t1599:
     - t1594
     - t1598
-pending_approval: true
+pending_approval: false
 details:
   t1590:
     scope: base を Epic・Iteration から取るチケットの着手の拒否の案内と、guide・ヘルプ・usage（英日）の説明。拒否する条件は変えない
@@ -60,3 +60,5 @@ details:
     scope: 動作中にフォルダーが消えたときのエラーと、ないフォルダーでの dg guide の警告。git がないときのエラーは変えない
     approach: 実行の失敗のときだけフォルダーの有無を調べ、t1564 の文を使い回す。速い経路の読むファイルを増やさない
     tier: standard
+approved_by: maji
+approved_at: 2026-12-31T02:26:49Z
