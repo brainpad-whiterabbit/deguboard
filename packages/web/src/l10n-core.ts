@@ -656,10 +656,6 @@ export const CORE_MESSAGES: CoreTextTable = {
   "The push was rejected {0} times, so the change could not be applied": {
     ja: "push が {0} 回拒否されたので、変更を入れられなかった",
   },
-  "The push was rejected {0} times. The commit is kept locally and the next dg sync sends it again":
-    {
-      ja: "push が {0} 回拒否された。コミットは手元に残り、次の dg sync がもう一度送る",
-    },
   "Could not push. The commit is kept locally and the next dg sync sends it again ({0})": {
     ja: "push できなかった。コミットは手元に残り、次の dg sync がもう一度送る（{0}）",
   },
