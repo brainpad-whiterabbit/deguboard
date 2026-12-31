@@ -6,8 +6,8 @@
 
 import { isSafeBranchName } from "../model/common.js";
 
-/** 既定の base を直すコマンド（init と claim の文が同じ書き方で示す） */
-const setBaseBranch = (branch = "<branch>") => `dg config set git.base_branch ${branch}`;
+/** 既定の base を直すコマンド（init と claim の文が同じ書き方で示す。base-create-judge.ts の拒否の案内も使う） */
+export const setBaseBranch = (branch = "<branch>") => `dg config set git.base_branch ${branch}`;
 
 /** dg init が新しいボードの git.base_branch を決めるのに要る事実 */
 export interface InitBaseFacts {
