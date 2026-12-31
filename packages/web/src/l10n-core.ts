@@ -716,6 +716,14 @@ export const CORE_MESSAGES: CoreTextTable = {
     {
       ja: "{0} は Git のリポジトリの中にない。dg はボードを Git のリポジトリに置く：git init で作って（か、既にあるリポジトリに移って）から、dg をもう一度実行する",
     },
+  "The directory {0} does not exist. Check the path (the one given with -C, or the folder that is open), then run dg again":
+    {
+      ja: "フォルダ {0} がない。パス（-C に渡したものか、開いているフォルダ）を確かめてから、dg をもう一度実行する",
+    },
+  "{0} is not a directory. Check the path (the one given with -C, or the folder that is open), then run dg again":
+    {
+      ja: "{0} はフォルダではない。パス（-C に渡したものか、開いているフォルダ）を確かめてから、dg をもう一度実行する",
+    },
   "The update to {0} does not match the schema": { ja: "{0} の更新がスキーマに合わない" },
   "The location of personal settings is unknown": { ja: "個人の設定の場所が分からない" },
   "Cannot read the record of running Run {0} ({1})": {

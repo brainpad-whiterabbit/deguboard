@@ -814,6 +814,8 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
       "deguboard is not initialized. Run dg init",
       "git not found. Install git 2.30 or later",
       "/home/alice/work is not inside a Git repository. dg keeps the board in a Git repository: create one with git init (or move into an existing one), then run dg again",
+      "The directory /home/alice/wrok does not exist. Check the path (the one given with -C, or the folder that is open), then run dg again",
+      "/home/alice/notes.txt is not a directory. Check the path (the one given with -C, or the folder that is open), then run dg again",
       "The update to tickets/t1.md does not match the schema",
       "The location of personal settings is unknown",
       "Cannot read the record of running Run r1 (Does not match the schema)",

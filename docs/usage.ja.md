@@ -69,7 +69,7 @@ dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選�
 | `feature`             | `git.base_branch: main`・`git.branching.mode: feature`・`git.branching.unit: epic` | 作業ブランチをチケットの Epic の feature ブランチ（`e3-login`）から切り、そこへマージする。`--unit iteration` なら Iteration ごとに 1 本。単位の外のチケットは `main` を使う |
 
 - 表の `main` は `git.base_branch` で、`dg init --base-branch <ブランチ>` で選べる。`--base-branch` を省くと `dg init` は `main` を書く。`main` というブランチが手元のクローンにもコードのリモートにもないときは、リモートの既定のブランチ（`master` など）を書き、警告でその名前を示す。既定のブランチを読めないとき（リモートがない、コミットがまだない）は `main` を書き、最初の claim の前にすること（`dg config set git.base_branch <ブランチ>` で設定するか、最初のコミットをする）を警告が示す。base のブランチがないまま claim すると、claim は成功するが作業ブランチも worktree も切られず、警告が同じ直し方と、unclaim して claim し直すことを示す
-- `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから実行します：`~/.local/share/deguboard/dg init --branching <モード>`。
+- `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから実行する：`~/.local/share/deguboard/dg init --branching <モード>`。
 - 後からモードや中の値を替えるときは、`dg config branching set <モード>` を実行する（例：`dg config branching set feature --unit iteration`。`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。省いた値は今のまま
 - **ブランチに好きな名前を付ける**：最初の claim の前に、その名前を base に書く。例：`dg epic update e3 --base feature/login`（Iteration なら `dg iteration update <id> --base <ブランチ>`）。ブランチ名として使えればどんな名前でもよく、リモートになければ最初の claim が作る。もうあるブランチは人が用意したものとして扱う：dg は使うだけで、統合を勧めず、Epic・Iteration を閉じるときにも確かめない
 - **feature ブランチを統合する**：dg が作った feature ブランチは、統合チケットで `git.base_branch` へ統合する。Epic か Iteration のチケットがすべて done になると `dg next` が起票を勧め、起票は人が承認する
@@ -198,7 +198,7 @@ VS Code では、導入のチェックリストのボードの項目で同じこ
    dg sync
    ```
 
-3. ほかのクローンは `dg sync` を実行する。dg は新しいリポジトリを指すリモート（`deguboard-data`、または番号を付けた名前）を足し、`dg uninstall` の一覧にも出る。リモートの名前の決め方と、dg が止まる場合は `dg config show --fields` の `git.data_remote` の説明にある。そのクローンだけ別のリモートを使うなら、`dg config set git.data_remote <名前か URL> --local` を実行する
+3. ほかのクローンでは `dg sync` を 2 回実行する。1 回目はまだ元のリモートを使い、変わった config を取り込んだところで、元の置き場所へ何も送らないように、push の前に `DATA_REMOTE_CHANGED` で止まる。2 回目は新しいリポジトリを使い、手元に残っていたコミットも送る。2 回目が成功すれば、そのクローンは移り終わっている。config の値が URL でなくリモートの名前なら、先にそのクローンにその名前でリモートを足す。URL なら、新しいリポジトリを指すリモートがないときに dg が足し（`deguboard-data`、または番号を付けた名前）、`dg uninstall` の一覧にも出る。リモートの名前の決め方と、dg が止まる場合は `dg config show --fields` の `git.data_remote` の説明にある。そのクローンだけ別のリモートを使うなら、`dg config set git.data_remote <名前か URL> --local` を実行する
 4. すべてのクローンが移ってから、元のリモートのブランチを消す。移っていないクローンは元のリモートへデータを push し直すので、最後に行う
 
    ```sh
@@ -247,7 +247,7 @@ dg init --data-remote git@github.com:acme/kanban.git --data-branch deguboard-api
 - データのリモートかデータのブランチが、ほかのカンバンのブランチを指したとき（共通の履歴がなく、両方がデータを持つ）は、`dg sync` と書き込みは取り込む前に `DATA_HISTORY_UNRELATED` で止まる。このカンバンに自分のブランチを与える：`dg init --data-branch <ブランチ>`（たとえば `deguboard-<リポジトリ>`）、`dg sync`、`dg config set git.data_branch <ブランチ>` の順に実行する
 - 見る権限はリポジトリ単位でしか分けられない。専用のリポジトリを読める人は、そこのどのカンバンも読める。一部の人にだけ見せるカンバンは、別のリポジトリに置く
 - 専用のリポジトリに書き込む権限は、そこにカンバンを置くすべてのリポジトリのコードに push してよい人にだけ渡す。push できる人は、ふつうはどのカンバンのデータのブランチにも push でき、そのすべてのチームの人のマシンでコマンドを動かせる（[理由](#データを別のリポジトリに置く)）。開発者が違うカンバンは、別のリポジトリに置く
-- 今あるカンバンのデータのブランチ名を変えるときは、前の節の手順を同じリモートで行う。1 で `git push <データのリモート> deguboard:<新しい名前>`、2 で `dg config set git.data_branch <新しい名前>` と `dg sync` を実行し、4 で元のブランチを消す。共有のリポジトリへ新しい名前で移すときは、先にブランチ名を変えてから、リポジトリへ移す（1 つずつ移す）。両方を一度に変えると、次のコマンドが新しいリポジトリの元のブランチ名へ push し、そこがほかのカンバンのブランチのこともある
+- 今あるカンバンのデータのブランチ名を変えるときは、前の節の手順を同じリモートで行う。1 で `git push <データのリモート> deguboard:<新しい名前>`、2 で `dg config set git.data_branch <新しい名前>` と `dg sync` を実行し、3 でほかのクローンごとに `dg sync` を 2 回実行し（ここでも 1 回目は、新しい名前を取り込んだところで push の前に `DATA_REMOTE_CHANGED` で止まり、2 回目が新しいブランチを使う）、4 で元のブランチを消す。共有のリポジトリへ新しい名前で移すときは、先にブランチ名を変えてから、リポジトリへ移す（1 つずつ移す）。両方を一度に変えると、次のコマンドが新しいリポジトリの元のブランチ名へ push し、そこがほかのカンバンのブランチのこともある
 
 ## 振り返りの観点と指標
 
@@ -331,7 +331,8 @@ deguboard は Windows では直接動かず、WSL（Windows Subsystem for Linux�
 1. WSL の中に git・Claude Code・GitHub CLI（`gh`）を入れ、WSL の中で `gh auth login` を行います。
 2. リポジトリは `/mnt/c` ではなく WSL のホームの下（例: `~/work/your-repo`）に clone します。`/mnt/c` のファイルは Windows 側を経由するため遅く、ファイルの権限や改行コードが変わることがあります。
 3. VS Code に **WSL** 拡張（旧名 Remote - WSL）を入れ、WSL 側のフォルダ（例: `~` の下）を開き直します。
-4. 導入のチェックリストに従い、そこからカンバンを使います。git・Claude Code・`gh` は Windows からでなく WSL の中で動かします。Windows 側の git がカンバンのブランチをマージすると、dg のマージドライバを起動できず、マージが競合になります。
+4. WSL のウィンドウで拡張のビューを開き、**deguboard** を検索して **Install** を選びます。拡張のビューから入れた拡張は、このウィンドウでは WSL の側に自動で入るため、git と `dg` と同じ場所で動きます。**Local - Installed** に薄く表示された deguboard があれば、そこで **Install** を選ぶと WSL の側に入ります。
+5. 導入のチェックリストに従い、そこからカンバンを使います。git・Claude Code・`gh` は Windows からでなく WSL の中で動かします。Windows 側の git がカンバンのブランチをマージすると、dg のマージドライバを起動できず、マージが競合になります。
 
 ## チケットへ移動する
 
@@ -417,7 +418,7 @@ dg はエージェントへの指示（`CLAUDE.md`・`AGENTS.md`）を書かず�
 - リリース：<リリースの手順>
 ```
 
-- エージェントの PATH に `dg` がないときは、呼び方も書く。たとえば `~/.local/share/deguboard/dg`（拡張が入れるランチャー）か、[CLI で使う](#cli-で使う)の「dg コマンドを入れる」
+- エージェントの PATH に `dg` がないときは、呼び方も書く。たとえば `~/.local/share/deguboard/dg`（拡張が入れる起動ファイル）か、[CLI で使う](#cli-で使う)の「dg コマンドを入れる」
 - `dg guide release` の手順は、リポジトリの規約（エージェントへの指示・README・開発の文書）からリリースの手順をエージェントに探させる。見つからなければ、エージェントは手順を推し量らず、リリースなしで Iteration を閉じるかを人に尋ねる
 
 dg の手順（計画・実装・見直し・マージの進め方）は、エージェントへの指示に写さない。`dg guide` はエージェントへの指示に写したものを読まず、guide は dg に同梱されるので、写しは dg を更新すると古くなる。リポジトリに合わせて手順を変えるときは、見出しのない文書を書き、そのパスを `guide.notes.<topic>`（たとえば `guide.notes.work`）に設定する。dg はそれを `dg guide <topic>` の題の直後に差し込む。検査のコマンドは `actions.test` と `actions.light_test` に置く。値は `dg config show` で見て、`/dgconfig` で変える。
@@ -430,7 +431,7 @@ dg のフックは、エージェントの協力なしに Run を記録し、デ
 
 - Run は、チケットの操作（`ticket claim` が実装の Run を、もう一度の claim が手直しの Run を開く）とエージェント自身の `dg run` の呼び出しでしか残らない。Run は、その step を終えた事実が出たときに閉じる。dg が環境から見分けるのは Claude Code だけなので、ほかのエージェントは `--agent` で名前を渡す（渡さないと `ticket claim` は Run を開かず、`dg run start` は使い方の誤りとして拒まれる）。サブエージェントの Run は残らないので、親のエージェントが実装と手直しを自分で行ってよい（guide の手順がそう案内する）
 - 直接の書き換えと、dg を経由しない PR の ready・マージを止めるガードが効かない。`.git/deguboard/` の直接の書き換えや、`dg pr merge` を経由しない `gh pr merge` を止めるものがなく、応答の終わりに dg の外の変更を知らせない
-- 使用量（トークン）を取り込めるのは Claude Code だけです。ほかのエージェントの Run は、モデルを `dg run start` か `dg run finish` に `--model` で渡したときだけ記録し（会話記録から取れないときに使う値です）、渡さなければ空のままになります（[トークンを数える](#トークンを数える)）
+- 使用量（トークン）を取り込めるのは Claude Code だけだ。ほかのエージェントの Run は、モデルを `dg run start` か `dg run finish` に `--model` で渡したときだけ記録し（会話記録から取れないときに使う値だ）、渡さなければ空のままになる（[トークンを数える](#トークンを数える)）
 - 見直し役を起動できないエージェントは、PR の見直しを人に頼み、PR の本文に見直していないと書く
 
 ## Claude Desktop から使う（MCP）
