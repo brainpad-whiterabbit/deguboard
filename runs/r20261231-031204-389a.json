@@ -1,0 +1,36 @@
+{
+  "id": "r20261231-031204-389a",
+  "ticket": "t1593",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-31T03:12:04Z",
+  "finished_at": "2026-12-31T03:32:33Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "見直しの結び付けに失敗して開いたまま残った Run を、次の手直しの起動や次の見直しが拾わず、結果 1 がどの Run にも入らない",
+    "ADR-025 の保留の節が、やり直しの理由はフックが Run を閉じるときに結び付けるという古い記述のまま"
+  ],
+  "usage": {
+    "input": 72,
+    "output": 56309,
+    "cache_read": 4243775,
+    "cache_write": 343903
+  },
+  "tools": {
+    "read": 2,
+    "search": 0,
+    "write": 0,
+    "bash": 32,
+    "other": 1,
+    "read_before_write": 2,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "4d44e2b1-d8b9-4c89-88fb-855786ecc809",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 147
+}
