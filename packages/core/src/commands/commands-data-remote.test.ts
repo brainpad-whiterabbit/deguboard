@@ -527,14 +527,10 @@ describe("データを別のリポジトリに置く（git.data_remote）", () =
       await runCommand(configSet, b, { key: "commit.mode", value: "each", local: true });
       await runCommand(configSet, a, { key: "commit.mode", value: "each", local: true });
       // B の push の直前に、A が同じフィールドを別の値にして push する
-      const hooks = {
-        beforePush: async () => {
-          hooks.beforePush = async () => {};
-          const other = await openContext({ cwd: f.cloneA, actor });
-          await runCommand(ticketUpdate, other, { ticket: "t1", priority: "low" });
-        },
-      };
-      const racer = await openContext({ cwd: f.cloneB, actor, hooks });
+      const racer = await openRacer({ cwd: f.cloneB, actor }, async () => {
+        const other = await openContext({ cwd: f.cloneA, actor });
+        await runCommand(ticketUpdate, other, { ticket: "t1", priority: "low" });
+      });
       const updated = await runCommand(ticketUpdate, racer, { ticket: "t1", priority: "high" });
       expect(updated.write).toMatchObject({ committed: true, pushed: false });
       expect(updated.warnings.join("\n")).toMatch(
