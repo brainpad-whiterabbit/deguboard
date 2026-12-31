@@ -8,6 +8,7 @@ import { git } from "../../test/helpers/git-fixture.js";
 import { OperationError, UsageError } from "../errors.js";
 import type { RunId } from "../model/run.js";
 import { recordBaseline } from "../git/outside.js";
+import { syncStatus } from "../git/sync.js";
 import { closeRun, peekRunningRuns, startRun } from "../run/record.js";
 import { TEST_WORKFLOW } from "../../test/helpers/workflow.js";
 import { openContext } from "./context.js";
@@ -1572,6 +1573,76 @@ describe("チケットの流れ（照合と claim）", () => {
       race.beforeClose = undefined;
       restore();
     }
+  });
+
+  it("書き込みの push が拒否され、取り込み直した後の再送も拒否されたら、コミットを 1 つ手元に残して警告し、次の sync が送る（SY-2）", async () => {
+    const f = await initializedBothFixture();
+    const setup = await reopenInitialized(f);
+    await runCommand(ticketCreate, setup, { title: "Resend" });
+    await runCommand(configSet, setup, { key: "commit.mode", value: "each" });
+    await runCommand(configSet, setup, { key: "push.mode", value: "auto" });
+    await runCommand(sync, setup, {});
+    const b = await reopenInitialized(f, { cwd: f.cloneB });
+    // A の最初の push と再送のそれぞれの直前に、B が別のチケットを作って先に送る
+    let races = 0;
+    const hooks = {
+      beforePush: async () => {
+        races += 1;
+        const created = await runCommand(ticketCreate, b, { title: `Race ${races}` });
+        expect(created.write).toMatchObject({ pushed: true });
+      },
+    };
+    const a = await reopenInitialized(f, { hooks });
+    /** t1 を書き換えたコミットの数（起票の 1 つを除く） */
+    const updates = async () => {
+      const { stdout } = await git(a.repo.dataDir, ["log", "--format=%H", "--", "tickets/t1.md"]);
+      return stdout.trim().split("\n").length - 1;
+    };
+
+    const rejected = await runCommand(ticketUpdate, a, { ticket: "t1", priority: "high" });
+    expect(races).toBe(2);
+    expect(rejected.write).toMatchObject({ committed: true, pushed: false, attempts: 2 });
+    expect(rejected.warnings).toContainEqual(
+      expect.stringContaining(
+        "Could not push. The commit is kept locally and the next dg sync sends it again (",
+      ),
+    );
+    expect(await updates()).toBe(1);
+    // 1 回目の B の変更は取り込み直しで入り、2 回目の分だけが、まだ取り込んでいないリモートの先頭にある
+    await git(a.repo.dataDir, ["fetch", "-q", a.repo.dataRemote!]);
+    expect(await syncStatus(a.repo)).toMatchObject({ ahead: 1, behind: 1, dirty: false });
+
+    const resent = await runCommand(sync, a, {});
+    expect(resent.data).toMatchObject({ conflicts: [], integrated: true, pushed: true });
+    expect(resent.data.status).toMatchObject({ ahead: 0, behind: 0, dirty: false });
+    expect(await updates()).toBe(1);
+    await runCommand(sync, b, {});
+    expect(b.store.tickets.get("t1")?.data.priority).toBe("high");
+  });
+
+  it("sync の最初の push が拒否されたら、失敗にせずコミットを手元に残して警告し、次の sync が送る（SY-2）", async () => {
+    const f = await initializedBothFixture();
+    const a = await reopenInitialized(f);
+    await runCommand(ticketCreate, a, { title: "First push" });
+    await runCommand(ticketUpdate, a, { ticket: "t1", priority: "high" });
+    // sync は取り込みと push の間に割り込めないので、リモートのフックで push を拒む
+    const hook = path.join(f.remoteDir, "hooks", "pre-receive");
+    await mkdir(path.dirname(hook), { recursive: true });
+    await writeFile(hook, '#!/bin/sh\necho "the board is locked" >&2\nexit 1\n', { mode: 0o755 });
+
+    const rejected = await runCommand(sync, a, {});
+    expect(rejected.data).toMatchObject({ fetched: true, conflicts: [], pushed: false });
+    expect(rejected.data.status).toMatchObject({ ahead: 1, behind: 0, dirty: false });
+    const warning = rejected.warnings.find((w) => w.startsWith("Cannot push: "));
+    expect(warning).toContain("the board is locked");
+
+    await rm(hook);
+    const resent = await runCommand(sync, a, {});
+    expect(resent.data.pushed).toBe(true);
+    expect(resent.data.status).toMatchObject({ ahead: 0, behind: 0, dirty: false });
+    const b = await reopenInitialized(f, { cwd: f.cloneB });
+    await runCommand(sync, b, {});
+    expect(b.store.tickets.get("t1")?.data.priority).toBe("high");
   });
 
   it("チケットの操作が付随して閉じる Run を別の文脈が先に閉じていても、move・unclaim・update --pr は止まらずに警告する（RN-6）", async () => {
