@@ -1,0 +1,39 @@
+ticket: t1569
+rounds:
+  - at: 2026-12-31T05:41:08Z
+    findings:
+      - severity: heavy
+        category: 受け入れ条件の漏れ
+        cause: implementation
+        file: packages/core/src/commands/commands-data-remote.test.ts
+        line: 530
+        reason: 受け入れ条件 2（2 つの clone の競合の準備も 1 か所にある）を満たしていない。「競合で止まったときは…」のテストに、openRacer と同じ準備（最初の push の直前に 1 度だけ相手の書き込みを済ませる hooks と、それを渡す openContext）がそのまま残っている。同じファイルの 267 行付近の写しは openRacer に置き換えてある。PR の本文は、このファイルに残したものを「動きの違うフックを使う競合の準備」と書いているが、この箇所のフックの動きは openRacer と同じ（違うのは fail と hooks を渡す rejectedThenStopped の方だけ）。
+        fix: "openRacer({ cwd: f.cloneB, actor }, async () => { …A が priority を low にする… }) に置き換え、PR の本文の「残したもの」の説明を実際に残すものに合わせる。"
+      - severity: light
+        category: 重複の残り
+        cause: implementation
+        file: packages/core/src/git/merge.test.ts
+        line: 760
+        reason: 1 度だけ走る beforePush のフックの組み立てが、このファイルの 3 か所（760・991・1409 行）と git/git.test.ts の 2 か所（261・476 行）に残っている。openContext で開かず withWrite などに hooks を渡すので openRacer はそのまま使えないが、フックの部分は同じ。チケットの参考の節にないファイルなので軽い指摘にする。
+        fix: フックを作る部分（1 度だけ rival を済ませる hooks を返す関数）を openRacer から分けて共通の補助にし、これらと openRacer の両方から使う。範囲の外とするなら PR の本文に残したものとして書く。
+      - severity: light
+        category: 重複の残り
+        cause: implementation
+        file: packages/core/src/commands/label.test.ts
+        line: 194
+        reason: 新しい asAgent と同じ準備（agent の claude で openContext し、主体だけを差し替える 2 行）が、label.test.ts の 194・552 行、retro.test.ts の 278 行、branching.test.ts の 289 行に残っている。チケットが名指しした準備ではないが、branching.test.ts はこの PR で触っている。
+        fix: asAgent(human)（branching.test.ts は asAgent(ctx)）に置き換える。
+      - severity: light
+        category: 重複の残り
+        cause: implementation
+        file: packages/core/src/git/outside.test.ts
+        line: 67
+        reason: 拒否を受け取る .then(() => null, (e) => e) が 67・311 行に直に書かれて残っている。ticket-claim-setup.test.ts の 830・1187 行の .catch((e) => e) も同じ目的。名前の付いた補助の写しではないので軽い指摘にする。
+        fix: commands-context.ts の rejected に置き換える。
+      - severity: light
+        category: 参考の節との食い違い
+        cause: ticket
+        file: packages/core/src/commands/merge.test.ts
+        line: 1
+        reason: 参考の節が挙げるテストは 7 ファイルだが、差分は 32 のテストに広がっている（merge・gate・promote・flow・governance・checkpoint・ticket-claim-setup・sync-reconcile・git/squash・git/tip-merge など 25 ファイルが節にない）。補助も git-fixture.ts と新規の run-facts.ts が節にない。どれも準備の置き換えで、チケットの目的の外の変更は見つからなかった。
+        fix: 直しは要らない。広がりを人が確かめるための報告。
