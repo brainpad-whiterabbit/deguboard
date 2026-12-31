@@ -5,9 +5,11 @@
 // prepareWorktreeForClaim）が読んで渡す。組み合わせは base-missing-judge.test.ts で網羅し、git を通すテストは経路の代表だけにする
 
 import { isSafeBranchName } from "../model/common.js";
+import { DEFAULT_DATA_BRANCH } from "../model/config.js";
+import { sameRemoteRepo } from "../model/remote-url.js";
 
-/** 既定の base を直すコマンド（init と claim の文が同じ書き方で示す） */
-const setBaseBranch = (branch = "<branch>") => `dg config set git.base_branch ${branch}`;
+/** 既定の base を直すコマンド（init と claim の文が同じ書き方で示す。base-create-judge.ts の拒否の案内も使う） */
+export const setBaseBranch = (branch = "<branch>") => `dg config set git.base_branch ${branch}`;
 
 /** dg init が新しいボードの git.base_branch を決めるのに要る事実 */
 export interface InitBaseFacts {
@@ -17,6 +19,8 @@ export interface InitBaseFacts {
   fallback: string;
   /** fallback のブランチが、手元かコードのリモートにある */
   fallbackExists: boolean;
+  /** コードのリモートの同じ名前のブランチをデータとみなす、このボードのデータのブランチの名前（dataBranchOnCodeRemote）。みなさなければ undefined */
+  dataBranch?: string | undefined;
   /** コードのリモートの名前。なければ undefined */
   remote?: string | undefined;
   /** コードのリモートの既定のブランチ（リモートの HEAD が指すブランチ）。読めなければ undefined */
@@ -33,23 +37,63 @@ export interface InitBaseDecision {
   note?: string;
 }
 
+/** データのブランチ名をコードのリモートのブランチと比べてよいかを決めるのに要る事実 */
+export interface DataBranchPlace {
+  /** コードのリモートの名前。なければ null（repo.codeRemote） */
+  codeRemote: string | null;
+  /** データのリモートの名前。ないか、なしにした（--no-data-remote）なら null（repo.dataRemote） */
+  dataRemote: string | null;
+  /** このボードのデータのブランチの名前（repo.dataBranch） */
+  dataBranch: string;
+  /** このクローンのリモートと URL。2 つのリモートの名前が違うときだけ見る */
+  remotes: readonly { name: string; url: string }[];
+}
+
+/**
+ * コードのリモートの同じ名前のブランチをこのボードのデータとみなすなら、その名前を返す。データが別のリポジトリにあれば
+ * undefined：そこのデータのブランチが master でも、コードのリモートの master はふつうのブランチなので。名前の違うリモートでも、
+ * 同じリポジトリを指せば同じとみなす。データのリモートがなければ、人が選んだ名前のブランチはチームのボードかもしれないので比べる
+ */
+export function dataBranchOnCodeRemote(place: DataBranchPlace): string | undefined {
+  const { codeRemote, dataRemote, dataBranch, remotes } = place;
+  if (dataRemote === null || dataRemote === codeRemote) return dataBranch;
+  const urlOf = (name: string | null) => remotes.find((r) => r.name === name)?.url;
+  const code = urlOf(codeRemote);
+  const data = urlOf(dataRemote);
+  return code !== undefined && data !== undefined && sameRemoteRepo(code, data)
+    ? dataBranch
+    : undefined;
+}
+
 /**
  * 新しいボードの git.base_branch を決める。--base-branch を渡したときと、fallback（main）のブランチがあるときは、今までと同じ値で
  * 何も知らせない。fallback が手元にもリモートにもなく、リモートの既定のブランチがわかるときだけ、それを書いて知らせる。
  * わからなければ fallback を書き、最初の claim の前にすること（直すコマンドか、最初のコミット）を知らせる。
  * 手元のブランチ（current）からは決めない：1 人の clone がたまたま checkout していたブランチを、チームの config に書かないため。
- * リモートの既定のブランチが fallback と同じ名前で、そのブランチがない（空のリモート）ときは、わからないときと同じに扱う
+ * リモートの既定のブランチが fallback と同じ名前で、そのブランチがない（空のリモート）ときは、わからないときと同じに扱う。
+ * 既定のブランチがカンバンのデータのブランチ（facts.dataBranch か、既定の名前）のときも同じ：書くと、作業ブランチがデータの
+ * 履歴から切られる。別の名前を付けたほかのボードのデータのブランチは名前では見分けられないので、書いたときの文で気づけるようにする
  */
 export function decideInitBase(facts: InitBaseFacts): InitBaseDecision {
-  const { fallback, remote, current } = facts;
+  const { fallback, remote } = facts;
   if (facts.given !== undefined) return { base: facts.given };
   if (facts.fallbackExists) return { base: fallback };
+  const holdsData = (name: string | undefined) =>
+    name !== undefined && (name === facts.dataBranch || name === DEFAULT_DATA_BRANCH);
   const detected = facts.remoteDefault;
-  if (remote && detected !== undefined && detected !== fallback && isSafeBranchName(detected))
+  if (
+    remote &&
+    detected !== undefined &&
+    detected !== fallback &&
+    isSafeBranchName(detected) &&
+    !holdsData(detected)
+  )
     return {
       base: detected,
-      note: `Neither this repository nor ${remote} has a branch named ${fallback}, so config's git.base_branch is ${detected}, the default branch of ${remote}: work branches are cut from it and merged into it. To use another branch, run ${setBaseBranch()}`,
+      note: `Neither this repository nor ${remote} has a branch named ${fallback}, so config's git.base_branch is ${detected}, the default branch of ${remote}: work branches are cut from it and merged into it. To use another branch (for example, when ${detected} holds the kanban data of a dg board, not code), run ${setBaseBranch()}`,
     };
+  // データのブランチを checkout していても、base の候補として示さない
+  const current = holdsData(facts.current) ? undefined : facts.current;
   const lead = `Config's git.base_branch is ${fallback}, the branch that work branches are cut from and merged into, but`;
   if (facts.unborn) {
     const elsewhere = current !== undefined && current !== fallback;
@@ -59,9 +103,12 @@ export function decideInitBase(facts: InitBaseFacts): InitBaseDecision {
     };
   }
   const where = remote ? `in this repository or on ${remote}` : "in this repository";
+  const unused = holdsData(detected)
+    ? `, ${detected}, is a branch for kanban data`
+    : " could not be read";
   return {
     base: fallback,
-    note: `${lead} there is no branch named ${fallback} ${where}${remote ? `, and the default branch of ${remote} could not be read` : ""}. Before the first claim, set it to the branch that work starts from: ${setBaseBranch()}${current !== undefined ? ` (this checkout is on ${current})` : ""}`,
+    note: `${lead} there is no branch named ${fallback} ${where}${remote ? `, and the default branch of ${remote}${unused}` : ""}. Before the first claim, set it to the branch that work starts from: ${setBaseBranch()}${current !== undefined ? ` (this checkout is on ${current})` : ""}`,
   };
 }
 

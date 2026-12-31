@@ -187,7 +187,8 @@ async function handlerStatus(base: string): Promise<HandlerCheck> {
     return { status: "ok", gone: [] };
   } catch (error) {
     const kind = error instanceof GitError ? error.kind : "exit";
-    return { status: kind === "exit" ? "failed" : kind, gone: [] };
+    // 作業ディレクトリが消えていたら、dg の有無は確かめられていないので missing にしない
+    return { status: kind === "exit" || kind === "no_directory" ? "failed" : kind, gone: [] };
   }
 }
 

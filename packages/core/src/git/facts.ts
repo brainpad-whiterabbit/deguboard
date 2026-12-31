@@ -165,21 +165,6 @@ export async function probeBase(repo: BaseRepo): Promise<{
 }
 
 /**
- * repo の baseBranch の今の先端（作る base の元になる既定の base、dg next が比べる統合の from と to。git/promotion.ts）。
- * リモートがあれば取り込んだ先端で、取り込めなければ undefined（手元の古い追跡ブランチを今の先端としない）。
- * リモートがなければローカルのブランチの先端
- */
-export async function freshBaseTip(repo: BaseRepo): Promise<string | undefined> {
-  try {
-    if ((await fetchBase(repo)) !== undefined) return undefined;
-  } catch (error) {
-    if (error instanceof GitError) return undefined;
-    throw error;
-  }
-  return baseTip(repo);
-}
-
-/**
  * base のブランチを start（コミットの SHA）に作る。リモートがあれば、リモートにだけ作って追跡ブランチに取り込む（ローカルのブランチは
  * 作らない。作業ブランチは追跡ブランチから切る）。リモートに同じ名前のブランチがあれば拒まれる（空の期待値の --force-with-lease。
  * 素の push は、先に作られたブランチが start の祖先なら早送りしてしまう）。利用者の pre-push のフックは回す。

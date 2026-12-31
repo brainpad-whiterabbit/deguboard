@@ -456,6 +456,23 @@ describe("プロセス内の CommandClient", () => {
     expect(list).toMatchObject({ status: "fulfilled", value: { data: [{ id: "t1" }] } });
   });
 
+  it("動いている間にリポジトリのフォルダが消えたら、git がないと言わずに、フォルダがないことを伝える（t1599）", async () => {
+    const f = await initializedFixture();
+    const client = createLocalClient({ cwd: f.cloneA });
+    await client.run("ticket.create", { title: "一" });
+    await rm(f.cloneA, { recursive: true, force: true });
+    for (const call of [
+      () => client.status(),
+      () => client.run("ticket.list"),
+      () => client.run("ticket.create", { title: "二" }),
+    ]) {
+      const failure = toCommandFailure(await call().catch((e: unknown) => e));
+      expect(failure.message).toContain(`The directory ${f.cloneA}`);
+      expect(failure.message).toContain("does not exist. ");
+      expect(failure.message).not.toContain("git not found");
+    }
+  });
+
   it("再走査が失敗すると、その要求だけが失敗し、次の要求は自分で再走査する", async () => {
     const f = await initializedFixture();
     const client = createLocalClient({ cwd: f.cloneA });
