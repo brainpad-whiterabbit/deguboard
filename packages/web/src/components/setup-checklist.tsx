@@ -325,6 +325,20 @@ export function guideOf(
         action: { label: tr(RECHECK), act: "recheck" },
       };
     case "repository":
+      if (item.state === "no_directory")
+        return {
+          short: tr("フォルダがない"),
+          status: tr("このフォルダがないか、フォルダではありません。"),
+          place: view.cwd ? { label: tr("確かめたフォルダ"), path: view.cwd } : undefined,
+          todo: tr("フォルダのパスを確かめて直してから、確かめ直します。"),
+          action: { label: tr(RECHECK), act: "recheck" },
+          alts: [
+            {
+              when: tr("別のフォルダで使うつもりなら"),
+              action: { label: tr("フォルダを開き直す"), act: "openFolder" },
+            },
+          ],
+        };
       return {
         short: tr("リポジトリではない"),
         status: tr("このフォルダは Git リポジトリではありません。"),
