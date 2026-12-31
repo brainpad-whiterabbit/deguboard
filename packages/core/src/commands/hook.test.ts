@@ -1239,12 +1239,12 @@ describe("保留の結果と理由は、Run に書き終えるまで消さない
   const stop = (ctx: CommandContext, file: string) =>
     call(ctx, "SubagentStop", { session_id: SESSION, agent_id: "a1", agent_transcript_path: file });
   /** 前景の起動（終わってから届く PostToolUse） */
-  const foreground = (ctx: CommandContext, parent: string, prompt: string) =>
+  const foreground = (ctx: CommandContext, parent: string, prompt: string, agentId = "a1") =>
     call(ctx, "PostToolUse", {
-      ...launched(parent, "a1", prompt),
+      ...launched(parent, agentId, prompt),
       tool_response: {
         status: "completed",
-        agentId: "a1",
+        agentId,
         resolvedModel: "claude-test-1",
         totalDurationMs: 90_000,
       },
@@ -1464,6 +1464,194 @@ describe("保留の結果と理由は、Run に書き終えるまで消さない
       (r) => r.step === "fix",
     );
     expect(fixes).toMatchObject([{ id: open!.id, retries: 1, retry_reasons: ["型の誤り"] }]);
+  });
+
+  it("見直しの結び付けに失敗して開いたまま残った Run を、次の手直しの起動のフックが結果と一緒に閉じ、次の見直しの結果は別の Run に入る。見直した先端と結果の組は崩れない", async () => {
+    const base = await prepared();
+    const { parent, subagent } = base;
+    // 手直しの Run をコミットで閉じ、見直した先端（head）を Run に残すために、PR を使わない形で作業ブランチを持たせる
+    await runCommand(configSet, asHuman(base.ctx), { key: "review.mode", value: "local" });
+    const ctx = await openContext({ cwd: base.ctx.repo.topLevel, actor: base.ctx.actor });
+    ctx.config = ctx.store.config;
+    ctx.env = base.ctx.env;
+    await runCommand(ticketClaim, ctx, {
+      approved_by: "human",
+      no_worktree: true,
+      ticket: "t1",
+      branch: "t1",
+      no_run: true,
+    });
+    await runGit(ctx.repo.topLevel, ["checkout", "-qb", "t1"]);
+    const tip = async () => (await runGit(ctx.repo.topLevel, ["rev-parse", "HEAD"])).stdout.trim();
+    const fixPrompt = "deguboard: ticket=t1 step=fix\n\n直す";
+    const first = { heavy: 1, light: 0, passed: false };
+    const second = { heavy: 0, light: 2, passed: true };
+
+    // 01:08:30 に起動した前景の見直し役 1 が 01:09 に結果を保留にし、01:10 に返る。起動のフックは回のロックを取れずに終わる
+    let clock = new Date("2026-11-08T01:09:00Z");
+    ctx.now = () => clock;
+    const reviewed = await tip();
+    await subagentRecord(subagent("a1"), reviewPrompt, 1);
+    await runCommand(runReviewResult, ctx, { ticket: "t1", ...first });
+    clock = new Date("2026-11-08T01:10:00Z");
+    lockSeam.onLock = (name) => {
+      if (name === "review-rounds") throw lockTimeout();
+    };
+    const failed = await foreground(ctx, parent, reviewPrompt);
+    expect(failed.warnings).toContainEqual(HOOK_FAILED);
+    lockSeam.onLock = undefined;
+    const [left] = await peekRunningRuns(ctx.repo);
+    expect(left).toMatchObject({ step: "review", review: null, waiting_since: null });
+    expect(await exists(pendingReview(ctx))).toBe(true);
+
+    // 01:14:30 に起動した前景の手直しが 01:15 にコミットし、01:16 に返る。起動のフックは、手直しの Run を開く前に残った見直しの Run を閉じる
+    await runGit(ctx.repo.topLevel, ["commit", "-q", "--allow-empty", "-m", "手直し"], {
+      env: { GIT_COMMITTER_DATE: "2026-11-08T01:15:00Z", GIT_AUTHOR_DATE: "2026-11-08T01:15:00Z" },
+    });
+    clock = new Date("2026-11-08T01:16:00Z");
+    await subagentRecord(subagent("a2"), fixPrompt, 1);
+    const fixed = await foreground(ctx, parent, fixPrompt, "a2");
+    expect(fixed.view.done).toEqual([
+      expect.stringContaining("pending review result"),
+      expect.stringContaining(`Closed the review Run ${left!.id} for t1 with success`),
+      expect.stringContaining("Opened the fix Run"),
+      expect.stringContaining("Closed the fix Run"),
+    ]);
+    expect(await exists(pendingReview(ctx))).toBe(false);
+    expect(await peekRunningRuns(ctx.repo)).toEqual([]);
+
+    // 01:18:30 に起動した前景の見直し役 2 が 01:19 に結果を書く。開いた見直しの Run はもうないので保留になり、自分の Run に入る
+    clock = new Date("2026-11-08T01:19:00Z");
+    await subagentRecord(subagent("a3"), reviewPrompt, 1);
+    const held = await runCommand(runReviewResult, ctx, { ticket: "t1", ...second });
+    expect(held.data).toMatchObject({ pending: true });
+    clock = new Date("2026-11-08T01:20:00Z");
+    await foreground(ctx, parent, reviewPrompt, "a3");
+
+    await ctx.store.rescan();
+    const reviews = [...ctx.store.runs.values()]
+      .map((d) => d.data)
+      .filter((r) => r.step === "review")
+      .sort((a, b) => a.started_at.localeCompare(b.started_at));
+    // 見直し 1 の Run は、初めに失敗した時刻（手直しより前）で閉じる
+    expect(reviews).toMatchObject([
+      {
+        id: left!.id,
+        result: "success",
+        review: first,
+        head: reviewed,
+        started_at: "2026-11-08T01:08:30Z",
+        finished_at: "2026-11-08T01:10:00Z",
+      },
+      { result: "success", review: second, head: await tip(), started_at: "2026-11-08T01:18:30Z" },
+    ]);
+    expect(reviewed).not.toBe(await tip());
+    expect((await readReviewRounds(ctx.repo, "t1"))!.rounds).toMatchObject([
+      { run: reviews[0]!.id, review: first },
+      { run: reviews[1]!.id, review: second },
+    ]);
+    expect(await exists(pendingReview(ctx))).toBe(false);
+  });
+
+  it("失敗して残った見直しの Run は、次の見直しの起動のフックが Run を開く前に閉じるので、次の見直しは二重の起動にならず自分の Run を持つ", async () => {
+    const { ctx, parent, subagent } = await prepared();
+    await call(ctx, "PostToolUse", launched(parent, "a1", reviewPrompt));
+    const [opened] = await peekRunningRuns(ctx.repo);
+    await holdReview(ctx);
+    await subagentRecord(subagent("a1"), reviewPrompt, 1);
+    lockSeam.onLock = (name) => {
+      if (name === "review-rounds") throw lockTimeout();
+    };
+    await stop(ctx, subagent("a1"));
+    lockSeam.onLock = undefined;
+
+    // 失敗と同じ秒の起動は、今のフックが残したものと見分けられないので拾わない。次の秒より後の起動にする
+    const later = new Date(Date.now() + 2000);
+    ctx.now = () => later;
+    const { view, warnings } = await call(ctx, "PostToolUse", launched(parent, "a2", reviewPrompt));
+    expect(warnings).not.toContainEqual(expect.stringContaining("Could not open"));
+    expect(view.done).toEqual([
+      expect.stringContaining("pending review result"),
+      expect.stringContaining(`Closed the review Run ${opened!.id} for t1 with success`),
+      expect.stringContaining("Opened the review Run"),
+    ]);
+    expect(await reviewRuns(ctx)).toMatchObject([
+      { id: opened!.id, result: "success", review, running: false },
+      { running: true, review: null },
+    ]);
+  });
+
+  it("失敗して残った見直しの Run がやり直しの前に次の run review-result を受けても、結果を書かせずに拒み、dg sync が閉じた後の呼び直しは別の結果として保留になる", async () => {
+    const { ctx, parent, subagent } = await prepared();
+    await call(ctx, "PostToolUse", launched(parent, "a1", reviewPrompt));
+    const [opened] = await peekRunningRuns(ctx.repo);
+    await holdReview(ctx);
+    await subagentRecord(subagent("a1"), reviewPrompt, 1);
+    lockSeam.onLock = (name) => {
+      if (name === "review-rounds") throw lockTimeout();
+    };
+    await stop(ctx, subagent("a1"));
+    lockSeam.onLock = undefined;
+
+    const second = { heavy: 2, light: 0, passed: false };
+    await expect(runCommand(runReviewResult, ctx, { ticket: "t1", ...second })).rejects.toThrow(
+      /still open because a hook failed/,
+    );
+    expect((await peekRunningRuns(ctx.repo))[0]).toMatchObject({ id: opened!.id, review: null });
+    expect(await exists(pendingReview(ctx))).toBe(true);
+
+    await runCommand(sync, ctx, {});
+    expect(await reviewRuns(ctx)).toMatchObject([
+      { id: opened!.id, result: "success", review, running: false },
+    ]);
+    const held = await runCommand(runReviewResult, ctx, { ticket: "t1", ...second });
+    expect(held.data).toMatchObject({ pending: true, review: second });
+    expect((await readReviewRounds(ctx.repo, "t1"))!.rounds).toMatchObject([
+      { run: opened!.id, review },
+      { run: null, review: second },
+    ]);
+  });
+
+  it("失敗の印のない開いた Run（止まった扱いの最中か、起動の直後）には、ほかのフックの掃除が触れない。失敗の印の Run は、同じサブエージェントの再開で続きになる", async () => {
+    const { ctx, parent, subagent } = await prepared();
+    // 止まった扱いの最中の形：サブエージェントの記録に結び付き、動いている印も待ちの印もない
+    await call(ctx, "PostToolUse", launched(parent, "a1", reviewPrompt));
+    const [opened] = await peekRunningRuns(ctx.repo);
+    await subagentRecord(subagent("a1"), reviewPrompt, 1);
+    await bindTranscript(ctx.repo, opened!.id, subagent("a1"));
+    const later = new Date(Date.now() + 2000);
+    ctx.now = () => later;
+    const other = await call(ctx, "SubagentStart", {
+      session_id: SESSION,
+      transcript_path: parent,
+      agent_id: "a9",
+    });
+    expect(other.view.done).toEqual([]);
+    expect(await peekRunningRuns(ctx.repo)).toEqual([opened]);
+
+    // 止まった扱いが失敗した後、同じサブエージェントが再開する。掃除は閉じず、次に止まったときに保留の結果を結び付けて閉じる
+    ctx.now = () => new Date();
+    await holdReview(ctx);
+    lockSeam.onLock = (name) => {
+      if (name === "review-rounds") throw lockTimeout();
+    };
+    await stop(ctx, subagent("a1"));
+    lockSeam.onLock = undefined;
+    ctx.now = () => new Date(Date.now() + 4000);
+    const resumed = await call(ctx, "SubagentStart", {
+      session_id: SESSION,
+      transcript_path: parent,
+      agent_id: "a1",
+    });
+    expect(resumed.view.done).toEqual([expect.stringContaining("as the continuation")]);
+    expect(await peekRunningRuns(ctx.repo)).toMatchObject([{ id: opened!.id, review: null }]);
+    expect(await exists(pendingReview(ctx))).toBe(true);
+    const { view } = await stop(ctx, subagent("a1"));
+    expect(view.done).toEqual([
+      expect.stringContaining("pending review result"),
+      expect.stringContaining("with success"),
+    ]);
+    expect(await reviewRuns(ctx)).toMatchObject([{ id: opened!.id, result: "success", review }]);
   });
 });
 

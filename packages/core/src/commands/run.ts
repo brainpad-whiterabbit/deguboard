@@ -66,6 +66,7 @@ import {
   dropRunning,
   finishRun,
   isLiveSubagent,
+  readStopFailed,
   failedPruneWarning,
   pruneTranscripts,
   readRunningRuns,
@@ -836,7 +837,7 @@ export const runReviewResult = defineCommand({
   positionals: ["ticket"],
   group: "run",
   summary:
-    "Write the review result (the counts of heavy and light findings, and whether it passed) to the Run of the ticket's review step. Call it once before the reviewer returns its list of findings. If a review Run is running on this machine, the result is written to it (calling again replaces it); otherwise it is written to the ticket's latest Run only when that is a closed review Run with no result yet (committed per commit.mode. If a later Run such as a fix has started, or a result already exists, it belongs to an earlier review and is not written). " +
+    "Write the review result (the counts of heavy and light findings, and whether it passed) to the Run of the ticket's review step. Call it once before the reviewer returns its list of findings. If a review Run is running on this machine, the result is written to it (calling again replaces it; if that Run was left open because a hook failed while closing it after its reviewer stopped, the call is rejected so that a later reviewer's result does not replace the earlier one: run dg sync to close it, then call again); otherwise it is written to the ticket's latest Run only when that is a closed review Run with no result yet (committed per commit.mode. If a later Run such as a fix has started, or a result already exists, it belongs to an earlier review and is not written). " +
     "A closed Run that closed with failure and no result record is changed to success. If neither applies (a reviewer started in the foreground), the result is held (pending: true), and the hook links it when it closes the review Run. A held result the hook does not link (no hook) is counted as a review by dg next and dg gate, and dg sync and dg pr ready write it as a closed review Run marked capture: none, with the session that wrote the result. If that happens while the foreground reviewer is still running, the hook takes that record over when the reviewer returns instead of opening a new Run. " +
     "Findings are passed with --findings-file (a JSON or YAML array; each item has severity, category, cause, file, line, reason, and fix). dg validates them against the schema (an error shows its location, as INVALID_INPUT); heavy is the findings with severity heavy or a category in review.heavy_categories, light is the rest, and passed means no heavy findings. " +
     `cause is required and says why the finding came about, apart from category (what is wrong in the deliverable). It is one of ${CAUSE_LIST}: ticket (the acceptance criteria or scope of the ticket did not cover the case; this is not a PR that fails the acceptance criteria), plan (the scope or approach of the Plan led to it), implementation (the ticket and the Plan covered it, and the implementation got it wrong or left it out), tests (missing or wrong tests let it through), documents (the requirements, ADRs, guides, or conventions were wrong, stale, or unclear), environment (tools, checks, dependencies, or the machine), unknown (cannot tell; do not guess). ` +
@@ -932,6 +933,15 @@ export const runReviewResult = defineCommand({
     const local = (await readRunningRuns(ctx.repo)).runs;
     const running = local.find((r) => r.data.ticket === ticket.id && r.data.step === REVIEW_STEP);
     if (running) {
+      // 止まった扱いが失敗して残った Run（hook.ts の stopSubagentRun が残す印）の見直し役は、もう止まっている。今の呼び出しは
+      // 次の見直し役のものなので、その Run には書かない。書くと、前の見直しの保留の結果を置き換えて 2 回の見直しが 1 回になり、
+      // 結果が前の見直しの先端（head）と組になる。保留にもしない（保留はチケットに 1 つで、前の保留を置き換える）。
+      // ふつうは、次の見直し役が始まるときのフックが先にその Run を閉じている。ここに来るのは、そのやり直しも失敗したときだけ
+      if ((await readStopFailed(ctx.repo, running.data.id)) !== undefined)
+        throw new OperationError(
+          "REJECTED",
+          `The review Run ${running.data.id} of ${ticket.id} belongs to an earlier reviewer and is still open because a hook failed while closing it. Run dg sync to close it, then call again`,
+        );
       let amended: Run | undefined;
       try {
         amended = await amendRunning(ctx.repo, running.data.id, { review });

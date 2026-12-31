@@ -736,6 +736,40 @@ export async function bindTranscript(
   );
 }
 
+/**
+ * 止まったサブエージェントの Run の扱い（hook.ts の stopSubagentRun）が途中で失敗した印を、会話記録のパスと同じファイルに置く。
+ * at は初めに失敗した時刻（ISO）。次のフック・dg sync が印のある Run の扱いをやり直す（hook.ts の closeStoppedRuns）。
+ * Run の記録に書かないのは、Run のロックを取れずに失敗したときにも残せるようにするため（このファイルはロックなしで置き換える）。
+ * やり直しも再開も bindTranscript で結び付け直すので、印はそこで消える
+ */
+export async function markStopFailed(
+  repo: Pick<GitRepo, "localDir">,
+  id: RunId,
+  transcript: string,
+  at: string,
+): Promise<void> {
+  await writeFileAtomic(
+    path.join(repo.localDir, transcriptPath(id)),
+    `${JSON.stringify({ path: path.resolve(transcript), stop_failed: at })}\n`,
+  );
+}
+
+/** 止まった Run の扱いが途中で失敗した印（markStopFailed）の時刻。印がない・読めなければ undefined */
+export async function readStopFailed(
+  repo: Pick<GitRepo, "localDir">,
+  id: RunId,
+): Promise<string | undefined> {
+  try {
+    const value: unknown = JSON.parse(
+      await readFile(path.join(repo.localDir, transcriptPath(id)), "utf8"),
+    );
+    const at = (value as { stop_failed?: unknown } | null)?.stop_failed;
+    return typeof at === "string" && at ? at : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Run のサブエージェントが動いている印（bindTranscript の live）があるか。読めなければ false */
 export async function isLiveSubagent(repo: Pick<GitRepo, "localDir">, id: RunId): Promise<boolean> {
   try {
