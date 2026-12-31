@@ -552,7 +552,7 @@ async function closeOpenedRunAlone(
     };
   } catch (e) {
     if (!(e instanceof AlreadyClosed)) throw e;
-    // 実行中の記録は closeRun が REJECTED の前に消している
+    // 実行中の記録は、集計がコミット済みなら closeRun が REJECTED の前に消している。まだなら、コミットの後の読みが消す
     return { run: undefined, warnings: [...e.warnings, ...rejected] };
   }
 }
@@ -1139,7 +1139,7 @@ async function collectRuns(
   const iteration = idShapeOf(input.iteration, "iteration");
   const local = await readRunningRuns(ctx.repo);
   const runs: Array<{ run: Run; running: boolean }> = [
-    // runs/ に集計がある実行中の記録（記録を消す前に止まった finish の残り）は readRunningRuns が消す
+    // runs/ に集計がある実行中の記録は readRunningRuns が返さない（記録を消す前に止まった finish の残りは、集計のコミットの後に消す）
     ...local.runs.map((d) => ({ run: d.data, running: true })),
     ...(runningOnly
       ? []
