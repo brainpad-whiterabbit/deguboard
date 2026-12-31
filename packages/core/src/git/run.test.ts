@@ -24,8 +24,7 @@ const AUTH_FAILURE_SHOWN =
 
 /**
  * 引数の言葉で動きを決める偽のプログラム：auth は受け取った引数を標準出力に、認証の失敗の文を stderr に書いて 128、
- * ok は URL を標準出力と stderr に書いて 0、slow は stderr に書き、書き終えた印（<自分のパス>.written）を置いてから終わらない。
- * 印の前に少し待つのは、時間切れで止めるとまだ読んでいない stderr は捨てられるので、呼んだ側が読み終える間を置くため
+ * ok は URL を標準出力と stderr に書いて 0、slow は stderr に書き、書き終えた印（<自分のパス>.written）を置いてから終わらない
  */
 const FAKE = `#!/bin/sh
 for a in "$@"; do
@@ -42,7 +41,6 @@ for a in "$@"; do
       ;;
     slow)
       echo "${AUTH_FAILURE}" >&2
-      sleep 0.1
       : > "$0.written"
       exec sleep 30
       ;;
@@ -78,10 +76,11 @@ async function thrown(run: () => Promise<unknown>): Promise<GitError> {
 }
 
 /**
- * 偽のコマンドが stderr に書き終えてから時間切れになった呼び出しのエラー。混んだマシンでは起動だけで時間切れになり、
- * コードが正しくても stderr が空になるので、書き終えた印がなければ、時間切れを延ばして呼び直す
+ * 偽のコマンドが書いた stderr を読んでから時間切れになった呼び出しのエラー。混んだマシンでは、起動だけで時間切れになるか、
+ * 書いた stderr を読む前に時間切れで捨てられ、コードが正しくても stderr が空になるので、時間切れを延ばして呼び直す。
+ * stderr をいつも落とす不具合は、どの回も空になって最後の throw で落ちる
  */
-async function timedOutAfterWriting(
+async function timedOutAfterReading(
   name: "git" | "gh",
   run: (dir: string, timeoutMs: number) => Promise<unknown>,
 ): Promise<GitError> {
@@ -90,9 +89,11 @@ async function timedOutAfterWriting(
       error: await thrown(() => run(dir, timeoutMs)),
       written: existsSync(path.join(dir, `${name}.written`)),
     }));
-    if (written) return error;
+    if (written && error.result?.stderr) return error;
   }
-  throw new Error(`偽の ${name} が、時間切れの前に stderr を書き終えなかった`);
+  throw new Error(
+    `時間切れの前に、偽の ${name} が stderr を書き終えなかったか、書いた stderr を読めなかった`,
+  );
 }
 
 /** エラーから読める文字をすべてつなぐ（文・引数・stderr。標準出力は除く） */
@@ -129,7 +130,7 @@ describe("git と gh の失敗の文の URL の認証情報", () => {
     });
 
     it(`${name}：時間切れのエラーの文と、それまでの stderr から落とす（allowFailure でも投げる）`, async () => {
-      const e = await timedOutAfterWriting(name, (dir, timeoutMs) =>
+      const e = await timedOutAfterReading(name, (dir, timeoutMs) =>
         run(dir, [URL_WITH_TOKEN, "slow"], { allowFailure: true, timeoutMs }),
       );
       expect(e.kind).toBe("timeout");
