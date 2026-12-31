@@ -1,0 +1,528 @@
+# テストで何を組み合わせて確かめるかの一覧（観点・コンテナ・テストタイプ・フレーム）。この一覧の正本はこのファイル。
+# 対象は、動かして確かめること（利用者に見える振る舞い）だけ。内部品質（依存の向き・重複など、コードの作り）は含めない。
+# 確かめる約束の正本は docs/requirements.md。ここには要件の ID だけを書き、約束の文を写さない。
+# テストの書き方と置き場所の正本は docs/development.md#ビルドとテスト。ここには書かない。
+#
+# 項目の意味
+#
+# viewpoints（観点）：テストで変える条件や場面。キーは観点の ID で、先頭の英字がグループを表す。
+#   group         グループの名前
+#   name          観点の名前
+#   examples      変える値や場面の例
+#   requirements  確かめる約束。docs/requirements.md の要件の ID を並べる
+#   checks        当たる要件の ID がない（requirements が空の）観点だけに、確かめることを 1 行で書く
+#   no_frames_yet true のとき、この観点を確かめるフレームがまだない。フレームを足したら消す
+#
+# containers（コンテナ）：テストの置き場。段ごとに、受け持つ観点を決める。キーは変えない名前（英語）。
+#   name          コンテナの名前
+#   level         段。単体・結合・E2E のどれか
+#   viewpoints    受け持つ観点の ID
+#
+# test_types（テストタイプ）：段をまたいで確かめる種類。キーは変えない名前（英語）。
+#   name          テストタイプの名前
+#   viewpoints    受け持つ観点の ID
+#
+# frames（フレーム）：観点を組み合わせて確かめる 1 まとまり。キーは変えない名前（英語）。
+#   name          フレームの名前
+#   container     入るコンテナのキー。test_type とどちらか一方だけを書く
+#   test_type     入るテストタイプのキー
+#   viewpoints    組み合わせる観点の ID。入るコンテナかテストタイプが受け持つものに限る
+#   varies        変えるもの。「×」で区切った組み合わせ
+#   priority      優先度。高・中・低のどれか
+#   tests         対応するテストファイル（リポジトリのルートからのパス）。まだ移していないフレームは空
+
+viewpoints:
+  A1:
+    group: チケットの進行
+    name: 状態の遷移
+    examples: 前進・後退・同じ状態への移動
+    requirements: [ST-1, ST-2, ST-8, ST-10, WF-1, WF-2]
+  A2:
+    group: チケットの進行
+    name: 着手と解除
+    examples: 担当・ブランチ・手直しの再着手
+    requirements: [ST-3, ST-7, ST-9]
+  A3:
+    group: チケットの進行
+    name: 照合
+    examples: マージ済み・消えたブランチ・不明
+    requirements: [ST-4, ST-5, ST-6, TK-10, TK-14]
+  A4:
+    group: チケットの進行
+    name: 品質ゲートとマージ
+    examples: 段・判定した先端・進んだ base・見直しの結果
+    requirements: [EX-6, EX-9, EX-11, EX-12, RN-9, RN-10, RN-11, TK-9, TK-18]
+  A5:
+    group: チケットの進行
+    name: 計画と流れの関所
+    examples: 依存の順・段階の記録・再開
+    requirements: [EX-3, EX-5, EX-8, PL-2, PL-4, PL-5, PL-6, WF-8, WF-10]
+  B1:
+    group: 権限と承認
+    name: 操作の主体
+    examples: 人・エージェント
+    requirements: [AG-1, EX-4, TK-7, WF-7]
+  B2:
+    group: 権限と承認
+    name: 方針の値
+    examples: 聞かない・聞く・人だけ・--auto
+    requirements: [EX-7, WF-9]
+  B3:
+    group: 権限と承認
+    name: 承認の記録
+    examples: 承認者・越えた理由
+    requirements: [EX-10]
+  C1:
+    group: データの保全
+    name: 読み書き
+    examples: 途中で止まる・知らない項目・コミットのまとめ方
+    requirements: [CL-3, DT-1, EP-1, RN-2, TK-1, TK-4]
+  C2:
+    group: データの保全
+    name: 読めないファイル
+    examples: 止めずに報告する
+    requirements: [WF-3]
+  C3:
+    group: データの保全
+    name: ID の採番
+    examples: 墓標・仮番号・上書きしない
+    requirements: [DT-3, DT-4, DT-5]
+  C4:
+    group: データの保全
+    name: 版の違い
+    examples: 古い形・やめた項目
+    requirements: [DT-2, TK-17]
+  C5:
+    group: データの保全
+    name: 設定の反映
+    examples: 頼んだ項目だけ・誤りの指摘
+    requirements: [TK-8, WF-4, WF-6]
+  C6:
+    group: データの保全
+    name: 関係の決まり
+    examples: 循環・ない相手・二重の計画
+    requirements: [CL-4, PL-1, PL-3, TK-2, TK-3, TK-6, TK-12]
+  D1:
+    group: 同期と競合
+    name: リモートの形
+    examples: コードと同じ・別・なし・置き場所の移行
+    requirements: [SY-6]
+  D2:
+    group: 同期と競合
+    name: 届かない
+    examples: オフライン・時間切れ
+    requirements: [SY-1]
+  D3:
+    group: 同期と競合
+    name: push の負け
+    examples: 取り込み直し・判定し直し
+    requirements: [SY-2, SY-3]
+  D4:
+    group: 同期と競合
+    name: 項目の競合
+    examples: 自動で統合・人が選ぶ
+    requirements: [SY-4]
+  D5:
+    group: 同期と競合
+    name: dg の外の変更
+    examples: 未コミット・書き換えた履歴・自動の取り込み
+    requirements: [SY-7, SY-8, SY-9, UI-6]
+  D6:
+    group: 同期と競合
+    name: 同じマシンの競争
+    examples: フックとコマンド・別のセッション
+    requirements: [PL-7, SY-5]
+  E1:
+    group: 入口と画面
+    name: 入口の一致
+    examples: CLI・HTTP・Webview・MCP
+    requirements: [AG-4, DT-6]
+  E2:
+    group: 入口と画面
+    name: 出力の約束
+    examples: JSON の形・終了コード
+    requirements: [CL-1, CL-2, IT-3]
+  E3:
+    group: 入口と画面
+    name: 画面の表示と操作
+    examples: 一覧・詳細・設定・保存の衝突・通知
+    requirements: [UI-2, UI-3, UI-4, UI-5, UI-7, UI-10, UI-13, UI-14]
+  E4:
+    group: 入口と画面
+    name: 言語とテーマ
+    examples: 日英・ライトとダーク・幅
+    requirements: [CL-8, UI-11]
+  E5:
+    group: 入口と画面
+    name: 案内の正しさ
+    examples: 示したコマンドが動く・文書の手順で直る
+    requirements: [CL-9]
+  F1:
+    group: エージェント連携
+    name: フック
+    examples: 拒む・通す・届かない
+    requirements: [AG-9, AG-10, AG-11]
+  F2:
+    group: エージェント連携
+    name: 手順と次の手
+    examples: guide・Skill・next
+    requirements: [CL-5, WF-5]
+  F3:
+    group: エージェント連携
+    name: 実績の記録
+    examples: Run・使用量・数えられない値
+    requirements: [AG-5, EX-2, MT-1, MT-2, MT-5, RN-1, RN-3, RN-4, RN-5, RN-6, RN-7, RN-8, TK-11]
+  F4:
+    group: エージェント連携
+    name: 依頼文
+    examples: 対象・候補・人に限る操作
+    requirements: [AG-8, UI-15]
+  F5:
+    group: エージェント連携
+    name: 集計と履歴
+    examples: 進捗・時間・欠けた記録の数
+    requirements: [CL-7, EP-3, MT-3, MT-6, MT-8]
+  G1:
+    group: 安全と秘密
+    name: コマンドの引用
+    examples: 空白や $ を含むパスと名前
+    requirements: []
+    checks: 空白や記号を含むパスと名前を渡しても、意図しないコマンドが動かない
+  G2:
+    group: 安全と秘密
+    name: 外からの要求
+    examples: 別オリジン・画面の埋め込み
+    requirements: [UI-8]
+  G3:
+    group: 安全と秘密
+    name: 写さない情報
+    examples: 会話の中身・パス・認証情報
+    requirements: [MT-4, NF-10]
+  H1:
+    group: 環境と規模
+    name: 導入と取り外し
+    examples: 初回・更新・残る作業・動かさない環境
+    requirements: [AG-2, CL-10, UI-12, UI-16]
+  H2:
+    group: 環境と規模
+    name: 必須ツールの版
+    examples: git・Node・gh がない
+    requirements: []
+    checks: 必須のツールがない・古いときは、直し方を示して止まる
+  H3:
+    group: 環境と規模
+    name: OS の違い
+    examples: Linux・macOS・WSL
+    requirements: []
+    checks: 対応する OS のどれでも同じ結果になる
+    no_frames_yet: true
+  H4:
+    group: 環境と規模
+    name: データの規模
+    examples: 大量のチケット・長い履歴
+    requirements: []
+    checks: チケットと履歴が大量にあっても、使える時間で応答する
+    no_frames_yet: true
+  J1:
+    group: まとまりとブランチ
+    name: まとまりの決まり
+    examples: Iteration・Epic の状態・ラベルの統合
+    requirements: [EP-2, EP-4, EP-5, IT-1, IT-2, IT-4, TK-13]
+  J2:
+    group: まとまりとブランチ
+    name: base とブランチ戦略
+    examples: base の決まり方・統合・既定のブランチ
+    requirements: [EP-6, EX-13, IT-5, IT-6, ST-11, TK-15, TK-16]
+
+containers:
+  decision-rules:
+    name: 判定の規則
+    level: 単体
+    viewpoints: [A1, A2, A3, A4, A5, B1, B2, B3, C6, F5, J1, J2]
+  data-shape:
+    name: データの形
+    level: 単体
+    viewpoints: [C1, C2, C3, C4, C5]
+  display-parts:
+    name: 表示と文の部品
+    level: 単体
+    viewpoints: [B2, E3, E4, F4]
+  git-integration:
+    name: Git との結合
+    level: 結合
+    viewpoints: [A2, A3, C3, C4, D1, D2, D3, D4, D5]
+  command-integration:
+    name: 操作の結合
+    level: 結合
+    viewpoints: [A1, A2, A4, B1, B3, C1]
+  entry-integration:
+    name: 入口の結合
+    level: 結合
+    viewpoints: [E1, E2, E3, E5]
+  agent-integration:
+    name: エージェント連携
+    level: 結合
+    viewpoints: [A5, B1, D6, F1, F2, F3, G3]
+  solo-flow:
+    name: 1 人の開発の流れ
+    level: E2E
+    viewpoints: [A1, A2, A4, A5]
+  multi-actor:
+    name: 複数人・エージェント
+    level: E2E
+    viewpoints: [A2, B1, B3, D3]
+  install-lifecycle:
+    name: 導入から取り外しまで
+    level: E2E
+    viewpoints: [H1, C4]
+
+test_types:
+  performance:
+    name: 性能
+    viewpoints: [H4]
+  compatibility:
+    name: 互換性
+    viewpoints: [H2, H3]
+  security:
+    name: セキュリティ
+    viewpoints: [G1, G2]
+
+frames:
+  transition-permission:
+    name: 遷移の権限
+    container: decision-rules
+    viewpoints: [A1, B1, B2]
+    varies: 今の状態 × 移る先 × 主体 × 方針の値
+    priority: 高
+    tests: []
+  merge-eligibility:
+    name: マージの可否
+    container: decision-rules
+    viewpoints: [A4, B3]
+    varies: 満たさない条件（見直しの結果を含む）× 承認の有無 × 段
+    priority: 高
+    tests: []
+  claim-eligibility:
+    name: 着手の可否
+    container: decision-rules
+    viewpoints: [A2, B1]
+    varies: 今の状態 × 今の担当 × 主体
+    priority: 中
+    tests: []
+  reconcile-decision:
+    name: 照合の判定
+    container: decision-rules
+    viewpoints: [A3]
+    varies: 読めた事実の組 × 今の状態
+    priority: 中
+    tests: []
+  stage-decision:
+    name: 段階の判定
+    container: decision-rules
+    viewpoints: [A5]
+    varies: 依存の状態 × 段階の記録 × 再開の有無
+    priority: 中
+    tests: []
+  base-resolution:
+    name: base の決まり方
+    container: decision-rules
+    viewpoints: [J2]
+    varies: チケットの指定 × Epic・Iteration の base × ブランチ戦略 × 既定のブランチ
+    priority: 高
+    tests: []
+  grouping-state:
+    name: まとまりの状態
+    container: decision-rules
+    viewpoints: [A1, J1]
+    varies: まとまり（Iteration・Epic・ラベル）の状態 × チケットの状態 × 操作
+    priority: 中
+    tests: []
+  relation-rules:
+    name: 関係の決まり
+    container: decision-rules
+    viewpoints: [C6]
+    varies: 関係（依存・計画・Epic・不具合の元）× 誤り方（循環・ない相手・二重・閉じた相手）× 書く前か、後から崩れたか
+    priority: 中
+    tests: []
+  metrics-history:
+    name: 集計と履歴
+    container: decision-rules
+    viewpoints: [F5]
+    varies: 記録の欠け × 対象に入れない記録 × 絞り込み × 履歴の浅さ
+    priority: 中
+    tests: []
+  read-write-roundtrip:
+    name: 読み書きの往復
+    container: data-shape
+    viewpoints: [C1, C2, C4]
+    varies: ファイルの状態（正常・壊れ・古い形・知らない項目）× 読む・書く
+    priority: 高
+    tests: []
+  id-numbering:
+    name: 採番
+    container: data-shape
+    viewpoints: [C3]
+    varies: 既存の番号 × 墓標 × 読めないファイル
+    priority: 高
+    tests: []
+  config-write:
+    name: 設定の書き込み
+    container: data-shape
+    viewpoints: [C5]
+    varies: チームか個人か × 項目 × 正しい値・誤った値・外す
+    priority: 中
+    tests: []
+  screen-display:
+    name: 画面の表示
+    container: display-parts
+    viewpoints: [E3, E4]
+    varies: 部品（承認待ちの通知を含む）× データの状態 × 言語 × テーマ
+    priority: 低
+    tests: []
+  request-text:
+    name: 依頼文
+    container: display-parts
+    viewpoints: [B2, F4]
+    varies: 対象 × 頼むこと × 人に限る操作か
+    priority: 低
+    tests: []
+  claim-race:
+    name: 着手の競争
+    container: git-integration
+    viewpoints: [A2, D3]
+    varies: 相手の変更（同じチケット・別のチケット）× push の結果
+    priority: 高
+    tests: []
+  offline-create:
+    name: 届かないときの起票
+    container: git-integration
+    viewpoints: [C3, D1, D2]
+    varies: リモートの形（移行の途中を含む）× 届くか × 番号の衝突
+    priority: 高
+    tests: []
+  change-merge:
+    name: 変更の統合
+    container: git-integration
+    viewpoints: [C4, D4, D5]
+    varies: 両側の変更（同じ項目・違う項目）× dg の版 × 外の変更 × 取り込み方（自動・人の操作）
+    priority: 高
+    tests: []
+  reconcile-facts:
+    name: 照合の事実
+    container: git-integration
+    viewpoints: [A3]
+    varies: ブランチの状態 × PR の状態 × 読めるか
+    priority: 中
+    tests: []
+  command-save:
+    name: 操作と保存
+    container: command-integration
+    viewpoints: [A1, A2, B1, C1]
+    varies: 操作の種類 × 主体 × 結果（通る・拒む）× コミットのまとめ方
+    priority: 中
+    tests: []
+  merge-pinning:
+    name: マージの固定
+    container: command-integration
+    viewpoints: [A4, B3]
+    varies: 判定の後に変わるもの（作業ブランチ・base）× PR を使うか
+    priority: 高
+    tests: []
+  entry-parity:
+    name: 入口の一致
+    container: entry-integration
+    viewpoints: [E1, E2]
+    varies: 入口 × 操作の種類（読む・書く・失敗する）
+    priority: 中
+    tests: []
+  screen-save:
+    name: 画面からの保存
+    container: entry-integration
+    viewpoints: [E3]
+    varies: 編集する項目 × 読んだ後の変更 × 拒まれるか
+    priority: 高
+    tests: []
+  guidance-run:
+    name: 案内の実行
+    container: entry-integration
+    viewpoints: [E5]
+    varies: 案内の出どころ（エラー文・戻しにくい文書の手順）× 止まる理由 × 設定の値（リモートやブランチの名前・空白を含むパス）× PR を使うか
+    priority: 高
+    tests: []
+  actor-hooks:
+    name: 主体とフック
+    container: agent-integration
+    viewpoints: [B1, F1]
+    varies: フックが届くか × 主体の名乗り × 操作
+    priority: 高
+    tests: []
+  next-step:
+    name: 次の手
+    container: agent-integration
+    viewpoints: [A5, F2]
+    varies: チケットの段階 × 進め方の設定
+    priority: 中
+    tests: []
+  run-record:
+    name: 実績の記録
+    container: agent-integration
+    viewpoints: [F3, G3]
+    varies: 会話記録（ある・ない・欠ける）× 終わり方
+    priority: 高
+    tests: []
+  local-record-race:
+    name: 手元の記録の競争
+    container: agent-integration
+    viewpoints: [D6, F1]
+    varies: 同時に動く組（フック・コマンド・別のセッション）× 割り込む時点 × 途中の失敗
+    priority: 高
+    tests: []
+  basic-flow:
+    name: 基本の流れ
+    container: solo-flow
+    viewpoints: [A1, A2, A4, A5]
+    varies: チケットの数 × 依存の有無
+    priority: 中
+    tests: []
+  rework:
+    name: 差し戻し
+    container: solo-flow
+    viewpoints: [A4]
+    varies: 見直しの指摘（別の人への引き継ぎを含む）× base が進むか
+    priority: 中
+    tests: []
+  two-workers:
+    name: 2 人の作業
+    container: multi-actor
+    viewpoints: [A2, D3]
+    varies: 着手の順 × 変更の重なり
+    priority: 高
+    tests: []
+  approval-resume:
+    name: 承認待ちと再開
+    container: multi-actor
+    viewpoints: [B1, B3]
+    varies: 止まる場所 × 再開する人とセッション
+    priority: 高
+    tests: []
+  install-uninstall:
+    name: 導入と取り外し
+    container: install-lifecycle
+    viewpoints: [H1, C4]
+    varies: 初回・更新・取り外し・動かさない環境 × 手元に残る作業
+    priority: 中
+    tests: []
+  external-input:
+    name: 外からの入力
+    test_type: security
+    viewpoints: [G1, G2]
+    varies: 入力の元 × 特別な文字 × 要求元
+    priority: 中
+    tests: []
+  required-tool-versions:
+    name: 必須ツールの版
+    test_type: compatibility
+    viewpoints: [H2]
+    varies: git・Node・gh × 最低の版・最新・なし
+    priority: 中
+    tests: []
