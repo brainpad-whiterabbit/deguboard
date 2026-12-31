@@ -12,7 +12,7 @@
 import { access, appendFile } from "node:fs/promises";
 import path from "node:path";
 import type { FrameLocator } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import {
   configSet,
   configUnset,
@@ -197,6 +197,67 @@ afterAll(async () => {
   await display?.close();
   await fixture?.cleanup();
 });
+
+/**
+ * 行の選択・頼む小窓・開いた一覧を片付ける。選択や小窓が残ると、選択の帯や小窓が出たままになり、続くテストが出ないボタンを
+ * 待って時間切れになる（t1594）。行を選ぶか小窓を開くテストは、初めに onTestFinished に渡し、途中で落ちても（時間切れでも）片付ける。
+ * 片付いているときは何もしない
+ */
+async function clearAsk(): Promise<void> {
+  // 小窓の形式は閉じても見た目の状態に残るので、Skill の形に切り替えたままなら文章の形に戻してから閉じる
+  const composer = sidebar.locator(".ask-composer");
+  const skillFormat = composer.getByRole("button", { name: "Format: Skill" });
+  if (await skillFormat.isVisible()) {
+    await skillFormat.click();
+    await composer.getByRole("button", { name: "Format: Text" }).waitFor();
+  }
+  // 一覧と小窓は、外を押し始めると閉じる。本物のクリックは一覧に覆われた所や行を押しうるので、出来事だけを送る
+  await sidebar.locator("body").dispatchEvent("pointerdown");
+  await expect.poll(() => sidebar.locator(".ask-menu, .ask-composer").count()).toBe(0);
+  // 選択の帯は小窓を開いている間は隠れるので、小窓を閉じた後に見る
+  const clear = sidebar.locator(".selection-bar .selection-clear");
+  if (await clear.isVisible()) await clear.click();
+  await expect.poll(() => sidebar.locator(".selection-bar, [data-selected]").count()).toBe(0);
+}
+
+/** 少しの間だけ出る知らせの時間（ミリ秒）。packages/web の COPY_NOTICE_MS（選択の帯の知らせ）と ASK_DONE_MS（小窓の ✓） */
+const NOTICE_MS = [1500, 2000];
+
+/**
+ * run の間、NOTICE_MS で消える知らせを消さずに置く。混んだマシンでは 2 枚撮る間に知らせが消えるので、撮影にかかる時間に
+ * 左右されないよう、Webview の中のその時間のタイマーを止め、run が終わったら（落ちても）動かして消す。
+ * 実際の時間で消えることは packages/web の単体テストが見る
+ */
+async function whileNoticeStays(run: () => Promise<void>): Promise<void> {
+  const release = await sidebar.locator("body").evaluateHandle((_, noticeMs) => {
+    const { setTimeout: set, clearTimeout: clear } = window;
+    const held = new Map<number, () => void>();
+    // 本物のタイマーの ID（正の数）と重ならないよう、負の数を使う
+    let next = -1;
+    window.setTimeout = ((fn: () => void, ms?: number, ...args: unknown[]) => {
+      if (ms === undefined || !noticeMs.includes(ms)) return set(fn, ms, ...args);
+      held.set(next, fn);
+      return next--;
+    }) as typeof window.setTimeout;
+    window.clearTimeout = ((id?: number) => {
+      if (id === undefined || !held.delete(id)) clear(id);
+    }) as typeof window.clearTimeout;
+    return () => {
+      window.setTimeout = set;
+      window.clearTimeout = clear;
+      for (const fn of held.values()) fn();
+      return held.size;
+    };
+  }, NOTICE_MS);
+  let held = 0;
+  try {
+    await run();
+  } finally {
+    held = await release.evaluate((fn) => fn());
+  }
+  // 1 つも止めていなければ、知らせの時間が NOTICE_MS と違う（製品の値を変えたらここも直す）
+  expect(held, "止めた知らせのタイマーの数").toBeGreaterThan(0);
+}
 
 describe("VS Code の実機の左パネル", () => {
   it("カンバンにチケットの行が出て、バックログに切り替えても行が出る", async () => {
@@ -390,6 +451,7 @@ describe("VS Code の実機の左パネル", () => {
   });
 
   it("カンバンで行を 2 件選ぶと、帯におすすめの主ボタンと ▾、コピーのアイコンと ▾ と × が 1 行に並び、主ボタンの名前は省略されず、▾ のメニューとコピーした後の帯をライトとダークで撮る", async () => {
+    onTestFinished(clearAsk);
     // 実機の画面は英語なので、名前は英語の訳（l10n-en.ts）で引く
     await sidebar.locator('nav a[href="#/board"]').click();
     for (const title of [TITLES[0], TITLES[2]]) {
@@ -439,25 +501,26 @@ describe("VS Code の実機の左パネル", () => {
     // ▾ をもう一度押して閉じる（テーマを替えた後はフォーカスが Webview の外にあり、Esc が届かないことがある）
     await formats.click();
     await menu.waitFor({ state: "detached" });
-    // コピーした後は、ボタンの下の行に何件の何をコピーしたかを少しの間出す（撮る前に押し直す）。
-    // 知らせは COPY_NOTICE_MS で消えるので、撮り終えた後もまだ出ていれば撮った絵にも写っている。消えていたら撮り直す
+    // コピーした後は、ボタンの下の行に何件の何をコピーしたかを少しの間出す（テーマごとに押し直す）
     const copied = bar.getByText("Copied 2 IDs");
     for (const theme of ["dark", "light"] as const) {
       await host.setTheme(theme);
-      for (let attempt = 1; ; attempt++) {
+      await whileNoticeStays(async () => {
         await copyIds.click();
         await copied.waitFor();
         const shot = await host.screenshot("ids-copied", theme);
         await access(shot.sidebar);
-        if (await copied.isVisible()) break;
-        if (attempt === 5) throw new Error(`コピーの知らせが写るように撮れなかった（${theme}）`);
-      }
+        // 撮り終えた後もまだ出ていれば、撮った絵にも写っている
+        expect(await copied.isVisible()).toBe(true);
+      });
+      await copied.waitFor({ state: "detached" });
     }
     await clear.click();
     await bar.waitFor({ state: "detached" });
   });
 
   it("行の吹き出しから頼む小窓を開き、見出しの行・Skill の札・下の段のボタンと、コピーした後のボタンの ✓ をライトとダークで撮る。✓ で小窓の高さは変わらない（t1160）", async () => {
+    onTestFinished(clearAsk);
     await sidebar.locator('nav a[href="#/board"]').click();
     const row = sidebar.locator(".ticket-row", { hasText: TITLES[2] });
     await row.hover();
@@ -480,19 +543,19 @@ describe("VS Code の実機の左パネル", () => {
       const shot = await host.screenshot("ask-composer", theme);
       await access(shot.sidebar);
     }
-    // ✓ は ASK_DONE_MS で戻るので、撮り終えた後もまだ出ていれば撮った絵にも写っている。戻っていたら撮り直す
     for (const theme of ["dark", "light"] as const) {
       await host.setTheme(theme);
-      for (let attempt = 1; ; attempt++) {
+      await whileNoticeStays(async () => {
         await copy.click();
         await done.waitFor();
         // boundingBox は小数を返し、描き直しで端数が揺れることがあるので、1px 未満の差は同じ高さとみなす
         expect(Math.abs((await composer.boundingBox())!.height - height)).toBeLessThan(1);
         const shot = await host.screenshot("ask-copied", theme);
         await access(shot.sidebar);
-        if (await done.isVisible()) break;
-        if (attempt === 5) throw new Error(`コピーの ✓ が写るように撮れなかった（${theme}）`);
-      }
+        // 撮り終えた後もまだ ✓ なら、撮った絵にも写っている
+        expect(await done.isVisible()).toBe(true);
+      });
+      await done.waitFor({ state: "detached" });
     }
     await composer.getByRole("button", { name: "Format: Skill" }).click();
     await composer.getByRole("button", { name: "Format: Text" }).waitFor();
@@ -501,6 +564,7 @@ describe("VS Code の実機の左パネル", () => {
   });
 
   it("行の吹き出しの一覧のおすすめの青い点と、小窓の候補の行（おすすめ・選んでいる候補・「ほか N ▾」）と開いた一覧をライトとダークで撮る（t1161）", async () => {
+    onTestFinished(clearAsk);
     await sidebar.locator('nav a[href="#/board"]').click();
     const row = sidebar.locator(".ticket-row", { hasText: TITLES[2] });
     await row.hover();

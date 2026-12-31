@@ -830,7 +830,7 @@ describe("claim がリモートにない Epic・Iteration の base を作る（E
     },
   );
 
-  it("作れないとき（既定の base が読めない・push を拒まれた）は claim を止め、理由と作り方を示す。チケットは todo のまま", async () => {
+  it("作れないとき（push を拒まれた・既定の base がない・既定の base を取り込めない）は claim を止め、理由と原因に合う直し方を示す。チケットは todo のまま", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);
     await runCommand(epicCreate, ctx, { title: "E" });
@@ -867,9 +867,24 @@ describe("claim がリモートにない Epic・Iteration の base を作る（E
     ).rejects.toMatchObject({
       code: "REJECTED",
       message:
-        "Branch feature/pay (the base of e1) is not on origin, and dg could not create it, because config's git.base_branch (develop), which it would start from, could not be read on origin",
+        "Branch feature/pay (the base of e1) is not on origin, and dg could not create it, because the branch of config's git.base_branch (develop), which it would start from, is not on origin either",
       detail:
-        "Create the branch yourself (git push origin origin/develop:refs/heads/feature/pay), or give e1 another base (dg epic update e1 --base <branch>), then claim again",
+        "Set config's git.base_branch to the branch that work starts from, a branch that is on origin (dg config set git.base_branch <branch>; this checkout is on main), or give e1 a branch that is on origin as its base (dg epic update e1 --base <branch>), then claim again: dg creates the base if it is still missing then",
+    });
+
+    // 既定の base はリモートにあるが、その取り込みだけが失敗する（追跡ブランチの名前を、下の階層の ref がふさぐ）
+    await git(f.cloneA, ["push", "-q", "origin", "HEAD:refs/heads/develop"]);
+    await git(f.cloneA, ["update-ref", "-d", "refs/remotes/origin/develop"]);
+    await git(f.cloneA, ["update-ref", "refs/remotes/origin/develop/x", "HEAD"]);
+    await expect(
+      runCommand(ticketClaim, again, { ticket: "t1", branch: "t1" }),
+    ).rejects.toMatchObject({
+      code: "REJECTED",
+      message: expect.stringContaining(
+        "which it would start from, could not be read on origin (git fetch origin develop failed: ",
+      ),
+      detail:
+        "Claim again when origin is reachable: dg creates the branch if it is still missing then",
     });
 
     expect(await remoteHead(f, "feature/pay")).toBe("");

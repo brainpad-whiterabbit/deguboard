@@ -68,7 +68,10 @@ dg のブランチ戦略のモードは 2 つで、`git.branching.mode` で選�
 | `github-flow`（既定） | `git.base_branch: main`                                                            | 作業ブランチを `main` から切り、`main` へマージする。`--branching` なしの `dg init` と同じ                                                                                   |
 | `feature`             | `git.base_branch: main`・`git.branching.mode: feature`・`git.branching.unit: epic` | 作業ブランチをチケットの Epic の feature ブランチ（`e3-login`）から切り、そこへマージする。`--unit iteration` なら Iteration ごとに 1 本。単位の外のチケットは `main` を使う |
 
-- 表の `main` は `git.base_branch` で、`dg init --base-branch <ブランチ>` で選べる。`--base-branch` を省くと `dg init` は `main` を書く。`main` というブランチが手元のクローンにもコードのリモートにもないときは、リモートの既定のブランチ（`master` など）を書き、警告でその名前を示す。既定のブランチを読めないとき（リモートがない、コミットがまだない）は `main` を書き、最初の claim の前にすること（`dg config set git.base_branch <ブランチ>` で設定するか、最初のコミットをする）を警告が示す。base のブランチがないまま claim すると、claim は成功するが作業ブランチも worktree も切られず、警告が同じ直し方と、unclaim して claim し直すことを示す
+- 表の `main` は `git.base_branch` で、`dg init --base-branch <ブランチ>` で選べる。`--base-branch` を省くと `dg init` は `main` を書く。`main` というブランチが手元のクローンにもコードのリモートにもないときは、リモートの既定のブランチ（`master` など）を書き、警告でその名前を示す。既定のブランチを読めないとき（リモートがない、コミットがまだない）は `main` を書き、最初の claim の前にすること（`dg config set git.base_branch <ブランチ>` で設定するか、最初のコミットをする）を警告が示す
+- **claim のときに base のブランチがない場合**：結果は、base の出どころで変わる
+  - `git.base_branch` かチケットの指定から来た base：claim は成功して警告が出るが、作業ブランチも worktree も切られない。警告が、直し方と、unclaim して claim し直すことを示す
+  - Epic か Iteration から来た base（feature ブランチを含む）：claim が `git.base_branch` からブランチを作る。`git.base_branch` のブランチもない、リモートに届かないなどで作れないときは、claim は拒否され、チケットは着手されない。エラーが、claim し直す前に直すことを示す
 - `dg` が PATH にまだないときは、リポジトリのフォルダーで拡張が入れる起動ファイルから実行する：`~/.local/share/deguboard/dg init --branching <モード>`。
 - 後からモードや中の値を替えるときは、`dg config branching set <モード>` を実行する（例：`dg config branching set feature --unit iteration`。`--dry-run` は書かずに前後を出す）か、[設定画面](#設定画面)の「ブランチ戦略」の節で、モードと中の値を選ぶ。省いた値は今のまま
 - **ブランチに好きな名前を付ける**：最初の claim の前に、その名前を base に書く。例：`dg epic update e3 --base feature/login`（Iteration なら `dg iteration update <id> --base <ブランチ>`）。ブランチ名として使えればどんな名前でもよく、リモートになければ最初の claim が作る。もうあるブランチは人が用意したものとして扱う：dg は使うだけで、統合を勧めず、Epic・Iteration を閉じるときにも確かめない
