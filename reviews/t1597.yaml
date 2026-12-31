@@ -1,0 +1,18 @@
+ticket: t1597
+rounds:
+  - at: 2026-12-31T02:36:38Z
+    findings:
+      - severity: light
+        category: wording
+        cause: plan
+        file: docs/guide-notes/import.md
+        line: 10
+        reason: 上限を超えたときの「no two tickets change the same file」と、origin の有無・origin_cause の違いで必ず分ける決まりの優先順が書かれていない。上限を超え、同じファイルに origin のある直しとない直しがあると、両方は守れない。
+        fix: "先に origin の有無と origin_cause で分け、そのそれぞれが上限を超えたときにファイルが重ならないように分ける、と順を書く（例: First separate the fixes by origin as below; if a group does not fit under that limit, divide that group so that no two of its tickets change the same file.）。"
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/guide-notes/import.md
+        line: 10
+        reason: 元の「Bundle fixes with different origin tickets too」（まとめよ）が「may be bundled」（まとめてよい）になり、まとめるかが任意とも読める。冒頭の「File ... as one ticket」が残るので実害は小さいが、決まりの意味は 2 点のほか変えない約束に照らすと弱まっている。
+        fix: "「Bundle fixes that have different `origin` tickets too: ...」と命令の形に戻し、最後の文も「bundle fixes with no `origin` together」とそろえる。"
