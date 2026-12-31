@@ -698,7 +698,8 @@ async function bindPending(
     return bound;
   }
   if (ticket && run.step === OPENED_STEPS.reclaim) {
-    // 読む・Run に書く・消すの順と、やり直しで二重に書かない見分け方は bindPendingRetryReasons
+    // 読む・Run に書く・消すの順と、やり直しで二重に書かない見分け方は bindPendingRetryReasons。ここで失敗して開いたまま残した Run を
+    // 次の Run の開始か照合が先に閉じるときは、閉じる側（run.ts の closeOpenedRun）が同じ関数で結び付ける
     const bound = await bindPendingRetryReasons(ctx.repo, run.id, run.ticket, run.started_at);
     if (!bound) return run;
     if (bound.added > 0)

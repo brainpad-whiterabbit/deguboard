@@ -30,7 +30,10 @@ export const STALE_SESSION_ERROR =
  * 実行中の Run を閉じる、という決定（RN-6）。照合の行うことの列（reconcile-judge.ts の ReconcileAction）と、Run を開く操作が
  * 前の手直しの Run を閉じる決定（decidePreviousFixRunClose）で同じ形。finishedAt が undefined なら行う側が今の時刻で閉じる。
  * 別の文脈が先に閉じていたら、行う側は閉じずに警告して次へ進む。
- * note は、閉じたときだけ、閉じた知らせの前に warnings に足す文（手直しの Run の区切りと finished_at の根拠）
+ * note は、閉じたときだけ、閉じた知らせの前に warnings に足す文（手直しの Run の区切りと finished_at の根拠）。
+ * boundaryAt は、手直しの Run を同じチケットの次の Run の開始を区切りに閉じるときの、その開始の時刻。行う側は、これより前に置いた
+ * 保留のやり直しの理由だけをこの Run に結び付ける（RN-8。record.ts の bindPendingRetryReasons の until）。finishedAt は push の時刻に
+ * なることがあるので、区切りは別に持つ。次の Run のない区切り（前進・終わったチケット）と実装の Run にはない
  */
 export interface CloseRunAction {
   kind: "close_run";
@@ -38,6 +41,7 @@ export interface CloseRunAction {
   opener: StepOpener;
   result: RunResult;
   finishedAt: string | undefined;
+  boundaryAt?: string;
   error?: string;
   note?: string;
 }
@@ -144,7 +148,13 @@ export function decidePreviousFixRunClose(f: PreviousFixRunFacts): CloseRunActio
     startedAt: previous.started_at,
     boundaryAt: opening.startedAt,
   });
-  const close = { kind: "close_run", run: previous.id, opener: "reclaim", finishedAt } as const;
+  const close = {
+    kind: "close_run",
+    run: previous.id,
+    opener: "reclaim",
+    finishedAt,
+    boundaryAt: opening.startedAt,
+  } as const;
   // error は定数の名前をここに書く（web の l10n.test.ts が、core のソースで error に渡す定数を拾って訳の表と突き合わせる）
   if (opening.step === previous.step && openedInOtherSession(previous, opening.session))
     return {

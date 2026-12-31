@@ -1391,6 +1391,53 @@ describe("保留の結果と理由は、Run に書き終えるまで消さない
     ]);
   });
 
+  it("理由を書けずに開いたまま残った手直しの Run を、次の見直しの起動が先に閉じても、理由は Run に 1 回だけ入る。セッションの終わりはもう書かない", async () => {
+    const { ctx, parent, subagent } = await prepared();
+    await runCommand(ticketUpdate, ctx, { ticket: "t1", pr: 12 });
+    const prompt = "deguboard: ticket=t1 step=fix\n\n直す";
+    await subagentRecord(subagent("a1"), prompt, 1);
+    // 01:08:30 に起動した前景の手直しが 01:09 に理由を置き、01:10 に返る
+    let clock = new Date("2026-11-08T01:09:00Z");
+    ctx.now = () => clock;
+    await runCommand(runRetryReason, ctx, { ticket: "t1", reasons: ["型の誤り", "名前"] });
+    clock = new Date("2026-11-08T01:10:00Z");
+    let afterPending = false;
+    lockSeam.onLock = (name) => {
+      if (name === "retry-reasons") afterPending = true;
+      else if (name === "runs" && afterPending) throw lockTimeout();
+    };
+    const failed = await foreground(ctx, parent, prompt);
+    expect(failed.warnings).toContainEqual(HOOK_FAILED);
+    const [open] = await peekRunningRuns(ctx.repo);
+    expect(open).toMatchObject({
+      step: "fix",
+      started_at: "2026-11-08T01:08:30Z",
+      retry_reasons: [],
+    });
+
+    // 同じセッションで次の見直しを起動する。その開始を区切りに、開いたままの手直しの Run を理由と一緒に閉じる
+    lockSeam.onLock = undefined;
+    clock = new Date("2026-11-08T01:20:00Z");
+    await call(ctx, "PostToolUse", launched(parent, "a2", reviewPrompt));
+    const fixes = async () =>
+      ((await runCommand(runList, ctx, { ticket: "t1" })).data as RunView[]).filter(
+        (r) => r.step === "fix",
+      );
+    const closed = {
+      id: open!.id,
+      running: false,
+      result: "success",
+      finished_at: "2026-11-08T01:20:00Z",
+      retries: 2,
+      retry_reasons: ["型の誤り", "名前"],
+    };
+    expect(await fixes()).toMatchObject([closed]);
+    expect(await exists(pendingReasons(ctx))).toBe(false);
+
+    await call(ctx, "SessionEnd", { session_id: SESSION });
+    expect(await fixes()).toMatchObject([closed]);
+  });
+
   it("理由を Run に書いた後、保留を消す前に止まった形からやり直しても、同じ理由をもう 1 回は書かない", async () => {
     const { ctx, parent, subagent } = await prepared();
     await runCommand(ticketUpdate, ctx, { ticket: "t1", pr: 12 });
@@ -1404,8 +1451,11 @@ describe("保留の結果と理由は、Run に書き終えるまで消さない
     expect(first.view.done).toContainEqual(expect.stringContaining("pending retry reasons"));
     const [open] = await peekRunningRuns(ctx.repo);
     expect(open).toMatchObject({ step: "fix", retry_reasons: ["型の誤り"] });
-    // 保留を消す前に止まった形にする（同じ保留が残っている）
-    await putPendingRetryReasons(ctx.repo, "t1", ["型の誤り"], at);
+    // 保留を消す前に止まった形にする（書いた先の Run と位置を付けた、同じ保留が残っている）
+    await writeFile(
+      pendingReasons(ctx),
+      JSON.stringify([{ reason: "型の誤り", at, to: { run: open!.id, index: 0 } }]),
+    );
 
     const { view } = await call(ctx, "SessionEnd", { session_id: SESSION });
     expect(view.done).not.toContainEqual(expect.stringContaining("pending retry reasons"));

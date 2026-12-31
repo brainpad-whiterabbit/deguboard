@@ -57,6 +57,7 @@ import { findingText, isHeavyFinding, latestRoundSince, matchFindings } from "..
 import {
   amendRunning,
   appendRetryReasons,
+  bindPendingRetryReasons,
   closeRun,
   adoptPendingRounds,
   putPendingReview,
@@ -426,7 +427,17 @@ export interface ClosedOpenedRun {
 
 /**
  * 操作が開いた Run をチケットの操作か照合に付随して閉じる（RN-6）。呼び出し側の書き込みの中で呼び、コミットの後に dropRunning で実行中の記録を消す。
- * 使用量は finish と同じく Adapter が会話記録から取り込む。finishedAt（PR の作成時刻・最後の push の時刻など）を渡せばその時刻までの応答を数える
+ * 使用量は finish と同じく Adapter が会話記録から取り込む。finishedAt（PR の作成時刻・最後の push の時刻など）を渡せばその時刻までの応答を数える。
+ * 手直しの Run（opener が reclaim）は、閉じる前に保留のやり直しの理由を結び付ける（RN-8）。前景の手直しの起動のフックが結び付けに
+ * 失敗して開いたまま残した Run と、止まるときに失敗した背景の手直しの Run は、ここ（次の Run の開始・照合・チケットの操作）が
+ * 閉じることがあり、結び付けずに閉じると、閉じた Run は書き換えない（RN-4）ので理由を書く先がなくなる。
+ *   - 対象は、その Run の開始から区切り（boundaryAt。同じチケットの次の Run の開始）より前に置いた理由。区切り以降の理由は、
+ *     前景で動いている次の手直しのものなので保留に残す
+ *   - 結び付けに失敗したら（Run か保留のロックを取れない・保留に書く先を残せない）、理由なしでは閉じずに例外を返す。
+ *     Run は開いたまま、保留も残るので、次に閉じに来る処理（照合・次の Run の開始・セッションの終わり）がもう一度結び付ける。
+ *     呼び出し側の扱いは、すぐ下の closeRun が Run のロックを取れないときと同じ：次の Run を開く操作は警告して開くのを続け
+ *     （closePreviousFixRunOrWarn）、照合とチケットの操作はその回を失敗にする。新しく増える失敗は保留のロックと保留のファイルの
+ *     書き込みだけで、どちらもファイル 1 つの読み書きの間しか持たない
  */
 async function closeOpenedRun(
   ctx: CommandContext,
@@ -436,10 +447,15 @@ async function closeOpenedRun(
     result: RunResult;
     error?: string | undefined;
     finishedAt?: string | undefined;
+    boundaryAt?: string | undefined;
   },
 ): Promise<ClosedOpenedRun> {
   const now = ctx.now();
   const finishedAt = input.finishedAt ?? toIsoDateTime(now);
+  if (input.opener === "reclaim") {
+    const { id, ticket, started_at } = running.data;
+    await bindPendingRetryReasons(ctx.repo, id, ticket, started_at, input.boundaryAt);
+  }
   const local = (await readRunningRuns(ctx.repo)).runs;
   const { others, transcriptOf } = await usageContext(ctx, local);
   const query = {
@@ -588,6 +604,7 @@ async function closePreviousFixRun(
     result: action.result,
     error: action.error,
     finishedAt: action.finishedAt,
+    boundaryAt: action.boundaryAt,
   });
   // 別の文脈が先に閉じていたら、閉じずに警告だけ出す
   if (closed.run && action.note !== undefined) warnings.push(action.note);
@@ -1007,7 +1024,7 @@ export const runRetryReason = defineCommand({
   group: "run",
   summary:
     "Add the reason for a fix retry (a one-line summary of a finding that was fixed) to the retry_reasons of the ticket's open fix Run. A usage error for a ticket with no PR. The count becomes the number of reasons. A fix sub-agent started with the marker step=fix calls it before it starts fixing. " +
-    "If a fix Run on this machine is running and started after the ticket's last review Run, the reason is added to it. Otherwise (a fix started in the foreground, or only an earlier fix Run is open), the reason is held (pending: true), and when the hook closes the fix Run, the reasons placed after that Run's start are linked to it",
+    "If a fix Run on this machine is running and started after the ticket's last review Run, the reason is added to it. Otherwise (a fix started in the foreground, or only an earlier fix Run is open), the reason is held (pending: true), and when the fix Run is closed (by the hook, or by the start of the ticket's next Run or dg sync if the hook could not link them), the reasons placed after that Run's start and before the next Run's start are linked to it",
   input: z.object({
     ticket: ticketRef,
     reasons: z

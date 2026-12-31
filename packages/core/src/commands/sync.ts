@@ -152,6 +152,7 @@ async function closeReconciledRun(
     result: RunResult;
     error?: string | undefined;
     finishedAt?: string | undefined;
+    boundaryAt?: string | undefined;
     note?: string | undefined;
   },
   out: { runsClosed: ReconciledRun[]; warnings: string[] },
@@ -164,6 +165,7 @@ async function closeReconciledRun(
       result: input.result,
       error: input.error,
       finishedAt: input.finishedAt,
+      boundaryAt: input.boundaryAt,
     },
     "reconcile",
     out.warnings,

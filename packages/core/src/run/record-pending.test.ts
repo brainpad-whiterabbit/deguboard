@@ -1,16 +1,19 @@
 // 保留の見直しの結果とやり直しの理由（record.ts の deguboard-local/reviews/・retry-reasons/）を、Run に書き終えるまで消さないことと、
 // やり直しても二重に書かないことを確かめる（t1593）。失敗は場所を決めて差し込む：ロックを取りに行く直前と、保留のファイルを消す直前。
-// フックを通した流れ（次のフックとセッションの終わりが書き終えること）は hook.test.ts が見る
-import { mkdtemp, rm, stat } from "node:fs/promises";
+// 理由のどれを書いてどれを残すかの組み合わせは、何も読まない planRetryReasonBinding で確かめる。
+// フックを通した流れ（次のフック・セッションの終わり・次の見直しの起動が書き終えること）は hook.test.ts、照合が閉じる流れは sync-reconcile.test.ts が見る
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OperationError } from "../errors.js";
 import type { RunReview } from "../model/run.js";
 import {
+  appendRetryReasons,
   bindPendingRetryReasons,
   dropPendingReview,
   peekRunningRuns,
+  planRetryReasonBinding,
   putPendingRetryReasons,
   putPendingReview,
   readPendingReview,
@@ -56,6 +59,7 @@ afterEach(async () => {
 const T0 = "2026-12-31T00:00:00Z";
 const T1 = "2026-12-31T01:00:00Z";
 const T2 = "2026-12-31T02:00:00Z";
+const T3 = "2026-12-31T03:00:00Z";
 
 /** 一時ディレクトリの置き場所と、T1 に始めた t1 の手直しの Run */
 async function makeRepo() {
@@ -86,6 +90,9 @@ describe("保留のやり直しの理由を Run に結び付ける（bindPending
     const [run] = await peekRunningRuns(repo);
     return { retries: run!.retries, retry_reasons: run!.retry_reasons };
   };
+  /** 保留のファイルの中身 */
+  const heldIn = async (repo: { localDir: string }) =>
+    JSON.parse(await readFile(pendingFile(repo), "utf8")) as unknown;
 
   it("Run の開始より後に置いた理由を Run に書き足して保留を消し、前に置いた理由は使わずに消す", async () => {
     const { repo, run } = await makeRepo();
@@ -159,6 +166,63 @@ describe("保留のやり直しの理由を Run に結び付ける（bindPending
     expect(await exists(pendingFile(repo))).toBe(false);
   });
 
+  it("Run に書いた後に保留を消せず、その Run に別の理由が直接足されても、やり直しは同じ理由を書き足さない", async () => {
+    const { repo, run } = await makeRepo();
+    await putPendingRetryReasons(repo, "t1", ["型の誤り"], T2);
+    seam.failUnlink = (file) => file === pendingFile(repo);
+    expect(await bindPendingRetryReasons(repo, run.id, "t1", run.started_at)).toMatchObject({
+      added: 1,
+    });
+    // 保留には、書いた先（Run と位置）が残っている
+    expect(await heldIn(repo)).toEqual([
+      { reason: "型の誤り", at: T2, to: { run: run.id, index: 0 } },
+    ]);
+    // 再開したサブエージェントの run retry-reason が、開いたままの Run に直接書き足す（保留は見ない）
+    await appendRetryReasons(repo, run.id, ["名前"]);
+
+    seam.failUnlink = undefined;
+    expect(await bindPendingRetryReasons(repo, run.id, "t1", run.started_at)).toMatchObject({
+      added: 0,
+    });
+    expect(await reasonsOf(repo)).toEqual({ retries: 2, retry_reasons: ["型の誤り", "名前"] });
+    expect(await exists(pendingFile(repo))).toBe(false);
+  });
+
+  it("書く先を保留に残した後、Run に書く前に止まったやり直しは、その間に別の理由が直接足されていても 1 回だけ書く", async () => {
+    const { repo, run } = await makeRepo();
+    // 書く先（位置 0）を残したところで止まった形。Run にはまだ書いていない
+    await mkdir(path.dirname(pendingFile(repo)), { recursive: true });
+    await writeFile(
+      pendingFile(repo),
+      JSON.stringify([{ reason: "型の誤り", at: T2, to: { run: run.id, index: 0 } }]),
+    );
+    await appendRetryReasons(repo, run.id, ["名前"]);
+    expect(await bindPendingRetryReasons(repo, run.id, "t1", run.started_at)).toMatchObject({
+      added: 1,
+    });
+    expect(await reasonsOf(repo)).toEqual({ retries: 2, retry_reasons: ["名前", "型の誤り"] });
+    expect(await exists(pendingFile(repo))).toBe(false);
+  });
+
+  it("閉じる区切り（until）を渡すと、区切りより前に置いた理由だけを書き、区切り以降の次の手直しの理由は保留に残す", async () => {
+    const { repo, run } = await makeRepo();
+    await putPendingRetryReasons(repo, "t1", ["前の回"], T0);
+    await putPendingRetryReasons(repo, "t1", ["型の誤り"], T2);
+    await putPendingRetryReasons(repo, "t1", ["次の手直し"], T3);
+    expect(await bindPendingRetryReasons(repo, run.id, "t1", run.started_at, T3)).toMatchObject({
+      added: 1,
+      run: { retry_reasons: ["型の誤り"] },
+    });
+    expect(await heldIn(repo)).toEqual([{ reason: "次の手直し", at: T3 }]);
+
+    // 区切りより前の理由がなければ、Run のロックを取らず、次の手直しの理由を残したまま終わる
+    const taken: string[] = [];
+    seam.onLock = (name) => void taken.push(name);
+    expect(await bindPendingRetryReasons(repo, run.id, "t1", run.started_at, T3)).toBeUndefined();
+    expect(taken).toEqual(["retry-reasons"]);
+    expect(await heldIn(repo)).toEqual([{ reason: "次の手直し", at: T3 }]);
+  });
+
   it("並んだ 2 つの結び付けがどちらも同じ保留を読んだ後でも、Run に書くのは片方だけ", async () => {
     const { repo, run } = await makeRepo();
     await putPendingRetryReasons(repo, "t1", ["型の誤り"], T2);
@@ -181,6 +245,60 @@ describe("保留のやり直しの理由を Run に結び付ける（bindPending
     expect(bound.map((b) => b?.added).sort()).toEqual([0, 1]);
     expect(await reasonsOf(repo)).toEqual({ retries: 1, retry_reasons: ["型の誤り"] });
     expect(await exists(pendingFile(repo))).toBe(false);
+  });
+});
+
+describe("保留の理由のどれを書き、どれを残すか（planRetryReasonBinding）", () => {
+  const RUN = "r20261231-010000-aaaa";
+  const held = (reason: string, at: string, to?: { run: string; index: number }) => ({
+    reason,
+    at,
+    ...(to ? { to } : {}),
+  });
+  const plan = (
+    reasons: Parameters<typeof planRetryReasonBinding>[0],
+    over: { until?: string; recorded?: string[] } = {},
+  ) => planRetryReasonBinding(reasons, { run: RUN, since: T1, recorded: [], ...over });
+
+  it("Run の開始より前の理由は捨て、開始と同じ秒からの理由を、Run の今の末尾からの位置を書く先にして書く", () => {
+    const reasons = [held("前の回", T0), held("A", T1), held("B", T2)];
+    expect(plan(reasons, { recorded: ["直接"] })).toEqual({
+      inRange: true,
+      write: ["A", "B"],
+      marked: [held("A", T1, { run: RUN, index: 1 }), held("B", T2, { run: RUN, index: 2 })],
+      rest: [],
+    });
+    expect(plan([held("前の回", T0)])).toEqual({ inRange: false, write: [], marked: [], rest: [] });
+  });
+
+  it("区切りと同じ秒か後の理由は次の手直しのものとして、書かずに残す", () => {
+    const reasons = [held("A", T2), held("同じ秒", T3), held("後", "2026-12-31T04:00:00Z")];
+    expect(plan(reasons, { until: T3 })).toMatchObject({
+      inRange: true,
+      write: ["A"],
+      rest: [reasons[1], reasons[2]],
+    });
+    expect(plan(reasons.slice(1), { until: T3 })).toMatchObject({ inRange: false, write: [] });
+  });
+
+  it("書く先がこの Run で、その位置に同じ理由があるものだけを書いたとみなす。位置が違う・別の Run・書く先が壊れている理由は書く", () => {
+    const recorded = ["A", "直接", "C"];
+    const written = [held("A", T2, { run: RUN, index: 0 }), held("C", T2, { run: RUN, index: 2 })];
+    expect(plan(written, { recorded })).toMatchObject({ inRange: true, write: [], rest: [] });
+    // 同じ文が Run にあっても、書く先の位置になければ書いていない（文の一致では推し量らない）
+    const unwritten = [
+      held("直接", T2),
+      held("A", T2, { run: RUN, index: 1 }),
+      held("C", T2, { run: "r20261231-000000-bbbb", index: 2 }),
+      { ...held("C", T2), to: "壊れた値" as unknown as { run: string; index: number } },
+    ];
+    expect(plan([...written, ...unwritten], { recorded })).toMatchObject({
+      write: ["直接", "A", "C", "C"],
+      marked: [
+        ...written,
+        ...unwritten.map((p, n) => ({ ...p, to: { run: RUN, index: recorded.length + n } })),
+      ],
+    });
   });
 });
 
