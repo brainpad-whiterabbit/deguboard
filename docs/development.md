@@ -165,7 +165,7 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 
 ## guide.notes の文書（docs/guide-notes/）
 
-このリポジトリの作業の規則は、`dg guide` に差し込む文書として `docs/guide-notes/<トピック>.md` に置く。差し込むのは config の項目 `guide.notes.<トピック>` で、このリポジトリでは `guide.notes.import` が `docs/guide-notes/import.md` を、`guide.notes.plan` が `docs/guide-notes/plan.md`、`guide.notes.retro` が `docs/guide-notes/retro.md` を指す。文書は英語で書く（[ADR-001](adr/ADR-001-doc-strategy.md)）。項目は `packages/core/src/model/config.ts` の `noteField`、読み込みは `packages/core/src/guide/guide.ts` の `readGuideNotes` が正本。
+このリポジトリの作業の規則は、`dg guide` に差し込む文書として `docs/guide-notes/<トピック>.md` に置く。差し込むのは config の項目 `guide.notes.<トピック>` で、このリポジトリでは `guide.notes.import` が `docs/guide-notes/import.md` を、`guide.notes.plan` が `docs/guide-notes/plan.md`、`guide.notes.review` が `docs/guide-notes/review.md`、`guide.notes.retro` が `docs/guide-notes/retro.md` を指す。文書は英語で書く（[ADR-001](adr/ADR-001-doc-strategy.md)）。項目は `packages/core/src/model/config.ts` の `noteField`、読み込みは `packages/core/src/guide/guide.ts` の `readGuideNotes` が正本。
 
 1 つの規則は、規則の文（1〜2 文）と、根拠の 1 行（Iteration・指標の値・代表のチケット ID 1 つまで）で書き、根拠の行の末尾に外す条件を 1 文で続ける（`Drop this rule when ...`）。経緯の段落は書かない。dg の出力（警告など）がすでに言うことは書かない。見出しのある文書は差し込まれないので、外す条件も見出しにしない。外す条件は振り返りで確かめ、当たった規則を Try のチケットの PR で消す（手順は `dg guide retro` の「Rules of guide.notes」の節）。
 
@@ -200,12 +200,12 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 
 `audit` を公開の直前にも回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。
 
-Release の本文（`<本文>`）は、[CLAUDE.md の「コードの規約」](../CLAUDE.md#コードの規約)の GitHub Release の本文の項に沿って書く。
+GitHub Release の本文（`<本文>`）は利用者向けに書く（言語は [CLAUDE.md の「コードの規約」](../CLAUDE.md#コードの規約)）。内部の識別子（チケット・Iteration・Epic・Plan の ID、要件番号、ADR 番号）と、利用者に効果のない変更（テスト、検査の結果、内部の作り替え、開発ツール、貢献者向けの文書）は書かない。残すのは、利用者に見える変化、互換性を壊す変更と移行の手順、セキュリティの修正、動かす条件の変化、利用者向け文書の変更、導入の方法と SHA256 の確かめ方。内部の変更でも利用者に効果があれば、その効果として書く。
 
 リリースのチケットを 2 つに分けて起票し進める手順（起票の時期は Iteration の確認である `dg guide release` の手順 1「Check that all are done」のあと、分け方と進め方は手順 3）は `dg guide release` に従う。ここには、このリポジトリで受け入れ条件に入れるものだけを書く。
 
 - **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、PR の先端で、`check` が `dg pr ready` の検査で、`test:vscode` が見直しの前の検査で、`test:layout` と `audit` が手で回して通る。
-- **タグと公開のチケット**（PR を持たない）：マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が [CLAUDE.md](../CLAUDE.md) の Release の本文の規約に沿う、人がワークフローの実行を承認し、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。前の Release のタグから `publish-extension.yml` が変わっているとき（`git diff v<前の版> -- .github/workflows/publish-extension.yml` で見る。mise や action の版を上げたときなど）は、変えた後の公開が通ることも、ここで初めて確かめることとして受け入れ条件に書く。
+- **タグと公開のチケット**（PR を持たない）：マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が上の Release の本文の規約（言語を含む）に沿う、人がワークフローの実行を承認し、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。前の Release のタグから `publish-extension.yml` が変わっているとき（`git diff v<前の版> -- .github/workflows/publish-extension.yml` で見る。mise や action の版を上げたときなど）は、変えた後の公開が通ることも、ここで初めて確かめることとして受け入れ条件に書く。
 
 VSIX を添付してから公開する。公開したときだけ `.github/workflows/publish-extension.yml` が走り、人の承認を待ってから、その Release に添付した `deguboard-vscode.vsix` を落として、版がタグと合えば Marketplace に出す（`vsce publish --oidc`）。build と検査はしないので、上の検査を通した VSIX を添付する（判断は [ADR-008](adr/ADR-008-tech-stack.md)）。pre-release の Release は出さず、あとで正式な Release に変えても出ない（出すなら、その Release を消して下書きから作り直して公開する）。
 
