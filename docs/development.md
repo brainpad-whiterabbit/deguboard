@@ -50,7 +50,7 @@ mise run dg -- guide done      # マージ後の後始末
   cd ../deguboard.worktrees/<ブランチ名> && mise trust && mise run setup
   ```
 
-- PR は `gh pr create --base <base>` で出す（向き先と、本文に書く ID の規約は [CLAUDE.md](../CLAUDE.md)）。Core に固定した照合のきっかけ（[ADR-003](adr/ADR-003-status-and-workflow.md)）で、下書きでない PR が開けば `dg sync` が review に、マージされれば done に進める（`gh` が要る）
+- PR は `gh pr create --base <base>` で出す（向き先は [CLAUDE.md の「ブランチ・PR・マージ」](../CLAUDE.md#ブランチprマージ)、本文に書く ID は [CLAUDE.md の「チケット」](../CLAUDE.md#チケット)）。Core に固定した照合のきっかけ（[ADR-003](adr/ADR-003-status-and-workflow.md)）で、下書きでない PR が開けば `dg sync` が review に、マージされれば done に進める（`gh` が要る）
 - PR に載せるスクリーンショット（要る PR と画像の置き場所の規約は [CLAUDE.md](../CLAUDE.md#ブランチprマージ)）の撮り方と貼り方。左パネルとパネルの画面は `mise run test:vscode` が VS Code の実機でライトとダークを `test/vscode/screenshots/` に出したものを既定とする（「`packages/vscode`」の節。ほかの画面を撮るときは `test/vscode/sidebar.vscode.ts` に操作を足す。導入のチェックリストは dg init していないフォルダが要るので `test/vscode/onboarding.vscode.ts`）。`dg serve` で撮るのは VS Code を起動できないときだけとし、Playwright MCP で一時リポジトリの `dg serve` を `?surface=` の配置で開き（「`packages/web`」の節）、ライトとダーク（`browser_emulate_media` の `colorScheme`）で撮る。幅の目安は sidebar が 360×800、panel が 960×800。画像は次の手順で `pr-screenshots` の `<チケット ID>/` に push する
 
   ```sh
