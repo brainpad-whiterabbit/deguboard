@@ -601,9 +601,7 @@ async function settledSummaries(
   );
   return new Set(
     ids.filter(
-      (id) =>
-        judgeRunning({ summary: true, committed: committed.has(runPath(id)), writing }) ===
-        "leftover",
+      (id) => judgeRunning({ committed: committed.has(runPath(id)), writing }) === "leftover",
     ),
   );
 }

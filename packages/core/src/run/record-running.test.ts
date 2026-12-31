@@ -63,20 +63,20 @@ const summaryFileOf = (ctx: CommandContext, id: string) => path.join(ctx.repo.da
 const runningIds = async (ctx: CommandContext) =>
   ((await runCommand(runList, ctx, { running: true })).data as RunView[]).map((r) => r.id);
 
-/** 別の dg がする読みと start（どれも、集計のある実行中の記録を片付ける経路）。start は別のチケットの Run を開く */
+/** 別の dg が、別のチケット（t2）の Run を開く */
+const startOther = (other: CommandContext) =>
+  startRun(other.repo, {
+    ticket: "t2",
+    step: "implement",
+    agent: "claude-code",
+    now: new Date(),
+  });
+
+/** 別の dg がする読みと start（どれも、集計のある実行中の記録を片付ける経路） */
 const otherOps: Array<{ name: string; run: (other: CommandContext) => Promise<unknown> }> = [
   { name: "読む（run list）", run: (other) => runningIds(other) },
   { name: "読む（readRunningRuns）", run: (other) => readRunningRuns(other.repo) },
-  {
-    name: "始める（start）",
-    run: (other) =>
-      startRun(other.repo, {
-        ticket: "t2",
-        step: "implement",
-        agent: "claude-code",
-        now: new Date(),
-      }),
-  },
+  { name: "始める（start）", run: startOther },
 ];
 
 describe("集計をコミットし終えるまでの実行中の記録", () => {
@@ -147,20 +147,18 @@ describe("集計をコミットし終えるまでの実行中の記録", () => {
     return { run, localFile, open };
   }
 
-  it.each([
-    ...otherOps,
-    {
-      name: "閉じる（finish。もう閉じているので拒否する）",
-      run: async (other: CommandContext) => {
-        const run = (await peekLeftover(other))!;
-        await expect(
-          finishRun(other, run, { result: "failure", now: new Date() }),
-        ).rejects.toMatchObject({ code: "REJECTED" });
-      },
-    },
-  ])("コミットの後に残った実行中の記録は、次の操作が消す：$name", async ({ run: op }) => {
+  // 読み（run list）と、同じチケットの start が消すことは commands/run.test.ts
+  it("コミットの後に残った実行中の記録は、別のチケットの start も消す", async () => {
     const { localFile, open } = await leftover();
-    await op(await open());
+    await startOther(await open());
+    expect(await exists(localFile)).toBe(false);
+  });
+
+  it("コミットの後に残った実行中の記録の Run（もう閉じている）を閉じようとすると、拒否して記録を消す", async () => {
+    const { run, localFile, open } = await leftover();
+    await expect(
+      finishRun(await open(), run.id, { result: "failure", now: new Date() }),
+    ).rejects.toMatchObject({ code: "REJECTED" });
     expect(await exists(localFile)).toBe(false);
   });
 
@@ -202,14 +200,3 @@ describe("集計をコミットし終えるまでの実行中の記録", () => {
     expect(await exists(localFile)).toBe(false);
   });
 });
-
-/** 集計のある実行中の記録の ID（残りの形にしたもの）。ファイルの名前から読む */
-async function peekLeftover(ctx: CommandContext): Promise<Run["id"] | undefined> {
-  const { readdir } = await import("node:fs/promises");
-  const files = await readdir(path.join(ctx.repo.localDir, "runs"));
-  for (const file of files) {
-    const id = file.slice(0, -5) as Run["id"];
-    if (await exists(summaryFileOf(ctx, id))) return id;
-  }
-  return undefined;
-}
