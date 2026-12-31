@@ -15,4 +15,32 @@ checkpoints:
     approved_by: maji
     basis:
       facts: be57d039f6d6ed12
+  - name: audit
+    at: 2026-12-31T02:21:51Z
+    by: maji/agent
+    approved_by: maji
+    basis:
+      done:
+        - t1550
+        - t1551
+        - t1552
+        - t1553
+        - t1554
+        - t1555
+        - t1556
+        - t1557
+        - t1558
+        - t1559
+        - t1560
+        - t1561
+        - t1562
+        - t1563
+        - t1564
+        - t1576
+        - t1577
+        - t1581
+        - t1582
+        - t1583
+        - t1587
+        - t1588
 started_at: 2026-12-30T17:28:04Z
