@@ -46,7 +46,9 @@ import { judgeRunning } from "./running-judge.js";
 /**
  * 書く先の見直しの Run がまだないときに置く、保留の見直しの結果（deguboard-local/reviews/<ticket>.json。RN-9）。
  * 前景で起動した見直し役は、動いている間に Run がない（フックが終わった後に開いて閉じる）。フックが見直しの Run を閉じるとき、
- * その Run の開始より後に置いた結果を結び付けて消す。Git には入れない
+ * その Run の開始より後に置いた結果を結び付けて消す。Git には入れない。
+ * 結び付ける側は、読む（readPendingReview）→ Run に書く → 消す（dropPendingReview）の順にする。先に消すと、書く途中の失敗
+ * （ロックを取れないなど）で結果がどこにも残らない。書いた後、消す前に止まったやり直しは、Run に結果があるので書かずに消すだけになる
  */
 const REVIEWS_DIR = "reviews";
 
@@ -79,11 +81,16 @@ export async function takePendingReview(
   ticket: TicketId,
   since: string,
 ): Promise<RunReview | undefined> {
-  return (await takePendingReviewEntry(repo, ticket, since))?.review;
+  const pending = await readPendingReview(repo, ticket, since);
+  if (pending) await dropPendingReview(repo, ticket, pending);
+  return pending?.review;
 }
 
-/** takePendingReview と同じく取り出して消し、置いた時刻も返す（時刻で記録より後の結果かを見分ける呼び出し側のため） */
-export async function takePendingReviewEntry(
+/**
+ * 保留の見直しの結果を、消さずに読む（置いた時刻も返す）。since より前に置いた前の回の保留は、使わないのでここで消す。
+ * 読んだ結果は、Run に書き終えた呼び出し側が dropPendingReview で消す
+ */
+export async function readPendingReview(
   repo: Pick<GitRepo, "localDir">,
   ticket: TicketId,
   since: string,
@@ -95,10 +102,31 @@ export async function takePendingReviewEntry(
   } catch {
     return undefined;
   }
-  // 前の回の保留（Run の開始より前に置いたもの）は使わないので消す
-  await unlink(file).catch(() => undefined);
-  if (typeof pending?.at !== "string" || pending.at < since || !pending.review) return undefined;
+  if (typeof pending?.at !== "string" || pending.at < since || !pending.review) {
+    await unlink(file).catch(() => undefined);
+    return undefined;
+  }
   return pending;
+}
+
+/**
+ * readPendingReview で読んだ保留の見直しの結果を消す。読んだ後に別の結果に置き換わっていれば消さない
+ * （Run に書いていない新しい結果を捨てない）
+ */
+export async function dropPendingReview(
+  repo: Pick<GitRepo, "localDir">,
+  ticket: TicketId,
+  read: PendingReview,
+): Promise<void> {
+  const file = pendingReviewPath(repo, ticket);
+  let current: unknown;
+  try {
+    current = JSON.parse(await readFile(file, "utf8"));
+  } catch {
+    return;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(read)) return;
+  await unlink(file).catch(() => undefined);
 }
 
 /**
@@ -360,24 +388,85 @@ export async function putPendingRetryReasons(
 }
 
 /**
- * 保留のやり直しの理由を取り出して消す。since（Run の開始）より前に置いたものは前の回のものなので、使わずに消す。
- * 保留はチケットごとで、同じチケットの前景の手直しを並べて動かすことは扱わない
+ * 保留の理由（held）のうち、Run の理由（recorded）にまだ書いていない残り。recorded の末尾が held の先頭の並びと同じなら、
+ * その分は前の結び付けが Run に書いた後、保留を消す前に止まったものとみなして除く。
+ * 保留を結び付ける Run はフックが理由なしで開き、開いている間の run retry-reason は Run に直接書くので、ふつうは重ならない。
+ * 結び付けに失敗して開いたままの Run に、保留の先頭と同じ文の理由を run retry-reason で書いたときだけ、その保留を書いたものと見誤る
  */
-export async function takePendingRetryReasons(
-  repo: Pick<GitRepo, "localDir">,
-  ticket: TicketId,
-  since: string,
-): Promise<string[]> {
-  return withRetryReasonsLock(repo, async () => {
-    const file = pendingRetryReasonsPath(repo, ticket);
-    const held = await readPendingRetryReasons(file);
-    await unlink(file).catch(() => undefined);
-    return held.filter((p) => p.at >= since).map((p) => p.reason);
-  });
+function unrecordedReasons(recorded: readonly string[], held: readonly string[]): string[] {
+  for (let k = Math.min(recorded.length, held.length); k > 0; k--) {
+    const tail = recorded.slice(recorded.length - k);
+    if (held.slice(0, k).every((reason, n) => reason === tail[n])) return held.slice(k);
+  }
+  return [...held];
+}
+
+/** 実行中の Run のやり直しの理由に書き足して返す。呼び出し側が Run のロックを持つ。実行中の記録がなければ NOT_FOUND、集計を書いた後なら REJECTED */
+async function appendRetryReasonsLocked(
+  repo: RunDirs,
+  id: RunId,
+  pick: (recorded: readonly string[]) => Promise<readonly string[]> | readonly string[],
+): Promise<{ run: Run; added: number }> {
+  if (await hasSummary(repo, id))
+    throw new OperationError("REJECTED", `Run ${id} is already finished`);
+  const result = await readDoc(repo.localDir, runPath(id), "json", runSchema, id);
+  if (!result.ok) throw new OperationError("NOT_FOUND", `Running Run ${id} not found`);
+  const reasons = await pick(result.doc.data.retry_reasons);
+  if (reasons.length === 0) return { run: result.doc.data, added: 0 };
+  const retryReasons = [...result.doc.data.retry_reasons, ...reasons];
+  const next = {
+    ...result.doc.raw,
+    retry_reasons: retryReasons,
+    retries: retryReasons.length,
+  };
+  await writeFileAtomic(
+    path.join(repo.localDir, runPath(id)),
+    `${JSON.stringify(next, null, 2)}\n`,
+  );
+  return { run: runSchema.parse(next), added: reasons.length };
 }
 
 /**
- * 実行中の Run のやり直しの理由に書き足し、回数を理由の数にする（RN-8。run retry-reason と、フックの保留の結び付け）。
+ * 保留のやり直しの理由を、実行中の Run に書き足してから消す（RN-8。フックの保留の結び付け）。since（Run の開始）より前に
+ * 置いたものは前の回のものなので、使わずに消す。保留はチケットごとで、同じチケットの前景の手直しを並べて動かすことは扱わない。
+ * 結び付ける保留がなければ undefined、あれば書き足した後の Run と書き足した数（added）を返す。
+ *   - Run に書き終えるまで保留を消さない。先に消すと、Run のロックを取れないなどの失敗で理由がどこにも残らない。
+ *     失敗したときは保留が残り、次の結び付け（次のフックかセッションの終わり）が書く
+ *   - 読む・Run に書く・消すを、Run のロックと保留のロックの中で続けて行う（取る順は Run のロック → 保留のロック）。
+ *     並んだフックが同じ保留を読んで 2 回書くことはない
+ *   - Run に書いた後、保留を消す前に止まったやり直しは、Run の理由の末尾で見分けて書き足さない（unrecordedReasons）
+ * 実行中の記録がなければ NOT_FOUND、集計を書いた後なら REJECTED（どちらも保留は残す）
+ */
+export async function bindPendingRetryReasons(
+  repo: RunDirs,
+  id: RunId,
+  ticket: TicketId,
+  since: string,
+): Promise<{ run: Run; added: number } | undefined> {
+  const file = pendingRetryReasonsPath(repo, ticket);
+  const fresh = async () =>
+    (await readPendingRetryReasons(file)).filter((p) => p.at >= since).map((p) => p.reason);
+  // 結び付ける保留がなければ、Run のロックを取らずに前の回の保留だけを消して終わる
+  const none = await withRetryReasonsLock(repo, async () => {
+    if ((await fresh()).length > 0) return false;
+    await unlink(file).catch(() => undefined);
+    return true;
+  });
+  if (none) return undefined;
+  return withRunLock(repo, () =>
+    withRetryReasonsLock(repo, async () => {
+      // ロックを待つ間に別のフックが結び付けて消していれば、読み直した保留は空で、何も書き足さない
+      const bound = await appendRetryReasonsLocked(repo, id, async (recorded) =>
+        unrecordedReasons(recorded, await fresh()),
+      );
+      await unlink(file).catch(() => undefined);
+      return bound;
+    }),
+  );
+}
+
+/**
+ * 実行中の Run のやり直しの理由に書き足し、回数を理由の数にする（RN-8。run retry-reason）。
  * 実行中の記録がなければ NOT_FOUND、集計を書いた後なら REJECTED
  */
 export async function appendRetryReasons(
@@ -385,23 +474,10 @@ export async function appendRetryReasons(
   id: RunId,
   reasons: readonly string[],
 ): Promise<Run> {
-  return withRunLock(repo, async () => {
-    if (await hasSummary(repo, id))
-      throw new OperationError("REJECTED", `Run ${id} is already finished`);
-    const result = await readDoc(repo.localDir, runPath(id), "json", runSchema, id);
-    if (!result.ok) throw new OperationError("NOT_FOUND", `Running Run ${id} not found`);
-    const retryReasons = [...result.doc.data.retry_reasons, ...reasons];
-    const next = {
-      ...result.doc.raw,
-      retry_reasons: retryReasons,
-      retries: retryReasons.length,
-    };
-    await writeFileAtomic(
-      path.join(repo.localDir, runPath(id)),
-      `${JSON.stringify(next, null, 2)}\n`,
-    );
-    return runSchema.parse(next);
-  });
+  return withRunLock(
+    repo,
+    async () => (await appendRetryReasonsLocked(repo, id, () => reasons)).run,
+  );
 }
 
 /** runs/ に集計があるか。索引は古いことがあるのでファイルで確かめる（batch でまだコミットしていない集計も含む） */

@@ -55,15 +55,14 @@ import type { Ticket } from "../model/ticket.js";
 import {
   adoptPendingRounds,
   amendRunning,
-  appendRetryReasons,
+  bindPendingRetryReasons,
   bindTranscript,
+  dropPendingReview,
   finishRun,
   moveReviewToPending,
+  readPendingReview,
   readRunningRuns,
   readTranscriptPaths,
-  takePendingReview,
-  takePendingReviewEntry,
-  takePendingRetryReasons,
 } from "../run/record.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { repoOfTicket } from "./ticket-base.js";
@@ -427,7 +426,8 @@ async function adoptReviewRecord(
   await bindTranscript(ctx.repo, record.id, transcript);
   // 記録を書いた後に見直し役が run review-result を呼び直した結果は、記録（結果のある閉じた Run）に書けずに保留になっている。
   // 記録より後に置いた保留は同じ見直し役の新しい結果なので、記録の結果をそれに置き換える（捨てると記録が古い結果のまま残る）
-  const pending = await takePendingReviewEntry(ctx.repo, ticket, startedAt);
+  // 保留は、記録に書き終えるまで消さない（下の書き込みの後で消す。途中で失敗しても新しい結果を失わない）
+  const pending = await readPendingReview(ctx.repo, ticket, startedAt);
   // 時刻は秒の精度なので、記録の元の結果と同じ秒に呼び直した結果は時刻だけでは見分けられない。同じ秒なら内容が違うかで見分ける
   const newer =
     pending &&
@@ -504,6 +504,7 @@ async function adoptReviewRecord(
     ...[...collected.warnings, ...waits.warnings].map((w) => `Run ${record.id}: ${w}`),
     ...written.write.warnings,
   );
+  if (pending) await dropPendingReview(ctx.repo, ticket, pending);
   view.done.push(
     `Took over the review record ${record.id} for ${ticket}, written from the held result while the reviewer was running, instead of opening a new Run`,
   );
@@ -676,23 +677,33 @@ async function bindPending(
   warnings: string[],
 ): Promise<Run> {
   if (run.step === REVIEW_STEP) {
-    // Run に結果があれば、保留の結果は同じ見直しの重なりなので消す（Run の結果を残す。t638）
-    const review = await takePendingReview(ctx.repo, run.ticket, run.started_at);
+    // 保留の結果は、Run に書き終えてから消す。先に消すと、回か Run のロックを取れずに終わったとき結果がどこにも残らない。
+    // 残った保留は、次にここを通る処理（次のフックかセッションの終わり）が書く。書いた後、消す前に止まったやり直しは、
+    // Run に結果があるので下の分岐で書かずに消すだけになり、まとめ終えた回ももう動かない（二重に記録しない）
+    const pending = await readPendingReview(ctx.repo, run.ticket, run.started_at);
     await dropAdoptedRounds(
       ctx,
       run.ticket,
       await adoptPendingRounds(ctx.repo, run.ticket, run.id, run.started_at),
       warnings,
     );
-    if (!review || run.review !== null) return run;
-    view.done.push(`Tied the pending review result for ${run.ticket} to Run ${run.id}`);
-    return amendRunning(ctx.repo, run.id, { review });
+    if (!pending) return run;
+    // Run に結果があれば、保留の結果は同じ見直しの重なりなので消す（Run の結果を残す。t638）
+    let bound = run;
+    if (run.review === null) {
+      bound = await amendRunning(ctx.repo, run.id, { review: pending.review });
+      view.done.push(`Tied the pending review result for ${run.ticket} to Run ${run.id}`);
+    }
+    await dropPendingReview(ctx.repo, run.ticket, pending);
+    return bound;
   }
   if (ticket && run.step === OPENED_STEPS.reclaim) {
-    const reasons = await takePendingRetryReasons(ctx.repo, run.ticket, run.started_at);
-    if (reasons.length === 0) return run;
-    view.done.push(`Tied the pending retry reasons for ${run.ticket} to Run ${run.id}`);
-    return appendRetryReasons(ctx.repo, run.id, reasons);
+    // 読む・Run に書く・消すの順と、やり直しで二重に書かない見分け方は bindPendingRetryReasons
+    const bound = await bindPendingRetryReasons(ctx.repo, run.id, run.ticket, run.started_at);
+    if (!bound) return run;
+    if (bound.added > 0)
+      view.done.push(`Tied the pending retry reasons for ${run.ticket} to Run ${run.id}`);
+    return bound.run;
   }
   return run;
 }
