@@ -1,0 +1,18 @@
+ticket: t1592
+rounds:
+  - at: 2026-12-31T03:28:47Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: ticket
+        file: docs/usage.md
+        line: 204
+        reason: 手順は「警告が出た実行はどれもクローンを移していない。警告なしで終わるまで dg sync を繰り返す」と書き、手順 4（元のブランチの削除）も警告なしを条件にする。しかし dg sync は、取り込みと push が済んでいても別の警告を返す。照合で進めなかったチケットの警告（reconcile-judge.ts:304。active でない Iteration のチケットに作業ブランチがある、depends_on が未完了、human_only など）は、条件が変わるまで sync のたびに出る。コードのリモートだけの取得の失敗（sync.ts:629）、base を取り込めない警告、時刻の自動解決（sync.ts:698）、会話記録の片付けの失敗も同じく届いたかと関わらない。こうしたボードでは、移り終わったクローンを移っていないと誤って伝え、データの移動と関係のない照合の問題を直すまで手順が終わらない。同じ誤りが docs/usage.md:205,253、docs/usage.ja.md:204,205,253、packages/core/src/guide/guide-overview.md:38,40 とその snapshot にある。受け入れ条件 1 の「警告が出たら」が警告の種類を分けていないことから来ている
+        fix: 条件を、データが届かなかったことを示す警告に限る：Cannot fetch from the remote、Cannot push（Cannot push the reconcile result を含む）、Conflicts（競合）。この 3 種が出なくなるまで直して繰り返し、チケットの照合など、ほかの警告は移し終わったかに関わらないと 1 文で書く。手順 4 と名前を変える手順の条件も同じ言い方にし、英日の usage・guide・snapshot を揃える。guide の例の Cannot fetch は、コードのリモートの警告（Cannot fetch from the code remote）と区別できるよう Cannot fetch from the remote と書く
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/usage.md
+        line: 204
+        reason: 「when the fetch, the push, or a conflict fails」は、競合が失敗すると読め、意味が通らない。docs/usage.ja.md:204 の「取り込み・push・競合が失敗しても」も同じ
+        fix: 英語は「when the fetch or the push fails or a conflict remains」、日本語は「取り込みか push に失敗したときや、競合したときも」とする（上の重い指摘の直しと同じ文なので一緒に直せる）
