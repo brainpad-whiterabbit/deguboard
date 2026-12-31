@@ -1,0 +1,37 @@
+{
+  "id": "r20261231-033829-51b4",
+  "ticket": "t1593",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2026-12-31T03:38:29Z",
+  "finished_at": "2026-12-31T03:57:03Z",
+  "result": "success",
+  "error": null,
+  "retries": 3,
+  "retry_reasons": [
+    "別のセッションの失敗の印の残った見直しの Run を dg sync が閉じず、見直しの結果の記録の拒否が解けない",
+    "起動のフックの掃除の時間だけ Run の開始が後ろにずれ、起動の直後に置いた手直しの理由が失われる",
+    "失敗の印の残った Run をセッションの終わりが閉じるとき、初めに失敗した時刻でなく今の時刻で閉じる"
+  ],
+  "usage": {
+    "input": 46,
+    "output": 19603,
+    "cache_read": 1907400,
+    "cache_write": 107050
+  },
+  "tools": {
+    "read": 1,
+    "search": 0,
+    "write": 0,
+    "bash": 23,
+    "other": 1,
+    "read_before_write": 1,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "4d44e2b1-d8b9-4c89-88fb-855786ecc809",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 0
+}
