@@ -4,7 +4,7 @@
 // 勧めるか・手順の文の組み合わせは promote-next.test.ts が網羅するので、ここは経路の代表だけを通す
 
 import { afterEach, describe, expect, it } from "vitest";
-import { git } from "../../test/helpers/git-fixture.js";
+import { revOf } from "../../test/helpers/git-fixture.js";
 import {
   initializedFixture,
   initializedLocalFixture,
@@ -16,6 +16,7 @@ import {
   mergeDevelopIntoMain,
   pushFileOn,
 } from "../../test/helpers/promotion-fixture.js";
+import { runOf, stageFacts, type StageFactsOver } from "../../test/helpers/run-facts.js";
 import type { PromoteBaseRead } from "../git/promotion.js";
 import type { Run, RunReview } from "../model/run.js";
 import { runCommand } from "./define.js";
@@ -42,44 +43,23 @@ afterEach(runCleanups);
 const promote = { from: "develop", to: "main" };
 
 const passed: RunReview = { heavy: 0, light: 0, passed: true };
-/** 最後の push（10:05）より後に閉じた、通った見直しの Run（段階の判定が読む欄だけを持つ） */
+/** 最後の push（10:05）より後に閉じた、通った見直しの Run */
 const review = (): Run =>
-  ({
+  runOf({
     id: "r6",
-    ticket: "t1",
     step: "review",
     started_at: "2026-11-07T10:06:00Z",
     finished_at: "2026-11-07T10:07:00Z",
     result: "success",
-    waiting_since: null,
     review: passed,
-  }) as unknown as Run;
+  });
 
-type TicketFacts = StageFacts["ticket"];
-/** 段階の事実。ticket は既定（in_progress・PR #7・統合チケット t1）に重ねる */
-const facts = (
-  over: Omit<Partial<StageFacts>, "ticket"> & {
-    ticket?: { [K in keyof TicketFacts]?: TicketFacts[K] | undefined };
-  } = {},
-): StageFacts =>
-  ({
-    waiting: [],
-    runs: [],
-    implementStep: "implement",
-    fixStep: "fix",
-    pushedAt: "2026-11-07T10:05:00Z",
+/** 段階の事実。ticket は既定を統合チケット（develop を main へ）にする */
+const facts = (over: StageFactsOver = {}): StageFacts =>
+  stageFacts({
     ...over,
-    ticket: {
-      id: "t1",
-      status: "in_progress",
-      pr: 7,
-      branch: "develop",
-      branch_at: "2026-11-07T10:00:00Z",
-      base: "main",
-      promote,
-      ...over.ticket,
-    },
-  }) as StageFacts;
+    ticket: { branch: "develop", base: "main", promote, ...over.ticket },
+  });
 
 const localContext = async () => reopenInitialized(await initializedLocalFixture());
 
@@ -225,15 +205,18 @@ describe("2 回目からの統合の base の条件（dg gate・withBaseFact。t
       promote_to: "main",
     });
     await runCommand(ticketClaim, ctx, { ticket: "t1" });
-    const rev = async (ref: string) => (await git(f.cloneA, ["rev-parse", ref])).stdout.trim();
     const baseOfGate = async () =>
       (
         (await runCommand(gate, ctx, { ticket: "t1", for: "merge" })).data as GateView
       ).conditions.find((c) => c.id === "base")!;
     /** ready の番（見直しが通った PR つきの統合チケット）の事実に、dg next と同じ読みで base の事実を足す */
     const baseOfNext = async () =>
-      (await withBaseFact(ctx, facts({ runs: [review()], pushedSha: await rev("origin/develop") })))
-        .base;
+      (
+        await withBaseFact(
+          ctx,
+          facts({ runs: [review()], pushedSha: await revOf(f.cloneA, "origin/develop") }),
+        )
+      ).base;
 
     // 2 回目の統合：develop が進み、main には前の統合のマージコミットだけがある（develop はそれを含まない）
     const second = await pushFileOn(f, "develop", "a.txt", "1\n2\n");
@@ -356,7 +339,7 @@ describe("統合の PR の競合の読み（withPromoteConflict。TK-16）", () 
     await runCommand(ticketClaim, ctx, { ticket: "t1" });
     const read = async (over: Partial<StageFacts["ticket"]> = {}) => {
       const ticket = { ...ctx.store.tickets.get("t1")!.data, ...over };
-      const tip = (await git(f.cloneA, ["rev-parse", "origin/develop"])).stdout.trim();
+      const tip = await revOf(f.cloneA, "origin/develop");
       const found = await stageFactsOf(ctx, ticket);
       return (await withPromoteConflict(ctx, { ...found, ticket, pushedSha: tip })).conflictsWith;
     };

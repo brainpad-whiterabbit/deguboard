@@ -5,8 +5,8 @@ import { chmod, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { addDataRemote, git, type Fixture } from "../../test/helpers/git-fixture.js";
-import { cleanups, fixture, runCleanups } from "../../test/helpers/commands-context.js";
+import { addDataRemote, git, tipOf, type Fixture } from "../../test/helpers/git-fixture.js";
+import { cleanups, fixture, headOf, runCleanups } from "../../test/helpers/commands-context.js";
 import type { OperationError } from "../errors.js";
 import { resolveDataRemote, resolveRepoPaths } from "../git/repo.js";
 import { DATA_REMOTE_NAME } from "../model/remote-url.js";
@@ -23,15 +23,6 @@ import { uninstall } from "./uninstall.js";
 afterEach(runCleanups);
 
 const actor = { kind: "human" as const, user: "eiki" };
-
-/** bare リモートのブランチの先端。なければ undefined */
-async function tipOf(bare: string, branch: string): Promise<string | undefined> {
-  const r = await git(bare, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`]);
-  return r.stdout.trim() || undefined;
-}
-
-const headOf = async (ctx: CommandContext) =>
-  (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
 
 const urlOf = async (cwd: string, name: string) =>
   (await git(cwd, ["remote", "get-url", name])).stdout.trim();

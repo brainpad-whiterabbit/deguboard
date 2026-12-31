@@ -12,7 +12,12 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFixtureFrom, removeRemotes, type Layout } from "../../test/helpers/git-fixture.js";
+import {
+  createFixtureFrom,
+  removeRemotes,
+  revOf,
+  type Layout,
+} from "../../test/helpers/git-fixture.js";
 import type { Run } from "../model/run.js";
 import { withWrite } from "../git/write.js";
 import { toIsoDateTime } from "../model/common.js";
@@ -1490,7 +1495,7 @@ describe("保留の結果と理由は、Run に書き終えるまで消さない
       no_run: true,
     });
     await runGit(ctx.repo.topLevel, ["checkout", "-qb", "t1"]);
-    const tip = async () => (await runGit(ctx.repo.topLevel, ["rev-parse", "HEAD"])).stdout.trim();
+    const tip = () => revOf(ctx.repo.topLevel);
     const fixPrompt = "deguboard: ticket=t1 step=fix\n\n直す";
     const first = { heavy: 1, light: 0, passed: false };
     const second = { heavy: 0, light: 2, passed: true };

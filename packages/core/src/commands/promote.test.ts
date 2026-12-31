@@ -7,16 +7,17 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { git, type Fixture } from "../../test/helpers/git-fixture.js";
+import { git, revOf, type Fixture } from "../../test/helpers/git-fixture.js";
 import {
   cleanups,
   fakeGh,
   initializedFixture,
   initializedLocalFixture,
+  rejected,
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
-import { OperationError, UsageError } from "../errors.js";
+import { UsageError } from "../errors.js";
 import { resetGhCache } from "../git/facts.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { epicCreate, epicUpdate } from "./epic.js";
@@ -30,22 +31,13 @@ import { ticketCreate, ticketImport, ticketShow, ticketUpdate } from "./ticket.j
 
 afterEach(runCleanups);
 
-const rejection = (p: Promise<unknown>) =>
-  p.then(
-    () => undefined,
-    (e: unknown) => e as OperationError,
-  );
-
-const tipOf = async (cwd: string, ref: string) =>
-  (await git(cwd, ["rev-parse", ref])).stdout.trim();
-
 /** ブランチ branch の先端に空のコミットを 1 つ積んで origin へ push する（checkout は main に戻す）。積んだ先端を返す */
 async function pushCommitOn(cwd: string, branch: string, message: string): Promise<string> {
   await git(cwd, ["fetch", "-q", "origin"]);
   await git(cwd, ["checkout", "-q", "--detach", `origin/${branch}`]);
   await git(cwd, ["commit", "-q", "--allow-empty", "-m", message]);
   await git(cwd, ["push", "-q", "origin", `HEAD:refs/heads/${branch}`]);
-  const tip = await tipOf(cwd, "HEAD");
+  const tip = await revOf(cwd, "HEAD");
   await git(cwd, ["checkout", "-q", "main"]);
   return tip;
 }
@@ -100,17 +92,17 @@ describe("起票が promote を記録する（TK-16）", () => {
   it("片方だけ・同じブランチ・ブランチ名に使えない値は拒み、何も起票しない", async () => {
     const f = await initializedLocalFixture();
     const ctx = await reopenInitialized(f);
-    const onlyFrom = await rejection(
+    const onlyFrom = await rejected(
       runCommand(ticketCreate, ctx, { title: "A", promote_from: "develop" }),
     );
     expect(onlyFrom).toBeInstanceOf(UsageError);
     expect(onlyFrom?.message).toContain("promote_from and promote_to must be given together");
-    const same = await rejection(
+    const same = await rejected(
       runCommand(ticketCreate, ctx, { title: "A", promote_from: "main", promote_to: "main" }),
     );
     expect(same).toMatchObject({ code: "VALIDATION_FAILED" });
     expect(same?.message).toContain("the same branch (main)");
-    const unsafe = await rejection(
+    const unsafe = await rejected(
       runCommand(ticketCreate, ctx, { title: "A", promote_from: "-x", promote_to: "main" }),
     );
     expect(unsafe).toMatchObject({ code: "VALIDATION_FAILED" });
@@ -126,8 +118,8 @@ describe("統合チケットの claim（TK-16）", () => {
     await git(f.cloneA, ["branch", "develop"]);
     await git(f.cloneA, ["branch", "t2-left"]);
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "main が進む"]);
-    const developTip = await tipOf(f.cloneA, "develop");
-    expect(developTip).not.toBe(await tipOf(f.cloneA, "main"));
+    const developTip = await revOf(f.cloneA, "develop");
+    expect(developTip).not.toBe(await revOf(f.cloneA, "main"));
     // worktree の場所の一覧（データの worktree の HEAD は書き込みで進むので、場所だけを比べる）
     const worktrees = async () =>
       (await git(f.cloneA, ["worktree", "list", "--porcelain"])).stdout
@@ -157,7 +149,7 @@ describe("統合チケットの claim（TK-16）", () => {
 
     // 同じ形（先端が base の真の祖先のブランチ）を、普通のチケットの claim は前の作業の残りとして拒む
     await runCommand(ticketCreate, ctx, { title: "普通" });
-    const leftover = await rejection(
+    const leftover = await rejected(
       runCommand(ticketClaim, ctx, { ticket: "t2", branch: "left", no_worktree: true }),
     );
     expect(leftover).toMatchObject({ code: "BRANCH_IN_USE" });
@@ -178,14 +170,14 @@ describe("統合チケットの claim（TK-16）", () => {
       { without_branch: true },
       { worktree_path: "wt" },
     ]) {
-      const err = await rejection(runCommand(ticketClaim, ctx, { ticket: "t1", ...extra }));
+      const err = await rejected(runCommand(ticketClaim, ctx, { ticket: "t1", ...extra }));
       expect(err, JSON.stringify(extra)).toBeInstanceOf(UsageError);
       expect(err?.message).toContain("t1 is a promote ticket (develop into main)");
     }
     expect(ctx.store.tickets.get("t1")?.data.status).toBe("todo");
     await runCommand(ticketClaim, ctx, { ticket: "t1" });
     for (const patch of [{ branch: "other" }, { base: "release/1.x" }, { base: null }]) {
-      const err = await rejection(runCommand(ticketUpdate, ctx, { ticket: "t1", ...patch }));
+      const err = await rejected(runCommand(ticketUpdate, ctx, { ticket: "t1", ...patch }));
       expect(err, JSON.stringify(patch)).toMatchObject({ code: "REJECTED" });
       expect(err?.message).toContain("branch and base cannot be changed");
     }
@@ -366,7 +358,7 @@ describe("統合チケットの照合と片付け（TK-16）", () => {
       status: "in_progress",
       base: "feature/x",
     });
-    expect(await tipOf(f.cloneA, "refs/heads/feature/x")).toBe(head);
+    expect(await revOf(f.cloneA, "refs/heads/feature/x")).toBe(head);
     expect(
       (await git(f.cloneA, ["ls-remote", "origin", "refs/heads/feature/x"])).stdout.trim(),
     ).toContain(head);
@@ -584,7 +576,7 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     await git(f.cloneA, ["branch", "develop"]);
     await git(f.cloneA, ["checkout", "-q", "develop"]);
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "手元だけの変更"]);
-    const tip = await tipOf(f.cloneA, "HEAD");
+    const tip = await revOf(f.cloneA, "HEAD");
     await git(f.cloneA, ["checkout", "-q", "main"]);
     expect((await git(f.cloneA, ["ls-remote", "--heads", "origin", "develop"])).stdout).toBe("");
     await runCommand(ticketCreate, ctx, {

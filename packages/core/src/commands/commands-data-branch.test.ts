@@ -3,8 +3,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDataRemote, type Fixture, git } from "../../test/helpers/git-fixture.js";
-import { fixture, runCleanups } from "../../test/helpers/commands-context.js";
+import { addDataRemote, type Fixture, git, tipOf } from "../../test/helpers/git-fixture.js";
+import { fixture, headOf, openRacer, runCleanups } from "../../test/helpers/commands-context.js";
 import { fastHook } from "../fast-hook.js";
 import { checkOutside } from "../git/outside.js";
 import { unresolvableRemedy } from "../git/write.js";
@@ -22,20 +22,11 @@ afterEach(runCleanups);
 
 const actor = { kind: "human" as const, user: "eiki" };
 
-/** bare リモートのブランチの先端。なければ undefined */
-async function tipOf(bare: string, branch: string): Promise<string | undefined> {
-  const r = await git(bare, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`]);
-  return r.stdout.trim() || undefined;
-}
-
 /** bare リモートのブランチの一覧 */
 async function headsOf(bare: string): Promise<string[]> {
   const r = await git(bare, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]);
   return r.stdout.trim().split("\n").filter(Boolean).sort();
 }
-
-const headOf = async (ctx: CommandContext) =>
-  (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
 
 const titlesOf = (ctx: CommandContext) =>
   [...ctx.store.tickets.values()].map((t) => `${t.data.id}:${t.data.title}`).sort();
@@ -506,14 +497,10 @@ describe("データのリモートやブランチが別のカンバンの履歴�
     await runCommand(configSet, first, { key: "commit.mode", value: "each", local: true });
     await runCommand(configSet, first, { key: "git.data_remote", value: "data" });
     // A が自分の変更をコミットして push する直前に、B がまだなかった data/deguboard に別のカンバンを置く
-    const hooks = {
-      beforePush: async () => {
-        hooks.beforePush = async () => {};
-        const other = await initWith(f.cloneB, "data", "deguboard");
-        await runCommand(ticketCreate, other, { title: "ほかのカンバン" });
-      },
-    };
-    const racer = await openContext({ cwd: f.cloneA, actor, hooks });
+    const racer = await openRacer({ cwd: f.cloneA, actor }, async () => {
+      const other = await initWith(f.cloneB, "data", "deguboard");
+      await runCommand(ticketCreate, other, { title: "ほかのカンバン" });
+    });
     expect(racer.repo).toMatchObject({ dataRemote: "data", dataBranch: "deguboard" });
     expect(await tipOf(dataDir, "deguboard")).toBeUndefined();
     const head = await headOf(racer);

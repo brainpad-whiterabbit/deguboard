@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  headOf,
   initializedLocalFixture,
   reopenInitialized,
   runCleanups,
@@ -1225,7 +1226,7 @@ describe("dg flow next", () => {
       code: "REJECTED",
     });
     // 入れないと決めた：割り当ての記録はこのマシンにだけ書かれ、データには何も書かれない
-    const head = async () => (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
+    const head = () => headOf(ctx);
     const before = await head();
     const declined = (await runCommand(checkpoint, ctx, { stage: "assign", ...loose }))
       .data as CheckpointResult;
@@ -1784,7 +1785,7 @@ describe("dg flow next", () => {
       commands: [],
       checkpoint: "dg --json --actor agent checkpoint assign t1 t2 --enter --approved-by human",
     });
-    const head = async () => (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
+    const head = () => headOf(ctx);
     const before = await head();
     const entered = (await runCommand(checkpoint, ctx, { stage: "assign", enter: true, ...loose }))
       .data as CheckpointResult;

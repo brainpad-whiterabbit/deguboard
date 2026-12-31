@@ -4,7 +4,14 @@ import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createFixture, git, openRepo } from "../../test/helpers/git-fixture.js";
+import {
+  commitFile,
+  createFixture,
+  git,
+  openRepo,
+  pushToMainFromB,
+  revOf,
+} from "../../test/helpers/git-fixture.js";
 import { autoMergeRoute, mergedBaseOnto } from "./facts-judge.js";
 import type { GitRepo } from "./repo.js";
 import {
@@ -34,16 +41,6 @@ afterEach(async () => {
 /** リポジトリにないコミット（git が失敗する引数） */
 const NO_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
-const head = async (cwd: string, rev = "HEAD") =>
-  (await git(cwd, ["rev-parse", rev])).stdout.trim();
-
-async function commitFile(cwd: string, file: string, text: string, message: string) {
-  await writeFile(path.join(cwd, file), text);
-  await git(cwd, ["add", "--", file]);
-  await git(cwd, ["commit", "-q", "-m", message]);
-  return head(cwd);
-}
-
 /**
  * main に shared.txt があり、作業ブランチ t1 に 1 コミット（見直した SHA）を積んで push した後、別の clone が main を進めた形。
  * mainEdit は main の側で変えるファイルと中身（shared.txt を変えれば、t1 の変更と競合する）
@@ -58,15 +55,11 @@ async function diverged(mainEdit: { file: string; text: string }) {
   await git(a, ["checkout", "-qb", "t1"]);
   const reviewed = await commitFile(a, "shared.txt", "共有\n作業\n", "作業");
   await git(a, ["push", "-q", "origin", "t1"]);
-  await git(f.cloneB, ["fetch", "-q", "origin"]);
-  await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
-  const main = await commitFile(f.cloneB, mainEdit.file, mainEdit.text, "main を進める");
-  await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+  const main = await pushToMainFromB(f, mainEdit.file, mainEdit.text);
   await git(a, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"]);
   /** 別の clone が main をもう 1 つ進め、clone A がそれを読む（取り込みはしない）。進めた main の SHA を返す */
   const advanceMain = async (file: string, text: string) => {
-    const sha = await commitFile(f.cloneB, file, text, `main を進める（${file}）`);
-    await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
+    const sha = await pushToMainFromB(f, file, text);
     await git(a, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"]);
     return sha;
   };
@@ -94,22 +87,22 @@ describe("先端のマージコミットの事実（readTipMerge。RN-10）", ()
   it("base を競合なく取り込んだだけのマージコミットは、tree が自動マージの結果と同じで、worktree は残らない", async () => {
     const { a, repo, reviewed, main } = await diverged({ file: "main.txt", text: "main\n" });
     await git(a, ["merge", "-q", "--no-edit", "origin/main"]);
-    const tip = await head(a);
+    const tip = await revOf(a);
     const before = await worktrees(repo);
     const merge = await readTipMerge(repo, tip, [reviewed]);
     expect(merge).toEqual({
       parents: [reviewed, main],
       onBase: [main],
       earlier: [],
-      tree: await head(a, "HEAD^{tree}"),
-      autoTree: await head(a, "HEAD^{tree}"),
+      tree: await revOf(a, "HEAD^{tree}"),
+      autoTree: await revOf(a, "HEAD^{tree}"),
     });
     expect(mergedBaseOnto(merge)).toBe(reviewed);
     // 判定の後に、一時の worktree の登録も管理ディレクトリも残らない
     expect(await worktrees(repo)).toEqual(before);
     expect(before.admin.some((name) => name.startsWith("dg-merge-"))).toBe(false);
     // 作業ブランチの worktree（clone A）は動かさない
-    expect(await head(a)).toBe(tip);
+    expect(await revOf(a)).toBe(tip);
     expect((await git(a, ["status", "--porcelain"])).stdout).toBe("");
   });
 
@@ -119,7 +112,7 @@ describe("先端のマージコミットの事実（readTipMerge。RN-10）", ()
     expect(merged).toBeUndefined();
     await commitFile(a, "shared.txt", "共有\n作業と main\n", "競合を解く");
     const before = await worktrees(repo);
-    const merge = await readTipMerge(repo, await head(a), [reviewed]);
+    const merge = await readTipMerge(repo, await revOf(a), [reviewed]);
     expect(merge).toMatchObject({ parents: [reviewed, expect.any(String)], autoTree: null });
     expect(mergedBaseOnto(merge)).toBeUndefined();
     expect(await worktrees(repo)).toEqual(before);
@@ -129,7 +122,7 @@ describe("先端のマージコミットの事実（readTipMerge。RN-10）", ()
     const { a, repo, reviewed } = await diverged({ file: "main.txt", text: "main\n" });
     await git(a, ["merge", "-q", "--no-commit", "--no-ff", "origin/main"]);
     await commitFile(a, "extra.txt", "混ぜた変更\n", "main を取り込む");
-    const merge = await readTipMerge(repo, await head(a), [reviewed]);
+    const merge = await readTipMerge(repo, await revOf(a), [reviewed]);
     expect(merge?.autoTree).not.toBeNull();
     expect(merge?.autoTree).not.toBe(merge?.tree);
     expect(mergedBaseOnto(merge)).toBeUndefined();
@@ -142,19 +135,19 @@ describe("先端のマージコミットの事実（readTipMerge。RN-10）", ()
     expect(await readTipMerge(repo, after, [reviewed])).toBeUndefined();
     await git(a, ["reset", "-q", "--hard", reviewed]);
     await git(a, ["rebase", "-q", "origin/main"]);
-    expect(await readTipMerge(repo, await head(a), [reviewed])).toBeUndefined();
+    expect(await readTipMerge(repo, await revOf(a), [reviewed])).toBeUndefined();
   });
 
   it("base でない親を見直した見直しがなければ、自動マージの結果を作らない。先端を見直した見直しがあれば事実を読まない", async () => {
     const { a, repo, reviewed, main } = await diverged({ file: "main.txt", text: "main\n" });
     await git(a, ["merge", "-q", "--no-edit", "origin/main"]);
-    const sha = await head(a);
+    const sha = await revOf(a);
     expect(await readTipMerge(repo, sha, [main])).toMatchObject({ onBase: [main], autoTree: null });
     const tip = { sha, at: "2026-01-01T00:00:00Z" };
     expect(await withTipMerge(repo, tip, [{ head: sha }, { head: reviewed }])).toBe(tip);
     expect(await withTipMerge(repo, tip, [{}])).toBe(tip);
     expect((await withTipMerge(repo, tip, [{ head: reviewed }])).merge?.autoTree).toBe(
-      await head(a, "HEAD^{tree}"),
+      await revOf(a, "HEAD^{tree}"),
     );
   });
 });
@@ -189,7 +182,7 @@ describe("自動マージの tree を作る 2 つの経路", () => {
     async () => {
       const { a, repo, reviewed, main } = await diverged({ file: "main.txt", text: "main\n" });
       await git(a, ["merge", "-q", "--no-edit", "origin/main"]);
-      const tree = await head(a, "HEAD^{tree}");
+      const tree = await revOf(a, "HEAD^{tree}");
       const unblock = await blockWorktrees(repo);
       try {
         // 一時の worktree の経路は作れずに失敗になる（ふさいだことの確かめ。競合ではない）
@@ -197,7 +190,7 @@ describe("自動マージの tree を作る 2 つの経路", () => {
         // autoMergeTree はこの git では merge-tree を選ぶので、worktree なしで tree を作る
         expect(await autoMergeTree(repo, reviewed, main)).toBe(tree);
         expect(await mergeTreeWriteTree(repo, reviewed, main)).toEqual({ kind: "tree", tree });
-        const merge = await readTipMerge(repo, await head(a), [reviewed]);
+        const merge = await readTipMerge(repo, await revOf(a), [reviewed]);
         expect(merge?.autoTree).toBe(tree);
         expect(mergedBaseOnto(merge)).toBe(reviewed);
       } finally {
@@ -235,7 +228,7 @@ describe("自動マージの tree を作る 2 つの経路", () => {
     const before = await worktrees(clean.repo);
     expect(await worktreeMergeTree(clean.repo, clean.reviewed, clean.main)).toEqual({
       kind: "tree",
-      tree: await head(clean.a, "HEAD^{tree}"),
+      tree: await revOf(clean.a, "HEAD^{tree}"),
     });
     // git の失敗：元のコミットがない（worktree を作れない）・取り込むコミットがない（マージが始まらない）
     expect(await worktreeMergeTree(clean.repo, NO_COMMIT, clean.main)).toMatchObject({
@@ -263,14 +256,14 @@ describe("base を 2 回以上取り込んだ先端（取り込みの連なり�
       text: "main\n",
     });
     await git(a, ["merge", "-q", "--no-edit", "origin/main"]);
-    const first = await head(a);
+    const first = await revOf(a);
     const main2 = await advanceMain("main2.txt", "main 2\n");
     await git(a, ["merge", "-q", "--no-edit", "origin/main"]);
-    const second = await head(a);
+    const second = await revOf(a);
     const main3 = await advanceMain("main3.txt", "main 3\n");
     await git(a, ["merge", "-q", "--no-edit", "origin/main"]);
-    const tip = await head(a);
-    const tree = await head(a, "HEAD^{tree}");
+    const tip = await revOf(a);
+    const tree = await revOf(a, "HEAD^{tree}");
     const before = await worktrees(repo);
     const { calls, autoMerge } = countedAutoMerge();
     const merge = await readTipMerge(repo, tip, [reviewed], { autoMerge });
@@ -305,7 +298,7 @@ describe("base を 2 回以上取り込んだ先端（取り込みの連なり�
     await advanceMain("main2.txt", "main 2\n");
     await git(a, ["merge", "-q", "--no-edit", "origin/main"]);
     const between = countedAutoMerge();
-    const merge = await readTipMerge(repo, await head(a), [reviewed], between);
+    const merge = await readTipMerge(repo, await revOf(a), [reviewed], between);
     expect(merge).toMatchObject({ earlier: [], autoTree: null });
     expect(between.calls).toEqual([]);
     expect(mergedBaseOnto(merge)).toBeUndefined();
@@ -315,7 +308,7 @@ describe("base を 2 回以上取り込んだ先端（取り込みの連なり�
     await advanceMain("main3.txt", "main 3\n");
     await git(a, ["merge", "-q", "--no-edit", "origin/main"]);
     const rebased = countedAutoMerge();
-    const afterRebase = await readTipMerge(repo, await head(a), [reviewed], rebased);
+    const afterRebase = await readTipMerge(repo, await revOf(a), [reviewed], rebased);
     expect(afterRebase).toMatchObject({ earlier: [], autoTree: null });
     expect(rebased.calls).toEqual([]);
     expect(mergedBaseOnto(afterRebase)).toBeUndefined();
@@ -331,7 +324,7 @@ describe("base を 2 回以上取り込んだ先端（取り込みの連なり�
     await conflicted.advanceMain("main2.txt", "main 2\n");
     await git(a, ["merge", "-q", "--no-edit", "origin/main"]);
     const before = await worktrees(conflicted.repo);
-    const resolved = await readTipMerge(conflicted.repo, await head(a), [conflicted.reviewed]);
+    const resolved = await readTipMerge(conflicted.repo, await revOf(a), [conflicted.reviewed]);
     // 連なりは見直した SHA に着くが、その SHA に今の base をマージすると競合するので結果がない
     expect(resolved?.earlier).toHaveLength(1);
     expect(resolved?.autoTree).toBeNull();
@@ -344,7 +337,7 @@ describe("base を 2 回以上取り込んだ先端（取り込みの連なり�
     await commitFile(mixed.a, "extra.txt", "混ぜた変更\n", "main を取り込む");
     await mixed.advanceMain("main2.txt", "main 2\n");
     await git(mixed.a, ["merge", "-q", "--no-edit", "origin/main"]);
-    const merge = await readTipMerge(mixed.repo, await head(mixed.a), [mixed.reviewed]);
+    const merge = await readTipMerge(mixed.repo, await revOf(mixed.a), [mixed.reviewed]);
     expect(merge?.earlier).toHaveLength(1);
     expect(merge?.autoTree).not.toBeNull();
     expect(merge?.autoTree).not.toBe(merge?.tree);

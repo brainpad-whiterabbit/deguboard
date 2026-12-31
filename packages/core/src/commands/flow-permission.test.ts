@@ -2,14 +2,12 @@
 // 同期を確かめないので、すべてデータのリモートのない initializedLocalFixture で回す
 
 import { afterEach, describe, expect, it } from "vitest";
-import { git } from "../../test/helpers/git-fixture.js";
 import {
-  initializedLocalFixture,
-  reopenInitialized,
+  humanAndAgentContexts,
+  rejected,
   runCleanups,
   writeWorkflowYaml,
 } from "../../test/helpers/commands-context.js";
-import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import { epicAdd, epicCreate, epicRemove } from "./epic.js";
 import {
@@ -31,27 +29,16 @@ afterEach(runCleanups);
  * Iteration s1・Epic e1 と、チケット t1〜t3 がある
  */
 async function humanAndAgent() {
-  const f = await initializedLocalFixture();
-  const human = await reopenInitialized(f);
-  const opened = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "claude" } });
-  const agent = { ...human, actor: opened.actor };
+  const { human, agent, subject } = await humanAndAgentContexts();
   await runCommand(iterationCreate, human, { name: "S1" });
   await runCommand(epicCreate, human, { title: "E", summary: "目的" });
   for (const title of ["A", "B", "C"]) await runCommand(ticketCreate, human, { title });
   /** 書いた項目だけの workflow.yaml を置く（flow: { assign: always_ask } のように 1 行ずつ） */
   const workflow = (...lines: string[]) => writeWorkflowYaml(human, lines);
-  const subject = async () =>
-    (await git(human.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
   const iterationOf = (id: string) => human.store.require("ticket", id).data.iteration;
   const epicOf = (id: string) => human.store.require("ticket", id).data.epic;
-  return { f, human, agent, workflow, subject, iterationOf, epicOf };
+  return { human, agent, workflow, subject, iterationOf, epicOf };
 }
-
-const rejected = (p: Promise<unknown>) =>
-  p.then(
-    () => undefined,
-    (e: unknown) => e as { code: string; message: string; detail?: string },
-  );
 
 const asks = (what: string, value: string) => ({
   code: "TRANSITION_REJECTED",

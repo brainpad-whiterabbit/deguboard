@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { git } from "../../test/helpers/git-fixture.js";
 import { toIsoDateTime } from "../model/common.js";
 import { readSessionClaim } from "./claim-sessions.js";
-import type { CommandContext } from "./define.js";
 import { runCommand } from "./define.js";
 import { recordHookSession } from "./hook-records.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
@@ -14,25 +13,14 @@ import { ticketCreate, ticketUpdate } from "./ticket.js";
 import {
   agentWithRuns,
   fakeGh,
+  fresh,
   initializedFixture,
+  inSession,
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
 
 afterEach(runCleanups);
-
-/** セッション ID を環境に持つ agent の文脈（Claude Code が Bash の環境に付ける ID。サブエージェントでも親のセッション） */
-async function inSession(cwd: string, session: string, now: () => Date): Promise<CommandContext> {
-  const agent = await agentWithRuns(cwd, now);
-  agent.env = { ...agent.env, CLAUDE_CODE_SESSION_ID: session };
-  return agent;
-}
-
-/** 別の文脈の変更を索引に読み直してから使う（CLI では毎回読む） */
-async function fresh(ctx: CommandContext): Promise<CommandContext> {
-  await ctx.store.rescan();
-  return ctx;
-}
 
 const again = { approved_by: "human", no_worktree: true, no_run: true, ticket: "t1" } as const;
 

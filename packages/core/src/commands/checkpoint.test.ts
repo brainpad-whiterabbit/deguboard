@@ -5,10 +5,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { git } from "../../test/helpers/git-fixture.js";
 import {
-  initializedLocalFixture,
-  reopenInitialized,
+  humanAndAgentContexts,
+  rejected,
   runCleanups,
   writeWorkflowYaml,
 } from "../../test/helpers/commands-context.js";
@@ -29,30 +28,19 @@ const NOW = new Date("2026-03-04T05:06:07Z");
  * agent の --approved-by human は claude になる。Iteration s1 に t1（done）と t2（todo）があり、t3 は Iteration に入っていない todo
  */
 async function humanAndAgent() {
-  const f = await initializedLocalFixture();
-  const human: CommandContext = { ...(await reopenInitialized(f)), now: () => NOW };
-  const opened = await openContext({ cwd: f.cloneA, actor: { kind: "agent", user: "claude" } });
-  const agent: CommandContext = { ...human, actor: opened.actor };
+  const { human, agent, subject } = await humanAndAgentContexts({ now: () => NOW });
   await runCommand(iterationCreate, human, { name: "S1" });
   for (const title of ["A", "B", "C"]) await runCommand(ticketCreate, human, { title });
   await runCommand(iterationAdd, human, { iteration: "s1", tickets: ["t1", "t2"] });
   await runCommand(ticketMove, human, { ticket: "t1", status: "done", override: "PR なし" });
   /** 書いた項目だけの workflow.yaml を置く */
   const workflow = (...lines: string[]) => writeWorkflowYaml(human, lines);
-  const subject = async () =>
-    (await git(human.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim();
   const records = () => human.store.require("iteration", "s1").data.checkpoints ?? [];
   const pass = async (ctx: CommandContext, stage: string, input: Record<string, unknown> = {}) =>
     (await runCommand(checkpoint, ctx, { stage, targets: ["s1"], ...input }))
       .data as CheckpointResult;
   return { human, agent, workflow, subject, records, pass };
 }
-
-const rejected = (p: Promise<unknown>) =>
-  p.then(
-    () => undefined,
-    (e: unknown) => e as { code: string; message: string; detail?: string },
-  );
 
 const asks = (stage: string, value: string) => ({
   code: "TRANSITION_REJECTED",

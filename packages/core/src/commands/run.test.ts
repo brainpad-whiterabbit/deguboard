@@ -41,7 +41,7 @@ import { fixRunFinishedAt, STALE_SESSION_ERROR } from "./run-close-judge.js";
 import { configSet } from "./config.js";
 import { commit, init, validate } from "./setup.js";
 import { sync } from "./sync.js";
-import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
+import { asHuman, headOf, openForInit } from "../../test/helpers/commands-context.js";
 import { workflowValidate } from "./workflow.js";
 import { metricsShow } from "./metrics.js";
 import { iterationAdd, iterationCreate } from "./iteration.js";
@@ -2027,7 +2027,7 @@ describe("run refresh の取り直し（RN-4・MT-5）", () => {
     };
     const saved = async (id: string) =>
       readFile(path.join(ctx.repo.dataDir, "runs", `${id}.json`), "utf8");
-    const head = async () => (await git(ctx.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
+    const head = () => headOf(ctx);
     return { ctx, transcriptFor, closedRun, saved, head, projectDir };
   }
 

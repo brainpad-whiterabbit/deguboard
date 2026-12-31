@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { runOf } from "../../test/helpers/run-facts.js";
 import { doneTicketsWithoutImplementRun } from "./metrics.js";
-import { emptyUsage, type Run } from "./run.js";
+import type { Run } from "./run.js";
 import {
   expectsImplementRun,
   inRunGapScope,
@@ -13,28 +14,14 @@ import type { Ticket } from "./ticket.js";
 let seq = 0;
 function run(over: Partial<Run> = {}): Run {
   seq += 1;
-  return {
-    id: `r20261031-040000-${String(seq).padStart(4, "0")}` as Run["id"],
-    ticket: "t1",
-    step: "implement",
-    agent: "claude-code",
+  return runOf({
+    id: `r20261031-040000-${String(seq).padStart(4, "0")}`,
     model: "opus",
     started_at: "2026-10-31T04:00:00Z",
     finished_at: "2026-10-31T05:00:00Z",
     result: "success",
-    error: null,
-    retries: 0,
-    retry_reasons: [],
-    usage: emptyUsage(),
-    tools: null,
-    session: null,
-    review: null,
-    waited_seconds: null,
-    check_seconds: null,
-    waiting_since: null,
-    settling_since: null,
     ...over,
-  };
+  });
 }
 
 const AGENT = "Alice/agent";

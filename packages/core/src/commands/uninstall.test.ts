@@ -12,7 +12,7 @@ import {
   reopenInitialized,
   runCleanups,
 } from "../../test/helpers/commands-context.js";
-import { git, type Fixture } from "../../test/helpers/git-fixture.js";
+import { git, revOf, type Fixture } from "../../test/helpers/git-fixture.js";
 import { ensureMergeDriver } from "../git/merge.js";
 import { DG_COMMIT_TRAILER } from "../git/outside.js";
 import { DATA_REMOTE_NAME } from "../model/remote-url.js";
@@ -76,8 +76,7 @@ const hasMergeConfig = (cwd: string) =>
   succeeds(cwd, ["config", "--local", "--get-regexp", "^merge\\.deguboard\\."]);
 const hasDataBranch = (cwd: string) =>
   succeeds(cwd, ["show-ref", "--verify", "--quiet", "refs/heads/deguboard"]);
-const remoteTip = async (f: Fixture) =>
-  (await git(f.remoteDir, ["rev-parse", "refs/heads/deguboard"])).stdout.trim();
+const remoteTip = (f: Fixture) => revOf(f.remoteDir, "refs/heads/deguboard");
 
 /** 何も消えていない */
 async function expectUntouched(i: Installed): Promise<void> {

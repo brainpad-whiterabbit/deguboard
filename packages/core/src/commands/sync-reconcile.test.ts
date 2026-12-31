@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { git } from "../../test/helpers/git-fixture.js";
+import { commitFile, git, revOf } from "../../test/helpers/git-fixture.js";
 import { OperationError, UsageError } from "../errors.js";
 import type { RunId } from "../model/run.js";
 import { recordBaseline } from "../git/outside.js";
@@ -342,15 +342,13 @@ describe("チケットの流れ（照合と claim）", () => {
     const ctx = await reopenInitialized(f);
     const one = await claimedAndPushed(ctx, "t1", "t1-one");
     const two = await claimedAndPushed(ctx, "t2", "t2-two");
-    const rev = async (ref: string) => (await git(f.cloneA, ["rev-parse", ref])).stdout.trim();
+    const rev = (ref: string) => revOf(f.cloneA, ref);
     /** 人が GitHub の画面で squash マージした形：別の clone が main にファイルを足して push し、その先端を返す */
     const mergeOnRemote = async (file: string) => {
       await git(f.cloneB, ["pull", "-q", "--ff-only", "origin", "main"]);
-      await writeFile(path.join(f.cloneB, file), "マージした作業\n");
-      await git(f.cloneB, ["add", "--", file]);
-      await git(f.cloneB, ["commit", "-q", "-m", `squash マージ ${file}`]);
+      const tip = await commitFile(f.cloneB, file, "マージした作業\n", `squash マージ ${file}`);
       await git(f.cloneB, ["push", "-q", "origin", "main"]);
-      return (await git(f.cloneB, ["rev-parse", "HEAD"])).stdout.trim();
+      return tip;
     };
     const mergedPr = (number: number, head: string) =>
       JSON.stringify({ number, state: "MERGED", isDraft: false, headRefOid: head });
