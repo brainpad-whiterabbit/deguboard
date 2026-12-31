@@ -244,155 +244,46 @@ describe("チケットの流れ（遷移・担当・編集）", () => {
     ).toBe("done");
   });
 
-  it("ticket move は境目の decide の 5 つの値の表どおりに、通す・承認を求める・拒否する。承認者と強制の理由はコミットの文に残る", async () => {
-    const { human, agent, workflow, subject } = await humanAndAgent();
+  // 値 × 主体 × 承認の渡し方の組み合わせは permission.test.ts が git なしで網羅する。ここから下の 3 件は、workflow.yaml に書いた値が
+  // claim・unclaim・move の判定に届き、判定の結果がコミットの文に残ることを見る代表
+  it("claim は workflow.yaml の todo → in_progress の decide で判定され、強制の理由が claim のコミットの文に残る", async () => {
+    const { human, workflow, subject } = await humanAndAgent();
     await runCommand(ticketCreate, human, { title: "A" });
-    await runCommand(ticketClaim, agent, {
-      ticket: "t1",
-      without_branch: true,
-      no_run: true,
-      approved_by: "human",
-    });
-    const boundary = (decide: string) =>
-      workflow(["boundaries:", `  - { from: in_progress, to: review, decide: ${decide} }`]);
-    /** in_progress → review を試し、通ったら戻す（back は anyone）。結果は通ったか、拒否の文の先頭 */
-    const attempt = async (
-      ctx: typeof human,
-      extra: { approved_by?: string; override?: string } = {},
-    ) => {
-      const err = await rejected(
-        runCommand(ticketMove, ctx, { ticket: "t1", status: "review", ...extra }),
-      );
-      if (err) {
-        expect(err.code).toBe("TRANSITION_REJECTED");
-        return err.message.replace(/ for moving .*| moving .*/, "");
-      }
-      // 承認者か強制の理由を渡した move は、まとめ待ちにせずその場でコミットし、文に記録を残す
-      const recorded = extra.approved_by !== undefined || extra.override !== undefined;
-      const note = recorded
-        ? (await subject()).replace("Move t1 from in_progress to review", "passed")
-        : "passed";
-      await runCommand(ticketMove, human, {
+    await workflow(["boundaries:", "  - { from: todo, to: in_progress, decide: agent_only }"]);
+    const claim = (extra = {}) =>
+      runCommand(ticketClaim, human, {
         ticket: "t1",
-        status: "in_progress",
-        override: "戻す",
+        without_branch: true,
+        no_run: true,
+        ...extra,
       });
-      return note;
-    };
-    const asks = "The Workflow asks for a person's approval";
-    const limits = "The Workflow limits";
-    const leaves = "The Workflow leaves";
-    const approved = "passed (approved by claude)";
-    const forced = "passed (override by eiki: 急ぎ)";
-    // [値, 人, 人（--override）, エージェント, エージェント（--approved-by）]
-    const expected = [
-      ["human_only", "passed", forced, limits, limits],
-      ["always_ask", "passed", forced, asks, approved],
-      ["ask_unless_auto", "passed", forced, asks, approved],
-      ["anyone", "passed", forced, "passed", approved],
-      ["agent_only", leaves, forced, "passed", approved],
-    ];
-    const actual: string[][] = [];
-    for (const [decide] of expected) {
-      await boundary(decide!);
-      actual.push([
-        decide!,
-        await attempt(human),
-        await attempt(human, { override: "急ぎ" }),
-        await attempt(agent),
-        await attempt(agent, { approved_by: "human" }),
-      ]);
-    }
-    expect(actual).toEqual(expected);
-    // エージェントの --override は、値が何でも拒否される。--approved-by に agent の ID は渡せない
-    await boundary("anyone");
-    expect(
-      await rejected(
-        runCommand(ticketMove, agent, { ticket: "t1", status: "review", override: "急ぎ" }),
-      ),
-    ).toMatchObject({
-      code: "TRANSITION_REJECTED",
-      message: "--override is for a person only, and an agent cannot use it",
-    });
-    expect(
-      await rejected(
-        runCommand(ticketMove, agent, { ticket: "t1", status: "review", approved_by: "agent" }),
-      ),
-    ).toMatchObject({ code: "VALIDATION_FAILED" });
-    expect((await runCommand(ticketShow, human, { ticket: "t1" })).data.status).toBe("in_progress");
-  });
-
-  it("claim も todo → in_progress の decide で判定され、承認者と強制の理由が claim のコミットの文に残る", async () => {
-    const { human, agent, workflow, subject } = await humanAndAgent();
-    for (const title of ["A", "B", "C"]) await runCommand(ticketCreate, human, { title });
-    const boundary = (decide: string) =>
-      workflow(["boundaries:", `  - { from: todo, to: in_progress, decide: ${decide} }`]);
-    const claim = (ctx: typeof human, ticket: string, extra = {}) =>
-      runCommand(ticketClaim, ctx, { ticket, without_branch: true, no_run: true, ...extra });
-
-    await boundary("always_ask");
-    expect(await rejected(claim(agent, "t1"))).toMatchObject({
+    expect(await rejected(claim())).toMatchObject({
       code: "TRANSITION_REJECTED",
       message:
-        "The Workflow asks for a person's approval for claiming t1 (boundaries todo → in_progress: always_ask)",
+        "The Workflow leaves claiming t1 to an agent (boundaries todo → in_progress: agent_only)",
     });
-    expect((await claim(agent, "t1", { approved_by: "human" })).data.status).toBe("in_progress");
-    expect(await subject()).toBe("Claim t1: claude/agent (approved by claude)");
-
-    await boundary("human_only");
-    expect(await rejected(claim(agent, "t2", { approved_by: "human" }))).toMatchObject({
-      code: "TRANSITION_REJECTED",
-    });
-    expect((await claim(human, "t2")).data.status).toBe("in_progress");
-
-    await boundary("agent_only");
-    expect(await rejected(claim(human, "t3"))).toMatchObject({
-      code: "TRANSITION_REJECTED",
-      message:
-        "The Workflow leaves claiming t3 to an agent (boundaries todo → in_progress: agent_only)",
-    });
-    expect((await claim(human, "t3", { override: "担当が不在" })).data.status).toBe("in_progress");
-    expect(await subject()).toBe("Claim t3: eiki (override by eiki: 担当が不在)");
+    expect(human.store.require("ticket", "t1").data.status).toBe("todo");
+    expect((await claim({ override: "担当が不在" })).data.status).toBe("in_progress");
+    expect(await subject()).toBe("Claim t1: eiki (override by eiki: 担当が不在)");
   });
 
-  it("abandoned へ・戻す（unclaim を含む）・終わった Status から戻す動きは、exceptions の abandon・back・reopen の値で判定される", async () => {
+  it("unclaim は戻す動き（workflow.yaml の exceptions.back）の値で判定され、強制の理由が unclaim のコミットの文に残る", async () => {
     const { human, agent, workflow, subject } = await humanAndAgent();
-    await workflow([
-      "exceptions:",
-      "  abandon: always_ask",
-      "  back: agent_only",
-      "  reopen: anyone",
-    ]);
+    await workflow(["exceptions:", "  back: agent_only"]);
     await runCommand(ticketCreate, human, { title: "A" });
     const claim = (ctx: typeof human, extra = {}) =>
       runCommand(ticketClaim, ctx, { ticket: "t1", without_branch: true, no_run: true, ...extra });
     await claim(human);
-    // back（agent_only）：人の unclaim と move は拒否され、--override で越える。エージェントは聞かずにできる
+    // back（agent_only）：人の unclaim は拒否され、--override で越える。エージェントは聞かずにできる
     expect(await rejected(runCommand(ticketUnclaim, human, { ticket: "t1" }))).toMatchObject({
       code: "TRANSITION_REJECTED",
       message: "The Workflow leaves unclaiming t1 to an agent (exceptions.back: agent_only)",
     });
-    expect(
-      await rejected(runCommand(ticketMove, human, { ticket: "t1", status: "todo" })),
-    ).toMatchObject({ code: "TRANSITION_REJECTED" });
+    expect(human.store.require("ticket", "t1").data.status).toBe("in_progress");
     await runCommand(ticketUnclaim, human, { ticket: "t1", override: "取り違え" });
     expect(await subject()).toBe("Unclaim t1 (override by eiki: 取り違え)");
     await claim(agent, { approved_by: "human" });
     expect((await runCommand(ticketUnclaim, agent, { ticket: "t1" })).data.status).toBe("todo");
-    // abandon（always_ask）：エージェントは人の承認があればできる
-    expect(
-      await rejected(runCommand(ticketMove, agent, { ticket: "t1", status: "abandoned" })),
-    ).toMatchObject({
-      code: "TRANSITION_REJECTED",
-      message:
-        "The Workflow asks for a person's approval for moving t1 from todo to abandoned (exceptions.abandon: always_ask)",
-    });
-    await runCommand(ticketMove, agent, { ticket: "t1", status: "abandoned", approved_by: "eiki" });
-    expect(await subject()).toBe("Move t1 from todo to abandoned (approved by eiki)");
-    // reopen（anyone）：abandoned から戻すのも、エージェントが聞かずにできる
-    expect(
-      (await runCommand(ticketMove, agent, { ticket: "t1", status: "todo" })).data.status,
-    ).toBe("todo");
   });
 
   it("境目を飛ばす動きは、間の境目をすべて越えたものとして、厳しいほうの値とすべての requires で判定される", async () => {
