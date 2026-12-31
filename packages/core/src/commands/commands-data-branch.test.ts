@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDataRemote, git } from "../../test/helpers/git-fixture.js";
+import { addDataRemote, type Fixture, git } from "../../test/helpers/git-fixture.js";
 import { fixture, runCleanups } from "../../test/helpers/commands-context.js";
 import { fastHook } from "../fast-hook.js";
 import { checkOutside } from "../git/outside.js";
@@ -366,9 +366,10 @@ describe("データのブランチ名を変える（git.data_branch）", () => {
 describe("データのリモートやブランチが別のカンバンの履歴を指す（DATA_HISTORY_UNRELATED）", () => {
   /**
    * B が共有のデータのリポジトリの既定のブランチ（data/deguboard）に別のカンバンを置き、A はコードのリモートに自分のカンバンを持つ。
-   * A が git.data_remote を data に変えると、A のカンバンは共通の祖先のない B のカンバンのブランチを指す
+   * A が git.data_remote を data に変えると、A のカンバンは共通の祖先のない B のカンバンのブランチを指す。
+   * beforeMove は、A がカンバンを作ってから git.data_remote を変えるまでの間に呼ぶ
    */
-  async function pointedAtOther() {
+  async function pointedAtOther(beforeMove?: (f: Fixture, dataDir: string) => Promise<void>) {
     const f = await fixture();
     const dataDir = await addDataRemote(f, [f.cloneA, f.cloneB]);
     // orphan の根は作者と秒が同じだと同じ SHA になり、共通の祖先になる。別の人が作ったカンバンにして、根を必ず別にする
@@ -377,6 +378,7 @@ describe("データのリモートやブランチが別のカンバンの履歴�
     await runCommand(ticketCreate, other, { title: "ほかのカンバン" });
     const first = await initWith(f.cloneA, "origin", "deguboard");
     await runCommand(ticketCreate, first, { title: "自分のカンバン" });
+    await beforeMove?.(f, dataDir);
     await runCommand(configSet, first, { key: "git.data_remote", value: "data" });
     const a = await openContext({ cwd: f.cloneA, actor });
     expect(a.repo).toMatchObject({ dataRemote: "data", dataBranch: "deguboard" });
@@ -430,6 +432,68 @@ describe("データのリモートやブランチが別のカンバンの履歴�
     expect(titlesOf(a2)).toEqual(["t1:自分のカンバン"]);
     // 別のカンバンのブランチは動かない
     expect(await tipOf(dataDir, "deguboard")).toBe(otherTip);
+  });
+
+  /**
+   * A と同じカンバンの 2 つ目のクローン C（まだ同期していない手元の変更を持つ）を足し、A だけを案内どおりに直す。
+   * 新しいブランチ名の config は新しいブランチにだけあり、C の見る元の置き場所にも別のカンバンのブランチにもない
+   */
+  async function repairedOnlyInA() {
+    let c = "";
+    const { f, dataDir, otherTip } = await pointedAtOther(async (fx, data) => {
+      c = path.join(fx.root, "c");
+      await git(fx.root, ["clone", "-q", fx.remoteDir, c]);
+      await git(c, ["config", "user.name", "2 台目の人"]);
+      await git(c, ["config", "user.email", "c@example.com"]);
+      await git(c, ["remote", "add", "data", data]);
+      const joined = await initWith(c, "origin", "deguboard");
+      await runCommand(ticketUpdate, joined, { ticket: "t1", priority: "high" });
+    });
+    const a = await initBranch(f.cloneA);
+    await runCommand(sync, a, {});
+    await runCommand(configSet, a, { key: "git.data_branch", value: "deguboard-webapp" });
+    return { f, dataDir, otherTip, c };
+  }
+
+  /** 案内の dg init --data-branch deguboard-webapp（--data-remote は渡さない）を実行し、次のコマンドの文脈を返す */
+  async function initBranch(cwd: string): Promise<CommandContext> {
+    const dataBranch = "deguboard-webapp";
+    const ctx = await openContext({ cwd, initialize: { dataBranch }, actor });
+    await runCommand(init, ctx, { data_branch: dataBranch });
+    return openContext({ cwd, actor });
+  }
+
+  it("ほかのクローンは sync を繰り返しても追いつかず、DATA_HISTORY_UNRELATED で止まってから dg init --data-branch と sync をすると、未同期の変更ごと新しいブランチに移る", async () => {
+    const { f, dataDir, otherTip, c } = await repairedOnlyInA();
+    const syncC = async () => runCommand(sync, await openContext({ cwd: c, actor }), {});
+    // 1 回目は元の置き場所から変わったデータのリモートを取り込み、2 回目からは別のカンバンのブランチを見て止まり続ける
+    await expect(syncC()).rejects.toMatchObject({ code: "DATA_REMOTE_CHANGED" });
+    await expect(syncC()).rejects.toMatchObject(unrelated);
+    await expect(syncC()).rejects.toMatchObject(unrelated);
+
+    const c2 = await initBranch(c);
+    expect(c2.repo).toMatchObject({ dataRemote: "data", dataBranch: "deguboard-webapp" });
+    // A が先にチームの config に書いたので、個人の設定は要らない（残ると、後のチームの改名を覆い隠す）
+    expect(c2.store.teamConfig.git.data_branch).toBe("deguboard-webapp");
+    expect(existsSync(path.join(c2.repo.localDir, "config.yaml"))).toBe(false);
+    expect((await syncC()).data.status).toMatchObject({ ahead: 0, behind: 0, dirty: false });
+    expect(await tipOf(dataDir, "deguboard-webapp")).toBe(await headOf(c2));
+
+    const a = await openContext({ cwd: f.cloneA, actor });
+    await runCommand(sync, a, {});
+    expect(titlesOf(a)).toEqual(["t1:自分のカンバン"]);
+    expect(a.store.tickets.get("t1")?.data.priority).toBe("high");
+    expect(await tipOf(dataDir, "deguboard")).toBe(otherTip);
+  });
+
+  it("ほかのクローンが DATA_HISTORY_UNRELATED で止まる前に dg init --data-branch をすると、元のリモートに同じ名前の別のブランチができて分かれる", async () => {
+    const { f, dataDir, c } = await repairedOnlyInA();
+    const tip = await tipOf(dataDir, "deguboard-webapp");
+    const c2 = await initBranch(c);
+    expect(c2.repo).toMatchObject({ dataRemote: "origin", dataBranch: "deguboard-webapp" });
+    await runCommand(sync, c2, {});
+    expect(await headsOf(f.remoteDir)).toContain("deguboard-webapp");
+    expect(await tipOf(dataDir, "deguboard-webapp")).toBe(tip);
   });
 
   it("最初の取り込みの後に別のカンバンがデータのブランチを作って push が拒まれたら、自分のコミットを捨ててから専用のエラーで止まる", async () => {
