@@ -3,7 +3,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createLocalOnlyRepo, git } from "../../test/helpers/git-fixture.js";
+import { createLocalOnlyRepo, git, worktreesAndBranches } from "../../test/helpers/git-fixture.js";
 import {
   agentWithRuns,
   cleanups,
@@ -25,12 +25,6 @@ import { ticketCreate } from "./ticket.js";
 afterEach(runCleanups);
 
 const NOW = new Date("2026-11-12T03:00:00Z");
-
-/** clone の worktree とブランチの一覧（claim が worktree も作業ブランチも作らないことを見る） */
-const worktreesAndBranches = async (cwd: string) => ({
-  worktrees: (await git(cwd, ["worktree", "list", "--porcelain"])).stdout,
-  branches: (await git(cwd, ["branch", "--list", "--format=%(refname:short)"])).stdout,
-});
 
 const goOffline = (f: { root: string; cloneA: string }) =>
   git(f.cloneA, ["remote", "set-url", "origin", path.join(f.root, "nonexistent.git")]);

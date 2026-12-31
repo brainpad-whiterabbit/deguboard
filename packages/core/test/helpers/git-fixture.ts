@@ -271,6 +271,20 @@ export async function tipOf(bare: string, branch: string): Promise<string | unde
   return r.stdout.trim() || undefined;
 }
 
+/**
+ * clone の worktree とローカルのブランチの一覧（失敗した操作が worktree も作業ブランチも作らないことを、前後で比べて見る）。
+ * データの worktree の先端は取り込みで進むので、worktree の HEAD の SHA は入れない
+ */
+export async function worktreesAndBranches(
+  clone: string,
+): Promise<{ worktrees: string; branches: string }> {
+  const listed = (await git(clone, ["worktree", "list", "--porcelain"])).stdout;
+  return {
+    worktrees: listed.replace(/^HEAD .*\n/gm, ""),
+    branches: (await git(clone, ["branch", "--list", "--format=%(refname:short)"])).stdout,
+  };
+}
+
 /** checkout している先端に、file を text にしたコミットを積む（push はしない）。積んだ先端を返す */
 export async function commitFile(
   dir: string,
