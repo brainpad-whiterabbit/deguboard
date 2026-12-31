@@ -1,0 +1,11 @@
+ticket: t1617
+rounds:
+  - at: 2026-12-31T05:07:40Z
+    findings:
+      - severity: light
+        category: lint の抜け
+        cause: ticket
+        file: .oxlintrc.json
+        line: 103
+        reason: packages/core/src/git/index.ts は 1 行目で `export * from "./run.js"` をしており、core の 7 か所が `git/index.js` から取り込んでいる。*-judge.ts が `../git/index.js`（git/ の中では `./index.js`）から git を呼ぶ関数を取り込んでも、この regex は git/run だけを見るので落ちない。チケットは対象を git/run.ts の直の取り込みに限っているので受け入れ条件は満たすが、同じ関数を取り込むふだんの書き方が抜け道になる。
+        fix: regex を git/(run|index) に広げ、git/*-judge.ts の override は ./(run|index) にする。今の *-judge.ts に git/index.js の取り込みはないので、変えずに通る。JUDGES に見本を 1 件ずつ足す。広げないなら、間接の取り込みとして範囲の外のままでよい。
