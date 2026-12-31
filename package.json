@@ -19,6 +19,7 @@
     "test:docs": "vitest run test/scripts/check-docs.test.ts",
     "check:docs": "node scripts/check-docs.mjs",
     "check:exports": "node scripts/check-exports.mjs",
+    "check:viewpoints": "node scripts/check-viewpoints.mjs",
     "setup": "pnpm install --frozen-lockfile && pnpm run build",
     "build": "tsc -b tsconfig.build.json && mkdir -p packages/core/dist/guide && cp packages/core/src/guide/guide-*.md packages/core/dist/guide/ && node scripts/prune-dist.mjs && pnpm --filter @deguboard/web build && rm -rf packages/cli/web && cp -r packages/web/dist packages/cli/web && pnpm --filter deguboard-vscode build && node scripts/write-build-info.mjs",
     "dg": "node packages/cli/bin/dg.js",
@@ -40,7 +41,8 @@
     "oxlint": "1.99.0",
     "playwright-core": "1.67.0-alpha-2026-12-17",
     "typescript": "7.1.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   },
   "engines": {
     "node": ">=24"

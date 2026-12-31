@@ -28,7 +28,7 @@
 - 作業のコマンドは `mise run <task>` を唯一の入口にする。タスクの一覧は mise.toml が正本（`mise tasks`）
 - タスクは pnpm scripts を呼ぶだけにし、同じ内容を 2 か所に書かない。pnpm scripts は mise から呼ばれる前提で、人は `mise run` だけ覚える
 - 依存の追加・更新・削除は、pnpm の選択肢をそのまま使えるようタスクにせず、mise の固定した pnpm で行い、lockfile をコミットする。版は固定する（コマンドと `savePrefix` は [development.md の「ビルドとテスト」](../development.md#ビルドとテスト)）
-- `check` はコミット前の確認で、書式・lint・使わない export・型・テスト・文書を検査する（順は mise.toml）
+- `check` はコミット前の確認で、書式・lint・使わない export・テストの観点の対応・型・テスト・文書を検査する（順は mise.toml）
 - CI で検査はしない。検査は作業者がローカルで `mise run check` を通すことにとどめ、マージの条件にする
 
 ### 拡張の公開だけ GitHub Actions を使う
