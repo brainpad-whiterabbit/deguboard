@@ -48,7 +48,11 @@ async function initIn(
   cwd: string,
   input: Parameters<typeof init.run>[1] = {},
 ): Promise<{ warnings: string[]; ctx: CommandContext }> {
-  const first = await openForInit({ cwd, actor: human });
+  const first = await openForInit({
+    cwd,
+    actor: human,
+    initialize: { newBoard: input.new_board },
+  });
   const r = await runCommand(init, first, input);
   return { warnings: r.warnings, ctx: await openContext({ cwd, actor: human }) };
 }
@@ -71,6 +75,21 @@ describe("既定のブランチが main でないリポジトリの init と最�
     expect(claimed.data.branch_base).toBe(tip);
     expect(existsSync(claimed.data.worktree!)).toBe(true);
     expect((await git(claimed.data.worktree!, ["rev-parse", "HEAD"])).stdout.trim()).toBe(tip);
+  });
+
+  it("main がなくリモートに届かないときは、手元に残るリモートの既定のブランチの記録（origin/HEAD）を読んで git.base_branch に書く", async () => {
+    const clone = await masterRemoteClone();
+    // 空のリモートの clone は origin/HEAD を記録しないことがあるので、明示して書く
+    await git(clone, ["remote", "set-head", "origin", "master"]);
+    await git(clone, ["remote", "set-url", "origin", path.join(clone, "..", "missing.git")]);
+    // 届かないリモートのボードの有無はわからないので、new_board がないと init はボードを作らずに止まる
+    const { warnings, ctx } = await initIn(clone, { new_board: true });
+    expect(await ctx.store.readTeamConfigRaw()).toEqual({
+      git: { remote: "origin", base_branch: "master" },
+    });
+    expect(warnings.join("\n")).toContain(
+      "config's git.base_branch is master, the default branch of origin",
+    );
   });
 
   it("--base-branch を渡したときは、main のないリポジトリでも渡した値を書き、base のことは知らせない。リモートにない base の claim は、原因と直し方を警告する", async () => {
