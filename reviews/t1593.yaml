@@ -25,20 +25,6 @@ rounds:
         fix: コードの直しは要らない
   - at: 2026-12-31T03:34:50Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/commands/run.ts
-        line: 940
-        reason: "失敗の印の残った見直しの Run が別のセッションのものだと、run review-result の拒否が案内どおりに解けず、今の見直しの結果がどこにも残らない。順序：セッション A で見直しの Run R1 の結び付けが失敗し印が残る → やり直しのないまま A が落ちる（SessionEnd が届かないか、その処理も失敗する） → セッション B で前景の見直し役を起動する。前景では起動のフック（closeStaleRuns）は見直し役が返った後にしか来ず、SubagentStart の掃除は session: B で絞るので R1 に触れない → 見直し役の run review-result は R1 を見つけて REJECTED（Run dg sync to close it, then call again） → dg sync の closeStoppedRuns は reviewSession が B なので、別のセッションの見直しの Run である R1 を飛ばす（hook.ts:869） → 呼び直しても同じ拒否。見直し役が返ると R1 は interrupted で閉じ、結果のない R2 が待ちの印で開いたまま残って、見直しがやり直しになる。この手直しの前は、結果を R1 に書き、起動のフックが moveReviewToPending で R2 に移していた（RN-9。hook.test.ts:318 が守る動き）ので、後退。足したテストは同じセッションの dg sync だけを見ている。コードの根拠による（再現はしていない）"
-        fix: 例：closeStoppedRuns の reviewSession の除外を、失敗の印のない Run だけに当てる（failedAt === undefined のときだけ飛ばす）。印の残った Run には run review-result が書けないので、今回の結果が入っている心配はなく、dg sync が閉じてよい。案内の文とヘルプはそのままで正しくなる。別のセッションの印の残った R1 → run review-result の拒否 → dg sync → 呼び直しで保留、のテストを足す
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/commands/hook.ts
-        line: 263
-        reason: 起動のフックの掃除を Run を開く前に移したので、掃除にかかった時間だけ、開く Run の開始が実際の起動より後ろにずれる。subagentLaunched は掃除の後に now = ctx.now() を取り（320 行目）、前景の開始を now − durationMs で決める。掃除は、書き終わりの待ち（最大 3 秒）・gh と fetch・ロックの待ち（取れなければ 10 秒）・閉じる書き込みの push を含み、同じセッションのほかのチケットの Run も扱う。開始がずれると、前景の手直し役が直し始める前に置いた run retry-reason の理由（起動の数秒〜数十秒後）が開始より前になり、bindPendingRetryReasons が前の回のものとして結び付けずに消す。順序：開いて残った Run がある → 前景の手直しが起動の 8 秒後に理由を保留にする → 返った後の起動のフックで掃除が 10 秒かかる → 手直しの Run の開始が理由より 2 秒後になり、理由が失われる。このチケットが守る理由そのものが失われる。ふつうは手直し役の SubagentStart・SubagentStop の掃除が先に片付けるので、起きるのはそこでもやり直しに失敗したときか、その間に別の Run が残ったときに限る。バックグラウンドの起動でも、開始が掃除の分だけ遅く記録される。掃除の前は、この時刻をフックの初めに取っていた。コードの根拠による（再現はしていない）
-        fix: handle の初め（掃除の前）に取った時刻を subagentLaunched に渡し、startedAt（前景は その時刻 − durationMs、バックグラウンドは その時刻）をそこから決める。openRun に渡す開始も同じ時刻にする。掃除の中で時計を進めても、開始が起動の時刻のままで、起動の直後に置いた理由が結び付くことをテストに足す
       - severity: light
         category: consistency
         cause: implementation
@@ -54,3 +40,12 @@ rounds:
         line: 993
         reason: 失敗の印の残った Run を SessionEnd が閉じるときは、初めに失敗した時刻でなく今の時刻で閉じる。stopSubagentRun のコメントは「やり直しは、初めに失敗した時刻で閉じる」とし、理由に後の手直しより後に終わったことになるのを挙げるが、やり直しが続けて失敗してセッションの終わりまで残ったときはそうなる。結果は失われず、時刻だけの違いで、直す前からの動き
         fix: sessionEnd でも readStopFailed を読み、success で閉じるときは finishedAt にその時刻を渡す。直さないなら、コメントにセッションの終わりは今の時刻で閉じると書く
+  - at: 2026-12-31T03:59:01Z
+    findings:
+      - severity: light
+        category: consistency
+        cause: implementation
+        file: packages/core/src/commands/hook.ts
+        line: 761
+        reason: 失敗の印の残った手直しの Run をフックか dg sync がやり直すとき、bindPending は bindPendingRetryReasons に区切り（until）を渡さないので、失敗した時刻より後に置いた、前景で動いている次の手直しの理由まで前の Run に結び付く。次の Run の開始を区切りに閉じる側（run.ts の closeOpenedRun）は区切りを渡していて、扱いがそろっていない。起きるのは、次の見直しの起動と次の手直しの SubagentStart でのやり直しも続けて失敗したときだけ。理由は失われず、入る回がずれるだけなので軽い指摘にする。印とやり直しはこの PR で入ったもの。コードの根拠による（再現はしていない）
+        fix: 直すなら、やり直しのときは failedAt を bindPending から until に渡す。until と同じ秒の理由は次の手直しのものと数えるので、失敗と同じ秒に置いた理由の扱いも決める。直さないなら、bindPending のコメントにこの場合を書く
