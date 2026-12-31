@@ -46,3 +46,11 @@ rounds:
         line: 993
         reason: 失敗の印の残った Run を SessionEnd が閉じるときは、初めに失敗した時刻でなく今の時刻で閉じる。stopSubagentRun のコメントは「やり直しは、初めに失敗した時刻で閉じる」とし、理由に後の手直しより後に終わったことになるのを挙げるが、やり直しが続けて失敗してセッションの終わりまで残ったときはそうなる。結果は失われず、時刻だけの違いで、直す前からの動き
         fix: sessionEnd でも readStopFailed を読み、success で閉じるときは finishedAt にその時刻を渡す。直さないなら、コメントにセッションの終わりは今の時刻で閉じると書く
+    handed:
+      - severity: light
+        category: consistency
+        cause: implementation
+        file: packages/core/src/commands/hook.ts
+        line: 993
+        reason: 失敗の印の残った Run を SessionEnd が閉じるときは、初めに失敗した時刻でなく今の時刻で閉じる。stopSubagentRun のコメントは「やり直しは、初めに失敗した時刻で閉じる」とし、理由に後の手直しより後に終わったことになるのを挙げるが、やり直しが続けて失敗してセッションの終わりまで残ったときはそうなる。結果は失われず、時刻だけの違いで、直す前からの動き
+        fix: sessionEnd でも readStopFailed を読み、success で閉じるときは finishedAt にその時刻を渡す。直さないなら、コメントにセッションの終わりは今の時刻で閉じると書く
