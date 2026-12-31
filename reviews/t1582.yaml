@@ -1,0 +1,11 @@
+ticket: t1582
+rounds:
+  - at: 2026-12-31T01:48:52Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: docs/guide-notes/review.md
+        line: 2
+        reason: 根拠の数値の単位が違う。受け入れ条件 3 は「572 秒のうち約 6 分」（約 360 秒、6 割ほど）が同じ疑いの試し直しだったとするが、英文は「about 6 of the 572 seconds」で、572 秒のうち約 6 秒（約 1%）と読める。規則の根拠が成り立たない文になり、振り返りで規則を残すか外すかの判断も誤らせる。
+        fix: "「Basis: in s21, about 6 minutes of the 572-second review Run of t546 went to trying the same suspicion again and again.」のように、分と秒の単位をそれぞれ書く。"
