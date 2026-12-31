@@ -1,0 +1,18 @@
+ticket: t1593
+rounds:
+  - at: 2026-12-31T02:49:16Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/core/src/commands/hook.ts
+        line: 700
+        reason: 受け入れ条件 2（次のフックかセッションの終わりが手直しの理由を書き終える）を、修正ループのふつうの順で満たさない。順序：前景の手直しの起動のフックが bindPendingRetryReasons で Run のロックを取れずに終わる → 手直しの Run F1 は印なしで開いたまま、保留の理由は残る → 同じセッションで次の見直しを起動する → そのフックの openRun（引き取りなら adoptReviewRecord）が closePreviousFixRun → closeOpenedRun で F1 を success で閉じる。この経路は bindPending も bindPendingRetryReasons も通らないので、理由なしの F1 が Git に入る → SessionEnd には F1 が見えず、保留の理由は次の手直しの Run の開始より前なので捨てられる。dg sync の照合が手直しの Run を閉じる経路（closeOpenedRunUnlessClosed）も同じ。SubagentStop で失敗した背景の手直しも同じ。テストは失敗の直後に SessionEnd を呼ぶ形だけなので通る。PR の本文の「途中のほかのフックは拾わず、セッションの終わりが書く」は、間に次の見直しが入ると成り立たない
+        fix: 手直しの Run を閉じる共通の処理（run.ts の closeOpenedRun で opener が reclaim のとき）で、closeRun の前に保留の理由を結び付ける。取る順は 書き込みのロック → Run のロック → 保留のロック で今の順と矛盾しない。前景の次の手直しが置いた理由を前の Run に入れないよう、区切り（次の Run の開始）より前に置いた理由だけを対象にし、残りは保留に残す。失敗の後に次の見直しの起動と sync が F1 を閉じても、理由が 1 回だけ入ることをテストに足す
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/core/src/run/record.ts
+        line: 396
+        reason: 受け入れ条件 3（やり直しても同じ理由が二重に記録されない）を満たさない順序がある。unrecordedReasons は Run の理由の末尾だけを保留の先頭と比べる。順序：保留 [A] を Run に書く → 保留を消す前に止まる（unlink の失敗も握りつぶすので同じ）→ Run は開いたまま、再開したサブエージェントの run retry-reason が B を Run に直接足す（appendRetryReasons は保留を見ない）→ 次の結び付けで末尾 [B] が [A] と合わず、A をもう一度書く。一時ディレクトリで record.js の関数をこの順に 1 回呼び、retry_reasons が [A, B, A]、つまり二重になることを確かめた。コメントと PR の本文は、見誤るのは同じ文を直接書いたときだけとしており、この場合を挙げていない
+        fix: 文の一致で推し量らず、書いたことを事実で見分ける。例：Run に書く前に、保留のファイルに書く先の Run の ID と、そのときの Run の理由の数を残し、やり直しではその位置からの並びが保留と同じかで書いたかを決める（同じ文を直接書いた場合の見誤りも減る）。A を書いた後に B が直接足された形のテストを足し、コメントの見誤る条件を直す
