@@ -11,7 +11,7 @@ import path from "node:path";
 import { errorLine, OperationError } from "../errors.js";
 import { defaultWorktreePath, ensureBranchWorktree } from "../git/branch-worktree.js";
 import { readHead } from "../git/default-branch.js";
-import { createBase, freshBaseTip, probeBase } from "../git/facts.js";
+import { baseTip, createBase, localTip, probeBase } from "../git/facts.js";
 import { onBase } from "../git/repo.js";
 import { runProcess } from "../git/run.js";
 import { compareIds } from "../model/id.js";
@@ -24,6 +24,7 @@ import {
   createsBaseFor,
   decideBaseCreation,
   type BaseCreationFacts,
+  type FallbackBranch,
 } from "./base-create-judge.js";
 import { worktreeFailureWarning } from "./base-missing-judge.js";
 import type { CommandContext } from "./define.js";
@@ -152,8 +153,8 @@ export interface BasePlan {
 
 /**
  * Epic・Iteration の base を claim が作るかを決める（EP-6・IT-5）。決めるのは何も読まない base-create-judge.ts の decideBaseCreation で、
- * ここは事実（base がリモートにあるか・既定の base の先端）を読んで渡す。作るなら、その元の先端を返す（まだ作らない。作るのは
- * createBaseForClaim）。既にあるか、作る対象でなければ null。作れないときは REJECTED で claim を止め、理由と作り方を示す
+ * ここは事実（base がリモートにあるか・既定の base のブランチ）を読んで渡す。作るなら、その元の先端を返す（まだ作らない。作るのは
+ * createBaseForClaim）。既にあるか、作る対象でなければ null。作れないときは REJECTED で claim を止め、理由と直し方を示す
  */
 export async function planBaseForClaim(
   ctx: CommandContext,
@@ -170,15 +171,38 @@ export async function planBaseForClaim(
     fallback,
     remote: ctx.repo.codeRemote ?? undefined,
     ...probe,
-    fallbackTip:
-      probe.presence === "absent" && base.base !== fallback
-        ? await freshBaseTip(onBase(ctx.repo, fallback))
+    fallbackBranch:
+      probe.presence === "absent"
+        ? await readFallbackBranch(ctx, fallback, base.base === fallback ? probe : undefined)
         : undefined,
   };
   const decision = decideBaseCreation(facts);
   if (decision.kind === "cannot")
     throw new OperationError("REJECTED", decision.reason, decision.how);
   return decision.kind === "create" ? { start: decision.start, facts } : null;
+}
+
+/**
+ * 作る base の元になる既定の base（fallback）を読む。リモートから取り込めなければ、手元の古い追跡ブランチを今の先端とせず、原因を返す。
+ * known は、作る base が既定の base と同じ名前のときの、もう読んだ結果（リモートに 2 度聞かない）
+ */
+async function readFallbackBranch(
+  ctx: CommandContext,
+  fallback: string,
+  known: Awaited<ReturnType<typeof probeBase>> | undefined,
+): Promise<FallbackBranch> {
+  const repo = onBase(ctx.repo, fallback);
+  const probe = known ?? (await probeBase(repo));
+  if (probe.presence === "absent")
+    return {
+      kind: "absent",
+      local: (await localTip(ctx.repo, fallback)) !== undefined,
+      ...(await readHead(ctx.repo)),
+    };
+  const tip = probe.presence === "present" ? await baseTip(repo) : undefined;
+  return tip === undefined
+    ? { kind: "unknown", reason: probe.unknownReason }
+    : { kind: "tip", tip };
 }
 
 /**

@@ -7,6 +7,7 @@
 import type { BasePresence } from "../git/facts.js";
 import type { BaseSource } from "../model/ticket-base.js";
 import { shellQuote as q } from "../shell-quote.js";
+import { setBaseBranch } from "./base-missing-judge.js";
 
 /**
  * claim が base を作る対象か（git を読む前に決める）。対象は、作業ブランチを持つ claim の、出どころが Epic・Iteration の base だけ。
@@ -16,6 +17,23 @@ import { shellQuote as q } from "../shell-quote.js";
 export function createsBaseFor(scope: { from: BaseSource; withBranch: boolean }): boolean {
   return scope.withBranch && (scope.from === "epic" || scope.from === "iteration");
 }
+
+/** 既定の base（作る base の元）のブランチを読んだ結果。読めない原因ごとに直し方が違うので分ける */
+export type FallbackBranch =
+  /** 今の先端が読めた（リモートがあれば取り込んだ先端） */
+  | { kind: "tip"; tip: string }
+  /** ブランチがない（リモートがあればリモートに、なければ手元に） */
+  | {
+      kind: "absent";
+      /** 同じ名前のローカルのブランチはある（リモートがあるときだけ。まだ push していない） */
+      local: boolean;
+      /** メインの作業ツリーが今いるブランチ。HEAD を外していれば undefined */
+      current: string | undefined;
+      /** メインの作業ツリーの HEAD にコミットがない（最初のコミットの前） */
+      unborn: boolean;
+    }
+  /** リモートに届かないなどで、あるかを確かめられない */
+  | { kind: "unknown"; reason: string | undefined };
 
 /** decideBaseCreation に要る事実（対象の base について読んだもの。createsBaseFor が真のときだけ集める） */
 export interface BaseCreationFacts {
@@ -33,8 +51,8 @@ export interface BaseCreationFacts {
   unknownReason?: string | undefined;
   /** 手元に base の ref（リモートの追跡ブランチかローカルのブランチ）があるか */
   tracked: boolean;
-  /** 既定の base の今の先端（リモートがあれば取り込んだ先端。読めなければ undefined）。presence が absent のときだけ読む */
-  fallbackTip: string | undefined;
+  /** 既定の base のブランチ。presence が absent のときだけ読む（ほかは undefined） */
+  fallbackBranch: FallbackBranch | undefined;
 }
 
 /** claim が base について行うこと */
@@ -43,22 +61,58 @@ export type BaseCreation =
   | { kind: "exists" }
   /** start（既定の base の先端）から作る。リモートがあれば push する */
   | { kind: "create"; start: string }
-  /** 作れない。claim を止め、理由（reason）と作り方（how）を示す */
+  /** 作れない。claim を止め、理由（reason）と直し方（how）を示す */
   | { kind: "cannot"; reason: string; how: string };
 
-type HowFacts = Pick<BaseCreationFacts, "base" | "group" | "fallback" | "remote">;
+const updateBase = (group: BaseCreationFacts["group"]) =>
+  `dg ${group.kind} update ${group.id} --base <branch>`;
 
-/** 手で base を作る方法と、base を変える逃げ道の案内（作れないときと、作る git が拒まれたときに同じ文を使う） */
-export function baseCreationHow(f: HowFacts): string {
+/** 手で base を作る方法と、base を変える逃げ道の案内（既定の base は読めたのに、作る git が拒まれたとき） */
+export function baseCreationHow(
+  f: Pick<BaseCreationFacts, "base" | "group" | "fallback" | "remote">,
+): string {
   const command = f.remote
     ? `git push ${q(f.remote)} ${q(`${f.remote}/${f.fallback}:refs/heads/${f.base}`)}`
     : `git branch ${q(f.base)} ${q(f.fallback)}`;
-  // 既定の base と同じ名前の base は、元にするブランチがないのでコマンドを示せない
-  const create =
-    f.base === f.fallback
-      ? `Create branch ${f.base}${f.remote ? ` and push it to ${f.remote}` : ""}`
-      : `Create the branch yourself (${command})`;
-  return `${create}, or give ${f.group.id} another base (dg ${f.group.kind} update ${f.group.id} --base <branch>), then claim again`;
+  return `Create the branch yourself (${command}), or give ${f.group.id} another base (${updateBase(f.group)}), then claim again`;
+}
+
+/** リモートに届かなかったときの案内（base を確かめられないときと、既定の base を読めないときに同じ文を使う） */
+const whenReachable = (remote: string | undefined) =>
+  `Claim again when ${remote ?? "the remote"} is reachable: dg creates the branch if it is still missing then`;
+
+/**
+ * 既定の base（git.base_branch）のブランチがないときの直し方。既定の base から base を作るコマンドは必ず失敗するので示さず、
+ * ない原因に合う手を先に示す：手元にだけあるなら push、最初のコミットの前ならコミット、ほかは git.base_branch の変更。
+ * 逃げ道の Epic・Iteration の base は、作る元がないので、もうあるブランチに限る
+ */
+function missingFallbackHow(
+  f: BaseCreationFacts,
+  missing: Extract<FallbackBranch, { kind: "absent" }>,
+): string {
+  const { current } = missing;
+  const elsewhere = current !== undefined && current !== f.fallback;
+  const here = elsewhere && current !== f.base ? `; this checkout is on ${current}` : "";
+  const existing = f.remote
+    ? `a branch that is on ${f.remote}`
+    : "a branch that this repository has";
+  const set = `config's git.base_branch to the branch that work starts from, ${existing} (${setBaseBranch()}${here})`;
+  const fixes: string[] = [];
+  if (f.remote && missing.local)
+    fixes.push(
+      `Push ${f.fallback} to ${f.remote} (git push ${q(f.remote)} ${q(f.fallback)})`,
+      `set ${set}`,
+    );
+  else if (missing.unborn) {
+    fixes.push(
+      `Make the first commit on ${f.fallback}${f.remote ? ` and push it to ${f.remote}` : ""}`,
+    );
+    if (f.remote || elsewhere) fixes.push(`set ${set}`);
+  } else fixes.push(`Set ${set}`);
+  // 最初のコミットの前の、リモートのないリポジトリには、base にできるブランチがない
+  if (f.remote || !missing.unborn)
+    fixes.push(`give ${f.group.id} ${existing} as its base (${updateBase(f.group)})`);
+  return `${fixes.join(", or ")}, then claim again: dg creates the base if it is still missing then`;
 }
 
 /**
@@ -66,8 +120,8 @@ export function baseCreationHow(f: HowFacts): string {
  *   - base があれば作らない
  *   - リモートに届かず確かめられないとき：手元に base の ref があれば、それで進める（前に取り込んだ base なので、リモートにあった。
  *     届かないリモートで claim を止めない）。なければ作れない（あるかわからないブランチを、届かないリモートに作れない）
- *   - base がないとき：既定の base と同じ名前なら作れない（元にするブランチがない）。既定の base の先端が読めなければ作れない。
- *     ほかは、その先端から作る
+ *   - base がないとき：既定の base の先端が読めれば、その先端から作る。読めなければ作れず、原因に合う直し方を示す（ブランチが
+ *     ない：missingFallbackHow。確かめられない：届いてから claim し直す）。既定の base と同じ名前の base は、既定の base もない
  */
 export function decideBaseCreation(f: BaseCreationFacts): BaseCreation {
   if (f.presence === "present") return { kind: "exists" };
@@ -78,22 +132,25 @@ export function decideBaseCreation(f: BaseCreationFacts): BaseCreation {
     return {
       kind: "cannot",
       reason: `Could not check whether branch ${f.base} (the base of ${f.group.id}) is ${where}${f.unknownReason ? ` (${f.unknownReason})` : ""}, so it was not created`,
-      how: `Claim again when ${f.remote ?? "the remote"} is reachable: dg creates the branch if it is still missing then`,
+      how: whenReachable(f.remote),
     };
   }
-  if (f.base === f.fallback)
+  const from = f.fallbackBranch;
+  if (from?.kind === "tip") return { kind: "create", start: from.tip };
+  if (from?.kind !== "absent")
     return {
       kind: "cannot",
-      reason: `${named} is not ${where}, and it is also config's git.base_branch, so there is no branch to create it from`,
-      how: baseCreationHow(f),
+      reason: `${named} is not ${where}, and dg could not create it, because config's git.base_branch (${f.fallback}), which it would start from, could not be read ${where}${from?.reason ? ` (${from.reason})` : ""}`,
+      how: whenReachable(f.remote),
     };
-  if (f.fallbackTip === undefined)
-    return {
-      kind: "cannot",
-      reason: `${named} is not ${where}, and dg could not create it, because config's git.base_branch (${f.fallback}), which it would start from, could not be read ${where}`,
-      how: baseCreationHow(f),
-    };
-  return { kind: "create", start: f.fallbackTip };
+  return {
+    kind: "cannot",
+    reason:
+      f.base === f.fallback
+        ? `${named} is not ${where}, and it is also config's git.base_branch, so there is no branch to create it from`
+        : `${named} is not ${where}, and dg could not create it, because the branch of config's git.base_branch (${f.fallback}), which it would start from, is not ${where} either`,
+    how: missingFallbackHow(f, from),
+  };
 }
 
 /** 作った base の記録（Epic・Iteration の base_created）を書く先を決める事実 */

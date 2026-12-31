@@ -10,6 +10,7 @@ import {
   supersededCreatedBase,
   type BaseCreationFacts,
   type CreatedBaseFacts,
+  type FallbackBranch,
 } from "./base-create-judge.js";
 
 const TIP = "1111111111111111111111111111111111111111";
@@ -22,8 +23,19 @@ const facts = (over: Partial<BaseCreationFacts> = {}): BaseCreationFacts => ({
   remote: "origin",
   presence: "absent",
   tracked: false,
-  fallbackTip: TIP,
+  fallbackBranch: { kind: "tip", tip: TIP },
   ...over,
+});
+
+/** 既定の base のブランチがリモートになく、手元は master にいる形 */
+const absent = (over: Partial<Extract<FallbackBranch, { kind: "absent" }>> = {}) => ({
+  fallbackBranch: {
+    kind: "absent" as const,
+    local: false,
+    current: "master",
+    unborn: false,
+    ...over,
+  },
 });
 
 const cannot = (over: Partial<BaseCreationFacts>) => {
@@ -56,10 +68,9 @@ describe("Epic・Iteration の base を作るかの決定（decideBaseCreation�
 
   it("base があれば作らない", () => {
     for (const tracked of [true, false])
-      for (const fallbackTip of [TIP, undefined])
-        expect(decideBaseCreation(facts({ presence: "present", tracked, fallbackTip }))).toEqual({
-          kind: "exists",
-        });
+      expect(
+        decideBaseCreation(facts({ presence: "present", tracked, fallbackBranch: undefined })),
+      ).toEqual({ kind: "exists" });
   });
 
   it("リモートに届かないとき、手元に base の ref があればあるものとして進め、なければ作れない", () => {
@@ -82,25 +93,85 @@ describe("Epic・Iteration の base を作るかの決定（decideBaseCreation�
     );
   });
 
-  it("base がなく、既定の base の先端が読めなければ作れず、手で作るコマンドと base を変える逃げ道を示す", () => {
-    const decision = cannot({ fallbackTip: undefined });
+  it("既定の base を確かめられない（リモートに届かない）ときは、理由を添え、届いてから claim し直す案内だけを出す", () => {
+    const decision = cannot({
+      fallbackBranch: { kind: "unknown", reason: "git fetch origin main failed: timed out" },
+    });
     expect(decision.reason).toBe(
-      "Branch feature/pay (the base of e1) is not on origin, and dg could not create it, because config's git.base_branch (main), which it would start from, could not be read on origin",
+      "Branch feature/pay (the base of e1) is not on origin, and dg could not create it, because config's git.base_branch (main), which it would start from, could not be read on origin (git fetch origin main failed: timed out)",
     );
     expect(decision.how).toBe(
-      "Create the branch yourself (git push origin origin/main:refs/heads/feature/pay), or give e1 another base (dg epic update e1 --base <branch>), then claim again",
+      "Claim again when origin is reachable: dg creates the branch if it is still missing then",
     );
-    // リモートがなければローカルに作る案内。Iteration の base は iteration update を案内する
+    // 理由が読めなくても文は崩れない
+    expect(cannot({ fallbackBranch: { kind: "unknown", reason: undefined } }).reason).toMatch(
+      /could not be read on origin$/,
+    );
+  });
+
+  const SET = "dg config set git.base_branch <branch>";
+  const ON_ORIGIN = "the branch that work starts from, a branch that is on origin";
+  const IN_REPO = "the branch that work starts from, a branch that this repository has";
+  const E1 = "give e1 a branch that is on origin as its base (dg epic update e1 --base <branch>)";
+  const AGAIN = "then claim again: dg creates the base if it is still missing then";
+
+  it("既定の base のブランチがないときは、git.base_branch の直し方と、もうあるブランチを base にする逃げ道を示す", () => {
+    const decision = cannot(absent());
+    expect(decision.reason).toBe(
+      "Branch feature/pay (the base of e1) is not on origin, and dg could not create it, because the branch of config's git.base_branch (main), which it would start from, is not on origin either",
+    );
+    expect(decision.how).toBe(
+      `Set config's git.base_branch to ${ON_ORIGIN} (${SET}; this checkout is on master), or ${E1}, ${AGAIN}`,
+    );
+    // リモートがなければ手元のブランチの話にする。Iteration の base は iteration update を案内する
     const local = cannot({
-      fallbackTip: undefined,
+      ...absent(),
       remote: undefined,
       base: "release/1.2",
       group: { kind: "iteration", id: "s3" },
     });
-    expect(local.reason).toContain("is not in this repository");
+    expect(local.reason).toContain("is not in this repository either");
     expect(local.how).toBe(
-      "Create the branch yourself (git branch release/1.2 main), or give s3 another base (dg iteration update s3 --base <branch>), then claim again",
+      `Set config's git.base_branch to ${IN_REPO} (${SET}; this checkout is on master), or give s3 a branch that this repository has as its base (dg iteration update s3 --base <branch>), ${AGAIN}`,
     );
+  });
+
+  it("今いるブランチは、わからないとき・既定の base か作る base と同じときは書かない", () => {
+    for (const current of [undefined, "main", "feature/pay"])
+      expect(cannot(absent({ current })).how).toContain(`(${SET}),`);
+  });
+
+  it("既定の base が手元にだけあるときは、push を先に示す（HEAD にコミットがなくても同じ）", () => {
+    for (const unborn of [true, false])
+      expect(cannot(absent({ local: true, current: "main", unborn })).how).toBe(
+        `Push main to origin (git push origin main), or set config's git.base_branch to ${ON_ORIGIN} (${SET}), or ${E1}, ${AGAIN}`,
+      );
+    expect(cannot({ ...absent({ local: true }), fallback: "$trunk" }).how).toContain(
+      "(git push origin '$trunk')",
+    );
+  });
+
+  it("最初のコミットの前なら、最初のコミットを先に示す。リモートのないリポジトリでは、base にできるブランチがないので逃げ道を出さない", () => {
+    expect(cannot(absent({ unborn: true, current: "main" })).how).toBe(
+      `Make the first commit on main and push it to origin, or set config's git.base_branch to ${ON_ORIGIN} (${SET}), or ${E1}, ${AGAIN}`,
+    );
+    expect(cannot({ ...absent({ unborn: true, current: "main" }), remote: undefined }).how).toBe(
+      `Make the first commit on main, ${AGAIN}`,
+    );
+    expect(cannot({ ...absent({ unborn: true }), remote: undefined }).how).toBe(
+      `Make the first commit on main, or set config's git.base_branch to ${IN_REPO} (${SET}; this checkout is on master), ${AGAIN}`,
+    );
+  });
+
+  it("既定の base のブランチがなければ、どの原因でも、そこから base を作るコマンドを勧めない", () => {
+    for (const remote of ["origin", undefined])
+      for (const base of ["feature/pay", "main"])
+        for (const local of remote ? [true, false] : [false])
+          for (const unborn of [true, false]) {
+            const { how } = cannot({ ...absent({ local, unborn }), remote, base });
+            expect(how).not.toMatch(/Create the branch yourself|git branch |:refs\/heads\//);
+            expect(how).toContain(SET);
+          }
   });
 
   it("手で作るコマンドは、$ を含むブランチ名をそのまま打てるように囲む（t1525）", () => {
@@ -112,17 +183,12 @@ describe("Epic・Iteration の base を作るかの決定（decideBaseCreation�
     );
   });
 
-  it("base が既定の base と同じ名前なら、元にするブランチがないので作れない（先端が読めていても）", () => {
-    const decision = cannot({ base: "main" });
+  it("base が既定の base と同じ名前なら、理由でそのことを言い、直し方は既定の base がないときと同じにする", () => {
+    const decision = cannot({ ...absent(), base: "main" });
     expect(decision.reason).toBe(
       "Branch main (the base of e1) is not on origin, and it is also config's git.base_branch, so there is no branch to create it from",
     );
-    expect(decision.how).toBe(
-      "Create branch main and push it to origin, or give e1 another base (dg epic update e1 --base <branch>), then claim again",
-    );
-    expect(baseCreationHow(facts({ base: "main", remote: undefined }))).toBe(
-      "Create branch main, or give e1 another base (dg epic update e1 --base <branch>), then claim again",
-    );
+    expect(decision.how).toBe(cannot(absent()).how);
   });
 });
 
