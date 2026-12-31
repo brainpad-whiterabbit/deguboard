@@ -1,7 +1,7 @@
 id: s60
 name: s60
 goal: リポジトリ全体の見直しで見つかった、利用者に見える不具合・記録が消えうる処理・認証情報の出力・誤らせる説明を直し、約束を守るテストと検査の穴をふさぐ
-status: active
+status: closed
 checkpoints:
   - name: check
     at: 2026-12-30T16:38:35Z
@@ -48,3 +48,6 @@ checkpoints:
     by: maji/agent
     approved_by: maji
 started_at: 2026-12-30T17:28:04Z
+closed_at: 2026-12-31T04:53:59Z
+completed: 35
+carried_over: 0
