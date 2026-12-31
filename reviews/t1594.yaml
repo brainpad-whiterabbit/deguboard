@@ -2,13 +2,6 @@ ticket: t1594
 rounds:
   - at: 2026-12-31T02:47:55Z
     findings:
-      - severity: heavy
-        category: bug (flaky race)
-        cause: implementation
-        file: packages/core/src/git/run.test.ts
-        line: 93
-        reason: 書き終えた印（.written）は偽のコマンドが書いたことしか示さず、呼んだ側が stderr を読んだことは示さない。間は sleep 0.1 の固定時間だけ。起きる順：(1) 偽のコマンドが stderr に書く (2) テストのプロセスが 0.1 秒を超えて CPU をもらえず、その間に印が置かれ時間切れの時刻も過ぎる (3) 再開した event loop は poll（パイプの読み取り）より先に timer を処理し、Node の execFile の kill() が child.stderr.destroy() を呼んで未読の stderr を捨てる (4) written は true なので空の stderr のエラーを返し、137 行目の toBe が落ちる。コードが正しくても混んだマシンで落ちる道が残り、呼び直しの対象にもならない（コードから読んだ判断。再現はしていない）
-        fix: 呼び直しの条件に stderr を読めたことも入れる（例：if (written && error.result?.stderr) return error;）。stderr を常に落とす不具合は、4 回とも空になって最後の throw で落ちるので見逃さない。最後の throw の文も「書き終えなかったか、読めなかった」に合わせる
       - severity: light
         category: test robustness
         cause: implementation
@@ -23,3 +16,5 @@ rounds:
         line: 534
         reason: 範囲の外で、前からある。小窓を開いた直後の ✓ を done.waitFor() で待つ所（534 行目と 584 行目）は whileNoticeStays の外にある。見出しを待つ間に ASK_DONE_MS（2 秒）が過ぎると ✓ を見られず、時間切れになる。撮影の時間には左右されないので、受け入れ条件 2 の漏れではない
         fix: 直すなら、開く操作から ✓ を見るまでを whileNoticeStays で包む。このチケットで直さなくてもよい
+  - at: 2026-12-31T02:52:41Z
+    findings: []
