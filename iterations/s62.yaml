@@ -1,4 +1,5 @@
 id: s62
 name: s62
 goal: テストを観点とフレームで整理する土台を作り、3 つのフレームを移して守りと時間を確かめ、続けるかを決める
-status: planned
+status: active
+started_at: 2026-12-31T05:03:39Z
