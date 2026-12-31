@@ -1,0 +1,18 @@
+ticket: t1608
+rounds:
+  - at: 2026-12-31T07:02:40Z
+    findings:
+      - severity: light
+        category: コメントと検証の食い違い
+        cause: implementation
+        file: packages/core/src/commands/permission.test.ts
+        line: 492
+        reason: コメントは「飛ばすマージは手前の境目の値も効く：review → done だけなら承認で通る値でも --auto は効かない」と書くが、使っている Workflow は in_progress → review が anyone、review → done が always_ask なので、--auto が効かないのは手前の境目のせいではなく、--auto の結果も確かめていない（値の並びを見るだけ）。消した「飛ばすマージ」の件（手前が always_ask、review → done が ask_unless_auto）の意図がコメントにだけ残っている。値の並びの効き方は 171 行からの表の [always_ask, ask_unless_auto] が、越える境目は 485 行からの表が見ているので、確かめる範囲は欠けていない
+        fix: コメントを「手前の境目の値も並ぶ」に直すか、手前が always_ask・review → done が ask_unless_auto の Workflow で advancePolicy を引き、attempt の --auto が not-auto-place になることまで確かめる
+      - severity: light
+        category: コメントの正確さ
+        cause: implementation
+        file: packages/core/src/commands/commands-flow-ticket.test.ts
+        line: 247
+        reason: 「ここから下の 3 件は…判定の結果がコミットの文に残ることを見る代表」とあるが、3 件目（境目を飛ばす動き）はコミットの文を確かめていない。move のコミットの文を見るのは、上の「土台の Workflow：claim と前へ進む move は…」の件
+        fix: コミットの文を見るのは claim と unclaim の 2 件で、move のコミットの文は上の土台の Workflow の件が見る、と書き分ける
