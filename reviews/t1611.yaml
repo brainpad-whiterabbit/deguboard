@@ -1,0 +1,39 @@
+ticket: t1611
+rounds:
+  - at: 2026-12-31T08:25:24Z
+    findings:
+      - severity: heavy
+        category: ADR の誤り
+        cause: implementation
+        file: docs/adr/ADR-041-test-viewpoints.md
+        line: 40
+        reason: "「何十通りも壊す比較の手間に見合う発見がなかった」（40 行）と「試しではそれに見合う発見がなかった」（48 行）が、同じ ADR の 37 行（前のテストが見つけなかった壊し方 4 通りを、今のテストを置き換える根拠にしている）と食い違う。4 通りはその壊す比較で分かったもので、t1608 の W15 は、壊してもどのテストも落ちないと分かってから代表の件に確かめを足して見つかるようにした（PR #1489 の「わざと壊した結果」）。比較をやめると失うものが ADR から読めず、同じ手順がまた提案されたときに誤った理由で退けることになる。比較をやめる決定そのものは人の決定どおりで問題ない"
+        fix: 40 行と 48 行を、事実に合わせて書き直す。例：消すテストの守りが落ちていないかを確かめる点では、新しいテストだけが見逃した壊し方は 1 通りで残したテストが見つけた。前からの見逃し 4 通りはこの比較で分かったが、手間が大きいので、人が時間のかからない移植か作り直しを選び、代表だけに絞る（前からの見逃しに気づく機会が減ることは受け入れる）
+      - severity: light
+        category: 根拠の書き落とし
+        cause: implementation
+        file: docs/adr/ADR-041-test-viewpoints.md
+        line: 41
+        reason: 「8 枚のうち 7 枚で同じ主な観点を選んだ」とだけ書き、一致した 7 枚のうち t1540 は 3 つとも「よく合う観点がない」とした上での一致だったことを書いていない。一覧が選びやすかった根拠として実際より強く読める（PR の本文と decision.md には書いてある）
+        fix: 「うち 1 枚は 3 つとも、よく合う観点がないとした」を足す
+      - severity: light
+        category: ADR の細部
+        cause: implementation
+        file: docs/adr/ADR-041-test-viewpoints.md
+        line: 23
+        reason: 「1 つの要件は主に当たる 1 つの観点に書く」は test/viewpoints.yaml の先頭のコメントの項目の意味の写しで、同じ節が項目の意味の正本をそのコメントとしている。データの形の判断とも読めるので軽い指摘にする
+        fix: この半文を消し、「データには要件の ID だけを書く」までにする
+      - severity: light
+        category: 手順の置き場所
+        cause: implementation
+        file: docs/development.md
+        line: 98
+        reason: ADR-041 は移す手順の正本を development.md とするが、「1 つのフレームを 1 つのチケットで進める」は ADR にしかない。移す人が development.md だけを読むと気づかない
+        fix: 98 行の項に「1 つのフレームを 1 つのチケットで進める」を足す（この決まりを残すかは、PR の「人に確かめてほしい点」2 の答えに合わせる）
+      - severity: light
+        category: 受け入れ条件の文言（acceptance criteria）との差
+        cause: implementation
+        file: test/viewpoints.yaml
+        line: 1
+        reason: "受け入れ条件 2 は選び方のぶれを「同じ表に書く」とするが、PR の本文では 3 フレームの表とは別の節の箇条書きにある。中身はそろっているので軽い指摘にする（対象は PR #1491 の本文で、file は便宜上のもの）"
+        fix: PR の本文の表に、ぶれの行（8 枚中 7 枚一致・1 枚は割れた・1 枚は合う観点なし）を足す
