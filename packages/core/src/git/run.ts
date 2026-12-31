@@ -1,6 +1,7 @@
 // git と gh を execFile で引数配列として呼ぶ（シェルを経由しない。ADR-008）
 
 import { execFile } from "node:child_process";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { redactUrlCredentials } from "../model/remote-url.js";
 
@@ -10,7 +11,8 @@ export interface ExecResult {
   code: number;
 }
 
-export type GitErrorKind = "missing" | "exit" | "timeout";
+/** missing はプログラムがない、no_directory は動かす作業フォルダがない（か、フォルダでない） */
+export type GitErrorKind = "missing" | "no_directory" | "exit" | "timeout";
 
 /**
  * 失敗の文に入る URL の認証情報の扱い。git と gh は伏せる（redact）。ほかのプログラム（runProcess）は書いたまま出す。
@@ -65,6 +67,23 @@ function cleanEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
   return env;
 }
 
+/**
+ * 作業フォルダに使えない（ない・フォルダでない）ときの文。使えるか、確かめられなければ undefined。
+ * node は、プログラムがないときも作業フォルダがないときも同じ ENOENT を返すので、失敗だけからは見分けられない。
+ * 実行が失敗した後にだけ呼ぶ（普段の呼び出しでは確かめない）
+ */
+export async function directoryProblem(cwd: string): Promise<string | undefined> {
+  try {
+    if ((await stat(cwd)).isDirectory()) return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    // ENOTDIR は、途中がファイルのパス（<ファイル>/x）
+    if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+    return `The directory ${cwd} does not exist. Check the path (the one given with -C, or the folder that is open), then run dg again`;
+  }
+  return `${cwd} is not a directory. Check the path (the one given with -C, or the folder that is open), then run dg again`;
+}
+
 function exec(
   file: string,
   args: readonly string[],
@@ -91,7 +110,14 @@ function exec(
           | (NodeJS.ErrnoException & { code?: number | string; killed?: boolean; signal?: string })
           | null;
         if (e && e.code === "ENOENT") {
-          reject(new GitError("missing", shownArgs, undefined, `${file} not found`));
+          // 動いている間に作業フォルダが消えたときも ENOENT になる（t1599）
+          void directoryProblem(cwd).then((problem) =>
+            reject(
+              problem === undefined
+                ? new GitError("missing", shownArgs, undefined, `${file} not found`)
+                : new GitError("no_directory", shownArgs, undefined, problem),
+            ),
+          );
           return;
         }
         if (e && (e.killed || e.signal === "SIGTERM") && typeof e.code !== "number") {

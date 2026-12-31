@@ -641,6 +641,29 @@ describe("dg guide コマンド", () => {
     expect(after.out).not.toContain("(`main`)");
   });
 
+  it("ないフォルダを -C に渡すと、既定値の手順とともにフォルダがないという警告を返す。リポジトリの外と init の前は警告しない（t1599）", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "dg-guide-outside-"));
+    cleanups.push(() => rm(outside, { recursive: true, force: true }));
+    const local = await createLocalOnlyRepo();
+    cleanups.push(local.cleanup);
+    const inside = await dg(outside, ["--json", "guide", "audit"]);
+    const missing = await dg(outside, ["-C", "missing", "--json", "guide", "audit"]);
+    expect(missing.code).toBe(0);
+    expect(JSON.parse(missing.out)).toMatchObject({
+      data: JSON.parse(inside.out).data,
+      warnings: [
+        expect.stringContaining(`The directory ${join(outside, "missing")} does not exist. `),
+      ],
+    });
+    expect(JSON.parse(inside.out).warnings).toEqual([]);
+    const before = await dg(local.dir, ["--json", "guide", "audit"]);
+    expect(JSON.parse(before.out).warnings).toEqual([]);
+    // --json なしでは、手順を標準出力に、警告を標準エラーに出す
+    const human = await dg(outside, ["-C", "missing", "guide", "audit"]);
+    expect(human.out).toBe(JSON.parse(inside.out).data.text);
+    expect(human.err).toContain("does not exist");
+  });
+
   it("parallel の上限は config の work.parallel の今の値（個人の上書きを含む）を埋める", async () => {
     const local = await createLocalOnlyRepo();
     cleanups.push(local.cleanup);

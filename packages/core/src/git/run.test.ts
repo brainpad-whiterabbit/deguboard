@@ -1,4 +1,5 @@
-// run.ts が作る失敗の文（エラーの文・エラーに載せる引数・stderr）の URL の認証情報を伏せる（t1553）。
+// run.ts の失敗：プログラムがないのと作業フォルダがないのを見分ける（t1599）。
+// 失敗の文（エラーの文・エラーに載せる引数・stderr）の URL の認証情報を伏せる（t1553）。
 // 文の中の URL の落とし方の組み合わせは model/remote-url.test.ts が網羅し、ここは失敗の文が出ていく道ごとに確かめる。
 // 偽の git と gh を PATH の先頭に置く（本物のトークンも外のホストも使わない。core のテストはサーバーを立てない）
 
@@ -99,6 +100,31 @@ async function timedOutAfterReading(
 /** エラーから読める文字をすべてつなぐ（文・引数・stderr。標準出力は除く） */
 const failureText = (e: GitError) =>
   [e.message, e.stack ?? "", ...e.args, e.result?.stderr ?? ""].join("\n");
+
+// node は、プログラムがないときも作業フォルダがないときも ENOENT を返す（t1599）
+describe("プログラムか作業フォルダがないときの失敗", () => {
+  it("作業フォルダがなければ no_directory でそのことを、フォルダがあればプログラムがないことを伝える（allowFailure でも投げる）", async () => {
+    const dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "deguboard-run-")));
+    cleanups.push(() => rm(dir, { recursive: true, force: true }));
+    const missing = path.join(dir, "missing");
+    const before = process.env["PATH"];
+    for (const [name, run] of [
+      ["git", runGit],
+      ["gh", runGh],
+    ] as const) {
+      const call = (cwd: string) => thrown(() => run(cwd, ["--version"], { allowFailure: true }));
+      const gone = await withFakes(() => call(missing));
+      expect(gone.kind).toBe("no_directory");
+      expect(gone.message).toContain(`The directory ${missing} does not exist. `);
+      process.env["PATH"] = dir;
+      try {
+        expect(await call(dir)).toMatchObject({ kind: "missing", message: `${name} not found` });
+      } finally {
+        process.env["PATH"] = before;
+      }
+    }
+  });
+});
 
 describe("git と gh の失敗の文の URL の認証情報", () => {
   for (const [name, run] of [
