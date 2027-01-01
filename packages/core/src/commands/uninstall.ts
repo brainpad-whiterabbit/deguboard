@@ -265,6 +265,14 @@ async function inspect(paths: RepoPaths, options: UninstallOptions): Promise<Uni
           "A rebase is in progress in the deguboard worktree, so what would be lost cannot be judged.",
         next: ["dg sync"],
       });
+    else if (outside.kind === "set_aside")
+      // 前の dg が取り込みの前に退けた変更（git/set-aside.ts）。dg sync が作業ツリーに戻すか、戻し方を示す
+      blockers.push({
+        kind: "uncommitted",
+        message:
+          "Uncommitted changes that an earlier dg set aside for a sync are not back in the deguboard worktree, and removing the data loses them.",
+        next: ["dg sync"],
+      });
     else if (outside.kind === "found")
       blockers.push({
         kind: "outside_changes",

@@ -20,11 +20,13 @@ import {
   conflictFields,
   describeAutoResolved,
   fetchAll,
+  HALFWAY_TEXT,
   type ConflictField,
   integrateLogged,
   isDirty,
   push,
   requireRelatedHistory,
+  requireUnpushedUnmarked,
   type ResolvedFile,
   syncStatus,
   type ResolveSide,
@@ -478,7 +480,8 @@ export const sync = defineCommand({
     "The expired conversation record paths on this machine are deleted, as dg run prune-transcripts does (dg run prune-transcripts --help says which); when they cannot be deleted, the sync goes on and warnings give the reason. " +
     "When the import stops on a conflict, data.conflicts lists the files and data.conflict_fields lists each conflicting field as { file, field, base, local, remote }, found by running the merge driver's rule on the fork point, the local head, and the remote head (so it includes conflicts in commits after the one the rebase stopped at). For a body, field is body and each colliding block of lines is one entry. Files outside the merge driver (every file other than tickets, Epics, Plans, Iterations, and labels.yaml: config.yaml, workflow.yaml, the review lists in reviews/, the Runs in runs/, and so on) appear only in data.conflicts. " +
     "When the changes that collide are not committed yet (waiting in manual mode), the sync takes nothing in and leaves them in the worktree as they were, reports the files in data.conflicts in the same way, and reads the local values of data.conflict_fields from the worktree. " +
-    "While the deguboard worktree holds files with an unresolved conflict (git lists them as unmerged, or conflict markers remain in them), sync and every other write fail with SYNC_CONFLICT before they commit or push. " +
+    "When new files that are not committed yet are at the same paths as files that the remote added, the sync takes nothing in either, reports those files in data.conflicts, and the warning says to commit them and sync again. " +
+    "While the deguboard worktree holds files with an unresolved conflict (git lists them as unmerged, or conflict markers remain in them), or commits that are not pushed yet hold conflict markers, sync and every other write fail with SYNC_CONFLICT before they commit or push. " +
     "--resolve remote|local resolves a sync conflict in favor of the side a person chooses: it renumbers colliding provisional numbers, commits pending changes (even in manual mode) before importing, and takes the chosen side's value only for conflicting fields (for a body, only where the same line collided). Non-conflicting fields and commits are kept; history is not discarded and nothing is force-pushed. The values taken and discarded appear in data.resolved. Without --resolve, a sync also resolves a field itself when both sides have the same status (for a Plan, which has no status, when both sides have the time field) and differ only in closed_at, started_at, or approved_at: it takes the earlier time, reports it in a warning, and lists it in data.resolved with auto: true (a write that pulls, such as create or claim, does the same and reports it in a warning). Conflicts in files outside the merge driver (listed above; the review lists in reviews/ are among them) are not resolved and stay in data.conflicts",
   input: z.object({
     resolve: z
@@ -657,26 +660,30 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
   let conflicts: string[] = [];
   // 競合したのが、コミットしていない変更（manual のまとめ待ち）か。取り込みは戻してあり、作業ツリーは元のまま（git/sync.ts の integrate）
   let uncommitted = false;
+  // そのうち、追跡していないファイルと同じパスを相手が足していて、取り込みを始められなかったか
+  let untracked = false;
   let integrated = renumbered.length > 0;
   let resolved: ResolvedFile[] = [];
   if (!fetched.ok) {
     warnings.push(`Cannot fetch from the remote: ${fetched.detail}`);
   } else if (fetched.remoteBranch) {
     // 取り込みを中止したときは、積み直しの途中で解いた分も捨てられたので resolved は空。自動で解いた分（auto）はここで警告に出す
-    const autostash = dirty && !flushed;
+    const setAside = dirty && !flushed;
     const { result: r, resolved: done } = await integrateLogged(repo, {
-      autostash,
+      setAside,
       ...(resolve ? { resolve } : {}),
       known: { related: !headMoved, ...(known ? { head: known.head } : {}) },
     });
     resolved = done;
     // HEAD と作業ツリーをそのままにするのは、何も積み直さず、変更を退けて戻すこともしなかった取り込みだけ
-    if (!r.ok || r.changed || autostash) known = undefined;
+    if (!r.ok || r.changed || setAside) known = undefined;
     if (r.ok) integrated ||= r.changed;
+    // 途中の状態が残った取り込みは、競合のファイルがなくても成功にしない
+    else if ("halfway" in r) throw new OperationError("GIT_ERROR", HALFWAY_TEXT);
     else {
       // 仮番号の衝突（オフラインで起票した番号がリモートで使われた）なら振り直して取り込み直す（DT-5）。
       // 作業ツリーに未コミットが残る manual のときは扱わない
-      const fixed = autostash || resolve ? null : await renumberProvisional(repo, r.conflicts);
+      const fixed = setAside || resolve ? null : await renumberProvisional(repo, r.conflicts);
       if (fixed) {
         renumbered = fixed.renumbered;
         integrated = fixed.renumbered.length > 0;
@@ -685,6 +692,7 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
       } else {
         conflicts = r.conflicts;
         uncommitted = r.uncommitted === true;
+        untracked = r.untracked === true;
       }
     }
   }
@@ -693,7 +701,9 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
   if (conflicts.length > 0) {
     // コミットしていない変更がぶつかったときは、ローカルの側を作業ツリーで比べる（HEAD にはその変更がない）
     fields = await conflictFields(repo, { uncommitted });
-    warnings.push(syncConflictWarning({ conflicts, fields, resolve, uncommitted, repo }));
+    warnings.push(
+      syncConflictWarning({ conflicts, fields, resolve, uncommitted, untracked, repo }),
+    );
   }
   const autoResolved = describeAutoResolved(resolved, true);
   if (autoResolved) warnings.push(autoResolved);
@@ -706,6 +716,9 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
   let pushed = false;
   const before = await syncStatus(repo, known ? { dirty } : {});
   if (repo.dataRemote && conflicts.length === 0 && before.ahead > 0) {
+    // まだ送っていないコミットに競合の印が残っていれば送らない（前の版の dg がコミットした。SY-10）。
+    // 送るものがあるときだけ読むので、何もすることのない同期は遅くならない
+    await requireUnpushedUnmarked(repo);
     const r = await push(repo);
     if (r.ok) pushed = true;
     else warnings.push(`Cannot push: ${r.detail}`);

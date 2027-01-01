@@ -21,6 +21,8 @@ import { lockHeld } from "./lock.js";
 import { rebaseInProgress, rebaseLeftByDg } from "./rebase.js";
 import { dataRemoteRef, type GitRepo } from "./repo.js";
 import { runGit } from "./run.js";
+import { setAsidePending } from "./set-aside.js";
+import { CONFIG_FILE } from "../storage/paths.js";
 import { hasConflictMarkers, isUnmergedStatus, unresolvedFiles } from "./unresolved-judge.js";
 
 /** dg が作るコミットのメッセージの末尾の行（git のトレーラーの形）。これのないコミットは dg の外のもの */
@@ -62,7 +64,12 @@ export interface OutsideChanges {
 export type OutsideCheck =
   | { kind: "clean"; initial: boolean }
   | { kind: "found"; changes: OutsideChanges }
-  | { kind: "rebasing"; byDg: boolean };
+  | { kind: "rebasing"; byDg: boolean }
+  /**
+   * 前の dg が取り込みの前に退けた変更が、作業ツリーに戻らないまま残っている（set-aside.ts）。作業ツリーは基準と違って見えるが
+   * 外の変更ではないので比べない。書き込みの入口（settleRebase）が戻すか、戻せなければ止める
+   */
+  | { kind: "set_aside" };
 
 /** ある時点で読んだ HEAD と作業ツリーの変更（dirtyFiles）。HEAD か作業ツリーが変わるまで正しい */
 export interface WorktreeState {
@@ -70,6 +77,8 @@ export interface WorktreeState {
   dirty: Record<string, string>;
   /** dirty のうち、解いていない競合の残るファイル（WorktreeChanges の unresolved） */
   unresolved: string[];
+  /** 変更のないファイルのうち、競合の印の残るもの（WorktreeChanges の committed） */
+  committed: string[];
 }
 
 /**
@@ -112,11 +121,15 @@ export interface WorktreeChanges {
   dirty: Record<string, string>;
   /** 解いていない競合の残るファイル（git が未解決とするものと、競合の印の残るもの。unresolved-judge.ts）。パスの順 */
   unresolved: string[];
+  /** 変更のない（コミット済みの）ファイルのうち、競合の印の残るもの。ここで読むのは config.yaml だけ */
+  committed: string[];
 }
 
 /**
  * 作業ツリーの変更のあるファイルと、そのうち解いていない競合の残るものを、1 回の git status と変更のあるファイルの読み取りで読む。
- * 無視したファイルは見ない
+ * 無視したファイルは見ない。変更のないファイルは config.yaml だけを読む：前の版の dg が競合の印ごとコミットした config.yaml は
+ * 読めず、設定が既定の値（別の commit.mode・別のリモート）になるので、設定の値に頼る前に止められるようにする。
+ * ほかのコミット済みのファイルの印は、push の前に見る（sync.ts の markedInUnpushed）
  */
 export async function worktreeChanges(repo: GitRepo): Promise<WorktreeChanges> {
   const r = await git(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
@@ -138,7 +151,12 @@ export async function worktreeChanges(repo: GitRepo): Promise<WorktreeChanges> {
     dirty[p] = bytes ? createHash("sha256").update(bytes).digest("hex") : "deleted";
     if (bytes && hasConflictMarkers(p, bytes.toString("utf8"))) marked.push(p);
   }
-  return { dirty, unresolved: unresolvedFiles({ unmerged, marked }) };
+  const committed: string[] = [];
+  if (!(CONFIG_FILE in dirty)) {
+    const text = await readFile(path.join(repo.dataDir, CONFIG_FILE), "utf8").catch(() => "");
+    if (hasConflictMarkers(CONFIG_FILE, text)) committed.push(CONFIG_FILE);
+  }
+  return { dirty, unresolved: unresolvedFiles({ unmerged, marked }), committed };
 }
 
 /** 作業ツリーの変更のあるファイルと、その中身のハッシュ（消えたものは "deleted"）。無視したファイルは見ない */
@@ -153,6 +171,9 @@ export async function dirtyFiles(repo: GitRepo): Promise<Record<string, string>>
 export async function recordBaseline(repo: GitRepo, known: { head?: string } = {}): Promise<void> {
   // 途中の HEAD を基準にしない（中止できずに残った rebase を、次の書き込みの入口が片付けるまで基準を動かさない）
   if (await rebaseInProgress(repo)) return;
+  // 取り込みの前に退けた変更がまだ戻っていない間も、基準を動かさない（退けて空になった作業ツリーを基準にすると、
+  // 次の書き込みの入口が戻した変更が、dg の外の変更に見える。set-aside.ts）
+  if (await setAsidePending(repo)) return;
   const head = known.head ?? (await headOf(repo));
   if (head === undefined) return;
   const baseline: OutsideBaseline = { head, dirty: await dirtyFiles(repo) };
@@ -235,14 +256,14 @@ async function compare(
   const commits = head === baseline.head ? [] : await outsideCommits(repo, baseline.head, remoteOf);
   const rewritten = head !== baseline.head && !(await isAncestor(repo, baseline.head));
   const files: OutsideFile[] = [];
-  const { dirty: now, unresolved } = await worktreeChanges(repo);
+  const { dirty: now, unresolved, committed } = await worktreeChanges(repo);
   for (const [p, hash] of Object.entries(now))
     if (baseline.dirty[p] !== hash) files.push({ path: p, change: "changed" });
   // dg が残した変更が消えた：HEAD が進んでいれば dg のコミットに入ったとみなす（印のないコミットは上で見つかる）
   if (head === baseline.head)
     for (const p of Object.keys(baseline.dirty))
       if (!(p in now)) files.push({ path: p, change: "reverted" });
-  return { commits, files, rewritten, state: { head, dirty: now, unresolved } };
+  return { commits, files, rewritten, state: { head, dirty: now, unresolved, committed } };
 }
 
 /**
@@ -278,6 +299,9 @@ async function inspectOutside(
       state: undefined,
       recorded: false,
     };
+  // 退けたままの変更も同じ（生きた dg がロックを持つ間は、その dg の取り込みの途中）
+  if ((await setAsidePending(repo)) && (opts.underLock || !(await writeLocked(repo))))
+    return { check: { kind: "set_aside" }, state: undefined, recorded: false };
   for (let attempt = 0; ; attempt++) {
     const before = await baselineText(repo);
     const baseline = await readBaseline(repo);

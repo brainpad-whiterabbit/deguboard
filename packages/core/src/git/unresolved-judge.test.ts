@@ -3,9 +3,12 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  committedMarkersError,
   hasConflictMarkers,
   isUnmergedStatus,
   judgeIntegration,
+  judgePutBack,
+  judgeSetAsideLeft,
   unresolvedError,
   unresolvedFiles,
 } from "./unresolved-judge.js";
@@ -105,41 +108,103 @@ describe("unresolvedFiles", () => {
 
 describe("judgeIntegration", () => {
   it.each([
-    // rebase の終了コード, 変更を退けたか, 未解決のファイル, git が退けた変更を stash に残したか, 結果
-    [0, false, [], false, "done"],
-    [0, true, [], false, "done"],
-    [0, true, ["config.yaml"], true, "uncommitted_conflict"],
-    // 片方だけでも、退けた変更は作業ツリーに戻っていない
-    [0, true, ["config.yaml"], false, "uncommitted_conflict"],
-    [0, true, [], true, "uncommitted_conflict"],
-    // 退けていなければ、0 で終わった rebase の後のこの 2 つは読まない（渡されても見ない）
-    [0, false, ["config.yaml"], false, "done"],
-    [0, false, [], true, "done"],
-    [0, false, ["config.yaml"], true, "done"],
-    // rebase が止まったときは、退けたかによらずコミットの競合（中止すると、git が退けた変更を戻す）
-    [1, false, [], false, "conflict"],
-    [1, false, ["tickets/t1.md"], false, "conflict"],
-    [1, true, [], false, "conflict"],
-    [1, true, ["tickets/t1.md"], false, "conflict"],
-    [1, true, ["tickets/t1.md"], true, "conflict"],
-    [128, true, [], false, "conflict"],
-    // 時間切れ（-1）も、取り込めなかった扱い
-    [-1, false, [], false, "conflict"],
+    // rebase の終了コード, 未解決のファイル, 追跡していないファイルと相手の足したファイルの重なり, 結果, 競合として返すファイル
+    [0, [], [], "done", undefined],
+    // 0 で終わったら、ほかの 2 つは読まない（渡されても見ない）
+    [0, ["config.yaml"], ["labels.yaml"], "done", undefined],
+    [1, ["tickets/t1.md"], [], "conflict", ["tickets/t1.md"]],
+    // 未解決のファイルがあれば、コミットの競合
+    [1, ["tickets/t1.md"], ["labels.yaml"], "conflict", ["tickets/t1.md"]],
+    [1, [], ["labels.yaml"], "untracked", ["labels.yaml"]],
+    [128, [], ["labels.yaml", "workflow.yaml"], "untracked", ["labels.yaml", "workflow.yaml"]],
+    // 競合も重なりもない失敗は、成功にも競合にもしない（競合のファイルが空の失敗を作らない）
+    [1, [], [], "failed", undefined],
+    [128, [], [], "failed", undefined],
+    // 時間切れ（-1）も同じ
+    [-1, [], [], "failed", undefined],
   ] as const)(
-    "終了コード %i・退けた %s・未解決 %j・stash に残した %s → %s",
-    (code, autostash, unmerged, keptInStash, expected) => {
-      expect(judgeIntegration({ code, autostash, unmerged, keptInStash })).toBe(expected);
+    "終了コード %i・未解決 %j・重なり %j → %s %j",
+    (code, unmerged, blocked, kind, files) => {
+      expect(judgeIntegration({ code, unmerged, halfway: false, blocked })).toEqual(
+        files === undefined ? { kind } : { kind, files },
+      );
+    },
+  );
+
+  it.each([
+    // rebase の終了コード, 未解決のファイル, 重なり, 結果（中止できずに途中の状態が残ったとき）
+    [1, [], [], { kind: "halfway" }],
+    // 重なりは読んでいない（渡されても、途中の状態が先）
+    [1, [], ["labels.yaml"], { kind: "halfway" }],
+    // 競合で止まって中止できなかったときは、競合のファイルを返す
+    [1, ["tickets/t1.md"], [], { kind: "conflict", files: ["tickets/t1.md"] }],
+    // 0 で終わっていれば見ない
+    [0, [], [], { kind: "done" }],
+  ] as const)(
+    "途中の状態が残った：終了コード %i・未解決 %j・重なり %j → %j",
+    (code, unmerged, blocked, expected) => {
+      expect(judgeIntegration({ code, unmerged, halfway: true, blocked })).toEqual(expected);
+    },
+  );
+});
+
+describe("judgePutBack", () => {
+  it.each([
+    // stash apply の終了コード, 未解決のファイル, 退けた変更のファイル, 結果, 競合として返すファイル
+    [0, [], [], "back", undefined],
+    [1, ["config.yaml"], ["config.yaml", "workflow.yaml"], "conflict", ["config.yaml"]],
+    // 未解決のファイルがないのに戻せなかったとき（ぶつかり方が分からない）は、退けた変更のファイル
+    [1, [], ["config.yaml", "workflow.yaml"], "conflict", ["config.yaml", "workflow.yaml"]],
+    // 0 で終わっても未解決のファイルが残っていれば、戻っていない
+    [0, ["config.yaml"], ["config.yaml"], "conflict", ["config.yaml"]],
+    [1, [], [], "failed", undefined],
+  ] as const)(
+    "終了コード %i・未解決 %j・退けた変更 %j → %s %j",
+    (code, unmerged, changed, kind, files) => {
+      expect(judgePutBack({ code, unmerged, changed })).toEqual(
+        files === undefined ? { kind } : { kind, files },
+      );
+    },
+  );
+});
+
+describe("judgeSetAsideLeft", () => {
+  it.each([
+    // dg の ref が残っているか, 作業ツリーが退けた変更と同じか, 追跡しているファイルに変更があるか, 結果
+    [true, false, false, "apply"],
+    // 別の変更があるところには戻さない（混ざる）
+    [true, false, true, "stop"],
+    // もう作業ツリーにある（退けた直後に落ちた・人が戻した）
+    [true, true, true, "clear"],
+    [true, true, false, "clear"],
+    // 人が ref を消して、片付いたと伝えた
+    [false, false, false, "clear"],
+    [false, false, true, "clear"],
+  ] as const)(
+    "ref %s・作業ツリーにある %s・ほかの変更 %s → %s",
+    (refKept, inWorktree, dirty, expected) => {
+      expect(judgeSetAsideLeft({ refKept, inWorktree, dirty })).toBe(expected);
     },
   );
 });
 
 describe("unresolvedError", () => {
-  it("書かない理由とファイルと、人が解く手順（git add・dg adopt・dg sync）を示す", () => {
+  it("書かない理由とファイルと、人が解く手順（git add・dg adopt・dg sync）を示し、stash を捨てる案内はしない", () => {
     const e = unresolvedError(["config.yaml", "tickets/t1.md"]);
     expect(e.code).toBe("SYNC_CONFLICT");
     expect(e.message).toContain("dg does not write, commit, or push: config.yaml, tickets/t1.md.");
     expect(e.message).toContain("Do not resolve them yourself; tell the human");
-    for (const step of ["git add <file>", "dg adopt", "dg sync", "git stash list"])
-      expect(e.message).toContain(step);
+    for (const step of ["git add <file>", "dg adopt", "dg sync"]) expect(e.message).toContain(step);
+    expect(e.message).not.toContain("stash");
+  });
+});
+
+describe("committedMarkersError", () => {
+  it("書かない理由とファイルと、人が直す手順（dg adopt・dg commit・dg sync）を示す", () => {
+    const e = committedMarkersError(["config.yaml"]);
+    expect(e.code).toBe("SYNC_CONFLICT");
+    expect(e.message).toContain("dg does not write, commit, or push: config.yaml.");
+    expect(e.message).toContain("Do not resolve them yourself; tell the human");
+    for (const step of ["dg adopt", "dg commit", "dg sync"]) expect(e.message).toContain(step);
   });
 });

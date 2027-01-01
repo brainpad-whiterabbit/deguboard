@@ -1,11 +1,12 @@
 // 結合：commit.mode が manual のボードで、コミットしていないデータの変更が、取り込んだ相手の変更とぶつかるときの同期と書き込み（SY-10）。
-// 手元の変更を退けて取り込む git rebase --autostash は、戻すときにぶつかっても終了コード 0 で終わり、競合の印をファイルに残す。
-// 直す前は、dg sync がそれを成功として返し、config.yaml のときは次の dg sync が印の入ったファイルをコミットして共有のリモートへ
+// 前の版は、手元の変更を git rebase --autostash で退けて取り込んだ。git は、戻すときにぶつかっても終了コード 0 で終わり、競合の印を
+// ファイルに残す（今の版は dg が自分で退ける。core の git/set-aside.ts）。直す前は、dg sync がそれを成功として返し、config.yaml のときは次の dg sync が印の入ったファイルをコミットして共有のリモートへ
 // push した（読めない config.yaml の代わりに既定の commit.mode で動くため）。リモートの名前が origin でないボードでは、
 // 既定のリモート（origin）と取り違えて、誤った理由（DATA_REMOTE_CHANGED）で止まるか、別のリポジトリを指す origin へ push した。
 // 入口（CLI）に置くのは、設定の読み取りからリモートの決め方までを通して見るためと、止まったときの文が示すコマンドを
 // 文から取り出して動かす（フレーム「案内の実行」の補助 test/helpers/guidance.ts）ため。
-// 判定の組み合わせは、git を読まない関数のテスト（core の unresolved-judge.test.ts・sync-conflict-judge.test.ts）が確かめる
+// 判定の組み合わせは、git を読まない関数のテスト（core の unresolved-judge.test.ts・sync-conflict-judge.test.ts）が確かめる。
+// 取り込みの途中の割り込み（人の stash）と、退けた変更を戻せなかったときは、core の git/set-aside.test.ts が確かめる
 
 import { execFile } from "node:child_process";
 import { readFile, rm, writeFile } from "node:fs/promises";
@@ -20,6 +21,9 @@ import {
   tipOf,
   type Fixture,
 } from "../../core/test/helpers/git-fixture.js";
+import { DG_COMMIT_TRAILER } from "../../core/src/git/outside.js";
+import { resolveRepoPaths, type GitRepo } from "../../core/src/git/repo.js";
+import { setAside } from "../../core/src/git/set-aside.js";
 import { runShown, shownCommand } from "../test/helpers/guidance.js";
 import { run } from "./program.js";
 
@@ -182,7 +186,7 @@ describe("コミットしていない変更が、取り込んだ相手の変更�
         await b.expectForkUntouched();
       }
 
-      // 文が示す手順：dg commit → git rebase <リモート>/<ブランチ> → ファイルを解く → git rebase --continue → dg adopt → dg sync
+      // 文が示す手順：dg commit → git rebase <リモート>/<ブランチ> → ファイルを解く → git add <file> → git rebase --continue → dg adopt → dg sync
       const text = (await b.dg("sync")).warnings!.join("\n");
       expect(await b.follow(await shownCommand(text, "dg commit"))).toMatchObject({
         ok: true,
@@ -195,9 +199,9 @@ describe("コミットしていない変更が、取り込んだ相手の変更�
       await expect(exec("git", start.slice(1), { cwd: b.data })).rejects.toThrow();
       expect(await b.status()).toBe("UU config.yaml\n");
       expect(await b.read("config.yaml")).toMatch(MARKERS);
-      // 人が解く：ここでは手元の値（rebase）を残す。解いたファイルは git add で解決済みにする
+      // 人が解く：ここでは手元の値（rebase）を残す。解いたファイルは、文が示す git add で解決済みにする
       await writeFile(path.join(b.data, "config.yaml"), before.mine);
-      await git(b.data, ["add", "config.yaml"]);
+      await b.follow(await shownCommand(text, "git add", { fill: { "<file>": "config.yaml" } }));
       await b.follow(await shownCommand(text, "git rebase --continue"));
       expect(await b.follow(await shownCommand(text, "dg adopt"))).toMatchObject({
         ok: true,
@@ -309,6 +313,133 @@ describe("コミットしていない変更が、取り込んだ相手の変更�
   });
 });
 
+describe("追跡していない（まだコミットしていない）ファイルと同じパスを、相手が足しているとき", () => {
+  it("両側が初めて labels.yaml を作った：dg sync は成功とせず、重なったファイルと直し方を知らせる。示された手順のとおりにコミットして同期すると、両側のラベルが残る", async () => {
+    const b = await board("upstream");
+    // ラベルの軸は両方の clone に行き渡らせておく（語彙のファイル labels.yaml は、まだどちらにもない）
+    expect(
+      await b.dg("label", "axis", "set", "area", "--description", "どこを触るか"),
+    ).toMatchObject({ ok: true });
+    expect(await b.dg("commit")).toMatchObject({ ok: true, data: { pushed: true } });
+    expect(await b.other("sync")).toMatchObject({ ok: true, data: { conflicts: [] } });
+
+    expect(
+      await b.other("label", "add", "ui", "--axis", "area", "--description", "画面"),
+    ).toMatchObject({ ok: true });
+    expect(await b.other("commit")).toMatchObject({ ok: true, data: { pushed: true } });
+    expect(
+      await b.dg("label", "add", "api", "--axis", "area", "--description", "API"),
+    ).toMatchObject({ ok: true, write: { committed: false } });
+    expect(await b.status()).toBe("?? labels.yaml\n");
+    const mine = await b.read("labels.yaml");
+    const head = await revOf(b.data);
+    const sharedTip = await tipOf(b.f.remoteDir, "deguboard");
+
+    // 直す前は、rebase が始まらずに終わったのを、競合なしの成功として返した（何度同期しても取り込まれない）
+    const stopped = await b.dg("sync");
+    expect(stopped).toMatchObject({
+      ok: true,
+      data: { conflicts: ["labels.yaml"], pushed: false, integrated: false },
+    });
+    const text = stopped.warnings!.join("\n");
+    expect(text).toContain("labels.yaml");
+    expect(text).toContain("Nothing was taken in");
+    // 手元のファイルは元のままで、相手の変更は追跡 ref にある
+    expect(await b.read("labels.yaml")).toBe(mine);
+    expect(await b.status()).toBe("?? labels.yaml\n");
+    expect(await revOf(b.data)).toBe(head);
+    expect(await tipOf(b.f.remoteDir, "deguboard")).toBe(sharedTip);
+
+    // 文が示す手順：dg commit → dg sync
+    expect(await b.follow(await shownCommand(text, "dg commit"))).toMatchObject({
+      ok: true,
+      data: { committed: true },
+    });
+    expect(await b.follow(await shownCommand(text, "dg sync"))).toMatchObject({
+      ok: true,
+      data: { conflicts: [], status: { ahead: 0, behind: 0, dirty: false } },
+    });
+    expect(await b.other("sync")).toMatchObject({ ok: true, data: { conflicts: [] } });
+    for (const dg of [b.dg, b.other]) {
+      const names = JSON.stringify((await dg("label", "list")).data);
+      expect(names).toContain('"ui"');
+      expect(names).toContain('"api"');
+    }
+  });
+});
+
+describe("取り込みの前に退けた変更が、作業ツリーに戻らないまま残っているとき", () => {
+  it("戻せる所には次の dg が自分で戻し、別の変更があって戻せなければ、どの書き込みも止まる。示された手順のとおりに戻すと、次の dg sync が続きから動く", async () => {
+    const b = await board("origin");
+    await sharedTicket(b);
+    const before = await conflictOnConfig(b);
+    // 人がコードの作業で積んだ stash。dg は、退けた変更をここに置かず、ここから戻しもしない
+    await writeFile(path.join(b.f.cloneA, "wip.txt"), "作業の途中\n");
+    await git(b.f.cloneA, ["add", "wip.txt"]);
+    await git(b.f.cloneA, ["stash", "push", "-q", "-m", "人の作業"]);
+    // 変更を退けた直後に dg が落ちたのと同じ所まで進める（dg と同じ関数で退ける）
+    const paths = await resolveRepoPaths(b.f.cloneA);
+    expect(await setAside(paths as GitRepo, before.head)).toBeDefined();
+    expect(await b.status()).toBe("");
+    // その後に、人が別のファイルを書き換えた（ここに戻すと、退けた変更と混ざる）
+    const ticket = await b.read("tickets/t1.md");
+    await writeFile(path.join(b.data, "tickets/t1.md"), `${ticket}\n人が足した行\n`);
+
+    let stopped: Envelope | undefined;
+    for (const args of [
+      ["sync"],
+      ["commit"],
+      ["ticket", "create", "止まるはずの起票"],
+      ["adopt"],
+    ]) {
+      stopped = await b.dg(...args);
+      expect(stopped, args.join(" ")).toMatchObject({
+        ok: false,
+        error: { code: "SYNC_CONFLICT", message: expect.stringContaining("set aside") },
+      });
+      expect(await revOf(b.data)).toBe(before.head);
+      expect(await tipOf(b.f.remoteDir, "deguboard")).toBe(before.sharedTip);
+    }
+    const text = errorText(stopped!);
+    expect(text).not.toMatch(/stash drop|drops/);
+
+    // 文が示す手順：じゃまを除く（ここでは人の書き換えを戻す）→ git stash apply --index <コミット> → dg sync
+    await git(b.data, ["restore", "tickets/t1.md"]);
+    await b.follow(await shownCommand(text, "git stash apply"));
+    expect(await b.read("config.yaml")).toBe(before.mine);
+    // dg は、戻っていることを確かめて続きから動く：相手の変更とぶつかるので、いつもの競合として知らせる
+    expect(await b.follow(await shownCommand(text, "dg sync"))).toMatchObject({
+      ok: true,
+      data: { conflicts: ["config.yaml"], pushed: false },
+    });
+    expect(await b.read("config.yaml")).toBe(before.mine);
+    expect(await b.status()).toBe(" M config.yaml\n");
+    expect(await b.stashes()).toEqual([expect.stringContaining("人の作業")]);
+    expect((await git(b.data, ["for-each-ref", "refs/deguboard"])).stdout).toBe("");
+  });
+
+  it("別の変更がなければ、次の dg sync が自分で作業ツリーに戻してから同期する（ぶつからない変更は、取り込みの後に残る）", async () => {
+    const b = await board("origin");
+    await sharedTicket(b);
+    expect(await b.other("ticket", "update", "t1", "--title", "相手の題")).toMatchObject({
+      ok: true,
+    });
+    expect(await b.other("commit")).toMatchObject({ ok: true, data: { pushed: true } });
+    expect(await b.dg("config", "set", "merge.method", "rebase")).toMatchObject({ ok: true });
+    const mine = await b.read("config.yaml");
+    const paths = await resolveRepoPaths(b.f.cloneA);
+    expect(await setAside(paths as GitRepo, await revOf(b.data))).toBeDefined();
+
+    expect(await b.dg("sync")).toMatchObject({
+      ok: true,
+      data: { integrated: true, conflicts: [], status: { behind: 0, dirty: true } },
+    });
+    expect(await b.read("config.yaml")).toBe(mine);
+    expect(await b.status()).toBe(" M config.yaml\n");
+    expect((await b.dg("ticket", "show", "t1")).data.title).toBe("相手の題");
+  });
+});
+
 describe("解いていない競合がデータの作業ツリーに残っている間", () => {
   /**
    * 直す前の dg が残した状態を作る：コミットしていない config.yaml の変更を退けて取り込み、戻すときにぶつかったまま（git が未解決とし、
@@ -394,6 +525,114 @@ describe("解いていない競合がデータの作業ツリーに残ってい�
       expect(await b.stashes()).toEqual([expect.stringContaining("autostash")]);
     },
   );
+
+  /** 基準を消す（前の版の dg が、今の状態を外の変更の基準に記録していたのと同じにする） */
+  const forgetBaseline = (b: Board) =>
+    rm(path.join(b.f.cloneA, ".git", "deguboard-local", "outside-baseline.json"), { force: true });
+
+  /** 前の版の dg と同じに、今の作業ツリーを dg のコミット（印つき）にする。どこにも送らない */
+  async function commitAsOlderDg(b: Board) {
+    await git(b.data, ["add", "-A"]);
+    await git(b.data, ["commit", "-q", "-m", "Commit batched changes", "-m", DG_COMMIT_TRAILER]);
+    await forgetBaseline(b);
+  }
+
+  it.each(LAYOUTS)(
+    "前の版が競合の印ごとコミットした config.yaml（まだ送っていない。リモートの置き方 %s）：どの書き込みも止まって何も送らず、示された手順のとおりに直すと、次の dg sync が通る",
+    async (layout) => {
+      const b = await board(layout);
+      // 直す前の版の 2 回目の同期：読めない config.yaml の代わりに既定の commit.mode で動き、印の入ったファイルを手元にコミットした
+      const left = await leftUnresolved(b);
+      await commitAsOlderDg(b);
+      const at = { ...left, head: await revOf(b.data) };
+      expect(await b.status()).toBe("");
+      expect((await git(b.data, ["show", "HEAD:config.yaml"])).stdout).toMatch(MARKERS);
+
+      let stopped: Envelope | undefined;
+      for (const args of [
+        ["sync"],
+        ["commit"],
+        ["ticket", "create", "止まるはずの起票"],
+        ["config", "set", "merge.method", "squash"],
+        ["adopt"],
+      ]) {
+        stopped = await b.dg(...args);
+        expect(stopped, args.join(" ")).toMatchObject({
+          ok: false,
+          error: {
+            code: "SYNC_CONFLICT",
+            message: expect.stringContaining("hold conflict markers"),
+          },
+        });
+        expect(stopped.error!.message).toContain("config.yaml");
+        await expectNothingWritten(b, at);
+      }
+      const text = errorText(stopped!);
+
+      // 文が示す手順：ファイルを残す中身にする → dg adopt → dg commit → dg sync。ここでは手元の値を残す
+      await writeFile(path.join(b.data, "config.yaml"), at.mine);
+      expect(await b.follow(await shownCommand(text, "dg adopt"))).toMatchObject({
+        ok: true,
+        data: { adopted: true },
+      });
+      expect(await b.follow(await shownCommand(text, "dg commit"))).toMatchObject({
+        ok: true,
+        data: { committed: true },
+      });
+      expect(await b.follow(await shownCommand(text, "dg sync"))).toMatchObject({
+        ok: true,
+        data: { conflicts: [], status: { ahead: 0, behind: 0, dirty: false } },
+      });
+      // 共有のリモートの先端は直した中身で、競合の印はない
+      expect(await b.shared("config.yaml")).toBe(at.mine);
+      await b.expectForkUntouched();
+      expect(await b.other("sync")).toMatchObject({ ok: true, data: { conflicts: [] } });
+    },
+  );
+
+  it("まだ送っていないコミットの、設定でないファイル（チケットの frontmatter）に競合の印が残るとき：dg sync も送る書き込みも push せずに止まり、示された手順のとおりに直すと通る", async () => {
+    const b = await board("upstream");
+    await sharedTicket(b);
+    const original = await b.read("tickets/t1.md");
+    const sharedTip = await tipOf(b.f.remoteDir, "deguboard");
+    await writeFile(
+      path.join(b.data, "tickets/t1.md"),
+      original.replace(
+        /^title: .*$/m,
+        "<<<<<<< Updated upstream\ntitle: 相手の題\n=======\ntitle: 自分の題\n>>>>>>> Stashed changes",
+      ),
+    );
+    await commitAsOlderDg(b);
+    const at = { head: await revOf(b.data), sharedTip };
+
+    let stopped: Envelope | undefined;
+    for (const args of [["sync"], ["ticket", "create", "止まるはずの起票"]]) {
+      stopped = await b.dg(...args);
+      expect(stopped, args.join(" ")).toMatchObject({
+        ok: false,
+        error: { code: "SYNC_CONFLICT", message: expect.stringContaining("tickets/t1.md") },
+      });
+      await expectNothingWritten(b, at);
+    }
+    const text = errorText(stopped!);
+
+    await writeFile(
+      path.join(b.data, "tickets/t1.md"),
+      original.replace(/^title: .*$/m, "title: 自分の題"),
+    );
+    expect(await b.follow(await shownCommand(text, "dg adopt"))).toMatchObject({ ok: true });
+    expect(await b.follow(await shownCommand(text, "dg commit"))).toMatchObject({
+      ok: true,
+      data: { committed: true },
+    });
+    expect(await b.follow(await shownCommand(text, "dg sync"))).toMatchObject({
+      ok: true,
+      data: { conflicts: [], status: { ahead: 0, behind: 0, dirty: false } },
+    });
+    expect(await b.shared("tickets/t1.md")).not.toMatch(MARKERS);
+    expect(await b.other("sync")).toMatchObject({ ok: true, data: { conflicts: [] } });
+    expect((await b.other("ticket", "show", "t1")).data.title).toBe("自分の題");
+  });
 
   it("人が deguboard worktree で残した未解決のファイルは、dg の外の変更として止まり、dg adopt も基準にしない", async () => {
     const b = await board("origin");

@@ -17,10 +17,12 @@
   "core/src/git/rebase.ts",
   "core/src/git/repo.ts",
   "core/src/git/run.ts",
+  "core/src/git/set-aside.ts",
   "core/src/git/unresolved-judge.ts",
   "core/src/errors.ts",
   "core/src/shell-quote.ts",
   "core/src/storage/atomic.ts",
   "core/src/storage/exists.ts",
+  "core/src/storage/paths.ts",
   "core/src/commands/pr-approval.ts"
 ]

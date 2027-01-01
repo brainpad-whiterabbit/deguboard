@@ -14,11 +14,11 @@ import {
   recordBaseline,
   worktreeChanges,
 } from "../git/outside.js";
-import { unresolvedError } from "../git/unresolved-judge.js";
+import { committedMarkersError, unresolvedError } from "../git/unresolved-judge.js";
 import { settleRebase } from "../git/rebase.js";
 import { findDataRemote, listRemotes } from "../git/repo.js";
 import { ensureGitattributes, ensureMergeDriver } from "../git/merge.js";
-import { push } from "../git/sync.js";
+import { push, requireUnpushedUnmarked } from "../git/sync.js";
 import { flushPending, requireDataRemote, withWrite, withWriteLock } from "../git/write.js";
 import { ownActorIds, type ActorKind, type UserSource } from "../model/actor.js";
 import { DATA_REMOTE_NAME, displayRemoteUrl } from "../model/remote-url.js";
@@ -295,6 +295,8 @@ export const commit = defineCommand({
       );
       let pushed = false;
       if (committed && ctx.repo.dataRemote && ctx.config.push.mode === "auto") {
+        // 前からあるまだ送っていないコミットに競合の印が残っていれば送らない（今のコミットが直していれば通る。SY-10）
+        await requireUnpushedUnmarked(ctx.repo);
         const r = await push(ctx.repo);
         if (r.ok) pushed = true;
         else warnings.push(`Cannot push. The next dg sync will send it again (${r.detail})`);
@@ -330,7 +332,7 @@ export const adopt = defineCommand({
   name: "adopt",
   group: "setup",
   summary:
-    "Adopt changes made outside dg in the data repository (uncommitted changes, and commits with no mark). If dg validate's checks find no errors, the current state becomes the baseline for later checks (uncommitted changes are committed as pending changes by the next dg commit or dg sync). If there are errors, nothing is adopted and VALIDATION_FAILED is returned. While files hold an unresolved conflict (git lists them as unmerged, or conflict markers remain in them), nothing is adopted and SYNC_CONFLICT is returned with the steps to resolve them. " +
+    "Adopt changes made outside dg in the data repository (uncommitted changes, and commits with no mark). If dg validate's checks find no errors, the current state becomes the baseline for later checks (uncommitted changes are committed as pending changes by the next dg commit or dg sync). If there are errors, nothing is adopted and VALIDATION_FAILED is returned. While files hold an unresolved conflict (git lists them as unmerged, or conflict markers remain in them), or the committed config.yaml holds conflict markers, nothing is adopted and SYNC_CONFLICT is returned with the steps to resolve them. " +
     "To discard them, a person restores them in the deguboard worktree (.git/deguboard) with git restore --staged --worktree and git reset --keep <base HEAD> (the base HEAD appears in the check's text), then runs dg adopt to make the current state the baseline (for how agents handle this, see 'Changes outside dg' in dg guide overview)",
   input: z.object({}),
   write: true,
@@ -342,8 +344,9 @@ export const adopt = defineCommand({
       await settleRebase(ctx.repo);
       // 解いていない競合の残るファイルは取り込まない（基準にすると、外の変更として見つからなくなる。書き込みの入口と同じ失敗にする）
       const { check, state } = await inspectOutsideLocked(ctx.repo);
-      const unresolved = state?.unresolved ?? (await worktreeChanges(ctx.repo)).unresolved;
+      const { unresolved, committed } = state ?? (await worktreeChanges(ctx.repo));
       if (unresolved.length > 0) throw unresolvedError(unresolved);
+      if (committed.length > 0) throw committedMarkersError(committed);
       if (check.kind !== "found") return ok({ adopted: false, commits: [], files: [] });
       await ctx.store.rescan();
       const issues = [...ctx.store.issues, ...checkReferences(ctx.store)];

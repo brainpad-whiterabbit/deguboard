@@ -14,7 +14,7 @@ import {
   type WorktreeState,
   worktreeChanges,
 } from "./outside.js";
-import { unresolvedError } from "./unresolved-judge.js";
+import { committedMarkersError, unresolvedError } from "./unresolved-judge.js";
 import { settleRebase } from "./rebase.js";
 import { displayRemoteUrl } from "../model/remote-url.js";
 import {
@@ -29,10 +29,12 @@ import {
   describeAutoResolved,
   dropRebasedTip,
   fetchData,
+  HALFWAY_TEXT,
   headSha,
   integrateLogged,
   isDirty,
   push,
+  requireUnpushedUnmarked,
   type ResolvedFile,
   resetHard,
 } from "./sync.js";
@@ -59,9 +61,16 @@ export function unresolvableRemedy(
   // コミットしていない変更がぶつかったとき：git は変更のある作業ツリーで rebase を始めないので、先にコミットしてもらう
   // （コミットの競合にして、同じ手順で解く）。文は場合ごとに 1 つの文字列で書く
   return opts.uncommitted
-    ? `Do not resolve it yourself; tell the human. The human commits the uncommitted changes with dg commit, starts git rebase ${target} in the deguboard worktree, resolves the file, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`
-    : `Do not resolve it yourself; tell the human. The human starts git rebase ${target} in the deguboard worktree, resolves the file, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`;
+    ? `Do not resolve it yourself; tell the human. The human commits the uncommitted changes with dg commit, starts git rebase ${target} in the deguboard worktree, edits each conflicted file to the content to keep, marks it as resolved with git add <file>, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`
+    : `Do not resolve it yourself; tell the human. The human starts git rebase ${target} in the deguboard worktree, edits each conflicted file to the content to keep, marks it as resolved with git add <file>, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`;
 }
+
+/**
+ * 追跡していない（まだコミットしていない）ファイルと同じパスを相手が足していて、取り込みを始められなかったときの戻し方。
+ * コミットすれば、次の同期がコミットどうしとして統合するか、競合として解き方を示す。manual でいつコミットするかは人が決める
+ */
+export const UNTRACKED_REMEDY =
+  'Do not resolve it yourself; tell the human. The human commits the new files with dg commit, and then runs dg sync (it merges the two sides, or reports the conflict with how to resolve it; see "When sync stops" in dg guide overview)';
 
 /**
  * 取り込みでドライバが自動で解いたフィールド（同じ status の時刻。SY-4）の警告。書き込みの取り込みも sync と同じに報告する。
@@ -213,8 +222,10 @@ export async function withWriteLock<T>(
     // 解いていない競合の残るファイルがあれば、外の変更より先に、書かずに止める（コミットすると、競合の印が共有のリモートまで届く）。
     // config.yaml に印が残ると設定は既定の値で読まれるので、設定の値（commit.mode・リモート）に頼る前のここで見る。
     // 入口で作業ツリーを読まなかったとき（基準がまだない）だけ読む
-    const unresolved = before.state?.unresolved ?? (await worktreeChanges(repo)).unresolved;
+    const { unresolved, committed } = before.state ?? (await worktreeChanges(repo));
     if (unresolved.length > 0) throw unresolvedError(unresolved);
+    // 競合の印ごとコミットされた config.yaml（前の版の dg が残した）も、同じ理由で先に止める
+    if (committed.length > 0) throw committedMarkersError(committed);
     if (before.check.kind === "found") throw outsideError(before.check.changes);
     const entry: LockEntry = { state: before.state, untouched: false, headKept: false };
     try {
@@ -316,6 +327,8 @@ async function writeLocked<T>(
     attempts += 1;
     // この回の fetch の後に、取り込み（rebase）が読んだ HEAD。rebase を始めなかったとき・fetch に失敗したときは undefined
     let rebased: string | undefined;
+    // この回の取り込みが、取り込む前の HEAD にまだ送っていないコミットがないと確かめたか（ふだんはこれ）
+    let nothingUnpushed = false;
     if (repo.dataRemote) {
       const fetched = await fetchData(repo);
       if (!fetched.ok) {
@@ -330,8 +343,11 @@ async function writeLocked<T>(
         // 競合で中止したときは、中止できずに途中の状態が残ることがあるので、読み直す
         head = integrated.ok ? (integrated.head ?? head) : undefined;
         rebased = integrated.ok ? integrated.head : undefined;
+        nothingUnpushed = integrated.ok && integrated.unpushed === false;
         warnings.push(...autoResolvedWarnings(resolved));
         if (!integrated.ok) {
+          // 途中の rebase の上には書かない（まだ何も書いていないので、そのまま失敗にする）
+          if ("halfway" in integrated) throw new OperationError("GIT_ERROR", HALFWAY_TEXT);
           const detail = `Conflicts: ${integrated.conflicts.join(", ")}`;
           if (opts.cas)
             throw new OperationError(
@@ -356,6 +372,9 @@ async function writeLocked<T>(
     // fetch の間に dg の外で積まれたコミットを reset が消すので、使わない：fetch の後に読んだ値（rebased）がなければ読み直す。
     // push しない操作は before へ戻さないので、入口の値でよい
     const before = (shouldPush ? rebased : head) ?? (await headSha(repo));
+    // 前からあるまだ送っていないコミットに競合の印が残っていれば、書く前に止める（push すると、印が共有のリモートまで届く。SY-10）。
+    // 送っていないコミットがないと分かっているとき（ふだん）は、何も読まない
+    if (shouldPush && !nothingUnpushed) await requireUnpushedUnmarked(repo);
     // この後の mutate とコミットが先頭を動かす
     head = undefined;
     const value = await mutate().catch((e: unknown) => {
@@ -447,8 +466,11 @@ async function writeLocked<T>(
         const remedy = warnings.some((w) => w.includes(CONFLICT_REMEDY))
           ? ""
           : `. ${CONFLICT_REMEDY}`;
+        // 途中の状態が残ったときは競合ではない。自分のコミットはブランチに残っていて、次の書き込みの入口が rebase を取り消す
         warnings.push(
-          `Conflicts with remote changes, so it cannot push (${integrated.conflicts.join(", ")})${remedy}`,
+          "halfway" in integrated
+            ? HALFWAY_TEXT
+            : `Conflicts with remote changes, so it cannot push (${integrated.conflicts.join(", ")})${remedy}`,
         );
         return {
           value,

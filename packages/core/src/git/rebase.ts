@@ -8,6 +8,7 @@ import path from "node:path";
 import { OperationError } from "../errors.js";
 import type { GitRepo } from "./repo.js";
 import { runGit } from "./run.js";
+import { settleSetAside } from "./set-aside.js";
 
 const MARK_FILE = "rebase-by-dg";
 
@@ -86,19 +87,20 @@ export const REBASE_REMEDY =
   'Do not continue or abort it yourself; tell the human. If the human is resolving a conflict by the steps in "When sync stops" in dg guide overview, they finish it with git rebase --continue in the deguboard worktree and make the current state the baseline with dg adopt. Otherwise they cancel it with git rebase --abort';
 
 /**
- * 書き込みの入口（write のロックの中）で、途中の rebase を片付ける。dg の残したものは中止して元の HEAD と作業ツリーに戻す
- * （--autostash で退けた変更も戻る）。人が始めたものと中止できなかったものは、書かずに SYNC_CONFLICT で止める（外の変更とは報告しない）
+ * 書き込みの入口（write のロックの中）で、途中の rebase を片付ける。dg の残したものは中止して元の HEAD に戻し、その後に、
+ * dg が取り込みの前に退けたままの変更（set-aside.ts）を作業ツリーに戻す。人が始めた rebase と中止できなかった rebase、
+ * 戻せなかった変更は、書かずに SYNC_CONFLICT で止める（外の変更とは報告しない）
  */
 export async function settleRebase(repo: GitRepo): Promise<void> {
   const left = await rebaseLeftByDg(repo);
   if (!(await rebaseInProgress(repo))) {
     if (left) await rm(markPath(repo), { force: true });
-    return;
+    return settleSetAside(repo);
   }
   if (left) {
     await abortRebase(repo);
     await unmarkRebase(repo);
-    if (!(await rebaseInProgress(repo))) return;
+    if (!(await rebaseInProgress(repo))) return settleSetAside(repo);
     throw new OperationError(
       "SYNC_CONFLICT",
       `A rebase that an earlier dg left halfway (it was stopped or timed out) could not be aborted, so dg does not write. ${REBASE_REMEDY}`,

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { ConflictField } from "../git/sync.js";
-import { CONFLICT_REMEDY, unresolvableRemedy } from "../git/write.js";
+import { CONFLICT_REMEDY, unresolvableRemedy, UNTRACKED_REMEDY } from "../git/write.js";
 import { syncConflictWarning, type SyncConflictFacts } from "./sync-conflict-judge.js";
 
 const repo = { dataRemote: "team data", dataBranch: "deguboard-app" };
@@ -21,6 +21,7 @@ const warning = (f: Partial<SyncConflictFacts>) =>
     fields: [],
     resolve: undefined,
     uncommitted: false,
+    untracked: false,
     repo,
     ...f,
   });
@@ -89,9 +90,23 @@ describe("syncConflictWarning", () => {
     expect(first).toContain(
       "The human commits the uncommitted changes with dg commit, starts git rebase 'team data/deguboard-app' in",
     );
-    for (const step of ["git rebase --continue", "dg adopt", "dg sync"]) {
+    for (const step of ["git add <file>", "git rebase --continue", "dg adopt", "dg sync"]) {
       expect(unresolvableRemedy(repo)).toContain(step);
       expect(first).toContain(step);
     }
+  });
+
+  it("追跡していないファイルと相手の足したファイルが重なったときは、ファイルを並べ、コミットして同期し直す手順を示す（側を選ぶ手順も rebase も案内しない）", () => {
+    const text = warning({
+      conflicts: ["labels.yaml"],
+      uncommitted: true,
+      untracked: true,
+      fields: [],
+    });
+    expect(text).toContain(": labels.yaml. Nothing was taken in, and the files are as they were.");
+    expect(text).toContain(UNTRACKED_REMEDY);
+    expect(text).toContain("dg commit, and then runs dg sync");
+    expect(text).not.toContain("--resolve");
+    expect(text).not.toContain("git rebase");
   });
 });
