@@ -1,0 +1,35 @@
+{
+  "id": "r20270101-104225-9e75",
+  "ticket": "t1626",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-opus-5-6",
+  "started_at": "2027-01-01T10:42:25Z",
+  "finished_at": "2027-01-01T10:47:19Z",
+  "result": "success",
+  "error": null,
+  "retries": 1,
+  "retry_reasons": [
+    "作業ブランチの最新のコミットを読めないときの承認ありの組み合わせ（high・low）が PR の本文の表にもテストにもなく、承認を掛け合わせない理由がこの事実に成り立たない"
+  ],
+  "usage": {
+    "input": 28,
+    "output": 13486,
+    "cache_read": 934234,
+    "cache_write": 88791
+  },
+  "tools": {
+    "read": 4,
+    "search": 0,
+    "write": 12,
+    "bash": 14,
+    "other": 2,
+    "read_before_write": 3,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "0131d068-ec61-43d5-bf0e-ffa5e74f5dbb",
+  "review": null,
+  "waited_seconds": 148,
+  "check_seconds": 15
+}
