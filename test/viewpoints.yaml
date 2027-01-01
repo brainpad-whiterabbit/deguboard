@@ -463,7 +463,8 @@ frames:
     viewpoints: [E5]
     varies: 案内の出どころ（エラー文・戻しにくい文書の手順）× 止まる理由 × 設定の値（リモートやブランチの名前・空白を含むパス）× PR を使うか
     priority: 高
-    tests: []
+    tests:
+      - packages/cli/src/guidance-run.test.ts
   actor-hooks:
     name: 主体とフック
     container: agent-integration
