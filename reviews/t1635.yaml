@@ -48,13 +48,6 @@ rounds:
         fix: 対応は要らない（記録だけ）
   - at: 2027-01-01T14:14:25Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/git/write.ts
-        line: 222
-        reason: "書き込みの入口が退けた変更を作業ツリーに戻しても、ストア（ctx.store）と設定（ctx.config）は読み直されない。どちらもロックの前、変更が退けられている間の作業ツリーから読んだもの。writeDoc は覚えた中身（doc.source）にパッチを当ててファイル全体を書くので、戻した変更を古い中身で上書きする。印と ref は戻したときに消し、基準も書いた後の状態で記録するので、警告なしに失われる。順序：manual で t1 の題を変えて未コミット → dg sync が退けた後、戻す前に落ちる（か、戻せずに止まった後にじゃまを除く） → 次の書き込みが dg ticket update t1 --priority high → 入口が題を戻す → 古い題の中身に優先度だけを当てて書く → ok: true・警告なしで、題は元のまま、ref もない。一時のボードで確かめた（setAside を呼んだ所で止めて次の書き込みを動かした）。同じ原因で、退けた変更が config.yaml の commit.mode: manual のときは、次の dg sync が既定の batch のまま動き、戻した変更を人の dg commit を待たずにコミットして共有のリモートへ push した（同じ実行で確かめた）。落ちたときだけで条件は狭いが、利用者の変更を知らせずに失い、戻す道もなく（ref を消した後は到達できないコミットが残るだけ）、SY-10 の『途中で止まっても失わず、次の書くコマンドが戻す』と、読むコマンドの警告の『Nothing is lost』を破るので重くした"
-        fix: "入口で戻したら、fn を動かす前にストアと設定を読み直す。withWriteLock は repo しか持たないので、戻したことを LockEntry で渡して writeLocked（withWrite）と、withWriteLock を直接呼ぶ sync・commit で ctx.store.rescan() する。戻したファイルに config.yaml があるときは、ctx.config とデータのリモート・ブランチ（GitRepo）も古いので、戻した所で書かずに止めて、もう一度の実行を案内する（DATA_REMOTE_CHANGED と同じ形）のが確か。ほかに、runCommand がストアを開く前に片付ける形でもよい。退けた後に落ちた状態から、同じチケットへの dg ticket update で両方の変更が残ること、commit.mode: manual が退けられていたときに dg sync がコミットも push もしないことのテストを足す"
       - severity: light
         category: bug
         cause: implementation
@@ -69,3 +62,47 @@ rounds:
         line: 172
         reason: 入口で戻すとき（settleSetAside の apply）は、マージドライバに MERGE_LOG_ENV を渡さない。rebase の後に落ち、両側が同じ状態で時刻だけ違うときは、早い方を採って手元の時刻を捨てたことが、警告にも data.resolved にも出ない（SY-4 と違う）。落ちた後で、時刻だけが違うときに限り、採る値は約束のとおりなので軽いとした。コードから判断した
         fix: 入口で戻すときもログのファイルを渡し、解いた分をその書き込みの警告に載せる
+  - at: 2027-01-01T23:30:44Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/write.ts
+        line: 262
+        reason: "書き込みの push が拒否された後の取り込み直しで、rebase が『競合ではない失敗』になると、人の未コミットの変更を reset --hard で消し、その一方でエラーの文は『uncommitted changes are as they were』と言う。順序：each のボードの書き込み（か、どの mode でも CAS でない即時の操作）が自分のコミットを作る → push が拒否される → fetch と rebase の前に、人が deguboard worktree の追跡しているファイルを変える → git は『You have unstaged changes』で rebase を始めない → integrate が GIT_ERROR を投げる（この PR で足した。sync.ts 257 行） → writeLocked の catch（471 行）が dropOwnCommit を呼ぶ → 先頭は mine のままなので resetHard(before) → 人の変更が消える。main では integrate が { ok: false, conflicts: [] } を返し、警告を付けてコミットも変更も残した。この PR による後退。使い捨ての fixture で確かめた（push を拒む pre-receive hook が config.yaml に 1 行足す。ticket update は GIT_ERROR を返し、足した行は残らなかった）。条件は狭い（push の拒否と dg の外の編集が、数秒の間に重なったとき）が、知らせずに失い、戻す道もなく、文が逆のことを言う。見直しの手順の『割り込みの不具合は重い指摘にする』に従い重くした。CAS の経路（拒否された直後の resetHard）には main から同じ窓がある"
+        fix: dropOwnCommit の resetHard を git reset --keep <before> にする（自分のコミットだけを捨て、作業ツリーの変更は残る。同じファイルで重なれば git が何も変えずに失敗し、コミットも変更も残る）。integrate の GIT_ERROR の文は、呼び手が自分のコミットを捨てる場合にも正しい言い方にする。拒否の後、rebase の前に作業ツリーが変わったときに変更が残ることのテストを足す（hooks.beforePush で作れる）
+      - severity: light
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/sync.ts
+        line: 487
+        reason: ヘルプの『commits that are not pushed yet hold conflict markers のとき、sync and every other write fail before they commit or push』と、guide overview の『Nothing is written, committed, or pushed until they are resolved』、受け入れ条件 3 の『コミットも push もしない』は、コミット済みで未送信の config.yaml でないファイルに印が残るときの動きと合わない。fixture（manual、印の入ったチケットのコミットが未送信）で確かめた：dg config set は成功して書く。dg commit は、ほかの変更をコミットして HEAD を進めてから、『dg does not write, commit, or push』という SYNC_CONFLICT を返す。batch の dg sync も、まとめ待ちをコミットして取り込んでから push の前に止まる（コードの判断）。印は共有のリモートに届かず、前の版の dg が残した状態でだけ起き、示す手順で抜けられるので軽いとした
+        fix: 直した中身をコミットする道が要るので、動きはこのままでよい。ヘルプと guide を『コミット済みで未送信の印は push だけを止める。config.yaml の印は全部の書き込みを止める』に分けて書き、push の前に投げる committedMarkersError の文も、コミットはしたかもしれないことと合わせる
+      - severity: light
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/sync.ts
+        line: 632
+        reason: 『何も変えずに止まる』（受け入れ条件 6、SY-10、エラーの『the local files are as they were』）の前に、ensureGitattributes が .gitattributes を書いてコミットする。順序：古いボードで .gitattributes がない（か、dg を上げて足す行が増えた） → 未コミットの変更があり、リモートに新しい変更がある → dg sync が .gitattributes をコミットしてから UNCOMMITTED_CHANGES で止まる。fixture で、止まった sync が HEAD を 1 つ進めることを確かめた。ボードか版ごとに 1 回だけで、利用者の変更には触れず害もないので軽いとした
+        fix: 判定を .gitattributes のコミットより前に移す（known の状態で未コミットの有無を見て、止まらないと決めてから ensureGitattributes を呼ぶ）。移さないなら、例外としてコメントに理由を書く
+      - severity: light
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/renumber.ts
+        line: 104
+        reason: 仮番号を振り直した後の取り込みが halfway で終わると、HALFWAY_TEXT の示す『次の書き込みが rebase を取り消すので dg sync をもう一度』では抜けられない。順序：renumberCollisions が未送信のコミットを分岐点から積み直す → rebase が途中で残り GIT_ERROR → rebase の途中なので recordBaseline は何も記録せず、基準の HEAD は振り直す前の先端のまま → 次の書き込みの入口が rebase を取り消すと、HEAD は振り直した先端 → 基準が HEAD の祖先でないので rewritten になり OUTSIDE_CHANGES で止まる。コメントの『次の同期が続きから取り込む』とも違う。dg sync --resolve の振り直しの後も同じ。変更は失われず、dg adopt で抜けられ、rebase が競合でなく止まり中止もできないときだけなので軽いとした。コードから判断した
+        fix: 振り直しが済んだ時点（rebase を始める前）で recordBaseline を呼び、基準を振り直した先端にする。コメントと文を実際の動きに合わせる
+      - severity: light
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/unresolved-judge.ts
+        line: 64
+        reason: judgeIntegration は、未解決のファイルがあれば halfway を見ずに conflict を返す。競合で止まった後の git rebase --abort が失敗したとき（ほかの git が index.lock を持つ、時間切れなど）も conflict になり、IntegrateResult の『HEAD は取り込む前に戻っている』が成り立たない。呼び手の writeLocked は、CAS でない書き込みなら途中の rebase の上で mutate と commitAll（git add -A）に進むので、push.mode が manual の each では、競合の印ごと途中の HEAD にコミットして ok を返し、次の入口の中止でそのコミットがブランチから外れる。main も同じ動きで、中止の失敗が要るので軽いとした。コードから判断した
+        fix: halfway を先に見る（halfway なら、未解決のファイルがあっても halfway を返す）。判定のテストに、未解決あり・halfway ありの行を足す
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/model/config.ts
+        line: 380
+        reason: 前の見直しの後に、参考の節にない ADR-034・errors.ts・model/config.ts・web の l10n-core.ts と画面の snapshot に新しく広がった。設計を変えたこと（新しいエラーと、manual の説明）に要るもので、範囲の外の変更ではない
+        fix: 対応は要らない（記録だけ）
