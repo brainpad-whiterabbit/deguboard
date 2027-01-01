@@ -2,34 +2,6 @@ ticket: t1635
 rounds:
   - at: 2027-01-01T13:04:31Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/git/sync.ts
-        line: 215
-        reason: keptInStash は refs/stash の先頭が取り込みの前後で違うことだけを見る。stash は全部の worktree で 1 つなので、rebase の間に人がコードの worktree で git stash push か pop/drop をすると、競合がなくても真になる。順序：dg が先頭を読む → rebase --autostash が成功して変更を作業ツリーに戻す（autostash は消える）→ その間に人が stash を積む → keptInStash が真・unmerged は空 → restoreSetAside が reset --hard を実行し、戻したばかりの未コミットの変更を消す（stash にも残らない）→ 人の stash をデータの作業ツリーに apply し、通れば drop する。pop/drop のときは、前からある人の別の stash が同じ扱いになる。本当に競合した後に人が積んだときも、人の stash を戻して捨てる。306 行の先頭の確かめと drop の間にも同じすき間がある
-        fix: 先頭の違いだけで決めず、git が残した autostash だと確かめたものだけを使う（例：stash の一覧から、取り込みの前になかった、メッセージが autostash で第 1 親が before のコミットを探す）。見つからず unmerged も空なら done とし、reset しない。drop は番号を名指しして直前に SHA を確かめるか、外さずに残して知らせる。割り込みの順序を再現するテストを足す
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/git/sync.ts
-        line: 302
-        reason: reset --hard の後に stash apply が失敗して投げると、withWriteLock の finally が recordBaseline で、きれいになった作業ツリーを基準に記録する。未解決のファイルも外の変更もないので、次の書き込みと dg sync は普通に通り、手元の変更は stash に残ったまま知らされなくなる。277 行のコメント『次の書き込みは入口が止める』と違う。エラーの UNRESOLVED_REMEDY も、ない未解決のファイルを直させたうえで autostash の stash を捨てるよう案内するので、従うと唯一の写しを失う。この枝のテストはない（プロセスが間で落ちたときは基準が古いままなので OUTSIDE_CHANGES で止まるが、stash にあることは示さない）
-        fix: 戻せなかったことを手元に記録し、戻すまで書き込みの入口で止める（少なくとも、この失敗では基準を記録し直さない）。エラーは専用の文にし、git stash apply <SHA> で戻す手順を示して、stash を捨てる案内を出さない。apply を失敗させ、次の書き込みが止まることと、示した手順で戻ることをテストで確かめる
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: packages/core/src/git/sync.ts
-        line: 236
-        reason: "追跡していない未コミットのファイルと同じパスを相手が足していると、git rebase --autostash は『untracked working tree files would be overwritten』で終了コード 1 になり、未解決のファイルは空（一時のリポジトリの git 2.47.3 で確認）。integrate は conflicts: [] を返し、pullLocked は件数だけを見るので、dg sync は conflicts が空のまま警告もなく成功を返す。manual のボードで両側が初めて labels.yaml を作ったときなどに起き、取り込みは止まったままになる。変更は失われないが、『成功とせず、競合したファイルと解き方を示す』を満たさない"
-        fix: "rebase が 0 以外で終わって未解決のファイルがないときを成功と区別する。追跡していないファイルと相手が足したファイルの重なりを競合として返し（uncommitted: true）、dg commit から始まる手順を示す。ほかの理由なら git の stderr を添えて失敗にする。未追跡の labels.yaml が両側にある場合のテストを足す"
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: packages/core/src/git/outside.ts
-        line: 121
-        reason: 未解決の確かめは git status に出る変更のあるファイルしか読まない。競合の印がもうコミットされていると作業ツリーはきれいなので、unresolved は空になり、dg は書き込みも push も続ける。チケットの Summary の『upstream だけ：2 回目が印の入った config.yaml を手元にコミットする（push はしない）』の状態で版を上げると当たる（dg のコミットの印があるので外の変更としても止まらない）。『競合の印の残るファイルがデータにある間、dg はコミットも push もしない』を満たさない。コードから判断した（動かしていない）
-        fix: 未 push のコミットがあるときだけ、push の前にそのコミットが変えたファイルの HEAD の中身も hasConflictMarkers で確かめて止める（ahead が 0 なら何も読まないので遅くならない）。少なくとも config.yaml は入口で見る。印をコミット済み・未 push の状態から dg sync が push しないテストを足す
       - severity: light
         category: documents
         cause: implementation
@@ -50,4 +22,48 @@ rounds:
         file: packages/core/src/git/outside.ts
         line: 109
         reason: 参考の節にない outside.ts・setup.ts（dg adopt）・guide-overview.md・test/viewpoints.yaml などに広がっている。節にある renumber.ts・rebase.ts・merge.test.ts は変えていない。広がりはどれも受け入れ条件に要るもので、範囲の外の変更ではない
+        fix: 対応は要らない（記録だけ）
+  - at: 2027-01-01T13:47:28Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/set-aside.ts
+        line: 92
+        reason: 退けた変更を戻す git stash apply に、取り込みの環境変数（MERGE_LOG_ENV）を渡していない。直す前の rebase --autostash は、戻すときのマージドライバも rebase の環境を受け継ぎ、自動で解いた分をログに書いていた。今は rebase にだけ渡る（sync.ts の env）。順序：manual のボードで、両側が同じチケットを同じ状態にし、時刻（closed_at など）だけが違う。相手はコミットして送り、手元は未コミット → dg sync が退けて取り込み、putBack の stash apply でドライバが早い時刻を採って 0 で終わる（runMergeDriver は logFile がないと何も書かない）→ 手元の時刻が捨てられたのに、警告も data.resolved も空で成功する。SY-4 の『同じ状態で時刻だけ違えば早い方を採り警告に出す』と dg sync のヘルプの約束を破る退行。コードから判断した（一時のボードでの確かめは起票の承認の関所で止まり、動かせていない）
+        fix: "putBack（と apply）に rebase と同じ env を渡し、戻すときに自動で解いた分も同じログに書く。コミットしていない変更で、同じ状態・違う時刻の場合に、警告と data.resolved（auto: true）に出るテストを足す。restoreSetAside で取り込む前に戻したときは、今までどおり resolved を空にする"
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/set-aside.ts
+        line: 67
+        reason: setAside は git reset --hard <head> で、渡された head に戻す。dg sync はこの head に、fetch の前（ロックの入口）で読んだ HEAD を渡す（commands/sync.ts の known.head → integrate の before）。順序：manual のボードで未コミットの変更がある → dg sync が HEAD を読む → fetch の間に、人か別の道具がデータの worktree に直接コミットする（ほかの変更は未コミットのまま残る）→ stash create はその新しい HEAD を親に作られる → reset --hard が古い HEAD に戻し、そのコミットをブランチから外す → rebase と stash apply は成功し、stash はコミットとの差分しか持たないのでコミットの中身は戻らない → 基準も記録し直され、知らせずに成功する（残るのは reflog だけ）。直す前の rebase --autostash は今の HEAD から積み直すので失わなかった。write.ts の writeLocked は同じ理由で『fetch の間に dg の外で積まれたコミットを reset が消すので、使わない』と読み直していて、その規則とも食い違う。起きるのは fetch の間に直接コミットされたときだけで条件は狭いが、利用者のデータを黙って失うので重くした。コードから判断した（動かしていない）
+        fix: 退けるときは SHA を渡さずに git reset --hard（今の HEAD）とし、aside.head は stash の第 1 親（<stash>^1）から読む。integrate の before も、setAside のときは known.head を使わずに読み直す。hooks か fetch の後の割り込みで外のコミットを積み、残ることを確かめるテストを足す
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/core/src/git/set-aside.ts
+        line: 155
+        reason: settleSetAside が『人が戻した』と見分けるのは、作業ツリー全体が退けた変更のコミットと同じとき（sameAsWorktree）だけ。rebase が済んだ後に止まった場合は HEAD が進んでいて、取り込んだほかのファイルも違うので、正しく戻しても同じにならない。順序：rebase の後に dg が落ちる（戻す途中か、戻した直後で印を消す前も含む）→ 作業ツリーに変更があるので次の dg が stop で止める → 人が文のとおり、じゃまを除いて git stash apply --index <SHA> で戻し、dg sync を動かす → inWorktree が偽・dirty が真なので、また同じ失敗で止まる。何度繰り返しても通らず、『dg sees that they are back and goes on』が成り立たない。受け入れ条件 4『示した手順のとおりに解くと次の dg sync が通る』を満たさない。ただの git のリポジトリで、進んだ HEAD に apply が 0 で通った後も git diff --quiet <stash> が 1 になることを確かめた。変更は失われず、ref を消せば抜けられる（文の最後にある別の場合の手順）。手順を文から取るテストは、HEAD が進んでいない場合しか見ていない。関連して、rebase の後に落ちて dg が自分で戻せたときも、HEAD や統合した中身が前の基準と違うので、手元のコミットを積み直した場合か同じファイルを統合した場合は、続けて OUTSIDE_CHANGES で止まる。guide の『the next write puts them back by itself』と合わない
+        fix: HEAD が aside.head から進んでいるときは、全体の比較で決めない。たとえば、失敗の文の手順を『じゃまを除いて dg sync を動かす（dg が自分で戻す）』にするか、apply した後に git update-ref -d で ref を消す手順を、いつも要る手順として示す。dg が自分で戻せたときは、戻した後の状態を基準に記録する。rebase の後に落ちた場合（ぶつからない・別の変更がある・手元のコミットがある）で、文から取った手順を動かして次の dg sync が通るテストを足す
+      - severity: light
+        category: bug
+        cause: implementation
+        file: packages/core/src/commands/pr.ts
+        line: 310
+        reason: dg pr ready（310 行）と dg pr merge（378 行）は、外の変更の確かめを自分で扱い、『runCommand と揃える』として rebasing を警告にするが、新しく足した set_aside には何も出さない。ほかの読むだけのコマンドは、退けた変更が戻っていないと警告する（define.ts の SET_ASIDE_WARNING）
+        fix: define.ts の SET_ASIDE_WARNING を export し、pr.ts の 2 か所でも set_aside のときに警告に足す
+      - severity: light
+        category: usability
+        cause: ticket
+        file: packages/core/src/git/write.ts
+        line: 228
+        reason: 競合の印の入った config.yaml がもう共有のリモートに届いているボードでは、取り込み済みの全員の書き込みと dg sync が、fetch の前の入口で committedMarkersError になる。1 人が直して送っても、ほかの人の dg sync は直した版を取り込めず、画面の自動の取り込みがなければ、各自が同じ直しを手で繰り返すことになる（直し方が違えば config.yaml がまた競合する）。示す手順で直せるので軽いとした。コードから判断した
+        fix: コミット済みの印だけのとき（作業ツリーに変更がなく、未 push のコミットもない）は、dg sync に fetch と取り込みまでを許し、取り込んだ後も印が残れば止める。少なくとも、ほかの人が直した後の取り込み方を guide に 1 文で足す
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/commands/uninstall.ts
+        line: 268
+        reason: 手直しで、参考の節にない set-aside.ts（新しいファイル）と uninstall.ts などに新しく広がった。退けた変更を dg が自分で持つ形にしたために要るもので、範囲の外の変更ではない
         fix: 対応は要らない（記録だけ）
