@@ -1,0 +1,53 @@
+ticket: t1635
+rounds:
+  - at: 2027-01-01T13:04:31Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/sync.ts
+        line: 215
+        reason: keptInStash は refs/stash の先頭が取り込みの前後で違うことだけを見る。stash は全部の worktree で 1 つなので、rebase の間に人がコードの worktree で git stash push か pop/drop をすると、競合がなくても真になる。順序：dg が先頭を読む → rebase --autostash が成功して変更を作業ツリーに戻す（autostash は消える）→ その間に人が stash を積む → keptInStash が真・unmerged は空 → restoreSetAside が reset --hard を実行し、戻したばかりの未コミットの変更を消す（stash にも残らない）→ 人の stash をデータの作業ツリーに apply し、通れば drop する。pop/drop のときは、前からある人の別の stash が同じ扱いになる。本当に競合した後に人が積んだときも、人の stash を戻して捨てる。306 行の先頭の確かめと drop の間にも同じすき間がある
+        fix: 先頭の違いだけで決めず、git が残した autostash だと確かめたものだけを使う（例：stash の一覧から、取り込みの前になかった、メッセージが autostash で第 1 親が before のコミットを探す）。見つからず unmerged も空なら done とし、reset しない。drop は番号を名指しして直前に SHA を確かめるか、外さずに残して知らせる。割り込みの順序を再現するテストを足す
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/sync.ts
+        line: 302
+        reason: reset --hard の後に stash apply が失敗して投げると、withWriteLock の finally が recordBaseline で、きれいになった作業ツリーを基準に記録する。未解決のファイルも外の変更もないので、次の書き込みと dg sync は普通に通り、手元の変更は stash に残ったまま知らされなくなる。277 行のコメント『次の書き込みは入口が止める』と違う。エラーの UNRESOLVED_REMEDY も、ない未解決のファイルを直させたうえで autostash の stash を捨てるよう案内するので、従うと唯一の写しを失う。この枝のテストはない（プロセスが間で落ちたときは基準が古いままなので OUTSIDE_CHANGES で止まるが、stash にあることは示さない）
+        fix: 戻せなかったことを手元に記録し、戻すまで書き込みの入口で止める（少なくとも、この失敗では基準を記録し直さない）。エラーは専用の文にし、git stash apply <SHA> で戻す手順を示して、stash を捨てる案内を出さない。apply を失敗させ、次の書き込みが止まることと、示した手順で戻ることをテストで確かめる
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/core/src/git/sync.ts
+        line: 236
+        reason: "追跡していない未コミットのファイルと同じパスを相手が足していると、git rebase --autostash は『untracked working tree files would be overwritten』で終了コード 1 になり、未解決のファイルは空（一時のリポジトリの git 2.47.3 で確認）。integrate は conflicts: [] を返し、pullLocked は件数だけを見るので、dg sync は conflicts が空のまま警告もなく成功を返す。manual のボードで両側が初めて labels.yaml を作ったときなどに起き、取り込みは止まったままになる。変更は失われないが、『成功とせず、競合したファイルと解き方を示す』を満たさない"
+        fix: "rebase が 0 以外で終わって未解決のファイルがないときを成功と区別する。追跡していないファイルと相手が足したファイルの重なりを競合として返し（uncommitted: true）、dg commit から始まる手順を示す。ほかの理由なら git の stderr を添えて失敗にする。未追跡の labels.yaml が両側にある場合のテストを足す"
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/core/src/git/outside.ts
+        line: 121
+        reason: 未解決の確かめは git status に出る変更のあるファイルしか読まない。競合の印がもうコミットされていると作業ツリーはきれいなので、unresolved は空になり、dg は書き込みも push も続ける。チケットの Summary の『upstream だけ：2 回目が印の入った config.yaml を手元にコミットする（push はしない）』の状態で版を上げると当たる（dg のコミットの印があるので外の変更としても止まらない）。『競合の印の残るファイルがデータにある間、dg はコミットも push もしない』を満たさない。コードから判断した（動かしていない）
+        fix: 未 push のコミットがあるときだけ、push の前にそのコミットが変えたファイルの HEAD の中身も hasConflictMarkers で確かめて止める（ahead が 0 なら何も読まないので遅くならない）。少なくとも config.yaml は入口で見る。印をコミット済み・未 push の状態から dg sync が push しないテストを足す
+      - severity: light
+        category: documents
+        cause: implementation
+        file: docs/requirements.md
+        line: 255
+        reason: SY-10 と guide overview は、競合の印の残るファイルがあれば SYNC_CONFLICT で止めると言い切るが、実装には例外が 2 つある。チケットと Epic の本文だけにある印は、git add で解決済みにすると数えない（unresolved-judge.ts の意図した判断）。人が git で残した未解決のファイルは、先に入口が OUTSIDE_CHANGES で止める（sync-uncommitted-conflict.test.ts の 405 行）
+        fix: guide の『Files hold an unresolved conflict』に、本文の印は git が未解決とする間だけ止めることと、dg の外で残したものは先に OUTSIDE_CHANGES になることを 1 文で足す
+      - severity: light
+        category: wording
+        cause: documents
+        file: packages/core/src/git/write.ts
+        line: 62
+        reason: 手で解く手順は『resolves the file, continues with git rebase --continue』で、間に要る git add がない。テスト（sync-uncommitted-conflict.test.ts の 200 行）は git add を文から取らずに自分で足しているので、この抜けを見つけられない。git 自身が案内するので止まりきりにはならない。前からの文と同じ形
+        fix: 文に『marks it as resolved with git add <file>』を足し、テストはその語も shownCommand で文から取る
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/git/outside.ts
+        line: 109
+        reason: 参考の節にない outside.ts・setup.ts（dg adopt）・guide-overview.md・test/viewpoints.yaml などに広がっている。節にある renumber.ts・rebase.ts・merge.test.ts は変えていない。広がりはどれも受け入れ条件に要るもので、範囲の外の変更ではない
+        fix: 対応は要らない（記録だけ）
