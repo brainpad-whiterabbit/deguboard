@@ -7,7 +7,7 @@ after:
     - t1623
   t1624:
     - t1636
-pending_approval: true
+pending_approval: false
 details:
   t1635:
     scope: 取り込みで未コミットの変更が競合したときの同期と書き込みだけ。競合の解き方の種類は増やさない
@@ -25,3 +25,5 @@ details:
     scope: Workflow のタブの表示と、設定のタブへの移動と、エージェントへの頼み方だけ。タブでの編集は足さない
     approach: 5 つの場面の位置に検証の名前とコマンドを出し、変えた画面のスクリーンショットを PR に載せる
     tier: standard
+approved_by: maji
+approved_at: 2027-01-01T12:29:32Z
