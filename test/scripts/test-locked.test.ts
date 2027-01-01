@@ -1,4 +1,4 @@
-// scripts/test-locked.sh（mise run verify:full のテストの段）が、git-common-dir の下の lock を取ってから引数のコマンドを回すことを確かめる（t799）。
+// scripts/test-locked.sh（mise run verify:full と verify:fast のテストの段）が、git-common-dir の下の lock を取ってから引数のコマンドを回すことを確かめる（t799）。
 // 本物のリポジトリの lock に触れないよう、一時ディレクトリに作ったリポジトリで動かし、回すコマンドは echo にする。
 // lock が取られているときに lock の絶対パス付きで待つ 1 行を出し、外れてから回すこと、flock がないときと lock を作れないときに
 // lock なしで回すことを見る。
@@ -86,7 +86,7 @@ describe("mise run verify:full のテストの段（test-locked.sh）", () => {
 
       const line = stderr.trim();
       expect(line).toMatch(
-        /^Waiting for the full test run in another worktree to finish \(lock: .+\)$/,
+        /^Waiting for the test run of verify:full or verify:fast in another worktree to finish \(lock: .+\)$/,
       );
       const lock = line.slice(line.indexOf("(lock: ") + "(lock: ".length, -1);
       expect(isAbsolute(lock)).toBe(true);

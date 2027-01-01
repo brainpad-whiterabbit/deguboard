@@ -35,9 +35,18 @@ function isSourceFile(file) {
  * ソースの文にあるかを確かめ、エラーや警告の文を変えて訳の表を直し忘れると落ちる。どの文が鍵かはファイル名からわからず、
  * l10n.test.ts は 1 本で数秒なので、core と server の変更ごとに回す。write-commands.test.ts が core から読むのはコマンドの
  * 定義（findCommand）だけで、コマンドの名前や write を変える変更はまれなので、core では選ばず全体のテストに任せる。
+ * 文書（CLAUDE.md・README.md・README.ja.md・docs/・guide の本文・Walkthrough の文書）は、check-docs.test.ts が実際のものを
+ * 一時ディレクトリに写して lint:docs に通すので、文書だけの変更でも落ちる（ADR の番号や状態の行を期待の値に持つため）。
+ * 軽い検査（check:light の test:docs）がなくなっても、文書を変えた PR の見直しの前の検査と verify:fast で回るように選ぶ。
+ * パスは check-docs.test.ts が写すもの（COPIED）のうちの文書で、揃っていることは related-tests.test.ts が確かめる。
  * 載せたテストがリポジトリにあることは test/scripts/related-tests.test.ts が確かめる
  */
 export const DATA_FILE_TESTS = [
+  {
+    pattern:
+      /^(?:CLAUDE\.md|README\.md|README\.ja\.md|docs\/.+|packages\/core\/src\/guide\/[^/]+\.md|packages\/vscode\/media\/walkthrough\/.+)$/,
+    tests: ["test/scripts/check-docs.test.ts"],
+  },
   {
     pattern: /^packages\/core\/src\/guide\/guide-[^/]+\.md$/,
     tests: [
