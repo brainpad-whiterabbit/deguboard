@@ -25,14 +25,6 @@ actions:
     - mise
     - run
     - verify:fast
-  light_paths:
-    - docs/**
-    - CLAUDE.md
-    - SECURITY.md
-    - README.ja.md
-    - packages/core/README.md
-    - packages/server/README.md
-    - packages/vscode/images/**
   pre_review_test:
     - mise
     - run
