@@ -5,7 +5,7 @@ after:
     - t1621
   t1622:
     - t1625
-pending_approval: true
+pending_approval: false
 details:
   t1612:
     scope: 保留の見直しの結果を Run に移すときの上書きだけ。ほかのフックの動きは変えない
@@ -23,3 +23,5 @@ details:
     scope: config の切り替えと、軽い検査・古い別名を外すこと。画面のテストと scan を verify:full に足す
     approach: 作業中のブランチに新しいタスクがあることを確かめ、config の前と後を人に見せて承認を得てから切り替える
     tier: standard
+approved_by: maji
+approved_at: 2027-01-01T06:07:50Z
