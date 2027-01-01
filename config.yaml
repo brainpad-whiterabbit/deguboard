@@ -40,7 +40,7 @@ actions:
   pre_review_test:
     - mise
     - run
-    - check:pre-review
+    - verify:related
 worktree:
   root: ../<repo>.worktrees
   setup:
