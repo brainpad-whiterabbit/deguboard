@@ -1,0 +1,38 @@
+id: p229
+tickets: [t1626, t1607, t1627, t1628, t1629, t1630]
+after:
+  t1627:
+    - t1626
+  t1628:
+    - t1627
+  t1629:
+    - t1628
+  t1630:
+    - t1629
+    - t1607
+pending_approval: true
+details:
+  t1626:
+    scope: マージの可否のフレームだけ。権限の組み合わせは permission.test.ts に任せ、製品のコードは変えない
+    approach: 条件 × 承認 × 段を表にして今の判定のテストを当て、抜けだけを git なしのテストで足す
+    tier: standard
+  t1607:
+    scope: 作業の途中のテスト選びだけ。全体の検査と verify:fast で回すものは変えない
+    approach: 名前で選んだテストに、同じフレームのテストと、渡した観点の ID のテストを足し、見分けて出す
+    tier: standard
+  t1627:
+    scope: base の決まり方のフレームだけ。製品のコードは変えない
+    approach: 指定 × Epic・Iteration × ブランチ戦略 × 既定のブランチを表にし、抜けだけを git なしのテストで足す
+    tier: standard
+  t1628:
+    scope: 6 種類のデータの読み書きのテストだけ。データの形と製品のコードは変えない
+    approach: 種類 × ファイルの状態を表にして今のテストを当て、抜けを種類をまたぐ同じ形のテストで足す
+    tier: standard
+  t1629:
+    scope: 2 人の着手から同期までの E2E を 1 本。細かい競争と項目ごとの競合は今のテストに任せる
+    approach: approval-resume の E2E と同じ作り方で、2 つの clone から dg のプロセスを動かす
+    tier: standard
+  t1630:
+    scope: 着手・同期・マージで止まったときの代表だけ。残りの案内は PR に一覧で書く
+    approach: 文からコマンドを取り出して実行する補助を作り、空白を含むパスと別名のリモートでも止まった状態が直ることを確かめる
+    tier: heavy
