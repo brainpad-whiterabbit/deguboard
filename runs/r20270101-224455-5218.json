@@ -1,0 +1,35 @@
+{
+  "id": "r20270101-224455-5218",
+  "ticket": "t1635",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2027-01-01T22:44:55Z",
+  "finished_at": "2027-01-01T23:26:24Z",
+  "result": "success",
+  "error": null,
+  "retries": 1,
+  "retry_reasons": [
+    "退けた変更を入口で戻した後にストアと設定を読み直さず、古い中身で上書きして変更を失う（退ける仕組みごとなくして解消する）"
+  ],
+  "usage": {
+    "input": 184,
+    "output": 99392,
+    "cache_read": 19989514,
+    "cache_write": 424017
+  },
+  "tools": {
+    "read": 18,
+    "search": 0,
+    "write": 68,
+    "bash": 74,
+    "other": 1,
+    "read_before_write": 6,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "0131d068-ec61-43d5-bf0e-ffa5e74f5dbb",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 180
+}
