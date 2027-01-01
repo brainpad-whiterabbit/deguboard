@@ -1,0 +1,36 @@
+{
+  "id": "r20270101-233457-4bd5",
+  "ticket": "t1635",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2027-01-01T23:34:57Z",
+  "finished_at": "2027-01-01T23:51:17Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "push の拒否の後の取り込み直しが失敗したとき、人が途中で書き換えたファイルを消す",
+    "コミット済みの競合の印の説明（ヘルプ・guide・エラーの文）が、push だけを止める動きと合わない"
+  ],
+  "usage": {
+    "input": 64,
+    "output": 33674,
+    "cache_read": 3267307,
+    "cache_write": 149056
+  },
+  "tools": {
+    "read": 7,
+    "search": 0,
+    "write": 28,
+    "bash": 23,
+    "other": 1,
+    "read_before_write": 7,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "0131d068-ec61-43d5-bf0e-ffa5e74f5dbb",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 180
+}
