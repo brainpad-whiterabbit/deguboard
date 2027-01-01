@@ -1,0 +1,39 @@
+ticket: t1628
+rounds:
+  - at: 2027-01-01T11:27:11Z
+    findings:
+      - severity: light
+        category: PR の本文の範囲の説明の不足（範囲の外）
+        cause: implementation
+        file: packages/core/src/storage/config-file.ts
+        line: 13
+        reason: PR の本文は、開けないファイルを空として扱う不具合を「どれも config.yaml」とし、原因を readYamlFile としている。同じ readYamlFile を Store.writeLabels も使うので、labels.yaml も開けないまま書くと元の語彙が消える（権限を外した labels.yaml に writeLabels を呼んで確かめた。読みは read_error を報告するが、書きは成功し、元の項目が消えた）。labels.yaml はこのチケットの 6 種類の外だが、config だけを直すと同じ原因の消失が残る。
+        fix: PR の本文の不具合の 1 に labels.yaml の書き込みも同じ原因で消えることを足し、起票するなら範囲に writeLabels を含める。この PR で製品のコードは直さない。
+      - severity: light
+        category: PR の本文の対応表の不正確さ
+        cause: implementation
+        file: packages/core/src/commands/run.test.ts
+        line: 1827
+        reason: 表の「実行中の Run × 壊れ × 読む」は list のテストだけを挙げ、抜けの印がない。このテストが置くのは JSON でない・スキーマ違反・ID の食い違いの 3 つで、開けない（read_error）はない。書く側（finish と、新しい amendRunning のテスト）にも開けない場面はない。ほかの種類では開けない場面を分けて ★ か ▲ を付けているので、この行だけ抜けが見えない。
+        fix: 新しいテストファイルの unreadable の仕組みで、readRunningRuns が read_error を issues に入れてほかの記録を返すことと、amendRunning が断って中身を変えないことを足す。足さないなら、共通の readDoc を通ることを理由として表に書く。
+      - severity: light
+        category: PR の本文の対応表の不正確さ
+        cause: implementation
+        file: packages/core/src/storage/read-write-roundtrip.test.ts
+        line: 343
+        reason: チームの config.yaml がマップでない場面は、読む側だけが ▲ で、書く側は表に何も書かれていない。書く側は今も断って中身を変えない（`- a` と `42` で確かめた）が、yaml ライブラリの例外がたまたま止めているだけ（コードのない Error）で、確かめるテストがない。
+        fix: チームの書く側に、マップでないとき writeConfig が断り中身を変えないテストを足す（正しい動きなので、不具合を固定することにならない）。足さないなら、表に未確認の場面として書く。
+      - severity: light
+        category: PR の本文の対応表の不正確さ
+        cause: implementation
+        file: packages/core/src/commands/backport-recorded.test.ts
+        line: 51
+        reason: 表の「古い形・やめた項目」は、読むは値に出ないこと、書くは消えることと定義し、チケットの欄にこのファイルを挙げている。テストが確かめるのは逆で、backport_of・backport_to は show の値に出て、ほかの項目の update でも消えない。
+        fix: 表の注で、backport_* は値に出して書いても残す古い形だと分けて書く。
+      - severity: light
+        category: フレームとテストファイルの対応の不足
+        cause: implementation
+        file: test/viewpoints.yaml
+        line: 368
+        reason: PR の表は、実行中の Run の正常と壊れの読み、config の正常の書きなどを commands/ の run.test.ts・config.test.ts・commands-flow-ticket.test.ts・backport-recorded.test.ts だけで確かめているとするが、フレームの tests にはこの 4 つがなく、外した理由も本文にない。一覧からは、これらの欄を確かめるテストへ辿れない。
+        fix: 4 つのファイルを tests に足すか、別のフレームへ移す予定の結合テストなので載せない、などの理由を PR の本文に書く。
