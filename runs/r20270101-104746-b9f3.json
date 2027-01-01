@@ -1,0 +1,58 @@
+{
+  "id": "r20270101-104746-b9f3",
+  "ticket": "t1626",
+  "step": "review",
+  "agent": "claude-code",
+  "model": "claude-opus-5-6",
+  "started_at": "2027-01-01T10:47:46Z",
+  "finished_at": "2027-01-01T10:48:55Z",
+  "result": "success",
+  "error": null,
+  "retries": 0,
+  "retry_reasons": [],
+  "usage": {
+    "input": 12,
+    "output": 6847,
+    "cache_read": 355564,
+    "cache_write": 96759
+  },
+  "tools": {
+    "read": 1,
+    "search": 0,
+    "write": 0,
+    "bash": 13,
+    "other": 1,
+    "read_before_write": 1,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "0131d068-ec61-43d5-bf0e-ffa5e74f5dbb",
+  "review": {
+    "heavy": 0,
+    "light": 1,
+    "passed": true,
+    "causes": {
+      "heavy": {
+        "ticket": 0,
+        "plan": 0,
+        "implementation": 0,
+        "tests": 0,
+        "documents": 0,
+        "environment": 0,
+        "unknown": 0
+      },
+      "light": {
+        "ticket": 0,
+        "plan": 0,
+        "implementation": 1,
+        "tests": 0,
+        "documents": 0,
+        "environment": 0,
+        "unknown": 0
+      }
+    }
+  },
+  "head": "1db77b1970030d93a265a628add1b79cbfd3762f",
+  "waited_seconds": 0,
+  "check_seconds": 3
+}
