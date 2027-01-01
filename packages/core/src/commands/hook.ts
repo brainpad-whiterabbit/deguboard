@@ -57,6 +57,7 @@ import {
   adoptPendingRounds,
   amendRunning,
   bindPendingRetryReasons,
+  bindReviewIfNone,
   bindTranscript,
   dropPendingReview,
   finishRun,
@@ -746,11 +747,14 @@ async function bindPending(
       warnings,
     );
     if (!pending) return run;
-    // Run に結果があれば、保留の結果は同じ見直しの重なりなので消す（Run の結果を残す。t638）
+    // Run に結果があれば、保留の結果は同じ見直しの重なりなので消す（Run の結果を残す。t638）。
+    // 渡された Run に結果がなくても、読んだ後に run review-result が書いていることがあるので、書く側がロックの中で確かめ直す
     let bound = run;
     if (run.review === null) {
-      bound = await amendRunning(ctx.repo, run.id, { review: pending.review });
-      view.done.push(`Tied the pending review result for ${run.ticket} to Run ${run.id}`);
+      const tied = await bindReviewIfNone(ctx.repo, run.id, pending.review);
+      bound = tied.run;
+      if (tied.added)
+        view.done.push(`Tied the pending review result for ${run.ticket} to Run ${run.id}`);
     }
     await dropPendingReview(ctx.repo, run.ticket, pending);
     return bound;
