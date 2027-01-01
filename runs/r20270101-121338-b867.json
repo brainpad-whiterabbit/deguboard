@@ -1,0 +1,36 @@
+{
+  "id": "r20270101-121338-b867",
+  "ticket": "t1630",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2027-01-01T12:13:38Z",
+  "finished_at": "2027-01-01T12:20:05Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "テストがマージドライバを渡さず、ビルド済みの dist のドライバに頼っている",
+    "PR の本文の、見つけた製品の不具合の条件と動きの説明が誤っている"
+  ],
+  "usage": {
+    "input": 46,
+    "output": 10780,
+    "cache_read": 1227972,
+    "cache_write": 57544
+  },
+  "tools": {
+    "read": 1,
+    "search": 0,
+    "write": 1,
+    "bash": 21,
+    "other": 1,
+    "read_before_write": 1,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "0131d068-ec61-43d5-bf0e-ffa5e74f5dbb",
+  "review": null,
+  "waited_seconds": 167,
+  "check_seconds": 17
+}
