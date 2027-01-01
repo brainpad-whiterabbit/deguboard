@@ -3,7 +3,9 @@
 // import をたどらず名前だけで選ぶのは、vitest の --changed が import の木をたどると、core のコマンドを 1 つ変えただけで
 // CLI・HTTP・画面のテストまで数百本を回し、作業の途中の確かめに数分かかったため。名前で選ばれないテスト（import で
 // 関わるもの）は、audit の前とリリースの前の mise run verify:full の全体のテストが見る（dg pr ready が回す verify:fast は、
-// git を使うテストのうち関わらないものを回さない）
+// git を使うテストのうち関わらないものを回さない）。
+// フレームの名前で作った結合と E2E のテストは名前で対にならないので、test:related だけは、観点のデータ（test/viewpoints.yaml）で
+// 結び付くテストを planRelatedRunWithFrames で足す。verify:fast は足す前の planRelatedRun を使う（t1607）
 
 /**
  * test:related の実行の印に vitest へ渡す環境変数。vitest.workers.ts の isRelatedRun が見てワーカー数を決める。
@@ -97,14 +99,24 @@ function stem(file) {
  * ticket.ts に対になるテストがないことを知らせられない（t1543）
  */
 export function selectRelatedTests(changed, tests, sources) {
+  const { tests: selected, unpaired, untested } = selectByFile(changed, tests, sources);
+  return { tests: selected, unpaired, untested };
+}
+
+/**
+ * selectRelatedTests の本体。byName は、選んだテストのうち、変えたテストファイルと名前で対になるテスト
+ * （DATA_FILE_TESTS だけで選んだものを含まない）
+ */
+function selectByFile(changed, tests, sources) {
   const testSet = new Set(tests);
   const sourceStems = new Set(sources.filter(isSourceFile).map(stem));
   const selected = new Set();
+  const byName = new Set();
   const unpaired = [];
   const untested = [];
   for (const file of changed) {
     if (isTestFile(file)) {
-      if (testSet.has(file)) selected.add(file);
+      if (testSet.has(file)) byName.add(file);
       continue;
     }
     if (!isSourceFile(file)) {
@@ -129,9 +141,10 @@ export function selectRelatedTests(changed, tests, sources) {
     // 名前で対になるテストがないと知らせる（t1399。config-list.tsx が l10n-screens.test.tsx だけで選ばれ、振る舞いの
     // テストが見直しの前の検査で回らないことに気づけなかったため）
     if (paired.length === 0) unpaired.push(file);
-    for (const test of [...paired, ...dataFileReaders(file, testSet)]) selected.add(test);
+    for (const test of paired) byName.add(test);
+    for (const test of dataFileReaders(file, testSet)) selected.add(test);
   }
-  return { tests: [...selected].sort(), unpaired, untested };
+  return { tests: [...new Set([...byName, ...selected])].sort(), byName, unpaired, untested };
 }
 
 /**
@@ -141,8 +154,16 @@ export function selectRelatedTests(changed, tests, sources) {
  * 成功で終わる。振る舞いは test/scripts/related-tests.test.ts が確かめる（t1132）
  */
 export function planRelatedRun(changed, files) {
+  const { tests, messages } = planByFile(changed, files);
+  return { tests, messages: tests.length === 0 ? [...messages, NOTHING_TO_RUN] : messages };
+}
+
+const NOTHING_TO_RUN = "test:related: no related tests to run";
+
+/** planRelatedRun の、回すものがない知らせを付ける前の結果。byName は selectByFile と同じ */
+function planByFile(changed, files) {
   const present = new Set(files);
-  const selected = selectRelatedTests(
+  const selected = selectByFile(
     changed.filter((file) => present.has(file)),
     files.filter(isTestFile),
     files.filter(isSourceFile),
@@ -158,8 +179,96 @@ export function planRelatedRun(changed, files) {
       `test:related: no test selected for ${selected.untested.join(", ")} (neither source nor test files; the full tests in mise run verify:full, run before the audit and before a release, cover any test that reads them)`,
     );
   }
-  if (selected.tests.length === 0) messages.push("test:related: no related tests to run");
-  return { tests: selected.tests, messages };
+  return { tests: selected.tests, byName: selected.byName, messages };
+}
+
+/**
+ * planRelatedRun が選ぶテストに、観点のデータで結び付くテストを足す（t1607）。data は scripts/lib/viewpoints.mjs の readFrames の
+ * 結果、ids は人かエージェントが渡した観点の ID。足すのは次の 2 つのフレームのテスト：
+ * - 変えたテストファイルか、変えたソースと名前で対になるテストが属するフレーム。DATA_FILE_TESTS だけで選んだテストからは
+ *   広げない（l10n.test.ts は core の変更ごとに選ばれるので、広げると関わらない画面のテストまで毎回回る）。足したテストが
+ *   別のフレームにも属していても、そこへは広げない
+ * - ids のどれかを使うフレーム
+ * ない ID があれば error だけを返す。足したテストは、フレームごとに足した理由と一緒に messages に出す。
+ * データが指すファイルのうち、ないものは lint:viewpoints が落とすので黙って外し、vitest.config.ts が回さない画面のテストは知らせる
+ */
+export function planRelatedRunWithFrames(changed, files, data, ids) {
+  const unknown = ids.filter((id) => !data.viewpoints.includes(id));
+  if (unknown.length > 0) {
+    return {
+      error: `test:related: no viewpoint ${unknown.join(", ")} in test/viewpoints.yaml (the IDs are the keys under viewpoints)`,
+    };
+  }
+  const { tests, byName, messages } = planByFile(changed, files);
+  const present = new Set(files);
+  const selected = new Set(tests);
+  const all = new Set(tests);
+  const added = [];
+  const covered = new Set();
+  for (const frame of data.frames) {
+    const named = frame.tests.filter((file) => byName.has(file));
+    const used = ids.filter((id) => frame.viewpoints.includes(id));
+    if (named.length === 0 && used.length === 0) continue;
+    const existing = frame.tests.filter((file) => present.has(file));
+    if (existing.length > 0) for (const id of used) covered.add(id);
+    const why = [
+      ...(named.length > 0 ? [`holds ${named.join(", ")}`] : []),
+      ...(used.length > 0 ? [`uses viewpoint ${used.join(", ")}`] : []),
+    ].join("; ");
+    const extra = existing.filter((file) => isTestFile(file) && !selected.has(file));
+    if (extra.length > 0) {
+      added.push(`test:related: added from frame ${frame.id} (${why}): ${extra.join(", ")}`);
+      for (const file of extra) all.add(file);
+    }
+    const screens = existing.filter((file) => !isTestFile(file));
+    if (screens.length > 0) {
+      added.push(
+        `test:related: not run from frame ${frame.id} (${why}): ${screens.join(", ")} (screen tests; mise run screen runs them)`,
+      );
+    }
+  }
+  if (tests.length > 0 && (added.length > 0 || ids.length > 0)) {
+    messages.push(`test:related: selected from the changed files: ${tests.join(", ")}`);
+  }
+  messages.push(...added);
+  const uncovered = ids.filter((id) => !covered.has(id));
+  if (uncovered.length > 0) {
+    messages.push(
+      `test:related: no test file yet in the frames that use viewpoint ${uncovered.join(", ")}`,
+    );
+  }
+  if (all.size === 0) messages.push(NOTHING_TO_RUN);
+  return { tests: [...all].sort(), messages };
+}
+
+/**
+ * test:related の引数から、観点の ID（--viewpoint A4・--viewpoint=A4・--viewpoint A4,B1。何度書いてもよい）を取り出す。
+ * 残りの rest は vitest run に渡す。値がなければ error を返す
+ * @param {readonly string[]} args
+ * @returns {{ ids: string[], rest: string[], error?: string }}
+ */
+export function parseRelatedArgs(args) {
+  const flag = "--viewpoint";
+  const ids = new Set();
+  const rest = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg !== flag && !arg.startsWith(`${flag}=`)) {
+      rest.push(arg);
+      continue;
+    }
+    const value = arg === flag ? (args[++i] ?? "") : arg.slice(flag.length + 1);
+    const given = value.split(",").map((id) => id.trim());
+    if (value.startsWith("-") || given.includes("")) {
+      return {
+        ids: [],
+        rest: [],
+        error: `test:related: ${flag} needs viewpoint IDs from test/viewpoints.yaml (e.g. ${flag} A4 or ${flag} A4,B1)`,
+      };
+    }
+    for (const id of given) ids.add(id);
+  }
+  return { ids: [...ids], rest };
 }
 
 /** dg config show を読めないときに比べる相手 */

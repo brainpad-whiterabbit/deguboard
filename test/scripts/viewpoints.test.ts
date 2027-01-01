@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkViewpoints, isFrameTestFile } from "../../scripts/lib/viewpoints.mjs";
+import { checkViewpoints, isFrameTestFile, readFrames } from "../../scripts/lib/viewpoints.mjs";
 
 const execFileAsync = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -50,6 +50,26 @@ function check(from = "", to = "", requirementsText = REQUIREMENTS, testFiles = 
   if (from !== "") expect(TEXT.split(from)).toHaveLength(2);
   return checkViewpoints({ text: TEXT.replace(from, to), requirementsText, testFiles });
 }
+
+describe("readFrames", () => {
+  it("観点の ID と、フレームごとの観点とテストファイルを読む", () => {
+    expect(readFrames(TEXT)).toEqual({
+      viewpoints: ["A1", "A2", "G1", "H3"],
+      frames: [
+        { id: "transition", viewpoints: ["A1", "A2"], tests: TESTS },
+        { id: "input", viewpoints: ["G1"], tests: [] },
+      ],
+    });
+  });
+
+  it("一覧でない項目は空とみなし、YAML として読めなければ投げる", () => {
+    expect(readFrames("frames:\n  x:\n    tests: a\n")).toEqual({
+      viewpoints: [],
+      frames: [{ id: "x", viewpoints: [], tests: [] }],
+    });
+    expect(() => readFrames("frames: [")).toThrow();
+  });
+});
 
 describe("checkViewpoints", () => {
   it("食い違いがなければ何も指摘しない（no_frames_yet の観点はフレームになくてよい）", () => {
