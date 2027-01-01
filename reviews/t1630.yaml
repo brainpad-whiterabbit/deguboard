@@ -2,13 +2,6 @@ ticket: t1630
 rounds:
   - at: 2027-01-01T12:12:49Z
     findings:
-      - severity: heavy
-        category: 規約違反（テストがビルド済みの dist に頼る）
-        cause: implementation
-        file: packages/cli/src/guidance-run.test.ts
-        line: 42
-        reason: dgIn が run に mergeDriver を渡さないので、既定の selfMergeDriver が node と packages/cli/bin/dg.js をマージドライバとして git config に登録し、git はビルド済みの dist/ のドライバを動かす。development.md の「ビルドとテスト」の「テストの前にビルドは要らない」に反する。dist のない写し（同じコミット）でこのファイルを 1 回回すと、「同期：同じ項目を 2 人が…」の件が、--resolve の後も conflicts に tickets/t1.md が残って落ちた（ほかの 7 件は通る）。dist が古いときは、src の runMergeDriver を壊しても古いドライバで通り、変更の誤りを見逃す。core の merge.test.ts・renumber.test.ts、vscode の merge-driver.test.ts、test/e2e/routes.test.ts は、どれも src を呼ぶドライバを渡している
-        fix: dgIn の run のオプションに mergeDriver を渡す。値は merge.test.ts の DRIVER と同じ（process.execPath、--no-warnings、--experimental-transform-types、packages/core/test/helpers/merge-driver.mjs の絶対パス）。直した後、dist のない状態でもこのファイルが通ることを確かめる
       - severity: light
         category: テストの分離（環境変数）
         cause: implementation
@@ -37,3 +30,19 @@ rounds:
         line: 1
         reason: 参考の節のテストの場所は packages/core/src/commands/guidance-run.test.ts（new）だが、packages/cli/src/ に置き、節にない packages/cli/test/helpers/guidance.ts を足した。理由は PR の本文にあり、依存の向き（ADR-033。cli は core に依存する）とフレームのコンテナ（entry-integration）に合うので、置き場所は妥当と見る
         fix: コードは直さなくてよい。必要ならチケットの参考の節を実際の場所に直す
+  - at: 2027-01-01T12:21:31Z
+    findings:
+      - severity: light
+        category: テストの分離（環境変数）
+        cause: implementation
+        file: packages/cli/test/helpers/guidance.ts
+        line: 148
+        reason: 前回から残る指摘。runShown の git は process.env をそのまま渡し、製品の runGit（git/run.ts の STRIPPED_ENV）が外す GIT_DIR・GIT_WORK_TREE・GIT_INDEX_FILE などを外さない。git のフックや rebase -x の中からテストを回すと、文から取り出した git push・pull・rebase が一時のリポジトリでなく GIT_DIR の指すリポジトリに向く。ふだんの端末では起きない
+        fix: core の runGit で動かす（GIT_EDITOR と GIT_MERGE_AUTOEDIT は env で足す）か、execFile を残すなら同じ変数を外す
+      - severity: light
+        category: 取り出す補助の終わりの判定
+        cause: implementation
+        file: packages/cli/test/helpers/guidance.ts
+        line: 23
+        reason: 前回から残る指摘。引用符の外の「,」「;」「(」を、後ろの文字によらずコマンドの終わりにする。引用符なしで出る rel,1 のような名前は正しい案内でも途中で切れ、「;」「(」を含む値の引用符が抜けた誤りは、特別な文字として落ちずに短いコマンドとして取り出される。今の代表 4 件の値では起きない
+        fix: 「,」「;」は「.」「:」と同じく後ろが空白か文の終わりのときだけ終わりにし、語の中の「;」「(」は SPECIAL と同じく落とす。補助のテストに 1 件ずつ足す
