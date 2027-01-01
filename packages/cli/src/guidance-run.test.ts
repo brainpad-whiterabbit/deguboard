@@ -9,6 +9,7 @@
 
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { shellQuote } from "@deguboard/core";
 import { fakeGh } from "../../core/test/helpers/commands-context.js";
@@ -36,12 +37,25 @@ interface Envelope {
   error?: { code: string; message: string; detail?: string };
 }
 
+/**
+ * ビルドせずに src の runMergeDriver を呼ぶドライバ（core の test/helpers/merge-driver.mjs）。渡さないと、dg は自分
+ *（packages/cli/bin/dg.js）をドライバに登録し、git がビルド済みの dist/ を動かす（dist がないと項目の競合を解けず、
+ * dist が古いと src の変更を見ない）
+ */
+const DRIVER = [
+  process.execPath,
+  "--no-warnings",
+  "--experimental-transform-types",
+  fileURLToPath(new URL("../../core/test/helpers/merge-driver.mjs", import.meta.url)),
+];
+
 /** dg を in-process で、cwd の利用者（人）として動かし、--json の出力を読む */
 async function dgIn(cwd: string, args: string[]): Promise<Envelope> {
   const out: string[] = [];
   await run(["--json", ...args], {
     cwd,
     env: { DEGUBOARD_USER: "eiki" },
+    mergeDriver: DRIVER,
     streams: { out: (t) => out.push(t), err: () => {} },
   });
   return JSON.parse(out.join("\n")) as Envelope;
