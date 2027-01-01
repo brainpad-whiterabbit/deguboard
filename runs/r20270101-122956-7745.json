@@ -1,0 +1,33 @@
+{
+  "id": "r20270101-122956-7745",
+  "ticket": "t1635",
+  "step": "implement",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2027-01-01T12:29:56Z",
+  "finished_at": "2027-01-01T13:01:11Z",
+  "result": "success",
+  "error": null,
+  "retries": 0,
+  "retry_reasons": [],
+  "usage": {
+    "input": 148,
+    "output": 85120,
+    "cache_read": 13987030,
+    "cache_write": 261403
+  },
+  "tools": {
+    "read": 6,
+    "search": 0,
+    "write": 46,
+    "bash": 62,
+    "other": 1,
+    "read_before_write": 5,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "0131d068-ec61-43d5-bf0e-ffa5e74f5dbb",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 183
+}
