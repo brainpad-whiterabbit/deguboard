@@ -1,0 +1,25 @@
+ticket: t1626
+rounds:
+  - at: 2027-01-01T10:41:41Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/core/src/commands/gate-judge.test.ts
+        line: 1236
+        reason: "受け入れ条件 1・2。「作業ブランチの最新のコミットを読めない（latest: null）× 承認あり × high・low」が PR の本文の表にも足したテストにもなく、本文の「承認で越えるかは条件の ID だけで決まるので、種類ごとに承認を掛け合わせない」はこの事実には成り立たない。PR を使う形では latest が null だと head と base の条件が conditions から消え（gate-judge.ts 502・507 行）、代わりに落ちるはずの review・check は承認が越えるので、gatePassage は proceed: true を返す（high は overridden が review・check、low は check だけ。判定の関数を直接呼んで確かめた）。今のテスト（270 行の事実の表、637・861 行）は承認なしか条件の有無しか見ていない。"
+        fix: PR の本文の表にこの組み合わせを抜けとして書き、「掛け合わせない」の理由を直す。製品の不具合なのでこの PR では直さず（チケットの指示）、人に報告する。越えられないことを確かめるテストは、不具合を直すチケットで足すと本文に書く。
+      - severity: light
+        category: outside the scope (product defect)
+        cause: unknown
+        file: packages/core/src/commands/gate-judge.ts
+        line: 500
+        reason: この PR の前からある製品の不具合。PR は読めるが作業ブランチの追跡 ref を読めないとき、承認のあるマージが head と base を判定しないまま進む。EX-10（判定した先端・base の取り込みは承認があっても越えられない）と EX-11 に反する。500 行のコメント「見直しと検査が別の条件で落ちる」は、承認がその 2 つを越える場合を見ていない。low の PR を使う形は作業ブランチを fetch しない（gate.ts の localMerge の fetch は PR を使わない形だけ）ので、追跡 ref のない別の clone で起こりうる。コードの上では、low で actions.test が空なら承認がなくても通る。
+        fix: 別のチケットで、PR を使う形でも latest を読めなければ head か base を満たさないとする（PR を使わない形の unreadLatestCondition と同じ扱い）。起票は人が決める。
+      - severity: light
+        category: wording of the PR body
+        cause: implementation
+        file: packages/core/src/commands/gate-judge.test.ts
+        line: 1147
+        reason: PR の本文の ready の節は「条件 × 段は A の表が ready も見ます」と書くが、A の表に検査（check）だけが落ちる事実はない。ready で検査が落ちる件は 1147 行の high だけで、low の ready を確かめるテストも、要らない理由も本文にない。
+        fix: 本文に、check × ready は high を 1147 行の件が見ること、low は check の条件が段と for によらず同じ 1 行（concludeGate）で決まるので要らないことを書く。
