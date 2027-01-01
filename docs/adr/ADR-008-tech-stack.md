@@ -4,7 +4,7 @@
 
 ## 要約
 
-言語は TypeScript（Node.js 24・pnpm workspace）、画面は React、VS Code 拡張は Vite で CommonJS に、同梱の CLI は ESM の入口と本体の chunk に束ねる。作業のコマンドは `mise run` に統一し、CI で検査はせずローカルの `mise run verify:full` をマージの条件にする。GitHub Actions は、Release に添付した VSIX を Marketplace に出すことだけに使う。lint は oxlint、整形は oxfmt を使う。
+言語は TypeScript（Node.js 24・pnpm workspace）、画面は React、VS Code 拡張は Vite で CommonJS に、同梱の CLI は ESM の入口と本体の chunk に束ねる。作業のコマンドは `mise run` に統一し、CI で検査はせずローカルの検査をマージの条件にする。マージの条件は速い検査（`mise run verify:fast`）にし、全体の検査（`mise run verify:full`）は audit の前とリリースの前に回す。GitHub Actions は、Release に添付した VSIX を Marketplace に出すことだけに使う。lint は oxlint、整形は oxfmt を使う。
 
 ## 背景
 
@@ -30,7 +30,10 @@
 - 依存の追加・更新・削除は、pnpm の選択肢をそのまま使えるようタスクにせず、mise の固定した pnpm で行い、lockfile をコミットする。版は固定する（コマンドと `savePrefix` は [development.md の「ビルドとテスト」](../development.md#ビルドとテスト)）
 - 検査のタスクは、dg が呼ぶ `verify:*` と、その中で回す `lint`・`test`・`screen`・`scan` に分ける。コロンのない名前はその種類の全部、コロン付きはその一部にする。何を回すかと、どれがどれを含むかが、名前から分かるようにするため
 - `verify:full` は全体の検査で、書式・lint（コード・文書・使わない export・テストの観点の対応）・型・テストを検査する（順は mise.toml）
-- CI で検査はしない。検査は作業者がローカルで `mise run verify:full` を通すことにとどめ、マージの条件にする
+- `verify:fast` は速い検査で、書式・lint・型と、テストのうち git を使わないものの全部・E2E・変えたファイルに関わるものを検査する。git を使うかを見分けられないテストは回す（見分け方は `scripts/lib/fast-tests.mjs`）
+- CI で検査はしない。検査は作業者がローカルで通すことにとどめ、マージの条件にする
+- マージの条件にする検査（config の `actions.test`）は `verify:fast` にする。`verify:full` は、audit の前とリリースの前に base の先端で回す。リリースでは、公開するコードと同じ tree で `verify:full` が通っていることを条件にする（手順は [development.md の「リリース」](../development.md#リリース)）
+- 全体の検査が落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（マージの後に毎回は回さない判断は [ADR-026](ADR-026-guard-pr-and-data.md)）
 
 ### 拡張の公開だけ GitHub Actions を使う
 
@@ -63,18 +66,21 @@
 
 ### 文書の検査
 
-- `scripts/check-docs.mjs` が文書を検査する。検査する範囲は [ADR-001](ADR-001-doc-strategy.md#重複と参照の検査) のとおり。`mise run verify:full` に含める
+- `scripts/check-docs.mjs` が文書を検査する。検査する範囲は [ADR-001](ADR-001-doc-strategy.md#重複と参照の検査) のとおり。`mise run lint` に含め、どの `verify:*` も回す
 
 ## 理由
 
 - 入口が `mise run` の 1 つなら、エージェントも人も CLAUDE.md の 1 行で使い方がわかる。ツールの版が固定されるので、マシンごとの差で壊れない
-- oxlint と oxfmt は同じツールチェーン（oxc）で、ESLint と Prettier より桁違いに速く、設定がほとんど要らない。エージェントが毎回の変更で `verify:full` を回すので、速さがそのまま開発速度になる
+- oxlint と oxfmt は同じツールチェーン（oxc）で、ESLint と Prettier より桁違いに速く、設定がほとんど要らない。エージェントが毎回の変更で検査を回すので、速さがそのまま開発速度になる
 - TypeScript 7 は 5.9 に比べて型検査が約 4 倍速い（このリポジトリで 11.8 秒から 2.7 秒）。emit の JS は同じで、.d.ts は union の並びが安定するだけで 5.x でも読める。7.0 には JS API と言語サーバのプラグインが無いが、どちらも使っていない
 - Zod は型とスキーマを 1 か所に書け、`core/commands` の入力スキーマから CLI のヘルプと HTTP の検証を生成できる
 - `execFile` で引数配列として呼べば、ブランチ名やタイトルにシェルの特殊文字が入っても安全
 - HTTP にフレームワークを入れないのは、エンドポイントが core のコマンド定義から機械的に決まり、ルーティングの表現力が要らないため。依存が減り、`127.0.0.1` に閉じるローカルの用途に合う
 - Vitest は TypeScript と ESM をそのまま扱え、workspace のパッケージをまとめて走らせられる
-- CI で検査しないのは、実装するのが主にエージェントで、変更のたびにローカルで `verify:full` を回すから。同じ検査を CI でもう一度回しても得るものが少なく、ワークフローの保守が増える
+- CI で検査しないのは、実装するのが主にエージェントで、変更のたびにローカルで検査を回すから。同じ検査を CI でもう一度回しても得るものが少なく、ワークフローの保守が増える
+- マージの条件を速い検査にするのは、全体の検査を PR の ready とマージのたびに回す待ちが、並列の作業のボトルネックになったため（2026-12 の直近 40 件の中央値は約 6 分半で、テストの段は lock で 1 本ずつになる）。時間の約 9 割は git を使うテストなので、変更に関わらない分を外せば大きく縮む。外した分は audit の前とリリースの前の全体の検査が見るので、落ちたまま公開はしない
+- 見分けられないテストを回す側に入れるのは、見分けを誤ったときに、回すべきテストが黙って抜けるのでなく、遅くなる側へ倒すため
+- 全体が落ちたら次のマージを止めるのは、壊れた base に変更を重ねると、原因のマージを絞りにくくなり、戻すのも難しくなるため
 - 公開だけ GitHub Actions に置くのは、Marketplace の trusted publishing が GitHub Actions の OIDC でしか使えず、手元から出すには期限のある PAT を人が持ち回すことになるから。公開する VSIX は利用者が Release から落とすものと同じにし、SHA256 を本文に載せた VSIX をそのまま出す。CI で build し直すと、手元で検査した VSIX と別のものが出る
 
 ## 採らなかった案
@@ -94,6 +100,8 @@
 - **Marketplace の PAT を secret に置いて出す**：期限が来るたびに人が作り直し、漏れると誰でも出せる。trusted publishing なら置く秘密がない
 - **Open VSX にも出す**：出すには期限のあるトークンを secret に置いて人が持ち回すことになる。Marketplace を使えないエディタ（Cursor・VSCodium など）には、GitHub Releases の VSIX を手で入れてもらう（手順は [README の「Installation」](../../README.md#installation)）
 - **Marketplace への公開に、公開した人と別のアカウントの承認を必須にする**：漏れたトークンにもある程度効くが、リリースのたびに手間が増える
+- **全体の検査を PR の ready とマージのたびに回す**：変更に関わらない失敗もマージの前に見つかるが、1 回に数分かかり lock で 1 本ずつになるので、並列のマージがその待ちで詰まる
+- **速い検査で、git を使うテストを名前や置き場所の一覧で外す**：一覧から漏れたテストや、新しく足したテストの扱いが決まらず、回すべきテストが黙って抜ける。字面の印で見分け、印のないものは回す
 - **公開のワークフローで build と検査を回してから出す**：手元で検査して Release に添付した VSIX と別のものが出て、検査も二重になる
 - **拡張を esbuild や webpack で束ねる**：web のビルドに使っている Vite で足りる
 - **oxlint の版を留めたまま、規則 `react(immutability)` を off にする**：web の React の不変性の違反を検査で見つけられなくなる

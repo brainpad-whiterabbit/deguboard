@@ -20,7 +20,8 @@
 
 - コードや文書を変更したら、コミットの前に `mise run format` で整える。検査の選び方は次のとおり（各検査の中身は mise.toml のタスクの説明）
   - 作業の途中：`mise run test:related` で、変えたファイルに関わるテストだけを回す。ほかのテストは全体の検査が見る
-  - チケットの作業：push の前に `dg --json --actor agent gate <id> --only check`（見直しの前の検査）が通ることを確かめる。変えたファイルがすべて config の `actions.light_paths`（`dg config show` で見る）に入れば軽い検査を、ほかは `mise run verify:related` を dg が選んで回す（選び方の細部は `dg gate --help`）。段（`gate`）が free のチケットは検査は要らない（`mise run format` はする）。全体の検査（`mise run verify:full`）は、`dg pr ready` の検査が開く前の先端で 1 回だけ回す（見直しの前と手直しの後は回さない。ready の後に base が進んだときは、取り込んだ新しい先端で `dg pr merge` がもう 1 回回す）
+  - チケットの作業：push の前に `dg --json --actor agent gate <id> --only check`（見直しの前の検査）が通ることを確かめる。変えたファイルがすべて config の `actions.light_paths`（`dg config show` で見る）に入れば軽い検査を、ほかは `mise run verify:related` を dg が選んで回す（選び方の細部は `dg gate --help`）。段（`gate`）が free のチケットは検査は要らない（`mise run format` はする）。マージの検査（config の `actions.test`）は、`dg pr ready` が開く前の先端で 1 回だけ回す（見直しの前と手直しの後は回さない。ready の後に base が進んだときは、取り込んだ新しい先端で `dg pr merge` がもう 1 回回す）
+  - 全体の検査（`mise run verify:full`）：マージの検査が全体を回すとは限らないので、audit の前とリリースの前に base の先端で回す。落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（手順は [development.md の「チケットと作業の流れ」](docs/development.md#チケットと作業の流れ)と[「リリース」](docs/development.md#リリース)）
   - チケットの外の作業：コミットの前にだけ、`mise run verify:full` が通ることを確かめる（`main` との差分のファイルがすべて `actions.light_paths` に入るときは、代わりに軽い検査 `mise run check:light` でよい）
 - 新しいタスクは mise.toml に足し、pnpm scripts を呼ぶだけにする。`pnpm run`・`npx` を直接案内しない
 

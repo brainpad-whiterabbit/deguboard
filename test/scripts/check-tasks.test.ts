@@ -70,6 +70,11 @@ describe("検査のタスクが回すもの", () => {
     ],
     // 画面のテストと依存の脆弱性の検査は入れない（前の名前の check からマージのたびに回るため）
     ["verify:full", [FORMAT, ...LINT, ...TYPECHECK, "sh scripts/test-locked.sh vitest run"]],
+    // テストの段は全体のテストと同じ lock に入れ、画面のテストと依存の脆弱性の検査は入れない
+    [
+      "verify:fast",
+      [FORMAT, ...LINT, ...TYPECHECK, "sh scripts/test-locked.sh node scripts/test-fast.mjs"],
+    ],
     // 書式が崩れていれば最初に落ちるように、書式を先頭に置く
     [
       "verify:related",

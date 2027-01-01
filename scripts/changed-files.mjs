@@ -1,4 +1,5 @@
-// mise run test:related（scripts/test-related.mjs）と mise run screen:related（scripts/test-screens.mjs）が使う、変えたファイルの読み方。
+// mise run test:related（scripts/test-related.mjs）と mise run screen:related（scripts/test-screens.mjs）と
+// mise run verify:fast のテストの段（scripts/test-fast.mjs）が使う、変えたファイルの読み方。
 // config の <git.remote>/<git.base_branch>（dg config show で読む）との分岐点からの差分（コミット済み・ステージ・未ステージ）と
 // 未追跡のファイルを変えたファイルとする。比べる相手の決め方は scripts/lib/related-tests.mjs の resolveBaseRef にある
 import { execFileSync } from "node:child_process";

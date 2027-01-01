@@ -1,7 +1,7 @@
 // scripts/lib/related-tests.mjs（mise run test:related が回すテストの選び方）を確かめる（t1127）。
 // 選び方の理由はそのファイルの冒頭のコメント
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -15,6 +15,7 @@ import {
 } from "../../scripts/lib/related-tests.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const docsTest = "test/scripts/check-docs.test.ts";
 const guideTests = [
   "packages/cli/src/guide.test.ts",
   "packages/cli/src/skill.test.ts",
@@ -193,7 +194,7 @@ describe("test:related が回すテストの選び方", () => {
         [
           "vitest.workers.ts",
           "packages/core/src/commands/hook-argv.ts",
-          "docs/development.md",
+          "SECURITY.md",
           "mise.toml",
           "scripts/lib/gif.d.mts",
         ],
@@ -203,7 +204,7 @@ describe("test:related が回すテストの選び方", () => {
     ).toEqual({
       tests: [],
       unpaired: ["vitest.workers.ts", "packages/core/src/commands/hook-argv.ts"],
-      untested: ["docs/development.md", "mise.toml"],
+      untested: ["SECURITY.md", "mise.toml"],
     });
   });
 
@@ -214,7 +215,55 @@ describe("test:related が回すテストの選び方", () => {
         tests,
         sources,
       ),
-    ).toEqual({ tests: guideTests, unpaired: [], untested: [] });
+    ).toEqual({ tests: [...guideTests, docsTest], unpaired: [], untested: [] });
+  });
+
+  it("文書（CLAUDE.md・README・docs・guide の本文・Walkthrough）を変えたら、文書だけの変更でも check-docs.test.ts を選ぶ", () => {
+    for (const file of [
+      "CLAUDE.md",
+      "README.md",
+      "README.ja.md",
+      "docs/development.md",
+      "docs/adr/README.md",
+      "docs/images/flow.svg",
+      "packages/core/src/guide/guide-work.md",
+      "packages/vscode/media/walkthrough/board.md",
+    ]) {
+      expect(selectRelatedTests([file], [docsTest], []), file).toEqual({
+        tests: [docsTest],
+        unpaired: [],
+        untested: [],
+      });
+    }
+    // check-docs.test.ts が写さない文書と、guide のフォルダのソースは選ばない
+    for (const file of ["SECURITY.md", "packages/core/README.md"]) {
+      expect(selectRelatedTests([file], [docsTest], []).tests, file).toEqual([]);
+    }
+    expect(selectRelatedTests(["packages/core/src/guide/topics.ts"], [docsTest], []).tests).toEqual(
+      [],
+    );
+  });
+
+  it("check-docs.test.ts が写す文書は、どれを変えても check-docs.test.ts を選ぶ（写すものを足したら表も直す）", () => {
+    const text = readFileSync(path.join(repoRoot, docsTest), "utf8");
+    const copied = [.../const COPIED = \[([^\]]*)\]/.exec(text)![1]!.matchAll(/"([^"]+)"/g)].map(
+      (match) => match[1]!,
+    );
+    // 文書でないもの。check-docs.mjs は名前で対になり、ほかは文書の検査が読むコードと設定で、変えても期待の値は変わらない
+    const notDocuments = [
+      "scripts/check-docs.mjs",
+      ".gitignore",
+      "packages/cli/src",
+      "packages/core/src/model/workflow.ts",
+    ];
+    const documents = copied.filter((entry) => !notDocuments.includes(entry));
+    expect(documents.length).toBeGreaterThan(0);
+    expect(copied).toEqual(expect.arrayContaining(notDocuments));
+    for (const entry of documents) {
+      // 拡張子のないものはフォルダなので、その下の文書で確かめる
+      const file = /\.[a-z]+$/.test(entry) ? entry : `${entry}/x.md`;
+      expect(selectRelatedTests([file], [docsTest], []).tests, file).toEqual([docsTest]);
+    }
   });
 
   it("guide のフォルダの外の .md と、guide- で始まらない .md は guide のテストを選ばない", () => {
@@ -224,11 +273,7 @@ describe("test:related が回すテストの選び方", () => {
         tests,
         sources,
       ),
-    ).toEqual({
-      tests: [],
-      unpaired: [],
-      untested: ["docs/guide-notes/work.md", "packages/core/src/guide/README.md"],
-    });
+    ).toEqual({ tests: [docsTest], unpaired: [], untested: [] });
   });
 
   it("画面の文言の表・主な画面・そのスナップショットを変えたら、l10n-screens.test.tsx を名前で対になるテストに足して選ぶ", () => {
@@ -475,14 +520,19 @@ describe("test:related の回す・知らせる・何もしない（planRelatedR
       expected: { tests: [], messages: [unpairedLine("vitest.workers.ts"), nothingLine] },
     },
     {
-      name: "文書だけを変えたら、テストを選べないことと回すものがないことを知らせて何もしない",
+      name: "文書だけを変えたら、知らせずに文書を読むテスト（check-docs.test.ts）を回す",
       changed: ["docs/development.md"],
-      expected: { tests: [], messages: [untestedLine("docs/development.md"), nothingLine] },
+      expected: { tests: [docsTest], messages: [] },
+    },
+    {
+      name: "テストが読まない文書だけを変えたら、テストを選べないことと回すものがないことを知らせて何もしない",
+      changed: ["SECURITY.md"],
+      expected: { tests: [], messages: [untestedLine("SECURITY.md"), nothingLine] },
     },
     {
       name: "guide の .md を変えたら、知らせずにその .md を読むテストを回す",
       changed: ["packages/core/src/guide/guide-work.md"],
-      expected: { tests: guideTests, messages: [] },
+      expected: { tests: [...guideTests, docsTest], messages: [] },
     },
     {
       name: "テストを選べるソースと選べない設定を一緒に変えたら、設定のことを知らせてから回す",
@@ -523,6 +573,7 @@ describe("test:related の回す・知らせる・何もしない（planRelatedR
       planRelatedRun(changed, [
         ...files,
         "docs/development.md",
+        "SECURITY.md",
         "mise.toml",
         "packages/core/src/guide/guide-work.md",
       ]),
