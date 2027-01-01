@@ -7,7 +7,7 @@
 // - Epic・Iteration の鉛筆のボタン（.inline-edit-icon）は 24px 四方で、行の高さを変えない（t290）
 // - Plan 詳細（#/plans/p1）は、パネルの幅（380px）でも広い幅でも、欄・依存グラフ・チケットの範囲と進め方が横に溢れない（t424）
 // チケット詳細の検査は、表示言語の日本語と英語（language.ts）の両方で確かめる（t383）
-// ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
+// ブラウザが要るので mise run test には入れず、mise run screen:browser で回す（先に mise run build と mise run playwright:install）
 
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";

@@ -1,9 +1,9 @@
 // 観点・フレーム・テストファイル・要件の ID の対応の検査（scripts/lib/viewpoints.mjs）が、食い違いを種類ごとに場所つきで見つけることと、
 // 移行の途中の数だけでは落とさないことを確かめる（t1606）。食い違いのない一覧から 1 か所だけ変えて確かめる。
-// 最後に scripts/check-viewpoints.mjs（mise run check:viewpoints）の経路の代表と、検査を呼ぶタスクを見る
+// 最後に scripts/check-viewpoints.mjs（mise run lint:viewpoints）の経路の代表を見る。検査を呼ぶタスクは check-tasks.test.ts が見る
 
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -263,18 +263,5 @@ describe("check-viewpoints.mjs", () => {
     expect(result.stderr).toContain(
       "test/viewpoints.yaml:23: フレーム transition が指すテストファイル packages/core/src/a.test.ts がない",
     );
-  });
-});
-
-describe("検査を呼ぶところ", () => {
-  it("mise run check・check:pre-review・check:light が check:viewpoints を回す", async () => {
-    const mise = await readFile(join(ROOT, "mise.toml"), "utf8");
-    const runOf = (task: string) =>
-      new RegExp(`^\\[tasks\\.${task}\\]\\n(?:.*\\n)*?run = \\[([^\\]]*)\\]`, "m").exec(mise)?.[1];
-    for (const task of ["check", '"check:pre-review"', '"check:light"']) {
-      expect(runOf(task)).toContain('"pnpm run check:viewpoints"');
-    }
-    const scripts = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")).scripts;
-    expect(scripts["check:viewpoints"]).toBe("node scripts/check-viewpoints.mjs");
   });
 });

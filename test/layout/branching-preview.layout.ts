@@ -5,7 +5,7 @@
 // 「マージの設定」の中身を確かめる（t1450）。
 // グラフの組み合わせは branching-graph.test.ts、答えの順序と断られたときは config-branching-set.test.tsx が見る。
 // PR に載せられるよう、節の画像を .playwright-mcp/ に出す。
-// ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
+// ブラウザが要るので mise run test には入れず、mise run screen:browser で回す（先に mise run build と mise run playwright:install）
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { useLanguage } from "./language.js";

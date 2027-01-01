@@ -4,7 +4,7 @@
 // 途切れないことを確かめる。
 // 並びと文言・開け閉めの組み合わせは packages/web/src/pages/config-workflow.test.tsx が見る。
 // 節の画像を .playwright-mcp/ に出す。
-// ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
+// ブラウザが要るので mise run test には入れず、mise run screen:browser で回す（先に mise run build と mise run playwright:install）
 
 import type { Page } from "playwright-core";
 import { expect, it } from "vitest";

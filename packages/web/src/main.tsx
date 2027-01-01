@@ -21,7 +21,7 @@ import "./styles.css";
 // VS Code の Webview に載っているときは postMessage で拡張ホストと話し、Webview の外（開発用の dg serve）では HTTP を呼ぶ（UI-8・UI-12）。
 // 拡張ホストは <html> の data 属性で、どこに載っているか（surface）と最初に出す画面（route）を渡す（UI-12）
 const dataset = document.documentElement.dataset;
-// 文言の言語は拡張ホストが data-language（vscode.env.language）で渡す。dg serve では付かないので日本語（t383。test:layout は付けて英語を確かめる）
+// 文言の言語は拡張ホストが data-language（vscode.env.language）で渡す。dg serve では付かないので日本語（t383。screen:browser は付けて英語を確かめる）
 setLanguage(languageOf(dataset.language));
 document.documentElement.lang = languageOf(dataset.language);
 // acquireVsCodeApi は 1 回しか呼べないので、postMessage と getState / setState の両方をここから配る

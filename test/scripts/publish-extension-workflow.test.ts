@@ -27,7 +27,7 @@ const workflow = value as Workflow;
 /** step の run のうち、build・検査・VSIX の作成に当たるものを返す */
 function forbiddenRuns(steps: Step[]): string[] {
   const patterns = [
-    /\bmise\s+run\b/, // mise run check・build・vsix などのタスク
+    /\bmise\s+run\b/, // mise run verify:full・build・vsix などのタスク
     // スクリプト名の前に --filter <名前> などの option があっても見分ける
     /\bpnpm\b(\s+-\S+(\s+[^-\s]\S*)?)*\s+(run\s+)?(build|check|test|lint|typecheck|vsix|package)\b/,
     /\bpnpm\s+(-r|--recursive)\b/,
@@ -69,7 +69,7 @@ describe("公開のワークフロー（publish-extension.yml）", () => {
 
   it("build・検査・VSIX の作成に当たる run を見分ける（検査そのものの確かめ）", () => {
     const runs = [
-      "mise run check",
+      "mise run verify:full",
       "pnpm run build",
       "pnpm build",
       "pnpm -r exec tsc",

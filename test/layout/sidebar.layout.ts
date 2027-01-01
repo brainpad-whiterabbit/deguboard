@@ -14,7 +14,7 @@
 // 設定画面（#/config）は、確認の帯を開き、長い worktree.root と actions.test のリストを入れた状態で、部品が幅からはみ出さないことを別に確かめる。
 // 幅 420px で節をすべて開いた設定の一覧の高さが上限以下であることも確かめる（上限の根拠は CONFIG_HEIGHT_LIMIT）。
 // guide.notes.* の表の変更した行の印が 1 つだけであることも、左パネルとパネルの配置で確かめる
-// ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
+// ブラウザが要るので mise run test には入れず、mise run screen:browser で回す（先に mise run build と mise run playwright:install）
 
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";

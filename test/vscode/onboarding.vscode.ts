@@ -8,7 +8,7 @@
 // - 項目が欠けている間はそのアイコンが点付きになって件数をツールチップに出し、帯を出さないと決めた後も残り、すべて満たすと元に戻ること（t1084）
 // 途中の画面をライトとダークで撮る（test/vscode/screenshots/）。
 // 拡張は起動のたびに起動ファイルを HOME（~/.local/share/deguboard/）に書くが、launchHost が HOME を一時ディレクトリにするので手元には書かない。
-// VS Code 本体のダウンロードと画面が要るので mise run test には入れず、mise run test:vscode で回す
+// VS Code 本体のダウンロードと画面が要るので mise run test には入れず、mise run screen:vscode で回す
 
 import { execFile } from "node:child_process";
 import { access, mkdtemp, realpath, rm } from "node:fs/promises";

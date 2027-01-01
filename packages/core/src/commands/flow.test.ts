@@ -749,7 +749,7 @@ describe("FLOW_GUIDE（段階の節）", () => {
 
   /**
    * 本文が引用符で指す、同じトピックの節の名前。"X" の後ろの語（section・below・なし）によらず、節の見出しと同じ名前を拾う。
-   * 後ろに `dg guide <topic>` が続くものは、そのトピックの節を指す（指す先があるかは check:docs が検査する）
+   * 後ろに `dg guide <topic>` が続くものは、そのトピックの節を指す（指す先があるかは lint:docs が検査する）
    */
   const sameTopicRefs = (text: string, topic: string, names: readonly string[]): string[] =>
     names.filter((name) =>

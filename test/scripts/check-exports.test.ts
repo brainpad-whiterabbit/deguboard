@@ -1,10 +1,10 @@
-// scripts/check-exports.mjs（mise run check:exports）が、ほかのファイルの使わない関数と定数の export を足すと落ちることを確かめる（t1527）。
+// scripts/check-exports.mjs（mise run lint:exports）が、ほかのファイルの使わない関数と定数の export を足すと落ちることを確かめる（t1527）。
 // 判定の組み合わせは unused-exports.test.ts が見るので、ここは git から読んで結果を写す経路の代表だけにする。
 // 調べるファイルは git の追跡と無視の規則で決まるので、一時ディレクトリは git init する。
-// check と check:pre-review から呼ぶことも見て、タスクを書き換えて黙って検査が外れるのを防ぐ
+// 検査を呼ぶタスクは check-tasks.test.ts が見る
 
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,7 +58,7 @@ describe("check-exports.mjs", () => {
     );
     const result = await run();
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("check:exports の指摘");
+    expect(result.stderr).toContain("lint:exports の指摘");
     expect(result.stderr).toContain(
       "packages/core/src/a.ts:2: helper の export をほかのファイルが使っていない（ファイルの中では使っているので export を外す）",
     );
@@ -96,17 +96,5 @@ describe("check-exports.mjs", () => {
     expect(stale.stderr).toContain(
       "packages/vscode/src/extension.ts の fixtureEntry の例外が要らなくなっている",
     );
-  });
-});
-
-describe("検査を呼ぶところ", () => {
-  it("mise run check と check:pre-review が check:exports を回す", async () => {
-    const mise = await readFile(join(ROOT, "mise.toml"), "utf8");
-    const runOf = (task: string) =>
-      new RegExp(`^\\[tasks\\.${task}\\]\\n(?:.*\\n)*?run = \\[([^\\]]*)\\]`, "m").exec(mise)?.[1];
-    expect(runOf("check")).toContain('"pnpm run check:exports"');
-    expect(runOf('"check:pre-review"')).toContain('"pnpm run check:exports"');
-    const scripts = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")).scripts;
-    expect(scripts["check:exports"]).toBe("node scripts/check-exports.mjs");
   });
 });

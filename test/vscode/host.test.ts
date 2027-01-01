@@ -1,5 +1,5 @@
 // host.ts の VS Code に触れない部分（環境変数の掃除・CSP 違反の判定・例外の文とスタック・ディスプレイ番号の選び方）と、
-// 落とした VS Code とスクリーンショットが git に入らないことを確かめる（t439）。実機を起動する検査は sidebar.vscode.ts（mise run test:vscode）
+// 落とした VS Code とスクリーンショットが git に入らないことを確かめる（t439）。実機を起動する検査は sidebar.vscode.ts（mise run screen:vscode）
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";

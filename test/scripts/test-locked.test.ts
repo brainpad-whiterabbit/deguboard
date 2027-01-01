@@ -1,4 +1,4 @@
-// scripts/test-locked.sh（mise run check のテストの段）が、git-common-dir の下の lock を取ってから引数のコマンドを回すことを確かめる（t799）。
+// scripts/test-locked.sh（mise run verify:full のテストの段）が、git-common-dir の下の lock を取ってから引数のコマンドを回すことを確かめる（t799）。
 // 本物のリポジトリの lock に触れないよう、一時ディレクトリに作ったリポジトリで動かし、回すコマンドは echo にする。
 // lock が取られているときに lock の絶対パス付きで待つ 1 行を出し、外れてから回すこと、flock がないときと lock を作れないときに
 // lock なしで回すことを見る。
@@ -57,7 +57,7 @@ function run(env: NodeJS.ProcessEnv = process.env): Promise<Result> {
   });
 }
 
-describe("mise run check のテストの段（test-locked.sh）", () => {
+describe("mise run verify:full のテストの段（test-locked.sh）", () => {
   it.skipIf(!FLOCK)("lock が空いていれば、何も出さずに回す", async () => {
     const result = await run();
     expect(result).toEqual({ code: 0, stdout: "ran\n", stderr: "" });

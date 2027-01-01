@@ -13,13 +13,13 @@
 mise trust          # このリポジトリの mise.toml を信頼する
 mise install        # node・pnpm を mise.toml の版で入れる
 mise run install    # 依存を入れ、dist と VSIX をビルドし、VSIX を VS Code に入れる
-mise run playwright:install    # 画面の検査（test:layout・Playwright MCP）が使う Chromium を入れる（マシンごとに一度。playwright-core の版を上げたらやり直す。setup は入れない。大きいため）
+mise run playwright:install    # 画面の検査（screen:browser・Playwright MCP）が使う Chromium を入れる（マシンごとに一度。playwright-core の版を上げたらやり直す。setup は入れない。大きいため）
 mise run dg -- skill install   # .claude/skills/ に Claude Code の Skill（dg*）を書く（clone ごとに一度。追跡しないので、git pull で guide が変わったらやり直す）
 mise run dg -- hooks install   # .claude/settings.local.json に、mise の node と dg.js の絶対パスでフックを書く（clone ごとに一度）
 mise run dg -- hooks check     # 新しいセッションで、フックが入っていて dg が受け取っていることを確かめる
 ```
 
-画面か依存を変えるときの見直しの前の検査（`test:vscode`）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `test:vscode` の説明。
+画面か依存を変えるときの見直しの前の検査（`screen:vscode`）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `screen:vscode` の説明。
 
 Skill とフックは各自のマシンで入れ、追跡しない（`.claude/.gitignore`）。フックは `.claude/settings.local.json` に書く。命令は node と `dg.js` の絶対パスなので、Claude Code の環境の PATH に node や `dg` がなくても動く。mise.toml の node の版を上げたら、`mise run dg -- hooks install` をやり直す（古い node のパスは `dg hooks check` が gone と警告する）。clone を移したときもやり直す。
 
@@ -51,7 +51,7 @@ mise run dg -- guide done      # マージ後の後始末
   ```
 
 - PR は `gh pr create --base <base>` で出す（向き先は [CLAUDE.md の「ブランチ・PR・マージ」](../CLAUDE.md#ブランチprマージ)、本文に書く ID は [CLAUDE.md の「チケット」](../CLAUDE.md#チケット)）。Core に固定した照合のきっかけ（[ADR-003](adr/ADR-003-status-and-workflow.md)）で、下書きでない PR が開けば `dg sync` が review に、マージされれば done に進める（`gh` が要る）
-- PR に載せるスクリーンショット（要る PR と画像の置き場所の規約は [CLAUDE.md](../CLAUDE.md#ブランチprマージ)）の撮り方と貼り方。左パネルとパネルの画面は `mise run test:vscode` が VS Code の実機でライトとダークを `test/vscode/screenshots/` に出したものを既定とする（「`packages/vscode`」の節。ほかの画面を撮るときは `test/vscode/sidebar.vscode.ts` に操作を足す。導入のチェックリストは dg init していないフォルダが要るので `test/vscode/onboarding.vscode.ts`）。`dg serve` で撮るのは VS Code を起動できないときだけとし、Playwright MCP で一時リポジトリの `dg serve` を `?surface=` の配置で開き（「`packages/web`」の節）、ライトとダーク（`browser_emulate_media` の `colorScheme`）で撮る。幅の目安は sidebar が 360×800、panel が 960×800。画像は次の手順で `pr-screenshots` の `<チケット ID>/` に push する
+- PR に載せるスクリーンショット（要る PR と画像の置き場所の規約は [CLAUDE.md](../CLAUDE.md#ブランチprマージ)）の撮り方と貼り方。左パネルとパネルの画面は `mise run screen:vscode` が VS Code の実機でライトとダークを `test/vscode/screenshots/` に出したものを既定とする（「`packages/vscode`」の節。ほかの画面を撮るときは `test/vscode/sidebar.vscode.ts` に操作を足す。導入のチェックリストは dg init していないフォルダが要るので `test/vscode/onboarding.vscode.ts`）。`dg serve` で撮るのは VS Code を起動できないときだけとし、Playwright MCP で一時リポジトリの `dg serve` を `?surface=` の配置で開き（「`packages/web`」の節）、ライトとダーク（`browser_emulate_media` の `colorScheme`）で撮る。幅の目安は sidebar が 360×800、panel が 960×800。画像は次の手順で `pr-screenshots` の `<チケット ID>/` に push する
 
   ```sh
   git fetch origin pr-screenshots
@@ -93,12 +93,12 @@ mise run dg -- guide done      # マージ後の後始末
   - 事実の読み取りのテスト：git・gh の状態から事実の型を作る処理（`git/facts.ts`）を、事実ごとに本物の git で確かめる。読めないとき（gh がない・PR がない・前の作業の PR）を値で返すこともここで確かめる（例は `git/facts.test.ts` の branch_merged の事実の読み取り。読んだ事実からの判定は `git/facts-judge.test.ts` で確かめる）
   - 経路のテスト：コマンドの結合テスト（`commands/gate.test.ts`・`pr.test.ts`）は経路ごとに代表を 1〜2 件にする（集めて決めて行うが通ること、push・lock・競合・gh の引数・記録の形）。判定の組み合わせを結合テストに足さない。準備は下の雛形から写し、1 件の中で init しない
 - 何を組み合わせて確かめるか（観点・コンテナ・フレーム）の一覧は [test/viewpoints.yaml](../test/viewpoints.yaml) にあり、今のテストはフレームごとに順に置き換える（判断は [ADR-041](adr/ADR-041-test-viewpoints.md)）
-  - 要件を足す・消すときは、主に当たる観点の `requirements` を直す。フレームのテストを足す・移す・消すときは、そのフレームの `tests` を直す（項目の意味はファイルの先頭のコメント）。直したら `mise run check:viewpoints` で食い違いがないことを確かめる
+  - 要件を足す・消すときは、主に当たる観点の `requirements` を直す。フレームのテストを足す・移す・消すときは、そのフレームの `tests` を直す（項目の意味はファイルの先頭のコメント）。直したら `mise run lint:viewpoints` で食い違いがないことを確かめる
   - 結合と E2E のテストはフレームごとに 1 つのファイルにまとめ、単体のテストは今までどおりソースの隣に置く。まだ移していないテストはそのままでよい（検査は数を出すだけ）
   - 今のテストをフレームへ移すときは、フレームごとに、移植（今のテストを動かして集める）か、作り直し（フレームの観点が指す要件と `checks`、フレームの `varies` から新しく書く）のどちらかを選ぶ
   - 古いテストを消すときは、確かめていたことの行き先（新しいテスト・残すテスト・要らない理由）を PR の本文に書く
   - 何十通りも壊す比較と、前後の時間の計測は要らない。守りが落ちる心配が大きい所（権限・データの保全など、優先度が高のフレーム）のテストを消すときだけ、代表の数か所を壊して、移した後のテストが落ちることを確かめる
-- パッケージをまたぐテストは `test/` に置く。`e2e/routes.test.ts` は CLI・HTTP・Webview の 3 経路の結果とコミットの一致（CL-6）を、`e2e/approval-resume.test.ts` は承認を待って止まり別のセッションで再開してマージする流れを、`layout/` は画面の配置と振る舞いを（`mise run test:layout`）、`vscode/` は VS Code の実機の左パネルを（`mise run test:vscode`）確かめる（ブラウザと VS Code が要るので check に入れない）
+- パッケージをまたぐテストは `test/` に置く。`e2e/routes.test.ts` は CLI・HTTP・Webview の 3 経路の結果とコミットの一致（CL-6）を、`e2e/approval-resume.test.ts` は承認を待って止まり別のセッションで再開してマージする流れを、`layout/` は画面の配置と振る舞いを（`mise run screen:browser`）、`vscode/` は VS Code の実機の左パネルを（`mise run screen:vscode`）確かめる（ブラウザと VS Code が要るので verify:full に入れない）
 - Git を使うテストは `packages/core/test/helpers/git-fixture.ts` で、一時ディレクトリに bare リモートと 2 つの clone を作って行う。fixture が開発者のグローバル設定と裏の git maintenance からテストを切り離す（方法は fixture のコメント）。テストごとに同じ準備（init・チケット・commit など）をするなら `createFixtureFrom(key, setup)` で、テストファイルごとに 1 度だけ準備した雛形から写す（写した先の絶対パスは付け替える。方法は fixture のコメント）。init の後の状態だけが要るなら、`packages/core/test/helpers/commands-context.ts` の `initializedFixture()` から写し、テストの中で init するのは init 自身か init のオプション（リモートのない init など）を確かめるときだけにする。同期・取り込み・push・リモート・即時の操作の取得を確かめないテストは、リモートを外した `initializedLocalFixture()`（自前の雛形なら setup の終わりに `removeRemotes`）から写す（即時の操作のたびの fetch・rebase・push を省く。どのファイルをどちらで回すかは `initializedLocalFixture` のコメント）。データをコードとは別のリポジトリに置くテストは、`addDataRemote` でデータ用の bare リモートを足す
 - 振る舞いのテストは Core の Workflow の既定（`workflow/resolve.ts`）に頼らず、頼る値を書く。既定を変えたときに落ちてよいのは、既定そのものを確かめるテスト（省いた値が既定になる・`dg init` が置く `workflow.yaml`・`DEFAULT_WORKFLOW` の値）だけにする。テストが頼る値は `packages/core/test/helpers/workflow.ts` の土台の Workflow（`TEST_WORKFLOW_FILE`・`TEST_WORKFLOW`）に書いてあり、`initializedFixture()` などの雛形はそれを置いて始まる。自前の雛形で init するときは `openForInit()` で文脈を開き、Workflow を引数に取る関数には `TEST_WORKFLOW` を渡し、`workflow set` に渡す定義は `overTestWorkflow()` で土台に重ねる（`writeWorkflowYaml()` は書いた行を土台に重ねて置く）。CLI から `dg init` するテストは、Workflow の値で結果が決まるなら init の後に値を書く
 - 依存を足すときは `mise exec -- pnpm add <名前>@<版> --filter <パッケージ>` で足し（版は `1.2.3` の完全な形で書く。`pnpm-workspace.yaml` の `savePrefix` で固定の版で書かれるが、`7`・`^7` のような範囲を渡すと範囲のまま書かれる。版を上げるのも `add <名前>@<新しい版>`、削除は `remove`、開発用は `-D` を付ける、ルートに足すときは `--filter` を外す。overrides を変えたときは `mise exec -- pnpm install`）、更新した lockfile もコミットする（`mise run install` は `--frozen-lockfile`）
@@ -161,15 +161,15 @@ core の `commands` を HTTP に写す。Node 標準の `node:http` で、フレ
 
 画面の文言は `l10n.ts` の `tr`（鍵は日本語の文。要素を挟む文は `l10n-node.tsx` の `trNode`）で書き、英語の訳は `l10n-en.ts` に置く。core が返す文をどの言語でも `l10n-core.ts` の表から引き、訳がなければ core の文のまま出す。表は 4 つで、鍵はどれも core の英語の文（可変の部分は `{0}`・`{1}`）、値は ja の訳を持つ：頼むの候補の名前と Plan の承認の状態（`CORE_LABELS`）、画面の操作に core が返すエラーと警告（`CORE_MESSAGES`。画面が出さない core の文は訳さない。範囲の中でまだ訳さない既知の例外は `l10n-core.ts` の冒頭が挙げる。鍵の `{0}` 以外の部分は core のソースにひと続きで書くので、core が部品をつないで組む文は場合ごとの 1 つの文字列に分ける）、設定の項目の文（`CONFIG_DESCRIPTIONS`：説明・要約・空のときの動き・選択肢ごとの説明）、dg の既定の値（`DEFAULT_VALUES`：優先度の判断基準・振り返りの既定の観点・Run の step と Status の既定の表示名）。既定の値は、値が既定のままのときだけ表示言語の訳で出し、書き換えた値は訳さない。口は `l10n.ts` の関数で、`trCore`・`trCoreMessage`・`configDescription` が前の 3 つを引き、`shownDefault` が `DEFAULT_VALUES` を引く（画面の設定・振り返りの観点・Workflow の表示が使う。書き換えた値の横に既定そのものを添えるときは、比べない `shownDefaultText`）。`storedDefault` は、その訳の文を入力欄に打って離れたときに既定の値へ戻す。表にない文は core の文のまま出す。言語は Webview の `<html data-language>` で決まり、ない（`dg serve`）と日本語。揃っているかは `l10n.test.ts`、日本語の文言が変わっていないかは `l10n-screens.test.tsx` のスナップショットが確かめる。
 
-見た目は Playwright MCP（`.mcp.json`。Chromium は `mise run playwright:install`）で一時リポジトリの `dg serve` を見る。配置は `?surface=sidebar`（既定）か `panel` で選ぶ（ブラウザだけの配置はない）。Webview に固有の色・CSP・拡張ホストとのやり取りは `mise run test:vscode` で見る（「`packages/vscode`」の節）。
+見た目は Playwright MCP（`.mcp.json`。Chromium は `mise run playwright:install`）で一時リポジトリの `dg serve` を見る。配置は `?surface=sidebar`（既定）か `panel` で選ぶ（ブラウザだけの配置はない）。Webview に固有の色・CSP・拡張ホストとのやり取りは `mise run screen:vscode` で見る（「`packages/vscode`」の節）。
 
 ### `packages/vscode`（`deguboard-vscode`。拡張の ID は `deguboard.deguboard-vscode`）
 
 VS Code 拡張。拡張ホストから core の `createLocalClient` を呼び、Webview に web のビルド結果を載せる。サーバーは起動しない。同梱した `dist/cli/dg.mjs` は、起動のたびに `~/.local/share/deguboard/` に書く起動ファイル `dg` から外に出す（`launcher.ts`。[ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）。VS Code の API に触れるのは入口の `extension.ts` だけで、Webview に載せる純粋な処理は `webview.ts`、PATH の `dg` を引くのは `dg.ts`、導入のチェックリストの項目の組み立てとボタンが流すコマンドは `setup.ts`（core の `checkSetup` に、フォルダ・OS・PATH の `dg` を足す）、拡張を消したときの片付けは `uninstall.ts` が呼ぶ。文言は言語ごとのファイルに置く：manifest は `package.nls.json`（英語・既定）と `package.nls.ja.json`、拡張ホストは `l10n.ts` の `t`（鍵は英語の文）と `l10n/bundle.l10n.ja.json`、Walkthrough は `media/walkthrough/*.md` と `*.ja.md`。揃っているかは `l10n.test.ts` が確かめる。Webview の画面の文言は web に置き（「`packages/web`」の節）、拡張ホストは表示言語を `<html data-language>` で渡すだけ。
 
-ビルドは Vite で `dist/extension.cjs` に束ね、web の `dist` を `dist/web` に写す（[ADR-008](adr/ADR-008-tech-stack.md)）。同梱する core の版は `vite.config.ts` の `define` で埋める。続けて `vite.cli.config.ts` が CLI（入口は `packages/cli/src/bundle.ts`）を、小さな入口 `dist/cli/dg.mjs` と依存ごと束ねた本体の chunk（`dist/cli/dg-main-*.mjs`、本体は `bundle-main.ts`）に分けて束ね、速い経路（`fast-hook.ts`）が読むファイルだけは本体と分けた小さな chunk（`dist/cli/dg-fast-*.mjs`）に入れて、入口はそれだけを本体より先に読む（t769）。Web の画面と guide は拡張の `dist/web`・`dist/guide-*.md` を共有する（束ねた配置で引く場所は `bundle-main.ts` の冒頭）。`vite.uninstall.config.ts` は vscode:uninstall が走らせる `src/uninstall.ts` を `dist/uninstall.mjs` に束ねる。手元で動かすには `mise run build` のあと VS Code で `packages/vscode` を開いて F5（拡張開発ホスト）、Activity Bar の deguboard のアイコン。実機の確認は `mise run test:vscode`：`.vscode-test/` に落とした VS Code（版は `test/vscode/host.ts` で固定）を Xvfb 上に拡張開発ホストとして起動し、一時リポジトリの左パネルで行の表示・詳細のパネル・CSP 違反と例外（あれば落ちる）・ライトとダークのスクリーンショット（`test/vscode/screenshots/`）を確かめる。Claude Code の中からでも動く。細部は `test/vscode/host.ts` の冒頭。
+ビルドは Vite で `dist/extension.cjs` に束ね、web の `dist` を `dist/web` に写す（[ADR-008](adr/ADR-008-tech-stack.md)）。同梱する core の版は `vite.config.ts` の `define` で埋める。続けて `vite.cli.config.ts` が CLI（入口は `packages/cli/src/bundle.ts`）を、小さな入口 `dist/cli/dg.mjs` と依存ごと束ねた本体の chunk（`dist/cli/dg-main-*.mjs`、本体は `bundle-main.ts`）に分けて束ね、速い経路（`fast-hook.ts`）が読むファイルだけは本体と分けた小さな chunk（`dist/cli/dg-fast-*.mjs`）に入れて、入口はそれだけを本体より先に読む（t769）。Web の画面と guide は拡張の `dist/web`・`dist/guide-*.md` を共有する（束ねた配置で引く場所は `bundle-main.ts` の冒頭）。`vite.uninstall.config.ts` は vscode:uninstall が走らせる `src/uninstall.ts` を `dist/uninstall.mjs` に束ねる。手元で動かすには `mise run build` のあと VS Code で `packages/vscode` を開いて F5（拡張開発ホスト）、Activity Bar の deguboard のアイコン。実機の確認は `mise run screen:vscode`：`.vscode-test/` に落とした VS Code（版は `test/vscode/host.ts` で固定）を Xvfb 上に拡張開発ホストとして起動し、一時リポジトリの左パネルで行の表示・詳細のパネル・CSP 違反と例外（あれば落ちる）・ライトとダークのスクリーンショット（`test/vscode/screenshots/`）を確かめる。Claude Code の中からでも動く。細部は `test/vscode/host.ts` の冒頭。
 
-VSIX は `mise run vsix`（`@vscode/vsce`。判断は [ADR-008](adr/ADR-008-tech-stack.md)）で `packages/vscode/deguboard-vscode.vsix` にでき（依存は束ねてあるので `vsce` は `--no-dependencies` で、pnpm の node_modules の形に影響されない）、`mise run vsix:install`（`mise run install` の最後にも走る）で VS Code に入る（入れられないときは手で入れるコマンドを出す。条件は `scripts/install-vsix.mjs` の冒頭。リモート開発なら統合ターミナルから）。入れたらウィンドウを再読み込みする。拡張の ID が `deguboard.deguboard` だったころの拡張が入っていると、新しい拡張と並んで画面とコマンドが二重に出るので、一度 `code --uninstall-extension deguboard.deguboard` で外す。入るものは `.vscodeignore` が決め、入ってよいファイルの一覧は `packages/vscode/src/vsix-files.test.ts` が `vsce ls` と照らす（一覧にないものが入ると `mise run check` が落ちる。入れるファイルを増やす PR は一覧も直す）。拡張の README（Marketplace の紹介）はルートの README.md の全文を `scripts/vscode-readme.mjs` が写して作り、git には入れない。紹介はルートの README で直し（README.ja.md は拡張の README に入らない）、README.md のリンクはすべて絶対 URL にする（相対リンクがあると作れない）。
+VSIX は `mise run vsix`（`@vscode/vsce`。判断は [ADR-008](adr/ADR-008-tech-stack.md)）で `packages/vscode/deguboard-vscode.vsix` にでき（依存は束ねてあるので `vsce` は `--no-dependencies` で、pnpm の node_modules の形に影響されない）、`mise run vsix:install`（`mise run install` の最後にも走る）で VS Code に入る（入れられないときは手で入れるコマンドを出す。条件は `scripts/install-vsix.mjs` の冒頭。リモート開発なら統合ターミナルから）。入れたらウィンドウを再読み込みする。拡張の ID が `deguboard.deguboard` だったころの拡張が入っていると、新しい拡張と並んで画面とコマンドが二重に出るので、一度 `code --uninstall-extension deguboard.deguboard` で外す。入るものは `.vscodeignore` が決め、入ってよいファイルの一覧は `packages/vscode/src/vsix-files.test.ts` が `vsce ls` と照らす（一覧にないものが入ると `mise run verify:full` が落ちる。入れるファイルを増やす PR は一覧も直す）。拡張の README（Marketplace の紹介）はルートの README.md の全文を `scripts/vscode-readme.mjs` が写して作り、git には入れない。紹介はルートの README で直し（README.ja.md は拡張の README に入らない）、README.md のリンクはすべて絶対 URL にする（相対リンクがあると作れない）。
 
 README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise run gifs` で録り直す（台本は `scripts/record-gifs.mjs`）。英語の表示の `*.gif` を README.md が、日本語の表示の `*.ja.gif` を README.ja.md が引き、1 回で両方を録る。1.5 倍の解像度（1140px 幅。3 段の依存グラフを見せる plan・work は左パネルを広げて 1245px 幅）で撮る。`*.ja.gif` には日本語のフォントが要り、`fc-list :lang=ja` で見つからない機械では録る前に止まる（入れるものはそのエラーが出す）。
 
@@ -186,15 +186,15 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 ```sh
 # 版を上げる PR の作業ブランチで
 mise run release:version -- <版>    # 版を揃え、コミットする
-mise run dg -- gate <チケット ID> --only check   # 見直しの前の検査。test:vscode も回る
-mise run test:layout                 # 画面の配置（版だけの変更では、見直しの前の検査が回さない）
-mise run audit                       # 本番の依存の脆弱性（あれば直すか人が判断する）
-# PR を dg pr ready で開き（check が回る）、マージする
+mise run dg -- gate <チケット ID> --only check   # 見直しの前の検査。screen:vscode も回る
+mise run screen:browser              # 画面の配置（版だけの変更では、見直しの前の検査が回さない）
+mise run scan                        # 本番の依存の脆弱性（あれば直すか人が判断する）
+# PR を dg pr ready で開き（verify:full が回る）、マージする
 
 # マージ後の main の先端を checkout した clean な worktree で
 git fetch origin pull/<PR の番号>/head   # 検査済みの先端のコミットを手元に置く
-git rev-parse '<検査済みの先端の SHA>^{tree}' 'HEAD^{tree}'   # 2 行が同じなら、下の audit に進む。違えば検査を全部回す
-mise run audit                       # 公開の直前にもう一度
+git rev-parse '<検査済みの先端の SHA>^{tree}' 'HEAD^{tree}'   # 2 行が同じなら、下の scan に進む。違えば検査を全部回す
+mise run scan                        # 公開の直前にもう一度
 git tag v<版> && git push origin v<版>
 mise run vsix                        # 出た SHA256 の文を Release の本文に貼る
 gh release create v<版> --draft --notes-file <本文> packages/vscode/deguboard-vscode.vsix   # 下書きの Release に VSIX を添付する
@@ -202,21 +202,21 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 # 人が GitHub の Actions の画面で承認すると、ワークフローが Marketplace に出す
 ```
 
-同じ中身のコードには、`check`・`test:layout`・`test:vscode` を 1 回ずつにする。
+同じ中身のコードには、`verify:full`・`screen:browser`・`screen:vscode` を 1 回ずつにする。
 
-- **PR の作業**：`test:vscode` は見直しの前の検査が回す（版を上げると `packages/vscode/package.json` が変わるため）。手で回すのは `test:layout` と `audit` だけにし、通した先端の SHA を PR の本文に書く。`test:layout` を通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で `test:layout` を回し直し、本文の SHA を書き換える。base の取り込みで変わったときは、見直しの前の検査（`test:vscode` も回る）も新しい先端で回し直す（手直しでは push の前に回るが、取り込みの後は `check` しか自動で回らない。回し直さないと、3 つの検査がすべて通った先端がなくなり、マージ後に全部回すことになる）
-- **`dg pr ready`**：`check` を回す。手では回さない
-- **マージ後**：main の tree を、検査済みの先端（`check`・`test:layout`・`test:vscode` がすべて通ったコミット）の tree と比べる。同じなら `audit` と VSIX の作成だけにする。違うとき（検査の後に base を取り込み、回し直していないときなど）は、タグを打つ前に `mise run check && mise run test:layout && mise run test:vscode` を全部回す
+- **PR の作業**：`screen:vscode` は見直しの前の検査が回す（版を上げると `packages/vscode/package.json` が変わるため）。手で回すのは `screen:browser` と `scan` だけにし、通した先端の SHA を PR の本文に書く。`screen:browser` を通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で `screen:browser` を回し直し、本文の SHA を書き換える。base の取り込みで変わったときは、見直しの前の検査（`screen:vscode` も回る）も新しい先端で回し直す（手直しでは push の前に回るが、取り込みの後は `verify:full` しか自動で回らない。回し直さないと、3 つの検査がすべて通った先端がなくなり、マージ後に全部回すことになる）
+- **`dg pr ready`**：`verify:full` を回す。手では回さない
+- **マージ後**：main の tree を、検査済みの先端（`verify:full`・`screen:browser`・`screen:vscode` がすべて通ったコミット）の tree と比べる。同じなら `scan` と VSIX の作成だけにする。違うとき（検査の後に base を取り込み、回し直していないときなど）は、タグを打つ前に `mise run verify:full && mise run screen` を全部回す
 
-`audit` を公開の直前にも回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。
+`scan` を公開の直前にも回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。
 
-`mise run audit`（`pnpm audit --prod`）は lockfile に入った依存だけを見る。MCP の SDK が中に束ねて配るパッケージ（`packages/vscode/inlined-licenses.txt` の `## ` の一覧。ajv など）は lockfile に入らないので、対象に入らない。確かめるには、その一覧の名前と版を一時のディレクトリで lockfile にして `npm audit` を回す（`npm install --package-lock-only --ignore-scripts <名前>@<版> …` のあとで `npm audit`。pnpm のままでは見えない）。直すのは束ねている SDK を上げること（依存を上げる手順は「[ビルドとテスト](#ビルドとテスト)」の節）で、上げて一覧と違う版になったら、ビルドが止まるので、一覧も同じ PR で直す。
+`mise run scan`（`pnpm audit --prod`）は lockfile に入った依存だけを見る。MCP の SDK が中に束ねて配るパッケージ（`packages/vscode/inlined-licenses.txt` の `## ` の一覧。ajv など）は lockfile に入らないので、対象に入らない。確かめるには、その一覧の名前と版を一時のディレクトリで lockfile にして `npm audit` を回す（`npm install --package-lock-only --ignore-scripts <名前>@<版> …` のあとで `npm audit`。pnpm のままでは見えない）。直すのは束ねている SDK を上げること（依存を上げる手順は「[ビルドとテスト](#ビルドとテスト)」の節）で、上げて一覧と違う版になったら、ビルドが止まるので、一覧も同じ PR で直す。
 
 GitHub Release の本文（`<本文>`）は利用者向けに書く（言語は [CLAUDE.md の「コードの規約」](../CLAUDE.md#コードの規約)）。内部の識別子（チケット・Iteration・Epic・Plan の ID、要件番号、ADR 番号）と、利用者に効果のない変更（テスト、検査の結果、内部の作り替え、開発ツール、貢献者向けの文書）は書かない。残すのは、利用者に見える変化、互換性を壊す変更と移行の手順、セキュリティの修正、動かす条件の変化、利用者向け文書の変更、導入の方法と SHA256 の確かめ方。内部の変更でも利用者に効果があれば、その効果として書く。
 
 リリースのチケットを 2 つに分けて起票し進める手順（起票の時期は Iteration の確認である `dg guide release` の手順 1「Check that all are done」のあと、分け方と進め方は手順 3）は `dg guide release` に従う。ここには、このリポジトリで受け入れ条件に入れるものだけを書く。
 
-- **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、PR の先端で、`check` が `dg pr ready` の検査で、`test:vscode` が見直しの前の検査で、`test:layout` と `audit` が手で回して通る。
+- **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、PR の先端で、`verify:full` が `dg pr ready` の検査で、`screen:vscode` が見直しの前の検査で、`screen:browser` と `scan` が手で回して通る。
 - **タグと公開のチケット**（PR を持たない）：マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が上の Release の本文の規約（言語を含む）に沿う、人がワークフローの実行を承認し、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。前の Release のタグから `publish-extension.yml` が変わっているとき（`git diff v<前の版> -- .github/workflows/publish-extension.yml` で見る。mise や action の版を上げたときなど）は、変えた後の公開が通ることも、ここで初めて確かめることとして受け入れ条件に書く。
 
 VSIX を添付してから公開する。公開したときだけ `.github/workflows/publish-extension.yml` が走り、人の承認を待ってから、その Release に添付した `deguboard-vscode.vsix` を落として、版がタグと合えば Marketplace に出す（`vsce publish --oidc`）。build と検査はしないので、上の検査を通した VSIX を添付する（判断は [ADR-008](adr/ADR-008-tech-stack.md)）。pre-release の Release は出さず、あとで正式な Release に変えても出ない（出すなら、その Release を消して下書きから作り直して公開する）。
