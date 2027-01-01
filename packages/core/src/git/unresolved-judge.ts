@@ -1,7 +1,7 @@
-// 解いていない競合がデータの作業ツリーに残っているかの判定（SY-10）。git とファイルを読まず、読んだ事実から決める
-// （事実を読むのは outside.ts の worktreeChanges と sync.ts の integrate）。
-// 残る場面：前の版の dg が、コミットしていない変更を git rebase --autostash で退けて取り込み、戻すときにぶつかった（git は競合の印を
-// ファイルに書き、終了コード 0 で終わる。今の版は自分で退けて、ぶつかったら取り込む前に戻す。set-aside.ts）・
+// 解いていない競合をデータに残さない・送らないための判定（SY-10）。git とファイルを読まず、読んだ事実から決める
+// （事実を読むのは outside.ts の worktreeChanges、sync.ts の integrate、commands/sync.ts の取り込みの前）。
+// 競合が残る場面：前の版の dg が、コミットしていない変更を git rebase --autostash で退けて取り込み、戻すときにぶつかった（git は競合の印を
+// ファイルに書き、終了コード 0 で終わる。今の版は退けずに、取り込みの前に止まる。judgeUncommitted）・
 // 人が deguboard worktree で git を動かして競合を残した。
 // 残ったままコミットすると、印の入ったファイルが共有のリモートまで届く。印の入った config.yaml は読めず、全員が既定の値で動く
 
@@ -49,88 +49,69 @@ export function unresolvedFiles(facts: {
 /** 1 件以上ある並び。競合として返すファイルの一覧に使い、「競合のファイルが空の失敗」を型で作れなくする */
 export type NonEmpty<T> = [T, ...T[]];
 
-const nonEmpty = <T>(list: readonly T[]): NonEmpty<T> | undefined =>
-  list.length > 0 ? ([...list] as NonEmpty<T>) : undefined;
-
 /**
- * 取り込み（rebase）の結果。
- *   - done：取り込めた
- *   - conflict：コミットの競合で止まった（files は git が未解決としたファイル）
- *   - untracked：追跡していないファイルと同じパスを相手が足していて、git が rebase を始めなかった（files は重なったファイル）
+ * 取り込みの rebase が 0 以外で終わり、中止した後に、事実から結果を決める。
+ *   - conflict：コミットの競合で止まった（unmerged は git が未解決としたファイル。中止の前に読む）
  *   - halfway：競合ではなく止まり、中止もできずに途中の状態が残った（git が殺された、など。次の書き込みの入口が片付ける。SY-9）
- *   - failed：0 以外で終わったが、競合も重なりもない（理由が分からないので、成功にも競合にもせず、呼び出し側が失敗にする）
- * done と halfway のほかは、呼び出し側が rebase を中止して取り込む前に戻してある
- */
-export type IntegrationOutcome =
-  | { kind: "done" }
-  | { kind: "conflict"; files: NonEmpty<string> }
-  | { kind: "untracked"; files: NonEmpty<string> }
-  | { kind: "halfway" }
-  | { kind: "failed" };
-
-/**
- * 取り込み（rebase）が終わった後に、事実から結果を決める。dg は rebase の前にコミットしていない変更を自分で退ける（set-aside.ts）
- * ので、rebase は追跡しているファイルに変更のない作業ツリーで動く。unmerged は git が未解決としたファイル、halfway は
- * 中止した後も途中の状態が残っているか、blocked は追跡していないファイルのうち、相手が足したファイルと同じパスのもの。
- * どれも 0 以外で終わったときだけ読む
+ *   - failed：競合ではない（作業ツリーに変更があって git が rebase を始めなかった、など）
+ * conflict のほかは、呼び出し側が成功にも競合にもせずに失敗にする（競合のファイルが空の失敗を、成功と取り違えない）
  */
 export function judgeIntegration(facts: {
-  code: number;
   unmerged: readonly string[];
   halfway: boolean;
-  blocked: readonly string[];
-}): IntegrationOutcome {
-  if (facts.code === 0) return { kind: "done" };
-  const unmerged = nonEmpty(facts.unmerged);
-  if (unmerged) return { kind: "conflict", files: unmerged };
-  if (facts.halfway) return { kind: "halfway" };
-  const blocked = nonEmpty(facts.blocked);
-  return blocked ? { kind: "untracked", files: blocked } : { kind: "failed" };
+}): { kind: "conflict"; files: NonEmpty<string> } | { kind: "halfway" } | { kind: "failed" } {
+  const [first, ...rest] = facts.unmerged;
+  if (first !== undefined) return { kind: "conflict", files: [first, ...rest] };
+  return facts.halfway ? { kind: "halfway" } : { kind: "failed" };
 }
 
 /**
- * 退けた変更を、取り込んだ後の作業ツリーに戻した（git stash apply）結果を、事実から決める。
- *   - back：戻った
- *   - conflict：取り込んだ変更とぶつかった。files は git が未解決としたファイル。未解決のファイルがないのに戻せなかったとき
- *     （ぶつかり方が分からない）は、退けた変更のファイル（changed）
- *   - failed：戻せず、退けた変更のファイルも分からない
- * back のほかは、呼び出し側が取り込む前の状態に戻す
+ * dg sync が、取り込みの前に、コミットしていない変更のために止まるかを事実から決める（SY-10）。
+ * コミットしていない変更（追跡していないファイルも含む。commit.mode が manual のまとめ待ち）が残り、リモートに取り込んでいない
+ * コミットがあるときは、何も変えずに止まる：変更を退けて取り込むと、戻すときにぶつかって競合の印がファイルに残るため。
+ * 画面の自動の取り込み（sync.ts の fastForwardIfClean）が、未コミットの変更があると取り込まないのと同じ考え方。
+ * 項目がぶつかるかは先に計算しない。コミットした後にぶつかれば、いつもの競合（SY-4）になる。
+ *   - uncommitted：コミットしていない変更のあるファイル（sync がまとめ待ちをコミットした後なら空）
+ *   - behind：取り込んでいないリモートのコミット数。数えられなかったときは undefined（あるものとして止まる）
+ *   - remoteChanged：リモートの側が分岐点から変えたファイル。読めなかったときは undefined
+ * 止まるときは、コミットしていないファイル（files）と、そのうちリモートも変えたファイル（overlapping。読めなければ undefined）を返す
  */
-export function judgePutBack(facts: {
-  code: number;
-  unmerged: readonly string[];
-  changed: readonly string[];
-}): { kind: "back" } | { kind: "conflict"; files: NonEmpty<string> } | { kind: "failed" } {
-  if (facts.code === 0 && facts.unmerged.length === 0) return { kind: "back" };
-  const files = nonEmpty(facts.unmerged) ?? nonEmpty(facts.changed);
-  return files ? { kind: "conflict", files } : { kind: "failed" };
+export function judgeUncommitted(facts: {
+  uncommitted: readonly string[];
+  behind: number | undefined;
+  remoteChanged: readonly string[] | undefined;
+}): { kind: "go" } | { kind: "stop"; files: NonEmpty<string>; overlapping: string[] | undefined } {
+  const [first, ...rest] = [...facts.uncommitted].sort();
+  if (first === undefined || facts.behind === 0) return { kind: "go" };
+  const files: NonEmpty<string> = [first, ...rest];
+  const remote = facts.remoteChanged && new Set(facts.remoteChanged);
+  return { kind: "stop", files, overlapping: remote && files.filter((f) => remote.has(f)) };
 }
 
 /**
- * 前の dg が退けたままの変更（印が残っている）を、書き込みの入口でどうするかを、事実から決める。
- *   - clear：印だけを消す。退けた変更はもう作業ツリーにある（退けた直後か、取り込む前に戻した直後に落ちた）か、
- *     人が dg の残した ref を消して「片付いた」と伝えた
- *   - apply：作業ツリーに戻す
- *   - stop：戻さずに止める（追跡しているファイルに変更があり、戻すと混ざる）。人がじゃまを除けば、次は apply になる。
- *     取り込みの後に戻した直後に落ちたときも、ここに来る（HEAD が進んでいて inWorktree では見分けられない。変更を捨てても
- *     ref から戻る）
+ * judgeUncommitted が止まると決めたときの失敗。何も取り込まず、push も照合もしていない。直し方は、先にコミットしてから同期し直すこと。
+ * いつコミットするかは人が決める（manual）ので、自分でコミットせずに人に伝えるよう書く
  */
-export function judgeSetAsideLeft(facts: {
-  /** dg が退けた変更を指す ref が残っているか */
-  refKept: boolean;
-  /** 作業ツリーの追跡しているファイルの中身が、退けた変更のコミットと同じか（HEAD が退けたときから進んでいれば、同じにならない） */
-  inWorktree: boolean;
-  /** 作業ツリーの追跡しているファイルに変更があるか */
-  dirty: boolean;
-}): "clear" | "apply" | "stop" {
-  if (!facts.refKept || facts.inWorktree) return "clear";
-  return facts.dirty ? "stop" : "apply";
+export function uncommittedError(stop: {
+  files: readonly string[];
+  overlapping: readonly string[] | undefined;
+}): OperationError {
+  const overlap =
+    stop.overlapping === undefined
+      ? ""
+      : stop.overlapping.length === 0
+        ? " The remote changed none of these files."
+        : ` The remote also changed these files, so they may conflict once committed: ${stop.overlapping.join(", ")}.`;
+  return new OperationError(
+    "UNCOMMITTED_CHANGES",
+    `Uncommitted changes remain in the deguboard worktree and the remote has changes that are not taken in, so the sync stopped before taking them in: ${stop.files.join(", ")}.${overlap} Nothing was taken in, pushed, or reconciled, and the local files are as they were. Do not commit them yourself; tell the human. The human commits them with dg commit, and then runs dg sync (if the two sides then conflict, that sync reports the conflict and how to resolve it; see "When sync stops" in dg guide overview)`,
+  );
 }
 
 /**
  * 解いていない競合が残っているときの直し方（エラーの文と dg guide overview の「When sync stops」）。どの中身を残すかは人が決める。
  * 人が deguboard worktree で書き換えるので dg の外の変更になり、dg adopt で今の状態を基準にしてから同期する。
- * 前の版の dg は退けた変更を git stash に残した（今の版は残さない）。競合の印の間に両側の中身があるので、捨てる案内はしない
+ * 競合の印の間に両側の中身があるので、捨てる案内はしない
  */
 const UNRESOLVED_REMEDY =
   'Do not resolve them yourself; tell the human. In the deguboard worktree, the human edits each file to the content to keep (removing the conflict markers), marks it as resolved with git add <file>, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)';

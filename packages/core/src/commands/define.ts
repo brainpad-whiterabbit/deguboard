@@ -179,8 +179,6 @@ async function runChecked<I extends z.ZodType, O>(
     return { ...result, warnings: [...result.warnings, outsideWarning(check.changes)] };
   if (check?.kind === "rebasing" && !def.write)
     return { ...result, warnings: [...result.warnings, rebaseWarning(check.byDg)] };
-  if (check?.kind === "set_aside" && !def.write)
-    return { ...result, warnings: [...result.warnings, SET_ASIDE_WARNING] };
   return result;
 }
 
@@ -195,10 +193,6 @@ export function rebaseWarning(byDg: boolean): string {
     ? "A rebase that an earlier dg left halfway (it was stopped or timed out) remains in the deguboard worktree, so what was read may be halfway. The next dg command that writes aborts it"
     : `A rebase started outside dg is in progress in the deguboard worktree, so what was read may be halfway, and dg commands that write stop. ${REBASE_REMEDY}`;
 }
-
-/** 読むだけのコマンドが、前の dg が退けたままの変更を見つけたときの警告（読んだデータには、その変更が入っていない） */
-const SET_ASIDE_WARNING =
-  "Uncommitted changes that an earlier dg set aside for a sync (it was stopped, or could not put them back) are not back in the deguboard worktree, so what was read does not include them. Nothing is lost: the next dg command that writes puts them back, or says how";
 
 /**
  * 読むだけで済んだときの、dg の外の変更の警告（runCommand と、検査を自分で扱う pr ready が使う）。

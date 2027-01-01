@@ -1,4 +1,4 @@
-// 単体：解いていない競合が残っているかの判定（unresolved-judge.ts）。git を動かさず、読んだ事実の組み合わせを確かめる。
+// 単体：解いていない競合をデータに残さない・送らないための判定（unresolved-judge.ts）。git を動かさず、読んだ事実の組み合わせを確かめる。
 // git を通す経路の代表は packages/cli/src/sync-uncommitted-conflict.test.ts
 
 import { describe, expect, it } from "vitest";
@@ -7,8 +7,8 @@ import {
   hasConflictMarkers,
   isUnmergedStatus,
   judgeIntegration,
-  judgePutBack,
-  judgeSetAsideLeft,
+  judgeUncommitted,
+  uncommittedError,
   unresolvedError,
   unresolvedFiles,
 } from "./unresolved-judge.js";
@@ -106,84 +106,107 @@ describe("unresolvedFiles", () => {
   });
 });
 
-describe("judgeIntegration", () => {
+describe("judgeIntegration（rebase が 0 以外で終わった後）", () => {
   it.each([
-    // rebase の終了コード, 未解決のファイル, 追跡していないファイルと相手の足したファイルの重なり, 結果, 競合として返すファイル
-    [0, [], [], "done", undefined],
-    // 0 で終わったら、ほかの 2 つは読まない（渡されても見ない）
-    [0, ["config.yaml"], ["labels.yaml"], "done", undefined],
-    [1, ["tickets/t1.md"], [], "conflict", ["tickets/t1.md"]],
-    // 未解決のファイルがあれば、コミットの競合
-    [1, ["tickets/t1.md"], ["labels.yaml"], "conflict", ["tickets/t1.md"]],
-    [1, [], ["labels.yaml"], "untracked", ["labels.yaml"]],
-    [128, [], ["labels.yaml", "workflow.yaml"], "untracked", ["labels.yaml", "workflow.yaml"]],
-    // 競合も重なりもない失敗は、成功にも競合にもしない（競合のファイルが空の失敗を作らない）
-    [1, [], [], "failed", undefined],
-    [128, [], [], "failed", undefined],
-    // 時間切れ（-1）も同じ
-    [-1, [], [], "failed", undefined],
-  ] as const)(
-    "終了コード %i・未解決 %j・重なり %j → %s %j",
-    (code, unmerged, blocked, kind, files) => {
-      expect(judgeIntegration({ code, unmerged, halfway: false, blocked })).toEqual(
-        files === undefined ? { kind } : { kind, files },
-      );
-    },
-  );
+    // 未解決のファイル, 中止した後も途中の状態が残っているか, 結果
+    [["tickets/t1.md"], false, { kind: "conflict", files: ["tickets/t1.md"] }],
+    [
+      ["config.yaml", "tickets/t1.md"],
+      false,
+      { kind: "conflict", files: ["config.yaml", "tickets/t1.md"] },
+    ],
+    // 競合で止まって中止できなかったときも、競合のファイルを返す
+    [["tickets/t1.md"], true, { kind: "conflict", files: ["tickets/t1.md"] }],
+    // 未解決のファイルのない失敗は、成功にも競合にもしない（競合のファイルが空の失敗を作らない）
+    [[], false, { kind: "failed" }],
+    [[], true, { kind: "halfway" }],
+  ] as const)("未解決 %j・途中の状態が残った %s → %j", (unmerged, halfway, expected) => {
+    expect(judgeIntegration({ unmerged, halfway })).toEqual(expected);
+  });
+});
 
+describe("judgeUncommitted", () => {
+  const go = { kind: "go" };
   it.each([
-    // rebase の終了コード, 未解決のファイル, 重なり, 結果（中止できずに途中の状態が残ったとき）
-    [1, [], [], { kind: "halfway" }],
-    // 重なりは読んでいない（渡されても、途中の状態が先）
-    [1, [], ["labels.yaml"], { kind: "halfway" }],
-    // 競合で止まって中止できなかったときは、競合のファイルを返す
-    [1, ["tickets/t1.md"], [], { kind: "conflict", files: ["tickets/t1.md"] }],
-    // 0 で終わっていれば見ない
-    [0, [], [], { kind: "done" }],
+    // コミットしていないファイル, 取り込んでいないコミット数, リモートが変えたファイル, 結果
+    // コミットしていない変更がなければ、リモートに何があっても進む
+    [[], 0, [], go],
+    [[], 3, ["config.yaml"], go],
+    [[], undefined, undefined, go],
+    // リモートに新しい変更がなければ、コミットしていない変更を残したまま進む
+    [["config.yaml"], 0, [], go],
+    [["config.yaml", "labels.yaml"], 0, undefined, go],
+    // 両方あれば止まる。重なるファイルがあってもなくても同じ（項目がぶつかるかは見ない）
+    [
+      ["config.yaml"],
+      1,
+      ["config.yaml"],
+      { kind: "stop", files: ["config.yaml"], overlapping: ["config.yaml"] },
+    ],
+    [
+      ["tickets/t1.md", "config.yaml", "labels.yaml"],
+      2,
+      ["tickets/t1.md", "tickets/t2.md", "labels.yaml"],
+      {
+        kind: "stop",
+        files: ["config.yaml", "labels.yaml", "tickets/t1.md"],
+        overlapping: ["labels.yaml", "tickets/t1.md"],
+      },
+    ],
+    [
+      ["config.yaml"],
+      1,
+      ["tickets/t1.md"],
+      { kind: "stop", files: ["config.yaml"], overlapping: [] },
+    ],
+    // リモートが変えたファイルを読めなくても止まる（重なりは分からない）
+    [
+      ["config.yaml"],
+      1,
+      undefined,
+      { kind: "stop", files: ["config.yaml"], overlapping: undefined },
+    ],
+    // 取り込んでいないコミットを数えられなかったときは、あるものとして止まる
+    [
+      ["config.yaml"],
+      undefined,
+      ["config.yaml"],
+      { kind: "stop", files: ["config.yaml"], overlapping: ["config.yaml"] },
+    ],
+    [
+      ["config.yaml"],
+      undefined,
+      undefined,
+      { kind: "stop", files: ["config.yaml"], overlapping: undefined },
+    ],
   ] as const)(
-    "途中の状態が残った：終了コード %i・未解決 %j・重なり %j → %j",
-    (code, unmerged, blocked, expected) => {
-      expect(judgeIntegration({ code, unmerged, halfway: true, blocked })).toEqual(expected);
+    "未コミット %j・未取り込み %s・リモートの変更 %j → %j",
+    (uncommitted, behind, remoteChanged, expected) => {
+      expect(judgeUncommitted({ uncommitted, behind, remoteChanged })).toEqual(expected);
     },
   );
 });
 
-describe("judgePutBack", () => {
-  it.each([
-    // stash apply の終了コード, 未解決のファイル, 退けた変更のファイル, 結果, 競合として返すファイル
-    [0, [], [], "back", undefined],
-    [1, ["config.yaml"], ["config.yaml", "workflow.yaml"], "conflict", ["config.yaml"]],
-    // 未解決のファイルがないのに戻せなかったとき（ぶつかり方が分からない）は、退けた変更のファイル
-    [1, [], ["config.yaml", "workflow.yaml"], "conflict", ["config.yaml", "workflow.yaml"]],
-    // 0 で終わっても未解決のファイルが残っていれば、戻っていない
-    [0, ["config.yaml"], ["config.yaml"], "conflict", ["config.yaml"]],
-    [1, [], [], "failed", undefined],
-  ] as const)(
-    "終了コード %i・未解決 %j・退けた変更 %j → %s %j",
-    (code, unmerged, changed, kind, files) => {
-      expect(judgePutBack({ code, unmerged, changed })).toEqual(
-        files === undefined ? { kind } : { kind, files },
-      );
-    },
-  );
-});
+describe("uncommittedError", () => {
+  const lead = "so the sync stopped before taking them in: config.yaml, tickets/t1.md. ";
+  const after =
+    "Nothing was taken in, pushed, or reconciled, and the local files are as they were. Do not commit them yourself; tell the human. The human commits them with dg commit, and then runs dg sync (";
 
-describe("judgeSetAsideLeft", () => {
   it.each([
-    // dg の ref が残っているか, 作業ツリーが退けた変更と同じか, 追跡しているファイルに変更があるか, 結果
-    [true, false, false, "apply"],
-    // 別の変更があるところには戻さない（混ざる）
-    [true, false, true, "stop"],
-    // もう作業ツリーにある（退けた直後か、取り込む前に戻した直後に落ちた）
-    [true, true, true, "clear"],
-    [true, true, false, "clear"],
-    // 人が ref を消して、片付いたと伝えた
-    [false, false, false, "clear"],
-    [false, false, true, "clear"],
+    // リモートも変えたファイル, コミットしていないファイルの後に続く文
+    [
+      ["tickets/t1.md"],
+      "The remote also changed these files, so they may conflict once committed: tickets/t1.md. ",
+    ],
+    [[], "The remote changed none of these files. "],
+    [undefined, ""],
   ] as const)(
-    "ref %s・作業ツリーにある %s・ほかの変更 %s → %s",
-    (refKept, inWorktree, dirty, expected) => {
-      expect(judgeSetAsideLeft({ refKept, inWorktree, dirty })).toBe(expected);
+    "リモートも変えたファイル %j：ファイルと、先にコミットする手順を示す",
+    (overlapping, middle) => {
+      const e = uncommittedError({ files: ["config.yaml", "tickets/t1.md"], overlapping });
+      expect(e.code).toBe("UNCOMMITTED_CHANGES");
+      expect(e.exitCode).toBe(1);
+      expect(e.message).toContain(`${lead}${middle}${after}`);
     },
   );
 });

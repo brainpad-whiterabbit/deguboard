@@ -251,7 +251,7 @@ containers:
   git-integration:
     name: Git との結合
     level: 結合
-    viewpoints: [A2, A3, C1, C3, C4, D1, D2, D3, D4, D5, D6]
+    viewpoints: [A2, A3, C3, C4, D1, D2, D3, D4, D5]
   command-integration:
     name: 操作の結合
     level: 結合
@@ -419,14 +419,13 @@ frames:
   change-merge:
     name: 変更の統合
     container: git-integration
-    viewpoints: [C1, C4, D4, D5, D6]
-    varies: 両側の変更（同じ項目・違う項目）× 手元の変更の状態（コミット済み・未コミット・未追跡）× 途中の失敗・割り込み × dg の版 × 外の変更 × 取り込み方（自動・人の操作）
+    viewpoints: [C4, D4, D5]
+    varies: 両側の変更（同じ項目・違う項目）× 手元の変更の状態（コミット済み・未コミット・未追跡）× dg の版 × 外の変更 × 取り込み方（自動・人の操作）
     priority: 高
     # まだ移していない：下は SY-10（t1635）で足したテストだけ。今あるテスト（packages/core/src/git/merge.test.ts・renumber.test.ts・
     # git.test.ts など）との突き合わせはまだしていない
     tests:
       - packages/cli/src/sync-uncommitted-conflict.test.ts
-      - packages/core/src/git/set-aside.test.ts
   reconcile-facts:
     name: 照合の事実
     container: git-integration

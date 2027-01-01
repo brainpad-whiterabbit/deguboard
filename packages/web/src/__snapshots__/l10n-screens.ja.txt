@@ -314,7 +314,7 @@ manual
 commit.mode
 [aria-label] 選んでいる値の説明
 manual
-dg commit と即時の操作のときだけコミットする（作業ツリーに残した変更も一緒にコミットする）
+dg commit と即時の操作のときだけコミットする（作業ツリーに残した変更も一緒にコミットする）。コミットしていない変更が残る間、dg sync はリモートの変更を取り込まない
 commit.mode
 push の仕方
 [title] 既定の auto に戻す

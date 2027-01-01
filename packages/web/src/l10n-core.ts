@@ -119,9 +119,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "claim が作った作業 worktree で最初に回す準備のコマンドの引数配列（例 [mise, run, setup]）。空なら何も回さない。失敗しても claim は成功し、warnings に失敗と手で回すコマンドを出す",
     },
   // commit.mode
-  "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations. Immediate operations (creating, claiming, starting or reopening an Iteration, or a dg ticket move that adds the ticket to an Iteration or starts one; recording an approval given with --approved-by, the reason of --override, or --auto, except by dg pr ready and dg pr merge, which record it on the PR; recording a checkpoint, the Workflow, or a merge by dg merge; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree":
+  "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations (while uncommitted changes remain, dg sync does not take remote changes in). Immediate operations (creating, claiming, starting or reopening an Iteration, or a dg ticket move that adds the ticket to an Iteration or starts one; recording an approval given with --approved-by, the reason of --override, or --auto, except by dg pr ready and dg pr merge, which record it on the PR; recording a checkpoint, the Workflow, or a merge by dg merge; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree":
     {
-      ja: "each: 書き込みのたびにコミット / batch: 作業ツリーに残し、dg commit・dg sync・即時の操作がまとめてコミット / manual: dg commit と即時の操作だけ。即時の操作（作成・claim・Iteration の開始と再開・チケットを Iteration に入れるか Iteration を開始する dg ticket move、--approved-by で渡した承認・--override の理由・--auto の記録（PR に記録する dg pr ready と dg pr merge を除く）、関所・Workflow・dg merge のマージの記録、データの置き場所の変更）は、どの値でもすぐコミットして push し、作業ツリーに残した変更も一緒に送る",
+      ja: "each: 書き込みのたびにコミット / batch: 作業ツリーに残し、dg commit・dg sync・即時の操作がまとめてコミット / manual: dg commit と即時の操作だけ（コミットしていない変更が残る間、dg sync はリモートの変更を取り込まない）。即時の操作（作成・claim・Iteration の開始と再開・チケットを Iteration に入れるか Iteration を開始する dg ticket move、--approved-by で渡した承認・--override の理由・--auto の記録（PR に記録する dg pr ready と dg pr merge を除く）、関所・Workflow・dg merge のマージの記録、データの置き場所の変更）は、どの値でもすぐコミットして push し、作業ツリーに残した変更も一緒に送る",
     },
   // push.mode
   "auto: push on every commit / manual: dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)":
@@ -387,9 +387,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Commit on every write": { ja: "書き込みのたびにコミットする" },
   "Leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together":
     { ja: "作業ツリーに残し、dg commit・dg sync・即時の操作でまとめてコミットする" },
-  "Commit only on dg commit and immediate operations, which also commit the changes left in the working tree":
+  "Commit only on dg commit and immediate operations, which also commit the changes left in the working tree. While uncommitted changes remain, dg sync does not take remote changes in":
     {
-      ja: "dg commit と即時の操作のときだけコミットする（作業ツリーに残した変更も一緒にコミットする）",
+      ja: "dg commit と即時の操作のときだけコミットする（作業ツリーに残した変更も一緒にコミットする）。コミットしていない変更が残る間、dg sync はリモートの変更を取り込まない",
     },
   // push.mode（auto・manual）
   "Push on every commit": { ja: "コミットのたびに push する" },

@@ -7,6 +7,7 @@ export type OperationErrorCode =
   | "CLAIM_LOST"
   | "BRANCH_IN_USE"
   | "SYNC_CONFLICT"
+  | "UNCOMMITTED_CHANGES"
   | "PUSH_FAILED"
   | "VALIDATION_FAILED"
   | "GIT_ERROR"

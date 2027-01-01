@@ -15,7 +15,6 @@ import {
 } from "./merge.js";
 import { DG_COMMIT_TRAILER, inspectOutsideLocked, recordBaseline } from "./outside.js";
 import { abortRebase, markRebase, rebaseInProgress, unmarkRebase } from "./rebase.js";
-import { putBack, restoreSetAside, type SetAside, setAside, unmergedFiles } from "./set-aside.js";
 import { dataRemoteRef, type GitRepo } from "./repo.js";
 import { type ExecResult, GitError, runGit } from "./run.js";
 import { nextSyncCountStep, type SyncCountAttempt, type SyncCountFacts } from "./sync-judge.js";
@@ -48,13 +47,8 @@ export type FetchResult = { ok: true; remoteBranch: boolean } | { ok: false; det
 export type IntegrateResult =
   /** unpushed は、取り込む前の HEAD に、まだ送っていないコミットがあったか。分岐点を読んだときだけ入る */
   | { ok: true; changed: boolean; head?: string; unpushed?: boolean }
-  /**
-   * conflicts は 1 件以上（競合のファイルが空の失敗は、成功と取り違えるので作れない）。
-   * uncommitted は、コミットしていない変更が取り込んだ変更とぶつかったとき。手元のコミットはぶつかっていない。そのうち untracked は、
-   * 追跡していないファイルと同じパスを相手が足していて、取り込みを始められなかったとき。
-   * どの競合でも、HEAD と作業ツリーは取り込む前に戻っている
-   */
-  | { ok: false; conflicts: NonEmpty<string>; uncommitted?: true; untracked?: true }
+  /** conflicts は 1 件以上（競合のファイルが空の失敗は、成功と取り違えるので作れない）。HEAD は取り込む前に戻っている */
+  | { ok: false; conflicts: NonEmpty<string> }
   /**
    * rebase が競合ではなく止まり（git が殺された、など）、中止もできずに途中の状態が残った。HEAD は途中のもので、手元のコミットは
    * ブランチに残っている。次の書き込みの入口が取り消す（SY-9）。競合ではないので、呼び出し側は halfway を見て、成功とも競合とも
@@ -66,11 +60,6 @@ export type IntegrateResult =
 export const HALFWAY_TEXT =
   "The remote changes could not be taken in: git rebase was stopped and is left halfway in the deguboard worktree. Local commits are kept and nothing was pushed. The next dg command that writes aborts the rebase, so run dg sync again";
 
-/** テストが取り込みの途中に割り込むためのフック。afterSetAside は変更を退けた後（rebase の前）、afterRebase は rebase の後（戻す前） */
-export interface IntegrateHooks {
-  afterSetAside?: () => Promise<void>;
-  afterRebase?: () => Promise<void>;
-}
 /** 取り込みでドライバが解いた 1 件と、そのファイル（integrateLogged の結果） */
 export type ResolvedFile = ResolvedField & { file: string };
 export type PushResult =
@@ -184,10 +173,11 @@ async function relatedHistory(repo: GitRepo): Promise<{ related: boolean; base?:
 
 /**
  * データのリモートのデータのブランチ（dataRemoteRef）に rebase する。競合したら中止してローカルのコミットを残す（SY-4）。
- * opts.setAside なら、コミットしていない変更を dg が自分で退けてから rebase し、後で戻す（set-aside.ts。git rebase --autostash は
- * 使わない）。戻すときに取り込んだ変更とぶつかったら、取り込む前の状態に戻して競合として返す（SY-10）。
- * 追跡していないファイルは退けない。相手が同じパスを足していて rebase が始まらなかったときも、競合として返す。
- * rebase が競合でも重なりでもない理由で失敗したら、成功にも競合にもせず GIT_ERROR を投げる。
+ * コミットしていない変更は退けない（--no-autostash。git の設定 rebase.autoStash にもよらない）：取り込んだ変更とぶつかると、
+ * git は競合の印をファイルに書いて終了コード 0 で終わるため。取り込むものがあるのに未コミットの変更が残るときは、
+ * 呼び出し側が rebase の前に止める（SY-10）。その後に作業ツリーが変わっていれば、git は rebase を始めずに失敗する。
+ * rebase が競合でない理由で失敗したら、成功にも競合にもせず、GIT_ERROR を投げるか、途中の状態が残ったこと（halfway）を返す
+ * （unresolved-judge.ts の judgeIntegration）。
  * 共通の祖先がなく両側がデータを持つときは、rebase の前に requireRelatedHistory が止める。
  * frontmatter の別々のフィールドの変更はマージドライバ（merge.ts）が解く。.gitattributes がまだリモートにない間も効くよう、
  * deguboard-local/ の属性ファイルを core.attributesFile で渡す。
@@ -197,13 +187,7 @@ async function relatedHistory(repo: GitRepo): Promise<{ related: boolean; base?:
  */
 export async function integrate(
   repo: GitRepo,
-  opts: {
-    setAside?: boolean;
-    resolve?: ResolveSide;
-    log?: string;
-    known?: IntegrateKnown;
-    hooks?: IntegrateHooks;
-  } = {},
+  opts: { resolve?: ResolveSide; log?: string; known?: IntegrateKnown } = {},
 ): Promise<IntegrateResult> {
   if (!repo.dataRemote) return { ok: true, changed: false };
   // 分岐点（読んだときだけ）
@@ -224,11 +208,11 @@ export async function integrate(
     `core.attributesFile=${attributesFile(repo)}`,
     "rebase",
     "--no-keep-empty",
+    "--no-autostash",
     dataRemoteRef(repo),
   ];
   // rebase はリモートの先端にローカルのコミットを積み直すので、ドライバの ours（%A）がリモート、theirs（%B）がローカルになる。
-  // 自動で解いたフィールド（同じ status の時刻）も log に書くので、--resolve でなくても log を渡す。
-  // 退けた変更を戻すとき（putBack）にも同じものを渡す
+  // 自動で解いたフィールド（同じ status の時刻）も log に書くので、--resolve でなくても log を渡す
   const env: Record<string, string> | undefined = opts.log
     ? {
         ...(opts.resolve
@@ -240,91 +224,42 @@ export async function integrate(
   // 時間切れや例外でも中止してから失敗を返す（途中の HEAD を基準に記録したり、その上でコミットしたりしない）。
   // dg ごと殺されたときに備えて印を置き、次の書き込みの入口（settleRebase）が取り消せるようにする（t753）
   await markRebase(repo);
-  // 退けたままの変更（印が残っている）。作業ツリーに戻したか、戻すのを試みたら undefined にする
-  let aside: SetAside | undefined;
   try {
-    aside = opts.setAside ? await setAside(repo) : undefined;
-    // 取り込む前の HEAD。変更を退けたときは、退けたときの HEAD を使う：呼び出し側が fetch の前に読んだ known.head は、
-    // その後に dg の外でコミットが積まれていると古い
-    const before =
-      aside?.head ?? (opts.setAside ? undefined : opts.known?.head) ?? (await headSha(repo));
+    const before = opts.known?.head ?? (await headSha(repo));
     // 分岐点が取り込む前の HEAD と同じなら、まだ送っていないコミットはない
     const unpushed = base === undefined ? {} : { unpushed: base !== before };
-    await opts.hooks?.afterSetAside?.();
-    const result = await git(repo, args, { allowFailure: true, ...(env ? { env } : {}) });
-    await opts.hooks?.afterRebase?.();
-    // 未解決のファイルは中止の前に読む。追跡していないファイルとの重なりは、中止して HEAD が取り込む前に戻ってから読む
-    const unmerged = result.code === 0 ? [] : await unmergedFiles(repo);
-    if (result.code !== 0) await abortRebase(repo);
-    const halfway = result.code !== 0 && (await rebaseInProgress(repo));
-    const blocked =
-      result.code !== 0 && unmerged.length === 0 && !halfway ? await untrackedInTheWay(repo) : [];
-    const outcome = judgeIntegration({ code: result.code, unmerged, halfway, blocked });
-    if (outcome.kind !== "done") {
-      // 中止した後の HEAD は取り込む前のもの。退けた変更は、その上にぶつからずに戻る。中止できずに途中の状態が残ったときは
-      // 戻さない（途中の HEAD に戻すと、後の中止が消す）。印と ref が残り、次の書き込みの入口が rebase を取り消してから戻す
-      const left = aside;
-      aside = undefined;
-      if (left && !halfway) await restoreSetAside(repo, left);
-      if (outcome.kind === "halfway") return { ok: false, conflicts: [], halfway: true };
-      if (outcome.kind === "failed")
-        throw new OperationError(
-          "GIT_ERROR",
-          "The remote changes could not be taken in: git rebase failed, and it is not a conflict. Nothing was taken in or pushed, and the local commits and uncommitted changes are as they were",
-          result.stderr.trim(),
-        );
-      return outcome.kind === "untracked"
-        ? { ok: false, conflicts: outcome.files, uncommitted: true, untracked: true }
-        : { ok: false, conflicts: outcome.files };
-    }
-    if (aside) {
-      const left = aside;
-      aside = undefined;
-      // 取り込んだ変更とぶつかったら、取り込む前の状態に戻して競合として返す：競合の印の入ったファイルを作業ツリーに残さず、
-      // 相手の変更は追跡 ref に残るので、どちらの変更も失わない（コミットの競合で rebase を中止したときと同じ形）
-      const conflicts = await putBack(repo, left, env);
-      if (conflicts) {
-        await restoreSetAside(repo, left);
-        return { ok: false, conflicts, uncommitted: true };
-      }
-    }
+    const result = await git(repo, args, { allowFailure: true, ...(env ? { env } : {}) }).catch(
+      async (e: unknown) => {
+        await abortRebase(repo);
+        throw e;
+      },
+    );
     // rebase が先頭を動かしたかは、終わった後に読み直さないと分からない
-    const head = await headSha(repo);
-    return { ok: true, changed: head !== before, head, ...unpushed };
-  } catch (e) {
-    // 時間切れや例外：rebase を中止し、退けた変更がまだ戻っていなければ戻すことを試みる。戻せなくても、印と ref が残り、
-    // 次の書き込みの入口が戻すか止める（元の失敗を投げる）
-    await abortRebase(repo);
-    if (aside && !(await rebaseInProgress(repo)))
-      await restoreSetAside(repo, aside).catch(() => undefined);
-    throw e;
+    if (result.code === 0) {
+      const head = await headSha(repo);
+      return { ok: true, changed: head !== before, head, ...unpushed };
+    }
+    let unmerged: string[];
+    try {
+      unmerged = (
+        await git(repo, ["diff", "--name-only", "--diff-filter=U"], { allowFailure: true })
+      ).stdout
+        .split("\n")
+        .filter(Boolean);
+    } finally {
+      await abortRebase(repo);
+    }
+    const outcome = judgeIntegration({ unmerged, halfway: await rebaseInProgress(repo) });
+    if (outcome.kind === "conflict") return { ok: false, conflicts: outcome.files };
+    if (outcome.kind === "halfway") return { ok: false, conflicts: [], halfway: true };
+    throw new OperationError(
+      "GIT_ERROR",
+      "The remote changes could not be taken in: git rebase failed, and it is not a conflict. Nothing was taken in or pushed, and the local commits and uncommitted changes are as they were",
+      result.stderr.trim(),
+    );
   } finally {
     await unmarkRebase(repo);
   }
-}
-
-/**
- * 追跡していないファイルのうち、相手（追跡 ref）が足したファイルと同じパスのもの。git は、追跡していないファイルを上書きする
- * rebase を始めずに 0 以外で終わる（未解決のファイルは残らない）。HEAD が取り込む前のときに呼ぶ。無視したファイルは見ない
- * （git が上書きしてよいものとして扱う）
- */
-async function untrackedInTheWay(repo: GitRepo): Promise<string[]> {
-  const list = async (args: string[]) =>
-    (await git(repo, args, { allowFailure: true })).stdout.split("\0").filter(Boolean);
-  const untracked = await list(["ls-files", "--others", "--exclude-standard", "-z"]);
-  if (untracked.length === 0) return [];
-  const added = new Set(
-    await list([
-      "diff",
-      "--name-only",
-      "-z",
-      "--no-renames",
-      "--diff-filter=A",
-      "HEAD",
-      dataRemoteRef(repo),
-    ]),
-  );
-  return untracked.filter((f) => added.has(f)).sort();
 }
 
 /**
@@ -333,7 +268,7 @@ async function untrackedInTheWay(repo: GitRepo): Promise<string[]> {
  * push の前に、まだ送っていないコミットがある（か、ないと分かっていない）ときだけ呼ぶ。追跡 ref がなければ HEAD の全部を見る。
  * git grep で印の始まりの行があるファイルに絞ってから、中身を hasConflictMarkers で確かめる
  */
-export async function markedInUnpushed(repo: GitRepo): Promise<string[]> {
+async function markedInUnpushed(repo: GitRepo): Promise<string[]> {
   if (!repo.dataRemote) return [];
   const changed = await git(
     repo,
@@ -396,6 +331,26 @@ async function aheadBehind(repo: GitRepo): Promise<{ ahead: number; behind: numb
 }
 
 /**
+ * リモートの側の、まだ取り込んでいない変更：コミット数（behind）と、分岐点から変えたファイル（remoteChanged）。
+ * dg sync が、コミットしていない変更が残るときにだけ、取り込みの前に読む（unresolved-judge.ts の judgeUncommitted に渡す）。
+ * 読めなかったものは undefined
+ */
+export async function incomingChanges(
+  repo: GitRepo,
+): Promise<{ behind: number | undefined; remoteChanged: string[] | undefined }> {
+  const counted = await aheadBehind(repo);
+  const changed = await git(
+    repo,
+    ["diff", "--name-only", "-z", "--no-renames", `HEAD...${dataRemoteRef(repo)}`],
+    { allowFailure: true },
+  );
+  return {
+    behind: counted instanceof GitError ? undefined : counted.behind,
+    remoteChanged: changed.code === 0 ? changed.stdout.split("\0").filter(Boolean) : undefined,
+  };
+}
+
+/**
  * 自動の取り込み（fastForwardIfClean）の結果。pulled は進めた、nothing は取り込むものがない（リモートがない・数えられないも含む）、
  * blocked は取り込むものがあるのに進めなかった（人の同期が要る）
  */
@@ -416,7 +371,7 @@ export async function fastForwardIfClean(repo: GitRepo): Promise<FastForwardResu
   const counted = await aheadBehind(repo);
   if (counted instanceof GitError || counted.behind === 0) return "nothing";
   if (counted.ahead !== 0) return "blocked";
-  // 途中の rebase は rebasing、前の dg が退けたままの変更は set_aside で返る。state がないのは基準がまだないとき
+  // 途中の rebase は rebasing で返る。state がないのは基準がまだないとき
   const { check, state } = await inspectOutsideLocked(repo);
   if (check.kind !== "clean" || !state || Object.keys(state.dirty).length > 0) return "blocked";
   const merged = await git(repo, ["merge", "--ff-only", "--quiet", remote], { allowFailure: true });
@@ -431,12 +386,11 @@ const RESOLVE_LOG = "resolve-log.jsonl";
 
 /**
  * integrate に、ドライバが自動で解いたフィールドのログを付けて呼ぶ。全ての書き込みと sync の取り込みはこれを使い、
- * 自動で解いた時刻を警告に出せるようにする（SY-4）。取り込みを中止したとき・退けた変更がぶつかって取り込む前に戻したときは、
- * 解いた分も捨てられたので、resolved は空にする
+ * 自動で解いた時刻を警告に出せるようにする（SY-4）。取り込みを中止したときは解いた分も捨てられたので、resolved は空にする
  */
 export async function integrateLogged(
   repo: GitRepo,
-  opts: { setAside?: boolean; resolve?: ResolveSide; known?: IntegrateKnown } = {},
+  opts: { resolve?: ResolveSide; known?: IntegrateKnown } = {},
 ): Promise<{ result: IntegrateResult; resolved: ResolvedFile[] }> {
   const log = path.join(repo.localDir, RESOLVE_LOG);
   await writeFile(log, "");
@@ -473,39 +427,27 @@ export interface ConflictField {
  * 中止した後（HEAD がローカルの先頭に戻った後）に呼ぶ。ドライバの対象でないファイル（merge.ts の isMergeDriverPath）と、
  * 片側にないファイル（add/add・削除）は行単位のマージなので入れない（両側が作った語彙のファイルだけは入れる）。
  * ローカルの途中のコミットで変えて先頭で分岐点の値に戻したフィールドは、先頭どうしではぶつからないので入らない。
- * manual でコミットしていない変更は HEAD にないので、opts.uncommitted を渡したときだけ入る：ローカルの側を HEAD ではなく
- * 作業ツリー（追跡しているファイルの今の中身）で比べる。コミットしていない変更がぶつかって取り込みを戻した後に使う
+ * manual でコミットしていない変更も HEAD にないので入らない
  */
-export async function conflictFields(
-  repo: GitRepo,
-  opts: { uncommitted?: boolean } = {},
-): Promise<ConflictField[]> {
+export async function conflictFields(repo: GitRepo): Promise<ConflictField[]> {
   if (!repo.dataRemote) return [];
   const remote = dataRemoteRef(repo);
   const mb = await git(repo, ["merge-base", "HEAD", remote], { allowFailure: true });
   if (mb.code !== 0) return [];
   const base = mb.stdout.trim();
-  // to を省くと、分岐点と作業ツリーを比べる
-  const changed = async (to?: string) =>
-    (await git(repo, ["diff", "--name-only", "--no-renames", base, ...(to ? [to] : [])])).stdout
+  const changed = async (to: string) =>
+    (await git(repo, ["diff", "--name-only", "--no-renames", base, to])).stdout
       .split("\n")
       .filter(Boolean);
-  const [local, upstream] = await Promise.all([
-    changed(opts.uncommitted ? undefined : "HEAD"),
-    changed(remote),
-  ]);
+  const [local, upstream] = await Promise.all([changed("HEAD"), changed(remote)]);
   const both = local.filter((f) => upstream.includes(f) && isMergeDriverPath(f));
   const show = async (rev: string, file: string) => {
     const r = await git(repo, ["show", `${rev}:${file}`], { allowFailure: true });
     return r.code === 0 ? r.stdout : undefined;
   };
-  const showLocal = (file: string) =>
-    opts.uncommitted
-      ? readFile(path.join(repo.dataDir, file), "utf8").catch(() => undefined)
-      : show("HEAD", file);
   const fields: ConflictField[] = [];
   for (const file of both) {
-    const [at, l, r] = await Promise.all([show(base, file), showLocal(file), show(remote, file)]);
+    const [at, l, r] = await Promise.all([base, "HEAD", remote].map((rev) => show(rev, file)));
     // 分岐点にない語彙のファイルは、ドライバと同じく空のマッピングとして比べる（mergeBase）
     const o = mergeBase(file, at);
     if (o === undefined || l === undefined || r === undefined) continue;

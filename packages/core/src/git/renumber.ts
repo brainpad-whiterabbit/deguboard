@@ -91,7 +91,9 @@ export async function renumberProvisional(
   };
   let r: Awaited<ReturnType<typeof integrateLogged>>;
   try {
-    r = await integrateLogged(repo, { setAside: pending.size > 0 });
+    // dg sync は、コミットしていない変更が残るときはここへ来ない（取り込みの前に止まるか、取り込まない）。pending は、その後に
+    // 人が作業ツリーを変えたときだけ残る。そのときは rebase が始まらずに失敗するので、下で元の先端と pending に戻る
+    r = await integrateLogged(repo);
   } catch (e) {
     await restore();
     throw e;

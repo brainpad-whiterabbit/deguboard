@@ -21,7 +21,6 @@ import { lockHeld } from "./lock.js";
 import { rebaseInProgress, rebaseLeftByDg } from "./rebase.js";
 import { dataRemoteRef, type GitRepo } from "./repo.js";
 import { runGit } from "./run.js";
-import { setAsidePending } from "./set-aside.js";
 import { CONFIG_FILE } from "../storage/paths.js";
 import { hasConflictMarkers, isUnmergedStatus, unresolvedFiles } from "./unresolved-judge.js";
 
@@ -64,12 +63,7 @@ export interface OutsideChanges {
 export type OutsideCheck =
   | { kind: "clean"; initial: boolean }
   | { kind: "found"; changes: OutsideChanges }
-  | { kind: "rebasing"; byDg: boolean }
-  /**
-   * 前の dg が取り込みの前に退けた変更が、作業ツリーに戻らないまま残っている（set-aside.ts）。作業ツリーは基準と違って見えるが
-   * 外の変更ではないので比べない。書き込みの入口（settleRebase）が戻すか、戻せなければ止める
-   */
-  | { kind: "set_aside" };
+  | { kind: "rebasing"; byDg: boolean };
 
 /** ある時点で読んだ HEAD と作業ツリーの変更（dirtyFiles）。HEAD か作業ツリーが変わるまで正しい */
 export interface WorktreeState {
@@ -171,56 +165,10 @@ export async function dirtyFiles(repo: GitRepo): Promise<Record<string, string>>
 export async function recordBaseline(repo: GitRepo, known: { head?: string } = {}): Promise<void> {
   // 途中の HEAD を基準にしない（中止できずに残った rebase を、次の書き込みの入口が片付けるまで基準を動かさない）
   if (await rebaseInProgress(repo)) return;
-  // 取り込みの前に退けた変更がまだ戻っていない間も、基準を動かさない（退けて空になった作業ツリーを基準にすると、
-  // 次の書き込みの入口が戻した変更が、dg の外の変更に見える。set-aside.ts）
-  if (await setAsidePending(repo)) return;
   const head = known.head ?? (await headOf(repo));
   if (head === undefined) return;
   const baseline: OutsideBaseline = { head, dirty: await dirtyFiles(repo) };
   await writeFileAtomic(baselinePath(repo), `${JSON.stringify(baseline)}\n`);
-}
-
-/**
- * 書き込みの入口が、前の dg の退けた変更を自分で作業ツリーに戻した後の基準を、事実から決める（acceptPutBack）。
- * 落ちた dg がしたこと（取り込みと、戻した変更）だけを基準に入れ、その間の人の変更は入れない：
- *   - 作業ツリー：戻した変更のファイル（files）だけを今の中身（now）にする。取り込んだ変更と統合されて、退ける前と中身が違いうる。
- *     ほかのファイルは前の基準のままにするので、人が足した・書き換えたファイルは、続く確かめが外の変更として見つける
- *   - HEAD：前の基準が今の HEAD の祖先でないとき（落ちた dg の rebase が、まだ送っていないコミットを積み直した）だけ、
- *     追跡 ref の先端（rebasedOnto。今の HEAD の祖先のときだけ渡す）に進める。その上の印のないコミットは、続く確かめが見つける
- */
-export function baselineAfterPutBack(facts: {
-  baseline: OutsideBaseline;
-  /** 戻した変更のファイル */
-  files: readonly string[];
-  /** 今の作業ツリーの変更（dirtyFiles） */
-  now: Readonly<Record<string, string>>;
-  /** 前の基準の HEAD が今の HEAD の祖先でなく、追跡 ref の先端が今の HEAD の祖先のときの、その先端 */
-  rebasedOnto: string | undefined;
-}): OutsideBaseline {
-  const dirty = { ...facts.baseline.dirty };
-  for (const file of facts.files) {
-    const hash = facts.now[file];
-    if (hash === undefined) delete dirty[file];
-    else dirty[file] = hash;
-  }
-  return { head: facts.rebasedOnto ?? facts.baseline.head, dirty };
-}
-
-/**
- * 書き込みの入口（withWriteLock）が、前の dg の退けた変更を自分で作業ツリーに戻した（set-aside.ts の settleSetAside）後に呼ぶ。
- * 戻した分だけ基準を進め、続く外の変更の確かめが、dg の取り込みと戻した変更を外の変更として止めないようにする（baselineAfterPutBack）。
- * 基準がまだなければ何もしない
- */
-export async function acceptPutBack(repo: GitRepo, files: readonly string[]): Promise<void> {
-  const baseline = await readBaseline(repo);
-  if (!baseline) return;
-  let rebasedOnto: string | undefined;
-  if (repo.dataRemote && !(await isAncestor(repo, baseline.head))) {
-    const tip = (await git(repo, ["rev-parse", "--verify", "--quiet", dataRemoteRef(repo)])).stdout;
-    if (tip.trim() !== "" && (await isAncestor(repo, tip.trim()))) rebasedOnto = tip.trim();
-  }
-  const next = baselineAfterPutBack({ baseline, files, now: await dirtyFiles(repo), rebasedOnto });
-  await writeFileAtomic(baselinePath(repo), `${JSON.stringify(next)}\n`);
 }
 
 /**
@@ -342,9 +290,6 @@ async function inspectOutside(
       state: undefined,
       recorded: false,
     };
-  // 退けたままの変更も同じ（生きた dg がロックを持つ間は、その dg の取り込みの途中）
-  if ((await setAsidePending(repo)) && (opts.underLock || !(await writeLocked(repo))))
-    return { check: { kind: "set_aside" }, state: undefined, recorded: false };
   for (let attempt = 0; ; attempt++) {
     const before = await baselineText(repo);
     const baseline = await readBaseline(repo);

@@ -8,7 +8,6 @@ import { shellQuote } from "../shell-quote.js";
 import type { Store } from "../storage/store.js";
 import { withLock } from "./lock.js";
 import {
-  acceptPutBack,
   inspectOutsideLocked,
   outsideError,
   recordBaseline,
@@ -54,24 +53,10 @@ export const CONFLICT_REMEDY =
  * rebase の先は、取り込みが使ったデータのリモートとブランチ（git.data_remote・git.data_branch）にする。名前を固定すると、
  * ブランチ名を変えたボードで、ないブランチか、共有のデータのリポジトリにある別のカンバンのブランチへの rebase を案内してしまう
  */
-export function unresolvableRemedy(
-  repo: Pick<GitRepo, "dataRemote" | "dataBranch">,
-  opts: { uncommitted?: boolean } = {},
-): string {
+export function unresolvableRemedy(repo: Pick<GitRepo, "dataRemote" | "dataBranch">): string {
   const target = shellQuote(`${repo.dataRemote}/${repo.dataBranch}`);
-  // コミットしていない変更がぶつかったとき：git は変更のある作業ツリーで rebase を始めないので、先にコミットしてもらう
-  // （コミットの競合にして、同じ手順で解く）。文は場合ごとに 1 つの文字列で書く
-  return opts.uncommitted
-    ? `Do not resolve it yourself; tell the human. The human commits the uncommitted changes with dg commit, starts git rebase ${target} in the deguboard worktree, edits each conflicted file to the content to keep, marks it as resolved with git add <file>, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`
-    : `Do not resolve it yourself; tell the human. The human starts git rebase ${target} in the deguboard worktree, edits each conflicted file to the content to keep, marks it as resolved with git add <file>, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`;
+  return `Do not resolve it yourself; tell the human. The human starts git rebase ${target} in the deguboard worktree, resolves the file, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`;
 }
-
-/**
- * 追跡していない（まだコミットしていない）ファイルと同じパスを相手が足していて、取り込みを始められなかったときの戻し方。
- * コミットすれば、次の同期がコミットどうしとして統合するか、競合として解き方を示す。manual でいつコミットするかは人が決める
- */
-export const UNTRACKED_REMEDY =
-  'Do not resolve it yourself; tell the human. The human commits the new files with dg commit, and then runs dg sync (it merges the two sides, or reports the conflict with how to resolve it; see "When sync stops" in dg guide overview)';
 
 /**
  * 取り込みでドライバが自動で解いたフィールド（同じ status の時刻。SY-4）の警告。書き込みの取り込みも sync と同じに報告する。
@@ -217,9 +202,7 @@ export async function withWriteLock<T>(
 ): Promise<T> {
   return withLock(repo.localDir, "write", async () => {
     // 途中の rebase は外の変更と比べる前に片付ける（dg の残りは取り消し、人が始めたものは止める。t753）
-    const putBack = await settleRebase(repo);
-    // 前の dg が退けたままの変更をここで戻したときは、その分だけ基準を進めてから比べる（戻した変更を外の変更として止めない）
-    if (putBack) await acceptPutBack(repo, putBack);
+    await settleRebase(repo);
     // 入口（runCommand）もロックの外で同じことを確かめているが、ロックを待つ間にほかの dg が書きうるので、ここで読み直す
     const before = await inspectOutsideLocked(repo);
     // 解いていない競合の残るファイルがあれば、外の変更より先に、書かずに止める（コミットすると、競合の印が共有のリモートまで届く）。

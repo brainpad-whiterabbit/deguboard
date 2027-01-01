@@ -19,9 +19,11 @@ import {
   commitPaths,
   conflictFields,
   describeAutoResolved,
+  describeConflictFields,
   fetchAll,
   HALFWAY_TEXT,
   type ConflictField,
+  incomingChanges,
   integrateLogged,
   isDirty,
   push,
@@ -32,13 +34,15 @@ import {
   type ResolveSide,
 } from "../git/sync.js";
 import {
+  CONFLICT_REMEDY,
   flushPending,
   type LockEntry,
   requireDataRemote,
   stopIfDataRemoteChanged,
+  unresolvableRemedy,
   withWriteLock,
 } from "../git/write.js";
-import { syncConflictWarning } from "./sync-conflict-judge.js";
+import { judgeUncommitted, uncommittedError } from "../git/unresolved-judge.js";
 import { isTerminal } from "../model/common.js";
 import { dataTargetOf } from "../model/config.js";
 import {
@@ -479,8 +483,7 @@ export const sync = defineCommand({
     "A sub-agent Run left open because its record was not finished being written (one with a settling_since mark) is also closed once it has finished writing. Among these, review Runs from a session other than the sync's are not closed; the next review start closes them. A sub-agent Run whose handling failed midway after its sub-agent stopped (dg hook --help) is handled again and closed at the time of the first failure, whatever its session. " +
     "The expired conversation record paths on this machine are deleted, as dg run prune-transcripts does (dg run prune-transcripts --help says which); when they cannot be deleted, the sync goes on and warnings give the reason. " +
     "When the import stops on a conflict, data.conflicts lists the files and data.conflict_fields lists each conflicting field as { file, field, base, local, remote }, found by running the merge driver's rule on the fork point, the local head, and the remote head (so it includes conflicts in commits after the one the rebase stopped at). For a body, field is body and each colliding block of lines is one entry. Files outside the merge driver (every file other than tickets, Epics, Plans, Iterations, and labels.yaml: config.yaml, workflow.yaml, the review lists in reviews/, the Runs in runs/, and so on) appear only in data.conflicts. " +
-    "When the changes that collide are not committed yet (waiting in manual mode), the sync takes nothing in and leaves them in the worktree as they were, reports the files in data.conflicts in the same way, and reads the local values of data.conflict_fields from the worktree. " +
-    "When new files that are not committed yet are at the same paths as files that the remote added, the sync takes nothing in either, reports those files in data.conflicts, and the warning says to commit them and sync again. " +
+    "When uncommitted changes remain (they wait for dg commit when config's commit.mode is manual) and the remote has changes that are not taken in, sync fails with UNCOMMITTED_CHANGES before taking anything in: nothing is taken in, pushed, or reconciled, and the local files stay as they were. The message lists the uncommitted files and which of them the remote also changed; commit them with dg commit and run dg sync again (if the two sides then conflict, that sync reports it as a conflict, as above). When the remote has nothing new, sync goes on and leaves the uncommitted changes as they are. " +
     "While the deguboard worktree holds files with an unresolved conflict (git lists them as unmerged, or conflict markers remain in them), or commits that are not pushed yet hold conflict markers, sync and every other write fail with SYNC_CONFLICT before they commit or push. " +
     "--resolve remote|local resolves a sync conflict in favor of the side a person chooses: it renumbers colliding provisional numbers, commits pending changes (even in manual mode) before importing, and takes the chosen side's value only for conflicting fields (for a body, only where the same line collided). Non-conflicting fields and commits are kept; history is not discarded and nothing is force-pushed. The values taken and discarded appear in data.resolved. Without --resolve, a sync also resolves a field itself when both sides have the same status (for a Plan, which has no status, when both sides have the time field) and differ only in closed_at, started_at, or approved_at: it takes the earlier time, reports it in a warning, and lists it in data.resolved with auto: true (a write that pulls, such as create or claim, does the same and reports it in a warning). Conflicts in files outside the merge driver (listed above; the review lists in reviews/ are among them) are not resolved and stay in data.conflicts",
   input: z.object({
@@ -658,51 +661,53 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
   }
 
   let conflicts: string[] = [];
-  // 競合したのが、コミットしていない変更（manual のまとめ待ち）か。取り込みは戻してあり、作業ツリーは元のまま（git/sync.ts の integrate）
-  let uncommitted = false;
-  // そのうち、追跡していないファイルと同じパスを相手が足していて、取り込みを始められなかったか
-  let untracked = false;
   let integrated = renumbered.length > 0;
   let resolved: ResolvedFile[] = [];
   if (!fetched.ok) {
     warnings.push(`Cannot fetch from the remote: ${fetched.detail}`);
+  } else if (fetched.remoteBranch && dirty && !flushed) {
+    // コミットしていない変更が残る（manual のまとめ待ち）。取り込むものがあれば、何も変えずに止まる（SY-10）。
+    // なければ取り込みは要らない（変更のある作業ツリーでは、git は取り込むものがなくても rebase を始めない）
+    const judged = judgeUncommitted({
+      uncommitted: Object.keys(known?.dirty ?? (await dirtyFiles(repo))),
+      ...(await incomingChanges(repo)),
+    });
+    if (judged.kind === "stop") throw uncommittedError(judged);
   } else if (fetched.remoteBranch) {
     // 取り込みを中止したときは、積み直しの途中で解いた分も捨てられたので resolved は空。自動で解いた分（auto）はここで警告に出す
-    const setAside = dirty && !flushed;
     const { result: r, resolved: done } = await integrateLogged(repo, {
-      setAside,
       ...(resolve ? { resolve } : {}),
       known: { related: !headMoved, ...(known ? { head: known.head } : {}) },
     });
     resolved = done;
-    // HEAD と作業ツリーをそのままにするのは、何も積み直さず、変更を退けて戻すこともしなかった取り込みだけ
-    if (!r.ok || r.changed || setAside) known = undefined;
+    // HEAD と作業ツリーをそのままにするのは、何も積み直さなかった取り込みだけ
+    if (!r.ok || r.changed) known = undefined;
     if (r.ok) integrated ||= r.changed;
     // 途中の状態が残った取り込みは、競合のファイルがなくても成功にしない
     else if ("halfway" in r) throw new OperationError("GIT_ERROR", HALFWAY_TEXT);
     else {
-      // 仮番号の衝突（オフラインで起票した番号がリモートで使われた）なら振り直して取り込み直す（DT-5）。
-      // 作業ツリーに未コミットが残る manual のときは扱わない
-      const fixed = setAside || resolve ? null : await renumberProvisional(repo, r.conflicts);
+      // 仮番号の衝突（オフラインで起票した番号がリモートで使われた）なら振り直して取り込み直す（DT-5）
+      const fixed = resolve ? null : await renumberProvisional(repo, r.conflicts);
       if (fixed) {
         renumbered = fixed.renumbered;
         integrated = fixed.renumbered.length > 0;
         conflicts = fixed.conflicts;
         resolved = fixed.resolved;
-      } else {
-        conflicts = r.conflicts;
-        uncommitted = r.uncommitted === true;
-        untracked = r.untracked === true;
-      }
+      } else conflicts = r.conflicts;
     }
   }
   // 競合したフィールドと両側の値。rebase を中止して HEAD がローカルの先頭に戻った後に、先頭どうしで求める（git/sync.ts）
   let fields: ConflictField[] = [];
   if (conflicts.length > 0) {
-    // コミットしていない変更がぶつかったときは、ローカルの側を作業ツリーで比べる（HEAD にはその変更がない）
-    fields = await conflictFields(repo, { uncommitted });
+    fields = await conflictFields(repo);
+    // 競合したフィールドが 1 つもない（マージドライバの対象でないファイルだけの）競合は、--resolve でも解けないので
+    // どちらかを選ぶ手順ではなく手で解く手順を出す。フィールドが 1 つでもあれば、選ぶ手順で先にそれを解く（t802）
     warnings.push(
-      syncConflictWarning({ conflicts, fields, resolve, uncommitted, untracked, repo }),
+      resolve
+        ? `Conflicts that --resolve cannot resolve remain (files outside the merge driver, or files that cannot be read): ${conflicts.join(", ")}. ${unresolvableRemedy(repo)}`
+        : fields.length === 0
+          ? `Conflicts with remote changes that --resolve cannot resolve (files outside the merge driver, or files that cannot be read): ${conflicts.join(", ")}. ${unresolvableRemedy(repo)}`
+          : `Conflicts with remote changes: ${conflicts.join(", ")}.${describeConflictFields(fields)} ${CONFLICT_REMEDY}`,
     );
   }
   const autoResolved = describeAutoResolved(resolved, true);
