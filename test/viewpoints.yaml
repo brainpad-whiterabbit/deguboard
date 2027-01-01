@@ -512,7 +512,7 @@ frames:
     viewpoints: [A2, D3]
     varies: 着手の順 × 変更の重なり
     priority: 高
-    tests: []
+    tests: [test/e2e/two-workers.test.ts]
   approval-resume:
     name: 承認待ちと再開
     container: multi-actor
