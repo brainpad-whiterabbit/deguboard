@@ -5,7 +5,7 @@
 // 行の左端の帯（styles.css の [data-select-id]::before）は、押すと 1 件を選ぶ・外すになり、足しても行の配置は変わらず、hover で薄く、hover のない画面では常に薄く出ることを確かめる。
 // 帯の幅は 12px（STRIP_PX と同じ）で、内側の端（11px）は選び、外側の端（13px）は詳細を開くことも確かめる。
 // 帯を押したままなぞると通った行をまとめて選ぶ（マウスとペン。タッチは選ばずスクロール）、帯の外から始めたなぞりは選ばず、一覧の端では画面の外の行まで続けて選べることも確かめる。
-// ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
+// ブラウザが要るので mise run test には入れず、mise run screen:browser で回す（先に mise run build と mise run playwright:install）
 
 import type { Locator, Page } from "playwright-core";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -16,7 +16,7 @@ import { SETUP_OVERRIDE } from "./setup-override.js";
 
 /** 左パネルの幅 */
 const WIDTH = 300;
-/** 実機の既定の幅の左パネルで、選択の帯が使える幅（test:vscode の左パネルで測った値） */
+/** 実機の既定の幅の左パネルで、選択の帯が使える幅（screen:vscode の左パネルで測った値） */
 const DEFAULT_SIDEBAR_WIDTH = 257;
 /** 入力欄の札と「ほか N」の一覧が幅に収まるかを見る狭い幅 */
 const NARROW_WIDTH = 200;

@@ -8,7 +8,7 @@
 - 仕様の正本は [docs/requirements.md](docs/requirements.md)。約束（振る舞いとデータの形）だけを書き、細部の正本はヘルプ・コード・テスト。要件の 1 項は約束の 1〜2 文と正本への案内にし、ADR の決定を写さない（字数の上限は ADR-001）。理由が要るときだけ ADR を引く。読み手ごとの入口と書く範囲は [ADR-001](docs/adr/ADR-001-doc-strategy.md)
 - 設計判断は [docs/adr/](docs/adr/README.md)。**ADR を書くのは、戻すのに移行が要る・利用者に見える約束とデータの形・構成と技術の選択・また提案されそうな案を退ける、のどれかに当たる判断だけ。端のケース・バグ修正・版の扱い・1 PR で戻せる規則は、テストとコードのコメントの「なぜ」に置く。ADR は今の判断と理由だけを書き、判断を変える PR で同じ ADR の本文を直接書き換える（番号は変えない）。覆した判断のうち提案されそうなものは「採らなかった案」に 1 行で残す**（書き方は ADR-001）
 - ADR の細部は、判断を変えずに正本へ移していつでも消してよい。要らなくなった ADR（判断が ADR を書く場面に当たらなくなったものを含む）は削除し、番号は使い回さない。ADR は冒頭に決定の要約を置き、長くなったら分割・整理する
-- 文書と dg のヘルプ・エラー・警告の文に Workflow の既定値を書き写さない（値は `dg workflow show` と `packages/core/src/workflow/resolve.ts` に任せる）。文書全体の大きさの予算は持たない。細部は正本へ移す。文書の検査は `mise run check:docs`（検査の項目は `scripts/check-docs.mjs` の冒頭のコメント）
+- 文書と dg のヘルプ・エラー・警告の文に Workflow の既定値を書き写さない（値は `dg workflow show` と `packages/core/src/workflow/resolve.ts` に任せる）。文書全体の大きさの予算は持たない。細部は正本へ移す。文書の検査は `mise run lint:docs`（検査の項目は `scripts/check-docs.mjs` の冒頭のコメント）
 - PR で変えた約束・手順・規約の文書を同じ PR で直さないのは規約の違反。前からある文書のずれは PR の見直しで重い指摘にせず、Iteration ごとの文書の見直し（`dg guide audit`）でまとめて直す
 - 文書を重複させない。毎回守る規約はこのファイルにだけ書き、README と development.md に写さない。決まった場面でだけ要る規約は、その場面で読む文書に置く（Release の本文は [development.md の「リリース」](docs/development.md#リリース)、PR の見直し役の規則は [docs/guide-notes/review.md](docs/guide-notes/review.md)）
 - 記述を足すだけにしない。文書・README・このファイル・コードのコメントの古い記述は、見つけた変更で消す（ADR を除く。ADR は上の ADR の項に従う）。残すのは、消すと約束や理由がわからなくなるものだけ
@@ -20,8 +20,8 @@
 
 - コードや文書を変更したら、コミットの前に `mise run format` で整える。検査の選び方は次のとおり（各検査の中身は mise.toml のタスクの説明）
   - 作業の途中：`mise run test:related` で、変えたファイルに関わるテストだけを回す。ほかのテストは全体の検査が見る
-  - チケットの作業：push の前に `dg --json --actor agent gate <id> --only check`（見直しの前の検査）が通ることを確かめる。変えたファイルがすべて config の `actions.light_paths`（`dg config show` で見る）に入れば軽い検査を、ほかは `mise run check:pre-review` を dg が選んで回す（選び方の細部は `dg gate --help`）。段（`gate`）が free のチケットは検査は要らない（`mise run format` はする）。全体の検査（`mise run check`）は、`dg pr ready` の検査が開く前の先端で 1 回だけ回す（見直しの前と手直しの後は回さない。ready の後に base が進んだときは、取り込んだ新しい先端で `dg pr merge` がもう 1 回回す）
-  - チケットの外の作業：コミットの前にだけ、`mise run check` が通ることを確かめる（`main` との差分のファイルがすべて `actions.light_paths` に入るときは、代わりに軽い検査 `mise run check:light` でよい）
+  - チケットの作業：push の前に `dg --json --actor agent gate <id> --only check`（見直しの前の検査）が通ることを確かめる。変えたファイルがすべて config の `actions.light_paths`（`dg config show` で見る）に入れば軽い検査を、ほかは `mise run verify:related` を dg が選んで回す（選び方の細部は `dg gate --help`）。段（`gate`）が free のチケットは検査は要らない（`mise run format` はする）。全体の検査（`mise run verify:full`）は、`dg pr ready` の検査が開く前の先端で 1 回だけ回す（見直しの前と手直しの後は回さない。ready の後に base が進んだときは、取り込んだ新しい先端で `dg pr merge` がもう 1 回回す）
+  - チケットの外の作業：コミットの前にだけ、`mise run verify:full` が通ることを確かめる（`main` との差分のファイルがすべて `actions.light_paths` に入るときは、代わりに軽い検査 `mise run check:light` でよい）
 - 新しいタスクは mise.toml に足し、pnpm scripts を呼ぶだけにする。`pnpm run`・`npx` を直接案内しない
 
 ## コードの規約

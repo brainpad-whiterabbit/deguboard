@@ -1,4 +1,4 @@
-// mise run check:viewpoints（scripts/check-viewpoints.mjs）が、test/viewpoints.yaml の観点・コンテナ・テストタイプ・フレームと、
+// mise run lint:viewpoints（scripts/check-viewpoints.mjs）が、test/viewpoints.yaml の観点・コンテナ・テストタイプ・フレームと、
 // 要件の ID・テストファイルの対応の食い違いを見つける。ファイルは読まず、中身と一覧を受け取る。
 // 項目の意味は test/viewpoints.yaml の先頭のコメント、振る舞いは test/scripts/viewpoints.test.ts が確かめる（t1606）。
 // 観点そのものが足りているかは機械では分からないので見ない。まだテストを移していないフレームと、フレームに入れていない
@@ -6,7 +6,7 @@
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from "yaml";
 import { isTestFile } from "./related-tests.mjs";
 
-/** フレームに対応させるテストファイルか（全体のテストに、check に入れない画面と VS Code の実機のテストを足したもの） */
+/** フレームに対応させるテストファイルか（全体のテストに、verify:full に入れない画面と VS Code の実機のテストを足したもの） */
 export function isFrameTestFile(file) {
   return (
     isTestFile(file) ||

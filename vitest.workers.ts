@@ -2,7 +2,7 @@
 // （vitest.config.ts が使う）。ワーカー数の決まりの正本はこのコメントで、ほかの文書と設定はここを指す。
 // テストは test/lint/vitest-max-workers.test.ts
 //
-// 既定は、全体のテストが CPU 数の 4 分の 3、test:related が 4 分の 1。全体のテストは check の flock で 1 本ずつになるが、
+// 既定は、全体のテストが CPU 数の 4 分の 3、test:related が 4 分の 1。全体のテストは verify:full の flock で 1 本ずつになるが、
 // test:related は lock の外で回るので、全体のテストと重なる。vitest の既定（論理 CPU 数 - 1）のままだと 2 本で CPU 数の
 // ほぼ倍のワーカーが取り合い、時間に頼るテストが落ちやすくなる。そこで、全体のテスト 1 本と test:related 1 本を足して
 // CPU 数に収まる割合にする（足して 100% 以下であることは test/lint/vitest-max-workers.test.ts が確かめる）。

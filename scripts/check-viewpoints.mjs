@@ -1,4 +1,4 @@
-// mise run check:viewpoints の本体。test/viewpoints.yaml の観点・フレーム・テストファイル・要件の ID の対応に食い違いがあれば、
+// mise run lint:viewpoints の本体。test/viewpoints.yaml の観点・フレーム・テストファイル・要件の ID の対応に食い違いがあれば、
 // 場所を出して失敗する（t1606）。何を食い違いと数えるかは scripts/lib/viewpoints.mjs にあり、このファイルは読んで写すだけにする。
 // どのフレームにも属さないテストファイル・テストファイルのないフレーム・どの観点にも当たらない要件は、出すだけで落とさない。
 // 引数でリポジトリの根を変えられる（テスト用。既定はこのファイルの親のディレクトリ）
@@ -29,14 +29,14 @@ const { findings, unassignedTests, framesWithoutTests, unassignedRequirements } 
 });
 
 console.log(
-  `check:viewpoints: どのフレームにも属さないテストファイル ${unassignedTests.length} 件、テストファイルのないフレーム ${framesWithoutTests} 件、どの観点にも当たらない要件 ${unassignedRequirements.length} 件（${unassignedRequirements.join("・") || "なし"}）`,
+  `lint:viewpoints: どのフレームにも属さないテストファイル ${unassignedTests.length} 件、テストファイルのないフレーム ${framesWithoutTests} 件、どの観点にも当たらない要件 ${unassignedRequirements.length} 件（${unassignedRequirements.join("・") || "なし"}）`,
 );
 if (findings.length > 0) {
-  console.error("check:viewpoints の指摘");
+  console.error("lint:viewpoints の指摘");
   for (const { line, message } of findings) {
     console.error(`  - ${VIEWPOINTS_FILE}:${line}: ${message}`);
   }
   console.error(`  項目の意味は ${VIEWPOINTS_FILE} の先頭のコメント`);
   process.exit(1);
 }
-console.log("check:viewpoints: 対応に食い違いなし");
+console.log("lint:viewpoints: 対応に食い違いなし");

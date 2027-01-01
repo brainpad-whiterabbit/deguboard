@@ -1,4 +1,4 @@
-// mise run check:exports（scripts/check-exports.mjs）の判定。宣言したファイルの外から使わない関数と定数の export を見つける（t1527）。
+// mise run lint:exports（scripts/check-exports.mjs）の判定。宣言したファイルの外から使わない関数と定数の export を見つける（t1527）。
 // 同じ指摘が見直しのたびに繰り返し出たので、見直しの前に機械で落とす。
 //
 // 見るのは packages/ の下の .ts・.tsx（テストの *.test.ts(x) と型だけの *.d.ts を除く）の、行頭の

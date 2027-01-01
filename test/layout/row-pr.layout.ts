@@ -2,7 +2,7 @@
 // ない行は今と同じ高さ・列の幅で出ることを確かめる。リンクは詳細の PR の欄と同じ URL を新しいタブで開き、詳細は開かず、行の選択も変えず、Tab では止まらない。
 // リポジトリの web の URL がわからないときは、リンクにせず #番号を文字だけで出す。
 // web の URL は画面が /api/status の web_url で受け取るので、GitHub の URL の形に書き換えて見せる（手元の bare リモートは GitHub ではないため）。
-// ブラウザが要るので mise run test には入れず、mise run test:layout で回す（先に mise run build と mise run playwright:install）
+// ブラウザが要るので mise run test には入れず、mise run screen:browser で回す（先に mise run build と mise run playwright:install）
 
 import type { BrowserContext, Locator, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";

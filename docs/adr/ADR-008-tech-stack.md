@@ -4,7 +4,7 @@
 
 ## 要約
 
-言語は TypeScript（Node.js 24・pnpm workspace）、画面は React、VS Code 拡張は Vite で CommonJS に、同梱の CLI は ESM の入口と本体の chunk に束ねる。作業のコマンドは `mise run` に統一し、CI で検査はせずローカルの `mise run check` をマージの条件にする。GitHub Actions は、Release に添付した VSIX を Marketplace に出すことだけに使う。lint は oxlint、整形は oxfmt を使う。
+言語は TypeScript（Node.js 24・pnpm workspace）、画面は React、VS Code 拡張は Vite で CommonJS に、同梱の CLI は ESM の入口と本体の chunk に束ねる。作業のコマンドは `mise run` に統一し、CI で検査はせずローカルの `mise run verify:full` をマージの条件にする。GitHub Actions は、Release に添付した VSIX を Marketplace に出すことだけに使う。lint は oxlint、整形は oxfmt を使う。
 
 ## 背景
 
@@ -28,8 +28,9 @@
 - 作業のコマンドは `mise run <task>` を唯一の入口にする。タスクの一覧は mise.toml が正本（`mise tasks`）
 - タスクは pnpm scripts を呼ぶだけにし、同じ内容を 2 か所に書かない。pnpm scripts は mise から呼ばれる前提で、人は `mise run` だけ覚える
 - 依存の追加・更新・削除は、pnpm の選択肢をそのまま使えるようタスクにせず、mise の固定した pnpm で行い、lockfile をコミットする。版は固定する（コマンドと `savePrefix` は [development.md の「ビルドとテスト」](../development.md#ビルドとテスト)）
-- `check` はコミット前の確認で、書式・lint・使わない export・テストの観点の対応・型・テスト・文書を検査する（順は mise.toml）
-- CI で検査はしない。検査は作業者がローカルで `mise run check` を通すことにとどめ、マージの条件にする
+- 検査のタスクは、dg が呼ぶ `verify:*` と、その中で回す `lint`・`test`・`screen`・`scan` に分ける。コロンのない名前はその種類の全部、コロン付きはその一部にする。何を回すかと、どれがどれを含むかが、名前から分かるようにするため
+- `verify:full` は全体の検査で、書式・lint（コード・文書・使わない export・テストの観点の対応）・型・テストを検査する（順は mise.toml）
+- CI で検査はしない。検査は作業者がローカルで `mise run verify:full` を通すことにとどめ、マージの条件にする
 
 ### 拡張の公開だけ GitHub Actions を使う
 
@@ -58,22 +59,22 @@
 - VSIX に同梱する CLI も同じ Vite で ESM に束ね、小さな入口（`dist/cli/dg.mjs`）と、依存ごと束ねた本体の chunk（同じディレクトリ）に分ける（`packages/vscode/vite.cli.config.ts`）。入口は Node のコンパイルキャッシュを有効にしてから本体を読む。キャッシュは有効にした後に読むモジュールにだけ効くので、1 つのファイルに束ねると、呼ばれるたびに（フックは使うたびに）本体をコンパイルし直す。ネイティブのモジュールを含まないので、VSIX はプラットフォームごとに分けない
 - 拡張の `engines.vscode` は拡張ホストが Node 24 になった版からにし、束ねる core の Node 24 に揃える（版の理由は [development.md の「ビルドとテスト」](../development.md#ビルドとテスト)）
 - VSIX は `@vscode/vsce` で作る（`mise run vsix`）
-- 実機の確認（`mise run test:vscode`）は `@vscode/test-electron` で VS Code 本体を落とすだけに使い、起動と操作は Playwright の `_electron` で行う。VS Code の版は固定する。`check` には入れない（ダウンロードと画面が要る。細部は `test/vscode/host.ts` の冒頭）
+- 実機の確認（`mise run screen:vscode`）は `@vscode/test-electron` で VS Code 本体を落とすだけに使い、起動と操作は Playwright の `_electron` で行う。VS Code の版は固定する。`verify:full` には入れない（ダウンロードと画面が要る。細部は `test/vscode/host.ts` の冒頭）
 
 ### 文書の検査
 
-- `scripts/check-docs.mjs` が文書を検査する。検査する範囲は [ADR-001](ADR-001-doc-strategy.md#重複と参照の検査) のとおり。`mise run check` に含める
+- `scripts/check-docs.mjs` が文書を検査する。検査する範囲は [ADR-001](ADR-001-doc-strategy.md#重複と参照の検査) のとおり。`mise run verify:full` に含める
 
 ## 理由
 
 - 入口が `mise run` の 1 つなら、エージェントも人も CLAUDE.md の 1 行で使い方がわかる。ツールの版が固定されるので、マシンごとの差で壊れない
-- oxlint と oxfmt は同じツールチェーン（oxc）で、ESLint と Prettier より桁違いに速く、設定がほとんど要らない。エージェントが毎回の変更で `check` を回すので、速さがそのまま開発速度になる
+- oxlint と oxfmt は同じツールチェーン（oxc）で、ESLint と Prettier より桁違いに速く、設定がほとんど要らない。エージェントが毎回の変更で `verify:full` を回すので、速さがそのまま開発速度になる
 - TypeScript 7 は 5.9 に比べて型検査が約 4 倍速い（このリポジトリで 11.8 秒から 2.7 秒）。emit の JS は同じで、.d.ts は union の並びが安定するだけで 5.x でも読める。7.0 には JS API と言語サーバのプラグインが無いが、どちらも使っていない
 - Zod は型とスキーマを 1 か所に書け、`core/commands` の入力スキーマから CLI のヘルプと HTTP の検証を生成できる
 - `execFile` で引数配列として呼べば、ブランチ名やタイトルにシェルの特殊文字が入っても安全
 - HTTP にフレームワークを入れないのは、エンドポイントが core のコマンド定義から機械的に決まり、ルーティングの表現力が要らないため。依存が減り、`127.0.0.1` に閉じるローカルの用途に合う
 - Vitest は TypeScript と ESM をそのまま扱え、workspace のパッケージをまとめて走らせられる
-- CI で検査しないのは、実装するのが主にエージェントで、変更のたびにローカルで `check` を回すから。同じ検査を CI でもう一度回しても得るものが少なく、ワークフローの保守が増える
+- CI で検査しないのは、実装するのが主にエージェントで、変更のたびにローカルで `verify:full` を回すから。同じ検査を CI でもう一度回しても得るものが少なく、ワークフローの保守が増える
 - 公開だけ GitHub Actions に置くのは、Marketplace の trusted publishing が GitHub Actions の OIDC でしか使えず、手元から出すには期限のある PAT を人が持ち回すことになるから。公開する VSIX は利用者が Release から落とすものと同じにし、SHA256 を本文に載せた VSIX をそのまま出す。CI で build し直すと、手元で検査した VSIX と別のものが出る
 
 ## 採らなかった案

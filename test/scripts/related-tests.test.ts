@@ -442,9 +442,9 @@ describe("test:related が回すテストの選び方", () => {
 describe("test:related の回す・知らせる・何もしない（planRelatedRun）", () => {
   const files = [...tests, ...sources];
   const unpairedLine = (names: string) =>
-    `test:related: no name-paired test for ${names} (the full tests in mise run check, which dg pr ready runs, cover them)`;
+    `test:related: no name-paired test for ${names} (the full tests in mise run verify:full, which dg pr ready runs, cover them)`;
   const untestedLine = (names: string) =>
-    `test:related: no test selected for ${names} (neither source nor test files; the full tests in mise run check, which dg pr ready runs, cover any test that reads them)`;
+    `test:related: no test selected for ${names} (neither source nor test files; the full tests in mise run verify:full, which dg pr ready runs, cover any test that reads them)`;
   const nothingLine = "test:related: no related tests to run";
 
   it.each([
@@ -564,9 +564,9 @@ describe("test:related の比べる相手（resolveBaseRef）", () => {
     expect(resolveBaseRef(output)).toEqual(expected);
   });
 
-  it("知らせの頭は、渡したタスクの名前にする（test:screens も同じ読み方を使う）", () => {
-    expect(resolveBaseRef(undefined, "test:screens").message).toBe(
-      fallback.message.replace("test:related:", "test:screens:"),
+  it("知らせの頭は、渡したタスクの名前にする（screen:related も同じ読み方を使う）", () => {
+    expect(resolveBaseRef(undefined, "screen:related").message).toBe(
+      fallback.message.replace("test:related:", "screen:related:"),
     );
   });
 });

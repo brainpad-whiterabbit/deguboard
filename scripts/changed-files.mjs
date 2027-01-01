@@ -1,4 +1,4 @@
-// mise run test:related（scripts/test-related.mjs）と mise run test:screens（scripts/test-screens.mjs）が使う、変えたファイルの読み方。
+// mise run test:related（scripts/test-related.mjs）と mise run screen:related（scripts/test-screens.mjs）が使う、変えたファイルの読み方。
 // config の <git.remote>/<git.base_branch>（dg config show で読む）との分岐点からの差分（コミット済み・ステージ・未ステージ）と
 // 未追跡のファイルを変えたファイルとする。比べる相手の決め方は scripts/lib/related-tests.mjs の resolveBaseRef にある
 import { execFileSync } from "node:child_process";
@@ -35,7 +35,7 @@ function readConfigOutput() {
 
 /**
  * 変えたファイル（changed。消したファイルを含む）を読み、withFiles のときは今あるファイル（files。追跡しているものと
- * 未追跡のもの）も読む。files を使わない test:screens は、リポジトリ全体の一覧を作らないよう withFiles を渡さない。
+ * 未追跡のもの）も読む。files を使わない screen:related は、リポジトリ全体の一覧を作らないよう withFiles を渡さない。
  * 分岐点が取れなければ、label を頭に付けた 1 行を標準エラーに出して非 0 で終わる
  * @param {string} label 知らせの頭に付けるタスクの名前（test:related など）
  * @param {{ withFiles?: boolean }} [options]

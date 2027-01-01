@@ -1,4 +1,4 @@
-// mise run check:exports の本体。宣言したファイルの外から使わない関数と定数の export があれば、場所を出して失敗する（t1527）。
+// mise run lint:exports の本体。宣言したファイルの外から使わない関数と定数の export があれば、場所を出して失敗する（t1527）。
 // 何を export と数え、何を「使っている」とみなすかは scripts/lib/unused-exports.mjs にあり、このファイルは
 // git が追跡しているか無視されていないコードを読んで結果を写すだけにする（ビルドの成果物は読まない）。
 // 名前で呼ばれるために残す export は、scripts/check-exports-exceptions.json に理由（reason）つきで書く。
@@ -56,7 +56,7 @@ for (const e of exceptions) {
 }
 
 if (errors.length > 0) {
-  console.error("check:exports の指摘");
+  console.error("lint:exports の指摘");
   for (const e of errors) console.error(`  - ${e}`);
   console.error(
     `  名前で呼ばれるために残す export は、${EXCEPTIONS_FILE} に理由つきで書く（検査の範囲は scripts/lib/unused-exports.mjs の冒頭のコメント）`,
@@ -64,5 +64,5 @@ if (errors.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check:exports: packages の関数と定数の export ${checked} 件に、ほかのファイルが使わないものなし（例外 ${exceptions.length} 件）`,
+  `lint:exports: packages の関数と定数の export ${checked} 件に、ほかのファイルが使わないものなし（例外 ${exceptions.length} 件）`,
 );

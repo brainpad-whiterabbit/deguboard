@@ -1,4 +1,4 @@
-// scripts/lib/unused-exports.mjs（mise run check:exports が、ほかのファイルの使わない関数と定数の export をどう見つけるか）を確かめる（t1527）。
+// scripts/lib/unused-exports.mjs（mise run lint:exports が、ほかのファイルの使わない関数と定数の export をどう見つけるか）を確かめる（t1527）。
 // 何を数え、何を使っているとみなすかの理由は、そのファイルの冒頭のコメント
 
 import { describe, expect, it } from "vitest";

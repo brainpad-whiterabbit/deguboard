@@ -1,4 +1,4 @@
-// scripts/lib/screen-tests.mjs（mise run test:screens が test:layout と test:vscode のどれを回すか）を確かめる（t1292）。
+// scripts/lib/screen-tests.mjs（mise run screen:related が screen:browser と screen:vscode のどれを回すか）を確かめる（t1292）。
 // 選び方の理由はそのファイルの冒頭のコメント
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { commands } from "../../packages/core/src/index.js";
 import { planScreenRun, SCREEN_PATHS } from "../../scripts/lib/screen-tests.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const both = ["test:layout", "test:vscode"];
+const both = ["screen:browser", "screen:vscode"];
 
 /** file（リポジトリの根からのパス）にある相対の import の specifier を、リポジトリの根からの .ts のパスにする。相対でなければ undefined */
 function resolveImport(file: string, specifier: string): string | undefined {
@@ -153,44 +153,64 @@ function missedCommands(names: readonly string[], suites: readonly string[]): st
   });
 }
 
-describe("test:screens が回すタスクの選び方（planScreenRun）", () => {
+describe("screen:related が回すタスクの選び方（planScreenRun）", () => {
   it.each([
     { name: "Web の画面のソース", file: "packages/web/src/components/Board.tsx", suites: both },
     { name: "Web の画面のスタイル", file: "packages/web/src/styles.css", suites: both },
     { name: "Web の入口の HTML", file: "packages/web/index.html", suites: both },
     { name: "Web の Vite の設定", file: "packages/web/vite.config.ts", suites: both },
-    { name: "拡張のソース", file: "packages/vscode/src/webview.ts", suites: ["test:vscode"] },
-    { name: "拡張の訳", file: "packages/vscode/l10n/bundle.l10n.ja.json", suites: ["test:vscode"] },
-    { name: "拡張のアイコン", file: "packages/vscode/media/icon.png", suites: ["test:vscode"] },
-    { name: "拡張の manifest", file: "packages/vscode/package.json", suites: ["test:vscode"] },
+    { name: "拡張のソース", file: "packages/vscode/src/webview.ts", suites: ["screen:vscode"] },
+    {
+      name: "拡張の訳",
+      file: "packages/vscode/l10n/bundle.l10n.ja.json",
+      suites: ["screen:vscode"],
+    },
+    { name: "拡張のアイコン", file: "packages/vscode/media/icon.png", suites: ["screen:vscode"] },
+    { name: "拡張の manifest", file: "packages/vscode/package.json", suites: ["screen:vscode"] },
     {
       name: "拡張の manifest の訳",
       file: "packages/vscode/package.nls.ja.json",
-      suites: ["test:vscode"],
+      suites: ["screen:vscode"],
     },
     {
       name: "server のコマンドの経路",
       file: "packages/server/src/app.ts",
-      suites: ["test:layout"],
+      suites: ["screen:browser"],
     },
-    { name: "server の静的な配信", file: "packages/server/src/static.ts", suites: ["test:layout"] },
-    { name: "server の入口", file: "packages/server/src/index.ts", suites: ["test:layout"] },
-    { name: "test/layout の検査", file: "test/layout/sidebar.layout.ts", suites: ["test:layout"] },
-    { name: "test/layout の準備", file: "test/layout/setup-override.ts", suites: ["test:layout"] },
-    { name: "test:layout の設定", file: "vitest.layout.config.ts", suites: ["test:layout"] },
-    { name: "test/vscode の検査", file: "test/vscode/sidebar.vscode.ts", suites: ["test:vscode"] },
-    { name: "test/vscode の起動", file: "test/vscode/host.ts", suites: ["test:vscode"] },
-    { name: "test:vscode の設定", file: "vitest.vscode.config.ts", suites: ["test:vscode"] },
+    {
+      name: "server の静的な配信",
+      file: "packages/server/src/static.ts",
+      suites: ["screen:browser"],
+    },
+    { name: "server の入口", file: "packages/server/src/index.ts", suites: ["screen:browser"] },
+    {
+      name: "test/layout の検査",
+      file: "test/layout/sidebar.layout.ts",
+      suites: ["screen:browser"],
+    },
+    {
+      name: "test/layout の準備",
+      file: "test/layout/setup-override.ts",
+      suites: ["screen:browser"],
+    },
+    { name: "screen:browser の設定", file: "vitest.layout.config.ts", suites: ["screen:browser"] },
+    {
+      name: "test/vscode の検査",
+      file: "test/vscode/sidebar.vscode.ts",
+      suites: ["screen:vscode"],
+    },
+    { name: "test/vscode の起動", file: "test/vscode/host.ts", suites: ["screen:vscode"] },
+    { name: "screen:vscode の設定", file: "vitest.vscode.config.ts", suites: ["screen:vscode"] },
     ...coreFiles.map((file) => ({ name: `core の ${file}`, file, suites: both })),
     ...setupFunctions.map(({ file }) => ({
       name: `core の ${file}`,
       file,
-      suites: ["test:vscode"],
+      suites: ["screen:vscode"],
     })),
   ])("$name を変えたら、関わるタスクを回す", ({ file, suites }) => {
     expect(planScreenRun([file])).toEqual({
       suites,
-      messages: suites.map((suite) => `test:screens: running ${suite} for ${file}`),
+      messages: suites.map((suite) => `screen:related: running ${suite} for ${file}`),
     });
   });
 
@@ -215,27 +235,27 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
     expect(planScreenRun([file])).toEqual({
       suites: [],
       messages: [
-        "test:screens: no changed file affects the screens; skipping test:layout and test:vscode",
+        "screen:related: no changed file affects the screens; skipping screen:browser and screen:vscode",
       ],
     });
   });
 
-  it("依存の版を上げたら（package.json と pnpm-lock.yaml の変更）、test:layout と test:vscode の両方を回す", () => {
+  it("依存の版を上げたら（package.json と pnpm-lock.yaml の変更）、screen:browser と screen:vscode の両方を回す", () => {
     expect(planScreenRun(["package.json", "packages/web/package.json", "pnpm-lock.yaml"])).toEqual({
       suites: both,
-      messages: both.map((suite) => `test:screens: running ${suite} for pnpm-lock.yaml`),
+      messages: both.map((suite) => `screen:related: running ${suite} for pnpm-lock.yaml`),
     });
   });
 
-  it("パッケージの版だけを上げたら（全パッケージの package.json の変更）、拡張の manifest で test:vscode だけを回す", () => {
-    // release:version は pnpm-lock.yaml を変えない。test:layout はリリースの手順が手で 1 回回す（docs/development.md の「リリース」）
+  it("パッケージの版だけを上げたら（全パッケージの package.json の変更）、拡張の manifest で screen:vscode だけを回す", () => {
+    // release:version は pnpm-lock.yaml を変えない。screen:browser はリリースの手順が手で 1 回回す（docs/development.md の「リリース」）
     const manifests = readdirSync(path.join(repoRoot, "packages"))
       .map((name) => `packages/${name}/package.json`)
       .filter((file) => existsSync(path.join(repoRoot, file)));
     expect(manifests).toContain("packages/web/package.json");
     expect(planScreenRun(manifests)).toEqual({
-      suites: ["test:vscode"],
-      messages: ["test:screens: running test:vscode for packages/vscode/package.json"],
+      suites: ["screen:vscode"],
+      messages: ["screen:related: running screen:vscode for packages/vscode/package.json"],
     });
   });
 
@@ -243,7 +263,7 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
     expect(planScreenRun([]).suites).toEqual([]);
   });
 
-  it("タスクごとに関わるファイルを並べ、test:layout・test:vscode の順で回す", () => {
+  it("タスクごとに関わるファイルを並べ、screen:browser・screen:vscode の順で回す", () => {
     expect(
       planScreenRun([
         "test/vscode/sidebar.vscode.ts",
@@ -254,8 +274,8 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
     ).toEqual({
       suites: both,
       messages: [
-        "test:screens: running test:layout for packages/web/src/app.tsx, test/layout/panel.layout.ts",
-        "test:screens: running test:vscode for test/vscode/sidebar.vscode.ts, packages/web/src/app.tsx",
+        "screen:related: running screen:browser for packages/web/src/app.tsx, test/layout/panel.layout.ts",
+        "screen:related: running screen:vscode for test/vscode/sidebar.vscode.ts, packages/web/src/app.tsx",
       ],
     });
   });
@@ -263,9 +283,9 @@ describe("test:screens が回すタスクの選び方（planScreenRun）", () =>
   it("同じファイルは 1 度だけ並べ、4 つ目からは残りの数にする", () => {
     const files = ["a", "b", "c", "d", "e"].map((name) => `packages/vscode/src/${name}.ts`);
     expect(planScreenRun([...files, "packages/vscode/src/a.ts"])).toEqual({
-      suites: ["test:vscode"],
+      suites: ["screen:vscode"],
       messages: [
-        `test:screens: running test:vscode for ${files.slice(0, 3).join(", ")}, and 2 more`,
+        `screen:related: running screen:vscode for ${files.slice(0, 3).join(", ")}, and 2 more`,
       ],
     });
   });
@@ -312,7 +332,7 @@ describe("対象のパスの表（SCREEN_PATHS）", () => {
     expect(definitions.map((d) => d.name).sort()).toEqual(commands.map((c) => c.name).sort());
   });
 
-  it("画面が呼ぶコマンドの定義のファイルを変えたら、test:layout と test:vscode の両方を回す", () => {
+  it("画面が呼ぶコマンドの定義のファイルを変えたら、screen:browser と screen:vscode の両方を回す", () => {
     // どちらの検査も同じ画面を開くので、画面のソースから呼ぶコマンドを集めて漏れを見る（ask.ts と history.ts が漏れていた。t1514）
     const called = calledCommands(sourcesIn("packages/web/src"));
     // 読み方が壊れて何も見なくなったら気づけるように、呼び方ごとに今の呼び出しを 1 つずつ確かめる
@@ -332,12 +352,12 @@ describe("対象のパスの表（SCREEN_PATHS）", () => {
     ];
     expect(forLayout).toEqual(expect.arrayContaining(["ticket.create", "workflow.set"]));
     expect(forVscode).toEqual(expect.arrayContaining(["sync", "label.add"]));
-    expect(missedCommands(forLayout, ["test:layout"])).toEqual([]);
-    expect(missedCommands(forVscode, ["test:vscode"])).toEqual([]);
+    expect(missedCommands(forLayout, ["screen:browser"])).toEqual([]);
+    expect(missedCommands(forVscode, ["screen:vscode"])).toEqual([]);
   });
 
   it("導入のチェックリストとアンインストールの節が動かす関数は、表に載せたファイルが定義する", () => {
-    // 関数を別のファイルに移すと、その変更で test:vscode が回らなくなる
+    // 関数を別のファイルに移すと、その変更で screen:vscode が回らなくなる
     const moved = setupFunctions.filter(
       ({ name, file }) =>
         !new RegExp(`^export async function ${name}\\(`, "m").test(

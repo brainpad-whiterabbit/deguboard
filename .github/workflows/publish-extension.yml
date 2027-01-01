@@ -1,5 +1,5 @@
 # Release を公開したときに、その Release に添付した VSIX を VS Code Marketplace に出す（t825）。
-# build と検査は回さない。出すのは手元で `mise run check` などを通して作り、Release に添付した VSIX そのもの
+# build と検査は回さない。出すのは手元で `mise run verify:full` などを通して作り、Release に添付した VSIX そのもの
 # （判断は docs/adr/ADR-008-tech-stack.md、手順は docs/development.md の「リリース」）。
 # Marketplace の trusted publishing の policy はこのファイル名（publish-extension.yml）を指すので、名前を変えるときは policy も直す。
 name: publish-extension
