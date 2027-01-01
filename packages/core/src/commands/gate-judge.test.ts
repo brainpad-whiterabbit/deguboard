@@ -1232,6 +1232,103 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
     }
   });
 
+  // PR を使う形の high と、PR を使わない形の free は、この describe のほかの件と「PR を使わない形」の件が見る
+  describe("承認のある merge で、条件を 1 つだけ満たさないとき（段 × PR を使うか）", () => {
+    const OVERRIDABLE: GateConditionId[] = ["acceptance", "review", "fix_rounds", "check"];
+    const local: Partial<GateFacts> = {
+      pr: { kind: "not_used" },
+      recordedPr: null,
+      localMerge: { kind: "read", base: BASE, clean: true },
+    };
+    /** その条件だけを満たさない事実（check は検査の結果で崩す） */
+    const broken: Record<GateConditionId, Partial<GateFacts>> = {
+      pr: { pr: openPr({ isDraft: true }) },
+      acceptance: { acceptance: [{ index: 1, checked: false }] },
+      review: { review: { tip: TIP, runs: [] } },
+      fix_rounds: {
+        review: {
+          tip: TIP,
+          runs: [
+            heavy("r1", "2026-01-02T00:01:00Z"),
+            heavy("r2", "2026-01-02T00:02:00Z"),
+            heavy("r3", "2026-01-02T00:03:00Z"),
+            run({ id: "r4" }),
+          ],
+        },
+      },
+      mergeable: { pr: openPr({ mergeable: "CONFLICTING" }) },
+      // free は head の条件を判定しないが、先端を読めなければ固定できないので、承認があっても止める
+      head: { pr: openPr({ head: undefined }) },
+      base: { base: { kind: "read", sha: BASE, contained: false } },
+      check: {},
+    };
+    const conflictLocal: Partial<GateFacts> = {
+      localMerge: { kind: "read", base: BASE, clean: false },
+    };
+    const scopes: Array<{
+      name: string;
+      level: GateLevel;
+      form: Partial<GateFacts>;
+      overridden: GateConditionId[];
+      blocking: GateConditionId[];
+      /** 段が判定しないので、満たさなくても越えた条件に入らずに進む */
+      ignored: GateConditionId[];
+    }> = [
+      {
+        name: "PR を使う形の low",
+        level: "low",
+        form: {},
+        overridden: ["acceptance", "check"],
+        blocking: ["pr", "mergeable", "head", "base"],
+        ignored: ["review", "fix_rounds"],
+      },
+      {
+        name: "PR を使う形の free",
+        level: "free",
+        form: {},
+        overridden: [],
+        blocking: ["pr", "mergeable", "head"],
+        ignored: [...OVERRIDABLE, "base"],
+      },
+      {
+        name: "PR を使わない形の high",
+        level: "high",
+        form: local,
+        overridden: OVERRIDABLE,
+        blocking: ["mergeable", "base"],
+        ignored: [],
+      },
+      {
+        name: "PR を使わない形の low",
+        level: "low",
+        form: local,
+        overridden: ["acceptance", "check"],
+        blocking: ["mergeable", "base"],
+        ignored: ["review", "fix_rounds"],
+      },
+    ];
+
+    for (const { name, level, form, overridden, blocking, ignored } of scopes) {
+      const opts = { local: form === local };
+      const passage = (id: GateConditionId) => {
+        const unmet = opts.local && id === "mergeable" ? conflictLocal : broken[id];
+        const view = judge(
+          { level, ...form, ...unmet },
+          { waived: approved, check: id === "check" ? FAILED : PASSED },
+        );
+        return gatePassage(view, approved, opts);
+      };
+      it(`${name} は、${overridden.join("・") || "どの条件も"} ${overridden.length > 0 ? "だけを越えて進み" : "越えず"}、${blocking.join("・")} で止まる`, () => {
+        for (const id of overridden)
+          expect(passage(id), id).toMatchObject({ proceed: true, sha: TIP.sha, overridden: [id] });
+        for (const id of blocking)
+          expect(passage(id), id).toMatchObject({ proceed: false, blocking: [id] });
+        for (const id of ignored)
+          expect(passage(id), id).toMatchObject({ proceed: true, sha: TIP.sha, overridden: [] });
+      });
+    }
+  });
+
   it("越えられる条件と越えられない条件がどちらも満たされなければ、越えられない条件だけを blocking に出す", () => {
     const stop = stopped(
       judge({ ...unreviewed, pr: openPr({ mergeable: "CONFLICTING" }) }, { waived: approved }),
