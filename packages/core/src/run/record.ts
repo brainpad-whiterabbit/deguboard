@@ -892,18 +892,48 @@ export async function amendRunning(
     | { waiting_since: string | null }
     | { settling_since: string | null },
 ): Promise<Run> {
+  return withRunLock(repo, () => amendRunningLocked(repo, id, () => patch));
+}
+
+/** 実行中の記録を読み、pick が今の Run から決めた項目を重ねて書く。pick が undefined を返せば書かない。呼び出し側が Run のロックを持つ */
+async function amendRunningLocked(
+  repo: RunDirs,
+  id: RunId,
+  pick: (current: Run) => Partial<Run> | undefined,
+): Promise<Run> {
+  // 集計を書いた後（閉じた後）の実行中の記録には書かない。書いても集計に入らない
+  if (await hasSummary(repo, id))
+    throw new OperationError("REJECTED", `Run ${id} is already finished`);
+  const result = await readDoc(repo.localDir, runPath(id), "json", runSchema, id);
+  if (!result.ok) throw new OperationError("NOT_FOUND", `Running Run ${id} not found`);
+  const patch = pick(result.doc.data);
+  if (patch === undefined) return result.doc.data;
+  const next = { ...result.doc.raw, ...patch };
+  await writeFileAtomic(
+    path.join(repo.localDir, runPath(id)),
+    `${JSON.stringify(next, null, 2)}\n`,
+  );
+  return runSchema.parse(next);
+}
+
+/**
+ * 保留の見直しの結果を、実行中の Run にまだ結果がないときだけ書く（RN-9）。結果があるかは Run のロックの中で読み直して決める：
+ * 呼び出し側が Run を読んだ後に run review-result が同じ Run へ書いた結果を、保留の結果で上書きしない（t1612）。
+ * 今の Run と、書いたか（added）を返す。実行中の記録がなければ NOT_FOUND、集計を書いた後なら REJECTED
+ */
+export async function bindReviewIfNone(
+  repo: RunDirs,
+  id: RunId,
+  review: RunReview,
+): Promise<{ run: Run; added: boolean }> {
   return withRunLock(repo, async () => {
-    // 集計を書いた後（閉じた後）の実行中の記録には書かない。書いても集計に入らない
-    if (await hasSummary(repo, id))
-      throw new OperationError("REJECTED", `Run ${id} is already finished`);
-    const result = await readDoc(repo.localDir, runPath(id), "json", runSchema, id);
-    if (!result.ok) throw new OperationError("NOT_FOUND", `Running Run ${id} not found`);
-    const next = { ...result.doc.raw, ...patch };
-    await writeFileAtomic(
-      path.join(repo.localDir, runPath(id)),
-      `${JSON.stringify(next, null, 2)}\n`,
-    );
-    return runSchema.parse(next);
+    let added = false;
+    const run = await amendRunningLocked(repo, id, (current) => {
+      if (current.review !== null) return undefined;
+      added = true;
+      return { review };
+    });
+    return { run, added };
   });
 }
 

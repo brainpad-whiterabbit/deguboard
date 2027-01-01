@@ -63,9 +63,12 @@ import { ticketCreate, ticketUpdate } from "./ticket.js";
 import { runGit } from "../git/run.js";
 import { OperationError } from "../errors.js";
 
-/** テストが差し込む失敗。ロックを取りに行く直前に名前を渡して呼び、投げればそのロックを取れなかったことになる（t1593） */
+/**
+ * ロックを取りに行く直前にテストが差し込む処理。ロックの名前を渡して呼び、投げればそのロックを取れなかったことになる（t1593）。
+ * 返した Promise は待つので、ロックの前に別のプロセスの操作が割り込んだ形も作れる（t1612）
+ */
 const lockSeam = vi.hoisted(() => ({
-  onLock: undefined as ((name: string) => void) | undefined,
+  onLock: undefined as ((name: string) => void | Promise<void>) | undefined,
 }));
 
 vi.mock("../git/lock.js", async (importOriginal) => {
@@ -73,7 +76,7 @@ vi.mock("../git/lock.js", async (importOriginal) => {
   return {
     ...actual,
     withLock: (async (localDir, name, fn, options) => {
-      lockSeam.onLock?.(name);
+      await lockSeam.onLock?.(name);
       return actual.withLock(localDir, name, fn, options);
     }) as typeof actual.withLock,
   };
@@ -1368,6 +1371,43 @@ describe("保留の結果と理由は、Run に書き終えるまで消さない
     const step = (await runCommand(next, ctx, { ticket: "t1" })).data as NextStep;
     expect(step.stage).toMatchObject({ reviews: 1 });
   });
+
+  it.each([
+    ["見直しの回をまとめる前", "review-rounds"],
+    ["回をまとめた後、Run に書く前", "runs"],
+  ])(
+    "保留の結果を読んでから Run に書くまでの間（%s）に run review-result が同じ Run へ結果を書いたら、その結果を残し、保留の結果で上書きしない（t1612）",
+    async (_when, lock) => {
+      const { ctx, parent, subagent } = await prepared();
+      await call(ctx, "PostToolUse", launched(parent, "a1", reviewPrompt));
+      const [opened] = await peekRunningRuns(ctx.repo);
+      await holdReview(ctx);
+      await subagentRecord(subagent("a1"), reviewPrompt, 1);
+
+      // 割り込む run review-result は別のプロセスなので、別に開いた文脈で呼ぶ
+      const other = await openContext({ cwd: ctx.repo.topLevel, actor: ctx.actor });
+      other.env = ctx.env;
+      const direct = { heavy: 2, light: 0, passed: false };
+      let written: unknown;
+      let afterRounds = false;
+      lockSeam.onLock = async (name) => {
+        if (name === "review-rounds") afterRounds = true;
+        if (name !== lock || !afterRounds) return;
+        lockSeam.onLock = undefined;
+        written = (await runCommand(runReviewResult, other, { ticket: "t1", ...direct })).data;
+      };
+      const { view } = await stop(ctx, subagent("a1"));
+
+      // 保留にならず、開いている Run に直接書けている（割り込みが狙った所で起きた）
+      expect(written).toMatchObject({ id: opened!.id, finished_at: null, review: direct });
+      expect(await reviewRuns(ctx)).toMatchObject([{ id: opened!.id, review: direct }]);
+      expect(view.done).toEqual([expect.stringContaining("with success")]);
+      expect(await exists(pendingReview(ctx))).toBe(false);
+      expect((await readReviewRounds(ctx.repo, "t1"))!.rounds).toMatchObject([
+        { run: opened!.id, review: direct },
+      ]);
+    },
+  );
 
   it("Run のロックを取れずに手直しの理由を書けなくても保留の理由が残り、セッションの終わりが Run に 1 回だけ書く", async () => {
     const { ctx, parent, subagent } = await prepared();
