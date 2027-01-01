@@ -3,7 +3,7 @@
 // 項目の意味は test/viewpoints.yaml の先頭のコメント、振る舞いは test/scripts/viewpoints.test.ts が確かめる（t1606）。
 // 観点そのものが足りているかは機械では分からないので見ない。まだテストを移していないフレームと、フレームに入れていない
 // テストファイルと、わざとどの観点にも書かない要件は、食い違いにせず数と ID だけを返す
-import { LineCounter, isMap, isScalar, isSeq, parseDocument } from "yaml";
+import { LineCounter, isMap, isScalar, isSeq, parse, parseDocument } from "yaml";
 import { isTestFile } from "./related-tests.mjs";
 
 /** フレームに対応させるテストファイルか（全体のテストに、mise run test が回さない画面と VS Code の実機のテストを足したもの） */
@@ -18,6 +18,23 @@ export function isFrameTestFile(file) {
 /** docs/requirements.md が定義する要件の ID（箇条書きの「- XX-N」。scripts/check-docs.mjs と同じ読み方） */
 function requirementIdsOf(text) {
   return new Set([...text.matchAll(/^- ([A-Z]{2,3}-\d+)(?![0-9])/gm)].map((m) => m[1]));
+}
+
+/**
+ * 観点の ID と、フレームごとの観点とテストファイルを読む（mise run test:related がテストを足すのに使う）。
+ * 形の食い違いは checkViewpoints が見つけるので、ここでは一覧でない項目を空とみなす。YAML として読めなければ投げる
+ */
+export function readFrames(text) {
+  const data = parse(text);
+  const list = (value) => (Array.isArray(value) ? value.map(String) : []);
+  return {
+    viewpoints: Object.keys(data?.viewpoints ?? {}),
+    frames: Object.entries(data?.frames ?? {}).map(([id, frame]) => ({
+      id,
+      viewpoints: list(frame?.viewpoints),
+      tests: list(frame?.tests),
+    })),
+  };
 }
 
 /** 食い違い（行の順）と、落とさずに知らせる数と ID を返す */

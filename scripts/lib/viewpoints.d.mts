@@ -6,6 +6,12 @@ export interface ViewpointFinding {
   message: string;
 }
 export function isFrameTestFile(file: string): boolean;
+/** 観点の ID と、フレームごとの観点・テストファイル */
+export interface ViewpointFrames {
+  viewpoints: readonly string[];
+  frames: readonly { id: string; viewpoints: readonly string[]; tests: readonly string[] }[];
+}
+export function readFrames(text: string): ViewpointFrames;
 export function checkViewpoints(input: {
   /** test/viewpoints.yaml の中身 */
   text: string;

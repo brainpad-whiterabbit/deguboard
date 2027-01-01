@@ -9,7 +9,9 @@ import {
   DATA_FILE_TESTS,
   FALLBACK_BASE_REF,
   isTestFile,
+  parseRelatedArgs,
   planRelatedRun,
+  planRelatedRunWithFrames,
   resolveBaseRef,
   selectRelatedTests,
 } from "../../scripts/lib/related-tests.mjs";
@@ -578,6 +580,136 @@ describe("test:related の回す・知らせる・何もしない（planRelatedR
         "packages/core/src/guide/guide-work.md",
       ]),
     ).toEqual(expected);
+  });
+});
+
+describe("観点のデータで結び付くテストを足す（planRelatedRunWithFrames。t1607）", () => {
+  const dir = "packages/core/src/commands";
+  const hook = `${dir}/hook.test.ts`;
+  const flow = `${dir}/flow.test.ts`;
+  const race = `${dir}/claim-race.test.ts`;
+  const e2e = "test/e2e/two-workers.test.ts";
+  const l10n = "packages/web/src/l10n.test.ts";
+  const layout = "test/layout/panel.layout.ts";
+  const files = [
+    `${dir}/hook.ts`,
+    `${dir}/hook-argv.ts`,
+    hook,
+    flow,
+    race,
+    e2e,
+    l10n,
+    layout,
+    "SECURITY.md",
+  ];
+  const data = {
+    viewpoints: ["A1", "A2", "B1", "E3", "H3"],
+    frames: [
+      { id: "hooks", viewpoints: ["B1"], tests: [hook, race] },
+      { id: "workers", viewpoints: ["A2"], tests: [race, e2e] },
+      { id: "screens", viewpoints: ["E3"], tests: [l10n, layout, "test/e2e/gone.test.ts"] },
+      { id: "empty", viewpoints: ["A1"], tests: [] },
+    ],
+  };
+  const plan = (changed: string[], ids: string[] = []) => {
+    const result = planRelatedRunWithFrames(changed, files, data, ids);
+    if (result.error !== undefined) throw new Error(result.error);
+    return result;
+  };
+  const selectedLine = (names: string) => `test:related: selected from the changed files: ${names}`;
+  const nothingLine = "test:related: no related tests to run";
+
+  it("名前で対になるテストがフレームに属せば、同じフレームのほかのテストを足し、足した理由と分けて出す", () => {
+    // race は workers にも属するが、足したテストからは広げないので e2e は選ばない
+    expect(plan([`${dir}/hook.ts`])).toEqual({
+      tests: [race, hook, l10n],
+      messages: [
+        selectedLine(`${hook}, ${l10n}`),
+        `test:related: added from frame hooks (holds ${hook}): ${race}`,
+      ],
+    });
+  });
+
+  it("変えたテストファイルが 2 つのフレームに属せば、どちらのテストも足す", () => {
+    expect(plan([race]).tests).toEqual([race, hook, e2e]);
+  });
+
+  it("DATA_FILE_TESTS だけで選ばれたテストからは広げない", () => {
+    const changed = [`${dir}/hook-argv.ts`];
+    expect(plan(changed)).toEqual(planRelatedRun(changed, files));
+    expect(plan(changed).tests).toEqual([l10n]);
+  });
+
+  it("フレームで足すものがなければ、選ぶテストも知らせも planRelatedRun と同じ", () => {
+    for (const changed of [[], [flow], ["SECURITY.md"], [`${dir}/gone.test.ts`]]) {
+      expect(plan(changed), changed.join()).toEqual(planRelatedRun(changed, files));
+    }
+  });
+
+  it("観点の ID を渡せば、その観点を使うフレームのテストを、変えたファイルで選んだものに足す", () => {
+    expect(plan([flow], ["A2"])).toEqual({
+      tests: [race, flow, e2e],
+      messages: [
+        selectedLine(flow),
+        `test:related: added from frame workers (uses viewpoint A2): ${race}, ${e2e}`,
+      ],
+    });
+    // 変えたファイルがなくても回す
+    expect(plan([], ["A2"])).toEqual({
+      tests: [race, e2e],
+      messages: [`test:related: added from frame workers (uses viewpoint A2): ${race}, ${e2e}`],
+    });
+  });
+
+  it("同じフレームと観点の両方に当たれば、理由を 1 行に並べる", () => {
+    expect(plan([hook], ["B1"]).messages).toContain(
+      `test:related: added from frame hooks (holds ${hook}; uses viewpoint B1): ${race}`,
+    );
+  });
+
+  it("テストのない観点は知らせ、ほかに選ぶものがなければ何も回さない", () => {
+    expect(plan([], ["A1", "H3"])).toEqual({
+      tests: [],
+      messages: [
+        "test:related: no test file yet in the frames that use viewpoint A1, H3",
+        nothingLine,
+      ],
+    });
+  });
+
+  it("画面のテストは足さずに知らせ、データにあってリポジトリにないテストは外す", () => {
+    expect(plan([], ["E3"])).toEqual({
+      tests: [l10n],
+      messages: [
+        `test:related: added from frame screens (uses viewpoint E3): ${l10n}`,
+        `test:related: not run from frame screens (uses viewpoint E3): ${layout} (screen tests; mise run screen runs them)`,
+      ],
+    });
+  });
+
+  it("ない観点の ID が 1 つでもあれば、テストを選ばずに失敗を返す", () => {
+    expect(planRelatedRunWithFrames([hook], files, data, ["A1", "Z9", "a2"])).toEqual({
+      error:
+        "test:related: no viewpoint Z9, a2 in test/viewpoints.yaml (the IDs are the keys under viewpoints)",
+    });
+  });
+});
+
+describe("test:related の引数（parseRelatedArgs）", () => {
+  it("--viewpoint の ID を重なりなく集め、残りを順のまま vitest に渡す", () => {
+    expect(
+      parseRelatedArgs(["-t", "名前", "--viewpoint", "A4,B1", "--viewpoint=A4", "--bail=1"]),
+    ).toEqual({ ids: ["A4", "B1"], rest: ["-t", "名前", "--bail=1"] });
+    expect(parseRelatedArgs([])).toEqual({ ids: [], rest: [] });
+  });
+
+  it.each([
+    [["--viewpoint"]],
+    [["--viewpoint="]],
+    [["--viewpoint", "--bail=1"]],
+    [["--viewpoint", "A4,"]],
+  ])("%j は ID がないので失敗を返す", (args) => {
+    expect(parseRelatedArgs(args).error).toContain("--viewpoint needs viewpoint IDs");
   });
 });
 
