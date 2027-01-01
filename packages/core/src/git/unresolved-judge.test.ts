@@ -223,11 +223,25 @@ describe("unresolvedError", () => {
 });
 
 describe("committedMarkersError", () => {
-  it("書かない理由とファイルと、人が直す手順（dg adopt・dg commit・dg sync）を示す", () => {
-    const e = committedMarkersError(["config.yaml"]);
-    expect(e.code).toBe("SYNC_CONFLICT");
-    expect(e.message).toContain("dg does not write, commit, or push: config.yaml.");
-    expect(e.message).toContain("Do not resolve them yourself; tell the human");
-    for (const step of ["dg adopt", "dg commit", "dg sync"]) expect(e.message).toContain(step);
-  });
+  it.each([
+    // コミット済みの config.yaml：書くことも止める
+    ["writes", ["config.yaml"], "so dg does not write, commit, or push: config.yaml. Do not"],
+    // まだ送っていないコミットのほかのファイル：push だけを止める。先にコミットしたかもしれないので、書かない・コミットしないとは言わない
+    [
+      "push",
+      ["tickets/t1.md"],
+      "so dg does not push: tickets/t1.md. What this command committed before the push stays locally. Do not",
+    ],
+  ] as const)(
+    "止めるもの %s：理由とファイルと、人が直す手順（dg adopt・dg commit・dg sync）を示す",
+    (stops, files, reason) => {
+      const e = committedMarkersError(files, stops);
+      expect(e.code).toBe("SYNC_CONFLICT");
+      expect(e.message).toContain("hold conflict markers");
+      expect(e.message).toContain(reason);
+      if (stops === "push") expect(e.message).not.toContain("does not write");
+      expect(e.message).toContain("Do not resolve them yourself; tell the human");
+      for (const step of ["dg adopt", "dg commit", "dg sync"]) expect(e.message).toContain(step);
+    },
+  );
 });

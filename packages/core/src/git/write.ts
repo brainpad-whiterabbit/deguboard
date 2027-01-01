@@ -36,7 +36,9 @@ import {
   push,
   requireUnpushedUnmarked,
   type ResolvedFile,
+  KeepRefused,
   resetHard,
+  resetKeep,
 } from "./sync.js";
 
 /**
@@ -211,7 +213,7 @@ export async function withWriteLock<T>(
     const { unresolved, committed } = before.state ?? (await worktreeChanges(repo));
     if (unresolved.length > 0) throw unresolvedError(unresolved);
     // 競合の印ごとコミットされた config.yaml（前の版の dg が残した）も、同じ理由で先に止める
-    if (committed.length > 0) throw committedMarkersError(committed);
+    if (committed.length > 0) throw committedMarkersError(committed, "writes");
     if (before.check.kind === "found") throw outsideError(before.check.changes);
     const entry: LockEntry = { state: before.state, untouched: false, headKept: false };
     try {
@@ -251,17 +253,41 @@ export interface LockEntry {
  * push が拒否された後の取り込み直しが例外で止まったときに、このコマンドのコミット（mine）だけを手元から捨てる。
  * 取り込んだリモートのコミットと、前からある手元のコミット（before 以前）は残す。
  * 先頭が mine のまま（rebase が始まらなかったか、中止して戻ったか、積み直すものがなかった）なら、変更の前（before）へ戻す。
- * rebase で積み直した後なら SHA が変わっているので、dropRebasedTip が積み直した自分のコミットを見分けて捨てる
+ * rebase で積み直した後なら SHA が変わっているので、dropRebasedTip が積み直した自分のコミットを見分けて捨てる。
+ * どちらも、コミットしていない変更は残す（resetKeep）：push の拒否から rebase までの間に人が deguboard worktree で書き換えた
+ * ファイルを消さない（その変更があると git は rebase を始めずに失敗し、ここへ来る）。
+ * 自分のコミットが変えたファイルにその変更が重なると、git は何も変えずに断る。このときはコミットも変更も残し、true を返す
+ * （呼び出し側が、コミットが残ったことをエラーに書く）。ほかは false
  */
 async function dropOwnCommit(
   ctx: Pick<WriteContext, "repo" | "store">,
   before: string,
   mine: string,
-): Promise<void> {
+): Promise<boolean> {
   // 先頭は読み直す：mine を読んだ後に、取り込み直しの rebase（成功・中止・途中で止まる）が先頭を動かしうる
-  if ((await headSha(ctx.repo)) === mine) await resetHard(ctx.repo, before);
-  else if (!(await dropRebasedTip(ctx.repo, mine))) return;
+  const atMine = (await headSha(ctx.repo)) === mine;
+  try {
+    if (atMine) await resetKeep(ctx.repo, before);
+    else if (!(await dropRebasedTip(ctx.repo, mine))) return false;
+  } catch (e) {
+    if (e instanceof KeepRefused) return true;
+    throw e;
+  }
   await ctx.store.rescan();
+  return false;
+}
+
+/**
+ * dropOwnCommit が自分のコミットを捨てられなかったときに、止まった理由のエラーに、コミットが手元に残っていることを足す
+ * （変更はもう入っているので、同じコマンドをもう一度実行すると二重に入る）
+ */
+function withKeptCommit(e: unknown): unknown {
+  if (!(e instanceof OperationError)) return e;
+  return new OperationError(
+    e.code,
+    `${e.message}. The commit of this command could not be discarded and is kept locally (not pushed), because files it changed were edited in the deguboard worktree meanwhile: its change is already applied, so do not run the same command again. Tell the human about the edits; once they are committed or reverted, dg sync sends the commit`,
+    e.detail,
+  );
 }
 
 async function writeLocked<T>(
@@ -467,9 +493,9 @@ async function writeLocked<T>(
       stopIfDataRemoteChanged(ctx, nameBefore);
       await ctx.hooks?.beforePush?.();
     } catch (e) {
-      // 戻しが失敗しても、止まった理由（元のエラー）を投げる
-      await dropOwnCommit(ctx, before, mine).catch(() => undefined);
-      throw e;
+      // 戻しが失敗しても、止まった理由（元のエラー）を投げる。自分のコミットが残ったと分かるときは、そのことを文に足す
+      const kept = await dropOwnCommit(ctx, before, mine).catch(() => false);
+      throw kept ? withKeptCommit(e) : e;
     }
     const again = await push(repo);
     if (again.ok)

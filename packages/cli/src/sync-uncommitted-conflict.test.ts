@@ -599,6 +599,9 @@ describe("解いていない競合がデータの作業ツリーに残ってい�
       await expectNothingWritten(b, at);
     }
     const text = errorText(stopped!);
+    // 止めるのは push だけ（直した中身をコミットできるよう、書くこととコミットは止めない）なので、書かない・コミットしないとは言わない
+    expect(text).toContain("so dg does not push: tickets/t1.md");
+    expect(text).not.toContain("does not write");
 
     await writeFile(
       path.join(b.data, "tickets/t1.md"),

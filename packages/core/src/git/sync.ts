@@ -254,7 +254,7 @@ export async function integrate(
     if (outcome.kind === "halfway") return { ok: false, conflicts: [], halfway: true };
     throw new OperationError(
       "GIT_ERROR",
-      "The remote changes could not be taken in: git rebase failed, and it is not a conflict. Nothing was taken in or pushed, and the local commits and uncommitted changes are as they were",
+      "The remote changes could not be taken in: git rebase failed, and it is not a conflict. Nothing was taken in or pushed, and the failed rebase left the local commits and uncommitted changes as they were",
       result.stderr.trim(),
     );
   } finally {
@@ -305,7 +305,7 @@ async function markedInUnpushed(repo: GitRepo): Promise<string[]> {
 /** まだ送っていないコミットに競合の印が残っていれば、push の前に止める（markedInUnpushed） */
 export async function requireUnpushedUnmarked(repo: GitRepo): Promise<void> {
   const marked = await markedInUnpushed(repo);
-  if (marked.length > 0) throw committedMarkersError(marked);
+  if (marked.length > 0) throw committedMarkersError(marked, "push");
 }
 
 /**
@@ -591,13 +591,26 @@ export async function resetHard(repo: GitRepo, sha: string): Promise<void> {
 }
 
 /**
+ * sha へ戻すが、コミットしていない変更は残す（git reset --keep）。取り込み直しが止まった後に自分のコミットを捨てるときに使う：
+ * その間に人が deguboard worktree で書き換えたファイルを消さない。捨てるコミットが変えたファイルに未コミットの変更が重なると、
+ * git は何も変えずに断り、コミットも変更も残る（KeepRefused を投げる）
+ */
+export async function resetKeep(repo: GitRepo, sha: string): Promise<void> {
+  const r = await git(repo, ["reset", "--keep", "--quiet", sha], { allowFailure: true });
+  if (r.code !== 0) throw new KeepRefused(r.stderr.trim());
+}
+
+/** resetKeep を git が断った（何も変わっていない） */
+export class KeepRefused extends Error {}
+
+/**
  * rebase で積み直した後の先頭が original（積み直す前のコミット）を積み直したものなら、捨てて true を返す。
  * rebase は SHA を変えるので、変えない作者・作者の時刻・メッセージで見分ける。積み直しで空になって落とされたとき
  * （同じ変更がリモートにあった）は先頭が別のコミットなので、何も捨てずに false。
  * 落とされた後の先頭が、original と同じ秒・同じメッセージの前からの手元のコミット（同じ操作を続けて実行して push できなかったもの）
  * だと、それだけでは original の積み直しと見分けられない。積み直す前（リモートの先端..original）と後（リモートの先端..HEAD）で
  * 同じ見分けのコミットの数が減っていたら、どれが落ちたか分からないので捨てない（利用者の変更を捨てるより、もう一度の実行で
- * 変更が重なる方を選ぶ）
+ * 変更が重なる方を選ぶ）。捨てるときも、コミットしていない変更は残す（resetKeep。重なって戻せなければ KeepRefused を投げる）
  */
 export async function dropRebasedTip(repo: GitRepo, original: string): Promise<boolean> {
   const identities = async (...revs: string[]) =>
@@ -616,7 +629,7 @@ export async function dropRebasedTip(repo: GitRepo, original: string): Promise<b
       (await identities(`${dataRemoteRef(repo)}..${rev}`)).filter((i) => i === mine).length;
     if ((await twins("HEAD")) < (await twins(original))) return false;
   }
-  await resetHard(repo, "HEAD~1");
+  await resetKeep(repo, "HEAD~1");
   return true;
 }
 

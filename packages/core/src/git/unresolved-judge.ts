@@ -124,13 +124,20 @@ const COMMITTED_MARKERS_REMEDY =
   'Do not resolve them yourself; tell the human. In the deguboard worktree, the human edits each file to the content to keep (removing the conflict markers), makes the current state the baseline with dg adopt, commits it with dg commit, and then runs dg sync (see "When sync stops" in dg guide overview)';
 
 /**
- * コミット済みのファイルに競合の印が残っているので書かない・送らない、という失敗。書き込みの入口と dg adopt（config.yaml を見る）と、
- * push の前（まだ送っていないコミットが変えたファイルを見る）が投げる
+ * コミット済みのファイルに競合の印が残っているときの失敗。何を止めるかは、印のある所で分かれる（stops）。
+ *   - writes：コミット済みの config.yaml（書き込みの入口と dg adopt が見る）。設定が読めないので、書くことも、コミットも、push も止める
+ *   - push：まだ送っていないコミットが変えたほかのファイル（push の前に見る）。push だけを止める。直した中身をコミットできるよう、
+ *     書くこととコミットは止めないので、push の前にコミットしたもの（dg commit・dg sync のまとめ待ち）は手元に残る
  */
-export function committedMarkersError(files: readonly string[]): OperationError {
+export function committedMarkersError(
+  files: readonly string[],
+  stops: "writes" | "push",
+): OperationError {
   return new OperationError(
     "SYNC_CONFLICT",
-    `Committed files of the data hold conflict markers (an earlier dg committed an unresolved conflict), so dg does not write, commit, or push: ${files.join(", ")}. ${COMMITTED_MARKERS_REMEDY}`,
+    stops === "writes"
+      ? `Committed files of the data hold conflict markers (an earlier dg committed an unresolved conflict), so dg does not write, commit, or push: ${files.join(", ")}. ${COMMITTED_MARKERS_REMEDY}`
+      : `Commits that are not pushed yet hold conflict markers (an earlier dg committed an unresolved conflict), so dg does not push: ${files.join(", ")}. What this command committed before the push stays locally. ${COMMITTED_MARKERS_REMEDY}`,
   );
 }
 

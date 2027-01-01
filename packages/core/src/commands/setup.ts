@@ -346,7 +346,7 @@ export const adopt = defineCommand({
       const { check, state } = await inspectOutsideLocked(ctx.repo);
       const { unresolved, committed } = state ?? (await worktreeChanges(ctx.repo));
       if (unresolved.length > 0) throw unresolvedError(unresolved);
-      if (committed.length > 0) throw committedMarkersError(committed);
+      if (committed.length > 0) throw committedMarkersError(committed, "writes");
       if (check.kind !== "found") return ok({ adopted: false, commits: [], files: [] });
       await ctx.store.rescan();
       const issues = [...ctx.store.issues, ...checkReferences(ctx.store)];
