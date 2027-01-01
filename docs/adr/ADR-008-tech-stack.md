@@ -29,11 +29,11 @@
 - タスクは pnpm scripts を呼ぶだけにし、同じ内容を 2 か所に書かない。pnpm scripts は mise から呼ばれる前提で、人は `mise run` だけ覚える
 - 依存の追加・更新・削除は、pnpm の選択肢をそのまま使えるようタスクにせず、mise の固定した pnpm で行い、lockfile をコミットする。版は固定する（コマンドと `savePrefix` は [development.md の「ビルドとテスト」](../development.md#ビルドとテスト)）
 - 検査のタスクは、dg が呼ぶ `verify:*` と、その中で回す `lint`・`test`・`screen`・`scan` に分ける。コロンのない名前はその種類の全部、コロン付きはその一部にする。何を回すかと、どれがどれを含むかが、名前から分かるようにするため
-- `verify:full` は全体の検査で、書式・lint（コード・文書・使わない export・テストの観点の対応）・型・テストを検査する（順は mise.toml）
+- `verify:full` は全体の検査で、書式・lint（コード・文書・使わない export・テストの観点の対応）・型・テスト・画面のテスト・依存の脆弱性を検査する（順は mise.toml）
 - `verify:fast` は速い検査で、書式・lint・型と、テストのうち git を使わないものの全部・E2E・変えたファイルに関わるものを検査する。git を使うかを見分けられないテストは回す（見分け方は `scripts/lib/fast-tests.mjs`）
 - CI で検査はしない。検査は作業者がローカルで通すことにとどめ、マージの条件にする
-- マージの条件にする検査（config の `actions.test`）は `verify:fast` にする。`verify:full` は、audit の前とリリースの前に base の先端で回す。リリースでは、公開するコードと同じ tree で `verify:full` が通っていることを条件にする（手順は [development.md の「リリース」](../development.md#リリース)）
-- 全体の検査が落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（マージの後に毎回は回さない判断は [ADR-026](ADR-026-guard-pr-and-data.md)）
+- マージの条件にする検査（config の `actions.test`）は `verify:fast` にする。`verify:full` は、audit の前は base の先端で、リリースの前は公開するコードと同じ tree で回し、リリースは通っていることを条件にする（手順は [development.md の「リリース」](../development.md#リリース)）
+- 全体の検査が落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（マージの後に毎回は回さない判断は [ADR-026](ADR-026-guard-pr-and-data.md)）。依存の脆弱性の検査（`scan`）だけが落ちたときは、変更で base が壊れたのではないので止めない
 
 ### 拡張の公開だけ GitHub Actions を使う
 
@@ -62,7 +62,7 @@
 - VSIX に同梱する CLI も同じ Vite で ESM に束ね、小さな入口（`dist/cli/dg.mjs`）と、依存ごと束ねた本体の chunk（同じディレクトリ）に分ける（`packages/vscode/vite.cli.config.ts`）。入口は Node のコンパイルキャッシュを有効にしてから本体を読む。キャッシュは有効にした後に読むモジュールにだけ効くので、1 つのファイルに束ねると、呼ばれるたびに（フックは使うたびに）本体をコンパイルし直す。ネイティブのモジュールを含まないので、VSIX はプラットフォームごとに分けない
 - 拡張の `engines.vscode` は拡張ホストが Node 24 になった版からにし、束ねる core の Node 24 に揃える（版の理由は [development.md の「ビルドとテスト」](../development.md#ビルドとテスト)）
 - VSIX は `@vscode/vsce` で作る（`mise run vsix`）
-- 実機の確認（`mise run screen:vscode`）は `@vscode/test-electron` で VS Code 本体を落とすだけに使い、起動と操作は Playwright の `_electron` で行う。VS Code の版は固定する。`verify:full` には入れない（ダウンロードと画面が要る。細部は `test/vscode/host.ts` の冒頭）
+- 実機の確認（`mise run screen:vscode`）は `@vscode/test-electron` で VS Code 本体を落とすだけに使い、起動と操作は Playwright の `_electron` で行う。VS Code の版は固定する。ダウンロードと画面が要るので、マージのたびに回る `verify:fast` には入れず、`verify:full` に入れる（細部は `test/vscode/host.ts` の冒頭）
 
 ### 文書の検査
 

@@ -19,7 +19,7 @@ mise run dg -- hooks install   # .claude/settings.local.json に、mise の node
 mise run dg -- hooks check     # 新しいセッションで、フックが入っていて dg が受け取っていることを確かめる
 ```
 
-画面か依存を変えるときの見直しの前の検査（`screen:vscode`）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `screen:vscode` の説明。
+`screen:vscode`（全体の検査と、画面か依存を変えるときの見直しの前の検査が回す）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `screen:vscode` の説明。
 
 Skill とフックは各自のマシンで入れ、追跡しない（`.claude/.gitignore`）。フックは `.claude/settings.local.json` に書く。命令は node と `dg.js` の絶対パスなので、Claude Code の環境の PATH に node や `dg` がなくても動く。mise.toml の node の版を上げたら、`mise run dg -- hooks install` をやり直す（古い node のパスは `dg hooks check` が gone と警告する）。clone を移したときもやり直す。
 
@@ -78,11 +78,13 @@ mise run dg -- guide done      # マージ後の後始末
 
   マージで消えなかった worktree とブランチ（人が GitHub の画面でマージしたときなど）は、チケットを done にする `dg sync` が消す。未コミットの変更やマージしていないコミットが残るものは消さず、理由と消し方を warnings に出すので、要るものを退避してから手で消す
 
-- 全体の検査（`mise run verify:full`）は、マージの検査（config の `actions.test`）とは別に、次の 2 つの場面で base の先端に対して回す。マージの検査が全体でないときは、変えたファイルに関わらないテストの失敗が base に入りうるので、ここで見つける（判断と引き受けるリスクは [ADR-026](adr/ADR-026-guard-pr-and-data.md) と [ADR-008](adr/ADR-008-tech-stack.md)）
-  - audit の前：`dg guide audit` の手順が、base の先端の一時の worktree で回す
-  - リリースの前：[「リリース」](#リリース)の手順で、版を上げる PR の先端と、tree が違うときのマージ後の main で、手で回す
+- 全体の検査（`mise run verify:full`）は、マージの検査（config の `actions.test`）とは別に、次の 2 つの場面で回す。マージの検査は全体を回さず、変えたファイルに関わらないテストと画面のテストの失敗が base に入りうるので、ここで見つける（判断と引き受けるリスクは [ADR-026](adr/ADR-026-guard-pr-and-data.md) と [ADR-008](adr/ADR-008-tech-stack.md)）
+  - audit の前：base の先端で回す。`dg guide audit` の手順が、一時の worktree で回す
+  - リリースの前：公開するコードと同じ tree で回す。[「リリース」](#リリース)の手順で、版を上げる PR の先端と、tree が違うときのマージ後の main で、手で回す
 
   全体が落ちたら、人に報告して起票し、直す PR か、原因のマージを戻す PR だけを先に進める。その PR は、マージの検査に加えて `mise run verify:full` を手で回し、通った先端の SHA を本文に書く。base の先端で全体が通るまで、その base へのほかの PR はマージしない（壊れた base に重ねると、どのマージが原因かを絞りにくくなり、戻すのも難しくなる）
+
+  最後の段の `scan`（依存の脆弱性）だけが落ちたときは、ほかの検査はすべて通っているので、マージは止めない。コードが同じでも新しい脆弱性が公開されれば落ちるもので、base が壊れたのではないため。人に報告して起票し、直した版があれば依存を上げる（手順は[「ビルドとテスト」](#ビルドとテスト)）。直した版がなく、人が受け入れると決めた脆弱性だけは、`pnpm-workspace.yaml` の `audit.ignore` に GHSA の ID を足し、受け入れた理由と外す条件（直した版が出たら、など）をその行のコメントに書く。エージェントは、人の承認なしに例外を足さない
 
 - `dg` 自体の不具合でチケットを動かせないときは、人が `.git/deguboard/` のファイルを直接直し、`mise run dg -- adopt` で取り込んでから（取り込まないと dg の外の変更として書き込みが止まる）、その不具合を起票する
 
@@ -104,7 +106,7 @@ mise run dg -- guide done      # マージ後の後始末
   - 今のテストをフレームへ移すときは、フレームごとに、移植（今のテストを動かして集める）か、作り直し（フレームの観点が指す要件と `checks`、フレームの `varies` から新しく書く）のどちらかを選ぶ
   - 古いテストを消すときは、確かめていたことの行き先（新しいテスト・残すテスト・要らない理由）を PR の本文に書く
   - 何十通りも壊す比較と、前後の時間の計測は要らない。守りが落ちる心配が大きい所（権限・データの保全など、優先度が高のフレーム）のテストを消すときだけ、代表の数か所を壊して、移した後のテストが落ちることを確かめる
-- パッケージをまたぐテストは `test/` に置く。`e2e/routes.test.ts` は CLI・HTTP・Webview の 3 経路の結果とコミットの一致（CL-6）を、`e2e/approval-resume.test.ts` は承認を待って止まり別のセッションで再開してマージする流れを、`layout/` は画面の配置と振る舞いを（`mise run screen:browser`）、`vscode/` は VS Code の実機の左パネルを（`mise run screen:vscode`）確かめる（ブラウザと VS Code が要るので verify:full に入れない）
+- パッケージをまたぐテストは `test/` に置く。`e2e/routes.test.ts` は CLI・HTTP・Webview の 3 経路の結果とコミットの一致（CL-6）を、`e2e/approval-resume.test.ts` は承認を待って止まり別のセッションで再開してマージする流れを、`layout/` は画面の配置と振る舞いを（`mise run screen:browser`）、`vscode/` は VS Code の実機の左パネルを（`mise run screen:vscode`）確かめる（ブラウザと VS Code が要るので `mise run test` と `verify:fast` には入れず、`verify:full` が回す）
 - Git を使うテストは `packages/core/test/helpers/git-fixture.ts` で、一時ディレクトリに bare リモートと 2 つの clone を作って行う。fixture が開発者のグローバル設定と裏の git maintenance からテストを切り離す（方法は fixture のコメント）。`mise run verify:fast` は、この fixture を import するテストを git を使うテストと見分け、変えたファイルに関わる分だけを回す（見分け方の正本は `scripts/lib/fast-tests.mjs`。git を呼ぶ補助のファイルを別に作ったら、その `GIT_HELPERS` に足す）。テストごとに同じ準備（init・チケット・commit など）をするなら `createFixtureFrom(key, setup)` で、テストファイルごとに 1 度だけ準備した雛形から写す（写した先の絶対パスは付け替える。方法は fixture のコメント）。init の後の状態だけが要るなら、`packages/core/test/helpers/commands-context.ts` の `initializedFixture()` から写し、テストの中で init するのは init 自身か init のオプション（リモートのない init など）を確かめるときだけにする。同期・取り込み・push・リモート・即時の操作の取得を確かめないテストは、リモートを外した `initializedLocalFixture()`（自前の雛形なら setup の終わりに `removeRemotes`）から写す（即時の操作のたびの fetch・rebase・push を省く。どのファイルをどちらで回すかは `initializedLocalFixture` のコメント）。データをコードとは別のリポジトリに置くテストは、`addDataRemote` でデータ用の bare リモートを足す
 - 振る舞いのテストは Core の Workflow の既定（`workflow/resolve.ts`）に頼らず、頼る値を書く。既定を変えたときに落ちてよいのは、既定そのものを確かめるテスト（省いた値が既定になる・`dg init` が置く `workflow.yaml`・`DEFAULT_WORKFLOW` の値）だけにする。テストが頼る値は `packages/core/test/helpers/workflow.ts` の土台の Workflow（`TEST_WORKFLOW_FILE`・`TEST_WORKFLOW`）に書いてあり、`initializedFixture()` などの雛形はそれを置いて始まる。自前の雛形で init するときは `openForInit()` で文脈を開き、Workflow を引数に取る関数には `TEST_WORKFLOW` を渡し、`workflow set` に渡す定義は `overTestWorkflow()` で土台に重ねる（`writeWorkflowYaml()` は書いた行を土台に重ねて置く）。CLI から `dg init` するテストは、Workflow の値で結果が決まるなら init の後に値を書く
 - 依存を足すときは `mise exec -- pnpm add <名前>@<版> --filter <パッケージ>` で足し（版は `1.2.3` の完全な形で書く。`pnpm-workspace.yaml` の `savePrefix` で固定の版で書かれるが、`7`・`^7` のような範囲を渡すと範囲のまま書かれる。版を上げるのも `add <名前>@<新しい版>`、削除は `remove`、開発用は `-D` を付ける、ルートに足すときは `--filter` を外す。overrides を変えたときは `mise exec -- pnpm install`）、更新した lockfile もコミットする（`mise run install` は `--frozen-lockfile`）
@@ -192,17 +194,15 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 ```sh
 # 版を上げる PR の作業ブランチで
 mise run release:version -- <版>    # 版を揃え、コミットする
-mise run dg -- gate <チケット ID> --only check   # 見直しの前の検査。screen:vscode も回る
-mise run verify:full                 # 全体の検査（マージの検査は全体を回すとは限らないので、手で回す）
-mise run screen:browser              # 画面の配置（版だけの変更では、見直しの前の検査が回さない）
-mise run scan                        # 本番の依存の脆弱性（あれば直すか人が判断する）
+mise run dg -- gate <チケット ID> --only check   # 見直しの前の検査
+mise run verify:full                 # 全体の検査。画面のテストと、最後に依存の脆弱性（scan）も回る
 # PR を dg pr ready で開き（マージの検査が回る）、マージする
 
 # マージ後の main の先端を checkout した clean な worktree で
 git fetch origin pull/<PR の番号>/head   # 検査済みの先端のコミットを手元に置く
-git rev-parse '<検査済みの先端の SHA>^{tree}' 'HEAD^{tree}'   # 2 行が同じなら、下の scan に進む。違えば検査を全部回す
-mise run verify:full && mise run screen   # tree が違うときと、検査済みの先端の SHA が PR の本文にないときだけ
-mise run scan                        # 公開の直前にもう一度
+git rev-parse '<検査済みの先端の SHA>^{tree}' 'HEAD^{tree}'   # 2 行が同じなら、下の scan に進む。違えば全体の検査を回す
+mise run verify:full                 # tree が違うときと、検査済みの先端の SHA が PR の本文にないときだけ
+mise run scan                        # 公開の直前に、手でもう一度
 git tag v<版> && git push origin v<版>
 mise run vsix                        # 出た SHA256 の文を Release の本文に貼る
 gh release create v<版> --draft --notes-file <本文> packages/vscode/deguboard-vscode.vsix   # 下書きの Release に VSIX を添付する
@@ -210,13 +210,13 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 # 人が GitHub の Actions の画面で承認すると、ワークフローが Marketplace に出す
 ```
 
-公開するコードと同じ tree で、`verify:full`・`screen:browser`・`screen:vscode` が必ず 1 回ずつ通っているようにする。全体の検査（`verify:full`）はマージのたびには回らないことがあるので、ここで手で回す。通さずに公開する道は作らない。
+公開するコードと同じ tree で、全体の検査（`verify:full`。画面のテストと `scan` を含む）が最後の段まで必ず 1 回通っているようにする。マージの検査は全体を回さないので、ここで手で回す。通さずに公開する道は作らない。
 
-- **PR の作業**：`screen:vscode` は見直しの前の検査が回す（版を上げると `packages/vscode/package.json` が変わるため）。手で回すのは `verify:full`・`screen:browser`・`scan` で、`verify:full` と `screen:browser` を通した先端の SHA を PR の本文に書く。通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で `verify:full` と `screen:browser` を回し直し、本文の SHA を書き換える。base の取り込みで変わったときは、見直しの前の検査（`screen:vscode` も回る）も新しい先端で回し直す（手直しでは push の前に回るが、取り込みの後はマージの検査しか自動で回らない。回し直さないと、3 つの検査がすべて通った先端がなくなり、マージ後に全部回すことになる）
+- **PR の作業**：`verify:full` を手で回し、通した先端の SHA を PR の本文に書く。通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で回し直し、本文の SHA を書き換える
 - **`dg pr ready`・`dg pr merge`**：マージの検査（config の `actions.test`）を回す。全体の検査の代わりには数えない
-- **マージ後**：main の tree を、検査済みの先端（`verify:full`・`screen:browser`・`screen:vscode` がすべて通ったコミット）の tree と比べる。同じなら `scan` と VSIX の作成だけにする。違うとき（検査の後に base を取り込み、回し直していないときなど）と、検査済みの先端の SHA が PR の本文にないときは、タグを打つ前に main の先端で `mise run verify:full && mise run screen` を全部回す。落ちたらタグを打たず、[「チケットと作業の流れ」](#チケットと作業の流れ)の全体が落ちたときの決まりに従う
+- **マージ後**：main の tree を、検査済みの先端（`verify:full` が通ったコミット）の tree と比べる。同じなら `scan` と VSIX の作成だけにする。違うとき（検査の後に base を取り込み、回し直していないときなど）と、検査済みの先端の SHA が PR の本文にないときは、タグを打つ前に main の先端で `mise run verify:full` を回す。落ちたらタグを打たず、[「チケットと作業の流れ」](#チケットと作業の流れ)の全体が落ちたときの決まりに従う
 
-`scan` を公開の直前にも回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。
+`scan` を公開の直前にも手で回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。`scan` だけが落ちたときは、ほかの PR のマージは止めないが、公開は止める。直すか、人が受け入れて例外に書く PR（書き方は[「チケットと作業の流れ」](#チケットと作業の流れ)）をマージしてから、その main の先端で `mise run verify:full` を通して公開する。
 
 `mise run scan`（`pnpm audit --prod`）は lockfile に入った依存だけを見る。MCP の SDK が中に束ねて配るパッケージ（`packages/vscode/inlined-licenses.txt` の `## ` の一覧。ajv など）は lockfile に入らないので、対象に入らない。確かめるには、その一覧の名前と版を一時のディレクトリで lockfile にして `npm audit` を回す（`npm install --package-lock-only --ignore-scripts <名前>@<版> …` のあとで `npm audit`。pnpm のままでは見えない）。直すのは束ねている SDK を上げること（依存を上げる手順は「[ビルドとテスト](#ビルドとテスト)」の節）で、上げて一覧と違う版になったら、ビルドが止まるので、一覧も同じ PR で直す。
 
@@ -224,7 +224,7 @@ GitHub Release の本文（`<本文>`）は利用者向けに書く（言語は 
 
 リリースのチケットを 2 つに分けて起票し進める手順（起票の時期は Iteration の確認である `dg guide release` の手順 1「Check that all are done」のあと、分け方と進め方は手順 3）は `dg guide release` に従う。ここには、このリポジトリで受け入れ条件に入れるものだけを書く。
 
-- **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、PR の先端で、`screen:vscode` が見直しの前の検査で、`verify:full`・`screen:browser`・`scan` が手で回して通り、`verify:full` と `screen:browser` を通した先端の SHA が PR の本文にある。
+- **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、PR の先端で `verify:full` が手で回して通り、その先端の SHA が PR の本文にある。
 - **タグと公開のチケット**（PR を持たない）：マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が上の Release の本文の規約（言語を含む）に沿う、人がワークフローの実行を承認し、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。前の Release のタグから `publish-extension.yml` が変わっているとき（`git diff v<前の版> -- .github/workflows/publish-extension.yml` で見る。mise や action の版を上げたときなど）は、変えた後の公開が通ることも、ここで初めて確かめることとして受け入れ条件に書く。
 
 VSIX を添付してから公開する。公開したときだけ `.github/workflows/publish-extension.yml` が走り、人の承認を待ってから、その Release に添付した `deguboard-vscode.vsix` を落として、版がタグと合えば Marketplace に出す（`vsce publish --oidc`）。build と検査はしないので、上の検査を通した VSIX を添付する（判断は [ADR-008](adr/ADR-008-tech-stack.md)）。pre-release の Release は出さず、あとで正式な Release に変えても出ない（出すなら、その Release を消して下書きから作り直して公開する）。

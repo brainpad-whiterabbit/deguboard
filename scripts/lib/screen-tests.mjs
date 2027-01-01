@@ -1,9 +1,10 @@
 // mise run screen:related（scripts/test-screens.mjs。mise run verify:related の最後の段）が、変えたファイルから
-// screen:browser と screen:vscode のどれを回すかを決める。どちらもブラウザか VS Code が要るので verify:full に入らず、s45 で
-// ticket move の開始の規則を変えた PR（t1223）が screen:browser を壊したまま入った（t1235）ため、見直しの前の検査で選ぶ（t1292）。
+// screen:browser と screen:vscode のどれを回すかを決める。どちらも数分かかりブラウザか VS Code が要るので、マージの検査
+// （verify:fast）には入れない。s45 で ticket move の開始の規則を変えた PR（t1223）が screen:browser を壊したまま入った（t1235）ため、
+// 見直しの前の検査で選ぶ（t1292）。
 // git もファイルも読まない。振る舞いは test/scripts/screen-tests.test.ts が確かめる。
 // import はたどらず、下の表のパスだけで選ぶ（test:related と同じく、たどると core を 1 つ変えただけで毎回回るため）。
-// 表にない経路で壊れたものは、版を上げる PR の検査（docs/development.md の「リリース」）が screen:browser と screen:vscode で見る
+// 表にない経路で壊れたものは、audit の前とリリースの前の verify:full が screen:browser と screen:vscode の全部で見る
 
 import { isTestFile } from "./related-tests.mjs";
 

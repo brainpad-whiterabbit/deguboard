@@ -51,6 +51,10 @@ const LINT = [
 ];
 const FORMAT = "oxfmt --check";
 const TYPECHECK = expand("pnpm run typecheck");
+const SCREEN = [
+  "vitest run --config vitest.layout.config.ts",
+  "vitest run --config vitest.vscode.config.ts",
+];
 
 describe("検査のタスクが回すもの", () => {
   it.each([
@@ -61,15 +65,20 @@ describe("検査のタスクが回すもの", () => {
     ["lint", LINT],
     ["test", ["vitest run"]],
     ["test:e2e", ["vitest run test/e2e/"]],
+    ["screen", SCREEN],
+    // 画面のテストは dist を開くので build のあとに置く。scan は、それだけが落ちたことがわかるように最後に置く
     [
-      "screen",
+      "verify:full",
       [
-        "vitest run --config vitest.layout.config.ts",
-        "vitest run --config vitest.vscode.config.ts",
+        FORMAT,
+        ...LINT,
+        ...TYPECHECK,
+        "sh scripts/test-locked.sh vitest run",
+        ...expand("pnpm run build"),
+        ...SCREEN,
+        "pnpm audit --prod",
       ],
     ],
-    // 画面のテストと依存の脆弱性の検査は入れない（前の名前の check からマージのたびに回るため）
-    ["verify:full", [FORMAT, ...LINT, ...TYPECHECK, "sh scripts/test-locked.sh vitest run"]],
     // テストの段は全体のテストと同じ lock に入れ、画面のテストと依存の脆弱性の検査は入れない
     [
       "verify:fast",
@@ -86,16 +95,6 @@ describe("検査のタスクが回すもの", () => {
         "node scripts/test-screens.mjs",
       ],
     ],
-    // 要件だけを直す PR で、観点が指す要件の ID が消えたことを見つけるため、lint:viewpoints も回す
-    [
-      "check:light",
-      [
-        FORMAT,
-        "node scripts/check-docs.mjs",
-        "node scripts/check-viewpoints.mjs",
-        "vitest run test/scripts/check-docs.test.ts",
-      ],
-    ],
   ])("%s", (task, commands) => {
     expect(commandsOf(task)).toEqual(commands);
   });
@@ -106,21 +105,5 @@ describe("検査のタスクが回すもの", () => {
       (name) => name.startsWith(`${kind}:`) && name !== "screen:related",
     );
     expect(commandsOf(kind).toSorted()).toEqual(parts.flatMap(commandsOf).toSorted());
-  });
-});
-
-describe("前の名前（config と作業中のブランチが使う）", () => {
-  it.each([
-    ["check", "verify:full"],
-    ["check:pre-review", "verify:related"],
-    ["check:docs", "lint:docs"],
-    ["check:exports", "lint:exports"],
-    ["check:viewpoints", "lint:viewpoints"],
-    ["test:layout", "screen:browser"],
-    ["test:vscode", "screen:vscode"],
-    ["test:screens", "screen:related"],
-    ["audit", "scan"],
-  ])("%s は %s の別名", (old, name) => {
-    expect(taskOf(name).split("\n")).toContain(`alias = "${old}"`);
   });
 });

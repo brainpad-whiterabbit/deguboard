@@ -248,7 +248,7 @@ describe("screen:related が回すタスクの選び方（planScreenRun）", () 
   });
 
   it("パッケージの版だけを上げたら（全パッケージの package.json の変更）、拡張の manifest で screen:vscode だけを回す", () => {
-    // release:version は pnpm-lock.yaml を変えない。screen:browser はリリースの手順が手で 1 回回す（docs/development.md の「リリース」）
+    // release:version は pnpm-lock.yaml を変えない。screen:browser はリリースの前の verify:full が回す（docs/development.md の「リリース」）
     const manifests = readdirSync(path.join(repoRoot, "packages"))
       .map((name) => `packages/${name}/package.json`)
       .filter((file) => existsSync(path.join(repoRoot, file)));

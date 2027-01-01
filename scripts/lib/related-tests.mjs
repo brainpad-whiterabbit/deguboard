@@ -2,7 +2,8 @@
 // git もファイルも読まない。振る舞いは test/scripts/related-tests.test.ts が確かめる（t1127）。
 // import をたどらず名前だけで選ぶのは、vitest の --changed が import の木をたどると、core のコマンドを 1 つ変えただけで
 // CLI・HTTP・画面のテストまで数百本を回し、作業の途中の確かめに数分かかったため。名前で選ばれないテスト（import で
-// 関わるもの）は、dg pr ready の検査（mise run verify:full）の全体のテストが見る
+// 関わるもの）は、audit の前とリリースの前の mise run verify:full の全体のテストが見る（dg pr ready が回す verify:fast は、
+// git を使うテストのうち関わらないものを回さない）
 
 /**
  * test:related の実行の印に vitest へ渡す環境変数。vitest.workers.ts の isRelatedRun が見てワーカー数を決める。
@@ -37,7 +38,7 @@ function isSourceFile(file) {
  * 定義（findCommand）だけで、コマンドの名前や write を変える変更はまれなので、core では選ばず全体のテストに任せる。
  * 文書（CLAUDE.md・README.md・README.ja.md・docs/・guide の本文・Walkthrough の文書）は、check-docs.test.ts が実際のものを
  * 一時ディレクトリに写して lint:docs に通すので、文書だけの変更でも落ちる（ADR の番号や状態の行を期待の値に持つため）。
- * 軽い検査（check:light の test:docs）がなくなっても、文書を変えた PR の見直しの前の検査と verify:fast で回るように選ぶ。
+ * 文書を変えた PR の見直しの前の検査と verify:fast で回るように選ぶ。
  * パスは check-docs.test.ts が写すもの（COPIED）のうちの文書で、揃っていることは related-tests.test.ts が確かめる。
  * 載せたテストがリポジトリにあることは test/scripts/related-tests.test.ts が確かめる
  */
@@ -149,12 +150,12 @@ export function planRelatedRun(changed, files) {
   const messages = [];
   if (selected.unpaired.length > 0) {
     messages.push(
-      `test:related: no name-paired test for ${selected.unpaired.join(", ")} (the full tests in mise run verify:full, which dg pr ready runs, cover them)`,
+      `test:related: no name-paired test for ${selected.unpaired.join(", ")} (the full tests in mise run verify:full, run before the audit and before a release, cover them)`,
     );
   }
   if (selected.untested.length > 0) {
     messages.push(
-      `test:related: no test selected for ${selected.untested.join(", ")} (neither source nor test files; the full tests in mise run verify:full, which dg pr ready runs, cover any test that reads them)`,
+      `test:related: no test selected for ${selected.untested.join(", ")} (neither source nor test files; the full tests in mise run verify:full, run before the audit and before a release, cover any test that reads them)`,
     );
   }
   if (selected.tests.length === 0) messages.push("test:related: no related tests to run");

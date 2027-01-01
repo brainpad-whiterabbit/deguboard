@@ -7,8 +7,8 @@ import { defineConfig } from "vitest/config";
 // - HOME とエージェントの環境変数：拡張が動く VS Code のプロセスには、launchHost が一時の HOME を渡し、cleanEnv がエージェントと
 //   dg の環境変数を外す（test/vscode/host.ts）。vitest のプロセスは VS Code を操作するだけなので、ここで外さない
 // - TZ：確かめるのは要素の数・属性・CSP 違反と例外で、時差で変わる日時の文字列を比べない（スクリーンショットは出すだけで比べない）
-// - ワーカー数：下の fileParallelism: false でファイルを 1 つずつ流すので、上限で絞るものがない。verify:full にも入らず、
-//   全体のテストや test:related と重ねて回す前提がない
+// - ワーカー数：下の fileParallelism: false でファイルを 1 つずつ流すので、上限で絞るものがない。
+//   ほかの worktree の全体のテストと重なりうる（lock の外で回す理由は scripts/test-locked.sh）
 export default defineConfig({
   resolve: { conditions: ["development"] },
   test: {

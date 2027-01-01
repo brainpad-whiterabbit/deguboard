@@ -10,10 +10,8 @@ pnpm = "12.31.0"
 # 検査の名前は、dg が呼ぶ verify:* と、その中で回す lint・test・screen・scan に分ける。コロンのない名前（lint・test・screen）は
 # その種類の全部、コロン付き（lint:docs など）はその一部を回す。format と format:check は直すと確かめるの対なので例外。
 # verify だけのタスクは、どちらの検査か分からないので作らない。
-# alias は前の名前。config（actions.test など）は全員にすぐ効き、タスクは各ブランチの mise.toml にあるので、
-# 先に config を替えると作業中のブランチの検査が落ちる。そのため、config を切り替えるまで前の名前でも回るようにしておく。
-# check:light と test:docs だけは前の名前のままにする。config を切り替えるときに軽い検査ごと外すので、新しい名前を付けて
-# 別名を足しても、すぐ両方を消すことになるため
+# config（actions.test など）は全員にすぐ効き、タスクは各ブランチの mise.toml にある。dg が呼ぶタスクの名前を変えるときは、
+# 先に config を替えると作業中のブランチの検査が落ちるので、前の名前を alias に残し、config を切り替えてから消す
 [tasks.setup]
 description = "依存を lockfile どおりに入れ、dist をビルドする（VS Code に拡張は入れない。worktree の用意はこれ）"
 run = "pnpm run setup"
@@ -52,28 +50,25 @@ description = "E2E のテスト（test/e2e/）だけを vitest で回す。mise 
 run = "pnpm run test:e2e"
 
 [tasks."test:related"]
-description = "作業の途中に、変えたファイルに関わるテストだけを vitest で回す。変えたファイルは config の <git.remote>/<git.base_branch>（ビルド済みの dg config show で読み、読めなければ origin/main）との分岐点からの差分（コミット済み・ステージ・未ステージ・未追跡）で、関わるテストは変えたテストファイルと、変えたソースと名前で対になるテスト（同じディレクトリの <名前>.test.ts(x)、同じディレクトリの <名前>-*.test.ts(x) のうち名前がより長く一致するソースのないもの、test/ の下の <名前>.test.ts）と、名前では対にできないのにテストが読むファイル（文書の検査のテストが写す CLAUDE.md・README・docs・guide の本文、guide の .md、画面の文言の表と主な画面とそのスナップショット、web の全ソースを読む訳と書き込みの検査、core と server の文を読む訳の検査など。ソースのファイルを含む）を読むテスト。import はたどらない。選ばれないテストは、チケットの作業では dg pr ready の検査、チケットの外の作業ではコミットの前の mise run verify:full の全体のテストが見る。名前で対になるテストがないソースのファイル（テストが読むファイルとしてテストを選んだものも含む）と、テストを選べないそのほかのファイルはその旨を種類ごとに 1 行にまとめて出す（型の宣言 .d.ts・.d.mts は出さない）。関わるテストがなければ何も回さずに成功する。全体のテストの lock には入らず待たずに回る（選び方は scripts/lib/related-tests.mjs、ワーカー数の決まりは vitest.workers.ts のコメント）。全体は mise run test"
+description = "作業の途中に、変えたファイルに関わるテストだけを vitest で回す。変えたファイルは config の <git.remote>/<git.base_branch>（ビルド済みの dg config show で読み、読めなければ origin/main）との分岐点からの差分（コミット済み・ステージ・未ステージ・未追跡）で、関わるテストは変えたテストファイルと、変えたソースと名前で対になるテスト（同じディレクトリの <名前>.test.ts(x)、同じディレクトリの <名前>-*.test.ts(x) のうち名前がより長く一致するソースのないもの、test/ の下の <名前>.test.ts）と、名前では対にできないのにテストが読むファイル（文書の検査のテストが写す CLAUDE.md・README・docs・guide の本文、guide の .md、画面の文言の表と主な画面とそのスナップショット、web の全ソースを読む訳と書き込みの検査、core と server の文を読む訳の検査など。ソースのファイルを含む）を読むテスト。import はたどらない。選ばれないテストは、audit の前とリリースの前の mise run verify:full の全体のテストが見る（dg pr ready・dg pr merge が回す verify:fast は、git を使うテストのうち関わらないものを回さない）。名前で対になるテストがないソースのファイル（テストが読むファイルとしてテストを選んだものも含む）と、テストを選べないそのほかのファイルはその旨を種類ごとに 1 行にまとめて出す（型の宣言 .d.ts・.d.mts は出さない）。関わるテストがなければ何も回さずに成功する。全体のテストの lock には入らず待たずに回る（選び方は scripts/lib/related-tests.mjs、ワーカー数の決まりは vitest.workers.ts のコメント）。全体は mise run test"
 run = "pnpm run test:related"
 
 [tasks.screen]
-description = "画面のテストを全部回す（screen:browser・screen:vscode の順）。ブラウザと VS Code が要るので verify:full には入れない（先に mise run playwright:install）"
+description = "画面のテストを全部回す（screen:browser・screen:vscode の順）。ブラウザと VS Code が要る（先に mise run playwright:install）。verify:full が回し、verify:fast は回さない"
 depends = ["build"]
 run = "pnpm run screen"
 
 [tasks."screen:browser"]
-alias = "test:layout"
-description = "画面の配置と振る舞いを Chromium で確かめる（左パネルとパネルの幅、ライトとダーク、表示言語、カンバン・バックログ・履歴の行と上の端に貼り付ける見出しや検索の行、行の PR のリンク、吹き出しの一覧と行の左端の帯での選択、チケットと Plan の詳細、設定画面。中身は test/layout/）。ブラウザが要るので verify:full には入れない（先に mise run playwright:install）。変えたファイルが画面に関わるときは verify:related（screen:related）が回す"
+description = "画面の配置と振る舞いを Chromium で確かめる（左パネルとパネルの幅、ライトとダーク、表示言語、カンバン・バックログ・履歴の行と上の端に貼り付ける見出しや検索の行、行の PR のリンク、吹き出しの一覧と行の左端の帯での選択、チケットと Plan の詳細、設定画面。中身は test/layout/）。ブラウザが要る（先に mise run playwright:install）。verify:full が回し、変えたファイルが画面に関わるときは verify:related（screen:related）も回す"
 depends = ["build"]
 run = "pnpm run screen:browser"
 
 [tasks."screen:vscode"]
-alias = "test:vscode"
-description = "VS Code の実機（拡張開発ホスト）で左パネルの Webview を確かめる（チケットの行・詳細のパネル・CSP 違反と例外の検出・ライトとダークのスクリーンショットを test/vscode/screenshots/ に出す。中身は test/vscode/）。VS Code 本体を .vscode-test/ に落とし、画面がなければ Xvfb を起動するので verify:full には入れない。変えたファイルが画面に関わるときは verify:related（screen:related）が回す"
+description = "VS Code の実機（拡張開発ホスト）で左パネルの Webview を確かめる（チケットの行・詳細のパネル・CSP 違反と例外の検出・ライトとダークのスクリーンショットを test/vscode/screenshots/ に出す。中身は test/vscode/）。VS Code 本体を worktree ごとに初回だけ .vscode-test/ に落とし、画面がなければ Xvfb を起動する。verify:full が回し、変えたファイルが画面に関わるときは verify:related（screen:related）も回す"
 depends = ["build"]
 run = "pnpm run screen:vscode"
 
 [tasks."screen:related"]
-alias = "test:screens"
 description = "変えたファイル（test:related と同じ読み方）に画面に関わるパス（Web と拡張の画面、screen:browser が立てる packages/server、packages/core/src/workflow/resolve.ts の既定値、test/layout と test/vscode の準備が呼ぶ core のコマンドと検査が画面から動かす core のコマンドとその判定、準備が直に import する core のファイル、設定画面のブランチ戦略のグラフと Workflow の図の中身を決める core のファイル、依存の版を持つ pnpm-lock.yaml、それぞれの検査のファイル）があるときだけ、build のあとに screen:browser と screen:vscode のうち関わるものを回す。画面に関わるときは Chromium（先に mise run playwright:install）と VS Code 本体（screen:vscode が初回に .vscode-test/ へ落とす。画面がなければ Xvfb も要る）が要る。どのタスクをどのファイルで回すかを 1 行ずつ出し、関わるファイルがなければ何も回さずに成功する。verify:related の最後の段（対象のパスと選び方の正本は scripts/lib/screen-tests.mjs）"
 run = "pnpm run screen:related"
 
@@ -104,8 +99,7 @@ description = "全パッケージ（packages/*）の版を揃える。pnpm versi
 run = "pnpm run release:version"
 
 [tasks.scan]
-alias = "audit"
-description = "依存の脆弱性の検査。本番の依存（pnpm audit --prod）に既知の脆弱性があれば失敗する。ネットワークが要るので verify:full には入れず、リリースの手順で実行する"
+description = "依存の脆弱性の検査。本番の依存（pnpm audit --prod）に既知の脆弱性があれば失敗する。ネットワークが要る。verify:full の最後の段で、リリースでは公開の直前にも手で回す（落ちたときの扱いと、受け入れた脆弱性の例外の書き方は docs/development.md）"
 run = "pnpm run scan"
 
 [tasks."retro:metrics"]
@@ -122,42 +116,22 @@ depends = ["build"]
 run = "pnpm run dg:link"
 
 [tasks."lint:docs"]
-alias = "check:docs"
 description = "文書の重複と参照の切れを検査する。guide の節の重複・文書どうしの同じ段落・ADR 一覧の整合と「最後に使った番号」・文書とコードの ADR 番号の実在・packages・scripts・test の ADR 番号が先頭のコメントの外にないことと、先頭のコメントの異なる番号が 2 つ以上ないこと（ADR 番号を検査するテストと check-docs 自身だけ例外）・字数を超える ADR の警告（落とさない。字数は scripts/check-docs.mjs の定数）・リンクとアンカーの切れ・拡張と Walkthrough が指す README と docs/usage の見出し・日本語版（README.ja.md・docs/usage.ja.md・docs/how-it-works.ja.md）と英語版の節の構成のずれ・コードの要件 ID（packages のテスト以外のコードで、コメントの外の文字列にあれば落とす）と先頭コメントの参照・要件の 1 項の上限（字数は scripts/check-docs.mjs の定数）・コードとテストが指す置き換え済みの ADR・文書と packages の .ts・.tsx の文字列とコメントの「dg guide <topic> の「節」」と英語の「the \"節\" section of dg guide <topic>」の参照（guide の見出し（括弧の補足を除いた名前を含む）と、節の中の太字の項目・一覧の先頭のコードと照らす）・文書と packages のテスト以外の文字列（dg のヘルプ・エラー・警告）の Workflow の既定値の書き写し（「既定」「default」と権限の値を同じ文に書くこと。ADR の「採らなかった案」を除く）"
 run = "pnpm run lint:docs"
 
 [tasks."lint:exports"]
-alias = "check:exports"
 description = "宣言したファイルの外から使わない関数と定数の export があれば、場所を出して失敗する。調べるのは packages の .ts・.tsx（テストの *.test.ts(x) と *.d.ts を除く）の、行頭の export function・export const と from のない export { 名前 }。型・class・export default・再 export・分割代入の export は調べない。名前がほかのコードのファイル（テスト・scripts・設定を含む。git が無視するビルドの成果物は読まない）に語として出てくれば使っているとみなすので、テストだけが使う export と、同じ名前が別の所にある export は指摘しない。行がコメントで始まる行に出る名前は、${ の後ろのものだけを数える。名前で呼ばれるために残す export（VS Code が呼ぶ拡張の入口など）は scripts/check-exports-exceptions.json に理由つきで書き、要らなくなった例外も指摘する（判定と理由は scripts/lib/unused-exports.mjs）"
 run = "pnpm run lint:exports"
 
 [tasks."lint:viewpoints"]
-alias = "check:viewpoints"
-description = "テストの観点の一覧（test/viewpoints.yaml）の観点・コンテナ・テストタイプ・フレームと、要件の ID・テストファイルの対応に食い違いがあれば、場所を出して失敗する（食い違いの種類は scripts/lib/viewpoints.mjs と test/scripts/viewpoints.test.ts）。どのフレームにも属さないテストファイルの数・テストファイルのないフレームの数・どの観点にも当たらない要件の ID は、出すだけで落とさない。check:light も回す"
+description = "テストの観点の一覧（test/viewpoints.yaml）の観点・コンテナ・テストタイプ・フレームと、要件の ID・テストファイルの対応に食い違いがあれば、場所を出して失敗する（食い違いの種類は scripts/lib/viewpoints.mjs と test/scripts/viewpoints.test.ts）。どのフレームにも属さないテストファイルの数・テストファイルのないフレームの数・どの観点にも当たらない要件の ID は、出すだけで落とさない"
 run = "pnpm run lint:viewpoints"
 
-# 観点の対応の検査を軽い検査にも入れるのは、要件だけを直す PR で、観点が指す要件の ID が消えたことを見つけるため。
-# 軽い検査は文書を読むテストも回す。文書のテスト（check-docs.test.ts）は実際の docs・CLAUDE.md の値を確かめるので、
-# 文書だけの PR で verify:full を落とさないように、そのテストを軽い検査に入れる（テストの値を写したファイルに替えるより、同じ入力で確かめる方を選んだ）
-[tasks."check:light"]
-description = "軽い検査。書式と文書の検査と、観点の対応の検査（lint:viewpoints）と、文書を読むテスト（test:docs）を回す。変更が config の actions.light_paths に入るファイル（文書・アセット）だけのとき、verify:full の代わりにコミットの前と品質ゲート（actions.light_test）で回す。ルートの README.md は actions.light_paths に入れていない。test/scripts/vscode-readme.test.ts（check:light の外）が、Marketplace の README として相対リンクがないかを読むため、README.md を変えたときは verify:full を回す"
-run = [
-  "pnpm run format:check",
-  "pnpm run lint:docs",
-  "pnpm run lint:viewpoints",
-  "pnpm run test:docs",
-]
-
-[tasks."test:docs"]
-description = "文書を読むテスト（test/scripts/check-docs.test.ts）だけを回す。実際の docs・CLAUDE.md・README を写して、lint:docs の検査とテストの期待の値が合うかを確かめる。軽い検査（check:light）にも入っている"
-run = "pnpm run test:docs"
-
-# 見直しの前の検査は全体のテストを回さない。全体（verify:full）は dg pr ready の検査が、開く前の先端で 1 回回す。
+# 見直しの前の検査は全体のテストを回さない。マージの検査（verify:fast）は dg pr ready が、開く前の先端で 1 回回す。
 # 書式の検査も入れるのは、書式の崩れが見直しの後の ready で見つかると、直したコミットで先端が変わり、見直しをやり直すことになるため。
 # 1 秒かからずに終わるので最初に回す
 [tasks."verify:related"]
-alias = "check:pre-review"
-description = "見直しの前の検査。書式（format:check）・lint（4 つの lint:*）・型と、変えたファイルに関わるテスト（test:related）と、変えたファイルが画面に関わるときの screen:browser・screen:vscode（screen:related）を順に回す。チケットの作業で、変えたファイルに config の actions.light_paths の外のものがあるときに dg gate <id> --only check（config の actions.pre_review_test）が push の前に回す。全体のテストは回さないので、verify:full の代わりにはならない（verify:full は dg pr ready・dg pr merge の検査が回す）"
+description = "見直しの前の検査。書式（format:check）・lint（4 つの lint:*）・型と、変えたファイルに関わるテスト（test:related）と、変えたファイルが画面に関わるときの screen:browser・screen:vscode（screen:related）を順に回す。チケットの作業で、dg gate <id> --only check（config の actions.pre_review_test）が push の前に回す。全体のテストは回さないので、verify:fast と verify:full の代わりにはならない（verify:fast は dg pr ready・dg pr merge の検査が回し、verify:full は audit の前とリリースの前に手で回す）"
 run = [
   "pnpm run format:check",
   "pnpm run lint",
@@ -167,17 +141,25 @@ run = [
 ]
 
 # テストの段（test:locked）は、別の worktree の全体のテストと重ならないように lock を取ってから回す。
-# lock の処理と理由は scripts/test-locked.sh。
-# screen と scan を入れないのは、config を切り替えるまで、前の名前（check）からマージのたびに回るため
+# lock の処理と、画面のテストの段を lock の外に置く理由は scripts/test-locked.sh。
+# 画面のテストは dist を開くので、その前に build する（前の段が落ちたらビルドしないよう、depends でなくここに置く）。
+# scan を最後に置くのは、依存の脆弱性が見つかっただけのときに、ほかの検査がすべて通ったことがわかるようにするため
 [tasks."verify:full"]
-alias = "check"
-description = "全体の検査。書式・lint（4 つの lint:*）・型・テスト（test）を順に回す。画面のテスト（screen）と依存の脆弱性の検査（scan）は含まない。dg pr ready・dg pr merge の検査（config の actions.test）が回し、チケットの外の作業ではコミットの前に、audit の前とリリースの前には手で回す。テストの段だけは、別の worktree の全体のテストと CPU を取り合って遅くなり落ちないように、git-common-dir の下の lock を flock で取ってから回す（取れなければ lock の場所を 1 行出して待つ。flock がないか lock を作れなければ lock なしで回す）"
-run = ["pnpm run format:check", "pnpm run lint", "pnpm run typecheck", "pnpm run test:locked"]
+description = "全体の検査。書式・lint（4 つの lint:*）・型・テスト（test）・画面のテスト（build のあとに screen）・依存の脆弱性の検査（scan）を順に回す。audit の前とリリースの前に手で回し、チケットの外の作業ではコミットの前に回す（dg pr ready・dg pr merge の検査が回すのは verify:fast）。Chromium（先に mise run playwright:install）と VS Code 本体（screen:vscode が初回に落とす。画面がなければ Xvfb も要る）とネットワークが要る。テストの段だけは、別の worktree の全体のテストと CPU を取り合って遅くなり落ちないように、git-common-dir の下の lock を flock で取ってから回す（取れなければ lock の場所を 1 行出して待つ。flock がないか lock を作れなければ lock なしで回す）"
+run = [
+  "pnpm run format:check",
+  "pnpm run lint",
+  "pnpm run typecheck",
+  "pnpm run test:locked",
+  "pnpm run build",
+  "pnpm run screen",
+  "pnpm run scan",
+]
 
-# マージ時の検査を速くするための検査。config（actions.test）を切り替えるまでは dg からは回らない。
+# マージ時の検査（config の actions.test）を速くするための検査。
 # git を使うテストは時間のほとんどを占めるので、変えたファイルに関わる分と E2E だけにし、残りは audit の前とリリースの前の
 # verify:full に任せる。回さなかった間に base が壊れうることは引き受ける（判断は docs/adr/ADR-026-guard-pr-and-data.md）。
 # 画面のテスト（screen）と scan は入れない。テストの段は verify:full と同じ lock に入れる（理由は scripts/test-locked.sh）
 [tasks."verify:fast"]
-description = "速い検査。書式・lint（4 つの lint:*）・型と、テストの一部（test:fast）を順に回す。回すテストは、git を使わないテストの全部・git を使うか見分けられないテスト・E2E（test/e2e/）・変えたファイルに関わるテスト（選び方は test:related と同じ）で、git を使うテストのうち変えたファイルに関わらないものは回さない（verify:full が回す）。回す数と回さない数を 1 行で出し、mise exec -- node scripts/test-fast.mjs --list で、回さずにファイルごとの分け方と根拠を出す（見分け方は scripts/lib/fast-tests.mjs）。画面のテスト（screen）と依存の脆弱性の検査（scan）は含まない。テストの段は verify:full と同じ lock を取ってから回す"
+description = "速い検査。dg pr ready・dg pr merge の検査（config の actions.test）が回す。書式・lint（4 つの lint:*）・型と、テストの一部（test:fast）を順に回す。回すテストは、git を使わないテストの全部・git を使うか見分けられないテスト・E2E（test/e2e/）・変えたファイルに関わるテスト（選び方は test:related と同じ）で、git を使うテストのうち変えたファイルに関わらないものは回さない（verify:full が回す）。回す数と回さない数を 1 行で出し、mise exec -- node scripts/test-fast.mjs --list で、回さずにファイルごとの分け方と根拠を出す（見分け方は scripts/lib/fast-tests.mjs）。画面のテスト（screen）と依存の脆弱性の検査（scan）は含まない。テストの段は verify:full と同じ lock を取ってから回す"
 run = ["pnpm run format:check", "pnpm run lint", "pnpm run typecheck", "pnpm run test:fast"]

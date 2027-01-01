@@ -487,9 +487,9 @@ describe("test:related が回すテストの選び方", () => {
 describe("test:related の回す・知らせる・何もしない（planRelatedRun）", () => {
   const files = [...tests, ...sources];
   const unpairedLine = (names: string) =>
-    `test:related: no name-paired test for ${names} (the full tests in mise run verify:full, which dg pr ready runs, cover them)`;
+    `test:related: no name-paired test for ${names} (the full tests in mise run verify:full, run before the audit and before a release, cover them)`;
   const untestedLine = (names: string) =>
-    `test:related: no test selected for ${names} (neither source nor test files; the full tests in mise run verify:full, which dg pr ready runs, cover any test that reads them)`;
+    `test:related: no test selected for ${names} (neither source nor test files; the full tests in mise run verify:full, run before the audit and before a release, cover any test that reads them)`;
   const nothingLine = "test:related: no related tests to run";
 
   it.each([
