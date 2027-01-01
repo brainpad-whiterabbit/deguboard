@@ -121,7 +121,7 @@ viewpoints:
     group: 同期と競合
     name: 項目の競合
     examples: 自動で統合・人が選ぶ
-    requirements: [SY-4]
+    requirements: [SY-4, SY-10]
   D5:
     group: 同期と競合
     name: dg の外の変更
@@ -465,6 +465,7 @@ frames:
     priority: 高
     tests:
       - packages/cli/src/guidance-run.test.ts
+      - packages/cli/src/sync-uncommitted-conflict.test.ts
   actor-hooks:
     name: 主体とフック
     container: agent-integration

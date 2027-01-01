@@ -1,4 +1,4 @@
-// dg sync が取り込みの競合で止まったときの警告の文を、読んだ事実から決める（SY-4）。git とファイルを読まない
+// dg sync が取り込みの競合で止まったときの警告の文を、読んだ事実から決める（SY-4、SY-10）。git とファイルを読まない
 
 import { type ConflictField, describeConflictFields, type ResolveSide } from "../git/sync.js";
 import type { GitRepo } from "../git/repo.js";

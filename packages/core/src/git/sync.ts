@@ -157,6 +157,8 @@ async function relatedHistory(repo: GitRepo): Promise<boolean> {
 
 /**
  * データのリモートのデータのブランチ（dataRemoteRef）に rebase する。競合したら中止してローカルのコミットを残す（SY-4）。
+ * opts.autostash で退けたコミットしていない変更が、戻すときに取り込んだ変更とぶつかったら、取り込む前の状態に戻して
+ * 競合として返す（SY-10。git は 0 で終わるので、未解決のファイルを見て決める。restoreSetAside）。
  * 共通の祖先がなく両側がデータを持つときは、rebase の前に requireRelatedHistory が止める。
  * frontmatter の別々のフィールドの変更はマージドライバ（merge.ts）が解く。.gitattributes がまだリモートにない間も効くよう、
  * deguboard-local/ の属性ファイルを core.attributesFile で渡す。
