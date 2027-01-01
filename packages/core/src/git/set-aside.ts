@@ -69,7 +69,7 @@ export async function setAside(repo: GitRepo, head: string): Promise<SetAside | 
 }
 
 /** 印と ref を消す。退けた変更が作業ツリーに戻ったと確かめた後にだけ呼ぶ。印を先に消す（印がなければ、ref は残っても読まない） */
-export async function clearSetAside(repo: GitRepo): Promise<void> {
+async function clearSetAside(repo: GitRepo): Promise<void> {
   await rm(markPath(repo), { force: true });
   await git(repo, ["update-ref", "-d", SET_ASIDE_REF]);
 }
@@ -171,7 +171,7 @@ export async function settleSetAside(repo: GitRepo): Promise<void> {
  * stash を捨てる案内はしない。人が示されたコマンドで戻すと、次の dg が作業ツリーに戻っていることを確かめて印を消す。
  * 別のやり方で片付けたときは、人が ref を消して伝える（judgeSetAsideLeft）
  */
-export function setAsideError(aside: SetAside, detail: string): OperationError {
+function setAsideError(aside: SetAside, detail: string): OperationError {
   return new OperationError(
     "SYNC_CONFLICT",
     `Uncommitted changes that dg set aside for a sync are not back in the deguboard worktree, and dg could not put them back, so dg does not write, commit, or push. Nothing is lost: they are kept in the commit that ${SET_ASIDE_REF} points to (not in git stash list). Do not restore them yourself; tell the human. In the deguboard worktree, the human removes what blocks the restore (the detail gives the reason from git), puts the changes back with git stash apply --index ${aside.stash}, and then runs dg sync (dg sees that they are back and goes on). If the human has put them back another way or decides to discard them, they say so by deleting the ref with git update-ref -d ${SET_ASIDE_REF}`,

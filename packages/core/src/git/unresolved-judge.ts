@@ -130,14 +130,14 @@ export function judgeSetAsideLeft(facts: {
  * 人が deguboard worktree で書き換えるので dg の外の変更になり、dg adopt で今の状態を基準にしてから同期する。
  * 前の版の dg は退けた変更を git stash に残した（今の版は残さない）。競合の印の間に両側の中身があるので、捨てる案内はしない
  */
-export const UNRESOLVED_REMEDY =
+const UNRESOLVED_REMEDY =
   'Do not resolve them yourself; tell the human. In the deguboard worktree, the human edits each file to the content to keep (removing the conflict markers), marks it as resolved with git add <file>, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)';
 
 /**
  * コミット済みのファイルに競合の印が残っているときの直し方。前の版の dg が、解いていない競合をコミットした後の状態。
  * 直した中身は dg の外の変更になるので dg adopt で基準にし、dg commit でコミットしてから同期する（manual でも自動でもコミットされる）
  */
-export const COMMITTED_MARKERS_REMEDY =
+const COMMITTED_MARKERS_REMEDY =
   'Do not resolve them yourself; tell the human. In the deguboard worktree, the human edits each file to the content to keep (removing the conflict markers), makes the current state the baseline with dg adopt, commits it with dg commit, and then runs dg sync (see "When sync stops" in dg guide overview)';
 
 /**

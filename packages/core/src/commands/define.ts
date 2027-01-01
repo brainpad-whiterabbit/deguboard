@@ -197,7 +197,7 @@ export function rebaseWarning(byDg: boolean): string {
 }
 
 /** 読むだけのコマンドが、前の dg が退けたままの変更を見つけたときの警告（読んだデータには、その変更が入っていない） */
-export const SET_ASIDE_WARNING =
+const SET_ASIDE_WARNING =
   "Uncommitted changes that an earlier dg set aside for a sync (it was stopped, or could not put them back) are not back in the deguboard worktree, so what was read does not include them. Nothing is lost: the next dg command that writes puts them back, or says how";
 
 /**
