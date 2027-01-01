@@ -333,7 +333,11 @@ frames:
     viewpoints: [J2]
     varies: チケットの指定 × Epic・Iteration の base × ブランチ戦略 × 既定のブランチ
     priority: 高
-    tests: []
+    tests:
+      - packages/core/src/model/ticket-base.test.ts
+      - packages/core/src/commands/ticket-base-facts.test.ts
+      - packages/core/src/commands/base-create-judge.test.ts
+      - packages/core/src/commands/base-missing-judge.test.ts
   grouping-state:
     name: まとまりの状態
     container: decision-rules
