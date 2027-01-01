@@ -365,7 +365,14 @@ frames:
     viewpoints: [C1, C2, C4]
     varies: ファイルの状態（正常・壊れ・古い形・知らない項目）× 読む・書く
     priority: 高
-    tests: []
+    tests:
+      - packages/core/src/storage/read-write-roundtrip.test.ts
+      - packages/core/src/storage/store.test.ts
+      - packages/core/src/storage/frontmatter.test.ts
+      - packages/core/src/storage/yaml.test.ts
+      - packages/core/src/storage/atomic.test.ts
+      - packages/core/src/storage/removed-config-keys.test.ts
+      - packages/core/src/model/schema.test.ts
   id-numbering:
     name: 採番
     container: data-shape
