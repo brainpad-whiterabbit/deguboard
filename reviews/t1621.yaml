@@ -1,0 +1,46 @@
+ticket: t1621
+rounds:
+  - at: 2027-01-01T06:26:52Z
+    findings:
+      - severity: light
+        category: テストの守りの弱まり
+        cause: tests
+        file: test/scripts/publish-extension-workflow.test.ts
+        line: 32
+        reason: 公開のワークフローが検査を回さないことを見る正規表現は、pnpm の script 名を build|check|test|lint|typecheck|vsix|package で始まる語で見分ける。前の名前の pnpm run test:layout・test:vscode・test:screens は当たったが、この PR で screen:* になり、pnpm run screen・screen:browser などは当たらなくなった。今のワークフローに該当する step はなく、mise run の形は別の正規表現が見るので、実害はまだない。
+        fix: 正規表現の語に screen と scan を足し、見分ける例（runs）に pnpm run screen:browser を 1 つ足す。
+      - severity: light
+        category: 文言
+        cause: implementation
+        file: mise.toml
+        line: 33
+        reason: lint の説明の「テストを動かさない検査を全部回す」は実際と合わない。format:check・typecheck・scan もテストを動かさない検査だが、lint は回さない。mise tasks の説明だけを読むと、lint で書式と型も確かめたと誤解する。
+        fix: 「lint の検査を全部回す（lint:code・lint:docs・lint:exports・lint:viewpoints の順）。書式（format:check）と型（typecheck）は含まない」のように書く。
+      - severity: light
+        category: 文言
+        cause: implementation
+        file: mise.toml
+        line: 10
+        reason: 名前の分け方のコメントは「dg が呼ぶ verify:*」とし、例外に format と format:check だけを挙げる。dg が actions.light_test で呼ぶ check:light と、それが使う test:docs を前の名前のまま残したことと理由が書かれておらず、置き換え漏れに見える。
+        fix: check:light と test:docs は新しい名前を作らずに残していて、外すかは config を切り替えるときに決めることを、コメントに 1 文足す。
+      - severity: light
+        category: 計測のずれ（範囲の外）
+        cause: plan
+        file: packages/core/src/agents/check-commands.ts
+        line: 13
+        reason: Run の検査の時間に数えるコマンドは、config の actions.test・light_test・pre_review_test と metrics.check_commands との語の一致で決まる。CLAUDE.md は mise run verify:full を案内するようになったが、config は check・check:pre-review のままなので、エージェントが新しい名前で直に回した検査は、config を切り替えるまで数えられない。dg gate --only check は別に数える。config を変えないのはチケットの決めたことなので、この PR の誤りではない。
+        fix: この PR では直さない。config を切り替えるチケットで actions.* を新しい名前にし、あわせて metrics.check_commands に足すもの（lint・screen・test:e2e など）を決める。
+      - severity: light
+        category: 前からあるずれ
+        cause: documents
+        file: docs/adr/ADR-008-tech-stack.md
+        line: 71
+        reason: 理由の節の「エージェントが毎回の変更で verify:full を回す」と「変更のたびにローカルで verify:full を回す」（CI で検査しない理由の項）は、今の手順と合わない。全体の検査は dg pr ready の前の先端で 1 回だけ回し、変更ごとに回すのは verify:related。名前の置き換えの前からあるずれ。
+        fix: Iteration の文書の見直しで、変更ごとの検査は verify:related、マージの前が verify:full とわかる文に直す。
+      - severity: light
+        category: 参考の節との食い違い
+        cause: ticket
+        file: vitest.vscode.config.ts
+        line: 4
+        reason: 参考の節にないファイルの変更が 8 件ある：docs/adr/ADR-041-test-viewpoints.md、packages/core/src/commands/flow.test.ts、test/scripts/check-tasks.test.ts（新規）、test/vscode/host.test.ts、test/vscode/onboarding.vscode.ts、test/vscode/sidebar.vscode.ts、vitest.vscode.config.ts、vitest.workers.ts。新規のテストのほかはコメントか文書の名前の置き換えだけ。逆に節にある packages/core/src/agents/check-commands.test.ts は変えておらず、理由は PR の本文にある。
+        fix: 直す必要はない。記録として残すだけでよい。
