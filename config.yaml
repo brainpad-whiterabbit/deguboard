@@ -25,10 +25,6 @@ actions:
     - mise
     - run
     - verify:fast
-  light_test:
-    - mise
-    - run
-    - check:light
   light_paths:
     - docs/**
     - CLAUDE.md
