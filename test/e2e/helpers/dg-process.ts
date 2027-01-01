@@ -44,7 +44,10 @@ export function useBundledDg(): (
     bundleDir = await mkdtemp(path.join(os.tmpdir(), "dg-e2e-"));
     const outDir = path.join(bundleDir, "cli");
     dgEntry = path.join(outDir, "dg.mjs");
-    await run("pnpm", ["exec", "vite", "build", "-c", "vite.cli.config.ts", "--outDir", outDir], {
+    // --bypass-lock：Vite は同じ設定のビルドが同時に走ると、出力先が違っても止める。E2E のファイルは並んで走り、
+    // それぞれ別の一時ディレクトリに出すので、止めなくてよい
+    const args = ["-c", "vite.cli.config.ts", "--outDir", outDir, "--bypass-lock"];
+    await run("pnpm", ["exec", "vite", "build", ...args], {
       cwd: path.join(packagesDir, "vscode"),
     });
     // 束ねた dg は guide を 1 つ上のディレクトリから読む（packages/vscode の build と同じ置き方）
