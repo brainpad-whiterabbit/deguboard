@@ -105,22 +105,32 @@ describe("unresolvedFiles", () => {
 
 describe("judgeIntegration", () => {
   it.each([
-    // rebase の終了コード, 変更を退けたか, 未解決のファイル, 結果
-    [0, false, [], "done"],
-    [0, true, [], "done"],
-    [0, true, ["config.yaml"], "uncommitted_conflict"],
-    // 退けていなければ、0 で終わった rebase の未解決のファイルは読まない（渡されても見ない）
-    [0, false, ["config.yaml"], "done"],
-    [1, false, [], "conflict"],
-    [1, false, ["tickets/t1.md"], "conflict"],
-    [1, true, [], "conflict"],
-    [1, true, ["tickets/t1.md"], "conflict"],
-    [128, true, [], "conflict"],
+    // rebase の終了コード, 変更を退けたか, 未解決のファイル, git が退けた変更を stash に残したか, 結果
+    [0, false, [], false, "done"],
+    [0, true, [], false, "done"],
+    [0, true, ["config.yaml"], true, "uncommitted_conflict"],
+    // 片方だけでも、退けた変更は作業ツリーに戻っていない
+    [0, true, ["config.yaml"], false, "uncommitted_conflict"],
+    [0, true, [], true, "uncommitted_conflict"],
+    // 退けていなければ、0 で終わった rebase の後のこの 2 つは読まない（渡されても見ない）
+    [0, false, ["config.yaml"], false, "done"],
+    [0, false, [], true, "done"],
+    [0, false, ["config.yaml"], true, "done"],
+    // rebase が止まったときは、退けたかによらずコミットの競合（中止すると、git が退けた変更を戻す）
+    [1, false, [], false, "conflict"],
+    [1, false, ["tickets/t1.md"], false, "conflict"],
+    [1, true, [], false, "conflict"],
+    [1, true, ["tickets/t1.md"], false, "conflict"],
+    [1, true, ["tickets/t1.md"], true, "conflict"],
+    [128, true, [], false, "conflict"],
     // 時間切れ（-1）も、取り込めなかった扱い
-    [-1, false, [], "conflict"],
-  ] as const)("終了コード %i・退けた %s・未解決 %j → %s", (code, autostash, unmerged, expected) => {
-    expect(judgeIntegration({ code, autostash, unmerged })).toBe(expected);
-  });
+    [-1, false, [], false, "conflict"],
+  ] as const)(
+    "終了コード %i・退けた %s・未解決 %j・stash に残した %s → %s",
+    (code, autostash, unmerged, keptInStash, expected) => {
+      expect(judgeIntegration({ code, autostash, unmerged, keptInStash })).toBe(expected);
+    },
+  );
 });
 
 describe("unresolvedError", () => {

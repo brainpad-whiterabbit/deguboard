@@ -48,18 +48,21 @@ export function unresolvedFiles(facts: {
 /**
  * 取り込み（rebase）が終わった後に、事実から結果を決める。
  *   - conflict：rebase が競合で止まった（呼び出し側が中止する）
- *   - uncommitted_conflict：rebase は 0 で終わったが、退けた変更（--autostash）を戻すときにぶつかって、未解決のファイルが残った
- *     （呼び出し側が取り込む前の状態に戻す）
+ *   - uncommitted_conflict：rebase は 0 で終わったが、退けた変更（--autostash）を戻せなかった：未解決のファイルが残ったか、
+ *     git が退けた変更を stash に残した（呼び出し側が取り込む前の状態に戻す）。どちらか片方でも、変更は作業ツリーに戻っていない
  *   - done：取り込めた
- * unmerged は、変更を退けた（autostash）ときだけ読む。退けていなければ、0 で終わった rebase は未解決のファイルを残さない
+ * unmerged と keptInStash は、変更を退けた（autostash）ときだけ読む。退けていなければ、0 で終わった rebase は何も残さない
  */
 export function judgeIntegration(facts: {
   code: number;
   autostash: boolean;
   unmerged: readonly string[];
+  keptInStash: boolean;
 }): "done" | "conflict" | "uncommitted_conflict" {
   if (facts.code !== 0) return "conflict";
-  return facts.autostash && facts.unmerged.length > 0 ? "uncommitted_conflict" : "done";
+  return facts.autostash && (facts.unmerged.length > 0 || facts.keptInStash)
+    ? "uncommitted_conflict"
+    : "done";
 }
 
 /**

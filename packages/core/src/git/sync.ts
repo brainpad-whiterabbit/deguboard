@@ -209,16 +209,23 @@ export async function integrate(
         throw e;
       },
     );
-    // 変更を退けた rebase は、戻すときにぶつかっても 0 で終わるので、git が未解決とするファイルを見る（unresolved-judge.ts）
+    // 変更を退けた rebase は、戻すときにぶつかっても 0 で終わる。そのとき git は、未解決のファイルを作業ツリーに残し、
+    // 退けた変更を stash の先頭に残すので、その 2 つを見る（unresolved-judge.ts）
+    const setAside = opts.autostash && result.code === 0 ? await stashTip(repo) : undefined;
+    const keptInStash = setAside !== undefined && setAside !== stashBefore;
     const unmerged = opts.autostash && result.code === 0 ? await unmergedFiles(repo) : [];
     const outcome = judgeIntegration({
       code: result.code,
       autostash: opts.autostash === true,
       unmerged,
+      keptInStash,
     });
     if (outcome === "uncommitted_conflict") {
-      await restoreSetAside(repo, before, stashBefore);
-      return { ok: false, conflicts: unmerged, uncommitted: true };
+      // 未解決のファイルがないのに戻せなかったとき（ぶつかり方が分からない）は、退けた変更のファイルを競合として返す
+      const conflicts =
+        unmerged.length > 0 || !keptInStash ? unmerged : await changedIn(repo, setAside!);
+      await restoreSetAside(repo, before, keptInStash ? setAside : undefined);
+      return { ok: false, conflicts, uncommitted: true };
     }
     // rebase が先頭を動かしたかは、終わった後に読み直さないと分からない
     if (outcome === "done") {
@@ -252,18 +259,30 @@ async function stashTip(repo: GitRepo): Promise<string | undefined> {
   return r.code === 0 ? r.stdout.trim() : undefined;
 }
 
+/** stash の 1 件（退けた変更）が変えたファイル */
+async function changedIn(repo: GitRepo, stash: string): Promise<string[]> {
+  return (
+    await git(repo, ["diff", "--name-only", "--no-renames", `${stash}^1`, stash], {
+      allowFailure: true,
+    })
+  ).stdout
+    .split("\n")
+    .filter(Boolean);
+}
+
 /**
  * コミットしていない変更を退けた取り込みが、戻すときにぶつかった後に呼ぶ。取り込む前の状態に戻す：HEAD を before に戻し、
  * git が stash に残した変更（退けたもの）を作業ツリーに戻して、stash から外す。退けた変更は before の上で作ったものなので、ぶつからずに戻る。
  * 競合の印の入ったファイルを作業ツリーに残さず、相手の変更は追跡 ref に残るので、どちらの変更も失わない（コミットの競合で rebase を
  * 中止したときと同じ形）。戻せなかったときは、何も捨てずに止める：退けた変更は stash に残り、次の書き込みは入口（write.ts）が止める。
- * stash は全部の worktree で 1 つなので、先頭が取り込みの前と同じ（git が残していない）なら触らず、戻すのは SHA で名指しし、
- * 外すのは先頭がその SHA のままのときだけにする（人が積んだ stash を戻したり捨てたりしない）
+ * setAside は git が残した stash のコミット。stash は全部の worktree で 1 つなので、先頭が取り込みの前と同じ（git が残していない）
+ * なら呼び出し側は undefined を渡し、何も触らずに止める。戻すのは SHA で名指しし、外すのは先頭がその SHA のままのときだけにする
+ * （人が積んだ stash を戻したり捨てたりしない）
  */
 async function restoreSetAside(
   repo: GitRepo,
   before: string,
-  stashBefore: string | undefined,
+  setAside: string | undefined,
 ): Promise<void> {
   const failed = (detail: string) =>
     new OperationError(
@@ -271,8 +290,7 @@ async function restoreSetAside(
       `Uncommitted changes conflict with remote changes, and dg could not put the deguboard worktree back as it was before the sync. Nothing was pushed. ${UNRESOLVED_REMEDY}`,
       detail,
     );
-  const setAside = await stashTip(repo);
-  if (setAside === undefined || setAside === stashBefore)
+  if (setAside === undefined)
     throw failed("git did not keep the changes it set aside in the stash");
   await resetHard(repo, before);
   // 先に、ステージした分も元のとおりに戻すことを試す（失敗したら何も変えずに終わるので、ステージを分けずに戻す）
