@@ -6,7 +6,7 @@
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from "yaml";
 import { isTestFile } from "./related-tests.mjs";
 
-/** フレームに対応させるテストファイルか（全体のテストに、verify:full に入れない画面と VS Code の実機のテストを足したもの） */
+/** フレームに対応させるテストファイルか（全体のテストに、mise run test が回さない画面と VS Code の実機のテストを足したもの） */
 export function isFrameTestFile(file) {
   return (
     isTestFile(file) ||
