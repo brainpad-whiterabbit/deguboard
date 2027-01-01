@@ -145,7 +145,7 @@ run = [
 # 画面のテストは dist を開くので、その前に build する（前の段が落ちたらビルドしないよう、depends でなくここに置く）。
 # scan を最後に置くのは、依存の脆弱性が見つかっただけのときに、ほかの検査がすべて通ったことがわかるようにするため
 [tasks."verify:full"]
-description = "全体の検査。書式・lint（4 つの lint:*）・型・テスト（test）・画面のテスト（build のあとに screen）・依存の脆弱性の検査（scan）を順に回す。audit の前とリリースの前に手で回し、チケットの外の作業ではコミットの前に回す（dg pr ready・dg pr merge の検査が回すのは verify:fast）。Chromium（先に mise run playwright:install）と VS Code 本体（screen:vscode が初回に落とす。画面がなければ Xvfb も要る）とネットワークが要る。テストの段だけは、別の worktree の全体のテストと CPU を取り合って遅くなり落ちないように、git-common-dir の下の lock を flock で取ってから回す（取れなければ lock の場所を 1 行出して待つ。flock がないか lock を作れなければ lock なしで回す）"
+description = "全体の検査。書式・lint（4 つの lint:*）・型・テスト（test）・画面のテスト（build のあとに screen）・依存の脆弱性の検査（scan）を順に回す。audit の前とリリースの前に手で回す（dg pr ready・dg pr merge の検査と、チケットの外の作業のコミットの前に回すのは verify:fast）。Chromium（先に mise run playwright:install）と VS Code 本体（screen:vscode が初回に落とす。画面がなければ Xvfb も要る）とネットワークが要る。テストの段だけは、別の worktree の全体のテストと CPU を取り合って遅くなり落ちないように、git-common-dir の下の lock を flock で取ってから回す（取れなければ lock の場所を 1 行出して待つ。flock がないか lock を作れなければ lock なしで回す）"
 run = [
   "pnpm run format:check",
   "pnpm run lint",
@@ -161,5 +161,5 @@ run = [
 # verify:full に任せる。回さなかった間に base が壊れうることは引き受ける（判断は docs/adr/ADR-026-guard-pr-and-data.md）。
 # 画面のテスト（screen）と scan は入れない。テストの段は verify:full と同じ lock に入れる（理由は scripts/test-locked.sh）
 [tasks."verify:fast"]
-description = "速い検査。dg pr ready・dg pr merge の検査（config の actions.test）が回す。書式・lint（4 つの lint:*）・型と、テストの一部（test:fast）を順に回す。回すテストは、git を使わないテストの全部・git を使うか見分けられないテスト・E2E（test/e2e/）・変えたファイルに関わるテスト（選び方は test:related と同じ）で、git を使うテストのうち変えたファイルに関わらないものは回さない（verify:full が回す）。回す数と回さない数を 1 行で出し、mise exec -- node scripts/test-fast.mjs --list で、回さずにファイルごとの分け方と根拠を出す（見分け方は scripts/lib/fast-tests.mjs）。画面のテスト（screen）と依存の脆弱性の検査（scan）は含まない。テストの段は verify:full と同じ lock を取ってから回す"
+description = "速い検査。dg pr ready・dg pr merge の検査（config の actions.test）が回し、チケットの外の作業ではコミットの前に手で回す。書式・lint（4 つの lint:*）・型と、テストの一部（test:fast）を順に回す。回すテストは、git を使わないテストの全部・git を使うか見分けられないテスト・E2E（test/e2e/）・変えたファイルに関わるテスト（選び方は test:related と同じ）で、git を使うテストのうち変えたファイルに関わらないものは回さない（verify:full が回す）。回す数と回さない数を 1 行で出し、mise exec -- node scripts/test-fast.mjs --list で、回さずにファイルごとの分け方と根拠を出す（見分け方は scripts/lib/fast-tests.mjs）。画面のテスト（screen）と依存の脆弱性の検査（scan）は含まない。テストの段は verify:full と同じ lock を取ってから回す"
 run = ["pnpm run format:check", "pnpm run lint", "pnpm run typecheck", "pnpm run test:fast"]

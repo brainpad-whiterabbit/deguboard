@@ -22,7 +22,7 @@
   - 作業の途中：`mise run test:related` で、変えたファイルに関わるテストだけを回す。選ばれなかったテストは、audit の前とリリースの前の全体の検査（`mise run verify:full`）が見る
   - チケットの作業：push の前に `dg --json --actor agent gate <id> --only check`（見直しの前の検査。`mise run verify:related` を回す）が通ることを確かめる。段（`gate`）が free のチケットは検査は要らない（`mise run format` はする）。マージの検査（config の `actions.test`。`mise run verify:fast`）は、`dg pr ready` が開く前の先端で 1 回だけ回す（見直しの前と手直しの後は回さない。ready の後に base が進んだときは、取り込んだ新しい先端で `dg pr merge` がもう 1 回回す）
   - 全体の検査（`mise run verify:full`）：マージの検査は全体を回さないので、audit の前は base の先端で、リリースの前は公開するコードと同じ tree で回す。落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（最後の段の `scan` だけが落ちたときは止めない。手順は [development.md の「チケットと作業の流れ」](docs/development.md#チケットと作業の流れ)と[「リリース」](docs/development.md#リリース)）
-  - チケットの外の作業：コミットの前にだけ、`mise run verify:full` が通ることを確かめる
+  - チケットの外の作業：コミットの前にだけ、`mise run verify:fast` が通ることを確かめる（`verify:full` は、変更と関係のない脆弱性の公開だけでも落ちるため）
 - 新しいタスクは mise.toml に足し、pnpm scripts を呼ぶだけにする。`pnpm run`・`npx` を直接案内しない
 
 ## コードの規約
