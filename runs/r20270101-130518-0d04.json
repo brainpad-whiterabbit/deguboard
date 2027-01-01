@@ -1,0 +1,38 @@
+{
+  "id": "r20270101-130518-0d04",
+  "ticket": "t1635",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2027-01-01T13:05:18Z",
+  "finished_at": "2027-01-01T13:43:43Z",
+  "result": "success",
+  "error": null,
+  "retries": 4,
+  "retry_reasons": [
+    "取り込みの前後で stash の先頭が違うことだけで autostash と決めるので、人の stash の割り込みで手元の変更を消し人の stash を外す",
+    "退けた変更を戻すのに失敗すると基準を記録し直し、次の書き込みが黙って通って変更が stash に残ったままになる",
+    "追跡していないファイルと相手の足したファイルが重なって rebase が始まらないとき、競合なしの成功として返す",
+    "競合の印がコミット済みで未 push のとき、未解決と見なさず push を続ける"
+  ],
+  "usage": {
+    "input": 146,
+    "output": 122656,
+    "cache_read": 16975921,
+    "cache_write": 321798
+  },
+  "tools": {
+    "read": 16,
+    "search": 0,
+    "write": 102,
+    "bash": 53,
+    "other": 2,
+    "read_before_write": 6,
+    "search_before_write": 0,
+    "errors": 1
+  },
+  "session": "0131d068-ec61-43d5-bf0e-ffa5e74f5dbb",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 433
+}
