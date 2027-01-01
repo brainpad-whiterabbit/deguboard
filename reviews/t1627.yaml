@@ -1,0 +1,11 @@
+ticket: t1627
+rounds:
+  - at: 2027-01-01T11:06:39Z
+    findings:
+      - severity: light
+        category: PR の本文の正確さ
+        cause: implementation
+        file: packages/core/src/commands/ticket-base.ts
+        line: 61
+        reason: "PR の本文の冒頭と「3. 読めない事実」は、Epic・Iteration・config.yaml を読めないと claim が「既定の base」を記録すると書くが、いつも既定になるわけではない。Epic を読めず、読める Iteration に base が書いてあれば、decideBaseFor は Iteration の base を base_from: iteration で返す（Epic が先という TK-15 の順と違う base になる）。また config.yaml の行は「指定がない」を 2 通りとも抜けとするが、Epic・Iteration に base が書いてあれば config を読む前に決まるので影響しない。同じ関数を使う ticket update --base none（作業中のチケット）にも同じ誤りが起きるが、本文は claim だけを挙げている。人が不具合の扱いを決める材料なので、影響の範囲がずれる。"
+        fix: 本文の 3 の節に次の 3 点を足す：Epic を読めず Iteration に base があるときは Iteration の base になること、config の抜けは指定も書いてある base もないときだけであること、作業中のチケットの ticket update --base none も同じ決め方をすること。起票するときの本文にも同じ範囲を書く。コードとテストは変えなくてよい。
