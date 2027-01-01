@@ -89,9 +89,10 @@ export const REBASE_REMEDY =
 /**
  * 書き込みの入口（write のロックの中）で、途中の rebase を片付ける。dg の残したものは中止して元の HEAD に戻し、その後に、
  * dg が取り込みの前に退けたままの変更（set-aside.ts）を作業ツリーに戻す。人が始めた rebase と中止できなかった rebase、
- * 戻せなかった変更は、書かずに SYNC_CONFLICT で止める（外の変更とは報告しない）
+ * 戻せなかった変更は、書かずに SYNC_CONFLICT で止める（外の変更とは報告しない）。退けた変更を自分で戻したときだけ、
+ * そのファイルを返す（settleSetAside）
  */
-export async function settleRebase(repo: GitRepo): Promise<void> {
+export async function settleRebase(repo: GitRepo): Promise<string[] | undefined> {
   const left = await rebaseLeftByDg(repo);
   if (!(await rebaseInProgress(repo))) {
     if (left) await rm(markPath(repo), { force: true });

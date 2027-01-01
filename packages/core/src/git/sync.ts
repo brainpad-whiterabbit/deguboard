@@ -219,9 +219,6 @@ export async function integrate(
       if (has.code !== 0) return { ok: true, changed: false };
     }
   }
-  const before = opts.known?.head ?? (await headSha(repo));
-  // 分岐点が取り込む前の HEAD と同じなら、まだ送っていないコミットはない
-  const unpushed = base === undefined ? {} : { unpushed: base !== before };
   const args = [
     "-c",
     `core.attributesFile=${attributesFile(repo)}`,
@@ -230,7 +227,8 @@ export async function integrate(
     dataRemoteRef(repo),
   ];
   // rebase はリモートの先端にローカルのコミットを積み直すので、ドライバの ours（%A）がリモート、theirs（%B）がローカルになる。
-  // 自動で解いたフィールド（同じ status の時刻）も log に書くので、--resolve でなくても log を渡す
+  // 自動で解いたフィールド（同じ status の時刻）も log に書くので、--resolve でなくても log を渡す。
+  // 退けた変更を戻すとき（putBack）にも同じものを渡す
   const env: Record<string, string> | undefined = opts.log
     ? {
         ...(opts.resolve
@@ -245,7 +243,13 @@ export async function integrate(
   // 退けたままの変更（印が残っている）。作業ツリーに戻したか、戻すのを試みたら undefined にする
   let aside: SetAside | undefined;
   try {
-    aside = opts.setAside ? await setAside(repo, before) : undefined;
+    aside = opts.setAside ? await setAside(repo) : undefined;
+    // 取り込む前の HEAD。変更を退けたときは、退けたときの HEAD を使う：呼び出し側が fetch の前に読んだ known.head は、
+    // その後に dg の外でコミットが積まれていると古い
+    const before =
+      aside?.head ?? (opts.setAside ? undefined : opts.known?.head) ?? (await headSha(repo));
+    // 分岐点が取り込む前の HEAD と同じなら、まだ送っていないコミットはない
+    const unpushed = base === undefined ? {} : { unpushed: base !== before };
     await opts.hooks?.afterSetAside?.();
     const result = await git(repo, args, { allowFailure: true, ...(env ? { env } : {}) });
     await opts.hooks?.afterRebase?.();
@@ -278,7 +282,7 @@ export async function integrate(
       aside = undefined;
       // 取り込んだ変更とぶつかったら、取り込む前の状態に戻して競合として返す：競合の印の入ったファイルを作業ツリーに残さず、
       // 相手の変更は追跡 ref に残るので、どちらの変更も失わない（コミットの競合で rebase を中止したときと同じ形）
-      const conflicts = await putBack(repo, left);
+      const conflicts = await putBack(repo, left, env);
       if (conflicts) {
         await restoreSetAside(repo, left);
         return { ok: false, conflicts, uncommitted: true };
@@ -427,7 +431,8 @@ const RESOLVE_LOG = "resolve-log.jsonl";
 
 /**
  * integrate に、ドライバが自動で解いたフィールドのログを付けて呼ぶ。全ての書き込みと sync の取り込みはこれを使い、
- * 自動で解いた時刻を警告に出せるようにする（SY-4）。取り込みを中止したときは解いた分も捨てられたので、resolved は空にする
+ * 自動で解いた時刻を警告に出せるようにする（SY-4）。取り込みを中止したとき・退けた変更がぶつかって取り込む前に戻したときは、
+ * 解いた分も捨てられたので、resolved は空にする
  */
 export async function integrateLogged(
   repo: GitRepo,

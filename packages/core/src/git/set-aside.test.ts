@@ -1,8 +1,9 @@
 // 結合：コミットしていない変更を退けて取り込む間の割り込みと失敗（SY-10。set-aside.ts と sync.ts の integrate）。
 // dg は退けた変更を共有の stash の一覧（リポジトリの全部の worktree で 1 つ）に置かず、自分の ref と印に残す。確かめること：
 //   - 取り込みの間に人がコードの作業で stash を積んでも外しても、結果は変わらず、人の stash も変わらない
+//   - fetch の間に dg の外で積まれたコミットを、退けるときに外さない
 //   - 退けた変更を戻せなかったとき・退けた後に dg が落ちたとき、手元の変更は失われず、次の書き込みは黙って通らない
-//     （自分で戻すか、戻せなければ書かずに止める）
+//     （自分で戻すか、戻せなければ書かずに止める）。自分で戻した後、その間の人の変更は外の変更として見つける
 //   - 追跡していないファイルと同じパスを相手が足していて rebase が始まらないとき、成功にしない
 //   - まだ送っていないコミットに競合の印が残っているとき、それを見つける
 // 文が示すコマンドを文から取り出して動かす確かめは packages/cli/src/sync-uncommitted-conflict.test.ts。
@@ -19,7 +20,7 @@ import {
   type Fixture,
   type OpenedRepo,
 } from "../../test/helpers/git-fixture.js";
-import { checkOutside, recordBaseline } from "./outside.js";
+import { baselineAfterPutBack, checkOutside, recordBaseline } from "./outside.js";
 import { runGit } from "./run.js";
 import { SET_ASIDE_REF, setAside, setAsidePending } from "./set-aside.js";
 import { fetchData, integrate, markedInUnpushed, push } from "./sync.js";
@@ -124,6 +125,26 @@ describe("取り込みの間に、人がコードの作業で stash を積む・
     },
   );
 
+  it("入口で HEAD を読んだ後（fetch の間）に dg の外で積まれたコミットを、退けるときに外さない（古い HEAD に戻さない）", async () => {
+    const { a, data, head } = await pendingOnX("y.yaml");
+    // 人が別のファイルを直接コミットする。x.yaml の変更はコミットせずに残る
+    await writeFile(path.join(data, "z.yaml"), "c: 1\n");
+    await git(data, ["add", "z.yaml"]);
+    await git(data, ["commit", "-qm", "外のコミット"]);
+    // 呼び出し側（dg sync）は、fetch の前に読んだ HEAD を渡す
+    const result = await integrate(a.repo, { setAside: true, known: { related: true, head } });
+    expect(result).toMatchObject({ ok: true, changed: true });
+    // 外のコミットは、取り込んだ相手のコミットの上に残っている
+    expect((await git(data, ["log", "--format=%s", "origin/deguboard..HEAD"])).stdout).toBe(
+      "外のコミット\n",
+    );
+    expect(await read(data, "z.yaml")).toBe("c: 1\n");
+    expect(await read(data, "y.yaml")).toBe("a: 2\n");
+    expect(await read(data, "x.yaml")).toBe(MINE);
+    expect(await status(data)).toBe(" M x.yaml\n");
+    await expectNothingSetAside(a);
+  });
+
   it("ステージした変更は、取り込みの後もステージしたまま戻る", async () => {
     const { a, data } = await pendingOnX("y.yaml");
     await git(data, ["add", "x.yaml"]);
@@ -154,7 +175,7 @@ describe("退けた変更を戻せなかったとき", () => {
     const { a, data, head, failed } = await blocked();
     expect(failed).toMatchObject({
       code: "SYNC_CONFLICT",
-      message: expect.stringContaining("git stash apply --index "),
+      message: expect.stringContaining("dg puts the set-aside changes back by itself"),
       detail: expect.stringContaining("new.yaml"),
     });
     expect((failed as Error).message).not.toMatch(/drop/);
@@ -175,7 +196,7 @@ describe("退けた変更を戻せなかったとき", () => {
         }),
       ).rejects.toMatchObject({
         code: "SYNC_CONFLICT",
-        message: expect.stringContaining("git stash apply --index "),
+        message: expect.stringContaining("dg puts the set-aside changes back by itself"),
       });
       expect(entered).toBe(false);
       expect(await setAsidePending(a.repo)).toBe(true);
@@ -214,7 +235,7 @@ describe("変更を退けた後、戻す前に dg が落ちたとき", () => {
   it("rebase の前に落ちた：次の書き込みの入口が作業ツリーに戻し、外の変更とも報告しない", async () => {
     const { a, data, head } = await pendingOnX("x.yaml");
     // 落ちた dg と同じ所まで進める：退けて、印と ref を残したまま
-    expect(await setAside(a.repo, head)).toMatchObject({ head });
+    expect(await setAside(a.repo)).toMatchObject({ head });
     expect(await status(data)).toBe("");
     expect(await setAsidePending(a.repo)).toBe(true);
 
@@ -229,8 +250,8 @@ describe("変更を退けた後、戻す前に dg が落ちたとき", () => {
   });
 
   it("rebase の後に落ちた（取り込んだ変更とぶつかる）：次の書き込みは、両側の中身を競合として作業ツリーに戻し、書かずに止まる", async () => {
-    const { a, data, head } = await pendingOnX("x.yaml");
-    await setAside(a.repo, head);
+    const { a, data } = await pendingOnX("x.yaml");
+    await setAside(a.repo);
     await git(data, ["rebase", "-q", "origin/deguboard"]);
     const rebased = await revOf(data);
 
@@ -253,9 +274,30 @@ describe("変更を退けた後、戻す前に dg が落ちたとき", () => {
     expect(await stashes(data)).toEqual(["人の作業 1"]);
   });
 
+  it("rebase の後に落ちた（ぶつからない）：次の書き込みが自分で戻す。その間に人が足したファイルとコミットは基準に入れず、dg の外の変更として見つける", async () => {
+    const { a, data } = await pendingOnX("y.yaml");
+    await setAside(a.repo);
+    await git(data, ["rebase", "-q", "origin/deguboard"]);
+    // 落ちた後に、人が新しいファイルを置き、別のファイルを直接コミットする
+    await writeFile(path.join(data, "extra.yaml"), "e: 1\n");
+    await writeFile(path.join(data, "z.yaml"), "c: 1\n");
+    await git(data, ["add", "z.yaml"]);
+    await git(data, ["commit", "-qm", "外のコミット"]);
+
+    const stopped = await withWriteLock(a.repo, async () => undefined).catch((e: unknown) => e);
+    expect(stopped).toMatchObject({ code: "OUTSIDE_CHANGES" });
+    const detail = (stopped as { detail: string }).detail;
+    expect(detail).toContain("Uncommitted changes: extra.yaml.");
+    expect(detail).toContain('"外のコミット": z.yaml');
+    // 退けた変更は戻っていて、外の変更には数えない
+    expect(await read(data, "x.yaml")).toBe(MINE);
+    expect(await status(data)).toBe(" M x.yaml\n?? extra.yaml\n");
+    await expectNothingSetAside(a);
+  });
+
   it("追跡しているファイルに別の変更があるところには戻さず、書かずに止まる（変更は dg の ref に残る）", async () => {
-    const { a, data, head } = await pendingOnX("y.yaml");
-    await setAside(a.repo, head);
+    const { a, data } = await pendingOnX("y.yaml");
+    await setAside(a.repo);
     await writeFile(path.join(data, "y.yaml"), "b: 9\n");
     await expect(withWriteLock(a.repo, async () => undefined)).rejects.toMatchObject({
       code: "SYNC_CONFLICT",
@@ -264,6 +306,29 @@ describe("変更を退けた後、戻す前に dg が落ちたとき", () => {
     expect(await read(data, "y.yaml")).toBe("b: 9\n");
     expect(await setAsidePending(a.repo)).toBe(true);
     expect((await git(data, ["show", `${SET_ASIDE_REF}:x.yaml`])).stdout).toBe(MINE);
+  });
+});
+
+describe("baselineAfterPutBack（入口が自分で戻した後の、外の変更の基準）", () => {
+  const baseline = { head: "h0", dirty: { "x.yaml": "x0", "gone.yaml": "g0", "new.txt": "n0" } };
+
+  it("戻した変更のファイルだけを今の中身にし、ほかのファイルは前の基準のままにする（人の変更を基準に入れない）", () => {
+    expect(
+      baselineAfterPutBack({
+        baseline,
+        files: ["x.yaml", "gone.yaml"],
+        // x.yaml は取り込んだ変更と統合されて中身が変わり、gone.yaml は相手も同じ変更をしていて変更がなくなった。
+        // new.txt は人が書き換え、other.yaml は人が足した
+        now: { "x.yaml": "x1", "new.txt": "n1", "other.yaml": "o1" },
+        rebasedOnto: undefined,
+      }),
+    ).toEqual({ head: "h0", dirty: { "x.yaml": "x1", "new.txt": "n0" } });
+  });
+
+  it("落ちた dg の rebase が手元のコミットを積み直していたときだけ、HEAD を追跡 ref の先端に進める", () => {
+    expect(
+      baselineAfterPutBack({ baseline, files: [], now: {}, rebasedOnto: "tip" }),
+    ).toMatchObject({ head: "tip" });
   });
 });
 

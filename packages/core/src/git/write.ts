@@ -8,6 +8,7 @@ import { shellQuote } from "../shell-quote.js";
 import type { Store } from "../storage/store.js";
 import { withLock } from "./lock.js";
 import {
+  acceptPutBack,
   inspectOutsideLocked,
   outsideError,
   recordBaseline,
@@ -216,7 +217,9 @@ export async function withWriteLock<T>(
 ): Promise<T> {
   return withLock(repo.localDir, "write", async () => {
     // 途中の rebase は外の変更と比べる前に片付ける（dg の残りは取り消し、人が始めたものは止める。t753）
-    await settleRebase(repo);
+    const putBack = await settleRebase(repo);
+    // 前の dg が退けたままの変更をここで戻したときは、その分だけ基準を進めてから比べる（戻した変更を外の変更として止めない）
+    if (putBack) await acceptPutBack(repo, putBack);
     // 入口（runCommand）もロックの外で同じことを確かめているが、ロックを待つ間にほかの dg が書きうるので、ここで読み直す
     const before = await inspectOutsideLocked(repo);
     // 解いていない競合の残るファイルがあれば、外の変更より先に、書かずに止める（コミットすると、競合の印が共有のリモートまで届く）。

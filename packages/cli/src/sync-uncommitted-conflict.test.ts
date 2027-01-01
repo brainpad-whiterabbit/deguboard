@@ -369,7 +369,7 @@ describe("追跡していない（まだコミットしていない）ファイ�
 });
 
 describe("取り込みの前に退けた変更が、作業ツリーに戻らないまま残っているとき", () => {
-  it("戻せる所には次の dg が自分で戻し、別の変更があって戻せなければ、どの書き込みも止まる。示された手順のとおりに戻すと、次の dg sync が続きから動く", async () => {
+  it("別の変更があって戻せなければ、どの書き込みも止まる。示された手順のとおりにじゃまを除くと、次の dg sync が自分で戻して続きから動く", async () => {
     const b = await board("origin");
     await sharedTicket(b);
     const before = await conflictOnConfig(b);
@@ -379,7 +379,7 @@ describe("取り込みの前に退けた変更が、作業ツリーに戻らな�
     await git(b.f.cloneA, ["stash", "push", "-q", "-m", "人の作業"]);
     // 変更を退けた直後に dg が落ちたのと同じ所まで進める（dg と同じ関数で退ける）
     const paths = await resolveRepoPaths(b.f.cloneA);
-    expect(await setAside(paths as GitRepo, before.head)).toBeDefined();
+    expect(await setAside(paths as GitRepo)).toBeDefined();
     expect(await b.status()).toBe("");
     // その後に、人が別のファイルを書き換えた（ここに戻すと、退けた変更と混ざる）
     const ticket = await b.read("tickets/t1.md");
@@ -403,11 +403,13 @@ describe("取り込みの前に退けた変更が、作業ツリーに戻らな�
     const text = errorText(stopped!);
     expect(text).not.toMatch(/stash drop|drops/);
 
-    // 文が示す手順：じゃまを除く（ここでは人の書き換えを戻す）→ git stash apply --index <コミット> → dg sync
-    await git(b.data, ["restore", "tickets/t1.md"]);
-    await b.follow(await shownCommand(text, "git stash apply"));
-    expect(await b.read("config.yaml")).toBe(before.mine);
-    // dg は、戻っていることを確かめて続きから動く：相手の変更とぶつかるので、いつもの競合として知らせる
+    // 文が示す手順：じゃまを除く（ここでは人の書き換えを git restore で戻す）→ dg sync。人には戻させない
+    expect(text).not.toContain("git stash apply");
+    await b.follow(
+      await shownCommand(text, "git restore", { fill: { "<file>": "tickets/t1.md" } }),
+    );
+    expect(await b.status()).toBe("");
+    // dg が自分で戻して続きから動く：相手の変更とぶつかるので、いつもの競合として知らせる
     expect(await b.follow(await shownCommand(text, "dg sync"))).toMatchObject({
       ok: true,
       data: { conflicts: ["config.yaml"], pushed: false },
@@ -428,7 +430,7 @@ describe("取り込みの前に退けた変更が、作業ツリーに戻らな�
     expect(await b.dg("config", "set", "merge.method", "rebase")).toMatchObject({ ok: true });
     const mine = await b.read("config.yaml");
     const paths = await resolveRepoPaths(b.f.cloneA);
-    expect(await setAside(paths as GitRepo, await revOf(b.data))).toBeDefined();
+    expect(await setAside(paths as GitRepo)).toBeDefined();
 
     expect(await b.dg("sync")).toMatchObject({
       ok: true,
@@ -437,6 +439,201 @@ describe("取り込みの前に退けた変更が、作業ツリーに戻らな�
     expect(await b.read("config.yaml")).toBe(mine);
     expect(await b.status()).toBe(" M config.yaml\n");
     expect((await b.dg("ticket", "show", "t1")).data.title).toBe("相手の題");
+  });
+});
+
+describe("取り込み（rebase）を終えた後、退けた変更を戻し終える前に dg が落ちたとき", () => {
+  /**
+   * t1 を行き渡らせ、相手が題を変えて送り、自分は同じチケットの優先度をコミットせずに変える（同じファイルの違う項目。戻すと統合される）。
+   * opts.unpushed なら、その前に、送れずに残った dg のコミット（config.yaml）を手元に積む
+   */
+  async function pendingOnTicket(b: Board, opts: { unpushed?: boolean } = {}) {
+    await sharedTicket(b);
+    expect(await b.other("ticket", "update", "t1", "--title", "相手の題")).toMatchObject({
+      ok: true,
+    });
+    expect(await b.other("commit")).toMatchObject({ ok: true, data: { pushed: true } });
+    if (opts.unpushed) {
+      expect(await b.dg("config", "set", "merge.method", "rebase")).toMatchObject({ ok: true });
+      await git(b.data, ["commit", "-qam", "Batch", "-m", DG_COMMIT_TRAILER]);
+    }
+    expect(await b.dg("ticket", "update", "t1", "--priority", "high")).toMatchObject({
+      ok: true,
+      write: { committed: false },
+    });
+  }
+
+  /** dg が変更を退けて取り込み（rebase）を終え、戻す前に落ちたのと同じ所まで進める（dg と同じ関数で退ける） */
+  async function stopAfterRebase(b: Board) {
+    await git(b.data, ["fetch", "-q", b.remote, `deguboard:refs/remotes/${b.remote}/deguboard`]);
+    const paths = await resolveRepoPaths(b.f.cloneA);
+    expect(await setAside(paths as GitRepo)).toBeDefined();
+    await git(b.data, ["rebase", "-q", `${b.remote}/deguboard`]);
+    expect(await b.status()).toBe("");
+  }
+
+  /** 両側の変更が残り、退けた変更の ref も印も残っていない */
+  async function expectBothSidesKept(b: Board) {
+    expect((await b.dg("ticket", "show", "t1")).data).toMatchObject({
+      title: "相手の題",
+      priority: "high",
+    });
+    expect(await b.status()).toBe(" M tickets/t1.md\n");
+    expect((await git(b.data, ["for-each-ref", "refs/deguboard"])).stdout).toBe("");
+    // 続けて同期しても、dg の外の変更とも報告しない
+    expect(await b.dg("sync")).toMatchObject({ ok: true, data: { conflicts: [] } });
+  }
+
+  it("ぶつからない変更：次の dg sync が自分で戻して同期し、dg の外の変更とも報告しない（同じファイルの違う項目は統合されて残る）", async () => {
+    const b = await board("origin");
+    await pendingOnTicket(b);
+    await stopAfterRebase(b);
+    expect(await b.dg("sync")).toMatchObject({
+      ok: true,
+      data: { conflicts: [], status: { ahead: 0, behind: 0, dirty: true } },
+    });
+    await expectBothSidesKept(b);
+  });
+
+  it("手元にまだ送っていないコミットがある（取り込みが積み直した）：次の dg sync が自分で戻し、積み直したコミットを送る", async () => {
+    const b = await board("origin");
+    await pendingOnTicket(b, { unpushed: true });
+    await stopAfterRebase(b);
+    expect(await b.dg("sync")).toMatchObject({
+      ok: true,
+      data: { conflicts: [], pushed: true, status: { ahead: 0, behind: 0, dirty: true } },
+    });
+    expect(await b.shared("config.yaml")).toContain("method: rebase");
+    await expectBothSidesKept(b);
+  });
+
+  it("作業ツリーに別の変更がある：書かずに止まり、示された手順のとおりにじゃまを除いて dg sync を動かすと、dg が自分で戻して通る", async () => {
+    const b = await board("origin");
+    await pendingOnTicket(b);
+    await stopAfterRebase(b);
+    // 落ちた後に、人が別のファイルを書き換えた
+    const config = await b.read("config.yaml");
+    await writeFile(path.join(b.data, "config.yaml"), `${config}# 人が足した行\n`);
+
+    const stopped = await b.dg("sync");
+    expect(stopped).toMatchObject({
+      ok: false,
+      error: { code: "SYNC_CONFLICT", message: expect.stringContaining("set aside") },
+    });
+    const text = errorText(stopped);
+    await b.follow(await shownCommand(text, "git restore", { fill: { "<file>": "config.yaml" } }));
+    expect(await b.follow(await shownCommand(text, "dg sync"))).toMatchObject({
+      ok: true,
+      data: { conflicts: [], status: { ahead: 0, behind: 0, dirty: true } },
+    });
+    expect(await b.read("config.yaml")).toBe(config);
+    await expectBothSidesKept(b);
+  });
+
+  describe("戻した直後、印を消す前に落ちた（作業ツリーにあるのは、退けた変更そのもの）", () => {
+    /** 止まったときの文と、戻した後の作業ツリーのチケット */
+    async function stopAfterApply(b: Board) {
+      await pendingOnTicket(b);
+      await stopAfterRebase(b);
+      await git(b.data, ["stash", "apply", "-q", "--index", "refs/deguboard/set-aside"]);
+      const merged = await b.read("tickets/t1.md");
+      const stopped = await b.dg("sync");
+      expect(stopped).toMatchObject({
+        ok: false,
+        error: { code: "SYNC_CONFLICT", message: expect.stringContaining("set aside") },
+      });
+      expect(await b.read("tickets/t1.md")).toBe(merged);
+      return { text: errorText(stopped), merged };
+    }
+
+    it("示された手順のとおりに作業ツリーの変更を捨てても失わない：次の dg sync が dg の ref から 1 回だけ戻して通る", async () => {
+      const b = await board("origin");
+      const { text, merged } = await stopAfterApply(b);
+      await b.follow(
+        await shownCommand(text, "git restore", { fill: { "<file>": "tickets/t1.md" } }),
+      );
+      expect(await b.status()).toBe("");
+      expect(await b.follow(await shownCommand(text, "dg sync"))).toMatchObject({
+        ok: true,
+        data: { conflicts: [], status: { ahead: 0, behind: 0, dirty: true } },
+      });
+      // 二重に当たっていない：落ちる前に戻した中身と同じ
+      expect(await b.read("tickets/t1.md")).toBe(merged);
+      await expectBothSidesKept(b);
+    });
+
+    it("もう戻っていると人が決めたとき：示された手順のとおりに ref を消して今の状態を基準にすると、次の dg sync が通る", async () => {
+      const b = await board("origin");
+      const { text, merged } = await stopAfterApply(b);
+      await b.follow(await shownCommand(text, "git update-ref -d"));
+      expect(await b.follow(await shownCommand(text, "dg adopt"))).toMatchObject({ ok: true });
+      expect(await b.follow(await shownCommand(text, "dg sync"))).toMatchObject({
+        ok: true,
+        data: { conflicts: [], status: { ahead: 0, behind: 0, dirty: true } },
+      });
+      expect(await b.read("tickets/t1.md")).toBe(merged);
+      await expectBothSidesKept(b);
+    });
+  });
+});
+
+describe("退けた変更を戻すときに、マージドライバが自動で解いた項目（SY-4）", () => {
+  /**
+   * 両側が同じ Plan を閉じ、閉じた時刻だけが違う。相手（先に閉じた。時刻が早い）はコミットして送り、自分はコミットせずに置く。
+   * 退けた変更を戻すときに、マージドライバが早い方を採る
+   */
+  async function closedOnBothSides(b: Board) {
+    await sharedTicket(b);
+    const id = (await b.dg("plan", "create", "t1")).data.id as string;
+    expect(await b.other("sync")).toMatchObject({ ok: true, data: { conflicts: [] } });
+    expect(await b.other("plan", "close", id)).toMatchObject({ ok: true });
+    expect(await b.other("commit")).toMatchObject({ ok: true, data: { pushed: true } });
+    const taken = (await b.other("plan", "show", id)).data.closed_at as string;
+    // 時刻は秒までしか書かないので、違う秒になるまで待つ
+    await new Promise((done) => setTimeout(done, 1100));
+    expect(await b.dg("plan", "close", id)).toMatchObject({
+      ok: true,
+      write: { committed: false },
+    });
+    const discarded = (await b.dg("plan", "show", id)).data.closed_at as string;
+    expect(Date.parse(taken)).toBeLessThan(Date.parse(discarded));
+    const file = `plans/${id}.yaml`;
+    expect(await b.status()).toBe(` M ${file}\n`);
+    return { id, file, taken, discarded };
+  }
+
+  it.each([
+    ["ステージしていない", false],
+    // ステージした分は、先に git stash apply --index で当て、当てられなければ付けずに当て直す
+    ["ステージした", true],
+  ] as const)(
+    "%s変更：dg sync は早い方の時刻を採り、捨てた時刻を警告と data.resolved（auto: true）に 1 回だけ出す",
+    async (_, staged) => {
+      const b = await board("origin");
+      const { id, file, taken, discarded } = await closedOnBothSides(b);
+      if (staged) await git(b.data, ["add", file]);
+      const synced = await b.dg("sync");
+      expect(synced).toMatchObject({ ok: true, data: { conflicts: [] } });
+      expect(synced.data.resolved).toEqual([
+        { file, field: "closed_at", taken, discarded, auto: true },
+      ]);
+      const shown = `${file} closed_at (taken "${taken}", discarded "${discarded}")`;
+      expect(synced.warnings!.join("\n").split(shown)).toHaveLength(2);
+      expect((await b.dg("plan", "show", id)).data.closed_at).toBe(taken);
+    },
+  );
+
+  it("ほかのファイルがぶつかって取り込む前に戻したときは、時刻も解いたことにせず、data.resolved は空で手元の時刻も元のまま", async () => {
+    const b = await board("origin");
+    const { id, discarded } = await closedOnBothSides(b);
+    await conflictOnConfig(b);
+    const stopped = await b.dg("sync");
+    expect(stopped).toMatchObject({
+      ok: true,
+      data: { conflicts: ["config.yaml"], resolved: [], pushed: false },
+    });
+    expect(stopped.warnings!.join("\n")).not.toContain("Resolved automatically");
+    expect((await b.dg("plan", "show", id)).data.closed_at).toBe(discarded);
   });
 });
 

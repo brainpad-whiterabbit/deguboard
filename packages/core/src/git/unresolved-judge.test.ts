@@ -174,7 +174,7 @@ describe("judgeSetAsideLeft", () => {
     [true, false, false, "apply"],
     // 別の変更があるところには戻さない（混ざる）
     [true, false, true, "stop"],
-    // もう作業ツリーにある（退けた直後に落ちた・人が戻した）
+    // もう作業ツリーにある（退けた直後か、取り込む前に戻した直後に落ちた）
     [true, true, true, "clear"],
     [true, true, false, "clear"],
     // 人が ref を消して、片付いたと伝えた

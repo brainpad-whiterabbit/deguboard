@@ -252,7 +252,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - SY-7 データのリポジトリの dg の外の変更（dg を通さない未コミットの変更・dg の印のないコミット・dg のコミットを捨てた・書き換えた履歴）を、dg がコマンドのたびに見つける。書くコマンドはデータに書かずに `OUTSIDE_CHANGES` で止め（sync は取り込み後なら照合を飛ばして警告）、読むだけのコマンドは警告し、どのファイル（とコミット）かと戻し方・取り込み方を示す（理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - SY-8 dg が作るコミットは印を持ち、dg 自身のまとめ待ちの変更、同じマシンで並べて動く dg の書きかけ、リモートから取り込んだコミットは外の変更（SY-7）とみなさない。外の変更は `dg adopt` が `dg validate` と同じ検査を通して取り込み、捨てるのは人が行う（細部は `packages/core/src/git/outside.test.ts`、戻し方は `OUTSIDE_CHANGES` の文と `dg adopt --help`）
 - SY-9 取り込みの rebase は、時間切れや例外で終わっても中止してから失敗する。途中の rebase が残っていれば、書くコマンドは書く前に dg の残したものを取り消し、人が始めたものは書かずに `SYNC_CONFLICT` で止める。どちらも外の変更（SY-7）とは報告しない（細部は `packages/core/src/git/rebase.ts`）
-- SY-10 コミットしていない変更（`commit.mode: manual`）が取り込みでぶつかったら、取り込む前に戻して競合（SY-4）として報告する。取り込みの間に退けた変更は、途中で止まっても失わない。解いていない競合（git の未解決・競合の印）か戻っていない変更がある間、書くコマンドは `SYNC_CONFLICT` で止める（細部は `packages/core/src/git/set-aside.ts`、戻し方は `dg guide overview`）
+- SY-10 コミットしていない変更（`commit.mode: manual`）が取り込みでぶつかったら、取り込む前に戻して競合（SY-4）として報告する。取り込みの間に退けた変更は、途中で止まっても失わず、次の書くコマンドが戻す。解いていない競合（git の未解決・競合の印）か戻せない変更がある間、書くコマンドは `SYNC_CONFLICT` で止める（細部は `packages/core/src/git/set-aside.ts`、戻し方は `dg guide overview`）
 
 ### 6.4 画面（VS Code 拡張）
 
