@@ -303,7 +303,9 @@ frames:
     viewpoints: [A4, B3]
     varies: 満たさない条件（見直しの結果を含む）× 承認の有無 × 段
     priority: 高
-    tests: []
+    tests:
+      - packages/core/src/commands/gate-judge.test.ts
+      - packages/core/src/commands/merge-judge.test.ts
   claim-eligibility:
     name: 着手の可否
     container: decision-rules
