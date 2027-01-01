@@ -18,6 +18,7 @@ import { abortRebase, markRebase, unmarkRebase } from "./rebase.js";
 import { dataRemoteRef, type GitRepo } from "./repo.js";
 import { type ExecResult, GitError, runGit } from "./run.js";
 import { nextSyncCountStep, type SyncCountAttempt, type SyncCountFacts } from "./sync-judge.js";
+import { judgeIntegration, UNRESOLVED_REMEDY } from "./unresolved-judge.js";
 import { LOCAL_DATA_BRANCH } from "./worktree.js";
 
 export interface SyncStatus {
@@ -40,7 +41,11 @@ export type FetchResult = { ok: true; remoteBranch: boolean } | { ok: false; det
  */
 export type IntegrateResult =
   | { ok: true; changed: boolean; head?: string }
-  | { ok: false; conflicts: string[] };
+  /**
+   * uncommitted は、コミットしていない変更（autostash で退けたもの）が取り込んだ変更とぶつかったとき。手元のコミットは
+   * ぶつかっていない。どちらの競合でも、HEAD と作業ツリーは取り込む前に戻っている
+   */
+  | { ok: false; conflicts: string[]; uncommitted?: true };
 /** 取り込みでドライバが解いた 1 件と、そのファイル（integrateLogged の結果） */
 export type ResolvedFile = ResolvedField & { file: string };
 export type PushResult =
@@ -172,6 +177,8 @@ export async function integrate(
     if (has.code !== 0) return { ok: true, changed: false };
   }
   const before = opts.known?.head ?? (await headSha(repo));
+  // 退けた変更を戻せなかったとき、git はそれを stash の先頭に残す。どれが残したものかを見分けるために、前の先頭を覚える
+  const stashBefore = opts.autostash ? await stashTip(repo) : undefined;
   const args = [
     "-c",
     `core.attributesFile=${attributesFile(repo)}`,
@@ -200,24 +207,84 @@ export async function integrate(
         throw e;
       },
     );
+    // 変更を退けた rebase は、戻すときにぶつかっても 0 で終わるので、git が未解決とするファイルを見る（unresolved-judge.ts）
+    const unmerged = opts.autostash && result.code === 0 ? await unmergedFiles(repo) : [];
+    const outcome = judgeIntegration({
+      code: result.code,
+      autostash: opts.autostash === true,
+      unmerged,
+    });
+    if (outcome === "uncommitted_conflict") {
+      await restoreSetAside(repo, before, stashBefore);
+      return { ok: false, conflicts: unmerged, uncommitted: true };
+    }
     // rebase が先頭を動かしたかは、終わった後に読み直さないと分からない
-    if (result.code === 0) {
+    if (outcome === "done") {
       const head = await headSha(repo);
       return { ok: true, changed: head !== before, head };
     }
     try {
-      const conflicts = (
-        await git(repo, ["diff", "--name-only", "--diff-filter=U"], { allowFailure: true })
-      ).stdout
-        .split("\n")
-        .filter(Boolean);
-      return { ok: false, conflicts };
+      return { ok: false, conflicts: await unmergedFiles(repo) };
     } finally {
       await abortRebase(repo);
     }
   } finally {
     await unmarkRebase(repo);
   }
+}
+
+/** git が未解決（unmerged）とするファイル */
+async function unmergedFiles(repo: GitRepo): Promise<string[]> {
+  return (
+    await git(repo, ["diff", "--name-only", "--diff-filter=U"], { allowFailure: true })
+  ).stdout
+    .split("\n")
+    .filter(Boolean);
+}
+
+/** stash の先頭のコミット（なければ undefined）。stash はリポジトリの全部の worktree で 1 つなので、人がコードの作業で積んだものも入っている */
+async function stashTip(repo: GitRepo): Promise<string | undefined> {
+  const r = await git(repo, ["rev-parse", "--verify", "--quiet", "refs/stash"], {
+    allowFailure: true,
+  });
+  return r.code === 0 ? r.stdout.trim() : undefined;
+}
+
+/**
+ * コミットしていない変更を退けた取り込みが、戻すときにぶつかった後に呼ぶ。取り込む前の状態に戻す：HEAD を before に戻し、
+ * git が stash に残した変更（退けたもの）を作業ツリーに戻して、stash から外す。退けた変更は before の上で作ったものなので、ぶつからずに戻る。
+ * 競合の印の入ったファイルを作業ツリーに残さず、相手の変更は追跡 ref に残るので、どちらの変更も失わない（コミットの競合で rebase を
+ * 中止したときと同じ形）。戻せなかったときは、何も捨てずに止める：退けた変更は stash に残り、次の書き込みは入口（write.ts）が止める。
+ * stash は全部の worktree で 1 つなので、先頭が取り込みの前と同じ（git が残していない）なら触らず、戻すのは SHA で名指しし、
+ * 外すのは先頭がその SHA のままのときだけにする（人が積んだ stash を戻したり捨てたりしない）
+ */
+async function restoreSetAside(
+  repo: GitRepo,
+  before: string,
+  stashBefore: string | undefined,
+): Promise<void> {
+  const failed = (detail: string) =>
+    new OperationError(
+      "SYNC_CONFLICT",
+      `Uncommitted changes conflict with remote changes, and dg could not put the deguboard worktree back as it was before the sync. Nothing was pushed. ${UNRESOLVED_REMEDY}`,
+      detail,
+    );
+  const setAside = await stashTip(repo);
+  if (setAside === undefined || setAside === stashBefore)
+    throw failed("git did not keep the changes it set aside in the stash");
+  await resetHard(repo, before);
+  // 先に、ステージした分も元のとおりに戻すことを試す（失敗したら何も変えずに終わるので、ステージを分けずに戻す）
+  let applied = await git(repo, ["stash", "apply", "--quiet", "--index", setAside], {
+    allowFailure: true,
+  });
+  if (applied.code !== 0)
+    applied = await git(repo, ["stash", "apply", "--quiet", setAside], { allowFailure: true });
+  if (applied.code !== 0)
+    throw failed(
+      `The uncommitted changes are kept in the stash entry ${setAside.slice(0, 12)} (git stash list). ${applied.stderr.trim()}`,
+    );
+  if ((await stashTip(repo)) === setAside)
+    await git(repo, ["stash", "drop", "--quiet"], { allowFailure: true });
 }
 
 /**
@@ -319,27 +386,39 @@ export interface ConflictField {
  * 中止した後（HEAD がローカルの先頭に戻った後）に呼ぶ。ドライバの対象でないファイル（merge.ts の isMergeDriverPath）と、
  * 片側にないファイル（add/add・削除）は行単位のマージなので入れない（両側が作った語彙のファイルだけは入れる）。
  * ローカルの途中のコミットで変えて先頭で分岐点の値に戻したフィールドは、先頭どうしではぶつからないので入らない。
- * manual でコミットしていない変更も HEAD にないので入らない
+ * manual でコミットしていない変更は HEAD にないので、opts.uncommitted を渡したときだけ入る：ローカルの側を HEAD ではなく
+ * 作業ツリー（追跡しているファイルの今の中身）で比べる。コミットしていない変更がぶつかって取り込みを戻した後に使う
  */
-export async function conflictFields(repo: GitRepo): Promise<ConflictField[]> {
+export async function conflictFields(
+  repo: GitRepo,
+  opts: { uncommitted?: boolean } = {},
+): Promise<ConflictField[]> {
   if (!repo.dataRemote) return [];
   const remote = dataRemoteRef(repo);
   const mb = await git(repo, ["merge-base", "HEAD", remote], { allowFailure: true });
   if (mb.code !== 0) return [];
   const base = mb.stdout.trim();
-  const changed = async (to: string) =>
-    (await git(repo, ["diff", "--name-only", "--no-renames", base, to])).stdout
+  // to を省くと、分岐点と作業ツリーを比べる
+  const changed = async (to?: string) =>
+    (await git(repo, ["diff", "--name-only", "--no-renames", base, ...(to ? [to] : [])])).stdout
       .split("\n")
       .filter(Boolean);
-  const [local, upstream] = await Promise.all([changed("HEAD"), changed(remote)]);
+  const [local, upstream] = await Promise.all([
+    changed(opts.uncommitted ? undefined : "HEAD"),
+    changed(remote),
+  ]);
   const both = local.filter((f) => upstream.includes(f) && isMergeDriverPath(f));
   const show = async (rev: string, file: string) => {
     const r = await git(repo, ["show", `${rev}:${file}`], { allowFailure: true });
     return r.code === 0 ? r.stdout : undefined;
   };
+  const showLocal = (file: string) =>
+    opts.uncommitted
+      ? readFile(path.join(repo.dataDir, file), "utf8").catch(() => undefined)
+      : show("HEAD", file);
   const fields: ConflictField[] = [];
   for (const file of both) {
-    const [at, l, r] = await Promise.all([base, "HEAD", remote].map((rev) => show(rev, file)));
+    const [at, l, r] = await Promise.all([show(base, file), showLocal(file), show(remote, file)]);
     // 分岐点にない語彙のファイルは、ドライバと同じく空のマッピングとして比べる（mergeBase）
     const o = mergeBase(file, at);
     if (o === undefined || l === undefined || r === undefined) continue;

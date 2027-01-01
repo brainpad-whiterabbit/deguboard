@@ -19,7 +19,6 @@ import {
   commitPaths,
   conflictFields,
   describeAutoResolved,
-  describeConflictFields,
   fetchAll,
   type ConflictField,
   integrateLogged,
@@ -31,14 +30,13 @@ import {
   type ResolveSide,
 } from "../git/sync.js";
 import {
-  CONFLICT_REMEDY,
   flushPending,
   type LockEntry,
   requireDataRemote,
   stopIfDataRemoteChanged,
-  unresolvableRemedy,
   withWriteLock,
 } from "../git/write.js";
+import { syncConflictWarning } from "./sync-conflict-judge.js";
 import { isTerminal } from "../model/common.js";
 import { dataTargetOf } from "../model/config.js";
 import {
@@ -655,6 +653,8 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
   }
 
   let conflicts: string[] = [];
+  // 競合したのが、コミットしていない変更（manual のまとめ待ち）か。取り込みは戻してあり、作業ツリーは元のまま（git/sync.ts の integrate）
+  let uncommitted = false;
   let integrated = renumbered.length > 0;
   let resolved: ResolvedFile[] = [];
   if (!fetched.ok) {
@@ -680,22 +680,18 @@ async function pullLocked(ctx: CommandContext, resolve: ResolveSide | undefined,
         integrated = fixed.renumbered.length > 0;
         conflicts = fixed.conflicts;
         resolved = fixed.resolved;
-      } else conflicts = r.conflicts;
+      } else {
+        conflicts = r.conflicts;
+        uncommitted = r.uncommitted === true;
+      }
     }
   }
   // 競合したフィールドと両側の値。rebase を中止して HEAD がローカルの先頭に戻った後に、先頭どうしで求める（git/sync.ts）
   let fields: ConflictField[] = [];
   if (conflicts.length > 0) {
-    fields = await conflictFields(repo);
-    // 競合したフィールドが 1 つもない（マージドライバの対象でないファイルだけの）競合は、--resolve でも解けないので
-    // どちらかを選ぶ手順ではなく手で解く手順を出す。フィールドが 1 つでもあれば、選ぶ手順で先にそれを解く（t802）
-    warnings.push(
-      resolve
-        ? `Conflicts that --resolve cannot resolve remain (files outside the merge driver, or files that cannot be read): ${conflicts.join(", ")}. ${unresolvableRemedy(repo)}`
-        : fields.length === 0
-          ? `Conflicts with remote changes that --resolve cannot resolve (files outside the merge driver, or files that cannot be read): ${conflicts.join(", ")}. ${unresolvableRemedy(repo)}`
-          : `Conflicts with remote changes: ${conflicts.join(", ")}.${describeConflictFields(fields)} ${CONFLICT_REMEDY}`,
-    );
+    // コミットしていない変更がぶつかったときは、ローカルの側を作業ツリーで比べる（HEAD にはその変更がない）
+    fields = await conflictFields(repo, { uncommitted });
+    warnings.push(syncConflictWarning({ conflicts, fields, resolve, uncommitted, repo }));
   }
   const autoResolved = describeAutoResolved(resolved, true);
   if (autoResolved) warnings.push(autoResolved);

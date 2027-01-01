@@ -8,7 +8,13 @@ import { z } from "zod";
 import { OperationError } from "../errors.js";
 import { readInitBaseFacts } from "../git/default-branch.js";
 import { withLock } from "../git/lock.js";
-import { checkOutside, describeOutside, recordBaseline } from "../git/outside.js";
+import {
+  describeOutside,
+  inspectOutsideLocked,
+  recordBaseline,
+  worktreeChanges,
+} from "../git/outside.js";
+import { unresolvedError } from "../git/unresolved-judge.js";
 import { settleRebase } from "../git/rebase.js";
 import { findDataRemote, listRemotes } from "../git/repo.js";
 import { ensureGitattributes, ensureMergeDriver } from "../git/merge.js";
@@ -334,7 +340,10 @@ export const adopt = defineCommand({
     return withLock(ctx.repo.localDir, "write", async () => {
       // rebase の途中は取り込まない（dg の残りは取り消してから比べ、人が始めたものは止める。t753）
       await settleRebase(ctx.repo);
-      const check = await checkOutside(ctx.repo, { underLock: true });
+      // 解いていない競合の残るファイルは取り込まない（基準にすると、外の変更として見つからなくなる。書き込みの入口と同じ失敗にする）
+      const { check, state } = await inspectOutsideLocked(ctx.repo);
+      const unresolved = state?.unresolved ?? (await worktreeChanges(ctx.repo)).unresolved;
+      if (unresolved.length > 0) throw unresolvedError(unresolved);
       if (check.kind !== "found") return ok({ adopted: false, commits: [], files: [] });
       await ctx.store.rescan();
       const issues = [...ctx.store.issues, ...checkReferences(ctx.store)];

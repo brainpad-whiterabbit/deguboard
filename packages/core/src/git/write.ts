@@ -12,7 +12,9 @@ import {
   outsideError,
   recordBaseline,
   type WorktreeState,
+  worktreeChanges,
 } from "./outside.js";
+import { unresolvedError } from "./unresolved-judge.js";
 import { settleRebase } from "./rebase.js";
 import { displayRemoteUrl } from "../model/remote-url.js";
 import {
@@ -49,9 +51,16 @@ export const CONFLICT_REMEDY =
  * rebase の先は、取り込みが使ったデータのリモートとブランチ（git.data_remote・git.data_branch）にする。名前を固定すると、
  * ブランチ名を変えたボードで、ないブランチか、共有のデータのリポジトリにある別のカンバンのブランチへの rebase を案内してしまう
  */
-export function unresolvableRemedy(repo: Pick<GitRepo, "dataRemote" | "dataBranch">): string {
+export function unresolvableRemedy(
+  repo: Pick<GitRepo, "dataRemote" | "dataBranch">,
+  opts: { uncommitted?: boolean } = {},
+): string {
   const target = shellQuote(`${repo.dataRemote}/${repo.dataBranch}`);
-  return `Do not resolve it yourself; tell the human. The human starts git rebase ${target} in the deguboard worktree, resolves the file, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`;
+  // コミットしていない変更がぶつかったとき：git は変更のある作業ツリーで rebase を始めないので、先にコミットしてもらう
+  // （コミットの競合にして、同じ手順で解く）。文は場合ごとに 1 つの文字列で書く
+  return opts.uncommitted
+    ? `Do not resolve it yourself; tell the human. The human commits the uncommitted changes with dg commit, starts git rebase ${target} in the deguboard worktree, resolves the file, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`
+    : `Do not resolve it yourself; tell the human. The human starts git rebase ${target} in the deguboard worktree, resolves the file, continues with git rebase --continue, makes the current state the baseline with dg adopt, and runs dg sync (see "When sync stops" in dg guide overview)`;
 }
 
 /**
@@ -201,6 +210,11 @@ export async function withWriteLock<T>(
     await settleRebase(repo);
     // 入口（runCommand）もロックの外で同じことを確かめているが、ロックを待つ間にほかの dg が書きうるので、ここで読み直す
     const before = await inspectOutsideLocked(repo);
+    // 解いていない競合の残るファイルがあれば、外の変更より先に、書かずに止める（コミットすると、競合の印が共有のリモートまで届く）。
+    // config.yaml に印が残ると設定は既定の値で読まれるので、設定の値（commit.mode・リモート）に頼る前のここで見る。
+    // 入口で作業ツリーを読まなかったとき（基準がまだない）だけ読む
+    const unresolved = before.state?.unresolved ?? (await worktreeChanges(repo)).unresolved;
+    if (unresolved.length > 0) throw unresolvedError(unresolved);
     if (before.check.kind === "found") throw outsideError(before.check.changes);
     const entry: LockEntry = { state: before.state, untouched: false, headKept: false };
     try {
