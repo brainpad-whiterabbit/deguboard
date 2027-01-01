@@ -10,7 +10,7 @@ after:
   t1630:
     - t1629
     - t1607
-pending_approval: true
+pending_approval: false
 details:
   t1626:
     scope: マージの可否のフレームだけ。権限の組み合わせは permission.test.ts に任せ、製品のコードは変えない
@@ -36,3 +36,5 @@ details:
     scope: 着手・同期・マージで止まったときの代表だけ。残りの案内は PR に一覧で書く
     approach: 文からコマンドを取り出して実行する補助を作り、空白を含むパスと別名のリモートでも止まった状態が直ることを確かめる
     tier: heavy
+approved_by: maji
+approved_at: 2027-01-01T10:36:29Z
