@@ -11,6 +11,7 @@ metrics:
   check_commands:
     - mise run test:related
     - mise run test
+    - mise run verify:full
 lint:
   require_iteration: true
 models:
