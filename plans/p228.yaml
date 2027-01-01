@@ -1,0 +1,25 @@
+id: p228
+tickets: [t1612, t1621, t1625, t1622]
+after:
+  t1625:
+    - t1621
+  t1622:
+    - t1625
+pending_approval: true
+details:
+  t1612:
+    scope: 保留の見直しの結果を Run に移すときの上書きだけ。ほかのフックの動きは変えない
+    approach: 結果があるかの確かめと書き込みを分けずに行い、間に別の結果が書かれる場合を先にテストで再現する
+    tier: standard
+  t1621:
+    scope: タスク名の整理と文書・案内の置き換え。古い名前は別名で残し、config と全体の検査の中身は変えない
+    approach: verify:*・lint・test・screen・scan に揃え、利用者への例にある名前は残して機械的に置き換える
+    tier: standard
+  t1625:
+    scope: verify:fast を足し、全体の検査をリリースの手順に入れる。config は変えない
+    approach: git を使うテストの見分け方を 1 か所に置き、見分けられないものは回す側に入れる。1 回の時間を測って PR に書く
+    tier: heavy
+  t1622:
+    scope: config の切り替えと、軽い検査・古い別名を外すこと。画面のテストと scan を verify:full に足す
+    approach: 作業中のブランチに新しいタスクがあることを確かめ、config の前と後を人に見せて承認を得てから切り替える
+    tier: standard
