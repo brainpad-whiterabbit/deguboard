@@ -25,27 +25,6 @@ rounds:
         fix: 対応は要らない（記録だけ）
   - at: 2027-01-01T13:47:28Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/git/set-aside.ts
-        line: 92
-        reason: 退けた変更を戻す git stash apply に、取り込みの環境変数（MERGE_LOG_ENV）を渡していない。直す前の rebase --autostash は、戻すときのマージドライバも rebase の環境を受け継ぎ、自動で解いた分をログに書いていた。今は rebase にだけ渡る（sync.ts の env）。順序：manual のボードで、両側が同じチケットを同じ状態にし、時刻（closed_at など）だけが違う。相手はコミットして送り、手元は未コミット → dg sync が退けて取り込み、putBack の stash apply でドライバが早い時刻を採って 0 で終わる（runMergeDriver は logFile がないと何も書かない）→ 手元の時刻が捨てられたのに、警告も data.resolved も空で成功する。SY-4 の『同じ状態で時刻だけ違えば早い方を採り警告に出す』と dg sync のヘルプの約束を破る退行。コードから判断した（一時のボードでの確かめは起票の承認の関所で止まり、動かせていない）
-        fix: "putBack（と apply）に rebase と同じ env を渡し、戻すときに自動で解いた分も同じログに書く。コミットしていない変更で、同じ状態・違う時刻の場合に、警告と data.resolved（auto: true）に出るテストを足す。restoreSetAside で取り込む前に戻したときは、今までどおり resolved を空にする"
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/git/set-aside.ts
-        line: 67
-        reason: setAside は git reset --hard <head> で、渡された head に戻す。dg sync はこの head に、fetch の前（ロックの入口）で読んだ HEAD を渡す（commands/sync.ts の known.head → integrate の before）。順序：manual のボードで未コミットの変更がある → dg sync が HEAD を読む → fetch の間に、人か別の道具がデータの worktree に直接コミットする（ほかの変更は未コミットのまま残る）→ stash create はその新しい HEAD を親に作られる → reset --hard が古い HEAD に戻し、そのコミットをブランチから外す → rebase と stash apply は成功し、stash はコミットとの差分しか持たないのでコミットの中身は戻らない → 基準も記録し直され、知らせずに成功する（残るのは reflog だけ）。直す前の rebase --autostash は今の HEAD から積み直すので失わなかった。write.ts の writeLocked は同じ理由で『fetch の間に dg の外で積まれたコミットを reset が消すので、使わない』と読み直していて、その規則とも食い違う。起きるのは fetch の間に直接コミットされたときだけで条件は狭いが、利用者のデータを黙って失うので重くした。コードから判断した（動かしていない）
-        fix: 退けるときは SHA を渡さずに git reset --hard（今の HEAD）とし、aside.head は stash の第 1 親（<stash>^1）から読む。integrate の before も、setAside のときは known.head を使わずに読み直す。hooks か fetch の後の割り込みで外のコミットを積み、残ることを確かめるテストを足す
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: packages/core/src/git/set-aside.ts
-        line: 155
-        reason: settleSetAside が『人が戻した』と見分けるのは、作業ツリー全体が退けた変更のコミットと同じとき（sameAsWorktree）だけ。rebase が済んだ後に止まった場合は HEAD が進んでいて、取り込んだほかのファイルも違うので、正しく戻しても同じにならない。順序：rebase の後に dg が落ちる（戻す途中か、戻した直後で印を消す前も含む）→ 作業ツリーに変更があるので次の dg が stop で止める → 人が文のとおり、じゃまを除いて git stash apply --index <SHA> で戻し、dg sync を動かす → inWorktree が偽・dirty が真なので、また同じ失敗で止まる。何度繰り返しても通らず、『dg sees that they are back and goes on』が成り立たない。受け入れ条件 4『示した手順のとおりに解くと次の dg sync が通る』を満たさない。ただの git のリポジトリで、進んだ HEAD に apply が 0 で通った後も git diff --quiet <stash> が 1 になることを確かめた。変更は失われず、ref を消せば抜けられる（文の最後にある別の場合の手順）。手順を文から取るテストは、HEAD が進んでいない場合しか見ていない。関連して、rebase の後に落ちて dg が自分で戻せたときも、HEAD や統合した中身が前の基準と違うので、手元のコミットを積み直した場合か同じファイルを統合した場合は、続けて OUTSIDE_CHANGES で止まる。guide の『the next write puts them back by itself』と合わない
-        fix: HEAD が aside.head から進んでいるときは、全体の比較で決めない。たとえば、失敗の文の手順を『じゃまを除いて dg sync を動かす（dg が自分で戻す）』にするか、apply した後に git update-ref -d で ref を消す手順を、いつも要る手順として示す。dg が自分で戻せたときは、戻した後の状態を基準に記録する。rebase の後に落ちた場合（ぶつからない・別の変更がある・手元のコミットがある）で、文から取った手順を動かして次の dg sync が通るテストを足す
       - severity: light
         category: bug
         cause: implementation
@@ -67,3 +46,26 @@ rounds:
         line: 268
         reason: 手直しで、参考の節にない set-aside.ts（新しいファイル）と uninstall.ts などに新しく広がった。退けた変更を dg が自分で持つ形にしたために要るもので、範囲の外の変更ではない
         fix: 対応は要らない（記録だけ）
+  - at: 2027-01-01T14:14:25Z
+    findings:
+      - severity: heavy
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/write.ts
+        line: 222
+        reason: "書き込みの入口が退けた変更を作業ツリーに戻しても、ストア（ctx.store）と設定（ctx.config）は読み直されない。どちらもロックの前、変更が退けられている間の作業ツリーから読んだもの。writeDoc は覚えた中身（doc.source）にパッチを当ててファイル全体を書くので、戻した変更を古い中身で上書きする。印と ref は戻したときに消し、基準も書いた後の状態で記録するので、警告なしに失われる。順序：manual で t1 の題を変えて未コミット → dg sync が退けた後、戻す前に落ちる（か、戻せずに止まった後にじゃまを除く） → 次の書き込みが dg ticket update t1 --priority high → 入口が題を戻す → 古い題の中身に優先度だけを当てて書く → ok: true・警告なしで、題は元のまま、ref もない。一時のボードで確かめた（setAside を呼んだ所で止めて次の書き込みを動かした）。同じ原因で、退けた変更が config.yaml の commit.mode: manual のときは、次の dg sync が既定の batch のまま動き、戻した変更を人の dg commit を待たずにコミットして共有のリモートへ push した（同じ実行で確かめた）。落ちたときだけで条件は狭いが、利用者の変更を知らせずに失い、戻す道もなく（ref を消した後は到達できないコミットが残るだけ）、SY-10 の『途中で止まっても失わず、次の書くコマンドが戻す』と、読むコマンドの警告の『Nothing is lost』を破るので重くした"
+        fix: "入口で戻したら、fn を動かす前にストアと設定を読み直す。withWriteLock は repo しか持たないので、戻したことを LockEntry で渡して writeLocked（withWrite）と、withWriteLock を直接呼ぶ sync・commit で ctx.store.rescan() する。戻したファイルに config.yaml があるときは、ctx.config とデータのリモート・ブランチ（GitRepo）も古いので、戻した所で書かずに止めて、もう一度の実行を案内する（DATA_REMOTE_CHANGED と同じ形）のが確か。ほかに、runCommand がストアを開く前に片付ける形でもよい。退けた後に落ちた状態から、同じチケットへの dg ticket update で両方の変更が残ること、commit.mode: manual が退けられていたときに dg sync がコミットも push もしないことのテストを足す"
+      - severity: light
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/outside.ts
+        line: 220
+        reason: acceptPutBack は、追跡 ref の先端が今の HEAD の祖先のときだけ基準の HEAD を進める。順序：未送信のコミットがある manual のボードで、rebase の後に dg が落ちる → 次の書き込みの前に、画面の自動の取り込みか人の git fetch が、相手の新しいコミットで追跡 ref を進める（退けたままの間 fastForwardIfClean は blocked で、ref だけが進む） → 先端が HEAD の祖先でなくなり rebasedOnto が undefined → 変更は正しく戻ったのに、OUTSIDE_CHANGES（履歴が dg の外で捨てられた）で止まる。変更は失われず dg adopt で抜けられ、落ちた後だけなので軽いとした。関連して、settleSetAside が印と ref を消した後、acceptPutBack が基準を書く前に落ちたときも同じ止まり方になる。コードから判断した
+        fix: 追跡 ref の先端ではなく、HEAD と追跡 ref の merge-base（追跡 ref が進んでも変わらない）を基準の HEAD にする。相手が先に進んだ場合のテストを足す
+      - severity: light
+        category: bug
+        cause: implementation
+        file: packages/core/src/git/set-aside.ts
+        line: 172
+        reason: 入口で戻すとき（settleSetAside の apply）は、マージドライバに MERGE_LOG_ENV を渡さない。rebase の後に落ち、両側が同じ状態で時刻だけ違うときは、早い方を採って手元の時刻を捨てたことが、警告にも data.resolved にも出ない（SY-4 と違う）。落ちた後で、時刻だけが違うときに限り、採る値は約束のとおりなので軽いとした。コードから判断した
+        fix: 入口で戻すときもログのファイルを渡し、解いた分をその書き込みの警告に載せる
