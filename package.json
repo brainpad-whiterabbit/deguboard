@@ -10,7 +10,7 @@
     "format:check": "oxfmt --check",
     "lint": "pnpm run lint:code && pnpm run lint:docs && pnpm run lint:exports && pnpm run lint:viewpoints",
     "lint:code": "oxlint",
-    "lint:docs": "node scripts/check-docs.mjs",
+    "lint:docs": "node scripts/check-docs.mjs && node --disable-warning=ExperimentalWarning scripts/check-doc-commands.mjs",
     "lint:exports": "node scripts/check-exports.mjs",
     "lint:viewpoints": "node scripts/check-viewpoints.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p packages/web/tsconfig.json && tsc -p test/tsconfig.json && tsc -p scripts/tsconfig.json",
