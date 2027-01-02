@@ -9,6 +9,7 @@ import {
   DATA_FILE_TESTS,
   FALLBACK_BASE_REF,
   isTestFile,
+  NEARBY_TEST_LIMIT,
   parseRelatedArgs,
   planRelatedRun,
   planRelatedRunWithFrames,
@@ -624,6 +625,47 @@ describe("test:related の回す・知らせる・何もしない（planRelatedR
         "test/layout/host.ts",
       ]),
     ).toEqual(expected);
+  });
+
+  describe("近くのディレクトリのテストの数の上限（t1669）", () => {
+    const testsIn = (dir: string, count: number) =>
+      Array.from({ length: count }, (_, i) => `${dir}case${i}.test.ts`);
+    const big = "packages/core/src/big/";
+    const small = "packages/core/src/small/";
+    const tooManyLine = (count: number) =>
+      `${nextPathLine} (the ${count} test files nearby take too long to run while you work)`;
+    const nextOf = (changed: string[], testFiles: string[]) =>
+      planRelatedRun(changed, [...changed, ...testFiles]).messages[1];
+
+    it("上限ちょうどならディレクトリを示す", () => {
+      expect(nextOf([`${big}a.ts`], testsIn(big, NEARBY_TEST_LIMIT))).toBe(nextLine(big));
+    });
+
+    it("上限を超えたら、上のディレクトリにも上がらず、ディレクトリを示さずにファイルを選ばせる", () => {
+      const count = NEARBY_TEST_LIMIT + 1;
+      expect(
+        nextOf([`${big}a.ts`], [...testsIn(big, count), ...testsIn("packages/core/src/", 1)]),
+      ).toBe(tooManyLine(count));
+    });
+
+    it("1 つずつは上限に収まっても、合計が超えたらディレクトリを示さない", () => {
+      expect(
+        nextOf(
+          [`${big}a.ts`, `${small}b.ts`],
+          [...testsIn(big, NEARBY_TEST_LIMIT), ...testsIn(small, 1)],
+        ),
+      ).toBe(tooManyLine(NEARBY_TEST_LIMIT + 1));
+    });
+
+    it("親子のディレクトリが並んでも、同じテストを 2 度数えない", () => {
+      const parent = "packages/core/src/";
+      expect(
+        nextOf(
+          [`${parent}a.ts`, `${big}b.ts`],
+          [...testsIn(parent, 1), ...testsIn(big, NEARBY_TEST_LIMIT - 1)],
+        ),
+      ).toBe(nextLine(`${parent} ${big}`));
+    });
   });
 });
 

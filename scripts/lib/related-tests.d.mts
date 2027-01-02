@@ -9,6 +9,7 @@ export function selectRelatedTests(
   tests: readonly string[],
   sources: readonly string[],
 ): { tests: string[]; unpaired: string[]; untested: string[] };
+export const NEARBY_TEST_LIMIT: number;
 export function planRelatedRun(
   changed: readonly string[],
   files: readonly string[],
