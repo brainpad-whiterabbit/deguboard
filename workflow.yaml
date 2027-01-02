@@ -33,7 +33,6 @@ wip:
   review: 3
 flow:
   assign: always_ask
-  check: ask_unless_auto
   plan: ask_unless_auto
   audit: always_ask
   release: always_ask
