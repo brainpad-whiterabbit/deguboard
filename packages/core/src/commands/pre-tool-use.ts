@@ -25,10 +25,17 @@ export function touchesDataDir(command: string): boolean {
 const GH_API_ADVANCE =
   /pulls\/[^/\s]+\/merge\b|mergePullRequest|markPullRequestReadyForReview|enablePullRequestAutoMerge/;
 /**
- * 正しい道の dg pr ready・dg pr merge（mise run dg -- pr merge・dg.js も）。区切り（; & | 改行）と gh の語を越えない。
- * 同じ区切りの中で前に gh の語があるもの（gh -R o/dg pr merge）は、gh の引数の dg なので除かない（advancesPrOutsideDg）
+ * 正しい道の dg ready・dg merge の形（mise run dg -- merge・node …/dg.js ready も）。dg・ready・merge はどれも区切られた語で、
+ * dg（パスで呼んでもよい。1 つ目の組がそのパス）と ready・merge の間に入るのは、オプション（-- と、- で始まる語と、その値の 1 語）だけ。
+ * 間の語を問わずに除くと、URL やリポジトリ名の一部の dg から後ろの merge までが消え、gh の直接の操作を取りこぼす（t1670）。
+ * dg gate merge・dg guide … merge はこの形に当たらないので除かない（gh の読むだけのコマンドと続けて打つと止まる）。
+ * オプションが値を取るかは見分けないので、値のないオプションの直後の語（dg --json gate merge の gate）は値として読む。
+ * 区切り（; & | 改行）を越えない。この形のうち除かないものは advancesPrOutsideDg が決める
  */
-const DG_PR = /\bdg(?:\.js)?\b(?:(?!\bgh\b)[^;&|\n])*?\bpr\s+(?:ready|merge)\b/g;
+const DG_ADVANCE =
+  /(?<![\w.$~{}/-])((?:[\w.$~{}/-]*\/)?)dg(?:\.js)?["']?(?:[ \t]+(?:--(?=[ \t])|-(?!-[ \t])[^\s;&|]*(?:[ \t]+[^-\s;&|][^\s;&|]*)?))*?[ \t]+(?:ready|merge)(?=$|[\s"'`)\]};&|])/g;
+/** gh の -R・--repo の値が始まる所（-R o/dg・--repo=o/dg） */
+const GH_REPO_VALUE = /(?:^|\s)(?:-R|--repo)[=\s]\s*["']?$/;
 /** 取り消しの gh pr ready --undo（-- の後の --undo はフラグでなく引数なので、-- を越えない。--undo=false も除かない） */
 const GH_READY_UNDO = /\bgh\s+pr\s+ready\b(?:(?!\s--(?:\s|$))[^;&|\n])*\s--undo(?=\s|$)/g;
 /** 語に分ける区切り（英数字・_・.・/・- のほかすべて。引用符・\・=・括弧・任意の言語の配列の記号も区切る） */
@@ -38,7 +45,7 @@ const isGh = (w: string) => /(^|\/|^-[A-Za-z]*)gh$/.test(w);
 
 /**
  * Bash のコマンドが、dg を経由せずに PR を ready にするかマージするか（gh pr ready・gh pr merge・gh api の同じ操作。t545・t555、AG-10）。
- * 字句を読まず、生のコマンドで粗く見る：正しい道の dg pr ready・dg pr merge と gh pr ready --undo を除いた残りに、
+ * 字句を読まず、生のコマンドで粗く見る：正しい道の dg ready・dg merge と gh pr ready --undo を除いた残りに、
  * gh の語があり、pr の語と merge・ready の語がどこかにあれば（語は隣り合わなくてよい。2>&1・$PR・python -c の中・1 要素ずつ改行した配列も）、
  * gh api の同じ操作（GH_API_ADVANCE）があれば止める。引用符・ヒアドキュメント・コメントの中も伏せない（本文の語も止める。
  * そのときは拒む文が、ファイルに書いて --body-file・git commit -F で渡す道を案内する）。
@@ -49,31 +56,32 @@ const isGh = (w: string) => /(^|\/|^-[A-Za-z]*)gh$/.test(w);
 export function advancesPrOutsideDg(command: string): boolean {
   const text = command.replace(/\\\n/g, " ");
   const words = (t: string) => t.split(WORD_SPLIT).filter((w) => w !== "");
+  // dg の形でも、dg がコマンドでなく gh の引数なら除かない：同じ区切りの中で前に gh の語がある（gh pr -R o/dg merge）、
+  // - で始まる語の一部（-Ro/dg）、-R・--repo の値（echo -R o/dg merge 1 | xargs gh pr）、形の中に gh の語がある
   const rest = text
-    .replace(DG_PR, (m: string, at: number) =>
-      words(
-        text
-          .slice(0, at)
-          .split(/[;&|\n]/)
-          .pop()!,
-      ).some(isGh)
+    .replace(DG_ADVANCE, (m: string, dgPath: string, at: number) => {
+      const before = text.slice(0, at);
+      return dgPath.startsWith("-") ||
+        GH_REPO_VALUE.test(before) ||
+        words(before.split(/[;&|\n]/).pop()!).some(isGh) ||
+        words(m).some(isGh)
         ? m
-        : " ",
-    )
+        : " ";
+    })
     .replace(GH_READY_UNDO, " ");
   const all = words(rest);
   if (!all.some(isGh)) return false;
-  // GraphQL の mutation は括弧を含むので、語に分けずに全体で見る
-  if (GH_API_ADVANCE.test(rest)) return true;
+  // GraphQL の mutation は括弧を含むので、語に分けずに全体で見る。dg の形を除く前の文字列で照らす（URL の中の dg・merge を除かない）
+  if (GH_API_ADVANCE.test(text)) return true;
   return all.includes("pr") && all.some((w) => w === "merge" || w === "ready");
 }
 
 /** dg を経由しない gh pr ready・merge を拒む文（t545・t555） */
 export const GH_PR_DENIED =
-  "Mark a PR ready and merge it with dg commands: dg pr ready <ticket> and dg pr merge <ticket> (they call gh only when the quality gate dg gate is met, and otherwise return the conditions and reasons). " +
-  "Going ahead without meeting the gate (a reviewer cannot be launched, the fix loop went over its limit, or a person set the count) is a human decision. For a merge, ask a person whether to merge it anyway, and only when the person approves, run dg pr merge <ticket> --approved-by human (the approval overrides unmet verify, review, fix_rounds, and acceptance; " +
+  "Mark a PR ready and merge it with dg commands: dg ready <ticket> and dg merge <ticket> (they call gh only when the quality gate dg gate is met, and otherwise return the conditions and reasons). " +
+  "Going ahead without meeting the gate (a reviewer cannot be launched, the fix loop went over its limit, or a person set the count) is a human decision. For a merge, ask a person whether to merge it anyway, and only when the person approves, run dg merge <ticket> --approved-by human (the approval overrides unmet verify, review, fix_rounds, and acceptance; " +
   NEVER_OVERRIDDEN +
-  "); do not ask a person to run gh pr merge. For ready, ask a person to run gh pr ready (dg guide review). If the level of the ticket does not fit the change, ask a person to change it with dg ticket update <id> --gate <level> (only a person can lower it), then run dg pr ready or dg pr merge again. " +
+  "); do not ask a person to run gh pr merge. For ready, ask a person to run gh pr ready (dg guide review). If the level of the ticket does not fit the change, ask a person to change it with dg ticket update <id> --gate <level> (only a person can lower it), then run dg ready or dg merge again. " +
   "This hook does not mask quotes, heredocs, or comments, and stops when the words gh, pr, and merge or ready appear anywhere. " +
   "To write those words in a body, write it to a file with Write and pass it with gh pr create --body-file <file> or git commit -F <file>. If it stopped because you ran it together with other commands, run them separately";
 
@@ -91,7 +99,7 @@ type ToolRequested = Extract<HookEvent, { kind: "tool_requested" }>;
 
 /**
  * 拒む理由。通すなら undefined。書くツールの .git/deguboard/ の下への書き込みと、.git/deguboard の語を含む Bash
- * （touchesDataDir。読むだけのものも粗く止める）を拒み、dg を経由しない gh pr ready・gh pr merge を拒んで dg pr ready・dg pr merge へ案内する
+ * （touchesDataDir。読むだけのものも粗く止める）を拒み、dg を経由しない gh pr ready・gh pr merge を拒んで dg ready・dg merge へ案内する
  * （advancesPrOutsideDg。字句を読まずに粗く止める）。取りこぼしは事後の検査（dg の外の変更。SY-7）が見つける。
  * ストアを開かずに、repo の場所（topLevel・dataDir）と入力だけで決める（t554）
  */

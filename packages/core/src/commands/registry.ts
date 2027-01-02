@@ -21,7 +21,6 @@ import { gateCommands } from "./gate.js";
 import { nextCommands } from "./next.js";
 import { flowCommands } from "./flow.js";
 import { checkpointCommands } from "./checkpoint.js";
-import { prCommands } from "./pr.js";
 import { readyCommands } from "./ready.js";
 import { mergeCommands } from "./merge.js";
 
@@ -42,7 +41,6 @@ export const commands: readonly AnyCommand[] = [
   ...askCommands,
   ...hookCommands,
   ...gateCommands,
-  ...prCommands,
   ...readyCommands,
   ...mergeCommands,
   ...nextCommands,

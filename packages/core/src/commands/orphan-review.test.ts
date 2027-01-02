@@ -31,7 +31,8 @@ import { hook, type HookView } from "./hook.js";
 import { lint } from "./lint.js";
 import { next, type NextStep } from "./next.js";
 import { orphanReviewRuns } from "./orphan-review.js";
-import { prReady, type PrAdvanceView } from "./pr.js";
+import type { PrAdvanceView } from "./pr.js";
+import { ready as readyCommand } from "./ready.js";
 import { runFinish, runReviewResult, runStart } from "./run.js";
 import { configSet } from "./config.js";
 import { init } from "./setup.js";
@@ -55,7 +56,7 @@ const passedByList: RunReview = {
 // 判定の組み合わせ（待ちの印・書き終わりの待ち・動いているサブエージェント・push の区切り）は orphan-review-judge.test.ts が
 // git なしで確かめる。ここは事実を集める経路（会話記録の live の印・保留の回・コミットの時刻を読む）と、数えて書く通しの代表を見る
 
-/** 偽の gh。PR #7 は base（main）へ向いた、開いた draft でない PR（dg pr ready は向き先も読む。t1331） */
+/** 偽の gh。PR #7 は base（main）へ向いた、開いた draft でない PR（dg ready は向き先も読む。t1331） */
 async function fakeGh(root: string) {
   const bin = path.join(root, "fake-bin");
   await mkdir(bin, { recursive: true });
@@ -71,7 +72,7 @@ async function fakeGh(root: string) {
     [
       "#!/bin/sh",
       'case "$1" in --version) echo "gh version 0 (fake)"; exit 0;; esac',
-      // dg pr ready が読む PR の本文（gh api）。本文は空
+      // dg ready が読む PR の本文（gh api）。本文は空
       `case "$1" in api) echo '{"body":""}'; exit 0;; esac`,
       'case "$3" in',
       `  t1|7) echo '${json}';;`,
@@ -273,7 +274,7 @@ describe("dg next と dg gate が持ち主のない保留を見直しとして�
   });
 });
 
-describe("dg sync と dg pr ready が持ち主のない保留を見直しの記録として書く（t700）", () => {
+describe("dg sync と dg ready が持ち主のない保留を見直しの記録として書く（t700）", () => {
   /** チケットの Run の、Git に書いたファイルの中身（キーの有無を見る） */
   const rawRuns = async (ctx: CommandContext) =>
     Promise.all(
@@ -385,7 +386,7 @@ describe("dg sync と dg pr ready が持ち主のない保留を見直しの記�
     expect(runSchema.parse(old).capture).toBeUndefined();
   });
 
-  it("フックなしの通し（claim --no-run → 保留 → 直しの push → 保留 → pr ready）が、保留のない別の clone でも gate を通る", async () => {
+  it("フックなしの通し（claim --no-run → 保留 → 直しの push → 保留 → dg ready）が、保留のない別の clone でも gate を通る", async () => {
     const { f, ctx, pushAt } = await prepared();
     await hold(ctx, later(1), true);
     await pushAt(later(2));
@@ -393,7 +394,7 @@ describe("dg sync と dg pr ready が持ち主のない保留を見直しの記�
     const before = await judgment(ctx);
     expect(before.passed).toBe(true);
     ctx.now = () => later(4);
-    const ready = (await runCommand(prReady, ctx, { ticket: "t1" })).data as PrAdvanceView;
+    const ready = (await runCommand(readyCommand, ctx, { ticket: "t1" })).data as PrAdvanceView;
     expect(ready.reviews_recorded).toHaveLength(2);
     expect(await heldRounds(ctx)).toEqual([]);
     expect(await judgment(ctx)).toEqual(before);
@@ -411,14 +412,14 @@ describe("dg sync と dg pr ready が持ち主のない保留を見直しの記�
     expect(condition(view, "fix_rounds").detail).toContain("1 review rounds");
   });
 
-  it("dg の外の変更があっても、書く保留がなければ pr ready は警告で PR を開き、書く保留があれば OUTSIDE_CHANGES で止める", async () => {
+  it("dg の外の変更があっても、書く保留がなければ dg ready は警告で PR を開き、書く保留があれば OUTSIDE_CHANGES で止める", async () => {
     const { ctx } = await synced();
     await hold(ctx, later(1), false);
     await runCommand(sync, ctx, {});
     const file = path.join(ctx.repo.dataDir, "tickets", "t1.md");
     const text = await readFile(file, "utf8");
     await writeFile(file, text.replace("title: A", "title: 書き換えた"));
-    const opened = await runCommand(prReady, ctx, { ticket: "t1" });
+    const opened = await runCommand(readyCommand, ctx, { ticket: "t1" });
     expect((opened.data as PrAdvanceView).reviews_recorded).toEqual([]);
     expect(opened.warnings).toEqual([
       expect.stringContaining("changes made outside dg (Uncommitted changes: tickets/t1.md)"),
@@ -427,7 +428,7 @@ describe("dg sync と dg pr ready が持ち主のない保留を見直しの記�
     await writeFile(file, text);
     await hold(ctx, later(2), false);
     await writeFile(file, text.replace("title: A", "title: 書き換えた"));
-    await expect(runCommand(prReady, ctx, { ticket: "t1" })).rejects.toMatchObject({
+    await expect(runCommand(readyCommand, ctx, { ticket: "t1" })).rejects.toMatchObject({
       code: "OUTSIDE_CHANGES",
     });
     expect(await heldRounds(ctx)).toHaveLength(1);

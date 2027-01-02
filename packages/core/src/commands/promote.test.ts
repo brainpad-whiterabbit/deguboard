@@ -1,5 +1,5 @@
 // 統合チケット（promote: { from, to } を持つチケット。TK-16）をコマンドに通す経路：起票が欄を記録する・claim が from を
-// branch に、to を base に記録して worktree を作らない・dg pr merge と sync の片付けが dg の作った記録のない from と、
+// branch に、to を base に記録して worktree を作らない・dg merge と sync の片付けが dg の作った記録のない from と、
 // 作業中のチケットが base にしている from を消さない・
 // 同じ head の前の統合の PR を照合が取り違えない・品質ゲートの検査が一時の worktree で回る。特別な扱いをするかの組み合わせは model/promote.test.ts が網羅するので、
 // ここは経路の代表だけを通す
@@ -24,7 +24,8 @@ import { runCommand, type CommandContext } from "./define.js";
 import { epicCreate, epicUpdate } from "./epic.js";
 import { judgeVerify } from "./gate-check.js";
 import { gate } from "./gate.js";
-import { prMerge, type PrAdvanceView } from "./pr.js";
+import { merge as mergeCommand } from "./merge.js";
+import type { PrAdvanceView } from "./pr.js";
 import { configSet } from "./config.js";
 import { sync } from "./sync.js";
 import { ticketClaim, ticketUnclaim } from "./ticket-claim.js";
@@ -401,7 +402,7 @@ describe("統合チケットの照合と片付け（TK-16）", () => {
       (await readFile(log, "utf8").catch(() => "")).split("\n").filter((l) => l !== "");
   }
 
-  it("dg pr merge の --delete-branch は、記録のない from では gh に --delete-branch を渡さずに警告し、dg が作ったと記録した from では渡す。merge.delete_branch が false で省けば、どちらも渡さない。方法を省けばマージコミットで入れる", async () => {
+  it("dg merge の --delete-branch は、記録のない from では gh に --delete-branch を渡さずに警告し、dg が作ったと記録した from では渡す。merge.delete_branch が false で省けば、どちらも渡さない。方法を省けばマージコミットで入れる", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);
     await developBehindMain(f);
@@ -435,12 +436,12 @@ describe("統合チケットの照合と片付け（TK-16）", () => {
     });
 
     // config の merge.delete_branch は false（既定）で、省けば消さない：gh に --delete-branch を渡さず、警告も removed もない
-    const plain = await runCommand(prMerge, ctx, { ticket: develop.id });
+    const plain = await runCommand(mergeCommand, ctx, { ticket: develop.id });
     expect((plain.data as PrAdvanceView).removed).toBeUndefined();
     expect(plain.warnings.filter((w) => w.includes("was not deleted"))).toEqual([]);
 
     // 記録のない develop：言われても消さない
-    const kept = await runCommand(prMerge, ctx, { ticket: develop.id, delete_branch: true });
+    const kept = await runCommand(mergeCommand, ctx, { ticket: develop.id, delete_branch: true });
     expect((kept.data as PrAdvanceView).removed).toEqual({
       worktree: null,
       local_branch: null,
@@ -453,7 +454,10 @@ describe("統合チケットの照合と片付け（TK-16）", () => {
     ]);
 
     // dg が作ったと記録した feature/x：言われれば消す（gh に --delete-branch を渡す）
-    const removed = await runCommand(prMerge, ctx, { ticket: feature.id, delete_branch: true });
+    const removed = await runCommand(mergeCommand, ctx, {
+      ticket: feature.id,
+      delete_branch: true,
+    });
     expect(removed.warnings.filter((w) => w.includes("was not deleted"))).toEqual([]);
     expect((removed.data as PrAdvanceView).removed).toBeDefined();
 

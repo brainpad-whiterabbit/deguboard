@@ -75,7 +75,7 @@ function requiresForReconcile(
  * 前進なら、越える境目（飛ばす動きは間の境目をすべて）の requires と decide を、エージェントの側として判定する：
  *   - requires を満たさなければ進めない
  *   - decide がエージェントを拒む値（human_only）なら進めない。人の承認を求める値（always_ask・ask_unless_auto）は止めない。
- *     照合は聞けず、その判断は事実を作る操作（pr ready・pr merge）が decide で済ませているため
+ *     照合は聞けず、その判断は事実を作る操作（dg ready・dg merge）が decide で済ませているため
  * opts.pr はチケットの PR の番号（記録したものか、照合が見つけたもの）
  */
 export function reconcileStatus(

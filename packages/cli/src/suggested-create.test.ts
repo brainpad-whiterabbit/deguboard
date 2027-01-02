@@ -1,4 +1,4 @@
-// dg next が勧める手（統合チケット・取り込みのチケットの起票と、その後の next・pr merge）を、
+// dg next が勧める手（統合チケット・取り込みのチケットの起票と、その後の next・merge）を、
 // 実際のコマンドの定義に bindInputs した commander で解析する。core のテストは文字列の一致だけを見るので、
 // 無いオプション（--title など）や引用の誤りは、ここで初めて見つかる
 import { backMergeStep, findCommand, promoteSuggestionStep } from "@deguboard/core";
@@ -59,7 +59,7 @@ function parseSuggested(
   const argv = words(text.slice(at).replaceAll("<new-id>", placeholder));
   expect(argv.slice(0, 4)).toEqual(["dg", ...GLOBAL]);
   const rest = argv.slice(4);
-  // 2 語の名前（ticket create・pr merge）を先に、なければ 1 語（next）を引く
+  // 2 語の名前（ticket create）を先に、なければ 1 語（next・merge）を引く
   const two = `${rest[0]}.${rest[1]}`;
   const name = findCommand(two) ? two : rest[0]!;
   const def = findCommand(name);
@@ -116,7 +116,7 @@ describe("dg next が勧める手は、実際のコマンドの定義で解析�
     ]);
   });
 
-  it("取り込みのチケットの起票：base が from になり、人の承認が入る。続く next と pr merge の手も解析できる", () => {
+  it("取り込みのチケットの起票：base が from になり、人の承認が入る。続く next と merge の手も解析できる", () => {
     for (const conflict of [true, false]) {
       const step = backMergeStep({
         id: "t5",
@@ -139,7 +139,7 @@ describe("dg next が勧める手は、実際のコマンドの定義で解析�
         input: expect.objectContaining({ ticket: "t9", reserve: true }),
       });
       expect(merge).toEqual({
-        name: "pr.merge",
+        name: "merge",
         input: expect.objectContaining({ ticket: "t9", method: "merge", approved_by: "human" }),
       });
       expect(again).toEqual({ name: "next", input: expect.objectContaining({ ticket: "t5" }) });

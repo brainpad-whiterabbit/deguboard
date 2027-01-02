@@ -35,7 +35,7 @@ export interface BranchingGroupFacts {
 export interface BranchingFacts {
   /** config のブランチ戦略の値（model/branching.ts の BRANCHING_CONFIG_KEYS） */
   values: BranchingReadValues;
-  /** config の merge.method（統合でない dg pr merge の方法） */
+  /** config の merge.method（統合でない dg merge の方法） */
   mergeMethod: MergeMethod;
   /** config の review.mode。local は dg merge が squash だけを作る */
   reviewMode: ReviewMode;
@@ -155,7 +155,7 @@ interface LaneGroup {
  * feature モードで、単位のまとまりに統合の合流が 1 つもない（開いているものがない・どれも人が用意した base を持つ）ときは、例のレーン
  * （`<ID>-<value>`）を 1 本足す：足さないと github-flow と同じ図になり、モードが何を変えるかが図からわからない。
  *
- * 方法は、review.mode が pr なら dg pr merge と同じ関数で決める（decideMergeMethod。統合はマージコミット、ほかは merge.method）。
+ * 方法は、review.mode が pr なら dg merge と同じ関数で決める（decideMergeMethod。統合はマージコミット、ほかは merge.method）。
  * local なら、dg merge は統合チケットも含めていつも squash する
  */
 export function branchingGraphOf(facts: BranchingFacts): BranchingGraph {

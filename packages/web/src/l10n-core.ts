@@ -119,9 +119,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "claim が作った作業 worktree で最初に回す準備のコマンドの引数配列（例 [mise, run, setup]）。空なら何も回さない。失敗しても claim は成功し、warnings に失敗と手で回すコマンドを出す",
     },
   // commit.mode
-  "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations (while uncommitted changes remain, dg sync does not take remote changes in). Immediate operations (creating, claiming, starting or reopening an Iteration, or a dg ticket move that adds the ticket to an Iteration or starts one; recording an approval given with --approved-by, the reason of --override, or --auto, except by dg pr ready and dg pr merge, which record it on the PR; recording a checkpoint, the Workflow, or a merge by dg merge; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree":
+  "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations (while uncommitted changes remain, dg sync does not take remote changes in). Immediate operations (creating, claiming, starting or reopening an Iteration, or a dg ticket move that adds the ticket to an Iteration or starts one; recording an approval given with --approved-by, the reason of --override, or --auto, except by dg ready and dg merge when review.mode is pr, which record it on the PR; recording a checkpoint, the Workflow, or a merge that dg merge makes when review.mode is local; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree":
     {
-      ja: "each: 書き込みのたびにコミット / batch: 作業ツリーに残し、dg commit・dg sync・即時の操作がまとめてコミット / manual: dg commit と即時の操作だけ（コミットしていない変更が残る間、dg sync はリモートの変更を取り込まない）。即時の操作（作成・claim・Iteration の開始と再開・チケットを Iteration に入れるか Iteration を開始する dg ticket move、--approved-by で渡した承認・--override の理由・--auto の記録（PR に記録する dg pr ready と dg pr merge を除く）、関所・Workflow・dg merge のマージの記録、データの置き場所の変更）は、どの値でもすぐコミットして push し、作業ツリーに残した変更も一緒に送る",
+      ja: "each: 書き込みのたびにコミット / batch: 作業ツリーに残し、dg commit・dg sync・即時の操作がまとめてコミット / manual: dg commit と即時の操作だけ（コミットしていない変更が残る間、dg sync はリモートの変更を取り込まない）。即時の操作（作成・claim・Iteration の開始と再開・チケットを Iteration に入れるか Iteration を開始する dg ticket move、--approved-by で渡した承認・--override の理由・--auto の記録（review.mode が pr のときに PR に記録する dg ready と dg merge を除く）、関所・Workflow・review.mode が local のときの dg merge のマージの記録、データの置き場所の変更）は、どの値でもすぐコミットして push し、作業ツリーに残した変更も一緒に送る",
     },
   // push.mode
   "auto: push on every commit / manual: dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)":
@@ -154,24 +154,24 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "Plan のチケットを、1 件ずつサブエージェントで同時に進める数の上限（dg guide parallel）。1〜10 の整数",
     },
   // merge.method
-  "Merge method dg pr merge uses when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase)":
+  "Merge method dg merge uses for a pull request when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase). When review.mode is local it is not read: dg merge always squashes":
     {
-      ja: "dg pr merge が --method を省いたときのマージの方法（squash・merge・rebase）。統合チケットの PR だけは、この値に関わらずマージコミットで入れる",
+      ja: "dg merge が --method を省いたときの、PR のマージの方法（squash・merge・rebase）。統合チケットの PR だけは、この値に関わらずマージコミットで入れる。review.mode が local のときは読まない（dg merge はいつも squash する）",
     },
   // merge.delete_branch
-  "Whether dg pr merge (dg merge when review.mode is local) also deletes the worktree and the local and remote work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done":
+  "Whether dg merge also deletes the worktree and the local and remote work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done":
     {
-      ja: "dg pr merge（review.mode が local なら dg merge）が --delete-branch を省いたとき、worktree と、ローカルとリモートの作業ブランチも消すか。dg sync がチケットを done にしたとき、残った worktree と作業ブランチを消すか",
+      ja: "dg merge が --delete-branch を省いたとき、worktree と、ローカルとリモートの作業ブランチも消すか。dg sync がチケットを done にしたとき、残った worktree と作業ブランチを消すか",
     },
   // merge.update_base
-  "Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge":
+  "Whether dg merge, after it merges a pull request, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. When review.mode is local, dg merge always advances it as part of the merge":
     {
-      ja: "dg pr merge がマージした後と、dg sync がチケットを done にしたときに、base を取り込んでローカルの base をそこまで早送りするか（base を checkout した worktree があればそこで、なければ ref だけを進める）。早送りにならないときは何も変えず、理由と手で進めるコマンドを warnings に出す。false ならローカルの base に触れない。dg merge（review.mode が local）は、マージの中でいつも進める",
+      ja: "dg merge が PR をマージした後と、dg sync がチケットを done にしたときに、base を取り込んでローカルの base をそこまで早送りするか（base を checkout した worktree があればそこで、なければ ref だけを進める）。早送りにならないときは何も変えず、理由と手で進めるコマンドを warnings に出す。false ならローカルの base に触れない。review.mode が local のときの dg merge は、マージの中でいつも進める",
     },
   // review.mode
-  "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused: in their place, dg ready moves a ticket to review and dg merge squashes its work branch into the base branch on this machine, after the same quality gate (dg merge --help). dg does not switch to local by itself when gh fails":
+  "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). Instead of advancing a pull request, dg ready moves a ticket to review and dg merge squashes its work branch into the base branch on this machine, after the same quality gate (dg merge --help). dg does not switch to local by itself when gh fails":
     {
-      ja: "pr：見直し・品質ゲート・マージを GitHub の PR で進め、dg が gh で PR を読んで進める / local：PR を使わない。リモートのないリポジトリや GitHub 以外のリモート向け。dg は gh を呼ばず、照合は Git の事実だけで動き、dg gate は PR の代わりに作業ブランチの先端を判定する（dg gate --help）。dg pr ready と dg pr merge は拒み、代わりに、同じ品質ゲートを判定して、dg ready がチケットを review に進め、dg merge が作業ブランチを手元で base のブランチに squash でマージする（dg merge --help）。gh が失敗しても、dg が自分で local に切り替えることはない",
+      ja: "pr：見直し・品質ゲート・マージを GitHub の PR で進め、dg が gh で PR を読んで進める / local：PR を使わない。リモートのないリポジトリや GitHub 以外のリモート向け。dg は gh を呼ばず、照合は Git の事実だけで動き、dg gate は PR の代わりに作業ブランチの先端を判定する（dg gate --help）。PR を進める代わりに、同じ品質ゲートを判定して、dg ready がチケットを review に進め、dg merge が作業ブランチを手元で base のブランチに squash でマージする（dg merge --help）。gh が失敗しても、dg が自分で local に切り替えることはない",
     },
   // review.heavy_categories
   "Review finding categories (run review-result --findings-file) treated as heavy regardless of severity. Empty by default, so the reviewer's severity is kept":
@@ -285,10 +285,10 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
     ja: "Plan のチケットを同時に進める数の上限（1〜10）",
   },
   // merge.method
-  "Merge method dg pr merge uses by default": { ja: "dg pr merge の既定のマージの方法" },
+  "Merge method dg merge uses for a PR by default": { ja: "dg merge の、PR の既定のマージの方法" },
   // merge.delete_branch
-  "Delete the work branch and its worktree when dg pr merge or dg merge merges": {
-    ja: "dg pr merge か dg merge でマージしたら、作業ブランチとその worktree も消す",
+  "Delete the work branch and its worktree when dg merge merges": {
+    ja: "dg merge でマージしたら、作業ブランチとその worktree も消す",
   },
   // merge.update_base
   "Fast-forward the local base branch after a PR is merged": {

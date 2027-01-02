@@ -4,7 +4,7 @@
 // local の形に落ちると、GitHub の PR の条件を素通りして進められるため。
 // 値は openContext が repo.reviewMode に写し、gh を呼ぶ側はどれも prUnused だけを見る：
 // git/facts.ts（PR を読む gh。照合・dg next・dg metrics もここを通る）・commands/gate.ts（品質ゲートの PR の事実）・
-// commands/pr.ts（dg pr ready・dg pr merge を拒む）
+// commands/ready.ts・commands/merge.ts（dg ready・dg merge が、PR を使う形の処理か使わない形の処理かを選ぶ）
 
 export const REVIEW_MODES = ["pr", "local"] as const;
 export type ReviewMode = (typeof REVIEW_MODES)[number];

@@ -1,6 +1,6 @@
 // 持ち主のない保留の見直しの判定の組み合わせ（開いた見直しの Run・待ちの印・書き終わりの待ち・動いているサブエージェント・push の区切り）を、
 // git・ファイルなしで確かめる。事実を集める経路（会話記録の live の印を読む、コミットの時刻を読む）と、dg next・dg gate・dg sync・
-// dg pr ready が数えて書く通しは orphan-review.test.ts の代表の件が見る
+// dg ready が数えて書く通しは orphan-review.test.ts の代表の件が見る
 import { describe, expect, it } from "vitest";
 import type { Run, RunId, RunReview } from "../model/run.js";
 import {

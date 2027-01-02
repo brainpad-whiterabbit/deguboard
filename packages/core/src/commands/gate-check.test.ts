@@ -323,7 +323,7 @@ describe("リリースのチケットの手に足す dg gate release（withRelea
       ticket: "t2",
       kind: "ready",
       running_run: null,
-      commands: ["dg --json --actor agent pr ready t2"],
+      commands: ["dg --json --actor agent ready t2"],
       ...over,
     }) as NextStep;
 
@@ -332,7 +332,7 @@ describe("リリースのチケットの手に足す dg gate release（withRelea
       const got = withReleaseGate(step({ kind }), "s1");
       expect(got.commands[0]).toBe("dg --json --actor agent gate release t2");
       expect(got.commands[1]).toContain("dg checkpoint release s1");
-      expect(got.commands.slice(2)).toEqual(["dg --json --actor agent pr ready t2"]);
+      expect(got.commands.slice(2)).toEqual(["dg --json --actor agent ready t2"]);
     }
     for (const kind of ["implement", "review", "fix", "merge_base", "done"] as const)
       expect(withReleaseGate(step({ kind }), "s1")).toEqual(step({ kind }));

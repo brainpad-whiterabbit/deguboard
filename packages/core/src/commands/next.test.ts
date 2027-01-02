@@ -363,7 +363,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     const ready = kind(facts({ runs: [review(6, passed)] }));
     expect(ready).toMatchObject({ kind: "ready", stage: { review_passed: true } });
     expect(ready.commands).toEqual([
-      "dg --json --actor agent pr ready t1",
+      "dg --json --actor agent ready t1",
       "dg --json --actor agent sync",
     ]);
     const fix = kind(facts({ runs: [review(6, heavy)] }));
@@ -376,12 +376,12 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     );
     expect(over).toMatchObject({ kind: "wait_human", stage: { name: "waiting_human", fixes: 3 } });
     expect(over.ask_human).toContain("gh pr ready");
-    // 出した PR は、マージしてよいかを人に聞く問いと、承認の後に打つ dg pr merge（承認者を渡す）を返す（t883）
+    // 出した PR は、マージしてよいかを人に聞く問いと、承認の後に打つ dg merge（承認者を渡す）を返す（t883）
     const merge = kind(facts({ ticket: { status: "review" }, runs: [review(6, passed)] }));
     expect(merge).toMatchObject({ kind: "wait_merge", step: null, running_run: null, pr: 7 });
     expect(merge.commands).toEqual([
       "dg --json --actor agent gate merge t1",
-      "Only after a person approves the merge: dg --json --actor agent pr merge t1 --approved-by human",
+      "Only after a person approves the merge: dg --json --actor agent merge t1 --approved-by human",
     ]);
     // すぐ文章で知らせて先へ進み、選択肢で聞くのは残りがなくなったときだけ（dg guide work と同じ時期。t1482）
     expect(merge.ask_human).toContain(
@@ -392,10 +392,10 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     );
     // 品質ゲートを満たさない PR も同じ時期に知らせて聞く
     expect(merge.ask_human).toContain("ask whether to merge it anyway, at the same times");
-    expect(merge.ask_human).toContain("dg pr merge t1 --approved-by human");
+    expect(merge.ask_human).toContain("dg merge t1 --approved-by human");
     expect(merge.ask_human).toContain("When declined or not answered, do not merge");
     // dg next は流れが --auto で始まったかを知らないので、commands には出さず、--auto の道を文で指すだけ
-    expect(merge.ask_human).toContain("dg pr merge t1 --auto");
+    expect(merge.ask_human).toContain("dg merge t1 --auto");
     // 実装を委譲する親は --no-run で claim し、印で頼む
     const impl = kind(facts({ ticket: { status: "todo", pr: undefined } }));
     // 既定の着手の境目（todo → in_progress）は ask_unless_auto なので、claim は --approved-by human の形で返し、
@@ -564,7 +564,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(fix.commands.at(-1)).toBe(
       "Fix on the same branch and commit, and push when the code has a remote",
     );
-    // 見直しが通れば dg ready（dg pr ready・照合を使わない）
+    // 見直しが通れば dg ready だけ（照合の dg sync を続けない）
     expect(local({ runs: [review(6, passed)] })).toMatchObject({
       kind: "ready",
       commands: ["dg --json --actor agent ready t1"],
@@ -613,7 +613,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(behind.commands.at(-1)).toContain("push the work branch when the code has a remote");
     // PR を使う形の同じ手のコマンドは今までどおり
     expect(nextOf(ctx, facts({ runs: [review(6, passed)] })).commands).toEqual([
-      "dg --json --actor agent pr ready t1",
+      "dg --json --actor agent ready t1",
       "dg --json --actor agent sync",
     ]);
     expect(nextOf(ctx, facts({ runs: [review(6, heavy)] })).commands.at(-1)).toBe(
@@ -681,17 +681,17 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     };
     const open = await stepOf("anyone");
     expect(open.kind).toBe("wait_merge");
-    expect(open.commands[1]).toBe("dg --json --actor agent pr merge t1");
+    expect(open.commands[1]).toBe("dg --json --actor agent merge t1");
     expect(open.ask_human).toContain("(boundaries review → done: anyone)");
     const humanOnly = await stepOf("human_only");
     expect(humanOnly.kind).toBe("wait_merge");
-    expect(humanOnly.commands[1]).toContain("Ask a person to run dg pr merge t1 (");
+    expect(humanOnly.commands[1]).toContain("Ask a person to run dg merge t1 (");
     const summary = findCommand("next")!.summary;
     for (const word of [
       "in the form that fits the decide value of the Workflow's review → done boundary",
-      "it is dg pr merge <id> --approved-by human, to run only after a person approves",
-      "When only a person can merge, it is a sentence asking a person to run dg pr merge <id>",
-      "it is dg pr merge <id> with no approval flag, to run at once",
+      "it is dg merge <id> --approved-by human, to run only after a person approves",
+      "When only a person can merge, it is a sentence asking a person to run dg merge <id>",
+      "it is dg merge <id> with no approval flag, to run at once",
       "Whatever the value, a PR that does not meet the gate is merged only when a person approves it anyway",
     ])
       expect(summary, word).toContain(word);
@@ -755,7 +755,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(humanOnly.join("\n")).not.toContain("<short-english-words>");
   });
 
-  it("統合チケットのマージ待ちの手は、merge.method が squash でも方法を付けない（dg pr merge が統合チケットに merge を選ぶ）。--auto の道と local の dg merge も同じ（t1347）", async () => {
+  it("統合チケットのマージ待ちの手は、merge.method が squash でも方法を付けない（dg merge が統合チケットに merge を選ぶ）。--auto の道と local の dg merge も同じ（t1347）", async () => {
     const ctx = await prepared();
     ctx.config = { ...ctx.config, merge: { ...ctx.config.merge, method: "squash" } };
     const promote = { from: "develop", to: "main" };
@@ -766,10 +766,10 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(merge.kind).toBe("wait_merge");
     expect(merge.commands).toEqual([
       "dg --json --actor agent gate merge t1",
-      "Only after a person approves the merge: dg --json --actor agent pr merge t1 --approved-by human",
+      "Only after a person approves the merge: dg --json --actor agent merge t1 --approved-by human",
     ]);
-    expect(merge.ask_human).toContain("dg pr merge t1 --approved-by human");
-    expect(merge.ask_human).toContain("dg pr merge t1 --auto");
+    expect(merge.ask_human).toContain("dg merge t1 --approved-by human");
+    expect(merge.ask_human).toContain("dg merge t1 --auto");
     expect(merge.ask_human).not.toContain("--method");
     const local = nextOf(
       ctx,
@@ -808,7 +808,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     // review・ready の手と、実行中の Run を待つ手には足さない
     expect(nextOf(ctx, facts(), hooked).commands.join(" ")).not.toContain(always);
     expect(nextOf(ctx, facts({ runs: [review(6, passed)] }), hooked).commands).toEqual([
-      "dg --json --actor agent pr ready t1",
+      "dg --json --actor agent ready t1",
       "dg --json --actor agent sync",
     ]);
     const implementing = nextOf(
@@ -836,7 +836,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
       const draft = nextOf(ctx, facts({ ticket: { gate }, runs: [review(6, heavy)] }));
       expect(draft).toMatchObject({ kind: "ready", step: null });
       expect(draft.commands).toEqual([
-        "dg --json --actor agent pr ready t1",
+        "dg --json --actor agent ready t1",
         "dg --json --actor agent sync",
       ]);
       expect(nextOf(ctx, facts({ ticket: { gate, status: "review" } })).kind).toBe("wait_merge");
@@ -856,10 +856,10 @@ describe("dg next と ticket show の stage（EX-3）", () => {
       expect(reviewing.commands).toEqual([
         expect.stringContaining(`Wait for the running Run ${openReview.id} to end`),
       ]);
-      // 見直しが終われば、重い指摘があっても段は見直しを判定しないので dg pr ready を返す
+      // 見直しが終われば、重い指摘があっても段は見直しを判定しないので dg ready を返す
       const reviewed = nextOf(ctx, facts({ ticket: { gate }, runs: [review(6, heavy)] }));
       expect(reviewed).toMatchObject({ kind: "ready", running_run: null });
-      expect(reviewed.commands[0]).toContain("pr ready t1");
+      expect(reviewed.commands[0]).toContain("ready t1");
       // 出した PR（status review）は wait_merge で、開いた見直しの Run を待たない（マージは人を待つ手）
       expect(
         nextOf(ctx, facts({ ticket: { gate, status: "review" }, runs: [openReview] })),
@@ -905,7 +905,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
       ]);
       // 競合は手で解かず、印を付けて手直しに回す
       expect(step.commands[1]).toContain("deguboard: ticket=t1 step=fix");
-      expect(step.commands.join(" ")).not.toContain("pr ready");
+      expect(step.commands.join(" ")).not.toContain("ready t1");
       // 含む・読んでいない（読めない）ときは ready
       for (const base of [{ ref: "origin/main", contained: true }, undefined]) {
         expect(mergesBaseBeforeReady(of({ base })), String(gate)).toBe(false);
@@ -984,7 +984,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(merge).toMatchObject({ kind: "wait_merge" });
     expect(merge.commands).toEqual([
       expect.stringContaining("gate merge t1"),
-      expect.stringContaining("pr merge t1 --approved-by human"),
+      expect.stringContaining("merge t1 --approved-by human"),
     ]);
     // branch_at より前に始まった実装の Run は、このブランチの作業ではないので待たない
     const stale = kind(

@@ -6,7 +6,7 @@
 // 場面の検証（条件 verify。Workflow の verify が割り当てたコマンド）は遅いので、決める処理は 2 段に分ける：
 //   1. judgeBeforeCheck：検証のほかの条件を決め、検証を回すか（verify）を返す
 //   2. concludeGate：回した検証の結果を入れて、結論（GateView）を出す
-// dg pr ready・dg pr merge・dg ready・dg merge（後の 2 つは PR を使わない形）は、その結論から越えた条件と止める条件を gatePassage で出す
+// dg ready・dg merge（PR を使う形も使わない形も）は、その結論から越えた条件と止める条件を gatePassage で出す
 
 import { mergedBaseOnto } from "../git/facts-judge.js";
 import type { BranchTip, PrGateFacts } from "../git/facts.js";
@@ -65,7 +65,7 @@ export interface GateView {
   gate: GateLevel;
   pr: number | null;
   /**
-   * 判定した PR の先端のコミット（gh の headRefOid）。PR を読めなければ null。dg pr merge はこの SHA を --match-head-commit で渡す（t750）。
+   * 判定した PR の先端のコミット（gh の headRefOid）。PR を読めなければ null。dg merge はこの SHA を --match-head-commit で渡す（t750）。
    * PR を使わない形では、判定した作業ブランチの最新のコミット（読まなかった・読めなければ null）。
    * push と review の場面では、検証したコミット（回すものがない・読めなければ null）
    */
@@ -309,7 +309,7 @@ function fixRoundsCondition(runs: readonly ReviewRun[], branchAt: string | undef
 
 /**
  * mergeable が UNKNOWN の間、PR を読み直す前に待つ時間（ミリ秒）。長さが読み直しの回数の上限で、合計が待つ上限。
- * push の直後は GitHub が mergeable を計算中で UNKNOWN を返し、base を取り込んで push した直後の dg pr merge が止まっていた（t1192）
+ * push の直後は GitHub が mergeable を計算中で UNKNOWN を返し、base を取り込んで push した直後の dg merge が止まっていた（t1192）
  */
 export const MERGEABLE_REREAD_DELAYS_MS: readonly number[] = [1000, 2000, 3000, 4000];
 
@@ -503,7 +503,7 @@ export function rereadsBase(draft: GateDraft, check: VerifyOutcome): boolean {
  * 判定する条件はチケットの段（TK-9）で決まる。high はすべて、low は見直し（review・fix_rounds）を除き、
  * free は pr と（マージの前の）mergeable だけ。判定しない条件は conditions に出さない。
  * PR を使わない形は、pr と head を判定せず、マージの前の mergeable を手元のマージで判定する（段によらない）。
- * waived は、人の承認で越える条件（dg pr merge --approved-by だけが渡す。t884）。判定は変えず（満たさない条件は ok: false のまま返す）、
+ * waived は、人の承認で越える条件（dg merge --approved-by だけが渡す。t884）。判定は変えず（満たさない条件は ok: false のまま返す）、
  * 検証を回すかだけに使う：ほかの満たさない条件がすべて越えられるなら、検証を「回さなかった」で落とさずに回す
  * （検証が一覧になければ、検証は実際に通らなければならないため。一覧にあっても、通ったかどうかを PR に残す記録を事実にするため）
  */
@@ -599,7 +599,7 @@ export function concludeGate(
 }
 
 /**
- * 人の承認で越える条件。承認（approved。dg pr merge --approved-by の人）があるマージだけが APPROVAL_OVERRIDES の条件を越え、
+ * 人の承認で越える条件。承認（approved。dg merge --approved-by の人）があるマージだけが APPROVAL_OVERRIDES の条件を越え、
  * 承認がなければ何も越えない（--auto でも越えない）。ready は越えない（満たさないまま出すのは人が gh を打つ）
  */
 export function waivedBy(stage: GateStage, approved: boolean): ReadonlySet<GateConditionId> {
@@ -607,7 +607,7 @@ export function waivedBy(stage: GateStage, approved: boolean): ReadonlySet<GateC
 }
 
 /**
- * dg pr ready・dg pr merge がゲートの結果から進むか止めるか。進むときは越えた条件（overridden）、
+ * dg ready・dg merge がゲートの結果から進むか止めるか。進むときは越えた条件（overridden）、
  * 止めるときは満たさない条件と理由の行（failed）と、承認があっても越えられない条件（blocking）
  */
 type GatePassage =
@@ -665,7 +665,7 @@ function proceedHint(
   blocking: readonly string[],
   local: boolean,
 ): string {
-  const command = local ? `dg ${stage}` : `dg pr ${stage}`;
+  const command = `dg ${stage}`;
   const outside = local ? "merge it with git outside dg" : "run gh pr merge";
   if (stage === "ready")
     return `Proceeding without meeting it (the review cannot be started, the fix loop went past its limit, or a human set the count) is a human decision, so ask a human to ${local ? `move the ticket with dg ticket move ${ticketId} review` : "run gh pr ready"} (dg guide review)`;
@@ -676,7 +676,7 @@ function proceedHint(
 
 /**
  * 止めるとき（gatePassage の proceed: false）の GATE_FAILED の文（message）と、満たさない条件と進め方の案内（detail）。
- * opts.local は PR を使わない形で、gh の代わりに dg ready・dg merge の名前で案内する
+ * opts.local は PR を使わない形で、止めたものと、満たさないまま進める人の道を、gh の代わりにチケットと手元のマージの語で案内する
  */
 export function gateFailure(
   gate: Pick<StageGateView, "ticket" | "scene">,
@@ -692,6 +692,6 @@ export function gateFailure(
     : `gh pr ${stage} is not called`;
   return {
     message: `${ticket} does not meet the quality gate (dg gate ${stage} ${ticket}), so ${stopsWhat}`,
-    detail: `${stopped.failed.join("\n")}\n${proceedHint(ticket, stage, stopped.blocking, local)}. If the level of the ticket does not fit the change, a person changes it with dg ticket update ${ticket} --gate <level> (only a person can lower it; an agent's call is rejected), then run ${local ? `dg ${stage}` : `dg pr ${stage}`} again`,
+    detail: `${stopped.failed.join("\n")}\n${proceedHint(ticket, stage, stopped.blocking, local)}. If the level of the ticket does not fit the change, a person changes it with dg ticket update ${ticket} --gate <level> (only a person can lower it; an agent's call is rejected), then run dg ${stage} again`,
   };
 }

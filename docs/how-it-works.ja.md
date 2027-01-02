@@ -81,9 +81,9 @@ sequenceDiagram
   end
 
   Note over P,D: どの Run にも入らない
-  P->>D: pr ready（照合で in_progress → review）
+  P->>D: dg ready（照合で in_progress → review）
   H->>P: マージを承認
-  P->>D: pr merge・片付け（review → done）
+  P->>D: dg merge・片付け（review → done）
   K->>D: セッションの終わりに、開いたままのサブエージェントの Run を閉じる
 ```
 

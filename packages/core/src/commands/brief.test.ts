@@ -62,7 +62,7 @@ describe("サブエージェントに渡す文の形（brief）", () => {
         2. 狭い画面で折り返さない
       - Tools: read files with Read and edit them with Edit. Do not read or write source with Bash cat, heredoc, or sed -i.
       - Run: the marker on the first line makes the hook open and close the implementation Run. Do not open or close a Run. The parent has already claimed the ticket.
-      - Do not: claim, unclaim, iteration add, Plan operations, launching a reviewer, making the PR ready (\`dg pr ready\`), merge, \`ticket check\`, \`ticket update --pr\`, or work on other tickets. Do not fix things outside the scope; report them in what you return.
+      - Do not: claim, unclaim, iteration add, Plan operations, launching a reviewer, making the PR ready (\`dg ready\`), merge, \`ticket check\`, \`ticket update --pr\`, or work on other tickets. Do not fix things outside the scope; report them in what you return.
       - Return: the draft PR's URL and number; the acceptance criteria you checked (by number) and those you could not (with reasons); the sources you reread and what you changed there; the result of the verification before the push, \`dg gate push t12\` (passed or not, which verifications ran or were reused (their names), and the SHA); and anything the human should know."
     `);
     expect(composeBrief("review", facts({ step: "review" }))).toMatchInlineSnapshot(`
@@ -90,7 +90,7 @@ describe("サブエージェントに渡す文の形（brief）", () => {
       - Findings to fix: (paste the list of findings here: the heavy findings, the light findings about the wording of acceptance criteria, and the light findings a human asked to have fixed, returned by the reviewer or the human reviewer, each with file and line, reason, and how to fix it)
       - Before you start fixing: Run \`dg --json --actor agent run retry-reason t12 --reason <summary of finding 1> --reason <summary of finding 2> …\` once, as a standalone command, to write the retry reasons on the fix Run. Repeat --reason once per finding you fix (the number of reasons is the retry count). Write only the findings from the reviewer or the human reviewer, not fixes for failed checks. Each summary is one line and must not contain secrets, command strings, or paths.
       - Scope of the fix: Only the findings listed. Do not fix other light findings from the review: they stay in the PR body for the Iteration review. Return the reasons for the listed findings you leave unfixed.
-      - Conventions: Follow the agent instruction file at the repository root, and the steps below. Before you push, run \`dg --json --actor agent gate push t12\` and confirm it passes (the verification of the push scene, on the latest commit; it also remembers the result for that commit. \`dg pr ready\` runs the verification of the ready scene).
+      - Conventions: Follow the agent instruction file at the repository root, and the steps below. Before you push, run \`dg --json --actor agent gate push t12\` and confirm it passes (the verification of the push scene, on the latest commit; it also remembers the result for that commit. \`dg ready\` runs the verification of the ready scene).
       --- Steps: Fix findings ---
       1. 検査を通す
       2. 読み直した正本を直す
@@ -100,7 +100,7 @@ describe("サブエージェントに渡す文の形（brief）", () => {
         2. 狭い画面で折り返さない
       - Tools: read files with Read and edit them with Edit. Do not read or write source with Bash cat, heredoc, or sed -i.
       - Run: the marker on the first line makes the hook open and close the fix Run. Do not open or close a Run (do not use claim, \`run start\`, or \`run finish\`).
-      - Do not: claim, unclaim, making the PR ready (\`dg pr ready\`), merge, \`ticket update --pr\`, \`ticket check\`, or work on other tickets.
+      - Do not: claim, unclaim, making the PR ready (\`dg ready\`), merge, \`ticket update --pr\`, \`ticket check\`, or work on other tickets.
       - Return: the commits you made (hash and summary) and whether you pushed; the listed findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of \`dg gate push t12\` before the push (passed or not, which verifications ran or were reused (their names), and the SHA); and anything the human should know."
     `);
   });
@@ -161,7 +161,7 @@ describe("サブエージェントに渡す文の形（brief）", () => {
     // 渡さなかった軽い指摘は PR の本文の代わりに親の報告に残る（t1302）
     expect(fix).toContain("they stay in the parent's report for the Iteration review");
     for (const text of [implement, review, fix]) {
-      expect(text).not.toMatch(/dg pr ready|ticket update --pr|draft|(the|this) PR/);
+      expect(text).not.toMatch(/ticket update --pr|draft|(the|this) PR/);
     }
   });
 
@@ -184,7 +184,7 @@ describe("サブエージェントに渡す文の形（brief）", () => {
       "- Base: main (the ticket's base branch: make the PR with `gh pr create --draft --base main --head develop`).",
     );
     expect(pr).toContain("dg runs it in a temporary worktree that it makes and removes");
-    expect(pr).toContain("committing to or pushing develop, making the PR ready (`dg pr ready`)");
+    expect(pr).toContain("committing to or pushing develop, making the PR ready (`dg ready`)");
     expect(pr).toContain("- Return: the draft PR's URL and number;");
     const local = composeBrief("implement", promoted({ local: true, pr: undefined }));
     expect(local).toContain(
@@ -202,7 +202,7 @@ describe("サブエージェントに渡す文の形（brief）", () => {
       expect(text).not.toContain("/home/someone/develop");
       expect(text).not.toMatch(/Commit on the work branch|before the push/);
     }
-    expect(local).not.toMatch(/gh pr create|dg pr ready|draft/);
+    expect(local).not.toMatch(/gh pr create|draft/);
   });
 
   it("統合チケットの見直しの文は worktree を出さず、取り込んだリモートの from と to の差分を読ませる。手直しの文は普通のチケットと同じ（t1345）", () => {

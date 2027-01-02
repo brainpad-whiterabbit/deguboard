@@ -123,7 +123,7 @@ export interface BranchDeletion {
 }
 
 /**
- * マージの後（dg pr merge・dg merge・照合が done にしたとき）に作業ブランチを消すか。言われていなければ消さない。
+ * マージの後（dg merge・照合が done にしたとき）に作業ブランチを消すか。言われていなければ消さない。
  * 普通のチケットは言われれば消す。統合チケットの元のブランチ（from）は、dg が作ったと記録したものだけを消す：
  * 人が用意したブランチ（develop など）は、統合の後もほかの作業が使う
  */
@@ -135,7 +135,7 @@ export function decideBranchDeletion(f: BranchDeletionFacts): BranchDeletion {
   return f.createdByDg.includes(from) ? { delete: true } : { delete: false, kept: from };
 }
 
-/** 言われたのに消さなかった統合チケットの元のブランチの警告（dg pr merge・dg merge が出す） */
+/** 言われたのに消さなかった統合チケットの元のブランチの警告（dg merge が出す） */
 export function promoteBranchKeptWarning(id: string, branch: string): string {
   return `${id}: branch ${branch} was not deleted, because it is the source branch of a promote ticket and is not recorded as created by dg (base_created of an Epic or an Iteration). Do not delete it by hand unless a person asks`;
 }

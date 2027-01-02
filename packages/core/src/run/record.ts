@@ -178,7 +178,7 @@ const reviewFindingsPath = (repo: Pick<GitRepo, "localDir">, ticket: TicketId) =
  *   - 書き込みのロックの中から呼ぶ経路：run review-result（withWrite の変更の中の putReviewRound・adoptPendingRounds）と、
  *     dg sync の照合（reconcileLocked の中の linkOrphanRounds）
  *   - 書き込みのロックの外から呼ぶ経路：フック（hook.ts の bindPending・adoptReviewRecord）は adoptPendingRounds が返って
- *     このロックを放した後に、外した回の一覧の書き込み（dropAdoptedRounds の withWrite）を始める。dg pr ready と dg ready の
+ *     このロックを放した後に、外した回の一覧の書き込み（dropAdoptedRounds の withWrite）を始める。dg ready（PR を使う形も使わない形も）の
  *     linkOrphanRounds は、記録の書き込み（withWrite）が終わった後に呼ぶ
  * 読むだけの処理（readReviewRounds・heldRoundsToDrop）はロックを取らない。書き込みは原子的（writeFileAtomic）なので、
  * 書きかけを読むことはない。
@@ -235,7 +235,7 @@ export async function putReviewRound(
  * 見直しの Run に結果を書いた・保留の結果を結び付けたとき、その Run の開始（since）より後に置いた保留の回（run が null）を
  * その Run の回にまとめる（t638）。Run の回がまだなければ最新の保留の回をその Run の回にし、Run の回があればそれを残す
  * （Git の Run の数と同じ回。relink のときは Run の回を最新の保留の回で置き換える）。ほかの保留の回は外す。保留の回を残すと同じ見直しが 2 回になり、
- * 書き直す前の一覧の軽い指摘まで dg pr ready が書く（t637）。外した回の時刻を返す（呼び出し側がデータのブランチの一覧からも外す）
+ * 書き直す前の一覧の軽い指摘まで dg ready が書く（t637）。外した回の時刻を返す（呼び出し側がデータのブランチの一覧からも外す）
  */
 export async function adoptPendingRounds(
   repo: Pick<GitRepo, "localDir">,
@@ -251,7 +251,7 @@ export async function adoptPendingRounds(
     const latestHeld = stored.rounds.filter(held).at(-1);
     if (!latestHeld) return [];
     // relink：Run の結果を最新の保留で置き換えるとき（t701 の引き取り）は、Run の今の回を外して最新の保留をその Run の回にする。
-    // 今の回を残すと 1 つの Run に回が 2 つでき、dg pr ready が置き換えられた古い結果の軽い指摘まで数える（t637 と同じ二重の数え方）
+    // 今の回を残すと 1 つの Run に回が 2 つでき、dg ready が置き換えられた古い結果の軽い指摘まで数える（t637 と同じ二重の数え方）
     const relink = options.relink === true;
     const owned = !relink && stored.rounds.some((r) => r.run === run);
     const rounds = stored.rounds

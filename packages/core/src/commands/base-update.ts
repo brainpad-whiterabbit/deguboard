@@ -1,5 +1,5 @@
 // PR のマージを見た後に、ローカルの base を取り込んだリモートの base の先端へ早送りする（config の merge.update_base。ST-4）。
-// dg pr merge の成功の後と、dg sync の照合がチケットを done にした後に呼ぶ。追跡 ref（origin/main）だけが進んでローカルの base が
+// dg merge の成功の後と、dg sync の照合がチケットを done にした後に呼ぶ。追跡 ref（origin/main）だけが進んでローカルの base が
 // 古いまま残ると、次の作業を古い base から始めてしまうため。ここは事実を集めて git を動かすだけで、進めるかは
 // base-update-judge.ts の読まない関数が決める。dg merge（PR を使わない形）は自分で作った squash のコミットへ進めるので、ここを通らない
 

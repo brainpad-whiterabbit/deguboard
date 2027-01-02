@@ -1993,10 +1993,29 @@ describe("PreToolUse（AG-10・t532）", () => {
       "gh pr ready 482 --undo && gh pr merge 482",
       "gh pr ready 1 -- --undo",
       "gh pr ready 1 --undo=false",
-      // dg pr の後に続けた gh と、gh の引数の中の dg（名前が dg で終わるリポジトリ）
-      "mise run dg -- pr merge t1; gh pr merge 1",
+      // dg merge の後に続けた gh と、gh の引数の中の dg（名前が dg で終わるリポジトリ。pr の語が dg の前でも後でも）
+      "mise run dg -- merge t1; gh pr merge 1",
+      "mise run dg -- merge t1 && gh pr merge 1",
       "gh -R o/dg pr merge 1",
       "gh --repo me/foo-dg pr ready 1",
+      "gh pr -R o/dg merge 1",
+      // gh と別の区切りにある、リポジトリ名の dg（URL の一部と -R・--repo の値は、dg のコマンドの形として除かない。t1670）
+      "URL=repos/o/dg/pulls/12/merge; gh api -X PUT $URL",
+      'subprocess.run([\n  "gh", "api",\n  "repos/o/dg/pulls/12/merge",\n])',
+      "echo -R o/dg merge 1 | xargs gh pr",
+      "echo --repo=o/dg merge 1 | xargs gh pr",
+      "echo -Ro/dg merge 1 | xargs gh pr",
+      // dg の語と merge の間にオプションでない語がある形と、merge が語の一部の形は除かない
+      "echo dg x merge 1 | xargs gh pr",
+      "gh pr view 1 && mise run dg -- gate merge t1",
+      "gh pr view 1 && mise run dg -- --json --actor agent gate merge t1",
+      "gh pr view 1 && xdg merge",
+      "gh pr view 1 && dg-tool merge",
+      // dg merge を除いても、gh api の同じ操作は元の文字列で止める
+      "dg merge t1 && gh api -X PUT repos/o/r/pulls/1/merge",
+      // dg の語の後でも、gh の語を越えては除かない
+      "dg sync $(gh pr merge 1)",
+      "dg --x gh merge pr",
       // gh api の同じ操作
       "gh api -X PUT repos/o/r/pulls/482/merge",
       "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
@@ -2033,22 +2052,32 @@ describe("PreToolUse（AG-10・t532）", () => {
       expect(advancesPrOutsideDg(c), c).toBe(false);
   });
 
-  it("dg pr ready・dg pr merge（mise run dg -- pr … も）と gh pr ready --undo、PR を進めない gh は通す", () => {
+  it("dg ready・dg merge（mise run dg -- merge … も）と gh pr ready --undo、PR を進めない gh は通す", () => {
     for (const c of [
       "gh pr view 482",
       "gh pr list --state merged",
       "gh pr ready 482 --undo",
       "gh pr view $PR --json state",
       "gh pr checks 482 && git merge-base main HEAD",
-      "mise run dg -- --json --actor agent pr merge t545",
-      "DEGUBOARD_ACTOR=agent mise run dg -- pr ready t545",
-      "dg pr ready t1",
-      'mise run dg -- pr merge t545 --delete-branch && echo "$HOME" && gh pr view 1',
-      "node packages/cli/bin/dg.js pr ready t1",
-      "cd $WT && mise run check && mise run dg -- pr merge t545",
+      "mise run dg -- --json --actor agent merge t545",
+      "DEGUBOARD_ACTOR=agent mise run dg -- ready t545",
+      "dg ready t1",
+      'mise run dg -- merge t545 --delete-branch && echo "$HOME" && gh pr view 1',
+      "node packages/cli/bin/dg.js ready t1",
+      "cd $WT && mise run check && mise run dg -- merge t545",
+      // PR を読む gh と続けて打った dg merge（pr の語は gh の側にしかない）
+      "gh pr view 5 --json state && mise run dg -- --json --actor agent merge t545 --approved-by human",
       "python3 scripts/x.py && gh pr view 5 --json mergeable",
+      // パスで呼ぶ dg と、引用符で囲んだパス
+      "gh pr view 5 && node packages/cli/bin/dg.js --json --actor=agent ready t1",
+      "gh pr view 5 && ./node_modules/.bin/dg merge t1",
+      "gh pr view 5; /usr/local/bin/dg merge t1",
+      'gh pr view 5 && node "$WT/packages/cli/bin/dg.js" -- merge t1',
+      "(gh pr view 5; dg merge)",
+      // パスとブランチ名の一部の ready・merge は語でない
+      "gh pr view 1 && git -C /x/t1670-unify-ready-merge status",
       // gh の語がなければ、pr・merge の語があっても通す
-      'git commit -m "dg pr merge で PR を進める"',
+      'git commit -m "dg merge で PR を進める"',
       "git merge origin/main && echo pr",
     ])
       expect(advancesPrOutsideDg(c), c).toBe(false);
@@ -2091,17 +2120,17 @@ describe("PreToolUse（AG-10・t532）", () => {
           hookSpecificOutput: { permissionDecisionReason: string };
         }
       ).hookSpecificOutput.permissionDecisionReason;
-      expect(reason, command).toContain("dg pr merge <ticket>");
-      // 満たさないままのマージは、人に聞いて承認者を渡した dg pr merge で行う（人に gh pr merge を打ってもらわない。t884）
-      expect(reason, command).toContain("dg pr merge <ticket> --approved-by human");
+      expect(reason, command).toContain("dg merge <ticket>");
+      // 満たさないままのマージは、人に聞いて承認者を渡した dg merge で行う（人に gh pr merge を打ってもらわない。t884）
+      expect(reason, command).toContain("dg merge <ticket> --approved-by human");
       expect(reason, command).toContain("do not ask a person to run gh pr merge");
       expect(reason, command).toContain("For ready, ask a person to run gh pr ready");
     }
-    // 取り消し（--undo）と、ほかの gh のコマンドと dg pr は通す
+    // 取り消し（--undo）と、ほかの gh のコマンドと dg merge は通す
     for (const command of [
       "gh pr ready 5 --undo",
       "gh pr view 5",
-      "mise run dg -- --json --actor agent pr merge t1",
+      "mise run dg -- --json --actor agent merge t1",
     ]) {
       const view = (await pre(ctx, { command })).data as HookView;
       expect(view.output, command).toBeUndefined();
@@ -2135,7 +2164,7 @@ describe("PreToolUse（AG-10・t532）", () => {
     for (const [i, reason] of [
       [writeInput, "with dg commands"],
       [input("Bash", { command: "rm .git/deguboard/tickets/t1.md" }), "with dg commands"],
-      [input("Bash", { command: "gh pr merge 5 --squash" }), "dg pr merge <ticket>"],
+      [input("Bash", { command: "gh pr merge 5 --squash" }), "dg merge <ticket>"],
     ] as const) {
       const r = await runCommand(hook, await openContextFor(hook, i, opts), i);
       expect((r.data as HookView).output).toContain(reason);

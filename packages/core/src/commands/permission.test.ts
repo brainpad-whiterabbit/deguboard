@@ -200,7 +200,7 @@ describe("越える条件（requires）と事実", () => {
   const policy = policyOf(["ask_unless_auto"], ["deps_done", "!pr_draft"]);
   const met = { deps_done: true, pr_draft: false };
 
-  it("事実を渡さない操作（pr ready・pr merge）は条件を見ず、渡した操作はすべての条件を満たすときだけ通る。不明な事実は否定でも満たさない", () => {
+  it("事実を渡さない操作（PR を使う形の dg ready と、dg merge）は条件を見ず、渡した操作はすべての条件を満たすときだけ通る。不明な事実は否定でも満たさない", () => {
     expect(attempt(human, policy)).toBe("passed");
     expect(attempt(human, policy, {}, met)).toBe("passed");
     expect(attempt(human, policy, {}, { deps_done: false, pr_draft: false })).toBe("unmet");
@@ -473,7 +473,7 @@ describe("状態の組 25 通りに当たる規則（operationPolicy）と、主
       store: { requireWorkflow: () => ({ resolved: wf }) },
     } as unknown as CommandContext;
     const nameOf = (stage: "ready" | "merge", status: Status) =>
-      advancePolicy(ctx, { status } as Ticket, stage, `pr.${stage}`).name;
+      advancePolicy(ctx, { status } as Ticket, stage).name;
     const statuses = ["todo", "in_progress", "review", "done", "abandoned"] as const;
     expect(statuses.map((s) => [s, nameOf("ready", s)])).toEqual([
       ["todo", "boundaries todo → in_progress, in_progress → review"],
@@ -490,7 +490,7 @@ describe("状態の組 25 通りに当たる規則（operationPolicy）と、主
       ["abandoned", "boundaries review → done"],
     ]);
     // 飛ばすマージ（in_progress のままのチケット）は、手前の境目の値も効く：review → done だけなら承認で通る値でも、--auto は効かない
-    const skipping = advancePolicy(ctx, { status: "in_progress" } as Ticket, "merge", "pr.merge");
+    const skipping = advancePolicy(ctx, { status: "in_progress" } as Ticket, "merge");
     expect(skipping.decisions).toEqual(["anyone", "always_ask"]);
   });
 });

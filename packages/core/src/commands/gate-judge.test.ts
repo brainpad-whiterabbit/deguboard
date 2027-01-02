@@ -1094,7 +1094,7 @@ describe("検証を回すか（1 段目の verify）と結論（2 段目）", ()
   });
 });
 
-describe("dg pr ready・dg pr merge が越える条件と止める条件（gatePassage。t884）", () => {
+describe("dg ready・dg merge が越える条件と止める条件（gatePassage。t884）", () => {
   const approved = waivedBy("merge", true);
   const none = waivedBy("merge", false);
   const unreviewed: Partial<GateFacts> = {
@@ -1141,7 +1141,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
     expect(stop.detail).toContain("ask a human to run gh pr ready");
     // 段が変更に合わないときの付け替え（版上げの例は出さない。t661）
     expect(stop.detail).toContain("dg ticket update t1 --gate <level>");
-    expect(stop.detail).toContain("then run dg pr ready again");
+    expect(stop.detail).toContain("then run dg ready again");
     expect(stop.detail).not.toContain("version-bump");
   });
 
@@ -1166,7 +1166,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
     expect(stop.detail).toContain("the verification of the merge scene was not run");
     expect(stop.detail).toContain("it always needs a person's approval (fixed in Core");
     expect(stop.detail).toContain("ask whether to merge anyway");
-    expect(stop.detail).toContain("dg pr merge t1 --approved-by human");
+    expect(stop.detail).toContain("dg merge t1 --approved-by human");
     expect(stop.detail).toContain("verify, review, fix_rounds, acceptance");
     expect(stop.detail).not.toContain("ask a human to run gh pr merge");
     expect(stop.detail).not.toContain("does not override");

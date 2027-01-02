@@ -33,7 +33,7 @@ Claude Code で `/dgall s3 --auto` のように Iteration かチケットを渡�
 - `--auto` で変わるのは、カンバンの Workflow（`workflow.yaml`）の値が `ask_unless_auto` の判断だけで、エージェントはそれを聞かずに進める。いつも聞く値（`always_ask`）の判断は `--auto` でも止まって聞き、承認の要らない値の判断は `--auto` がなくても聞かずに進める。既定の決め方は[値の意味](#値の意味)にある。人だけが行う操作（`human_only`）もあり、エージェントは承認があっても行えないので、コマンドを示して人を待つ。項目ごとの値は `dg workflow show` が出す（変え方は [Workflow](#workflow)）
 - `dg init` が置く Workflow では、`/dgall` は見直し（audit）とリリース（release）に入る前に、入るかを聞き、`--auto` なら聞かずに入る（[何を決めるか](#何を決めるか) の入る関所）。段階ごとの今の値は `dg workflow show` の `flow.<段階>.enter` の行が出す
 - 品質ゲートを通った PR のマージに承認が要るとき、エージェントはマージできるようになったらすぐ文章で知らせ、ほかのチケットを続ける。返事で承認すればすぐマージし（承認は PR に残る）、承認がなければマージしない。選択肢で聞くのは、ほかに進めるものがなくなったときだけで、まだ待っている PR についてまとめて聞く。承認が要るかは [Workflow](#workflow) の review → done の境目の値が決める。聞かずにマージするのは、値が承認を求めないときと、値が `ask_unless_auto` で、人が `--auto` で始めた流れのとき。品質ゲートを満たさない PR は、いつも、満たさない条件を示してそれでもマージするかを聞く。承認すれば満たさない条件を越えてマージするが、承認でも越えられない条件は越えられず、その一覧は `dg gate --help` にある
-- `dg pr merge` が PR をマージした後と、`dg sync` がマージ済みのチケットを done にしたときに、dg はローカルの base をリモートから取り込んだ先端へ早送りするので、`git pull` は要らない。早送りにならないとき（ローカルの base に未 push のコミットがあるときなど）は何も変えず、手で進めるコマンドを添えて警告する。止めるには `dg config set merge.update_base false` を打つ（自分だけ止めるなら `--local` を付ける）
+- `dg merge` が PR をマージした後と、`dg sync` がマージ済みのチケットを done にしたときに、dg はローカルの base をリモートから取り込んだ先端へ早送りするので、`git pull` は要らない。早送りにならないとき（ローカルの base に未 push のコミットがあるときなど）は何も変えず、手で進めるコマンドを添えて警告する。止めるには `dg config set merge.update_base false` を打つ（自分だけ止めるなら `--local` を付ける）
 - 進み具合はカンバンで見られ、計画の帯の Plan の行を押すと依存のグラフが開く
 - Claude Code 以外のエージェントには「`dg guide all` を読んで、`--auto` で最後まで進めて」と頼む
 
@@ -61,7 +61,7 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 ## PR を使わずに進める
 
-`review.mode: local` を config に書くと、カンバンは PR を使わず、GitHub と `gh` は要らない。`dg gate` は PR の条件（PR が開いていること・PR の先端）なしで作業ブランチの最新のコミットを判定し、マージの前は、そのコミットが base のブランチに衝突なしでマージできることを手元で確かめる（`free` が判定するのはこれだけ）。`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進め、`dg merge <id>` が同じゲートと `dg pr merge` と同じ承認で判定して、作業ブランチを手元で base のブランチに squash でマージし、マージの記録（squash のコミット・承認者・承認で越えた条件）をチケットに残して、コードのリモートがあれば base のブランチを push する。その後の `dg sync` がチケットを done に進める。Skill もこの形では同じ道で進める：エージェントは PR を作らずに作業ブランチにコミットし、`dg ready` と `dg merge` で進める。`dg merge` はいつも squash する。`merge.method` が効くのは `dg pr merge` だけ。
+`review.mode: local` を config に書くと、カンバンは PR を使わず、GitHub と `gh` は要らない。`dg gate` は PR の条件（PR が開いていること・PR の先端）なしで作業ブランチの最新のコミットを判定し、マージの前は、そのコミットが base のブランチに衝突なしでマージできることを手元で確かめる（`free` が判定するのはこれだけ）。コマンドは PR を使う形と同じで、どちらの動きをするかは dg が `review.mode` から決める：`dg ready <id>` が同じゲートを判定してチケットを review に進め、`dg merge <id>` が同じゲートと同じ承認で判定して、作業ブランチを手元で base のブランチに squash でマージし、マージの記録（squash のコミット・承認者・承認で越えた条件）をチケットに残して、コードのリモートがあれば base のブランチを push する。その後の `dg sync` がチケットを done に進める。Skill もこの形では同じ道で進める：エージェントは PR を作らずに作業ブランチにコミットし、`dg ready` と `dg merge` で進める。この形の `dg merge` はいつも squash する。`merge.method` が効くのは PR のマージだけ。
 
 ## ブランチ戦略を選ぶ
 
@@ -96,7 +96,7 @@ v1.14.0 までの dg には、プリセットの `git-flow`・`env`・`trunk-rel
 | `git.label_bases`（例：`[hotfix=main]`）                         | チケットごとに base を指定する：`dg ticket create "<タイトル>" --label hotfix --base main`。起票済みで着手前のチケットにも要る（ないと `git.base_branch` から始まる）：`dg ticket update <id> --base main`                                                                                                          |
 | `git.label_prefixes`（例：`[hotfix=hotfix]`）                    | 代わりはない。新しい作業ブランチの名前はいつも `<id>-<値>` なので、`hotfix/*` に当てている CI やブランチ保護の規則を直す                                                                                                                                                                                            |
 | `git.promotions`（例：`[develop=main]`・`[main=staging]`）       | 統合したいときに、そのつど統合チケットを起票する：`dg ticket create "develop を main へ統合" --promote-from develop --promote-to main`                                                                                                                                                                              |
-| `merge.base_methods`                                             | どの base にも `merge.method` が効く。1 つの PR だけ変えるなら `dg pr merge <id> --method merge`。統合チケットの PR は、今までどおりマージコミットで入る。PR を使わない `dg merge` は、前は拒んでいた base も含めて、どの base にも squash でマージする                                                             |
+| `merge.base_methods`                                             | どの base にも `merge.method` が効く。1 つの PR だけ変えるなら `dg merge <id> --method merge`。統合チケットの PR は、今までどおりマージコミットで入る。PR を使わない `dg merge` は、前は拒んでいた base も含めて、どの base にも squash でマージする                                                                |
 | backport（`--backport-to`・`--backport-of`）                     | 入れ先のブランチごとに普通のチケットを起票する：`dg ticket create "t12 の backport" --base release/1.x --depends-on t12`。チケットには、t12 のマージ済みのコミットを `git cherry-pick` で取り込むことを書く。宣言しただけでまだ起票していない backport は、もう勧められないので、下のコマンドで探して自分で起票する |
 | v1.14.0 の `feature` プリセット（Epic ごとに base を自分で書く） | 自分で書いた base は、どちらのモードでも今までどおり使える。dg がそのブランチを最初の claim で作ったときは `base_created` に記録され、統合の勧めと閉じるときの確認は `feature` モードと同じように働く。もうあるブランチには働かない。ブランチの名前付けと作成を dg に任せるなら `dg config branching set feature`   |
 
@@ -110,7 +110,7 @@ dg --json ticket list | jq -c '.data[] | select(.backport_to or .backport_of) | 
 
 v1.14.0 までの設定画面と `dg config branching` が `long-lived` と呼んだモード（`feature` と `trunk-release` のプリセットは、どちらもこのモードと読まれた）は、上の表の `merge.base_methods` と `feature` の行にある。backport もこのモードの値ではない。上の表の backport の行を見る。
 
-PR を使わない（`review.mode: local`）ボードでは、`dg merge` が統合チケットを毎回 squash でマージする。squash のたびに入れ先のブランチに、元のブランチにないコミットが残る。同じ 2 つのブランチの 2 回目からの統合では、品質ゲートの base の条件を満たさず（`dg gate --help`）、前の統合で変えた所でまた競合しうる。統合チケットの作業ブランチは元のブランチそのものなので、先に入れ先のブランチを、元のブランチを基にした別のチケットで、マージコミットとして元のブランチへ取り込む必要がある（手順は `dg next` が出す）。入れ先に元のブランチにない変更（squash のコミットだけでなく）があるときも、同じ手順が要る。`dg merge` はそのチケットも squash するので、PR が要る。ボードの `review.mode: pr` を設定する（`dg config set review.mode pr`）。PR を使わない間は `dg pr merge` が拒否されるため。避けるには PR を使い、その取り込みのチケットを `dg pr merge <id> --method merge` でマージする。マージコミットが元のブランチの履歴に入るので、次の統合は追加の手間なしで base の条件を満たす。
+PR を使わない（`review.mode: local`）ボードでは、`dg merge` が統合チケットを毎回 squash でマージする。squash のたびに入れ先のブランチに、元のブランチにないコミットが残る。同じ 2 つのブランチの 2 回目からの統合では、品質ゲートの base の条件を満たさず（`dg gate --help`）、前の統合で変えた所でまた競合しうる。統合チケットの作業ブランチは元のブランチそのものなので、先に入れ先のブランチを、元のブランチを基にした別のチケットで、マージコミットとして元のブランチへ取り込む必要がある（手順は `dg next` が出す）。入れ先に元のブランチにない変更（squash のコミットだけでなく）があるときも、同じ手順が要る。PR を使わない形の `dg merge` はそのチケットも squash するので、PR が要る。ボードの `review.mode: pr` を設定する（`dg config set review.mode pr`）。避けるには PR を使い、その取り込みのチケットを `dg merge <id> --method merge` でマージする。マージコミットが元のブランチの履歴に入るので、次の統合は追加の手間なしで base の条件を満たす。
 
 ## Workflow
 
@@ -146,7 +146,7 @@ v1.10.0 までの dg は `enter` を読めない。そのため `enter` を書�
 
 ![値ごとのエージェントの振る舞い。anyone は聞かずに行う。ask_unless_auto は先に人に聞き、--auto で始めた流れでは聞かずに行う。always_ask は --auto でも先に人に聞く。human_only は拒否され、人が打つコマンドを示す。人は agent_only 以外のどの値でも行え、agent_only では人に --override が要り、エージェントは行える](images/workflow-values.ja.svg)
 
-エージェントが人の承認を得て行うと、dg は承認者をデータのブランチのコミットメッセージに記録する（`dg pr ready` と `dg pr merge` は代わりに PR のコメントに残す）。`dg history` で見られるのは、`dg history` が出すチケット・Epic・Iteration の変化の分だけ。ほか（Plan の承認、設定や Workflow の変更など）は、データのブランチの `git log` で見る。`dg sync` が Git の事実から行う動きはエージェントの側に数える。満たさない `requires` は、人が `--override "<理由>"` で越えられる。
+エージェントが人の承認を得て行うと、dg は承認者をデータのブランチのコミットメッセージに記録する（PR を使う形の `dg ready` と `dg merge` は代わりに PR のコメントに残す）。`dg history` で見られるのは、`dg history` が出すチケット・Epic・Iteration の変化の分だけ。ほか（Plan の承認、設定や Workflow の変更など）は、データのブランチの `git log` で見る。`dg sync` が Git の事実から行う動きはエージェントの側に数える。満たさない `requires` は、人が `--override "<理由>"` で越えられる。
 
 既定は操作の重さで決まる。エージェントは、取り消しやすい動きを自分で行う。頼んだ作業の中の判断は先に人に聞き、`--auto` なら聞かずに進める（チケットを進める指示と、そのチケットを含む Plan の承認は、着手の承認に数える）。取り消しにくいことや、何を作り何をリリースするかを決めること（起票・割り当て・リリース・チームの設定の変更など）は、いつも先に聞く。取り消せないこと（チケットの削除など）だけは人が行う。項目ごとの値と既定は `dg workflow show` が出す（下の節）。
 
@@ -176,7 +176,7 @@ v1.10.0 までの dg は `enter` を読めない。そのため `enter` を書�
 
 カンバンのデータ（`deguboard` ブランチ）は、既定ではコードと同じリモートに fetch・push する。コードとは別のリポジトリに置くには、そのリポジトリの URL か、そのリポジトリを指す git のリモートの名前を、config の `git.data_remote` に書く。URL なら、各クローンはホストとパスが同じリモートを使い（同じリポジトリの https の URL と ssh の URL は同じとみなす）、なければ dg が `deguboard-data` の名前で足す。config は認証情報（`user:token@`）を含む URL を拒むので、認証情報は git の credential helper に置く。作業ブランチと PR はコードのリモート（`git.remote`）のままで、クローンの中のデータの置き場所も変わらない。
 
-**データのリポジトリに書き込む権限は、コードに push してよい人にだけ渡す。** チームの config はデータの中にあり、dg は config に書かれたコマンド（`worktree.setup` と、`verify` の検証のコマンド）を、`dg ticket claim`・`dg gate`・`dg pr ready` などで確認なしに実行する。そのため、データのブランチに push できる人は、ボードを同期するほかの人のマシンで任意のコマンドを動かせる。ボードを見るだけの人には、読む権限だけを渡す。
+**データのリポジトリに書き込む権限は、コードに push してよい人にだけ渡す。** チームの config はデータの中にあり、dg は config に書かれたコマンド（`worktree.setup` と、`verify` の検証のコマンド）を、`dg ticket claim`・`dg gate`・`dg ready` などで確認なしに実行する。そのため、データのブランチに push できる人は、ボードを同期するほかの人のマシンで任意のコマンドを動かせる。ボードを見るだけの人には、読む権限だけを渡す。
 
 新しくカンバンを始めるときと、新しいクローンから加わるときは、`dg init` にデータのリポジトリを渡す（リモートの名前か URL。URL なら dg がリモートを足す）。新しいボードは、渡した値を `git.data_remote` に記録する。各クローンがリモートの名前によらずにリポジトリを見つけられるように、URL を渡す。URL が認証情報を含むときは、クローンのリモートには認証情報が残り、config には認証情報を落とした URL が入る。
 
@@ -309,7 +309,7 @@ dg config set metrics.read_transcripts false
 
 検査とテストに数えるのは、`verify` のコマンドと `dg gate <場面>` です。ほかのコマンドも数えるには、`metrics.check_commands` にカンマで区切って並べます（例：`dg config set metrics.check_commands "mise run test"`）。コマンドの見分け方は `metrics.check_commands` の説明（`dg config show --fields`）にあります。値は `dg metrics show` が集計します。
 
-この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `verify_runs` も持ちます。`dg pr ready`・`dg pr merge` が実際に回して通った検証ごとの、最後の 1 回の場面・名前・コマンド・コミット・秒数・時刻です。会話記録を読まずに記録してチームで共有します。何を数えて何を数えないかは `dg ticket show --help` にあります。
+この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `verify_runs` も持ちます。`dg ready`・`dg merge` が実際に回して通った検証ごとの、最後の 1 回の場面・名前・コマンド・コミット・秒数・時刻です。会話記録を読まずに記録してチームで共有します。何を数えて何を数えないかは `dg ticket show --help` にあります。
 
 ## 承認待ちの通知
 
@@ -437,7 +437,7 @@ dg のフックは、エージェントの協力なしに Run を記録し、デ
 フックが届かないエージェントでは、次のとおりになる。
 
 - Run は、チケットの操作（`ticket claim` が実装の Run を、もう一度の claim が手直しの Run を開く）とエージェント自身の `dg run` の呼び出しでしか残らない。Run は、その step を終えた事実が出たときに閉じる。dg が環境から見分けるのは Claude Code だけなので、ほかのエージェントは `--agent` で名前を渡す（渡さないと `ticket claim` は Run を開かず、`dg run start` は使い方の誤りとして拒まれる）。サブエージェントの Run は残らないので、親のエージェントが実装と手直しを自分で行ってよい（guide の手順がそう案内する）
-- 直接の書き換えと、dg を経由しない PR の ready・マージを止めるガードが効かない。`.git/deguboard/` の直接の書き換えや、`dg pr merge` を経由しない `gh pr merge` を止めるものがなく、応答の終わりに dg の外の変更を知らせない
+- 直接の書き換えと、dg を経由しない PR の ready・マージを止めるガードが効かない。`.git/deguboard/` の直接の書き換えや、`dg merge` を経由しない `gh pr merge` を止めるものがなく、応答の終わりに dg の外の変更を知らせない
 - 使用量（トークン）を取り込めるのは Claude Code だけだ。ほかのエージェントの Run は、モデルを `dg run start` か `dg run finish` に `--model` で渡したときだけ記録し（会話記録から取れないときに使う値だ）、渡さなければ空のままになる（[トークンを数える](#トークンを数える)）
 - 見直し役を起動できないエージェントは、PR の見直しを人に頼み、PR の本文に見直していないと書く
 

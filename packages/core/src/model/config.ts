@@ -381,7 +381,7 @@ export const configSchema = z.looseObject({
       mode: described(z.enum(COMMIT_MODES).default("batch"), {
         summary: "When ticket writes are committed",
         description:
-          "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations (while uncommitted changes remain, dg sync does not take remote changes in). Immediate operations (creating, claiming, starting or reopening an Iteration, or a dg ticket move that adds the ticket to an Iteration or starts one; recording an approval given with --approved-by, the reason of --override, or --auto, except by dg pr ready and dg pr merge, which record it on the PR; recording a checkpoint, the Workflow, or a merge by dg merge; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree",
+          "each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations (while uncommitted changes remain, dg sync does not take remote changes in). Immediate operations (creating, claiming, starting or reopening an Iteration, or a dg ticket move that adds the ticket to an Iteration or starts one; recording an approval given with --approved-by, the reason of --override, or --auto, except by dg ready and dg merge when review.mode is pr, which record it on the PR; recording a checkpoint, the Workflow, or a merge that dg merge makes when review.mode is local; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree",
         options: {
           each: "Commit on every write",
           batch:
@@ -459,9 +459,9 @@ export const configSchema = z.looseObject({
   merge: z
     .looseObject({
       method: described(z.enum(PR_MERGE_METHODS).default("squash"), {
-        summary: "Merge method dg pr merge uses by default",
+        summary: "Merge method dg merge uses for a PR by default",
         description:
-          "Merge method dg pr merge uses when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase)",
+          "Merge method dg merge uses for a pull request when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase). When review.mode is local it is not read: dg merge always squashes",
         options: {
           squash: "Squash the PR's commits into one commit",
           merge: "Make a merge commit",
@@ -469,15 +469,15 @@ export const configSchema = z.looseObject({
         },
       }),
       delete_branch: described(z.boolean().default(false), {
-        summary: "Delete the work branch and its worktree when dg pr merge or dg merge merges",
+        summary: "Delete the work branch and its worktree when dg merge merges",
         description:
-          "Whether dg pr merge (dg merge when review.mode is local) also deletes the worktree and the local and remote work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done",
+          "Whether dg merge also deletes the worktree and the local and remote work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done",
       }),
       // 個人で上書きできる：触れるのはその人の clone のローカルの base だけで、PR の流れと記録は変わらない（LOCAL_KEYS）
       update_base: described(z.boolean().default(true), {
         summary: "Fast-forward the local base branch after a PR is merged",
         description:
-          "Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge",
+          "Whether dg merge, after it merges a pull request, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. When review.mode is local, dg merge always advances it as part of the merge",
       }),
     })
     .prefault({}),
@@ -488,7 +488,7 @@ export const configSchema = z.looseObject({
       mode: described(z.enum(REVIEW_MODES).default("pr"), {
         summary: "Whether review and merge go through GitHub pull requests",
         description:
-          "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused: in their place, dg ready moves a ticket to review and dg merge squashes its work branch into the base branch on this machine, after the same quality gate (dg merge --help). dg does not switch to local by itself when gh fails",
+          "pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). Instead of advancing a pull request, dg ready moves a ticket to review and dg merge squashes its work branch into the base branch on this machine, after the same quality gate (dg merge --help). dg does not switch to local by itself when gh fails",
         options: {
           pr: "Review and merge through a GitHub pull request, read with gh",
           local: "No pull request: dg never calls gh, and the gate judges the work branch's tip",

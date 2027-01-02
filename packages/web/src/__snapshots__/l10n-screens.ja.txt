@@ -677,8 +677,8 @@ squash
 （既定）
 merge
 rebase
-[title] dg pr merge の既定のマージの方法
-dg pr merge の既定のマージの方法
+[title] dg merge の、PR の既定のマージの方法
+dg merge の、PR の既定のマージの方法
 詳しく
 merge.method
 merge.method
@@ -691,8 +691,8 @@ merge.method
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 merge.delete_branch）
 無効
-[title] dg pr merge か dg merge でマージしたら、作業ブランチとその worktree も消す
-dg pr merge か dg merge でマージしたら、作業ブランチとその worktree も消す
+[title] dg merge でマージしたら、作業ブランチとその worktree も消す
+dg merge でマージしたら、作業ブランチとその worktree も消す
 詳しく
 merge.delete_branch
 merge.delete_branch

@@ -25,7 +25,7 @@ claim は `branch` を記録するだけで、ブランチも worktree も作ら
 - worktree を push の後に作るのは、取れなかった claim でブランチと worktree を残さないため
 - 入れ先と worktree は claim の排他とは別の都合なので、できなくても claim を失敗させない。Run を開けないときと同じ扱い
 - Iteration を active にできないときを拒否にするのは、警告だけで claim させると、active でない Iteration で作業が進み、active を 1 つに限る判断（ADR-009）と食い違うため
-- git の層は commands が依存してよいので、依存の向きを変えずに git の手順を 1 か所に置ける（`dg pr merge` が gh を git の層から呼ぶのと同じ形）
+- git の層は commands が依存してよいので、依存の向きを変えずに git の手順を 1 か所に置ける（`dg merge` が gh を git の層から呼ぶのと同じ形）
 
 ## 採らなかった案
 

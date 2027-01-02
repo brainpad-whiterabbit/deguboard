@@ -6,7 +6,7 @@ import { waitMergeStepOf } from "./wait-merge.js";
 
 const AGENT = "dg --json --actor agent";
 const FORMS = [
-  { local: false, merge: "pr merge t1" },
+  { local: false, merge: "merge t1" },
   { local: true, merge: "merge t1" },
 ] as const;
 
@@ -109,7 +109,7 @@ describe("マージ待ちの手（waitMergeStepOf。t1488）", () => {
 
   it("値がいくつか並ぶときは、厳しいほうに合わせる", () => {
     expect(stepOf(false, "anyone", "human_only")).toMatchObject({
-      commands: [expect.anything(), expect.stringContaining("Ask a person to run dg pr merge t1")],
+      commands: [expect.anything(), expect.stringContaining("Ask a person to run dg merge t1")],
     });
     expect(stepOf(false, "ask_unless_auto", "always_ask").ask).toContain(
       "--auto does not skip this approval",

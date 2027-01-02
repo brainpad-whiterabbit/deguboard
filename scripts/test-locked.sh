@@ -5,7 +5,7 @@
 # 時間に頼るテストが落ちる。そこで全体のテストを 1 本ずつにする。書式・lint・使わない export・型・文書の検査と、
 # test:related は軽いので lock の外で回す。
 # verify:full の画面のテストの段（screen）も lock の外で回す。1 回に数分かかるので、lock に入れると、その間ほかの worktree の
-# dg pr ready・dg pr merge の検査（verify:fast）が待たされる。ファイルを 1 つずつ流し、1 件の上限も長い
+# dg ready・dg merge の検査（verify:fast）が待たされる。ファイルを 1 つずつ流し、1 件の上限も長い
 # （vitest.layout.config.ts・vitest.vscode.config.ts）ので、全体のテストのようにワーカーの数で CPU を取り合わず、
 # 見直しの前の検査（screen:related）では前から、ほかの worktree の検査と重ねて回している。
 # verify:fast のテストの段も同じ lock に入れる。全体のテストと同じワーカー数（vitest.workers.ts）で 160 本を超えるファイルを

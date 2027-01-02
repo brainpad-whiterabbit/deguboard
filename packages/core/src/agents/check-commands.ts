@@ -94,7 +94,7 @@ const SCENES: readonly string[] = VERIFY_SCENES;
 /**
  * 場面の検証を回す dg gate <場面> か。部分が dg の語か呼び出しの形で始まり、dg の語の後の gate のすぐ後ろの語が場面の名前
  * （gate の前には --json・--actor agent などのオプションが入る）。どの場面も、割り当てた検証を回しうるので数える。
- * dg pr ready・dg pr merge などの進めるコマンドは、検証を回しても数えない（進める操作で、検証の回し直しではない）
+ * dg ready・dg merge などの進めるコマンドは、検証を回しても数えない（進める操作で、検証の回し直しではない）
  */
 function isGateVerify(words: readonly string[]): boolean {
   const dg = words.findIndex(isDgWord);

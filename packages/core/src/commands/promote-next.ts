@@ -337,7 +337,7 @@ export function backMergeStep(f: BackMergeFacts): SuggestionStep {
         `--base ${q(from)}`,
       ])} (its base is ${from}: its work branch is cut from ${from}, and its pull request goes into ${from})`,
       `Advance the new ticket with ${dg("next <new-id> --reserve")}. Its implementation: in its worktree, run git merge --no-ff ${q(f.ref)} -m "<message by the repository's convention>"${f.conflict ? ", resolve the conflict, commit" : ""}, push, and make the pull request with --base ${q(from)}`,
-      `Merge that pull request with a merge commit, not a squash: after a person approves the merge, ${dg("pr merge <new-id> --method merge --approved-by human")} (a squash drops the merge of ${to} from the history, so ${from} would still not contain ${to} and the conflict would come back)`,
+      `Merge that pull request with a merge commit, not a squash: after a person approves the merge, ${dg("merge <new-id> --method merge --approved-by human")} (a squash drops the merge of ${to} from the history, so ${from} would still not contain ${to} and the conflict would come back)`,
       `Then call ${dg(`next ${f.id}`)} again: ${from} has moved, so its pull request is reviewed again`,
     ],
   };

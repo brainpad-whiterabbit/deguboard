@@ -5,7 +5,7 @@
 
 /**
  * 検証を回す場面。チケットの場面は、push が push の前（手元の HEAD）、review が見直し役を起動する前、ready が PR を出す前
- * （dg pr ready・dg ready）、merge がマージの前（dg pr merge・dg merge）、release がリリースの PR の先端。
+ * （dg ready）、merge がマージの前（dg merge）、release がリリースの PR の先端。
  * Iteration の場面は、audit が audit の前の base の先端、publish が公開の直前（リリースの PR をマージした後）の base の先端。
  * どれも dg gate <場面> <対象> が判定する。audit と release は、流れの関所（dg checkpoint）が覚えた結果を見る（回さない）。
  * 場面を足すときはここに足す（Workflow の形・独自の段階に使えない名前・ヘルプがここから引く）

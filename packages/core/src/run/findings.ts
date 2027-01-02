@@ -35,7 +35,7 @@ function isAcceptanceFinding(f: FindingBody): boolean {
  * 一覧を直す指摘と、直さなかった軽い指摘に分ける。
  * fix は重い指摘と、受け入れ条件の文言に当たる軽い指摘（手直しの文に入れる。the "Findings to fix" section of `dg guide review`）。
  * unfixedLight は残りの軽い指摘（参考節との食い違いを含む）。親が手直しに渡す軽い指摘は run handoff で dg に伝える（t639）ので、
- * dg pr ready は伝えられなかった残りを PR の本文に書く（「直さなかった軽い指摘」。直す役が直したかは見分けられないので、渡したものは直したかによらず外す）
+ * dg ready は伝えられなかった残りを PR の本文に書く（「直さなかった軽い指摘」。直す役が直したかは見分けられないので、渡したものは直したかによらず外す）
  */
 export function splitFindings<F extends FindingBody>(
   findings: readonly F[],
@@ -168,7 +168,7 @@ export interface UnresolvedFindings {
   latest: string[] | null;
   /** latest のうち、親が手直しに渡したもの（dg run handoff） */
   handed: string[];
-  /** 作業ブランチの回の、手直しに渡さなかった軽い指摘（dg pr ready が PR の本文に足すものと同じ） */
+  /** 作業ブランチの回の、手直しに渡さなかった軽い指摘（dg ready が PR の本文に足すものと同じ） */
   unfixed_light: string[];
 }
 
@@ -189,7 +189,7 @@ export function unresolvedFindings(
   };
 }
 
-/** PR の本文に書き足す節の印。dg pr ready が書き直すときは、この印の間を入れ替える（もとの本文は残す） */
+/** PR の本文に書き足す節の印。dg ready が書き直すときは、この印の間を入れ替える（もとの本文は残す） */
 export const UNFIXED_LIGHT_BEGIN = "<!-- dg:unfixed-light-findings:begin -->";
 export const UNFIXED_LIGHT_END = "<!-- dg:unfixed-light-findings:end -->";
 

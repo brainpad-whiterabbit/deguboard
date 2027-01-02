@@ -393,7 +393,7 @@ export interface OperationPolicy {
  * - hooks_uninstall：フックを外す。dg を経由しない書き込みと PR の操作を止める守り（AG-10）がなくなる
  * - uninstall：このクローンから deguboard を外す（dg uninstall）。フックも外れ、手元のデータと個人の設定が消える（commands/uninstall.ts）
  * - lower_gate：チケットの品質ゲートの段を下げる。判定する条件が減る
- * - merge_over_gate：品質ゲートを満たさない PR のマージ。dg pr merge は主体によらず承認者（--approved-by）を求める（commands/pr.ts）
+ * - merge_over_gate：品質ゲートを満たさない PR のマージ。dg merge は主体によらず承認者（--approved-by）を求める（commands/pr.ts）
  * - drop_created_base：dg が作ったブランチを Epic・Iteration の base から外す・別の base に変える。外れると、統合の勧めと、統合するまで
  *   閉じない守りが働かなくなる（commands/close-base-judge.ts の judgeBaseChange）
  */

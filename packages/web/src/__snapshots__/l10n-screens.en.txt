@@ -315,7 +315,7 @@ commit.mode
 [aria-label] What the chosen values do
 manual
 Commit only on dg commit and immediate operations, which also commit the changes left in the working tree. While uncommitted changes remain, dg sync does not take remote changes in
-each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations (while uncommitted changes remain, dg sync does not take remote changes in). Immediate operations (creating, claiming, starting or reopening an Iteration, or a dg ticket move that adds the ticket to an Iteration or starts one; recording an approval given with --approved-by, the reason of --override, or --auto, except by dg pr ready and dg pr merge, which record it on the PR; recording a checkpoint, the Workflow, or a merge by dg merge; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree
+each: commit on every write / batch: leave changes in the working tree; dg commit, dg sync, and immediate operations commit them together / manual: only dg commit and immediate operations (while uncommitted changes remain, dg sync does not take remote changes in). Immediate operations (creating, claiming, starting or reopening an Iteration, or a dg ticket move that adds the ticket to an Iteration or starts one; recording an approval given with --approved-by, the reason of --override, or --auto, except by dg ready and dg merge when review.mode is pr, which record it on the PR; recording a checkpoint, the Workflow, or a merge that dg merge makes when review.mode is local; and changing where the data is kept) commit and push at once in every mode, together with the changes left in the working tree
 Push mode
 [title] Reset to default auto
 [aria-label] Reset to Default
@@ -367,7 +367,7 @@ local
 Whether review and merge go through GitHub pull requests
 Details
 review.mode
-pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). dg pr ready and dg pr merge are refused: in their place, dg ready moves a ticket to review and dg merge squashes its work branch into the base branch on this machine, after the same quality gate (dg merge --help). dg does not switch to local by itself when gh fails
+pr: review, the quality gate, and merge go through a GitHub pull request, which dg reads and advances with gh / local: no pull request is used, for a repository with no remote or with a remote that is not GitHub. dg never calls gh: reconcile uses only the Git facts, and dg gate judges the tip of the work branch instead of a pull request (dg gate --help). Instead of advancing a pull request, dg ready moves a ticket to review and dg merge squashes its work branch into the base branch on this machine, after the same quality gate (dg merge --help). dg does not switch to local by itself when gh fails
 Review finding categories treated as heavy
 [title] Reset to default Empty
 [aria-label] Reset to Default
@@ -678,11 +678,11 @@ squash
 (default)
 merge
 rebase
-[title] Merge method dg pr merge uses by default
-Merge method dg pr merge uses by default
+[title] Merge method dg merge uses for a PR by default
+Merge method dg merge uses for a PR by default
 Details
 merge.method
-Merge method dg pr merge uses when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase)
+Merge method dg merge uses for a pull request when --method is omitted and the ticket is not a promote ticket, whose pull request goes in with a merge commit (squash, merge, or rebase). When review.mode is local it is not read: dg merge always squashes
 Delete the work branch after merging
 [title] Reset to default false
 [aria-label] Reset to Default
@@ -692,11 +692,11 @@ Modified
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Setting merge.delete_branch)
 Off
-[title] Delete the work branch and its worktree when dg pr merge or dg merge merges
-Delete the work branch and its worktree when dg pr merge or dg merge merges
+[title] Delete the work branch and its worktree when dg merge merges
+Delete the work branch and its worktree when dg merge merges
 Details
 merge.delete_branch
-Whether dg pr merge (dg merge when review.mode is local) also deletes the worktree and the local and remote work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done
+Whether dg merge also deletes the worktree and the local and remote work branch when --delete-branch is omitted, and whether dg sync deletes the worktree and work branch that remain when it moves a ticket to done
 Update the local base branch after merging
 [title] Reset to default true
 [aria-label] Reset to Default
@@ -712,7 +712,7 @@ Change for me only
 Fast-forward the local base branch after a PR is merged
 Details
 merge.update_base
-Whether dg pr merge, after it merges, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. dg merge (review.mode local) always advances it as part of the merge
+Whether dg merge, after it merges a pull request, and dg sync, when it moves a ticket to done, fetch the base branch and fast-forward the local base branch to it (in the worktree that has it checked out, or only the ref when none has). When it cannot be fast-forwarded, nothing is changed and warnings give the reason and the command to do it by hand. false leaves the local base branch untouched. When review.mode is local, dg merge always advances it as part of the merge
 Tickets
 3 settings
 3 changed

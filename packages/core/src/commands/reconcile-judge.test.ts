@@ -1073,7 +1073,7 @@ describe("base の付け替え（積み上げた作業。TK-15）", () => {
     expect(
       retargetPrWarning(retarget, 12, "gh is not installed", "gh pr edit 12 --base main"),
     ).toBe(
-      `${lead}, but PR #12 could not be pointed at main (gh is not installed). Point it there with gh pr edit 12 --base main; dg pr ready refuses a PR whose base is not the ticket's`,
+      `${lead}, but PR #12 could not be pointed at main (gh is not installed). Point it there with gh pr edit 12 --base main; dg ready refuses a PR whose base is not the ticket's`,
     );
   });
 

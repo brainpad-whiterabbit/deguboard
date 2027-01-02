@@ -1,5 +1,5 @@
 // 持ち主のない保留の見直しの結果を、見直しの記録として数える（RN-9、ADR-025。t699）。dg next の段階と dg gate の review・fix_rounds が
-// 同じ関数を読み、どちらも何も書かない。dg sync と dg pr ready は同じ判定で記録を Git に書き、保留をその Run に結び付ける
+// 同じ関数を読み、どちらも何も書かない。dg sync と dg ready は同じ判定で記録を Git に書き、保留をその Run に結び付ける
 // （recordOrphanReviews。t700）。書いた後は保留が残らないので、書く前と同じ見直しを Git の Run から数える。
 // 数える判定（どの保留を数えるか、いつ数えないか、push の区切り）は orphan-review-judge.ts の countOrphanReviews にあり、
 // ここは事実（サブエージェントが動いているか・保留の回・コミットの時刻）を集めて渡すことと、記録を書くことだけをする
@@ -95,7 +95,7 @@ export async function recordOrphanReviews(
     out.linked.push(run);
   }
   // 結び付けで外れる保留の回（同じ push の後に書き直された回）は、データのブランチの一覧からも同じ書き込みで外す。
-  // 残すと、書き直す前の一覧の軽い指摘まで dg pr ready が PR の本文に書く
+  // 残すと、書き直す前の一覧の軽い指摘まで dg ready が PR の本文に書く
   await dropListedRounds(
     ctx.repo,
     ticket.id,
@@ -125,7 +125,7 @@ export async function dropAdoptedRounds(
     );
   } catch (e) {
     warnings.push(
-      `Could not drop the rewritten review findings of ${ticket} from the review list (${e instanceof Error ? e.message : String(e)}), so dg pr ready may add light findings of the earlier list to the PR body`,
+      `Could not drop the rewritten review findings of ${ticket} from the review list (${e instanceof Error ? e.message : String(e)}), so dg ready may add light findings of the earlier list to the PR body`,
     );
   }
 }

@@ -4,7 +4,7 @@
 
 ## 要約
 
-PR を進めるのは dg のコマンド（`dg pr ready`・`dg pr merge`）だけにし、品質ゲートをチケットの段（`high`・`low`・`free`）の条件で満たすときだけ gh を呼ぶ。PR を使わない形の ready（`dg ready`）は [ADR-038](ADR-038-review-mode.md) が決める。品質ゲートが回す検証は、Workflow が場面に割り当てたコマンドだけで、設定を読めなければ通さない。audit とリリースの関所は、その場面の検証が今の先端で通っていなければ拒む。検証を回す段のマージは、先端が base の今の先端を含むことも条件にし（統合チケットの base の条件は [ADR-040](ADR-040-promote.md)）、これは承認でも越えない。満たさない PR のマージは、人が承認したときだけ同じコマンドが行う。緩めると守りが崩れる操作（フックを外す・クローンから deguboard を外す・段を下げる・`workflow.yaml` の書き換え・品質ゲートを越えるマージ・dg が作った base を外す）は Core に固定し、設定でも `workflow.yaml` でも緩められない。ツールを使う前のフックは語の有無で粗く止め、フックをすり抜けた変更は、データの dg の外の変更として事後の検査が見つけて書き込みを止める。
+PR を進めるのは dg のコマンド（`dg ready`・`dg merge`）だけにし、品質ゲートをチケットの段（`high`・`low`・`free`）の条件で満たすときだけ gh を呼ぶ。コマンドは PR を使わない形（`review.mode` が `local`）と同じ 1 組で、どちらの動きをするかは dg が `review.mode` から決める（打つ側に選ばせると、合わない方は拒むだけの道になるため。PR を使わない形の動きは [ADR-038](ADR-038-review-mode.md)）。品質ゲートが回す検証は、Workflow が場面に割り当てたコマンドだけで、設定を読めなければ通さない。audit とリリースの関所は、その場面の検証が今の先端で通っていなければ拒む。検証を回す段のマージは、先端が base の今の先端を含むことも条件にし（統合チケットの base の条件は [ADR-040](ADR-040-promote.md)）、これは承認でも越えない。満たさない PR のマージは、人が承認したときだけ同じコマンドが行う。緩めると守りが崩れる操作（フックを外す・クローンから deguboard を外す・段を下げる・`workflow.yaml` の書き換え・品質ゲートを越えるマージ・dg が作った base を外す）は Core に固定し、設定でも `workflow.yaml` でも緩められない。ツールを使う前のフックは語の有無で粗く止め、フックをすり抜けた変更は、データの dg の外の変更として事後の検査が見つけて書き込みを止める。
 
 ## 背景
 
@@ -19,16 +19,16 @@ PR を進めるのは dg のコマンド（`dg pr ready`・`dg pr merge`）だ�
 
 ### PR を進める正しい道は dg のコマンド
 
-- エージェントが PR を ready にするのは `dg pr ready <ticket>`、マージするのは `dg pr merge <ticket>` で行う。どちらも `dg gate` と同じ判定を満たすときだけ gh を引数配列で呼び、満たさなければ gh を呼ばずに `GATE_FAILED` で満たさない条件と理由を返す。PR の番号はチケットから引く
+- エージェントが PR を ready にするのは `dg ready <ticket>`、マージするのは `dg merge <ticket>` で行う。どちらも `dg gate` と同じ判定を満たすときだけ gh を引数配列で呼び、満たさなければ gh を呼ばずに `GATE_FAILED` で満たさない条件と理由を返す。PR の番号はチケットから引く
 - 判定する条件はチケットの `gate`（品質ゲートの段、TK-9）で決める。`high`（既定）はすべての条件、`low` は見直しを除く条件、`free` は PR が開いていることと衝突しないことだけを判定する。判定しない条件の材料は読まない
 - 品質ゲートの検証は場面ごとに判定する（`dg gate <場面> <対象>`。場面の一覧は `core/model/verify.ts`）。回すのは、Workflow の `verify` がその場面に割り当てた名前の、config の `verify` のコマンドだけ（置き場所の理由は [ADR-003](ADR-003-status-and-workflow.md)）。ready と merge は段の条件に検証を足し、ほかの場面は検証だけを判定する
 - audit・release・publish の場面は、マージの検証が回さない全体の検証を dg が確かめる場所にする。見る先は、audit が base の先端、release がリリースの PR の先端（PR が先にマージされてチケットが done なら、マージ後の base の先端）、publish がマージ後の base の先端。audit の関所（入る関所と終わりの関所）と release の関所は検証を回さず、今の先端で通った結果を覚えていなければ、人の呼び出しでも記録せずに拒む。今の先端は取り込んで読み、取り込めなければ拒む。release の関所は、リリースの PR のチケットが 1 つもないときも拒む。publish は関所を持たず、リリースの手順が公開の前に回す
 - 割り当てのない場面は、何も回さなかったと示して通す。config にない名前を指す場面と、config.yaml か workflow.yaml を読めないときは、何も回さずに通さない
 - 通った結果は覚え、使い回し方を検証ごとに選ぶ（config の `reuse`）。既定は、同じコミットと同じコマンドなら場面が違っても回し直さず、tree が同じでもコミットが違えば使い回さない。tree が同じなら使い回す・毎回回す、も選べる。ready と merge のコマンドが回して通った回は、場面・名前・コマンド・コミットと合わせてチケットに残す（TK-18）
 - 検証を回す段（`high`・`low`）のマージは、作業ブランチの先端が base の今の先端を含むことも条件にする（統合チケットが含まなくても満たす場合は [ADR-040](ADR-040-promote.md)）。base が進んでいたら、base を取り込んで push し直した先端で検証を回し直す。取り込みは ready の前に済ませる。マージした後の検証はしない
-- 品質ゲートを通った PR のマージは、review → done の境目の値で判定する。承認を求める値なら、人が承認したときだけ agent が `dg pr merge` に承認者を渡して行い、承認者を PR に残す。断られたらマージせずに待つ。聞かずにマージするのは、値が承認を求めないときと、値が `ask_unless_auto` で人が `--auto` で始めた流れのときだけで、後者は承認者にエージェントを残す（[ADR-030](ADR-030-flow-and-guide-in-core.md)）。リリースの PR は `flow.release` の値で判定する（既定を決める原則は [ADR-003](ADR-003-status-and-workflow.md)、値の正本は `core/workflow/resolve.ts`）
+- 品質ゲートを通った PR のマージは、review → done の境目の値で判定する。承認を求める値なら、人が承認したときだけ agent が `dg merge` に承認者を渡して行い、承認者を PR に残す。断られたらマージせずに待つ。聞かずにマージするのは、値が承認を求めないときと、値が `ask_unless_auto` で人が `--auto` で始めた流れのときだけで、後者は承認者にエージェントを残す（[ADR-030](ADR-030-flow-and-guide-in-core.md)）。リリースの PR は `flow.release` の値で判定する（既定を決める原則は [ADR-003](ADR-003-status-and-workflow.md)、値の正本は `core/workflow/resolve.ts`）
 - 段の条件を満たさない PR を ready にするときは、人が gh を打つ
-- PR を使わない形（`review.mode` が `local`）の ready（`dg ready`）と、その判定と理由は [ADR-038](ADR-038-review-mode.md) が決める
+- PR を使わない形（`review.mode` が `local`）の `dg ready`・`dg merge` の動きと、コマンドを 1 組にする理由は [ADR-038](ADR-038-review-mode.md) が決める
 
 ### 緩めると守りが崩れる操作は Core に固定する
 
@@ -38,7 +38,7 @@ PR を進めるのは dg のコマンド（`dg pr ready`・`dg pr merge`）だ�
 - このクローンから deguboard を外す（`dg uninstall`）：人だけ。エージェントの呼び出しは拒否する。何も消さない `--dry-run` は誰でも通る。消すのはクローンの中のものだけで、リモートのデータブランチ・リモートの登録・コミットした共有のファイルには触れず、残すものと手で消すコマンドを返す
 - チケットの段を下げる（`dg ticket update --gate`）：人だけ。エージェントの呼び出しは拒否する。上げるのは誰でもできる。`high` より下の段での起票（`dg ticket create`・`dg ticket import`）は下げる操作に数えず、`governance.create` で判定する。起票は既定で人がチケットごと承認し、段もそのとき人が見るため
 - `workflow.yaml` の書き換え（`dg workflow set`）：エージェントにはいつも人の承認（`--approved-by`）を求め、承認者をコミットに残す。聞かずに進める流れ（`--auto`）でも求める（`workflow set` は `--auto` を受けない）
-- 段の条件を満たさない PR のマージ（`dg pr merge`）：呼ぶ主体によらず、いつも人の承認（`--approved-by`）を求める。エージェントは満たさない条件を示して人に聞く。承認者を渡さなければ何も越えず、越えた条件は承認者と一緒に PR に残す
+- 段の条件を満たさない PR のマージ（`dg merge`）：呼ぶ主体によらず、いつも人の承認（`--approved-by`）を求める。エージェントは満たさない条件を示して人に聞く。承認者を渡さなければ何も越えず、越えた条件は承認者と一緒に PR に残す
 - dg が作った base を Epic・Iteration から外す・変える（`dg epic update --base`・`dg iteration update --base`）：エージェントにはいつも人の承認を求める（条件と理由は [ADR-040](ADR-040-promote.md)）
 - 承認があっても越えないのは、PR が開いていること・base と衝突しないこと・判定した先端への固定・先端が base の今の先端を含むこと。ほかの条件（検証・見直し・手直しの回数・受け入れ条件）は承認で越える
 
@@ -59,7 +59,7 @@ PR を進めるのは dg のコマンド（`dg pr ready`・`dg pr merge`）だ�
 
 止める語と除く形・gh や git の引数・検査の条件と確かめない場面・基準の形・拒む文と戻し方は、次のコードとテストが正本で、「なぜ」はそのコメントとテスト名にある。
 
-- `packages/core/src/commands/pr.ts`（`dg pr ready`・`dg pr merge`）・`packages/core/src/commands/advance.ts`（`passGate`）・`packages/core/src/commands/gate.ts`（`judgeGateWithVerify`）・`packages/core/src/commands/gate-check.ts`（場面の検証）・`packages/core/src/model/verify.ts`（場面と、回すものの決め方）・`packages/core/src/commands/gate-judge.ts`（条件の判定と、越える条件・止める条件）
+- `packages/core/src/commands/ready.ts`・`merge.ts`（`dg ready`・`dg merge` の入口）・`packages/core/src/commands/pr.ts`（PR を進める処理）・`packages/core/src/commands/advance.ts`（`passGate`）・`packages/core/src/commands/gate.ts`（`judgeGateWithVerify`）・`packages/core/src/commands/gate-check.ts`（場面の検証）・`packages/core/src/model/verify.ts`（場面と、回すものの決め方）・`packages/core/src/commands/gate-judge.ts`（条件の判定と、越える条件・止める条件）
 - `packages/core/src/workflow/resolve.ts`（`CORE_FIXED`）・`packages/core/src/commands/permission.ts`（`requireOperation`）・`packages/core/src/commands/governance.test.ts`・`packages/core/src/commands/uninstall.ts`（`dg uninstall`）とそのテスト
 - `packages/core/src/commands/pre-tool-use.ts`（`advancesPrOutsideDg`・`touchesDataDir`・`toolDenyReason`）・`packages/core/src/commands/turn-stopped.ts`（Stop の処理。`runTurnStopped`）
 - `packages/core/src/git/outside.ts`（基準と比べ方・戻し方）・`packages/core/src/git/write.ts`（`withWriteLock`）・`packages/core/src/commands/define.ts`（`runCommand` の検査）

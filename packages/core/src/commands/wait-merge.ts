@@ -25,7 +25,7 @@ const NOTHING_LEFT =
  * --auto の道は文で添える。ゲートを満たさないマージに人の承認が要るのは Core の固定で、どの値でも変わらない
  */
 export function waitMergeStepOf({ id, pr, local, policy }: WaitMergeInput): SuggestionStep {
-  const merge = local ? `merge ${id}` : `pr merge ${id}`;
+  const merge = `merge ${id}`;
   const approved = `${merge} --approved-by human`;
   const item = local ? `The work branch of ${id}` : `PR #${pr}`;
   const gate = `gate merge ${id}`;
