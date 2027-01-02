@@ -273,7 +273,7 @@ describe("吹き出しの一覧（UI-15）", () => {
           data: input.sets.map((key) => ({
             key,
             candidates: [
-              { action: "check", label: long, skill: null, recommended: true, meaning: "" },
+              { action: "inspect", label: long, skill: null, recommended: true, meaning: "" },
             ],
             error: null,
           })),

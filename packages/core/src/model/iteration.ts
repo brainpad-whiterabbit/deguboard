@@ -9,7 +9,7 @@ export const ITERATION_STATUSES = ["planned", "active", "closed"] as const;
 /**
  * 関所を持つ流れの段階（dg checkpoint が受ける名前）。plan は Plan の承認の記録（approved_by）が受け持つので、関所を持たない
  */
-export const CHECKPOINT_STAGES = ["assign", "check", "audit", "release", "retro"] as const;
+export const CHECKPOINT_STAGES = ["assign", "inspect", "audit", "release", "retro"] as const;
 export type CheckpointStage = (typeof CHECKPOINT_STAGES)[number];
 
 /**
@@ -27,7 +27,7 @@ export function enteredStageOf(name: string): string | undefined {
 
 /**
  * 関所を通った記録（dg checkpoint が足す。EX-8）。basis は通ったときに見たもの（根拠）で、段階ごとに 1 つ：
- * assign は割り当ての候補、check はチケットの事実のハッシュ、audit は done だったチケット。release・retro と入る関所の記録は根拠を持たない。
+ * assign は割り当ての候補、inspect はチケットの事実のハッシュ、audit は done だったチケット。release・retro と入る関所の記録は根拠を持たない。
  * dg flow next は、根拠が今の事実に合う記録だけを数える（commands/flow-records.ts）
  */
 export const checkpointSchema = z.looseObject({
@@ -83,17 +83,32 @@ export const iterationSchema = iterationFields.transform(
 export type Iteration = z.output<typeof iterationSchema>;
 
 /**
+ * 点検の段階の前の名前（inspect は前は check だった）。前の名前で足した記録は、ファイルを書き換えずに、数えるときだけ今の名前で読む
+ * （countedCheckpoints）。記録は消さずに足すだけのもので、書き換えると dg history（足された行から関所を拾う）に、通っていない関所が出る。
+ * 読まないと、前の版で点検を通した Iteration が点検からやり直しになる。独自の段階には使わせない（workflow/validate.ts。記録を点検と取り違える）
+ */
+export const FORMER_INSPECT_STAGE = "check";
+const FORMER_CHECKPOINT_NAMES: ReadonlyMap<string, string> = new Map([
+  [FORMER_INSPECT_STAGE, "inspect"],
+  [enterCheckpointName(FORMER_INSPECT_STAGE), enterCheckpointName("inspect")],
+]);
+
+/**
  * 数える関所の記録（古い順）。iteration reopen より前の記録は数えない（日時で判定し、記録は消さない）。
  * 時刻は秒までなので、再開と同じ秒の記録は再開のあとに数える（閉じた Iteration を再開した直後に通った関所を落とさない。
- * 再開の前の記録が同じ秒になるには、同じ秒のうちに閉じて再開する必要がある）
+ * 再開の前の記録が同じ秒になるには、同じ秒のうちに閉じて再開する必要がある）。
+ * 前の名前の記録（FORMER_CHECKPOINT_NAMES）は、今の名前にして返す
  */
 export function countedCheckpoints(
   it: Pick<Iteration, "checkpoints" | "reopened_at">,
 ): Checkpoint[] {
   const reopened = it.reopened_at === undefined ? undefined : Date.parse(it.reopened_at);
-  return (it.checkpoints ?? []).filter(
-    (c) => reopened === undefined || Date.parse(c.at) >= reopened,
-  );
+  return (it.checkpoints ?? [])
+    .filter((c) => reopened === undefined || Date.parse(c.at) >= reopened)
+    .map((c) => {
+      const name = FORMER_CHECKPOINT_NAMES.get(c.name);
+      return name === undefined ? c : { ...c, name };
+    });
 }
 
 type ActiveCheck = Pick<Iteration, "id" | "status">;

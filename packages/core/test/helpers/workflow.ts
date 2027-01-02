@@ -27,7 +27,7 @@ export const TEST_WORKFLOW_FILE = {
   wip: { in_progress: 5, review: 3 },
   flow: {
     assign: { enter: "anyone", decide: "always_ask" },
-    check: { enter: "anyone", decide: "ask_unless_auto" },
+    inspect: { enter: "anyone", decide: "ask_unless_auto" },
     plan: "ask_unless_auto",
     audit: { enter: "anyone", decide: "always_ask" },
     release: { enter: "anyone", decide: "always_ask" },

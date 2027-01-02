@@ -171,7 +171,7 @@ describe("Skill の印の版と、今の dg との新旧（AG-2・t864）", () =
     await by("dgwork", "0.0.0");
     await by("dgplan", "0.0.0", "\nmy note\n");
     await by("dgdone", mine);
-    await by("dgcheck", mine, "\nmy note\n");
+    await by("dginspect", mine, "\nmy note\n");
     await by("dgimport", newerThan(mine));
     await by("dgaudit", newerThan(mine), "\nmy note\n");
 
@@ -184,14 +184,14 @@ describe("Skill の印の版と、今の dg との新旧（AG-2・t864）", () =
         stale: ["dgwork"],
         edited: ["dgplan"],
         sameVersion: ["dgdone"],
-        sameVersionEdited: ["dgcheck"],
+        sameVersionEdited: ["dginspect"],
       },
     ]);
     expect(staleSkillWarnings(found)).toEqual([
       `These dg Skills in ${dir} are older than this dg (an older version of dg wrote them): dgwork. Update them with dg skill install`,
       `These dg Skills in ${dir} are older than this dg and were edited by hand, so dg skill install keeps them: dgplan. To overwrite them with the current Skills, run dg skill install --force`,
       `These dg Skills in ${dir} differ from the Skills of this dg, though a dg of the same version wrote them (which is newer is unknown): dgdone. To replace them with the Skills of this dg, run dg skill install`,
-      `These dg Skills in ${dir} differ from the Skills of this dg (a dg of the same version wrote them) and were edited by hand, so dg skill install keeps them: dgcheck. To overwrite them with the Skills of this dg, run dg skill install --force`,
+      `These dg Skills in ${dir} differ from the Skills of this dg (a dg of the same version wrote them) and were edited by hand, so dg skill install keeps them: dginspect. To overwrite them with the Skills of this dg, run dg skill install --force`,
     ]);
   });
 });

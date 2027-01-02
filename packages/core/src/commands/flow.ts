@@ -32,8 +32,8 @@ import {
   assignCandidatesOf,
   auditDoneOf,
   auditedWith,
-  checkFactsOf,
-  checkedWith,
+  inspectFactsOf,
+  inspectedWith,
   enteredStages,
   flowCandidates,
   iterationCheckpoints,
@@ -53,7 +53,7 @@ import { wipCheckOf } from "./next.js";
  */
 const FLOW_STAGES = [
   "assign",
-  "check",
+  "inspect",
   "plan",
   "work",
   "audit",
@@ -69,7 +69,7 @@ export type FlowStageName = (typeof FLOW_STAGES)[number];
  */
 export const CHECKPOINT_OF: Partial<Record<FlowStageName, CheckpointStage>> = {
   assign: "assign",
-  check: "check",
+  inspect: "inspect",
   audit: "audit",
   release: "release",
 };
@@ -95,7 +95,7 @@ export interface FlowFacts {
   /** 割り当ての関所の記録が見た候補。ここにない候補（記録のあとに増えた分）だけを聞き直す */
   asked: readonly string[];
   /** 今のチケットの事実で通った点検の関所の記録がある（チケットが変わると偽に戻る） */
-  checked: boolean;
+  inspected: boolean;
   /** 今 done のチケットをすべて見た見直しの関所の記録がある（そのあとにマージされたチケットがあると偽に戻る） */
   audited: boolean;
   /** リリースの関所の記録がある（iteration reopen のあとは偽に戻る） */
@@ -153,7 +153,7 @@ const allFinished = (tickets: readonly FlowTicket[]) => isFinishedSet(tickets.ma
  * 次の同梱の段階の前に返す。同じ after のものは書いた順に 1 つずつ。関所の記録があれば終えたものとし、skip に書けば返さない。
  * after ごとの「終えた」は次のとおり（閉じた Iteration では、流れを終えた後の release・retro のあとの段階だけを返す）：
  * - assign：割り当ての規則 1 に当たらない（Iteration が決まっている）
- * - check：点検の規則 2 に当たらない
+ * - inspect：点検の規則 2 に当たらない
  * - plan：承認待ちの Plan も、Plan に入っていない todo もない（計画が残るうちは返さない）
  * - work：すべて done か abandoned（見直しの前）
  * - audit：見直しを終えた（リリースの前）
@@ -224,14 +224,14 @@ export function flowStageOf(
   }
   const afterAssign = ownBefore("assign");
   if (afterAssign) return afterAssign;
-  if (!skipped("check") && !facts.checked)
+  if (!skipped("inspect") && !facts.inspected)
     return at(
-      "check",
+      "inspect",
       2,
-      `No check checkpoint of ${s} matches the current tickets (not checked yet, or the tickets changed after the check)`,
+      `No inspect checkpoint of ${s} matches the current tickets (not inspected yet, or the tickets changed after the inspection)`,
     );
-  const afterCheck = ownBefore("check");
-  if (afterCheck) return afterCheck;
+  const afterInspect = ownBefore("inspect");
+  if (afterInspect) return afterInspect;
   const pending = skipped("plan") ? undefined : facts.pendingPlans[0];
   if (pending)
     return at("plan", 3, `Plan ${pending.id} is awaiting approval`, pending.tickets, pending.id);
@@ -323,7 +323,7 @@ export function assignTargetKinds(): FlowTargetKind[] {
       releaseScope: [],
       candidates: assignCandidatesOf({ kind, tickets: [loose] }, false),
       asked: [],
-      checked: false,
+      inspected: false,
       audited: false,
       releasePassed: false,
       passedStages: [],
@@ -338,7 +338,7 @@ export function assignTargetKinds(): FlowTargetKind[] {
 }
 
 /**
- * 段階に入るのを誰が決めるかの値（workflow.yaml の enter）。同梱の段階は関所を持つ段階（assign・check・audit・release）、
+ * 段階に入るのを誰が決めるかの値（workflow.yaml の enter）。同梱の段階は関所を持つ段階（assign・inspect・audit・release）、
  * 独自の段階はその定義の値。enter を持たない段階（plan・work・close・stop）は undefined
  */
 function enterDecisionOf(
@@ -399,7 +399,7 @@ interface FlowGuideRef {
  */
 export const FLOW_GUIDE: Record<FlowStageName, FlowGuideRef> = {
   assign: { topic: "assign", sections: ["When proposing an assignment", "Iteration"] },
-  check: { topic: "check", sections: ["Check steps"] },
+  inspect: { topic: "inspect", sections: ["Inspect steps"] },
   plan: { topic: "plan", sections: ["Flow", "Creating a Plan", "About approval"] },
   work: {
     topic: "work",
@@ -578,10 +578,10 @@ export function approvalOf(
   switch (stage) {
     case "assign":
       return judged("flow.assign", opts.flow.assign, "Rows to add", "Rows to add");
-    case "check": {
+    case "inspect": {
       const fix = judged(
-        "flow.check",
-        opts.flow.check,
+        "flow.inspect",
+        opts.flow.inspect,
         "Rows to fix, and deletions, abandoned, and closing",
         "Fix rows that have exactly one way to fix",
       );
@@ -691,7 +691,7 @@ function commandsOf(
   switch (stage.name as FlowStageName) {
     case "assign":
       return [judgedCommand(`iteration add ${s ?? "<S>"} <tickets to add…>`, approval)];
-    case "check":
+    case "inspect":
       return [dg("sync"), dg("validate"), dg("lint")];
     case "plan":
       return stage.plan
@@ -765,7 +765,7 @@ function flowFactsOf(
     releaseScope,
     candidates: flowCandidates(store, target),
     asked: [...askedCandidates([...records, ...localAssign])].sort(),
-    checked: s !== null && checkedWith(records, checkFactsOf(store, target)),
+    inspected: s !== null && inspectedWith(records, inspectFactsOf(store, target)),
     audited: s !== null && auditedWith(records, auditDoneOf(store, target)),
     releasePassed: passed(records, "release"),
     // Iteration の決まらない流れの割り当ての関所（終わりと入る）は、このマシンの記録にある
@@ -872,25 +872,25 @@ export const flowNext = defineCommand({
   positionals: ["targets"],
   group: "flow",
   summary:
-    "Return the current stage of the Iteration flow (assign → check → plan → work → audit → release, with close inside the work rule) and the next step. " +
+    "Return the current stage of the Iteration flow (assign → inspect → plan → work → audit → release, with close inside the work rule) and the next step. " +
     "The target is one Iteration, one Plan, or one or more tickets. The stage is the first of these eight rules that applies, in order " +
     "(1 assign: some candidate has not been seen by an assign checkpoint, <S> is not audited, and --no-assign is not given / " +
-    "2 check: no check checkpoint matches the current tickets / 3 plan: an approval-waiting Plan includes the target / 4 work: an approved Plan that includes the target has unfinished tickets, and if none, an approved open Plan that includes the target is finished (close: plan close) / " +
+    "2 inspect: no inspect checkpoint matches the current tickets / 3 plan: an approval-waiting Plan includes the target / 4 work: an approved Plan that includes the target has unfinished tickets, and if none, an approved open Plan that includes the target is finished (close: plan close) / " +
     "5 plan: an open Plan does not include some todo / 6 audit: all tickets of <S> are done or abandoned but not yet audited / 7 release: the same, and audited. Tickets labeled release-<S> (the release tickets that the release steps file: the PR ticket, the publishing ticket, and a promote ticket for each branch that the release merges first) are not counted in 6 and 7 nor planned in 5, so release keeps returning until <S> is closed / 8 stop. If <S> is closed, nothing is assigned, and the flow stops as finished before 6 and 7). " +
-    "Whether assign, check, and audit are finished is read from the checkpoint records of <S> (checkpoints of the Iteration, added by dg checkpoint), so a flow goes on from where it was across conversations, people, and machines. A record counts only while its basis holds, and records from before dg iteration reopen are not counted. " +
+    "Whether assign, inspect, and audit are finished is read from the checkpoint records of <S> (checkpoints of the Iteration, added by dg checkpoint), so a flow goes on from where it was across conversations, people, and machines. A record counts only while its basis holds, and records from before dg iteration reopen are not counted. " +
     "Assign: the candidates are the unfinished target tickets that are not in an Iteration, for a ticket or Plan target only. An Iteration target has no candidates, so it never returns assign (putting other todos into the Iteration is left to the assignment steps, dg guide assign, when a person asks for it), and --no-assign has a meaning only for a ticket or Plan target. A record holds the candidates it saw, and only candidates that no record has seen are asked about. " +
-    "Check: a record holds a hash of the tickets (which tickets there are, and each one's title, body without the acceptance marks, priority, labels, dependencies, Epic, and Iteration; not its Status, assignee, branch, PR, or gate level), and it stops counting when they change. " +
+    "Inspect: a record holds a hash of the tickets (which tickets there are, and each one's title, body without the acceptance marks, priority, labels, dependencies, Epic, and Iteration; not its Status, assignee, branch, PR, or gate level), and it stops counting when they change. " +
     "Audit (audited): a record holds the done tickets, and it stops counting when a ticket that it did not see is done (tickets labeled audit-<S> or release-<S> are not looked at, so merging the audit's own fixes does not ask for another audit). " +
     "The stage's steps pass the checkpoint with the command in checkpoint (null when the stage has none, and for release once it is passed). If it is not passed, the same stage is returned again. " +
-    "Entering a stage: a stage that has an enter value (flow.<stage>.enter in dg workflow show; assign, check, audit, release, and a stage of your own have one) is returned first as its entry checkpoint, with enter true: guide is how to pass it (a section of dg guide all), commands is empty (but see the audit scene below), checkpoint is dg checkpoint <stage> <target> --enter with the flags that fit the value, and approval comes from the enter value (approval.value is flow.<stage>.enter: <value>). The value says only who may pass it: with anyone, an agent runs checkpoint without asking, and the record still tells when the stage was entered and by whom. The stage's own guide, commands, and checkpoint are returned only once an entry record of the stage counts; the record has no basis, so it counts until dg iteration reopen, and a stage that comes back (a check after the tickets changed, an audit after a merge) is not asked about again. While a person has not approved, or has declined, no record is added, so the same entry checkpoint is returned and the stage is not skipped. The entry checkpoint of release is not returned once the release checkpoint is passed, nor that of a stage whose enter is anyone once the stage's own checkpoint is passed (earlier versions of dg did not return an entry checkpoint for anyone, so an Iteration in progress has no entry record). " +
+    "Entering a stage: a stage that has an enter value (flow.<stage>.enter in dg workflow show; assign, inspect, audit, release, and a stage of your own have one) is returned first as its entry checkpoint, with enter true: guide is how to pass it (a section of dg guide all), commands is empty (but see the audit scene below), checkpoint is dg checkpoint <stage> <target> --enter with the flags that fit the value, and approval comes from the enter value (approval.value is flow.<stage>.enter: <value>). The value says only who may pass it: with anyone, an agent runs checkpoint without asking, and the record still tells when the stage was entered and by whom. The stage's own guide, commands, and checkpoint are returned only once an entry record of the stage counts; the record has no basis, so it counts until dg iteration reopen, and a stage that comes back (an inspection after the tickets changed, an audit after a merge) is not asked about again. While a person has not approved, or has declined, no record is added, so the same entry checkpoint is returned and the stage is not skipped. The entry checkpoint of release is not returned once the release checkpoint is passed, nor that of a stage whose enter is anyone once the stage's own checkpoint is passed (earlier versions of dg did not return an entry checkpoint for anyone, so an Iteration in progress has no entry record). " +
     "When the Workflow's verify assigns a verification to the audit scene (dg workflow show), commands of the audit stage start with dg gate audit <S>, both in the return of its entry checkpoint and in the return of its steps (so also for an audit that comes back after a merge, which has no entry checkpoint): run it first, because the audit checkpoints are refused until that verification has passed on the current tip of base (dg checkpoint --help). A board that assigns nothing to the audit scene gets no such command. " +
     "For a ticket or Plan target, <S> is the ticket's Iteration (only when it is a single one), and audit and release apply only when all tickets in that Iteration are finished. The records are kept on an Iteration, so when no single Iteration is determined, only rule 1 applies (the assign stage decides the Iteration, and its checkpoint is recorded on this machine only), and otherwise the flow stops. " +
     "Stages in skip under flow of workflow.yaml are skipped without reading their rules. " +
     "A stage of your own (a stage in flow of workflow.yaml with decide, after, and guide) is returned once the bundled stage in its after is finished or skipped, before the next bundled stage, until its checkpoint is passed (dg checkpoint <its name>; the record has no basis, so it counts until dg iteration reopen); stages with the same after come one at a time in the order written. " +
-    "The bundled stage counts as finished like this: assign and check when their rules 1 and 2 do not apply; plan when no Plan waits for approval and every todo is in an open Plan (so before the work); work when all tickets of <S> are done or abandoned (before the audit); audit when it is audited (before the release); release when <S> is closed; retro when <S> is closed and the retro checkpoint is passed (flow next does not return the retrospective itself). On a closed <S>, only the stages after release and retro are returned. " +
+    "The bundled stage counts as finished like this: assign and inspect when their rules 1 and 2 do not apply; plan when no Plan waits for approval and every todo is in an open Plan (so before the work); work when all tickets of <S> are done or abandoned (before the audit); audit when it is audited (before the release); release when <S> is closed; retro when <S> is closed and the retro checkpoint is passed (flow next does not return the retrospective itself). On a closed <S>, only the stages after release and retro are returned. " +
     "For such a stage, stage.name is its name, stage.after its after, and stage.rule null; guide.text is the document in its guide as written (config values are not filled in), guide.path its path from the top of the repository (read that file to read it again; guide.command is null), commands is empty, checkpoint is its checkpoint command, and approval comes from its decide (approval.value is flow.<name>.decide: <value>). If the document is missing or cannot be read (outside the repository, not a regular file, or over 64 KiB), the stage is still returned with an empty guide.text and a warning. " +
     "If the facts (tickets, Plans, Runs, checkpoint records) have not changed for the same stage as the previous return, it returns stop (repeated is the stage). The previous return is remembered for each target on this machine (deguboard-local/flow/, not shared), and it is forgotten when stop is returned, so the call after a stop works the stage out again. Returns the stage's section (guide), the commands to call (commands; with --gate, the work stage sets the level on tickets whose level differs before next; when that lowers the level, the entry is a sentence to ask a person to run the command, because only a person can lower it), and whether approval is needed (approval). " +
-    "The Workflow's values decide approval (dg workflow show): flow.assign, flow.check, flow.plan, flow.audit, and flow.release for their stages (the enter value for an entry checkpoint), and the decide of the review → done boundary for the merges of the work stage. approval.value is that value, and approval.agent is what it means for an agent in this call: allow (go ahead without asking), approval (ask a person first; required is true), or reject (only a person does it; required is true). --auto goes ahead without asking only where the value is ask_unless_auto: auto_ok is then true, and the judged commands carry --auto (iteration add, plan approve, and the checkpoint), which records the agent as the approver. A value of always_ask is asked with --auto too. A judged command (in commands or checkpoint) that carries --approved-by human is run only after a person approves approval.what. In the check stage the value decides only the rows to fix; deletions, abandoned, and closing are always asked. " +
+    "The Workflow's values decide approval (dg workflow show): flow.assign, flow.inspect, flow.plan, flow.audit, and flow.release for their stages (the enter value for an entry checkpoint), and the decide of the review → done boundary for the merges of the work stage. approval.value is that value, and approval.agent is what it means for an agent in this call: allow (go ahead without asking), approval (ask a person first; required is true), or reject (only a person does it; required is true). --auto goes ahead without asking only where the value is ask_unless_auto: auto_ok is then true, and the judged commands carry --auto (iteration add, plan approve, and the checkpoint), which records the agent as the approver. A value of always_ask is asked with --auto too. A judged command (in commands or checkpoint) that carries --approved-by human is run only after a person approves approval.what. In the inspect stage the value decides only the rows to fix; deletions, abandoned, and closing are always asked. " +
     "When a column is over its WIP limit (wip in workflow.yaml), it warns the same way as dg next, and the work stage puts first in commands a step to advance tickets in the columns further along (starting is not refused). The work stage's plan show and next in commands carry --reserve, so that the session that runs them reserves the Plan and its tickets before claiming (see dg next --help). Writes no data (only the memory of the previous return, under deguboard-local)",
   input: z.object({
     targets: z

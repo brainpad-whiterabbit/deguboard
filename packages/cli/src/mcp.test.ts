@@ -522,12 +522,14 @@ describe("dg mcp", () => {
     const first = await cli(["flow", "next", "t1", "t2"]);
     expect(first.data.stage).toMatchObject({ name: "assign", rule: 1, tickets: ["t2"] });
     expect(await viaMcp()).toEqual(first);
-    expect((await cli(["flow", "next", "t1", "t2", "--no-assign"])).data.stage.name).toBe("check");
+    expect((await cli(["flow", "next", "t1", "t2", "--no-assign"])).data.stage.name).toBe(
+      "inspect",
+    );
     // 割り当ての関所を通すと、どちらの入口も点検を返す
     await cli(["checkpoint", "assign", "t1", "t2"]);
-    const checked = await cli(["flow", "next", "t1", "t2"]);
-    expect(checked.data.stage.name).toBe("check");
-    expect(await viaMcp()).toEqual(checked);
+    const inspected = await cli(["flow", "next", "t1", "t2"]);
+    expect(inspected.data.stage.name).toBe("inspect");
+    expect(await viaMcp()).toEqual(inspected);
   });
 
   it("ask は設定の項目（--key）で CLI の --json と MCP が同じ依頼文を返し、スキーマにない項目はどちらも使い方の誤りになる", async () => {

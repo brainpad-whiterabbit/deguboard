@@ -213,7 +213,7 @@ describe("左パネルのカンバンから頼む（UI-15）", () => {
     await waitFor(() => expect(items()[0]).toBe("進めるおすすめ"));
     fireEvent.click(within(menu()).getByRole("menuitem", { name: "点検する" }));
     await waitFor(() => expect(copied).toHaveLength(2));
-    expect(copied[1]).toBe("/dgcheck t3");
+    expect(copied[1]).toBe("/dginspect t3");
     await waitFor(() =>
       expect(within(composer()).getByRole("status").textContent).toContain("コピーしました"),
     );
@@ -582,9 +582,9 @@ describe("言語を切り替えたあとに遅れて届いた候補（見直し�
         key,
         candidates: [
           {
-            action: "check",
-            label: `${language}-check`,
-            skill: "/dgcheck",
+            action: "inspect",
+            label: `${language}-inspect`,
+            skill: "/dginspect",
             recommended: true,
             meaning: "",
           },
@@ -615,9 +615,9 @@ describe("言語を切り替えたあとに遅れて届いた候補（見直し�
     const link = screen.getByText("画面").closest("a")!;
     link.focus();
     fireEvent.keyDown(link, { key: "F10", shiftKey: true });
-    await waitFor(() => expect(items().some((t) => t?.includes("en-check"))).toBe(true));
+    await waitFor(() => expect(items().some((t) => t?.includes("en-inspect"))).toBe(true));
     await act(async () => release());
-    expect(items().some((t) => t?.includes("ja-check"))).toBe(false);
-    expect(items().some((t) => t?.includes("en-check"))).toBe(true);
+    expect(items().some((t) => t?.includes("ja-inspect"))).toBe(false);
+    expect(items().some((t) => t?.includes("en-inspect"))).toBe(true);
   });
 });

@@ -466,7 +466,7 @@ heavy
 詳しく
 metrics.read_transcripts
 metrics.read_transcripts
-検査とテストに数えるコマンドに足すもの
+検証とテストに数えるコマンドに足すもの
 [title] 既定の 空 に戻す
 [aria-label] 既定に戻す
 ↺
@@ -478,8 +478,8 @@ metrics.read_transcripts
 [aria-label] 項目
 [placeholder] 例 mise run test
 足す
-[title] Run の check_seconds で、検査とテストに数えるコマンドに足すもの
-Run の check_seconds で、検査とテストに数えるコマンドに足すもの
+[title] Run の check_seconds で、検証とテストに数えるコマンドに足すもの
+Run の check_seconds で、検証とテストに数えるコマンドに足すもの
 詳しく
 metrics.check_commands
 空のとき: 既定のコマンドだけを数える
@@ -716,10 +716,10 @@ merge.update_base
 3 項目
 変更 3
 優先度 high の判断基準
-[title] 既定の 利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検査が通らない・ほかのチケットを止めている に戻す
+[title] 既定の 利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検証が通らない・ほかのチケットを止めている に戻す
 [aria-label] 既定に戻す
 ↺
-[title] 既定は 利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検査が通らない・ほかのチケットを止めている
+[title] 既定は 利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検証が通らない・ほかのチケットを止めている
 変更あり
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（設定の項目 priority.high）
@@ -961,23 +961,23 @@ always_ask
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 flow.assign）
 点検
-check
+inspect
 入る
 聞かない
 終わり
 auto 以外
 入る
-flow.check.enter
+flow.inspect.enter
 だれでも
 anyone
 [title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（Workflow の項目 flow.check.enter）
+[aria-label] エージェントに頼む（Workflow の項目 flow.inspect.enter）
 終わり
-flow.check
+flow.inspect
 エージェントは --auto のほかは人に聞く
 ask_unless_auto
 [title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（Workflow の項目 flow.check）
+[aria-label] エージェントに頼む（Workflow の項目 flow.inspect）
 計画
 plan
 入る
@@ -1821,7 +1821,7 @@ Iteration の見出し s1
 検討する
 [title] /dgchange: 人が頼んだ直す・閉じる・再開・やめる・done の取り消しを、前提を確かめてから dg の 1 回の呼び出しで行います。
 閉じる
-[title] /dgcheck: チケット・Epic・Iteration・Plan を点検し、直す案を示して承認を得てから直します。
+[title] /dginspect: チケット・Epic・Iteration・Plan を点検し、直す案を示して承認を得てから直します。
 点検する
 [title] /dgexplain: チケット・Epic・Iteration の中身を、要約・文字の図・具体例・用語の言い換えで、データもファイルも書き換えずに説明します。
 説明する

@@ -2,7 +2,7 @@
 
 import type { AskCandidate } from "./types.js";
 
-/** 候補の title。Skill の 1 文があれば「/dgcheck: 文」、なければ Skill の名前、Skill を使わない候補は `noSkill`（画面の言語で渡す） */
+/** 候補の title。Skill の 1 文があれば「/dginspect: 文」、なければ Skill の名前、Skill を使わない候補は `noSkill`（画面の言語で渡す） */
 export function candidateTitle(
   c: Pick<AskCandidate, "skill" | "skill_summary">,
   noSkill: string,

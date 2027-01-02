@@ -483,7 +483,7 @@ describe("HTTP サーバー", () => {
     await post(s, "iteration.add", { iteration: "s1", tickets: ["t1"] });
     const viaHttp = await post(s, "flow.next", { targets: ["s1"] });
     expect(viaHttp.status).toBe(200);
-    expect(viaHttp.body.data.stage).toMatchObject({ name: "check", rule: 2 });
+    expect(viaHttp.body.data.stage).toMatchObject({ name: "inspect", rule: 2 });
     const ctx = await openContext({ cwd: f.cloneA });
     // 同じ呼び出しを比べるので、止まる判定が覚えた前の段階を消す（消さなければ、2 回目は同じ段階が続いたとして止まる手になる）
     await rm(path.join(ctx.repo.localDir, "flow", "s1.json"));

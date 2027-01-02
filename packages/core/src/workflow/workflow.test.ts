@@ -281,7 +281,7 @@ describe("省いた項目の既定", () => {
       flow: {
         stages: {
           assign: "always_ask",
-          check: "ask_unless_auto",
+          inspect: "ask_unless_auto",
           plan: "ask_unless_auto",
           audit: "always_ask",
           release: "always_ask",
@@ -569,6 +569,19 @@ describe("定義の検証（WF-3）", () => {
     }
   });
 
+  it("点検の段階の前の名前 check は、値 1 つでも独自の段階の形でも誤りにし、書き直す先を伝える（t1671）", () => {
+    // 前の名前の記録は点検として数えるので、独自の段階の名前にすると記録を取り違える
+    for (const value of [
+      "ask_unless_auto",
+      { decide: "always_ask", after: "work", guide: "docs/x.md" },
+    ]) {
+      const { issues } = validateWorkflow({ flow: { check: value } }, "workflow.yaml");
+      expect(issues.map((i) => `${i.severity} ${i.code} ${i.message}`)).toEqual([
+        "error workflow_flow_stage flow.check: check is the former name of the inspect stage, and checkpoint records under that name count as inspect. Write the value under flow.inspect, or give your own stage another name",
+      ]);
+    }
+  });
+
   it("flow は同梱の段階の値・独自の段階（decide・after・guide）・skip を読み、未知の段階と skip の未知の名前をエラーにする", () => {
     const custom = { decide: "always_ask", after: "work", guide: "docs/flow/deploy.md" };
     const { issues, workflow } = validateWorkflow(
@@ -602,7 +615,7 @@ describe("定義の検証（WF-3）", () => {
           // 値 1 つ：decide の省略形。enter は既定
           assign: "human_only",
           // 2 つとも書く
-          check: { enter: "always_ask", decide: "anyone" },
+          inspect: { enter: "always_ask", decide: "anyone" },
           // 片方だけ書く：もう片方は既定
           audit: { enter: "human_only" },
           release: { decide: "agent_only" },
@@ -618,7 +631,7 @@ describe("定義の検証（WF-3）", () => {
     const d = DEFAULT_WORKFLOW.flow;
     expect(workflow?.flow.stages).toEqual({
       assign: "human_only",
-      check: "anyone",
+      inspect: "anyone",
       plan: "human_only",
       audit: d.stages.audit,
       release: "agent_only",
@@ -626,7 +639,7 @@ describe("定義の検証（WF-3）", () => {
     });
     expect(workflow?.flow.enter).toEqual({
       assign: "anyone",
-      check: "always_ask",
+      inspect: "always_ask",
       audit: "human_only",
       release: d.enter.release,
       retro: "anyone",
@@ -647,7 +660,7 @@ describe("定義の検証（WF-3）", () => {
     // 既定の enter は、見直しとリリースが ask_unless_auto（エージェントは聞いてから入り、--auto の流れでは聞かずに入る）、ほかは anyone
     expect(d.enter).toEqual({
       assign: "anyone",
-      check: "anyone",
+      inspect: "anyone",
       audit: "ask_unless_auto",
       release: "ask_unless_auto",
       retro: "anyone",
@@ -671,7 +684,7 @@ describe("定義の検証（WF-3）", () => {
     const written = writtenForm(workflow!);
     expect(written.flow).toEqual({
       assign: d.assign,
-      check: d.check,
+      inspect: d.inspect,
       plan: d.plan,
       audit: { enter: "human_only", decide: d.audit },
       release: "human_only",
@@ -723,7 +736,7 @@ describe("定義の検証（WF-3）", () => {
         .issues.filter((i) => i.code === "workflow_flow_stage")
         .map((i) => i.message);
     const noEnter = (stage: string) =>
-      `flow.${stage}.enter: the ${stage} stage has no enter to set. enter is for assign, check, audit, release, retro, and your own stages`;
+      `flow.${stage}.enter: the ${stage} stage has no enter to set. enter is for assign, inspect, audit, release, retro, and your own stages`;
     expect(messages({ flow: { plan: { enter: "anyone" } } })).toEqual([noEnter("plan")]);
     expect(messages({ flow: { plan: { enter: "anyone", decide: "human_only" } } })).toEqual([
       noEnter("plan"),
@@ -755,8 +768,8 @@ describe("定義の検証（WF-3）", () => {
         "flow.audit: guide is for your own stages. A bundled stage takes a value, or enter and decide",
       ],
       [
-        { flow: { check: { after: "work", guide: "docs/c.md" } } },
-        "flow.check: after and guide are for your own stages. A bundled stage takes a value, or enter and decide",
+        { flow: { inspect: { after: "work", guide: "docs/c.md" } } },
+        "flow.inspect: after and guide are for your own stages. A bundled stage takes a value, or enter and decide",
       ],
     ] as const) {
       const { issues, workflow } = validateWorkflow(raw, "workflow.yaml");
@@ -804,7 +817,7 @@ describe("定義の検証（WF-3）", () => {
         ["workflow_flow_stage", "error"],
       ]);
       expect(issues[1]!.message).toContain(
-        "flow.deploy-staging.after: write one of the bundled stages (assign, check, plan, work, audit, release, retro)",
+        "flow.deploy-staging.after: write one of the bundled stages (assign, inspect, plan, work, audit, release, retro)",
       );
     }
     expect(messages(stage({ decide: "sometimes" }))).toEqual([

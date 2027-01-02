@@ -15,7 +15,7 @@ const HISTORY_FIELDS = ["status", "iteration", "epic", "assignee", "pr"] as cons
  */
 export type HistoryField = (typeof HISTORY_FIELDS)[number] | "checkpoint";
 
-/** Iteration の YAML に足された関所の記録の最初の行（`  - name: check`。記録は名前から書く。commands/checkpoint.ts の recordOf） */
+/** Iteration の YAML に足された関所の記録の最初の行（`  - name: inspect`。記録は名前から書く。commands/checkpoint.ts の recordOf） */
 const CHECKPOINT_LINE = /^\s+-\s+name:\s*(["']?)([a-z0-9-]+(?:\.enter)?)\1\s*$/;
 
 /** 足された行のうち、関所の記録の分（通った順） */

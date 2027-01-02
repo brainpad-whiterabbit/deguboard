@@ -180,7 +180,7 @@ describe("関所が見る場面とチケット（checkpointSceneOf・releaseTick
     expect(checkpointSceneOf("audit", false)).toBe("audit");
     expect(checkpointSceneOf("release", false)).toBe("release");
     expect(checkpointSceneOf("release", true)).toBeUndefined();
-    for (const stage of ["assign", "check", "retro", "deploy"]) {
+    for (const stage of ["assign", "inspect", "retro", "deploy"]) {
       expect(checkpointSceneOf(stage, false)).toBeUndefined();
       expect(checkpointSceneOf(stage, true)).toBeUndefined();
     }
@@ -777,7 +777,7 @@ describe("audit と release の関所は、場面の検証が今の先端で通�
 
 describe("次の手が返す dg gate のコマンド", () => {
   /** 割り当て・点検・計画・作業を飛ばして、audit から始まる流れ */
-  const FROM_AUDIT = { skip: ["assign", "check", "plan", "work"] };
+  const FROM_AUDIT = { skip: ["assign", "inspect", "plan", "work"] };
   const flowOf = async (ctx: CommandContext) =>
     (await runCommand(flowNext, ctx, { targets: ["s1"] })).data as FlowNext;
   const GATE = "dg --json --actor agent gate audit s1";

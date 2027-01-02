@@ -661,7 +661,7 @@ describe("スキーマ", () => {
       "guide.notes.overview",
       "guide.notes.import",
       "guide.notes.assign",
-      "guide.notes.check",
+      "guide.notes.inspect",
       "guide.notes.plan",
       "guide.notes.work",
       "guide.notes.run",

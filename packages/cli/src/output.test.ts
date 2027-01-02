@@ -118,7 +118,7 @@ describe("printHuman の dg workflow show", () => {
       ["id", "after", "skipped", "enter", "decide", "targets"],
       // 割り当てだけが、返す流れの対象の種類を持つ
       ["assign", "-", "false", "flow.assign.enter", "flow.assign", "tickets, plan"],
-      ["check", "-", "false", "flow.check.enter", "flow.check", "-"],
+      ["inspect", "-", "false", "flow.inspect.enter", "flow.inspect", "-"],
       ["plan", "-", "false", "-", "flow.plan", "-"],
       ["design", "plan", "false", "flow.design.enter", "flow.design", "-"],
       ["work", "-", "false", "-", "-", "-"],

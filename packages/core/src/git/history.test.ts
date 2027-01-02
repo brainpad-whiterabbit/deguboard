@@ -75,9 +75,9 @@ describe("経過の読み取り", () => {
       return (await readHistory(repo.dir)).events.filter((e) => e.type === "changed");
     }
 
-    it("足された check と audit.enter の記録を、通った順に checkpoint の変更として出す（引用符の付いた名前も読む）", async () => {
+    it("足された inspect と audit.enter の記録を、通った順に checkpoint の変更として出す（引用符の付いた名前も読む）", async () => {
       const events = await historyOf([
-        "  - name: check",
+        "  - name: inspect",
         "    at: 2026-01-02T00:00:00Z",
         "    by: a/agent",
         '  - name: "audit.enter"',
@@ -90,7 +90,7 @@ describe("経過の読み取り", () => {
           "s1",
           "Checkpoint s1",
           [
-            { field: "checkpoint", from: null, to: "check" },
+            { field: "checkpoint", from: null, to: "inspect" },
             { field: "checkpoint", from: null, to: "audit.enter" },
           ],
         ],
@@ -100,7 +100,7 @@ describe("経過の読み取り", () => {
 
   it("形に合わない名前の行（字下げや - のない行・入れ子の name・大文字や空白・.enter 以外の接尾辞・引用符の対が合わない）は checkpoint の変更として拾わない", () => {
     const added = [
-      "  - name: check",
+      "  - name: inspect",
       "    at: 2026-01-02T00:00:00Z",
       "    basis:",
       "      name: inner",
@@ -123,7 +123,7 @@ describe("経過の読み取り", () => {
     ].join("\n");
     const events = buildHistory(parseLog(log)).events;
     expect(events.map((e) => [e.kind, e.id, e.changes])).toEqual([
-      ["iteration", "s1", [{ field: "checkpoint", from: null, to: "check" }]],
+      ["iteration", "s1", [{ field: "checkpoint", from: null, to: "inspect" }]],
     ]);
   });
 });

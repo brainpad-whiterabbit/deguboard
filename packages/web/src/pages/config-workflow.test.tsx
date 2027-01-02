@@ -189,7 +189,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     ).toEqual(stages.map((s) => s.id));
     expect(flowRows(sectionOf("flow"))).toEqual([
       "stage-assign",
-      "stage-check",
+      "stage-inspect",
       "stage-plan",
       "stage-work",
       "status-todo",
@@ -298,7 +298,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
   it("誰が決めるかを、入る・終わりの列に印と言葉で出し、決める人のない場所は「—」、上限のない列は「上限なし」にする", async () => {
     await mountFlow(client(workflowView(WRITTEN_OVER_BASE)));
     expect(marks("stage-assign")).toEqual(["free", "ask"]);
-    expect(marks("stage-check")).toEqual(["free", "auto"]);
+    expect(marks("stage-inspect")).toEqual(["free", "auto"]);
     expect(marks("stage-audit")).toEqual(["ask", "ask"]);
     expect(marks("stage-release")[1]).toBe("people");
     expect(marks("boundary-todo-in_progress")).toEqual(["auto"]);
@@ -322,7 +322,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     expect(head("boundary-todo-in_progress").textContent).toBe(
       "着手条件：依存先が終わった決める人 auto 以外",
     );
-    expect(head("stage-check").textContent).toContain("入る 聞かない終わり auto 以外");
+    expect(head("stage-inspect").textContent).toContain("入る 聞かない終わり auto 以外");
   });
 
   it("5 つの権限の値は、印の形も言葉も違い、「印の意味」で印・言葉・説明・元の値を読める", async () => {

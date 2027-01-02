@@ -170,7 +170,7 @@ describe("左パネルのバックログの行を複数選ぶ（UI-15）", () =>
     await waitFor(() => expect(items()[0]).toBe("割り当てるおすすめ"));
     fireEvent.click(within(menu()).getByRole("menuitem", { name: "点検する" }));
     await waitFor(() =>
-      expect(askInputs(client).at(-1)).toMatchObject({ targets: ["t3", "t4"], action: "check" }),
+      expect(askInputs(client).at(-1)).toMatchObject({ targets: ["t3", "t4"], action: "inspect" }),
     );
     // 入力欄を開いている間は帯を出さない。選択は残る
     expect(bar()).toBeNull();

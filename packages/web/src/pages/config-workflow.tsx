@@ -117,7 +117,7 @@ const FACT_WORDS: Record<string, string> = {
 /** 同梱の段階の名前。図の行・流れから外す段階（skip）の値・段階の値の名前（workflowRowName）が使う。鍵は core の FLOW_BUNDLED_STAGES。独自の段階は ID のまま */
 const STAGE_WORDS: Record<string, string> = {
   assign: msg("割り当て"),
-  check: msg("点検"),
+  inspect: msg("点検"),
   plan: msg("計画"),
   work: msg("実装"),
   audit: msg("リポジトリの見直し"),

@@ -230,8 +230,8 @@ describe("workflow show", () => {
       [
         "flow.assign",
         "flow.assign.enter",
-        "flow.check",
-        "flow.check.enter",
+        "flow.inspect",
+        "flow.inspect.enter",
         "flow.plan",
         "flow.audit",
         "flow.audit.enter",
@@ -273,7 +273,7 @@ describe("workflow show", () => {
     // enter の既定は、見直しとリリースが ask_unless_auto、ほかは anyone
     for (const [s, value] of [
       ["assign", "anyone"],
-      ["check", "anyone"],
+      ["inspect", "anyone"],
       ["audit", "ask_unless_auto"],
       ["release", "ask_unless_auto"],
       ["retro", "anyone"],
@@ -397,7 +397,7 @@ describe("workflow show", () => {
     const { definition } = (await runCommand(workflowShow, ctx, {})).data;
     expect(definition.flow).toEqual({
       assign: after.row("flow.assign")!.value,
-      check: after.row("flow.check")!.value,
+      inspect: after.row("flow.inspect")!.value,
       plan: after.row("flow.plan")!.value,
       audit: { enter: "always_ask", decide: after.row("flow.audit")!.value },
       release: "human_only",
@@ -427,7 +427,7 @@ describe("workflow show", () => {
     const { diagram, effects, sections } = (await runCommand(workflowShow, ctx, {})).data;
     expect(diagram.stages.map((s) => `${s.id}${s.skipped ? " (skipped)" : ""}`)).toEqual([
       "assign",
-      "check",
+      "inspect",
       "plan",
       "work",
       "verify",
@@ -532,7 +532,7 @@ describe("workflow validate", () => {
       [
         "flow:",
         "  assign: { enter: always_ask, decide: always_ask }",
-        "  check: ask_unless_auto",
+        "  inspect: ask_unless_auto",
         "  plan: { enter: anyone, decide: ask_unless_auto }",
         "  work: { enter: anyone }",
         "",
@@ -544,12 +544,12 @@ describe("workflow validate", () => {
       [
         "workflow_flow_stage",
         "error",
-        "flow.plan.enter: the plan stage has no enter to set. enter is for assign, check, audit, release, retro, and your own stages",
+        "flow.plan.enter: the plan stage has no enter to set. enter is for assign, inspect, audit, release, retro, and your own stages",
       ],
       [
         "workflow_flow_stage",
         "error",
-        "flow.work.enter: the work stage has no enter to set. enter is for assign, check, audit, release, retro, and your own stages",
+        "flow.work.enter: the work stage has no enter to set. enter is for assign, inspect, audit, release, retro, and your own stages",
       ],
     ]);
     expect(ctx.store.workflow).toBeUndefined();

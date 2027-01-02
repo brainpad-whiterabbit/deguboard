@@ -125,7 +125,7 @@ export function releaseScopeOf(store: Store, target: FlowTarget): Ticket[] {
  * 入れるのは、チケットの並び（出入り）と、人が書き換える中身（題・本文・優先度・ラベル・依存・Epic・Iteration）。
  * 流れが進むと変わるもの（Status・担当・ブランチ・PR・段・更新の時刻・受け入れ条件の印）は入れない。入れると、作業が進むたびに点検をやり直す
  */
-export function checkFactsOf(store: Store, target: FlowTarget): string {
+export function inspectFactsOf(store: Store, target: FlowTarget): string {
   const rows = releaseScopeOf(store, target)
     .map((t) => [
       t.id,
@@ -159,8 +159,8 @@ export function basisOf(stage: string, store: Store, target: FlowTarget): Checkp
   switch (stage) {
     case "assign":
       return { candidates: flowCandidates(store, target) };
-    case "check":
-      return { facts: checkFactsOf(store, target) };
+    case "inspect":
+      return { facts: inspectFactsOf(store, target) };
     case "audit":
       return { done: auditDoneOf(store, target) };
     default:
@@ -176,8 +176,8 @@ export function askedCandidates(records: readonly Checkpoint[]): Set<string> {
 }
 
 /** 今のチケットの事実で通った点検の記録があるか（チケットが変わったら、前の記録は数えない） */
-export function checkedWith(records: readonly Checkpoint[], facts: string): boolean {
-  return records.some((c) => c.name === "check" && c.basis?.facts === facts);
+export function inspectedWith(records: readonly Checkpoint[], facts: string): boolean {
+  return records.some((c) => c.name === "inspect" && c.basis?.facts === facts);
 }
 
 /** 今 done のチケットをすべて見た見直しの記録があるか（そのあとにマージされたチケットがあれば、前の記録は数えない） */

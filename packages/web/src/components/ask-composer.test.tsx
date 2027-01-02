@@ -318,11 +318,11 @@ describe("エージェントに頼む入力欄（UI-15）", () => {
     // 種類の混ざった対象は点検するがおすすめ
     await waitFor(() => expect(markedText(suggestions()[0])).toBe("おすすめ点検する"));
     const box = within(composer());
-    expect(box.getByText("/dgcheck")).toBeTruthy();
+    expect(box.getByText("/dginspect")).toBeTruthy();
     expect(box.getByRole("button", { name: "t5 を外す" })).toBeTruthy();
     expect(box.getByRole("button", { name: "s1 を外す" })).toBeTruthy();
     fireEvent.click(box.getByRole("button", { name: "全文を見る" }));
-    await waitFor(() => expect(box.getByLabelText("全文").textContent).toBe("/dgcheck t5 s1"));
+    await waitFor(() => expect(box.getByLabelText("全文").textContent).toBe("/dginspect t5 s1"));
 
     fireEvent.click(box.getByRole("button", { name: "s1 を外す" }));
     // review のチケット 1 件になり、おすすめは片付けるに替わる。1 行目からも s1 が消える
@@ -351,7 +351,7 @@ describe("エージェントに頼む入力欄（UI-15）", () => {
 
   it.each([
     ["ja", "点検する"],
-    ["en", "Check"],
+    ["en", "Inspect"],
   ] as const)(
     "Skill の札と候補のボタンのツールチップに、Skill の 1 文が出る（表示言語 %s で変わる）",
     async (language, label) => {
@@ -365,8 +365,8 @@ describe("エージェントに頼む入力欄（UI-15）", () => {
         expect(button?.textContent).toContain(label);
         return button!;
       });
-      const summary = skillSummary("dgcheck", language);
-      expect(first.getAttribute("title")).toBe(`/dgcheck: ${summary}`);
+      const summary = skillSummary("dginspect", language);
+      expect(first.getAttribute("title")).toBe(`/dginspect: ${summary}`);
       expect(document.querySelector(".ask-skill")?.getAttribute("title")).toBe(summary);
     },
   );
