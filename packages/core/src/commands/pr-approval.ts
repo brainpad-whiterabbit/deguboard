@@ -14,4 +14,4 @@ export const NEVER_OVERRIDDEN_LOCAL =
  * 入れない：越えると gh がマージできないか、判定していないコミットをマージすることになる。base の今の先端を含むこと（base）も
  * 入れない：base を取り込んで push し直せば満たせ、人が決めることがない（越えると、誰も見ていない組み合わせが base に入る）
  */
-export const APPROVAL_OVERRIDES = ["check", "review", "fix_rounds", "acceptance"] as const;
+export const APPROVAL_OVERRIDES = ["verify", "review", "fix_rounds", "acceptance"] as const;

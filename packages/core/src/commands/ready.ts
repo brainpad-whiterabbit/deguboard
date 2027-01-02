@@ -50,14 +50,14 @@ export const ready = defineCommand({
   positionals: ["ticket"],
   group: "ready",
   summary:
-    "When config's review.mode is local (no pull request is used), move a ticket in progress to review, only when it meets the quality gate (dg gate <ticket> --for ready; the conditions follow the ticket's gate level, see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not write ticket data. This is the right way for an agent to hand a work branch over for the merge on such a board; reconcile (dg sync) does not move a ticket to review there, because no PR is read. Moving it to review outside the conditions of the level is a person's decision, and a person runs dg ticket move <ticket> review. After the gate passes, the Workflow's in_progress → review boundary judges the call as for dg pr ready (dg workflow show gives its value; see dg ticket move --help for the values): when it asks for a person's approval, an agent passes --approved-by (or --auto, in a flow that a person started with --auto, only when the value is ask_unless_auto), and a person passes a value of agent_only with --override; the approver and the reason are recorded in the commit of the move (data.approved_by). The boundary's requires are judged too, except those on PR facts (pr_*), which are never true without a PR; only a person passes unmet requires, with --override. A review result held with no Run that the gate counted as a review is written as a closed review Run marked capture: none in the same commit, as dg pr ready does (data.reviews_recorded). When the gate ran config's actions.test here and it passed, the seconds that run took are recorded on the ticket as full_check (see dg ticket show --help). A ticket that is not in progress is refused with REJECTED. When config's review.mode is pr, it is refused with REJECTED before anything is judged: use dg pr ready",
+    "When config's review.mode is local (no pull request is used), move a ticket in progress to review, only when it meets the quality gate (dg gate ready <ticket>; the conditions follow the ticket's gate level, see dg gate --help). If it does not, it returns GATE_FAILED with the unmet conditions and their reasons, and does not write ticket data. This is the right way for an agent to hand a work branch over for the merge on such a board; reconcile (dg sync) does not move a ticket to review there, because no PR is read. Moving it to review outside the conditions of the level is a person's decision, and a person runs dg ticket move <ticket> review. After the gate passes, the Workflow's in_progress → review boundary judges the call as for dg pr ready (dg workflow show gives its value; see dg ticket move --help for the values): when it asks for a person's approval, an agent passes --approved-by (or --auto, in a flow that a person started with --auto, only when the value is ask_unless_auto), and a person passes a value of agent_only with --override; the approver and the reason are recorded in the commit of the move (data.approved_by). The boundary's requires are judged too, except those on PR facts (pr_*), which are never true without a PR; only a person passes unmet requires, with --override. A review result held with no Run that the gate counted as a review is written as a closed review Run marked capture: none in the same commit, as dg pr ready does (data.reviews_recorded). When the gate ran a verification of the ready scene here and it passed, that run is recorded on the ticket in verify_runs (its name, command, commit, and seconds; see dg ticket show --help). A ticket that is not in progress is refused with REJECTED. When config's review.mode is pr, it is refused with REJECTED before anything is judged: use dg pr ready",
   input: z.object({ ticket: ticketRef, ...permissionFields }),
   write: true,
   needs: "store",
   async run(ctx, input) {
     const ticketId = ctx.store.require("ticket", input.ticket).id;
     rejectPrMode(ctx, ticketId, "ready");
-    // ゲート（検査は時間がかかる）を判定する前に、引数の誤りと Status を確かめる
+    // ゲート（検証は時間がかかる）を判定する前に、引数の誤りと Status を確かめる
     rejectAgentOverride(ctx, input);
     autoOf(ctx, input);
     const what = `moving ${ticketId} to review`;
@@ -117,7 +117,7 @@ export const ready = defineCommand({
       reviews_recorded: result.value.recorded.written.map((w) => w.id),
       approved_by: granted.approver,
     };
-    // 返すのは移動の書き込みなので、full_check の書き込み（passGate）の警告はここで足す
+    // 返すのは移動の書き込みなので、verify_runs の書き込み（passGate）の警告はここで足す
     return ok(view, result.write, [
       ...warnings,
       ...unreturnedRecordWarnings(passed.recorded, result.write),

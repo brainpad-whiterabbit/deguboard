@@ -25,7 +25,7 @@ describe("マージ待ちの手（waitMergeStepOf。t1488）", () => {
   for (const { local, merge } of FORMS) {
     const form = local ? "local" : "PR";
     const synced = local ? [`After the merge: ${AGENT} sync`] : [];
-    const gate = `${AGENT} gate t1 --for merge`;
+    const gate = `${AGENT} gate merge t1`;
 
     it(`${form}：human_only は、人に打ってもらうコマンドを示し、承認があってもエージェントに打たせない`, () => {
       const { commands, ask } = stepOf(local, "human_only");
@@ -84,7 +84,7 @@ describe("マージ待ちの手（waitMergeStepOf。t1488）", () => {
         const unmet = ask.slice(ask.indexOf("If it does not meet the gate"));
         expect(unmet).toMatch(/merge it anyway/);
         expect(unmet).toContain(
-          "a person's approval overrides check, review, fix_rounds, acceptance (fixed in Core)",
+          "a person's approval overrides verify, review, fix_rounds, acceptance (fixed in Core)",
         );
         expect(ask).toContain(`dg ${merge} --approved-by human`);
         expect(unmet).toContain(

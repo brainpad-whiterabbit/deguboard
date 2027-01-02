@@ -2,7 +2,12 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { asHuman, openForInit, rejected } from "../../test/helpers/commands-context.js";
+import {
+  asHuman,
+  assignVerify,
+  openForInit,
+  rejected,
+} from "../../test/helpers/commands-context.js";
 import {
   checkoutInWorktree,
   commitFile,
@@ -76,7 +81,7 @@ async function fakeGh(root: string, pr: () => string) {
   const failComment = path.join(root, "gh-fail-comment");
   // このファイルがあると、gh pr merge はリモートの main を t1 の先端へ進める（本物のマージでリモートの base が進むのを写す。t1315）
   const advanceMain = path.join(root, "gh-advance-main");
-  // このファイル（中身はチケットのファイルのパス）があると、gh pr merge は、呼ばれた時点でそのチケットに full_check が
+  // このファイル（中身はチケットのファイルのパス）があると、gh pr merge は、呼ばれた時点でそのチケットに verify_runs が
   // 書かれていれば、マージの記録の前に 1 行残す（マージの前に書き込みを挟んでいないかを見る。t1357）
   const probeFullCheck = path.join(root, "gh-probe-full-check");
   const projectCards =
@@ -108,7 +113,7 @@ async function fakeGh(root: string, pr: () => string) {
         // __TIP__ は今のリモートの先端（ls-remote。追跡 ref は fetch するまで古い）に置き換える（PR の先端が push で進むのを写す。t750）
         `  view) if [ "$5" = body ]; then ${projectCards}; fi; sed "s|__TIP__|$(git ls-remote origin refs/heads/t1 | cut -f1)|" '${viewFile}';;`,
         // gh pr merge は --match-head-commit の値がリモートの先端と違えば拒む（GitHub と同じく、判定していないコミットをマージしない。t750）
-        `  merge) if [ -f '${pushBeforeMerge}' ]; then rm -f '${pushBeforeMerge}'; git commit -q --allow-empty -m "gh の間の作業"; git push -q origin t1; fi; want=""; prev=""; for a in "$@"; do if [ "$prev" = --match-head-commit ]; then want="$a"; fi; prev="$a"; done; if [ -n "$want" ] && [ "$want" != "$(git ls-remote origin refs/heads/t1 | cut -f1)" ]; then echo "Head branch was modified. Review and try the merge again." >&2; exit 1; fi; if [ -f '${mergedThenFail}' ]; then cp '${mergedView}' '${viewFile}'; echo "gh の失敗" >&2; exit 1; fi; if [ -f '${probeFullCheck}' ] && grep -q "full_check" "$(cat '${probeFullCheck}')"; then echo "full_check before merge" >> '${log}'; fi; if [ -f '${failMerge}' ]; then echo "gh の失敗" >&2; exit 1; fi; echo "$@" >> '${log}'; if [ -f '${advanceMain}' ]; then git push -q origin "$(git ls-remote origin refs/heads/t1 | cut -f1):refs/heads/main"; fi; if [ -f '${deleteOnMerge}' ]; then git push -q origin --delete t1; git branch -q -D t1; fi;;`,
+        `  merge) if [ -f '${pushBeforeMerge}' ]; then rm -f '${pushBeforeMerge}'; git commit -q --allow-empty -m "gh の間の作業"; git push -q origin t1; fi; want=""; prev=""; for a in "$@"; do if [ "$prev" = --match-head-commit ]; then want="$a"; fi; prev="$a"; done; if [ -n "$want" ] && [ "$want" != "$(git ls-remote origin refs/heads/t1 | cut -f1)" ]; then echo "Head branch was modified. Review and try the merge again." >&2; exit 1; fi; if [ -f '${mergedThenFail}' ]; then cp '${mergedView}' '${viewFile}'; echo "gh の失敗" >&2; exit 1; fi; if [ -f '${probeFullCheck}' ] && grep -q "verify_runs" "$(cat '${probeFullCheck}')"; then echo "verify_runs before merge" >> '${log}'; fi; if [ -f '${failMerge}' ]; then echo "gh の失敗" >&2; exit 1; fi; echo "$@" >> '${log}'; if [ -f '${advanceMain}' ]; then git push -q origin "$(git ls-remote origin refs/heads/t1 | cut -f1):refs/heads/main"; fi; if [ -f '${deleteOnMerge}' ]; then git push -q origin --delete t1; git branch -q -D t1; fi;;`,
         `  ready) echo "$@" >> '${log}';;`,
         `  edit) ${projectCards};;`,
         "  *) exit 1;;",
@@ -317,7 +322,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const ready = await rejected(runCommand(prReady, ctx, { ticket: "t1" }));
     expect(ready).toBeInstanceOf(OperationError);
     expect(ready!.code).toBe("GATE_FAILED");
-    expect(ready!.message).toContain("dg gate t1 --for ready");
+    expect(ready!.message).toContain("dg gate ready t1");
     expect(ready!.detail).toContain("review:");
     expect(ready!.detail).toContain("ask a human to run gh pr ready");
     // 段が変更に合わないときの付け替え（版上げの例は出さない。t661）
@@ -423,7 +428,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     // 人に gh を打ってもらう案内は出さず、人に聞いて承認者を渡す道を案内する
     expect(unapproved!.detail).toContain("ask whether to merge anyway");
     expect(unapproved!.detail).toContain("dg pr merge t1 --approved-by human");
-    expect(unapproved!.detail).toContain("check, review, fix_rounds, acceptance");
+    expect(unapproved!.detail).toContain("verify, review, fix_rounds, acceptance");
     expect(unapproved!.detail).not.toContain("ask a human to run gh pr merge");
     expect(await calls()).toEqual([]);
     const merged = await runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" });
@@ -439,17 +444,18 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     ]);
   });
 
-  it("回さなかっただけの検査は人に聞く道をふさがず、承認の後のマージで検査が回って通れば、越えた条件に check は入らない（t884）", async () => {
+  it("回さなかっただけの検証は人に聞く道をふさがず、承認の後のマージで検証が回って通れば、越えた条件に verify は入らない（t884）", async () => {
     const { ctx: first, calls, undraft } = await prepared();
     const script = path.join(path.dirname(first.repo.topLevel), "passing-override-check.sh");
     await writeFile(script, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
+    await runCommand(configSet, asHuman(first), { key: "verify.fast", value: `sh, ${script}` });
+    await assignVerify(first, { ready: "fast", merge: "fast" });
     const ctx = await openContext({ cwd: first.repo.topLevel, actor: first.actor });
     await undraft();
-    // 見直しがなく受け入れ条件に印がないので、承認がなければ検査は回らない（エージェントは検査を回して解消できない）
+    // 見直しがなく受け入れ条件に印がないので、承認がなければ検証は回らない（エージェントは検証を回して解消できない）
     const unapproved = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(unapproved!.code).toBe("GATE_FAILED");
-    expect(unapproved!.detail).toContain("the check (actions.test) was not run");
+    expect(unapproved!.detail).toContain("so the verification of the merge scene was not run");
     expect(unapproved!.detail).toContain("ask whether to merge anyway");
     expect(unapproved!.detail).toContain("dg pr merge t1 --approved-by human");
     expect(unapproved!.detail).not.toContain("does not override");
@@ -668,23 +674,24 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     expect(await calls()).toEqual([]);
   });
 
-  it("検査（actions.test）が通らなければ dg pr merge は GATE_FAILED で止まり、gh を呼ばず、検査に使った作業ブランチの worktree を残す（t615）", async () => {
+  it("場面の検証が通らなければ dg pr merge は GATE_FAILED で止まり、gh を呼ばず、検証に使った作業ブランチの worktree を残す（t615）", async () => {
     const { ctx: first, calls, undraft } = await prepared();
     const script = path.join(path.dirname(first.repo.topLevel), "failing-merge-check.sh");
     await writeFile(script, "#!/bin/sh\necho 落ちたテスト\nexit 1\n", { mode: 0o755 });
-    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
+    await runCommand(configSet, asHuman(first), { key: "verify.fast", value: `sh, ${script}` });
+    await assignVerify(first, { ready: "fast", merge: "fast" });
     const ctx = await openContext({ cwd: first.repo.topLevel, actor: first.actor });
     await passedReview(ctx);
     await undraft();
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
-    // t1 を main の worktree から外し、別の worktree に checkout する（検査はその worktree で回る）
+    // t1 を main の worktree から外し、別の worktree に checkout する（検証はその worktree で回る）
     const main = ctx.repo.topLevel;
     const wt = await checkoutInWorktree(main, "t1");
     // --delete-branch でも、品質ゲートを通らなければ worktree は消さない（消すのは通った後だけ）
     const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("GATE_FAILED");
-    expect(err!.detail).toContain("check: The check");
+    expect(err!.detail).toContain("verify: The verification of the merge scene did not pass");
     expect(err!.detail).toContain("exit 1");
     expect(err!.detail).toContain("落ちたテスト");
     expect(await calls()).toEqual([]);
@@ -1250,9 +1257,9 @@ describe("dg pr ready・dg pr merge（t545）", () => {
   });
 });
 
-describe("全体の検査が通った秒数の記録（full_check。TK-18。t1357）", () => {
+describe("回して通った検証の記録（verify_runs。TK-18。t1357・t1668）", () => {
   /**
-   * 呼ぶたびに step 秒ずつ進む時計。渡した時刻を handed に残す。検査のコマンドの前後で 1 回ずつ読むので、測った秒数は step になる。
+   * 呼ぶたびに step 秒ずつ進む時計。渡した時刻を handed に残す。検証のコマンドの前後で 1 回ずつ読むので、測った秒数は step になる。
    * 記録の時刻は、Date.now() を別に読んで比べず、この時計が渡した値と比べる
    */
   function steppingClock(start: Date, step: number) {
@@ -1267,8 +1274,8 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
   }
 
   /**
-   * actions.test に、回るたびに回数のファイルに 1 行足して exit-code のファイルの値で終わる台本を置き、開き直した文脈。
-   * extra はほかに書く config（review.mode など）。during は、終わる前に台本が回すシェルの行（検査の間に起きることを写す）
+   * ready と merge の場面の検証（fast）に、回るたびに回数のファイルに 1 行足して exit-code のファイルの値で終わる台本を置き、開き直した文脈。
+   * extra はほかに書く config（review.mode など）。during は、終わる前に台本が回すシェルの行（検証の間に起きることを写す）
    */
   async function withCheck(
     first: CommandContext,
@@ -1285,7 +1292,8 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
       `#!/bin/sh\necho run >> '${count}'\n${during}\nexit $(cat '${code}')\n`,
       { mode: 0o755 },
     );
-    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
+    await runCommand(configSet, asHuman(first), { key: "verify.fast", value: `sh, ${script}` });
+    await assignVerify(first, { ready: "fast", merge: "fast" });
     for (const [key, value] of Object.entries(extra))
       await runCommand(configSet, asHuman(first), { key, value });
     const ctx = await openContext({ cwd: first.repo.topLevel, actor: first.actor });
@@ -1296,26 +1304,35 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
       await ctx.store.rescan();
       return ctx.store.require("ticket", "t1").data;
     };
-    return { ctx, runs, setCode, stored };
+    /** verify_runs の 1 件の形：場面・名前・コマンド・コミット・秒数・時刻 */
+    const runAt = (scene: string, seconds: number, commit: string) => ({
+      scene,
+      name: "fast",
+      command: ["sh", script],
+      commit,
+      seconds,
+      at: expect.any(String) as string,
+    });
+    return { ctx, runs, setCode, stored, runAt };
   }
 
-  it("dg pr ready・dg pr merge は、全体の検査を実際に回して通った回の秒数・コミット・時刻をチケットに記録し、ほかの clone の ticket show・ticket list でも読める。覚えた結果を使った回・dg gate --only check・落ちた回は記録を変えない", async () => {
+  it("dg pr ready・dg pr merge は、場面の検証を実際に回して通った回の場面・名前・コマンド・コミット・秒数・時刻をチケットに記録し、ほかの clone の ticket show・ticket list でも読める。覚えた結果を使った回・dg gate・落ちた回は記録を変えない", async () => {
     const p = await prepared();
-    const { ctx, runs, setCode, stored } = await withCheck(p.ctx, p.f.root);
+    const { ctx, runs, setCode, stored, runAt } = await withCheck(p.ctx, p.f.root);
     await passedReview(ctx);
     const before = await stored();
-    expect(before.full_check).toBeUndefined();
+    expect(before.verify_runs).toBeUndefined();
 
-    // ready が検査を回して通る：その 1 回を記録する。updated_at は変えない（後から足す計測の値）
+    // ready が検証を回して通る：その 1 回を記録する。updated_at は変えない（後から足す計測の値）
     const clock = steppingClock(await afterTip(ctx, 120), 7);
     ctx.now = clock.now;
     const ready = await runCommand(prReady, ctx, { ticket: "t1" });
     expect(await runs()).toBe(1);
     expect(ready.warnings).toEqual([]);
     expect(ready.write).toBeDefined();
-    const first = (await stored()).full_check!;
-    expect(first).toEqual({ seconds: 7, commit: p.tip, at: expect.any(String) });
-    expect(clock.handed).toContain(first.at);
+    const first = (await stored()).verify_runs!;
+    expect(first).toEqual([runAt("ready", 7, p.tip)]);
+    expect(clock.handed).toContain(first[0]!.at);
     expect((await stored()).updated_at).toBe(before.updated_at);
 
     // ほかの clone（このマシンの deguboard-local を持たない）でも、取り込めば読める
@@ -1327,24 +1344,26 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     });
     await runCommand(sync, other, {});
     const shown = (await runCommand(ticketShow, other, { ticket: "t1" })).data as TicketDetail;
-    expect(shown.full_check).toEqual(first);
+    expect(shown.verify_runs).toEqual(first);
     const rows = (await runCommand(ticketList, other, {})).data as TicketRow[];
-    expect(rows.find((r) => r.id === "t1")?.full_check).toEqual(first);
+    expect(rows.find((r) => r.id === "t1")?.verify_runs).toEqual(first);
 
     // 同じコミットの ready は覚えた結果を使う（回さない）：記録を変えない
     await runCommand(prReady, ctx, { ticket: "t1" });
     expect(await runs()).toBe(1);
-    expect((await stored()).full_check).toEqual(first);
+    expect((await stored()).verify_runs).toEqual(first);
 
-    // 新しいコミット。dg gate --only check は、全体の検査を回して通っても（見直しの前の検査は未設定）記録を変えない
+    // 新しいコミットを push して見直す。dg gate ready は、検証を回して通っても記録を変えない（dg gate は読むだけ）
     await git(p.f.cloneA, ["commit", "-q", "--allow-empty", "-m", "直し"]);
-    const only = (await runCommand(gate, ctx, { ticket: "t1", only: "check" })).data as GateView;
+    await git(p.f.cloneA, ["push", "-q", "origin", "t1"]);
+    await passedReview(ctx);
+    const only = (await runCommand(gate, ctx, { scene: "ready", ticket: "t1" })).data as GateView;
     expect(only.passed).toBe(true);
-    expect(only.conditions[0]!.detail).toContain("The check (actions.test:");
+    expect(only.conditions.at(-1)!.detail).toContain("The verification of the ready scene passed");
     expect(await runs()).toBe(2);
-    expect((await stored()).full_check).toEqual(first);
+    expect((await stored()).verify_runs).toEqual(first);
 
-    // さらに新しいコミットを push して見直す。merge の検査が落ちた回は記録を変えない
+    // さらに新しいコミットを push して見直す。merge の検証が落ちた回は記録を変えない
     await git(p.f.cloneA, ["commit", "-q", "--allow-empty", "-m", "直し 2"]);
     await git(p.f.cloneA, ["push", "-q", "origin", "t1"]);
     const tip = await revOf(p.f.cloneA);
@@ -1355,7 +1374,7 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     const failed = await rejected(runCommand(prMerge, ctx, { ticket: "t1" }));
     expect(failed!.code).toBe("GATE_FAILED");
     expect(await runs()).toBe(3);
-    expect((await stored()).full_check).toEqual(first);
+    expect((await stored()).verify_runs).toEqual(first);
 
     // 通れば、その回（新しい先端）で書き換える
     await setCode(0);
@@ -1364,9 +1383,9 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     const merged = await runCommand(prMerge, ctx, { ticket: "t1" });
     expect(await runs()).toBe(4);
     expect(merged.write).toBeDefined();
-    const last = (await stored()).full_check!;
-    expect(last).toEqual({ seconds: 11, commit: tip, at: expect.any(String) });
-    expect(later.handed).toContain(last.at);
+    const last = (await stored()).verify_runs!;
+    expect(last).toEqual([runAt("merge", 11, tip)]);
+    expect(later.handed).toContain(last[0]!.at);
   });
 
   it("dg の外の変更があって記録を書けなくても、dg pr ready は止まらずに警告で知らせる", async () => {
@@ -1377,15 +1396,15 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     await writeFile(path.join(ctx.repo.dataDir, "outside.txt"), "dg の外\n");
     const ready = await runCommand(prReady, ctx, { ticket: "t1" });
     expect(await runs()).toBe(1);
-    expect(ready.warnings.join("\n")).toContain("full_check could not be recorded on t1");
-    expect((await stored()).full_check).toBeUndefined();
+    expect(ready.warnings.join("\n")).toContain("verify_runs could not be recorded on t1");
+    expect((await stored()).verify_runs).toBeUndefined();
     expect(await p.calls()).toEqual(["pr ready 7"]);
   });
 
   // 出力の warnings は返す書き込みの警告しか拾わないので、保留の見直しの記録を書いて返すときも、秒数の書き込みの警告を落とさない
   /**
    * 秒数の書き込みにだけ警告を出させた文脈：まとめ待ちの変更を作り、書き込みのたびにコミットする文脈を開く。
-   * 先の書き込み（full_check）がまとめ待ちの変更を先にコミットして警告し、後の書き込みは警告しない。
+   * 先の書き込み（verify_runs）がまとめ待ちの変更を先にコミットして警告し、後の書き込みは警告しない。
    * 見直しは Run のない結果（保留）で置き、ゲートが見直しとして数え、呼んだコマンドが閉じた Run として書く
    */
   async function pendingBeforeRecord(extra: Record<string, string> = {}) {
@@ -1408,26 +1427,26 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
   const PENDING = "Committed the pending changes first";
 
   // 出力の warnings は返す書き込みの警告しか拾わないので、ほかの書き込みを返すときも、秒数の書き込みの警告を落とさない
-  it("保留の見直しの記録の書き込みを返すときも、dg pr ready は full_check の書き込みの警告を出力の warnings に出す（t1374）", async () => {
+  it("保留の見直しの記録の書き込みを返すときも、dg pr ready は verify_runs の書き込みの警告を出力の warnings に出す（t1374）", async () => {
     const { p, ctx, stored } = await pendingBeforeRecord();
     const result = await runCommand(prReady, ctx, { ticket: "t1" });
     expect((result.data as PrAdvanceView).reviews_recorded).toHaveLength(1);
     expect(result.warnings.filter((w) => w === PENDING)).toHaveLength(1);
-    expect((await stored()).full_check).toMatchObject({ commit: p.tip });
+    expect((await stored()).verify_runs).toMatchObject([{ commit: p.tip }]);
     expect(await p.calls()).toEqual(["pr ready 7"]);
   });
 
-  it("移動の書き込みを返す dg ready（review.mode: local）も、full_check の書き込みの警告を出力の warnings に出す（t1374）", async () => {
+  it("移動の書き込みを返す dg ready（review.mode: local）も、verify_runs の書き込みの警告を出力の warnings に出す（t1374）", async () => {
     const { p, ctx, stored } = await pendingBeforeRecord({ "review.mode": "local" });
     const result = await runCommand(ready, ctx, { ticket: "t1" });
     expect((result.data as ReadyView).reviews_recorded).toHaveLength(1);
     expect(result.warnings.filter((w) => w === PENDING)).toHaveLength(1);
     const ticket = await stored();
     expect(ticket.status).toBe("review");
-    expect(ticket.full_check).toMatchObject({ commit: p.tip });
+    expect(ticket.verify_runs).toMatchObject([{ commit: p.tip }]);
   });
 
-  /** 品質ゲートを通る状態（見直し済み・draft でない・受け入れ条件に印）で、偽の gh がマージの時点の full_check を見る */
+  /** 品質ゲートを通る状態（見直し済み・draft でない・受け入れ条件に印）で、偽の gh がマージの時点の verify_runs を見る */
   async function mergeableWithProbe(free: boolean) {
     const p = await prepared(free);
     const checked = await withCheck(p.ctx, p.f.root);
@@ -1437,12 +1456,12 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     await p.probeFullCheckOnMerge(path.join(checked.ctx.repo.dataDir, "tickets", "t1.md"));
     return { p, ...checked };
   }
-  const BEFORE_MERGE = "full_check before merge";
+  const BEFORE_MERGE = "verify_runs before merge";
 
-  // ゲートは検査の後に base を読み直すが、gh pr merge が固定するのは PR の先端だけ。読み直しから gh までの間にデータの
-  // fetch・コミット・push を挟むと、その間に動いた base との組み合わせを検査しないままマージする幅が広がる
+  // ゲートは検証の後に base を読み直すが、gh pr merge が固定するのは PR の先端だけ。読み直しから gh までの間にデータの
+  // fetch・コミット・push を挟むと、その間に動いた base との組み合わせを検証しないままマージする幅が広がる
   it("dg pr merge は、秒数の記録を gh pr merge を呼んだ後に書く（ゲートの判定とマージの間にチケットを書かない）", async () => {
-    const { p, ctx, runs, stored } = await mergeableWithProbe(true);
+    const { p, ctx, runs, stored, runAt } = await mergeableWithProbe(true);
     const mergeCall = `pr merge 7 --squash --match-head-commit ${p.tip}`;
     const clock = steppingClock(await afterTip(ctx, 300), 9);
     ctx.now = clock.now;
@@ -1452,11 +1471,7 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(merged.write).toBeDefined();
     // gh が呼ばれた時点では、まだ書かれていない
     expect(await p.calls()).toEqual([mergeCall]);
-    expect((await stored()).full_check).toEqual({
-      seconds: 9,
-      commit: p.tip,
-      at: expect.any(String),
-    });
+    expect((await stored()).verify_runs).toEqual([runAt("merge", 9, p.tip)]);
     // 書いた後に呼べば、偽の gh はその 1 行を残す（上の確かめが見ているものが、書き込みであることの確かめ）
     await runCommand(prMerge, ctx, { ticket: "t1" });
     expect(await runs()).toBe(1);
@@ -1469,7 +1484,7 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(refused!.code).toBe("TRANSITION_REJECTED");
     expect(await asked.runs()).toBe(1);
     expect(await asked.p.calls()).toEqual([]);
-    expect((await asked.stored()).full_check).toMatchObject({ commit: asked.p.tip });
+    expect((await asked.stored()).verify_runs).toMatchObject([{ commit: asked.p.tip }]);
 
     const failing = await mergeableWithProbe(true);
     await failing.p.failMergeCall();
@@ -1478,12 +1493,14 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(await failing.runs()).toBe(1);
     // 失敗した gh の呼び出しの時点でも、まだ書かれていない（偽の gh は失敗する前に見る）
     expect(await failing.p.calls()).toEqual([]);
-    expect((await failing.stored()).full_check).toMatchObject({ commit: failing.p.tip });
+    expect((await failing.stored()).verify_runs).toMatchObject([{ commit: failing.p.tip }]);
   });
 
   it("PR を使わない形（review.mode: local）の dg ready も、回して通った回を記録して review に進める", async () => {
     const p = await prepared(false);
-    const { ctx, runs, stored } = await withCheck(p.ctx, p.f.root, { "review.mode": "local" });
+    const { ctx, runs, stored, runAt } = await withCheck(p.ctx, p.f.root, {
+      "review.mode": "local",
+    });
     expect(ctx.repo.reviewMode).toBe("local");
     await passedReview(ctx);
     const clock = steppingClock(await afterTip(ctx, 120), 5);
@@ -1493,20 +1510,20 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(result.warnings).toEqual([]);
     const ticket = await stored();
     expect(ticket.status).toBe("review");
-    expect(ticket.full_check).toEqual({ seconds: 5, commit: p.tip, at: expect.any(String) });
-    expect(clock.handed).toContain(ticket.full_check!.at);
+    expect(ticket.verify_runs).toEqual([runAt("ready", 5, p.tip)]);
+    expect(clock.handed).toContain(ticket.verify_runs![0]!.at);
   });
 
-  // 検査はほかの条件をすべて満たすか越えるときだけ回るので、検査が通った後に落ちるのは、検査の後に読み直す base が進んだとき。
+  // 検証はほかの条件をすべて満たすか越えるときだけ回るので、検証が通った後に落ちるのは、検証の後に読み直す base が進んだとき。
   // 受け入れ条件は印を付けずに人の承認で越え、越えられない base で落ちることも確かめる
-  it("dg pr merge は、全体の検査が通った後に、検査の間に進んだ base で GATE_FAILED になっても、回して通った回を記録する。gh は呼ばない", async () => {
+  it("dg pr merge は、場面の検証が通った後に、検証の間に進んだ base で GATE_FAILED になっても、回して通った回を記録する。gh は呼ばない", async () => {
     const p = await prepared();
-    // 検査の間に main を進めるコミットを、別の clone に用意しておく（台本が検査の中で push する）
+    // 検証の間に main を進めるコミットを、別の clone に用意しておく（台本が検証の中で push する）
     await git(p.f.cloneB, ["fetch", "-q", "origin"]);
     await git(p.f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
     await git(p.f.cloneB, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
     const moved = await revOf(p.f.cloneB);
-    const { ctx, runs, stored } = await withCheck(
+    const { ctx, runs, stored, runAt } = await withCheck(
       p.ctx,
       p.f.root,
       {},
@@ -1520,19 +1537,19 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(failed!.code).toBe("GATE_FAILED");
     expect(failed!.detail).toContain("base: ");
     expect(failed!.detail).toContain("acceptance: ");
-    expect(failed!.detail).not.toContain("check: ");
+    expect(failed!.detail).not.toContain("verify: ");
     expect(await runs()).toBe(1);
     expect((await git(p.f.cloneA, ["ls-remote", "origin", "refs/heads/main"])).stdout).toContain(
       moved,
     );
     expect(await p.calls()).toEqual([]);
-    const recorded = (await stored()).full_check!;
-    expect(recorded).toEqual({ seconds: 13, commit: p.tip, at: expect.any(String) });
-    expect(clock.handed).toContain(recorded.at);
+    const recorded = (await stored()).verify_runs!;
+    expect(recorded).toEqual([runAt("merge", 13, p.tip)]);
+    expect(clock.handed).toContain(recorded[0]!.at);
   });
 
   // dg pr merge は gh の後に書くので、チケットを読み直すのは gh の後だけ（ready・dg ready・dg merge は書いた後もチケットを読む）
-  it("検査の間にチケットが消えて記録を書けなくても、dg pr merge は止まらずにマージし、警告で知らせる", async () => {
+  it("検証の間にチケットが消えて記録を書けなくても、dg pr merge は止まらずにマージし、警告で知らせる", async () => {
     const p = await prepared();
     const started = path.join(p.f.root, "check-started");
     const deleted = path.join(p.f.root, "ticket-deleted");
@@ -1554,14 +1571,14 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     for (let i = 0; i < 300 && !existsSync(started); i++)
       await new Promise((r) => setTimeout(r, 50));
     expect(existsSync(started)).toBe(true);
-    // ほかの dg が検査の間にチケットを消す（同じ clone の別の呼び出し）
+    // ほかの dg が検証の間にチケットを消す（同じ clone の別の呼び出し）
     const other = await openContext({ cwd: p.f.cloneA, actor: { kind: "human", user: "eiki" } });
     await runCommand(ticketDelete, other, { ticket: "t1" });
     await writeFile(deleted, "1");
     const result = await running;
     expect(await runs()).toBe(1);
     expect(result.warnings.join("\n")).toContain(
-      "full_check could not be recorded on t1 (t1 no longer exists)",
+      "verify_runs could not be recorded on t1 (t1 no longer exists)",
     );
     expect(await p.calls()).toEqual([`pr merge 7 --squash --match-head-commit ${p.tip}`]);
   });
@@ -1690,7 +1707,7 @@ describe("PR を使わない形の dg ready（review.mode: local。t1241）", ()
     const failed = await rejected(runCommand(ready, ctx, { ticket: "t1" }));
     expect(failed!.code).toBe("GATE_FAILED");
     expect(failed!.message).toBe(
-      "t1 does not meet the quality gate (dg gate t1 --for ready), so t1 is not moved to review",
+      "t1 does not meet the quality gate (dg gate ready t1), so t1 is not moved to review",
     );
     expect(failed!.detail).toContain("review:");
     expect(failed!.detail).toContain("dg ticket move t1 review");
@@ -1701,7 +1718,7 @@ describe("PR を使わない形の dg ready（review.mode: local。t1241）", ()
       ticket: "t1",
       status: "review",
       from: "in_progress",
-      gate: { for: "ready", passed: true, pr: null },
+      gate: { scene: "ready", passed: true, pr: null },
       reviews_recorded: [],
       approved_by: null,
     });

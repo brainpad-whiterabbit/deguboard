@@ -2,19 +2,19 @@
 // 返すのは数えるかどうかだけで、コマンドの文字列は Run に残さない（MT-4）
 
 import type { Config } from "../model/config.js";
+import { VERIFY_SCENES, verifyCommandOf } from "../model/verify.js";
 
 /** 数えるコマンド。語の並びで持ち、コマンドの部分の先頭の語がこの並びと同じなら数える */
 export type CheckCommands = ReadonlyArray<readonly string[]>;
 
 /**
- * config から数えるコマンドを決める：actions.test・actions.light_test・actions.pre_review_test（空でなければ）と、metrics.check_commands の各行を空白で分けた語。
- * dg gate --only check は呼び方（mise run dg --、node …/dg.js）がリポジトリごとに違い、語の並びで書けないので、isCheckCommand がいつも数える
+ * config から数えるコマンドを決める：verify の名前ごとのコマンド（どの場面に割り当てたかによらない）と、metrics.check_commands の
+ * 各行を空白で分けた語。dg gate <場面> は呼び方（mise run dg --、node …/dg.js）がリポジトリごとに違い、語の並びで書けないので、
+ * isCheckCommand がいつも数える
  */
-export function checkCommandsOf(config: Pick<Config, "metrics" | "actions">): CheckCommands {
+export function checkCommandsOf(config: Pick<Config, "metrics" | "verify">): CheckCommands {
   return [
-    config.actions.test,
-    config.actions.light_test,
-    config.actions.pre_review_test,
+    ...Object.values(config.verify).map(verifyCommandOf),
     ...config.metrics.check_commands.map((line) => line.trim().split(/\s+/)),
   ].filter((words) => words.length > 0 && words[0] !== "");
 }
@@ -89,21 +89,24 @@ function isDgLauncher(before: readonly string[]): boolean {
   );
 }
 
-/** dg gate の --only check か。部分が dg の語か呼び出しの形で始まり、dg の語の後に gate があり、--only の値（, 区切り）に check がある */
-function isGateCheck(words: readonly string[]): boolean {
+const SCENES: readonly string[] = VERIFY_SCENES;
+
+/**
+ * 場面の検証を回す dg gate <場面> か。部分が dg の語か呼び出しの形で始まり、dg の語の後の gate のすぐ後ろの語が場面の名前
+ * （gate の前には --json・--actor agent などのオプションが入る）。どの場面も、割り当てた検証を回しうるので数える。
+ * dg pr ready・dg pr merge などの進めるコマンドは、検証を回しても数えない（進める操作で、検証の回し直しではない）
+ */
+function isGateVerify(words: readonly string[]): boolean {
   const dg = words.findIndex(isDgWord);
   if (dg < 0 || !isDgLauncher(words.slice(0, dg))) return false;
   const rest = words.slice(dg + 1);
-  if (!rest.includes("gate")) return false;
-  return rest.some((w, i) => {
-    const value = w === "--only" ? rest[i + 1] : w.startsWith("--only=") ? w.slice(7) : undefined;
-    return value?.split(",").includes("check") === true;
-  });
+  const gate = rest.indexOf("gate");
+  return gate >= 0 && SCENES.includes(rest[gate + 1] ?? "");
 }
 
 /**
  * コマンドの文字列を検査とテストに数えるか。部分（commandParts）のどれかが、先頭の代入を除いて、数えるコマンドの語の並びで始まるか、
- * dg gate --only check なら数える。語で比べるので、`mise run test` は `mise run test:related` に当たらない。
+ * dg gate <場面> なら数える。語で比べるので、`mise run test` は `mise run test:related` に当たらない。
  * 後ろに引数やリダイレクトが続いても数え、前に別のコマンド（timeout など）が付いた部分は数えない（dg gate も同じ。
  * dg の語の前に置けるのは isDgLauncher の呼び出しの形だけ）
  */
@@ -112,7 +115,7 @@ export function isCheckCommand(command: string, counted: CheckCommands): boolean
     const words = withoutAssignments(part);
     return (
       counted.some((c) => c.length <= words.length && c.every((w, i) => w === words[i])) ||
-      isGateCheck(words)
+      isGateVerify(words)
     );
   });
 }

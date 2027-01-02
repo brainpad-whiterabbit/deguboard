@@ -101,7 +101,7 @@ const GROUPS: { id: string; label: string; tops: string[] }[] = [
   {
     id: "agent",
     label: msg("エージェント"),
-    tops: ["actions", "work", "review", "lint", "models"],
+    tops: ["verify", "work", "review", "lint", "models"],
   },
   { id: "metrics", label: msg("計測"), tops: ["metrics"] },
   { id: "notify", label: msg("通知"), tops: ["notify"] },
@@ -153,10 +153,6 @@ export function sectionOpen(
 const NAMES: Record<string, string> = {
   "commit.mode": msg("コミットの仕方"),
   "push.mode": msg("push の仕方"),
-  "actions.test": msg("テストのコマンド"),
-  "actions.light_test": msg("軽い検査のコマンド"),
-  "actions.light_paths": msg("軽い検査で済ませるパス"),
-  "actions.pre_review_test": msg("見直しの前の検査のコマンド"),
   "work.parallel": msg("同時に進めるチケットの上限"),
   "merge.method": msg("マージの方法"),
   "merge.delete_branch": msg("マージしたら作業ブランチを消す"),
@@ -234,7 +230,7 @@ function noteLabel(key: string): string {
 /**
  * 保存の前に確かめる項目と、確かめの文に出す変わること。誤ると同期・照合・worktree・実行するコマンドを壊し、
  * 戻すまで気づきにくい（チームの値は全員に効く）。書き先がチームでも自分でも確かめる。
- * actions.test・actions.light_test・actions.pre_review_test と worktree.setup は確認なしで実行するコマンドなので、シェルの許可と同じ重さで扱う
+ * worktree.setup と検証のコマンド（verify.<名前>。confirmEffectOf）は確認なしで実行するコマンドなので、シェルの許可と同じ重さで扱う
  */
 export const CONFIRM_KEYS: ReadonlyMap<string, string> = new Map([
   ["git.remote", msg("作業ブランチと PR の先が変わる（git.data_remote が空ならデータの同期先も）")],
@@ -243,16 +239,22 @@ export const CONFIRM_KEYS: ReadonlyMap<string, string> = new Map([
   ["git.base_branch", msg("マージ済みの判定の基準が変わる")],
   ["worktree.root", msg("作業場所が変わる")],
   ["worktree.setup", msg("claim のたびに確認なしで回すコマンドが変わる（シェルを許すのと同じ）")],
-  ["actions.test", msg("テストとして確認なしで実行するコマンドが変わる（シェルを許すのと同じ）")],
-  [
-    "actions.light_test",
-    msg("軽い検査として確認なしで実行するコマンドが変わる（シェルを許すのと同じ）"),
-  ],
-  [
-    "actions.pre_review_test",
-    msg("見直しの前の検査として確認なしで実行するコマンドが変わる（シェルを許すのと同じ）"),
-  ],
 ]);
+
+/** 検証のコマンドの項目（verify.<名前>）の鍵の頭。名前は利用者が決めるので、core が今ある名前の分だけ項目を返す（config.show の fields） */
+const VERIFY_PREFIX = "verify.";
+
+/** 検証のコマンドの項目なら、その名前 */
+function verifyNameOf(key: string): string | undefined {
+  return key.startsWith(VERIFY_PREFIX) ? key.slice(VERIFY_PREFIX.length) : undefined;
+}
+
+const VERIFY_CONFIRM = msg("検証として確認なしで実行するコマンドが変わる（シェルを許すのと同じ）");
+
+/** 保存の前に確かめる項目なら、確かめの文に出す変わること（今の言語にする前の文）。確かめない項目は undefined */
+export function confirmEffectOf(key: string): string | undefined {
+  return CONFIRM_KEYS.get(key) ?? (verifyNameOf(key) === undefined ? undefined : VERIFY_CONFIRM);
+}
 
 /** 既定の値の表示。既定そのものを出すので比べずに訳を引く（shownDefaultText。UI-11） */
 function defaultText(field: ConfigField): string {
@@ -275,6 +277,8 @@ export function nameOf(key: string): string {
     const target = noteTarget(key);
     return target === undefined ? key : tr("差し込む文書（{0}）", target);
   }
+  const verify = verifyNameOf(key);
+  if (verify !== undefined) return tr("検証のコマンド（{0}）", verify);
   const name = NAMES[key];
   return name === undefined ? key : tr(name);
 }
@@ -467,7 +471,7 @@ export function ConfigPage() {
 
   /** 欄の値を変えたとき（書き先と確かめるかは config-source.ts が決める） */
   const change = (field: ConfigField, value: unknown) =>
-    config.change(field, value, CONFIRM_KEYS.has(field.key));
+    config.change(field, value, confirmEffectOf(field.key) !== undefined);
 
   /**
    * 出す節（見出しの数と出す項目）と、詳しい説明にだけ当たった項目（「詳しく」を開いて出す）と、検索に当たった項目（searchHits）。
@@ -899,7 +903,9 @@ export function ConfigPage() {
           draft={open.draft}
           disabled={locked}
           onDraft={(v) => config.draftOpened(f.key, v)}
-          onChange={(v) => config.changeOpened(f, open.layer, v, CONFIRM_KEYS.has(f.key))}
+          onChange={(v) =>
+            config.changeOpened(f, open.layer, v, confirmEffectOf(f.key) !== undefined)
+          }
         />
       </OpenedField>
     ) : null;
@@ -1642,7 +1648,7 @@ function ConfirmBox({
 }) {
   const key = <code>{field.key}</code>;
   const value = <code>{valueText(field, pending.value)}</code>;
-  const confirmEffect = CONFIRM_KEYS.get(field.key);
+  const confirmEffect = confirmEffectOf(field.key);
   const effect = tr(confirmEffect ?? "");
   return (
     <div

@@ -13,6 +13,7 @@ import { BRANCHING_MODES, BRANCHING_UNITS } from "./branching.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
+import { VERIFY_NAME, VERIFY_SCENES } from "./verify.js";
 import { REVIEW_MODES } from "./review-mode.js";
 import { PR_MERGE_METHODS } from "./merge-method.js";
 
@@ -20,9 +21,6 @@ export { PR_MERGE_METHODS };
 
 const COMMIT_MODES = ["each", "batch", "manual"] as const;
 const PUSH_MODES = ["auto", "manual"] as const;
-/** actions.test を回す時間の上限（品質ゲートの検査）。リポジトリの検査の全体（テストを含む）を回すので長めにとる */
-export const ACTIONS_TEST_TIMEOUT_MS = 30 * 60_000;
-
 /** コードのリモートの名前の既定（git.remote・dg init --remote を省いたとき） */
 export const DEFAULT_REMOTE = "origin";
 
@@ -135,7 +133,8 @@ function described<T extends z.ZodType>(schema: T, texts: FieldTexts): T {
 const EMPTY_RETURNS_TO_DEFAULT =
   "Returns to the default (in personal settings, to the team's value)";
 
-const LIGHT_CHECK_UNUSED = "The lighter check is not used (actions.test runs)";
+/** config の verify の説明。config.show が足す verify.<名前> の項目（verifyFields）も同じ文を使う */
+const VERIFY_DESCRIPTION = `Verification commands by name: each name (lowercase letters, digits, - and _) holds the argument array of one command, which dg runs without a shell and without asking (e.g. fast: [mise, run, verify:fast]). A name alone runs nowhere: the Workflow's verify (workflow.yaml) points a scene (${VERIFY_SCENES.join(", ")}) at one or more names, and dg gate <scene> <ticket> runs those names' commands there (dg gate --help). Write a name with dg config set verify.<name> <the words, separated by commas>, and remove it with dg config unset verify.<name> (refused while the Workflow points at it). Team-only`;
 const PARENT_MODEL = "The parent's model";
 
 /** guide.notes.<topic> の項目。どの topic も同じ実体なので、要約と詳しい説明をここ 1 か所で持つ */
@@ -413,7 +412,7 @@ export const configSchema = z.looseObject({
       // 検査とテストに数えるコマンドに足すもの（MT-1。見分け方は agents/check-commands.ts）
       check_commands: described(z.array(z.string().min(1)).default([]), {
         summary: "More commands counted as checks and tests in a Run's check_seconds",
-        description: `Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: actions.test, actions.light_test, actions.pre_review_test, and dg gate --only check. One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of ${checkAgentNames().join(", ")}, from the conversation record (metrics.read_transcripts); the command strings are not recorded`,
+        description: `Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: the commands under verify, and dg gate <scene> (${VERIFY_SCENES.join(", ")}). One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of ${checkAgentNames().join(", ")}, from the conversation record (metrics.read_transcripts); the command strings are not recorded`,
         example: ["mise run test"],
         empty: "Only the defaults are counted",
       }),
@@ -428,39 +427,18 @@ export const configSchema = z.looseObject({
       }),
     })
     .prefault({}),
-  actions: z
-    .looseObject({
-      test: described(z.array(z.string().min(1)).default([]), {
-        summary: "Command run by the quality gate's check",
-        description:
-          "Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge, and dg ready and dg merge when review.mode is local) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)",
-        example: ["mise", "run", "check"],
-        empty: "The gate's check does not judge",
-      }),
-      light_test: described(z.array(z.string().min(1)).default([]), {
-        summary: "Lighter check run instead of actions.test when only light paths changed",
-        description:
-          "Argument array of the lighter check the quality gate's check runs instead of actions.test when every file changed since the last commit whose actions.test passed (the diff against base when there is none) falls under actions.light_paths (e.g. [mise, run, check:light]). When this or actions.light_paths is empty, actions.test always runs. When actions.test is empty, the lighter check does not run either",
-        example: ["mise", "run", "check:light"],
-        empty: LIGHT_CHECK_UNUSED,
-      }),
-      light_paths: described(z.array(z.string().min(1)).default([]), {
-        summary: "Globs of files the lighter check is enough for",
-        description:
-          "Globs of files the lighter check (actions.light_test) is enough for (relative to the repository top; * and ? do not cross /, ** crosses directories; e.g. docs/**). If even one file changed since the last commit whose actions.test passed (or against base, when there is none) falls outside, actions.test runs",
-        example: ["docs/**"],
-        empty: LIGHT_CHECK_UNUSED,
-      }),
-      // 見直しの前と手直しの後の検査（dg gate --only check）。選び方は commands/gate-check.ts の planCheck
-      pre_review_test: described(z.array(z.string().min(1)).default([]), {
-        summary: "Check run by dg gate --only check, before the review, instead of actions.test",
-        description:
-          "Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either",
-        example: ["mise", "run", "check:pre-review"],
-        empty: "dg gate --only check runs actions.test",
-      }),
-    })
-    .prefault({}),
+  // 検証のコマンドに付ける名前（名前 → 引数の配列）。どの場面で回すかは Workflow の verify が名前で指す（model/verify.ts）。
+  // 名前は利用者が決めるので、葉の項目の一覧（configFields）には入らない。dg config set verify.<名前> で書き、
+  // 設定画面には config.show が今ある名前の項目を足して出す（commands/config.ts の verifyFields）
+  verify: z
+    .record(
+      z
+        .string()
+        .regex(VERIFY_NAME, "A verify name is lowercase letters, digits, - and _ (no dots)"),
+      z.array(z.string().min(1)).min(1, "A verify command needs at least its program"),
+    )
+    .default({})
+    .describe(VERIFY_DESCRIPTION),
   work: z
     .looseObject({
       parallel: described(z.number().int().min(1).max(10).default(3), {
@@ -825,4 +803,24 @@ export function overlayLocalConfig(
     applied[key] = value;
   }
   return { config: config as Config, local: applied, ignored };
+}
+
+/**
+ * チームの config の verify にある名前ごとの項目（verify.<名前>）。名前は利用者が決めるのでスキーマの葉の項目（configFields）には
+ * なく、config.show が今ある名前の分だけを足して、設定画面がほかの項目と同じ欄で出して書き換えられるようにする（書くのは config.set）。
+ * 既定はない（default は undefined。画面は既定のない項目に「変更あり」と「既定に戻す」を出さない）：名前を消すのは config.unset
+ */
+export function verifyFields(verify: Config["verify"]): ConfigField[] {
+  return Object.keys(verify).map((name) => ({
+    key: `verify.${name}`,
+    type: "list" as const,
+    summary:
+      "Verification command run, without asking, at the scenes where the Workflow's verify names it",
+    description: VERIFY_DESCRIPTION,
+    example: ["mise", "run", "check"],
+    empty: "Not accepted: a verification needs its command. Remove the name with dg config unset",
+    default: undefined,
+    scope: "team" as const,
+    clears_to_default: false,
+  }));
 }

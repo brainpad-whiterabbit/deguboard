@@ -1,131 +1,176 @@
-// 品質ゲートの検査の条件（EX-6）：config の actions.test（か下の軽い検査）を、作業ブランチの worktree で回す。
-// actions.test は確認なしで実行する（config.yaml に書ける人の権限をシェルの許可と同等とみなす。ADR-033）。
-// 通った結果はコミットとコマンドごとに deguboard-local/checks/ に置き、同じコミットの ready の後の merge で回し直さない。Git には入れない。
-// 通らなかった結果は覚えない（確率で落ちる検査を、コミットを足さずに回し直せるように）
-// 最後に全体の検査（actions.test）が通ったコミットも別に覚える（full）。その後の差分が actions.light_paths に入るだけなら、
-// 軽い検査（actions.light_test）を回す（t632・t741）。軽い検査が通っても full は消さない。
-// 全体を回し直すのは、コードを変えた・祖先でない（rebase・force push）・merge を含む（main の取り込み）・コマンドを変えた、のとき（t741）
-// dg gate --only check は、作業ブランチの worktree の HEAD（push の前のコミットも）を検査する（t741）。見直しの前と手直しの後に回すので、
-// 軽い検査で済まないときは、全体の代わりに見直しの前の検査（actions.pre_review_test）を回す。未設定なら全体。見直しの前の検査が通っても
-// full は動かさず、ready・merge の検査はその結果を使わない（全体の検査は ready の前の 1 回で足りる。選び方は planCheck。t1154）
-// 統合チケット（claim が worktree を作らない。TK-16）は、from の先端に一時の worktree を作って回し、終わったら消す（どこで回すかは model/promote.ts の checkRunsIn）
-// ready・merge の品質ゲートが全体の検査を実際に回して通ったときは、かかった秒数を結果に載せ、呼び出し側がチケットに記録する
-// （TK-18。記録するかは fullCheckToRecord、書くのは advance.ts の passGate）
+// 場面の検証（EX-6・EX-9）：Workflow の verify がその場面に割り当てた、config の verify のコマンドを、作業ブランチの worktree で回す。
+// 何を回すかは model/verify.ts の resolveScene が決める（割り当てのない場面は何も回さずに通し、設定を読めなければ通さない）。
+// コマンドは確認なしで実行する（config.yaml に書ける人の権限をシェルの許可と同等とみなす。ADR-033）。
+// 通った結果は、コミットとコマンドごとに deguboard-local/checks/ に、回した場面と名前を添えて置く。同じコミットと同じコマンドの
+// 結果は、場面が違っても回し直さない（push の前に通したものを見直しの前に、ready で通したものをマージで使う）。Git には入れない。
+// tree が同じでもコミットが違えば使い回さない：base との差分でテストを選ぶコマンドは、同じ tree でも base が違えば回す中身が変わる。
+// 通らなかった結果は覚えない（確率で落ちる検証を、コミットを足さずに回し直せるように）。
+// push の場面は、作業ブランチの worktree の HEAD（push の前のコミットも）を検証する。ほかの場面は push 済みの先端を検証する。
+// 統合チケット（claim が worktree を作らない。TK-16）は、from の先端に一時の worktree を作って回し、終わったら消す
+// （どこで回すかは model/promote.ts の checkRunsIn）。
+// ready・merge のコマンドが検証を実際に回して通ったときは、その回を結果に載せ、呼び出し側がチケットに記録する
+// （TK-18。書くのは advance.ts の passGate）
 
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { defaultWorktreePath, withTemporaryWorktree } from "../git/branch-worktree.js";
-import { baseRefName, localTip, reviewTip } from "../git/facts.js";
+import { localTip, reviewTip } from "../git/facts.js";
 import { runGit, runProcess } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
 import { toIsoDateTime } from "../model/common.js";
-import { ACTIONS_TEST_TIMEOUT_MS, type Config } from "../model/config.js";
 import { workHandlingOf } from "../model/promote.js";
 import type { Ticket } from "../model/ticket.js";
+import {
+  resolveScene,
+  sameCommand,
+  VERIFY_TIMEOUT_MS,
+  type VerifyCheck,
+  type VerifyScene,
+} from "../model/verify.js";
 import { short } from "../short-sha.js";
 import { writeFileAtomic } from "../storage/atomic.js";
 import { setupFailureIn } from "./claim-setup.js";
 import type { CommandContext } from "./define.js";
-import { repoOfTicket } from "./ticket-base.js";
 
 /** 通らなかったときに detail に出す出力の末尾の行数 */
 const TAIL_LINES = 30;
 
 const CHECKS_DIR = "checks";
 
-interface StoredCheck {
+/**
+ * 覚えた結果の 1 件（通った回だけ）。引くのはコミット（sha）とコマンド。scene と name は回したときの場面と名前で、
+ * 前の版が書いた結果にはない（コミットとコマンドが同じなら使う）
+ */
+export interface StoredResult {
   sha: string;
   command: string[];
   code: number;
   tail: string;
   at: string;
+  scene?: string;
+  name?: string;
+  seconds?: number;
 }
 
-/** 最後に全体の検査（actions.test）が通ったコミットと、そのときのコマンド（t741） */
-export interface FullCheck {
-  sha: string;
-  command: string[];
-}
-
-/** deguboard-local/checks/<チケット ID>.json の中身。results は通った結果（コミットとコマンドごと）、full は最後に全体の検査が通ったコミット */
+/** deguboard-local/checks/<チケット ID>.json の中身：通った結果（コミットとコマンドごと） */
 interface CheckRecord {
-  results: StoredCheck[];
-  full?: FullCheck;
+  results: StoredResult[];
 }
 
-export interface CheckOutcome {
+/** チケットの verify_runs の 1 件（TK-18）：実際に回して通った検証の場面・名前・コマンド・コミット・秒数・終わった時刻 */
+export type VerifyRun = NonNullable<Ticket["verify_runs"]>[number];
+
+export interface VerifyOutcome {
   ok: boolean;
   detail: string;
-  /** 検査のコマンドをこの判定で回した（覚えた結果を使っていない）。回すと時間がかかるので、その間に動きうる事実を読み直す側が見る（t1152） */
+  /** 検証のコマンドをこの判定で回した（覚えた結果だけで決めていない）。回すと時間がかかるので、その間に動きうる事実を読み直す側が見る（t1152） */
   ran?: true;
-  /** チケットに記録する、全体の検査が通ったこの 1 回（fullCheckToRecord が記録すると決めたときだけ） */
-  fullCheck?: FullCheckRecord;
+  /** その場面に何も割り当てていないので、何も回さずに通した */
+  unassigned?: true;
+  /** 検証したコミット。回すものがない・コミットを読めなかったときはない */
+  commit?: string;
+  /** この判定で実際に回して通った検証（覚えた結果を使ったものと落ちたものは入らない）。ready・merge の入口がチケットに記録する */
+  passedRuns: VerifyRun[];
 }
 
-/** チケットの full_check（TK-18）：全体の検査が通った 1 回の秒数・コミット・終わった時刻 */
-export type FullCheckRecord = NonNullable<Ticket["full_check"]>;
+/** 場面の検証の 1 つが、この判定でどうなったか */
+export type VerifyStep =
+  | { check: VerifyCheck; status: "reused"; from: Pick<StoredResult, "scene"> }
+  | { check: VerifyCheck; status: "passed"; seconds: number }
+  | { check: VerifyCheck; status: "failed"; code: number; tail: string }
+  | { check: VerifyCheck; status: "error"; reason: string }
+  | { check: VerifyCheck; status: "not_run" };
 
-/** 検査を 1 回判定した事実（fullCheckToRecord が読む） */
-export interface CheckRunFacts {
-  /** 検査を回す場面。gate は ready・merge の品質ゲート、pre_review は dg gate --only check */
-  purpose: CheckPurpose;
-  /** 回すと決めた検査 */
-  kind: PlannedCheck["kind"];
-  /** 検査したコミット */
-  sha: string;
-  /** コマンドを実際に回した区間と終了コード。覚えた結果を使った回は undefined */
-  ran: { startedMs: number; finishedMs: number; code: number } | undefined;
+/**
+ * 場面の検証のうち、覚えた結果を使うものと回すものを分ける。使うのは、同じコミットで同じコマンドが通った結果だけ
+ * （場面と名前は問わない：同じコミットで同じコマンドを回せば同じ結果になる。名前が同じでもコマンドが違えば使わない）
+ */
+export function planVerify(
+  checks: readonly VerifyCheck[],
+  results: readonly StoredResult[],
+  sha: string,
+): Array<{ check: VerifyCheck; found: StoredResult | undefined }> {
+  return checks.map((check) => ({
+    check,
+    found: results.find(
+      (r) => r.sha === sha && r.code === 0 && sameCommand(r.command, check.command),
+    ),
+  }));
+}
+
+/** コマンドを 1 回回した区間から、記録する秒数を出す（時計が戻っても負にしない） */
+export function secondsOf(startedMs: number, finishedMs: number): number {
+  return Math.max(0, Math.round((finishedMs - startedMs) / 1000));
 }
 
 /**
- * 検査の 1 回をチケットに記録するかを決め、記録する値を返す（TK-18）。記録するのは、ready・merge の品質ゲートが全体の検査
- * （actions.test）を実際に回して通った回だけ。
- * 全体の検査だけにするのは、Iteration をまたいで同じものを比べるため：軽い検査（actions.light_test）と見直しの前の検査
- * （actions.pre_review_test）は、差分のファイルで回す中身が変わるので、秒数が変わっても検査が重くなったのかを言えない。
- * dg gate --only check（pre_review）は、見直しの前の検査が未設定で全体を回したときも記録しない（見直しの前と手直しの後に
- * 何度も回す場面で、dg gate はチケットを書かない）。
- * 覚えた結果を使った回は測っていない。落ちた回は途中で止まるので、通った回と比べられない。どちらも前の記録を残す。
- * 測れないものは値に入ったままになる：マシンの違いと、並べて回したほかの検査の負荷（読む側が commit と at から見分ける）
+ * チケットの verify_runs に、実際に回して通った回（fresh）を入れる。名前ごとに最後の 1 回を持つので、同じ名前の前の記録は
+ * 置き換え、ほかの名前の記録は残す（ready で通した fast と、マージで通した別の名前の両方が読める）。
+ * 落ちた回と、覚えた結果を使った回は fresh に入らないので、前の記録を変えない
  */
-export function fullCheckToRecord(facts: CheckRunFacts): FullCheckRecord | undefined {
-  if (facts.purpose !== "gate" || facts.kind !== "full") return undefined;
-  if (!facts.ran || facts.ran.code !== 0) return undefined;
-  return {
-    // 時計が戻っても負にしない
-    seconds: Math.max(0, Math.round((facts.ran.finishedMs - facts.ran.startedMs) / 1000)),
-    commit: facts.sha,
-    at: toIsoDateTime(new Date(facts.ran.finishedMs)),
-  };
+export function mergedVerifyRuns(
+  previous: readonly VerifyRun[] | undefined,
+  fresh: readonly VerifyRun[],
+): VerifyRun[] {
+  const names = new Set(fresh.map((r) => r.name));
+  return [...(previous ?? []).filter((r) => !names.has(r.name)), ...fresh];
 }
 
-const sameCommand = (a: readonly string[], b: readonly string[]) =>
-  JSON.stringify(a) === JSON.stringify(b);
+/** detail に出す検証の呼び名：名前とコマンド */
+const shown = (check: VerifyCheck) => `${check.name} (${check.command.join(" ")})`;
+
+/** 検証の 1 つの結果を 1 句にする */
+function stepText(step: VerifyStep): string {
+  const name = shown(step.check);
+  switch (step.status) {
+    case "reused":
+      return `${name} passed (reused the result remembered for this commit and command${step.from.scene ? `, run at the ${step.from.scene} scene` : ""})`;
+    case "passed":
+      return `${name} passed in ${step.seconds} s`;
+    case "failed":
+      return `${name} failed (exit ${step.code})`;
+    case "error":
+      return `${name} could not be run (${step.reason})`;
+    case "not_run":
+      return `${name} was not run`;
+  }
+}
+
+/**
+ * 場面の検証の結果の文。どの場面で、どのコミットを、どの名前とコマンドで検証したかと、回したか覚えた結果を使ったかを言う。
+ * 落ちたときは、落ちた検証の出力の末尾を添える。where は、回した場所の補足（統合チケットの一時の worktree）
+ */
+export function verifyDetail(
+  scene: VerifyScene,
+  sha: string,
+  steps: readonly VerifyStep[],
+  where = "",
+): { ok: boolean; detail: string } {
+  const ok = steps.every((s) => s.status === "reused" || s.status === "passed");
+  const list = steps.map(stepText).join("; ");
+  const failed = steps.find((s) => s.status === "failed");
+  return {
+    ok,
+    detail: `The verification of the ${scene} scene ${ok ? "passed" : "did not pass"} on commit ${short(sha)}: ${list}${where}${failed?.status === "failed" ? `. End of output:\n${failed.tail}` : ""}`,
+  };
+}
 
 function tailOf(stdout: string, stderr: string): string {
   const lines = `${stdout}\n${stderr}`.trimEnd().split("\n");
   return lines.slice(-TAIL_LINES).join("\n");
 }
 
-/** 書くときに残す、直近の通った結果の数。全体の検査の基準のコミットの結果は、これより古くても残す */
-const KEEP_RESULTS = 5;
+/** 書くときに残す、直近の通った結果の数（1 つのコミットに、場面ごとの検証の数だけ結果が付く） */
+const KEEP_RESULTS = 12;
 
 async function readRecord(file: string): Promise<CheckRecord> {
   try {
     const parsed = JSON.parse(await readFile(file, "utf8")) as Partial<CheckRecord>;
-    const record: CheckRecord = { results: Array.isArray(parsed.results) ? parsed.results : [] };
-    if (parsed.full) record.full = parsed.full;
-    return record;
+    return { results: Array.isArray(parsed.results) ? parsed.results : [] };
   } catch {
-    // 読めない・旧形式（1 チケット 1 件のオブジェクト）は results が空になり、初回の検査だけ回し直す（t741）
+    // 読めないファイルは結果なしとして、回し直す
     return { results: [] };
   }
-}
-
-/** 書くときに残す結果：直近 KEEP_RESULTS 件と、全体の検査の基準のコミットの結果（古い結果は捨てる） */
-function prunedResults(record: CheckRecord): StoredCheck[] {
-  const total = record.results.length;
-  const full = record.full?.sha;
-  return record.results.filter((r, i) => i >= total - KEEP_RESULTS || r.sha === full);
 }
 
 /** 作業ブランチの最新のコミット（リモートがあればリモートの先端、なければローカルの先端）。読めなければ undefined */
@@ -142,380 +187,191 @@ export async function latestCommit(
   return out.code === 0 ? out.stdout.trim() : undefined;
 }
 
-/**
- * glob を正規表現にする。* と ? は / をまたがず、** は階層をまたぐ（`docs/**` は docs の下のすべて、`**\/*.md` はどの階層の md も）。
- * ほかの文字はそのまま比べる（括弧や ! の記法は持たない。対象のパスを足すだけで足りるため）
- */
-function globToRegExp(glob: string): RegExp {
-  let source = "";
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i]!;
-    if (c === "*" && glob[i + 1] === "*") {
-      i++;
-      if (glob[i + 1] === "/") {
-        i++;
-        source += "(?:.*/)?";
-      } else source += ".*";
-    } else if (c === "*") source += "[^/]*";
-    else if (c === "?") source += "[^/]";
-    else source += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${source}$`);
-}
-
-/** ファイル（リポジトリの最上位からの相対パス）が glob のどれかに入るか */
-export function matchesAnyGlob(file: string, globs: readonly string[]): boolean {
-  return globs.some((g) => globToRegExp(g).test(file));
-}
-
-/** 回す検査。light は軽い検査（actions.light_test）か。why は選んだ理由（軽い検査を設定していないときは空） */
-export interface CheckChoice {
-  command: string[];
-  light: boolean;
-  why: string;
-}
-
-/**
- * base との差分のファイルから回す検査を選ぶ（前回の全体の検査がないとき）。軽い検査とその対象のパスがどちらも設定してあり、
- * 差分のファイルが 1 つ以上あってすべて対象のパスに入るときだけ軽い検査。差分を読めない・空のときは actions.test
- */
-export function chooseCheck(
-  actions: Pick<Config["actions"], "test" | "light_test" | "light_paths">,
-  files: readonly string[] | undefined,
-): CheckChoice {
-  const full = (why: string): CheckChoice => ({ command: actions.test, light: false, why });
-  if (actions.light_test.length === 0 || actions.light_paths.length === 0) return full("");
-  if (!files) return full("Ran actions.test because the files changed from base could not be read");
-  if (files.length === 0)
-    return full("Ran actions.test because there are no files changed from base");
-  const outside = files.filter((f) => !matchesAnyGlob(f, actions.light_paths));
-  if (outside.length > 0) {
-    const shown = outside.slice(0, 3).join(", ") + (outside.length > 3 ? " and others" : "");
-    return full(
-      `Ran actions.test because the diff has files outside actions.light_paths (${shown}; ${outside.length} files)`,
-    );
-  }
-  return {
-    command: actions.light_test,
-    light: true,
-    why: `Ran the light check because all ${files.length} changed files are in actions.light_paths`,
-  };
-}
-
-/** 前回の全体の検査のコミットから今のコミットまでの変化（Git の事実） */
-export interface ChangesSince {
-  /** 前回のコミットが今のコミットの祖先か（rebase・force push で false） */
-  ancestor: boolean;
-  /** 前回から今までに merge のコミットがあるか（main を取り込んだ） */
-  merged: boolean;
-  /** 前回から今までに変わったファイル。読めなければ undefined */
-  files: readonly string[] | undefined;
-}
-
-/**
- * 前回の全体の検査（full）からの変化で回す検査を選ぶ（t741）。軽い検査は、コマンドが変わらず、祖先のまま merge がなく、
- * 前回から今までの差分のファイルがすべて actions.light_paths に入るときだけ。ほかは全体（actions.test）を回す
- */
-export function chooseCheckSince(
-  actions: Pick<Config["actions"], "test" | "light_test" | "light_paths">,
-  full: FullCheck,
-  since: ChangesSince,
-): CheckChoice {
-  const at = short(full.sha);
-  const whole = (why: string): CheckChoice => ({ command: actions.test, light: false, why });
-  if (!sameCommand(full.command, actions.test))
-    return whole(
-      `Ran actions.test because actions.test changed since commit ${at}, the last commit whose actions.test passed`,
-    );
-  if (!since.ancestor)
-    return whole(
-      `Ran actions.test because commit ${at}, the last commit whose actions.test passed, is not an ancestor of the latest commit (rebased or force-pushed)`,
-    );
-  if (since.merged)
-    return whole(
-      `Ran actions.test because a merge commit came after commit ${at}, the last commit whose actions.test passed (for example, main was merged in)`,
-    );
-  if (!since.files)
-    return whole(`Ran actions.test because the files changed since commit ${at} could not be read`);
-  if (since.files.length === 0)
-    return whole(
-      `Ran actions.test because there are no files changed since commit ${at}, the last commit whose actions.test passed`,
-    );
-  const outside = since.files.filter((f) => !matchesAnyGlob(f, actions.light_paths));
-  if (outside.length > 0) {
-    const shown = outside.slice(0, 3).join(", ") + (outside.length > 3 ? " and others" : "");
-    return whole(
-      `Ran actions.test because the changes since commit ${at} include files outside actions.light_paths (${shown}; ${outside.length} files)`,
-    );
-  }
-  return {
-    command: actions.light_test,
-    light: true,
-    why: `Ran the light check because all ${since.files.length} changed files since commit ${at}, the last commit whose actions.test passed, are in actions.light_paths`,
-  };
-}
-
-/** 検査を回す場面。pre_review は dg gate --only check（見直しの前と手直しの後）、gate は ready・merge の品質ゲート */
-export type CheckPurpose = "pre_review" | "gate";
-
-/** 回すと決めた検査。kind は全体（actions.test）・軽い検査（actions.light_test）・見直しの前の検査（actions.pre_review_test） */
-export interface PlannedCheck {
-  command: string[];
-  kind: "full" | "light" | "pre_review";
-  why: string;
-}
-
-/**
- * 場面に合わせて回す検査を決める（t1154）。choice は差分から選んだ検査（chooseCheck・chooseCheckSince）。
- * 軽い検査はどの場面でもそのまま。全体になったときは、見直しの前（dg gate --only check）で actions.pre_review_test が設定してあれば
- * それに替える。替えないのは、未設定のとき、actions.test と同じコマンドのとき（全体の検査そのもの）、このコミットで全体の検査が
- * すでに通っているとき（passedFull。覚えた結果を使えるので回さない）。ready・merge（gate）はいつも choice のまま
- */
-export function planCheck(
-  actions: Pick<Config["actions"], "test" | "pre_review_test">,
-  purpose: CheckPurpose,
-  choice: CheckChoice,
-  passedFull: boolean,
-): PlannedCheck {
-  if (choice.light) return { command: choice.command, kind: "light", why: choice.why };
-  const full: PlannedCheck = { command: choice.command, kind: "full", why: choice.why };
-  if (purpose !== "pre_review" || actions.pre_review_test.length === 0) return full;
-  if (sameCommand(actions.pre_review_test, actions.test) || passedFull) return full;
-  return {
-    command: actions.pre_review_test,
-    kind: "pre_review",
-    why: "Ran actions.pre_review_test instead of actions.test because dg gate --only check is the check before the review and after a fix; the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test, and this result does not count for it",
-  };
-}
-
-/** detail に出す検査の呼び名 */
-const KIND_LABELS: Record<PlannedCheck["kind"], string> = {
-  full: "actions.test",
-  light: "light check actions.light_test",
-  pre_review: "pre-review check actions.pre_review_test",
-};
-
-/** チケットの base（リモートがあればリモートの追跡ブランチ）と sha の分岐点からの差分のファイル。改名は元と先の両方を数える。読めなければ undefined */
-async function changedFiles(
-  ctx: CommandContext,
-  ticket: Pick<Ticket, "base">,
-  sha: string,
-): Promise<string[] | undefined> {
-  const base = baseRefName(repoOfTicket(ctx, ticket));
-  const out = await runGit(
-    ctx.repo.topLevel,
-    ["diff", "--name-only", "--no-renames", "-z", `${base}...${sha}`],
-    { allowFailure: true },
-  );
-  return out.code === 0 ? out.stdout.split("\0").filter(Boolean) : undefined;
-}
-
-/** 前回の全体の検査のコミット（from）から sha までの変化。祖先でない・読めないものは、ほかの条件を見ずに全体へ回すように false・undefined にする */
-async function changesSince(ctx: CommandContext, from: string, sha: string): Promise<ChangesSince> {
-  const top = ctx.repo.topLevel;
-  const ancestor =
-    (await runGit(top, ["merge-base", "--is-ancestor", from, sha], { allowFailure: true })).code ===
-    0;
-  if (!ancestor) return { ancestor, merged: false, files: undefined };
-  // merge のコミットを数える（読めなければ merge があったものとして全体を回す）
-  const merges = await runGit(top, ["rev-list", "--merges", "--count", `${from}..${sha}`], {
-    allowFailure: true,
-  });
-  const merged = merges.code !== 0 || Number(merges.stdout.trim()) > 0;
-  const diff = await runGit(top, ["diff", "--name-only", "--no-renames", "-z", from, sha], {
-    allowFailure: true,
-  });
-  return {
-    ancestor,
-    merged,
-    files: diff.code === 0 ? diff.stdout.split("\0").filter(Boolean) : undefined,
-  };
-}
-
-/** 回す検査を選ぶ。前回の全体の検査（full）があれば、そこからの変化で選ぶ（t741）。なければチケットの base との差分で選ぶ（t632） */
-async function chooseFor(
-  ctx: CommandContext,
-  ticket: Pick<Ticket, "base">,
-  sha: string,
-  full: FullCheck | undefined,
-): Promise<CheckChoice> {
-  const { actions } = ctx.config;
-  if (actions.light_test.length === 0 || actions.light_paths.length === 0)
-    return { command: actions.test, light: false, why: "" };
-  if (full) return chooseCheckSince(actions, full, await changesSince(ctx, full.sha, sha));
-  return chooseCheck(actions, await changedFiles(ctx, ticket, sha));
-}
-
 async function hasUncommittedChanges(dir: string): Promise<boolean> {
   return (await runGit(dir, ["status", "--porcelain"])).stdout.trim() !== "";
 }
 
 /**
- * 検査の条件を判定する。actions.test が空なら判定しない（通す）。既定では、作業ブランチの最新のコミット（リモートの先端）を
- * checkout した、未コミットの変更のない作業ブランチの worktree で回す。local（dg gate --only check）は worktree の HEAD を、
- * 未コミットの変更がないことを確かめて検査する（push の前でもよい）。どちらも結果はコミットとコマンドごとに覚える。
- * local は見直しの前の検査の場面でもあり、全体の代わりに actions.pre_review_test を回す（planCheck）。
- * 統合チケット（作業ブランチの worktree がない）は、どちらの場面も from の先端に一時の worktree を作って回し、終わったら消す
+ * 場面の検証を判定する。回すものは resolveScene が決める：割り当てのない場面は何も回さずに通し（unassigned）、config.yaml か
+ * workflow.yaml を読めない・Workflow が config にない名前を指すときは、何も回さずに通さない。
+ * push の場面は、作業ブランチの worktree の HEAD を、未コミットの変更がないことを確かめて検証する（push の前でもよい）。
+ * ほかの場面は、作業ブランチの最新のコミット（リモートの先端）を checkout した、未コミットの変更のない worktree で回す
+ * （review の場面は先に作業ブランチを取り込む。ready・merge は品質ゲートがほかの事実を読むときに取り込む）。
+ * 場面に 2 つ以上の検証があれば書いた順に回し、落ちたところで止める（後の検証は回さない）。結果はコミットとコマンドごとに覚える。
+ * 統合チケット（作業ブランチの worktree がない）は、どの場面も from の先端に一時の worktree を作って回し、終わったら消す
  */
-export async function judgeCheck(
+export async function judgeVerify(
   ctx: CommandContext,
   ticket: Ticket,
-  options: { local?: boolean } = {},
-): Promise<CheckOutcome> {
-  if (ctx.config.actions.test.length === 0)
-    return {
-      ok: true,
-      detail:
-        "actions.test is empty, so the check is not judged (confirm it with the repository's check)",
-    };
-  if (!ticket.branch)
-    return { ok: false, detail: "There is no work branch, so the check cannot be run" };
+  scene: VerifyScene,
+): Promise<VerifyOutcome> {
+  const resolution = resolveScene(ctx.store.verifySettings(), scene);
+  if (resolution.kind === "blocked")
+    return { ok: false, detail: resolution.detail, passedRuns: [] };
+  if (resolution.kind === "unassigned")
+    return { ok: true, detail: resolution.detail, unassigned: true, passedRuns: [] };
+  const unmet = (detail: string, extra: Partial<VerifyOutcome> = {}): VerifyOutcome => ({
+    ok: false,
+    detail,
+    passedRuns: [],
+    ...extra,
+  });
+  const what = `the verification of the ${scene} scene`;
+  if (!ticket.branch) return unmet(`There is no work branch, so ${what} cannot be run`);
+  const local = scene === "push";
   let dir: string | undefined;
   let sha: string | undefined;
   // 統合チケットは claim が worktree を作らないので、from の先端の一時の worktree で回す（どこで回すかは model/promote.ts の checkRunsIn）
   const temporary = workHandlingOf(ticket).checkRunsIn === "temporary_worktree";
   if (temporary) {
-    // local（push の前の検査）は、取り込んだリモートの先端を、リモートにない from は手元の先端を検査する（claim が起点を読む順と同じ）
-    sha = options.local
-      ? ((await reviewTip(ctx.repo, ticket.branch, { fetch: true }))?.sha ??
-        (await localTip(ctx.repo, ticket.branch)))
-      : await latestCommit(ctx, ticket.branch);
-    if (!sha)
-      return { ok: false, detail: `Cannot read the latest commit of branch ${ticket.branch}` };
-  } else if (options.local) {
+    // push と review の場面は、取り込んだリモートの先端を、リモートにない from は手元の先端を検証する（claim が起点を読む順と同じ）
+    sha =
+      scene === "push" || scene === "review"
+        ? ((await reviewTip(ctx.repo, ticket.branch, { fetch: true }))?.sha ??
+          (await localTip(ctx.repo, ticket.branch)))
+        : await latestCommit(ctx, ticket.branch);
+    if (!sha) return unmet(`Cannot read the latest commit of branch ${ticket.branch}`);
+  } else if (local) {
     dir = (await findBranchWorktree(ctx.repo, ticket.branch)) ?? undefined;
     if (!dir)
-      return {
-        ok: false,
-        detail: `Work branch ${ticket.branch} has no worktree, so the check cannot be run (claim creates the worktree)`,
-      };
+      return unmet(
+        `Work branch ${ticket.branch} has no worktree, so ${what} cannot be run (claim creates the worktree)`,
+      );
     if (await hasUncommittedChanges(dir))
-      return {
-        ok: false,
-        detail: `Worktree ${dir} has uncommitted changes, so the check is not run (commit first)`,
-      };
+      return unmet(`Worktree ${dir} has uncommitted changes, so ${what} is not run (commit first)`);
     sha = (await runGit(dir, ["rev-parse", "HEAD"])).stdout.trim();
   } else {
+    // 見直しの前は、ほかの clone が push した先端も見る（ready・merge は品質ゲートが先に取り込んでいる）
+    if (scene === "review")
+      await reviewTip(ctx.repo, ticket.branch, { fetch: true }).catch(() => undefined);
     sha = await latestCommit(ctx, ticket.branch);
-    if (!sha)
-      return { ok: false, detail: `Cannot read the latest commit of work branch ${ticket.branch}` };
+    if (!sha) return unmet(`Cannot read the latest commit of work branch ${ticket.branch}`);
   }
+  const commit = sha;
   const file = path.join(ctx.repo.localDir, CHECKS_DIR, `${ticket.id}.json`);
   const record = await readRecord(file);
-  const { actions } = ctx.config;
-  const choice = planCheck(
-    actions,
-    options.local ? "pre_review" : "gate",
-    await chooseFor(ctx, ticket, sha, record.full),
-    record.results.some((r) => r.sha === sha && sameCommand(r.command, actions.test)),
+  const steps: Array<VerifyStep | { check: VerifyCheck; status: "pending" }> = planVerify(
+    resolution.checks,
+    record.results,
+    commit,
+  ).map(({ check, found }) =>
+    found ? { check, status: "reused", from: found } : { check, status: "pending" },
   );
-  const command = choice.command;
-  // detail には、どの検査を回したか（actions.test・actions.light_test・actions.pre_review_test）と、選んだ理由を出す
-  const shown = `${KIND_LABELS[choice.kind]}: ${command.join(" ")}`;
-  const why = choice.why ? ` (${choice.why})` : "";
-  const found = record.results.find((r) => r.sha === sha && sameCommand(r.command, command));
-  let result: { code: number; tail: string };
-  // コマンドを回した区間（覚えた結果を使った回・回せなかった回にはない）
-  let span: { startedMs: number; finishedMs: number } | undefined;
-  if (found) result = found;
-  else {
-    const [file0, ...args] = command;
-    // 測るのはコマンドの区間だけ（一時の worktree の用意と worktree.setup は入れない）。時計は ctx.now（記録の時刻と同じ時計）
-    const runIn = async (cwd: string) => {
-      const startedMs = ctx.now().getTime();
-      const out = await runProcess(cwd, file0!, args, {
-        allowFailure: true,
-        timeoutMs: ACTIONS_TEST_TIMEOUT_MS,
-      });
-      return {
-        code: out.code,
-        tail: tailOf(out.stdout, out.stderr),
-        span: { startedMs, finishedMs: ctx.now().getTime() },
-      };
-    };
+  const passedRuns: VerifyRun[] = [];
+  const settled = () =>
+    steps.map((s): VerifyStep => (s.status === "pending" ? { ...s, status: "not_run" } : s));
+  let ran = false;
+  if (steps.some((s) => s.status === "pending")) {
     if (!temporary) {
       dir ??= (await findBranchWorktree(ctx.repo, ticket.branch)) ?? undefined;
       if (!dir)
-        return {
-          ok: false,
-          detail: `Work branch ${ticket.branch} has no worktree and no check result for the latest commit ${short(sha)}, so the check cannot be run (claim creates the worktree. dg pr merge deletes the worktree after the check passes, so do not delete it earlier)`,
-        };
+        return unmet(
+          `Work branch ${ticket.branch} has no worktree and no remembered result for commit ${short(commit)}, so ${what} cannot be run (claim creates the worktree. dg pr merge deletes the worktree after the verification passes, so do not delete it earlier)`,
+          { commit },
+        );
       const head = (await runGit(dir, ["rev-parse", "HEAD"])).stdout.trim();
-      if (head !== sha)
-        return {
-          ok: false,
-          detail: `The worktree HEAD (${short(head)}) is not the latest commit of the work branch (${short(sha)}). Align them with push or pull first`,
-        };
+      if (head !== commit)
+        return unmet(
+          `The worktree HEAD (${short(head)}) is not the latest commit of the work branch (${short(commit)}), so ${what} is not run. Align them with push or pull first`,
+          { commit },
+        );
       if (await hasUncommittedChanges(dir))
-        return {
-          ok: false,
-          detail: `Worktree ${dir} has uncommitted changes, so the check is not run (commit and push first)`,
-        };
+        return unmet(
+          `Worktree ${dir} has uncommitted changes, so ${what} is not run (commit and push first)`,
+          { commit },
+        );
     }
+    // 書いた順に回し、落ちた・回せなかったところで止める。測るのはコマンドの区間だけ（一時の worktree の用意と worktree.setup は
+    // 入れない）。時計は ctx.now（記録の時刻と同じ時計）
+    const runPending = async (cwd: string): Promise<void> => {
+      for (const [i, step] of steps.entries()) {
+        if (step.status !== "pending") continue;
+        const { check } = step;
+        const [program, ...args] = check.command;
+        ran = true;
+        const startedMs = ctx.now().getTime();
+        let out: Awaited<ReturnType<typeof runProcess>>;
+        try {
+          out = await runProcess(cwd, program!, args, {
+            allowFailure: true,
+            timeoutMs: VERIFY_TIMEOUT_MS,
+          });
+        } catch (error) {
+          // コマンドが見つからない・時間内に終わらない。回し直せば変わりうるので覚えない
+          steps[i] = {
+            check,
+            status: "error",
+            reason: error instanceof Error ? error.message : String(error),
+          };
+          return;
+        }
+        const finishedMs = ctx.now().getTime();
+        if (out.code !== 0) {
+          steps[i] = {
+            check,
+            status: "failed",
+            code: out.code,
+            tail: tailOf(out.stdout, out.stderr),
+          };
+          return;
+        }
+        const seconds = secondsOf(startedMs, finishedMs);
+        const at = toIsoDateTime(new Date(finishedMs));
+        steps[i] = { check, status: "passed", seconds };
+        record.results.push({
+          sha: commit,
+          command: check.command,
+          code: 0,
+          tail: tailOf(out.stdout, out.stderr),
+          at,
+          scene,
+          name: check.name,
+          seconds,
+        });
+        passedRuns.push({ scene, name: check.name, command: check.command, commit, seconds, at });
+      }
+    };
+    let failure: string | undefined;
     try {
-      if (dir) ({ span, ...result } = await runIn(dir));
+      if (dir) await runPending(dir);
       else {
-        // claim の worktree と同じ準備（worktree.setup）をしてから回す。準備が止まったら検査は回さず、覚えない
-        const ran = await withTemporaryWorktree(
+        // claim の worktree と同じ準備（worktree.setup）をしてから回す。準備が止まったら検証は回さず、覚えない
+        const stopped = await withTemporaryWorktree(
           ctx.repo,
           {
-            sha,
+            sha: commit,
             // worktree.root そのもの（ブランチ名をつながない）
             root: defaultWorktreePath(ctx.repo, ctx.config.worktree.root, ""),
             prefix: `.dg-check-${ticket.id}-`,
           },
-          async (tmp) => (await setupFailureIn(ctx, tmp)) ?? (await runIn(tmp)),
+          async (tmp) => (await setupFailureIn(ctx, tmp)) ?? (await runPending(tmp)),
         );
-        if (typeof ran === "string")
-          return {
-            ok: false,
-            detail: `Cannot run the check (${shown}) in a temporary worktree at commit ${short(sha)} of ${ticket.branch}: ${ran}`,
-            ran: true,
-          };
-        ({ span, ...result } = ran);
+        if (typeof stopped === "string") failure = stopped;
       }
     } catch (error) {
-      // コマンドが見つからない・時間内に終わらない・一時の worktree を作れない。どれも回し直せば変わりうるので覚えない
-      const reason = error instanceof Error ? error.message : String(error);
-      return { ok: false, detail: `Cannot run the check (${shown}): ${reason}`, ran: true };
+      // 一時の worktree を作れない
+      failure = error instanceof Error ? error.message : String(error);
     }
-    if (result.code === 0) {
-      record.results.push({
-        sha,
-        command,
-        code: result.code,
-        tail: result.tail,
-        at: new Date(span.finishedMs).toISOString(),
-      });
-      // 全体の検査が通ったときだけ、その基準のコミットを動かす。軽い検査と見直しの前の検査では動かさない（t741・t1154）
-      if (choice.kind === "full") record.full = { sha, command };
-      record.results = prunedResults(record);
+    if (passedRuns.length > 0) {
+      record.results = record.results.slice(-KEEP_RESULTS);
       await mkdir(path.dirname(file), { recursive: true });
       await writeFileAtomic(file, `${JSON.stringify(record, null, 2)}\n`);
     }
+    if (failure !== undefined)
+      return unmet(
+        `Cannot run ${what} in a temporary worktree at commit ${short(commit)} of ${ticket.branch}: ${failure}`,
+        { ran: true, commit, passedRuns },
+      );
   }
-  const ran = found ? {} : { ran: true as const };
-  const fullCheck = fullCheckToRecord({
-    purpose: options.local ? "pre_review" : "gate",
-    kind: choice.kind,
-    sha,
-    ran: span && { ...span, code: result.code },
-  });
-  // 統合チケットで回したときは、どこで回したかを添える（作業ブランチの worktree がないのに検査が回る理由）
+  // 統合チケットで回したときは、どこで回したかを添える（作業ブランチの worktree がないのに検証が回る理由）
   const where =
-    temporary && !found
+    temporary && ran
       ? ` (ran in a temporary worktree at the tip of ${ticket.branch}, which dg removed afterwards: a promote ticket has no worktree)`
       : "";
-  return result.code === 0
-    ? {
-        ok: true,
-        detail: `The check (${shown}) passed on the latest commit ${short(sha)}${why}${where}${found ? " (reused the remembered result for this commit)" : ""}`,
-        ...ran,
-        ...(fullCheck ? { fullCheck } : {}),
-      }
-    : {
-        ok: false,
-        detail: `The check (${shown}) failed on the latest commit ${short(sha)} (exit ${result.code})${why}${where}. End of output:\n${result.tail}`,
-        ...ran,
-      };
+  return {
+    ...verifyDetail(scene, commit, settled(), where),
+    ...(ran ? { ran: true as const } : {}),
+    commit,
+    passedRuns,
+  };
 }

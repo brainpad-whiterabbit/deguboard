@@ -1481,7 +1481,7 @@ describe("run finish の使用量の取り込み（MT-1・MT-2・MT-4）", () =>
     });
   });
 
-  it("finish は、数えるコマンド（dg gate --only check と metrics.check_commands）を前景で回していた秒数を check_seconds に残し、コマンドの文字列は残さない。会話記録を読まない Run は null（t1128）", async () => {
+  it("finish は、数えるコマンド（dg gate <場面> と metrics.check_commands）を前景で回していた秒数を check_seconds に残し、コマンドの文字列は残さない。会話記録を読まない Run は null（t1128）", async () => {
     const { ctx, projectDir } = await withTranscripts(true);
     await runCommand(configSet, asHuman(ctx), {
       key: "metrics.check_commands",
@@ -1514,7 +1514,7 @@ describe("run finish の使用量の取り込み（MT-1・MT-2・MT-4）", () =>
         { type: "user", timestamp: t(0).toISOString(), message: { content: run.id } },
         bash("u1", 1, "cd /tmp && make secret-test 2>&1 | tail"),
         result("u1", 11),
-        bash("u2", 12, "dg gate t1 --only check"),
+        bash("u2", 12, "dg gate push t1"),
         result("u2", 42),
         bash("u3", 43, "git status"), // 数えないコマンド
         result("u3", 50),
@@ -1527,7 +1527,7 @@ describe("run finish の使用量の取り込み（MT-1・MT-2・MT-4）", () =>
     ctx.now = () => t(60);
     const r = await runCommand(runFinish, ctx, { run: run.id, result: "success" });
     expect(r.warnings).toEqual([]);
-    // 10 秒（足したコマンド）+ 30 秒（dg gate --only check）
+    // 10 秒（足したコマンド）+ 30 秒（dg gate push）
     expect(r.data).toMatchObject({ check_seconds: 40, tools: { bash: 4 } });
     const committed = (await git(ctx.repo.dataDir, ["show", "--format=", "HEAD", "--", "runs"]))
       .stdout;

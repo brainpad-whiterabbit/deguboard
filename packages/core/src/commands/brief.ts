@@ -133,12 +133,12 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
   const target = f.local ? "the work branch" : "the PR";
 
   // 統合チケットの実装には、作るものもコミットするものもない。PR を使う形は from から to への PR を作り、
-  // local の形は見直しの前の検査だけをする（実装の Run はフックがコミットを待たずに閉じる。hook-run-judge.ts）
+  // local の形はpush の場面の検証だけをする（実装の Run はフックがコミットを待たずに閉じる。hook-run-judge.ts）
   if (role === "implement" && promote) {
     const gateLine =
-      "the result of the check before the review, `dg gate " +
+      "the result of the verification of the push scene, `dg gate push " +
       id +
-      " --only check` (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know.";
+      "` (passed or not, which verifications ran or were reused (their names), and the SHA); and anything the human should know.";
     return [
       marker,
       f.local
@@ -155,10 +155,10 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       item(
         "Conventions",
         f.local
-          ? "Follow the agent instruction file at the repository root, and the steps below where they apply: run the check before the review on the tip of " +
+          ? "Follow the agent instruction file at the repository root, and the steps below where they apply: run the verification of the push scene on the tip of " +
               promote.from +
               " (dg runs it in a temporary worktree that it makes and removes). Make no commit: the hook closes the implementation Run when you stop, with no commit to wait for."
-          : `Follow the agent instruction file at the repository root, and the steps below where they apply: run the check before the review on the tip of ${promote.from} (dg runs it in a temporary worktree that it makes and removes). Write the ticket ID (${id}) in the PR body.`,
+          : `Follow the agent instruction file at the repository root, and the steps below where they apply: run the verification of the push scene on the tip of ${promote.from} (dg runs it in a temporary worktree that it makes and removes). Write the ticket ID (${id}) in the PR body.`,
       ),
       ...steps,
       ...acceptance,
@@ -218,9 +218,9 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         (f.local
           ? "the latest commit of the work branch (hash) and whether you pushed it; the acceptance criteria you checked (by number) and those you could not (with reasons); the sources you reread and what you changed there"
           : "the draft PR's URL and number; the acceptance criteria you checked (by number) and those you could not (with reasons); the sources you reread and what you changed there") +
-          "; the result of the check before the review, `dg gate " +
+          "; the result of the verification before the push, `dg gate push " +
           id +
-          " --only check` before the push (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know.",
+          "` (passed or not, which verifications ran or were reused (their names), and the SHA); and anything the human should know.",
       ),
     ].join("\n");
   }
@@ -244,9 +244,9 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       ),
       item(
         "Conventions",
-        "Follow the agent instruction file at the repository root, and the steps below. On the latest commit, run `dg --json --actor agent gate " +
+        "Follow the agent instruction file at the repository root, and the steps below. Run `dg --json --actor agent gate review " +
           id +
-          " --only check` (the check before the review; it reuses the result remembered for the same commit) and use its result.",
+          "` (the verification of the review scene, on the pushed tip; the parent ran it before launching you, so it reuses the result remembered for that commit) and use its result.",
       ),
       ...steps,
       tools,
@@ -262,9 +262,9 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       ),
       // 参考の節との食い違いは前の回の軽い指摘が記録に残り PR の本文に入るので、回ごとに重ねて数えない（s51 は 17 件のうち 5 件が重ね。t1364）
       returns(
-        `a list of findings split into heavy (missed acceptance criteria, bugs, docs left stale by a promise, procedure, or rule ${f.local ? "this change" : "this PR"} changed, details added to an ADR or requirements, rule violations) and light (wording, preference, older drift from the docs), each with file and line, reason, and how to fix it; and the result of \`dg gate ` +
+        `a list of findings split into heavy (missed acceptance criteria, bugs, docs left stale by a promise, procedure, or rule ${f.local ? "this change" : "this PR"} changed, details added to an ADR or requirements, rule violations) and light (wording, preference, older drift from the docs), each with file and line, reason, and how to fix it; and the result of \`dg gate review ` +
           id +
-          " --only check` on the latest commit (passed or not, which check ran (light, pre-review, or full), and the SHA). Report mismatches with the references section (`## References` or `## 参考` in the body) under the light findings, and do not count them as heavy. Do not report again a mismatch that an earlier review already reported (it is in `review_findings` of `ticket show`); report only the files that the fixes since then newly spread to.",
+          "` (passed or not, which verifications ran or were reused (their names), and the SHA). Report mismatches with the references section (`## References` or `## 参考` in the body) under the light findings, and do not count them as heavy. Do not report again a mismatch that an earlier review already reported (it is in `review_findings` of `ticket show`); report only the files that the fixes since then newly spread to.",
       ),
     ].join("\n");
   }
@@ -301,9 +301,9 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
     ),
     item(
       "Conventions",
-      "Follow the agent instruction file at the repository root, and the steps below. Before you push, run `dg --json --actor agent gate " +
+      "Follow the agent instruction file at the repository root, and the steps below. Before you push, run `dg --json --actor agent gate push " +
         id +
-        ` --only check\` and confirm it passes (the check before the review, on the latest commit; it also remembers the result for that commit. The whole check runs at ${readyCommand}).`,
+        `\` and confirm it passes (the verification of the push scene, on the latest commit; it also remembers the result for that commit. ${readyCommand} runs the verification of the ready scene).`,
     ),
     ...steps,
     ...acceptance,
@@ -317,9 +317,9 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         : "claim, unclaim, making the PR ready (`dg pr ready`), merge, `ticket update --pr`, `ticket check`, or work on other tickets.",
     ),
     returns(
-      "the commits you made (hash and summary) and whether you pushed; the listed findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of `dg gate " +
+      "the commits you made (hash and summary) and whether you pushed; the listed findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of `dg gate push " +
         id +
-        " --only check` before the push (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know.",
+        "` before the push (passed or not, which verifications ran or were reused (their names), and the SHA); and anything the human should know.",
     ),
   ].join("\n");
 }
@@ -408,7 +408,7 @@ export const brief = defineCommand({
     "Compose the text to hand to a sub-agent (it writes nothing but the mark of reported hook warnings in deguboard-local). For each role (implement, review, fix), returns text whose first line is the marker `deguboard: ticket=<id> step=<step>` (the hook opens and closes the Run from the marker). " +
     "The text includes the location (worktree and branch), the Plan's scope and approach, conventions, the role's steps (the body of the guide section), the acceptance criteria, tools (Read and Edit), how to treat the Run, what not to do, and what to return. For review it includes the call that records the result; for fix it includes the findings to fix (from the latest review record: the heavy findings, the light findings that match acceptance criteria wording, and the light findings a human asked to have fixed and the parent handed over with run handoff; the other light findings are left out; findings passed in are used instead) and the call that writes the reasons for the retry (run retry-reason). " +
     "When config's review.mode is local (no PR is used), the text speaks of the work branch instead of a PR: the implementer commits on it and makes no PR, and the text names dg ready and dg merge instead of dg pr ready. " +
-    "For a promote ticket (one with promote: { from, to }; it has no worktree), the implement and review texts name no worktree: they work from the main worktree, do not check out, commit to, or push from, and the review compares the remote's from with to. The implement text asks for the pull request from from into to (gh pr create --draft --base <to> --head <from>), or, when review.mode is local, only for the check before the review, with nothing to commit. " +
+    "For a promote ticket (one with promote: { from, to }; it has no worktree), the implement and review texts name no worktree: they work from the main worktree, do not check out, commit to, or push from, and the review compares the remote's from with to. The implement text asks for the pull request from from into to (gh pr create --draft --base <to> --head <from>), or, when review.mode is local, only for the verification of the push scene, with nothing to commit. " +
     "For a review of a ticket whose gate level is low or free, it warns that the flow skips the review (it still returns the text). " +
     "It also warns with the dg hook warnings not reported yet, and marks them reported in deguboard-local (see dg hook --help), and with the installed dg Skills that are older than this dg, or that a dg of the same version wrote with different contents (update them with dg skill install; Skills written by a newer dg are not reported). " +
     "The fixed text is in English. Ticket content stays in the words it was written in. It is the same text as the brief for dg next's implement, review, and fix steps",

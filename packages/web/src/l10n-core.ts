@@ -134,34 +134,19 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
       ja: "run finish・run refresh が Adapter で会話記録を読んで使用量を補うか。DEGUBOARD_NO_TRANSCRIPTS のマシンでは true でも読まない",
     },
   // metrics.check_commands
-  "Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: actions.test, actions.light_test, actions.pre_review_test, and dg gate --only check. One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of claude-code, from the conversation record (metrics.read_transcripts); the command strings are not recorded":
+  "Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: the commands under verify, and dg gate <scene> (push, review, ready, merge). One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of claude-code, from the conversation record (metrics.read_transcripts); the command strings are not recorded":
     {
-      ja: "Run を閉じるときに、既定のほかに検査とテストに数えるコマンド。前景で回していた秒数を Run の check_seconds に残す（dg metrics show が足す）。既定の actions.test・actions.light_test・actions.pre_review_test・dg gate --only check はいつも数える。1 項目に 1 つのコマンドを、空白で区切った語で書く（例：mise run test）。Bash のコマンドの部分（&& || ; | と改行で分ける）のどれかが、先頭の VAR=value の代入を除いて、項目の語で始まれば数える。そのため mise run test は mise run test:related を数えない。数えるのは claude-code の Run だけで、会話記録から数える（metrics.read_transcripts）。コマンドの文字列は記録しない",
+      ja: "Run を閉じるときに、既定のほかに検査とテストに数えるコマンド。前景で回していた秒数を Run の check_seconds に残す（dg metrics show が足す）。既定の verify のコマンドと dg gate <場面>（push・review・ready・merge）はいつも数える。1 項目に 1 つのコマンドを、空白で区切った語で書く（例：mise run test）。Bash のコマンドの部分（&& || ; | と改行で分ける）のどれかが、先頭の VAR=value の代入を除いて、項目の語で始まれば数える。そのため mise run test は mise run test:related を数えない。数えるのは claude-code の Run だけで、会話記録から数える（metrics.read_transcripts）。コマンドの文字列は記録しない",
     },
   // notify.approvals
   "Whether the VS Code extension shows a notification when Plans awaiting approval or tickets in review increase (the count is always shown)":
     {
       ja: "承認待ちの Plan や review のチケットが増えたとき、VS Code 拡張が通知を出すか（件数の表示は常に出る）",
     },
-  // actions.test
-  "Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge, and dg ready and dg merge when review.mode is local) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)":
+  // verify.<名前>（config.show が今ある名前の分だけ足す項目）
+  "Verification commands by name: each name (lowercase letters, digits, - and _) holds the argument array of one command, which dg runs without a shell and without asking (e.g. fast: [mise, run, verify:fast]). A name alone runs nowhere: the Workflow's verify (workflow.yaml) points a scene (push, review, ready, merge) at one or more names, and dg gate <scene> <ticket> runs those names' commands there (dg gate --help). Write a name with dg config set verify.<name> <the words, separated by commas>, and remove it with dg config unset verify.<name> (refused while the Workflow points at it). Team-only":
     {
-      ja: "品質ゲート（dg gate・dg pr ready・dg pr merge と、review.mode が local のときの dg ready・dg merge）の検査が呼ぶコマンドの引数配列（例 [mise, run, check]）。空なら品質ゲートの検査は判定しない（リポジトリの規約の検査で確かめる）",
-    },
-  // actions.light_test
-  "Argument array of the lighter check the quality gate's check runs instead of actions.test when every file changed since the last commit whose actions.test passed (the diff against base when there is none) falls under actions.light_paths (e.g. [mise, run, check:light]). When this or actions.light_paths is empty, actions.test always runs. When actions.test is empty, the lighter check does not run either":
-    {
-      ja: "前回 actions.test が通ったコミットから変わったファイル（前回がなければ base との差分）がすべて actions.light_paths に入るとき、品質ゲートの検査が actions.test の代わりに回す軽い検査のコマンドの引数配列（例 [mise, run, check:light]）。空なら、または actions.light_paths が空なら、いつも actions.test を回す。actions.test が空なら軽い検査も回さない",
-    },
-  // actions.light_paths
-  "Globs of files the lighter check (actions.light_test) is enough for (relative to the repository top; * and ? do not cross /, ** crosses directories; e.g. docs/**). If even one file changed since the last commit whose actions.test passed (or against base, when there is none) falls outside, actions.test runs":
-    {
-      ja: "軽い検査（actions.light_test）で済ませるファイルの glob（リポジトリの最上位からの相対パス。* と ? は / をまたがず、** は階層をまたぐ。例 docs/**）。前回 actions.test が通ったコミットから変わったファイル（前回がなければ base との差分）に 1 つでも外のファイルがあれば actions.test を回す",
-    },
-  // actions.pre_review_test
-  "Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either":
-    {
-      ja: "dg gate --only check（push の前、つまり見直しの前と手直しの後に回す）が actions.test の代わりに回す検査のコマンドの引数配列（例 [mise, run, check:pre-review]）。変わったファイルが actions.light_paths に入るものだけなら、これまでどおり actions.light_test を回す。通っても actions.test が通ったことにはならず、dg pr ready・dg pr merge（review.mode が local なら dg ready・dg merge）の検査は actions.test を回す。空なら dg gate --only check は actions.test を回す。actions.test が空ならこの検査も回さない",
+      ja: "名前を付けた検証のコマンド。名前（小文字・数字・- と _）ごとに 1 つのコマンドの引数配列を持ち、dg がシェルを通さず、確認なしで実行する（例 fast: [mise, run, verify:fast]）。名前を置いただけではどこでも回らない。Workflow の verify（workflow.yaml）が場面（push・review・ready・merge）に 1 つか複数の名前を割り当て、dg gate <場面> <チケット> がその名前のコマンドを回す（dg gate --help）。名前は dg config set verify.<名前> <カンマで区切った語> で書き、dg config unset verify.<名前> で消す（Workflow が指している間は拒む）。チーム専用",
     },
   // work.parallel
   "Most tickets of a Plan advanced at the same time with a subagent each (dg guide parallel). An integer from 1 to 10":
@@ -291,21 +276,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Notify in VS Code when Plans awaiting approval or tickets in review increase": {
     ja: "承認待ちの Plan や review のチケットが増えたら VS Code で通知する",
   },
-  // actions.test
-  "Command run by the quality gate's check": {
-    ja: "品質ゲートの検査が回すコマンド",
-  },
-  // actions.light_test
-  "Lighter check run instead of actions.test when only light paths changed": {
-    ja: "変更が軽いパスだけのとき、actions.test の代わりに回す検査",
-  },
-  // actions.light_paths
-  "Globs of files the lighter check is enough for": {
-    ja: "軽い検査で済ませてよいファイルの glob",
-  },
-  // actions.pre_review_test
-  "Check run by dg gate --only check, before the review, instead of actions.test": {
-    ja: "dg gate --only check が見直しの前に、actions.test の代わりに回す検査",
+  // verify.<名前>
+  "Verification command run, without asking, at the scenes where the Workflow's verify names it": {
+    ja: "Workflow の verify が指した場面で、確認なしで回す検証のコマンド",
   },
   // work.parallel
   "Most tickets of a Plan advanced at the same time (1 to 10)": {
@@ -363,17 +336,9 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Runs nothing": { ja: "何も回さない" },
   // metrics.check_commands
   "Only the defaults are counted": { ja: "既定のコマンドだけを数える" },
-  // actions.test
-  "The gate's check does not judge": {
-    ja: "品質ゲートの検査を判定しない",
-  },
-  // actions.light_test・actions.light_paths
-  "The lighter check is not used (actions.test runs)": {
-    ja: "軽い検査を使わない（actions.test を回す）",
-  },
-  // actions.pre_review_test
-  "dg gate --only check runs actions.test": {
-    ja: "dg gate --only check は actions.test を回す",
+  // verify.<名前>
+  "Not accepted: a verification needs its command. Remove the name with dg config unset": {
+    ja: "空にはできない（検証にはコマンドが要る）。名前を消すのは dg config unset",
   },
   // review.heavy_categories
   "The reviewer's severity is kept": { ja: "見直し役の severity のまま" },

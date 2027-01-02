@@ -17,6 +17,7 @@ import {
   type Config,
   type ConfigField,
   type DataRemoteView,
+  verifyFields,
 } from "../model/config.js";
 import {
   LABEL_AXIS_CANDIDATES,
@@ -25,6 +26,7 @@ import {
   type LabelAxisCandidate,
 } from "../model/label-axes.js";
 import { displayRemoteUrl, remoteUrlHasCredentials } from "../model/remote-url.js";
+import { scenesAssigned } from "../model/verify.js";
 import { REMOVED_CONFIG_KEYS, removedConfigIssues } from "../storage/removed-config-keys.js";
 import { decideDataRemoteNone } from "./data-remote-none.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
@@ -50,7 +52,7 @@ export const configShow = defineCommand({
       .boolean()
       .optional()
       .describe(
-        "Also show, with the values, each leaf item's key, type, default, summary, description, example, empty (what an empty value does), option_descriptions, and scope (scope: team is team-only, local can be overridden personally), plus the team values, personal overrides, and the defaults of every item (in the form { config, team, local, defaults, fields }; used by the settings screen). remotes lists this clone's git remotes as { name, url }, with credentials (user:token@) removed from the URL. data_remotes has what the saved git.data_remote points to in this clone, for the team's value (team) and for the value in effect (config): kind url with the remote's name and url (from_code when git.data_remote is empty and git.remote's remote is used; a URL is matched by host and path, so an https URL and an ssh or scp-style URL of one repository count as the same), none (the data is not synced), missing (no remote has that name), or by_url (a URL that no remote of this clone points to). fields leaves out the perspectives of the retrospective (retro.perspectives), which are nested by perspective and written with dg retro; their default is in defaults. fields also leaves out the axes of the labels (labels.axes), written with dg label axis; label_axes_state has their state (undecided, off, or on, as in dg label axis list) and label_axis_candidates has the candidate axes that dg holds",
+        "Also show, with the values, each leaf item's key, type, default, summary, description, example, empty (what an empty value does), option_descriptions, and scope (scope: team is team-only, local can be overridden personally), plus the team values, personal overrides, and the defaults of every item (in the form { config, team, local, defaults, fields }; used by the settings screen). remotes lists this clone's git remotes as { name, url }, with credentials (user:token@) removed from the URL. data_remotes has what the saved git.data_remote points to in this clone, for the team's value (team) and for the value in effect (config): kind url with the remote's name and url (from_code when git.data_remote is empty and git.remote's remote is used; a URL is matched by host and path, so an https URL and an ssh or scp-style URL of one repository count as the same), none (the data is not synced), missing (no remote has that name), or by_url (a URL that no remote of this clone points to). fields also has one item for each name that the team's config.yaml has under verify (verify.<name>, a list: the words of that verification's command; a new name is written with dg config set verify.<name>). fields leaves out the perspectives of the retrospective (retro.perspectives), which are nested by perspective and written with dg retro; their default is in defaults. fields also leaves out the axes of the labels (labels.axes), written with dg label axis; label_axes_state has their state (undecided, off, or on, as in dg label axis list) and label_axis_candidates has the candidate axes that dg holds",
       ),
   }),
   write: false,
@@ -68,7 +70,7 @@ export const configShow = defineCommand({
           team: ctx.store.teamConfig,
           local: ctx.store.localConfig,
           defaults: defaultConfig(),
-          fields: configFields(),
+          fields: [...configFields(), ...verifyFields(ctx.store.teamConfig.verify)],
           label_axes_state: labelAxesState(ctx.store.teamConfig.labels.axes),
           label_axis_candidates: LABEL_AXIS_CANDIDATES,
           remotes: await listRemotes(ctx.repo),
@@ -264,7 +266,7 @@ export const configSet = defineCommand({
   positionals: ["key", "value"],
   group: "setup",
   summary:
-    "Change one item of config.yaml (point to it with dots, like commit.mode). Separate array items with commas, and set an empty string to empty the list. For a non-empty string default (such as priority.*; clears_to_default is true in config show --fields), an empty string returns it to the default. For items with choices (such as commit.mode), empty, null, and omitted values are rejected. For number items (such as work.parallel), a string of digits is turned into a number, and values out of range are rejected. --local writes to personal settings. The perspectives of the retrospective (retro.perspectives) are not written here but with dg retro perspective and dg retro metric, and the axes of the labels (labels.axes) with dg label axis set. Returns the value that was written: the team value, or the value layered with personal settings. " +
+    "Change one item of config.yaml (point to it with dots, like commit.mode). Separate array items with commas, and set an empty string to empty the list. For a non-empty string default (such as priority.*; clears_to_default is true in config show --fields), an empty string returns it to the default. For items with choices (such as commit.mode), empty, null, and omitted values are rejected. For number items (such as work.parallel), a string of digits is turned into a number, and values out of range are rejected. --local writes to personal settings. The perspectives of the retrospective (retro.perspectives) are not written here but with dg retro perspective and dg retro metric, and the axes of the labels (labels.axes) with dg label axis set. A verification command is written under verify by a name of your choice (lowercase letters, digits, - and _), as the words of one command separated by commas: dg config set verify.fast mise,run,verify:fast. It is run without a shell and without asking, and only at the scenes where the Workflow's verify names it (dg gate --help; team-only). Returns the value that was written: the team value, or the value layered with personal settings. " +
     BASE_PIN_NOTE +
     TEAM_CONFIG_NOTE,
   input: z.object({
@@ -314,6 +316,7 @@ export const configSet = defineCommand({
         const team = ctx.store.teamConfig;
         const leaf = resolveLeaf(input.key, input.value, field, rest, team);
         rejectRemoteCredentials(input.key, leaf);
+        rejectAssignedVerify(ctx, top, rest, leaf ?? null);
         requireTeamConfig(ctx, "config.set", input);
         // 取り込んだ後（即時の書き込みは mutate の前に fetch する）の追跡 ref で、データのブランチがリモートにあるかを見る
         notes = await requireDataRemoteNoneAllowed(ctx, input.key, leaf, "team");
@@ -406,12 +409,45 @@ async function writeTeamItem(
   return ctx.store.writeConfig({ [top]: nestedConfigValue(raw[top], rest, leaf) });
 }
 
+/**
+ * Workflow の verify が指している名前を config の verify から消させない（verify.<名前> と、verify ごと消す・書き換えるとき）。
+ * 消すと、その場面の検証は回すものを決められなくなって通らなくなる（model/verify.ts の resolveScene）。
+ * 先に Workflow の指す先を変えてから消す。workflow.yaml を読めないときは、指されているかを知れないので止めない
+ * （その間はどの場面の検証も通らない）
+ */
+function rejectAssignedVerify(
+  ctx: CommandContext,
+  top: string,
+  rest: string[],
+  kept: unknown = undefined,
+): void {
+  if (top !== "verify") return;
+  const assignment = ctx.store.workflow?.resolved.verify ?? {};
+  // verify ごと書き換える・消すときは、書いた後に残らない名前を見る（kept は書く値。消すときは undefined）
+  const stays = (name: string) => typeof kept === "object" && kept !== null && name in kept;
+  const names =
+    rest[0] === undefined
+      ? Object.keys(ctx.store.teamConfig.verify).filter((name) => !stays(name))
+      : kept === undefined
+        ? [rest[0]]
+        : [];
+  const held = names.flatMap((name) =>
+    scenesAssigned(assignment, name).map((scene) => `verify.${scene}: ${name}`),
+  );
+  if (held.length === 0) return;
+  throw new OperationError(
+    "VALIDATION_FAILED",
+    `The Workflow (workflow.yaml) points at ${[top, ...rest].join(".")}, so it is not removed`,
+    `${held.join(", ")}. Removing the name would leave the scene with nothing it can run, and its verification would not pass. Point the scene at another name, or take it out of the Workflow's verify, with dg workflow set first`,
+  );
+}
+
 export const configUnset = defineCommand({
   name: "config.unset",
   positionals: ["key"],
   group: "setup",
   summary:
-    "Remove one item from config.yaml and return it to the default (point to it with dots, like commit.mode). With --local, remove the personal override and return to the team value. Returns the value that was written: the team value, or the value layered with personal settings. " +
+    "Remove one item from config.yaml and return it to the default (point to it with dots, like commit.mode). With --local, remove the personal override and return to the team value. dg config unset verify.<name> removes one verification command; it is refused while the Workflow's verify points a scene at that name (change the Workflow first). Returns the value that was written: the team value, or the value layered with personal settings. " +
     BASE_PIN_NOTE +
     TEAM_CONFIG_NOTE,
   input: z.object({
@@ -436,6 +472,7 @@ export const configUnset = defineCommand({
       ctx,
       async () => {
         const { top, rest } = splitKey(input.key, false);
+        rejectAssignedVerify(ctx, top, rest);
         requireTeamConfig(ctx, "config.unset", input);
         // 既定に戻すのも git.base_branch を変える書き込み（config.set と同じ）
         notes = await pinBaseBeforeChange(ctx, input.key, defaultConfig().git.base_branch);

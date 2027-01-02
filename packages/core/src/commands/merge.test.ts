@@ -4,7 +4,12 @@ import { existsSync } from "node:fs";
 import { chmod, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { asHuman, openForInit, rejected } from "../../test/helpers/commands-context.js";
+import {
+  asHuman,
+  assignVerify,
+  openForInit,
+  rejected,
+} from "../../test/helpers/commands-context.js";
 import {
   checkoutInWorktree,
   createFixtureFrom,
@@ -130,7 +135,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     const failed = await rejected(runCommand(merge, ctx, { ticket: "t1" }));
     expect(failed!.code).toBe("GATE_FAILED");
     expect(failed!.message).toBe(
-      "t1 does not meet the quality gate (dg gate t1 --for merge), so the work branch is not merged",
+      "t1 does not meet the quality gate (dg gate merge t1), so the work branch is not merged",
     );
     expect(failed!.detail).toContain("review:");
     expect(failed!.detail).toContain("run dg merge t1 --approved-by human");
@@ -157,7 +162,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
       ticket: "t1",
       base: "main",
       head: tip,
-      gate: { for: "merge", passed: false, sha: tip },
+      gate: { scene: "merge", passed: false, sha: tip },
       overridden: ["review"],
       approved_by: "eiki",
       pushed: true,
@@ -482,11 +487,12 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     expect((await ticket()).merged).toBeDefined();
   });
 
-  it("全体の検査（actions.test）を回して通ったら、その 1 回の秒数・コミット・時刻を、マージの記録と別にチケットの full_check に記録する（TK-18。t1357）", async () => {
+  it("merge の場面の検証を回して通ったら、その 1 回の場面・名前・コマンド・コミット・秒数・時刻を、マージの記録と別にチケットの verify_runs に記録する（TK-18。t1357）", async () => {
     const { f, ctx: first, ticket, tip } = await prepared();
     const script = path.join(f.root, "full-check.sh");
     await writeFile(script, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
+    await runCommand(configSet, asHuman(first), { key: "verify.fast", value: `sh, ${script}` });
+    await assignVerify(first, { merge: "fast" });
     const ctx = await openContext({ cwd: f.cloneA, actor });
     // 呼ぶたびに 9 秒進む時計。検査のコマンドの前後で 1 回ずつ読むので、測った秒数は 9 になる。
     // 記録の時刻は、Date.now() を別に読まず、この時計が渡した値と比べる。始まりは作業ブランチの先端のコミットの時刻から取る
@@ -499,21 +505,31 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
       return at;
     };
     const view = await mergeOf(ctx, { approved_by: "human" });
-    expect(view.gate!.conditions.find((c) => c.id === "check")).toMatchObject({ ok: true });
+    expect(view.gate!.conditions.find((c) => c.id === "verify")).toMatchObject({ ok: true });
     const recorded = await ticket();
-    expect(recorded.full_check).toEqual({ seconds: 9, commit: tip, at: expect.any(String) });
-    expect(handed).toContain(recorded.full_check!.at);
+    expect(recorded.verify_runs).toEqual([
+      {
+        scene: "merge",
+        name: "fast",
+        command: ["sh", script],
+        commit: tip,
+        seconds: 9,
+        at: expect.any(String),
+      },
+    ]);
+    expect(handed).toContain(recorded.verify_runs![0]!.at);
     expect(recorded.merged).toMatchObject({ commit: view.commit, head: tip });
   });
 
   // 出力の warnings は返す書き込み（マージの記録）の警告しか拾わないので、秒数の書き込みの警告を落とさない
-  it("full_check の書き込みの警告は、返すマージの記録の書き込みに入らなくても出力の warnings に出る（t1374）", async () => {
+  it("verify_runs の書き込みの警告は、返すマージの記録の書き込みに入らなくても出力の warnings に出る（t1374）", async () => {
     const { f, ctx: first, ticket } = await prepared();
     const script = path.join(f.root, "full-check.sh");
     await writeFile(script, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
+    await runCommand(configSet, asHuman(first), { key: "verify.fast", value: `sh, ${script}` });
+    await assignVerify(first, { merge: "fast" });
     // 秒数の書き込みにだけ警告を出させる：まとめ待ちの変更を作り、書き込みのたびにコミットする文脈で呼ぶ。
-    // 先の書き込み（full_check）がまとめ待ちの変更を先にコミットして警告し、後の書き込み（マージの記録）は警告しない
+    // 先の書き込み（verify_runs）がまとめ待ちの変更を先にコミットして警告し、後の書き込み（マージの記録）は警告しない
     const local = async (value: string) =>
       runCommand(configSet, asHuman(first), { key: "commit.mode", value, local: true });
     await local("batch");
@@ -526,12 +542,12 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
       1,
     );
     const recorded = await ticket();
-    expect(recorded.full_check).toBeDefined();
+    expect(recorded.verify_runs).toHaveLength(1);
     expect(recorded.merged).toMatchObject({ commit: (result.data as MergeView).commit });
   });
 
   // 検査はほかの条件をすべて満たすか越えるときだけ回るので、検査が通った後に落ちるのは、検査の後に読み直す base が進んだとき
-  it("全体の検査が通った後に、検査の間に進んだ base で GATE_FAILED になっても、回して通った回を full_check に記録し、マージはしない（TK-18。t1371）", async () => {
+  it("場面の検証が通った後に、検証の間に進んだ base で GATE_FAILED になっても、回して通った回を verify_runs に記録し、マージはしない（TK-18。t1371）", async () => {
     const { f, ctx: first, ticket, remoteMain, tip } = await prepared();
     // 検査の間に main を進めるコミットを、別の clone に用意しておく（台本が検査の中で push する）
     await git(f.cloneB, ["fetch", "-q", "origin"]);
@@ -542,7 +558,8 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     await writeFile(script, `#!/bin/sh\ngit -C '${f.cloneB}' push -q origin HEAD:main\nexit 0\n`, {
       mode: 0o755,
     });
-    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${script}` });
+    await runCommand(configSet, asHuman(first), { key: "verify.fast", value: `sh, ${script}` });
+    await assignVerify(first, { merge: "fast" });
     const ctx = await openContext({ cwd: f.cloneA, actor });
     // 呼ぶたびに 6 秒進む時計（上の件と同じ。始まりは作業ブランチの先端のコミットの時刻から取る）
     const tipSeconds = Number((await git(f.cloneA, ["log", "-1", "--format=%ct", tip])).stdout);
@@ -556,11 +573,13 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     const err = await rejected(runCommand(merge, ctx, { ticket: "t1", approved_by: "human" }));
     expect(err!.code).toBe("GATE_FAILED");
     expect(err!.detail).toContain("base: ");
-    expect(err!.detail).not.toContain("check: ");
+    expect(err!.detail).not.toContain("verify: ");
     expect(await remoteMain()).toBe(moved);
     const recorded = await ticket();
     expect(recorded.merged).toBeUndefined();
-    expect(recorded.full_check).toEqual({ seconds: 6, commit: tip, at: expect.any(String) });
-    expect(handed).toContain(recorded.full_check!.at);
+    expect(recorded.verify_runs).toMatchObject([
+      { scene: "merge", name: "fast", commit: tip, seconds: 6 },
+    ]);
+    expect(handed).toContain(recorded.verify_runs![0]!.at);
   });
 });

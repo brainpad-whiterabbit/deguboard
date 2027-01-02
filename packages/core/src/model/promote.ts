@@ -62,9 +62,9 @@ export interface WorkHandling {
   /** claim が作業ブランチの worktree を作るか。統合は PR を出すだけで、from を checkout する場所は要らない */
   createsWorktree: boolean;
   /**
-   * 品質ゲートの検査（actions.test など）を回す場所。work_worktree は claim が作った作業ブランチの worktree。
-   * temporary_worktree は、検査のたびに dg が作業ブランチ（from）の先端に作って、終わったら消す一時の worktree：
-   * claim が worktree を作らないチケットには検査を回す場所がなく、from を人の worktree で checkout させると、そこでの作業とぶつかる
+   * 場面の検証（dg gate と ready・マージのコマンドが回す）を回す場所。work_worktree は claim が作った作業ブランチの worktree。
+   * temporary_worktree は、検証のたびに dg が作業ブランチ（from）の先端に作って、終わったら消す一時の worktree：
+   * claim が worktree を作らないチケットには検証を回す場所がなく、from を人の worktree で checkout させると、そこでの作業とぶつかる
    */
   checkRunsIn: "work_worktree" | "temporary_worktree";
   /**

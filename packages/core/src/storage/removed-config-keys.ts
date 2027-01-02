@@ -25,12 +25,24 @@ const REMOVED_AGENT_MODEL_KEYS: readonly string[] = [
   ...FORMER_MODEL_AGENTS.others,
 ].flatMap((agent) => ["light", "standard", "heavy"].map((tier) => agentModelKey(agent, tier)));
 
+/**
+ * 検査のコマンドの項目（actions.*）。どの場面で回すかが Core に固定だったのをやめ、コマンドは verify に名前を付けて置き、
+ * 場面は Workflow の verify が名前で指す（model/verify.ts）。読み替えはしない：残った値は効かず、検証は割り当てた場面でだけ回る
+ */
+const REMOVED_ACTION_KEYS: readonly string[] = [
+  "actions.test",
+  "actions.light_test",
+  "actions.light_paths",
+  "actions.pre_review_test",
+];
+
 /** なくした項目（ドット区切り）。項目をなくしたらここに足すだけで、警告とヘルプ（commands/setup.ts の validate と commands/config.ts の config.show）に出る */
 export const REMOVED_CONFIG_KEYS: readonly string[] = [
   "git.label_bases",
   "git.label_prefixes",
   "git.promotions",
   "merge.base_methods",
+  ...REMOVED_ACTION_KEYS,
   ...REMOVED_AGENT_MODEL_KEYS,
 ];
 
@@ -55,11 +67,16 @@ export function removedConfigIssues(teamConfig: unknown): Issue[] {
 
 /**
  * 値を移せる項目への案内。移す先のない項目は空。
+ * 検査のコマンド（actions.*）は、名前を付けて verify に置き、Workflow の verify で場面に割り当てるよう案内する
+ * （軽い検査のパスは移す先がない）。
  * models.<tier> は手順を進める agent（FORMER_MODEL_AGENTS.lead）にも効くので、ほかの agent の値をそのまま移すと、
  * そのモデル名を手順を進める agent に渡しうる。同じ tier に手順を進める agent の値があれば、ほかの agent の警告はそちらを移すよう案内し、
  * ほかの agent の値しかなければ、手順を進める agent が受け付けるモデル名のときだけ移すよう添える
  */
 function moveNote(key: string, teamConfig: unknown): string {
+  if (key === "actions.light_paths") return "";
+  if (REMOVED_ACTION_KEYS.includes(key))
+    return ". dg no longer runs its command anywhere: to keep running it, write it under a name with `dg config set verify.<name> <command>` and point a scene at that name in the Workflow's verify (dg gate --help)";
   if (!REMOVED_AGENT_MODEL_KEYS.includes(key)) return "";
   const [, agent, tier] = key.split(".");
   const to = `models.${tier}`;

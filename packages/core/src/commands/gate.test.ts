@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
+import { asHuman, assignVerify, openForInit } from "../../test/helpers/commands-context.js";
 import {
   createFixtureFrom,
   git,
@@ -13,13 +13,12 @@ import { resetGhCache } from "../git/facts.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
 import {
-  chooseCheck,
-  chooseCheckSince,
-  fullCheckToRecord,
-  matchesAnyGlob,
-  planCheck,
-  type ChangesSince,
-  type FullCheck,
+  mergedVerifyRuns,
+  planVerify,
+  secondsOf,
+  verifyDetail,
+  type StoredResult,
+  type VerifyRun,
 } from "./gate-check.js";
 import { gate, mergeableTiming } from "./gate.js";
 import type { GateView } from "./gate-judge.js";
@@ -151,7 +150,7 @@ async function review(ctx: CommandContext, at: number | Date, heavy: number) {
 }
 
 const judge = async (ctx: CommandContext, stage: "ready" | "merge" = "merge") =>
-  (await runCommand(gate, ctx, { ticket: "t1", for: stage })).data as GateView;
+  (await runCommand(gate, ctx, { scene: stage, ticket: "t1" })).data as GateView;
 
 const failed = (view: GateView) => view.conditions.filter((c) => !c.ok).map((c) => c.id);
 
@@ -168,7 +167,7 @@ describe("dg gate（品質ゲート。t532）", () => {
     const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
     expect(view).toMatchObject({
       ticket: "t1",
-      for: "merge",
+      scene: "merge",
       gate: "high",
       pr: 7,
       sha: tip,
@@ -182,12 +181,13 @@ describe("dg gate（品質ゲート。t532）", () => {
       "mergeable",
       "head",
       "base",
-      "check",
+      "verify",
     ]);
-    // actions.test が空なら検査は判定せずに通し、そう detail に出す
-    expect(view.conditions.find((c) => c.id === "check")).toMatchObject({
+    // Workflow の verify がその場面に何も割り当てていなければ、何も回さなかったと示して通す
+    expect(view.conditions.find((c) => c.id === "verify")).toMatchObject({
       ok: true,
-      detail: expect.stringContaining("actions.test is empty, so the check is not judged"),
+      unassigned: true,
+      detail: expect.stringContaining("so nothing was run"),
     });
   });
 
@@ -328,14 +328,15 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
       (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean).length;
   }
 
-  /** review.mode を local にして開き直した文脈（actions.test は true。回せば通る） */
+  /** review.mode を local にして開き直した文脈（ready と merge の検証は true。回せば通る） */
   async function asLocal(cwd: string, from: CommandContext): Promise<CommandContext> {
-    await runCommand(configSet, asHuman(from), { key: "actions.test", value: "true" });
+    await runCommand(configSet, asHuman(from), { key: "verify.fast", value: "true" });
+    await assignVerify(from, { ready: "fast", merge: "fast" });
     await runCommand(configSet, asHuman(from), { key: "review.mode", value: "local" });
     return openContext({ cwd, actor: from.actor });
   }
 
-  it("既定（pr）の dg gate は gh を呼び、local にすると dg gate・照合（dg sync）・dg next は gh を呼ばず、gate は PR の代わりに作業ブランチの先端で base と check を判定する", async () => {
+  it("既定（pr）の dg gate は gh を呼び、local にすると dg gate・照合（dg sync）・dg next は gh を呼ばず、gate は PR の代わりに作業ブランチの先端で base と verify を判定する", async () => {
     const { f, ctx: prCtx } = await prepared();
     const calls = await countingGh(f.root);
     // 既定は pr：gh を呼ぶ（この偽の gh は失敗するので、PR を読めないとして pr で落ちる）
@@ -358,7 +359,7 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
       "fix_rounds",
       "mergeable",
       "base",
-      "check",
+      "verify",
     ]);
     expect(view.conditions.find((c) => c.id === "mergeable")!.detail).toContain(
       `The latest commit of the work branch (${tip.slice(0, 8)}) merges into the current tip of base`,
@@ -366,15 +367,15 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     expect(view.conditions.find((c) => c.id === "base")!.detail).toContain(
       `The latest commit of the work branch (${tip.slice(0, 8)}) contains the current tip of base`,
     );
-    expect(view.conditions.find((c) => c.id === "check")!.detail).toContain(
-      `The check (actions.test: true) passed on the latest commit ${tip.slice(0, 8)}`,
+    expect(view.conditions.find((c) => c.id === "verify")!.detail).toContain(
+      `The verification of the merge scene passed on commit ${tip.slice(0, 8)}: fast (true) passed in `,
     );
     // base が進めば、PR がなくても base で落ちる
     await git(f.cloneB, ["fetch", "-q", "origin"]);
     await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
     await git(f.cloneB, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
     await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
-    expect(failed(await judge(ctx))).toEqual(["base", "check"]);
+    expect(failed(await judge(ctx))).toEqual(["base", "verify"]);
     // 照合と dg next も gh を呼ばない（照合は Git の事実だけで動き、PR の番号を記録しない）
     await runCommand(sync, ctx, {});
     await runCommand(next, ctx, { ticket: "t1" });
@@ -398,7 +399,7 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     const actor = { kind: "agent" as const, user: "eiki" };
     const calls = await countingGh(f.root);
     const first = await openContext({ cwd: f.cloneA, actor });
-    // 見直しを判定しない low で、base と check だけを見る（見直しの新しさは次のテスト）
+    // 見直しを判定しない low で、base と verify だけを見る（見直しの新しさは次のテスト）
     await runCommand(ticketUpdate, asHuman(first), { ticket: "t1", gate: "low" });
     const ctx = await asLocal(f.cloneA, first);
     expect(ctx.repo.codeRemote).toBeNull();
@@ -406,12 +407,12 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     const tip = (await git(f.cloneA, ["rev-parse", "refs/heads/t1"])).stdout.trim();
     const view = await judge(ctx);
     expect(view).toMatchObject({ pr: null, sha: tip, passed: true });
-    expect(view.conditions.map((c) => c.id)).toEqual(["acceptance", "mergeable", "base", "check"]);
+    expect(view.conditions.map((c) => c.id)).toEqual(["acceptance", "mergeable", "base", "verify"]);
     // ローカルの base が進めば base で落ちる
     await git(f.cloneA, ["checkout", "-q", "main"]);
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
     await git(f.cloneA, ["checkout", "-q", "t1"]);
-    expect(failed(await judge(ctx))).toEqual(["base", "check"]);
+    expect(failed(await judge(ctx))).toEqual(["base", "verify"]);
     expect(await calls()).toBe(0);
   });
 
@@ -447,8 +448,8 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     // 見直しの後のコミットはローカルの先端を進めるので、push がなくても review を満たさない
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "見直しの後"]);
     const stale = await judge(ctx, "ready");
-    // 検査はほかの条件を満たさないので回さない（not_run で満たさない）
-    expect(failed(stale)).toEqual(["review", "check"]);
+    // 検証はほかの条件を満たさないので回さない（not_run で満たさない）
+    expect(failed(stale)).toEqual(["review", "verify"]);
     expect(stale.conditions.find((c) => c.id === "review")!.detail).toContain(
       "No review of the latest commit (local tip",
     );
@@ -456,48 +457,183 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
   });
 });
 
-describe("dg gate の検査（actions.test。t601）", () => {
+describe("場面の検証（config と Workflow の verify。t1668）", () => {
   /**
-   * actions.test に、リポジトリの外の検査の台本を置いた文脈。台本は回るたびに回数のファイルに 1 行足し、
-   * exit-code のファイルの値で終わる（出力の末尾が detail に出ることを見るため、最後に「最後の行」を出す）
+   * リポジトリの外に検証の台本を置く。台本は回るたびに回数のファイルに自分の名前を 1 行足し、exit-code のファイルの値で終わる
+   * （出力の末尾が detail に出ることを見るため、最後に「最後の行」を出す）
    */
-  async function withCheck() {
-    const base = await prepared();
-    const script = path.join(base.f.root, "check.sh");
-    const count = path.join(base.f.root, "check-count");
-    const code = path.join(base.f.root, "exit-code");
-    await writeFile(code, "0");
+  async function scriptOf(root: string, name: string): Promise<string> {
+    const script = path.join(root, `${name}.sh`);
     await writeFile(
       script,
-      `#!/bin/sh\necho run >> '${count}'\necho 前の行\necho 最後の行\nexit $(cat '${code}')\n`,
+      `#!/bin/sh\necho ${name} >> '${path.join(root, "check-count")}'\necho 前の行\necho 最後の行\nexit $(cat '${path.join(root, "exit-code")}')\n`,
       { mode: 0o755 },
     );
-    await runCommand(configSet, asHuman(base.ctx), { key: "actions.test", value: `sh, ${script}` });
-    const ctx = await openContext({ cwd: base.f.cloneA, actor: base.ctx.actor });
-    const runs = async () =>
-      (await readFile(count, "utf8").catch(() => "")).split("\n").filter(Boolean).length;
-    const setCode = (n: number) => writeFile(code, String(n));
-    return { ...base, ctx, runs, setCode };
+    return script;
   }
-  const check = (view: GateView) => view.conditions.find((c) => c.id === "check")!;
 
-  it("最新のコミットの worktree で actions.test を回して判定し、同じコミットでは回し直さない", async () => {
-    const { ctx, runs } = await withCheck();
-    await review(ctx, 1, 0);
-    const view = await judge(ctx, "ready");
-    expect(view.passed).toBe(true);
-    // 軽い検査を設定していなければ、actions.test を回したとだけ出す
-    expect(check(view).detail).toMatch(
-      /^The check \(actions\.test: sh .*check\.sh\) passed on the latest commit [0-9a-f]{8}$/,
+  /**
+   * config の verify に related と fast（どちらも上の台本）を置き、Workflow の verify を assign にした文脈。
+   * 既定の assign は ready と merge に fast（ほかの条件と合わせて判定する場面）
+   */
+  async function withVerify(assign: Record<string, string | string[]> = DEFAULT_ASSIGN) {
+    const base = await prepared();
+    await writeFile(path.join(base.f.root, "exit-code"), "0");
+    for (const name of ["related", "fast"])
+      await runCommand(configSet, asHuman(base.ctx), {
+        key: `verify.${name}`,
+        value: `sh, ${await scriptOf(base.f.root, name)}`,
+      });
+    await assignVerify(base.ctx, assign);
+    const ctx = await openContext({ cwd: base.f.cloneA, actor: base.ctx.actor });
+    const lines = async () =>
+      (await readFile(path.join(base.f.root, "check-count"), "utf8").catch(() => ""))
+        .split("\n")
+        .filter(Boolean);
+    const setCode = (n: number) => writeFile(path.join(base.f.root, "exit-code"), String(n));
+    return { ...base, ctx, lines, setCode };
+  }
+  const DEFAULT_ASSIGN = { ready: "fast", merge: "fast" };
+  const verify = (view: GateView) => view.conditions.find((c) => c.id === "verify")!;
+  const at = async (ctx: CommandContext, scene: "push" | "review") =>
+    (await runCommand(gate, ctx, { scene, ticket: "t1" })).data as GateView;
+
+  it("4 つの場面は、Workflow がその場面に割り当てた名前のコマンドだけを回し、同じコミットの同じコマンドは場面が違っても回し直さない", async () => {
+    const { ctx, f, lines } = await withVerify({
+      push: "related",
+      review: "related",
+      ready: ["related", "fast"],
+      merge: "fast",
+    });
+    const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    // push：related だけを回す。条件は verify だけで、検証したコミットを sha に出す
+    const pushed = await at(ctx, "push");
+    expect(pushed).toMatchObject({ scene: "push", sha: tip, passed: true });
+    expect(pushed.conditions.map((c) => c.id)).toEqual(["verify"]);
+    expect(verify(pushed).detail).toMatch(
+      /^The verification of the push scene passed on commit [0-9a-f]{8}: related \(sh .*related\.sh\) passed in \d+ s$/,
     );
-    expect(await runs()).toBe(1);
-    // 同じコミットの判定（ready の後の merge など）は覚えた結果を使う
-    await judge(ctx, "ready");
-    expect(await runs()).toBe(1);
+    expect(await lines()).toEqual(["related"]);
+    // review：同じコミットと同じコマンドなので、push の場面の結果を使う。見直しがまだなくても通る（検証だけを判定する）
+    const reviewed = await at(ctx, "review");
+    expect(reviewed).toMatchObject({ scene: "review", sha: tip, passed: true });
+    expect(reviewed.conditions.map((c) => c.id)).toEqual(["verify"]);
+    expect(verify(reviewed).detail).toContain(
+      "related (sh " +
+        path.join(f.root, "related.sh") +
+        ") passed (reused the result remembered for this commit and command, run at the push scene)",
+    );
+    expect(await lines()).toEqual(["related"]);
+    // ready：2 つを書いた順に見る。related は覚えた結果を使い、fast だけを回す
+    await review(ctx, 1, 0);
+    const ready = await judge(ctx, "ready");
+    expect(ready.passed).toBe(true);
+    expect(verify(ready).detail).toMatch(
+      /^The verification of the ready scene passed on commit [0-9a-f]{8}: related \(.*\) passed \(reused .*run at the push scene\); fast \(sh .*fast\.sh\) passed in \d+ s$/,
+    );
+    expect(await lines()).toEqual(["related", "fast"]);
+    // merge：fast は ready の場面の結果を使う
+    await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
+    const merged = await judge(ctx);
+    expect(merged.passed).toBe(true);
+    expect(verify(merged).detail).toContain("run at the ready scene");
+    expect(await lines()).toEqual(["related", "fast"]);
+    // コミットが変われば、tree が同じでも回し直す
+    await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "直し"]);
+    expect((await at(ctx, "push")).passed).toBe(true);
+    expect(await lines()).toEqual(["related", "fast", "related"]);
   });
 
-  it("merge は base の今の先端を含まない先端を base で落として検査を回さず、取り込んだ先端で ready が回した検査を、base が進むまで回し直さずに使う（t1152）", async () => {
-    const { ctx, f, runs } = await withCheck();
+  it("割り当てのない場面は、何も回さなかったと示して通る（config の verify に名前があっても、Workflow が指さなければ回らない）", async () => {
+    const { ctx, lines } = await withVerify({ ready: "fast" });
+    for (const scene of ["push", "review"] as const) {
+      const view = await at(ctx, scene);
+      expect(view.passed).toBe(true);
+      expect(verify(view)).toEqual({
+        id: "verify",
+        ok: true,
+        detail: `No verification is assigned to the ${scene} scene (the Workflow's verify.${scene} is not written), so nothing was run`,
+        unassigned: true,
+      });
+    }
+    await review(ctx, 1, 0);
+    await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
+    // ready は fast を回し、merge は割り当てがないので ready の結果も引かずに「何も回さなかった」と示す
+    expect(verify(await judge(ctx, "ready")).unassigned).toBeUndefined();
+    const merged = await judge(ctx);
+    expect(merged.passed).toBe(true);
+    expect(verify(merged)).toMatchObject({ ok: true, unassigned: true });
+    expect(verify(merged).detail).toContain("so nothing was run");
+    expect(await lines()).toEqual(["fast"]);
+  });
+
+  it("Workflow が config にない名前を指す場面は、場所を示して通さず、ある名前のコマンドも回さない。ほかの場面は回る", async () => {
+    const { ctx: first, f, lines } = await withVerify({ push: "related" });
+    // dg workflow set と dg config unset はこの形を拒むので、ファイルを直接書いた状態（手で書いた・別の clone から来た）を作る
+    await writeFile(
+      path.join(first.repo.dataDir, "workflow.yaml"),
+      "verify:\n  push: related\n  review: [related, no-such]\n",
+    );
+    const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
+    // 指摘は場所（workflow.yaml の鍵）と直し方を言う
+    expect(ctx.store.issues.filter((i) => i.code === "workflow_verify_name_unknown")).toMatchObject(
+      [
+        {
+          severity: "error",
+          path: "workflow.yaml",
+          message: expect.stringContaining(
+            "verify.review: no-such is not a name under verify in config.yaml (the names there are related, fast)",
+          ),
+        },
+      ],
+    );
+    const view = await at(ctx, "review");
+    expect(view.passed).toBe(false);
+    expect(verify(view)).toMatchObject({ ok: false });
+    expect(verify(view).unassigned).toBeUndefined();
+    expect(verify(view).detail).toContain("verify.review: no-such is not a name under verify");
+    expect(verify(view).detail).toContain("so nothing was run");
+    expect(await lines()).toEqual([]);
+    // 名前がそろっている場面は回る
+    expect((await at(ctx, "push")).passed).toBe(true);
+    expect(await lines()).toEqual(["related"]);
+  });
+
+  it.each([
+    ["config.yaml", "verify: [\n", "config.yaml cannot be read"],
+    ["config.yaml", "verify:\n  fast: not-a-list\n", "config.yaml cannot be read"],
+    ["workflow.yaml", "verify: [\n", "workflow.yaml cannot be read"],
+    ["workflow.yaml", "verify:\n  deploy: fast\n", "workflow.yaml cannot be read"],
+  ])(
+    "%s を読めない（%j）ときは、割り当てのない場面も含めて、どの場面も検証なしで通さない",
+    async (file, text, message) => {
+      const { ctx: first, f, lines } = await withVerify({ ready: "fast", merge: "fast" });
+      await review(first, 1, 0);
+      await runCommand(ticketCheck, first, { ticket: "t1", items: [1, 2] });
+      await writeFile(path.join(first.repo.dataDir, file), text);
+      const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
+      // push は割り当てのない場面。読めないファイルを「割り当てなし」と取り違えて通さない
+      for (const scene of ["push", "review"] as const) {
+        const view = await at(ctx, scene);
+        expect(view.passed).toBe(false);
+        expect(verify(view).detail).toContain(message);
+        expect(verify(view).unassigned).toBeUndefined();
+      }
+      for (const stage of ["ready", "merge"] as const) {
+        const view = await judge(ctx, stage);
+        expect(failed(view)).toEqual(["verify"]);
+        expect(verify(view).detail).toContain(message);
+      }
+      // dg pr ready も同じ判定で止まる
+      await expect(runCommand(prReady, ctx, { ticket: "t1" })).rejects.toMatchObject({
+        code: "GATE_FAILED",
+      });
+      expect(await lines()).toEqual([]);
+    },
+  );
+
+  it("merge は base の今の先端を含まない先端を base で落として検証を回さず、取り込んだ先端で ready が回した検証を、base が進むまで回し直さずに使う（t1152）", async () => {
+    const { ctx, f, lines } = await withVerify();
     await review(ctx, 1, 0);
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
     // 別の clone が main を進める（この clone は fetch していない。base の今の先端は gate が取り込んで読む）
@@ -505,10 +641,14 @@ describe("dg gate の検査（actions.test。t601）", () => {
     const base = (view: GateView) => view.conditions.find((c) => c.id === "base")!;
     await advanceMain("main-1.txt");
     const stale = await judge(ctx);
-    expect(failed(stale)).toEqual(["base", "check"]);
+    expect(failed(stale)).toEqual(["base", "verify"]);
     expect(base(stale).detail).toContain("Merge base into the work branch, push, and judge again");
-    expect(check(stale).not_run).toBe(true);
-    expect(await runs()).toBe(0);
+    expect(verify(stale)).toMatchObject({
+      not_run: true,
+      detail:
+        "The other conditions are not met, so the verification of the merge scene was not run",
+    });
+    expect(await lines()).toEqual([]);
     // dg next は同じ事実（baseContainment）を ready の番で読み、ready の前に取り込む手を返す（t1155。
     // PR の番号は記録していないので、段階の事実に足して渡す）
     const ticket = { ...ctx.store.require("ticket", "t1").data, pr: 7 };
@@ -525,24 +665,24 @@ describe("dg gate の検査（actions.test。t601）", () => {
     const ready = await judge(ctx, "ready");
     expect(ready.passed).toBe(true);
     expect(ready.conditions.map((c) => c.id)).not.toContain("base");
-    expect(await runs()).toBe(1);
-    // 同じ先端の merge は、ready が回した検査の結果を使う
+    expect(await lines()).toEqual(["fast"]);
+    // 同じ先端の merge は、ready が回した検証の結果を使う
     const merged = await judge(ctx);
     expect(merged.passed).toBe(true);
     expect(base(merged).detail).toContain("contains the current tip of base");
-    expect(check(merged).detail).toContain("reused the remembered result for this commit");
-    expect(await runs()).toBe(1);
+    expect(verify(merged).detail).toContain("reused the result remembered for this commit");
+    expect(await lines()).toEqual(["fast"]);
     // main がまた進めば、取り込み直すまで通らない
     await advanceMain("main-2.txt");
-    expect(failed(await judge(ctx))).toEqual(["base", "check"]);
-    expect(await runs()).toBe(1);
+    expect(failed(await judge(ctx))).toEqual(["base", "verify"]);
+    expect(await lines()).toEqual(["fast"]);
   });
 
-  it("検査を回している間に base が進めば、検査が通っても base で落とす（検査の前に読んだ事実で通さない。t1152）", async () => {
-    const { ctx, f, runs } = await withCheck();
+  it("検証を回している間に base が進めば、検証が通っても base で落とす（検証の前に読んだ事実で通さない。t1152）", async () => {
+    const { ctx, f, lines } = await withVerify();
     await review(ctx, 1, 0);
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
-    // 検査のコマンドが、回っている間に別の clone から main を進める（並行のチケットのマージを写す）
+    // 検証のコマンドが、回っている間に別の clone から main を進める（並行のチケットのマージを写す）
     await git(f.cloneB, ["fetch", "-q", "origin"]);
     await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
     const advance = path.join(f.root, "advance-main.sh");
@@ -551,92 +691,88 @@ describe("dg gate の検査（actions.test。t601）", () => {
       [
         "#!/bin/sh",
         "set -e",
-        // 検査は作業ブランチの worktree で回るので、git の環境変数を引き継がずに別の clone を操作する
+        // 検証は作業ブランチの worktree で回るので、git の環境変数を引き継がずに別の clone を操作する
         `cd '${f.cloneB}'`,
         "echo main > during-check.txt",
         "git add -- during-check.txt",
         "git commit -q -m 'main を進める'",
         "git push -q origin HEAD:main",
-        `echo run >> '${path.join(f.root, "check-count")}'`,
+        `echo fast >> '${path.join(f.root, "check-count")}'`,
         "",
       ].join("\n"),
       { mode: 0o755 },
     );
-    await runCommand(configSet, asHuman(ctx), { key: "actions.test", value: `sh, ${advance}` });
+    await runCommand(configSet, asHuman(ctx), { key: "verify.fast", value: `sh, ${advance}` });
     const moving = await openContext({ cwd: f.cloneA, actor: ctx.actor });
     const view = await judge(moving);
-    expect(await runs()).toBe(1);
-    expect(check(view).ok).toBe(true);
+    expect(await lines()).toEqual(["fast"]);
+    expect(verify(view).ok).toBe(true);
     expect(failed(view)).toEqual(["base"]);
     expect(view.conditions.find((c) => c.id === "base")!.detail).toContain(
-      "base moved while the check ran",
+      "base moved while the verification ran",
     );
-    // 検査の結果はそのコミットの結果として覚えているので、判定し直しても回さず、base は検査の前に落ちる
-    expect(failed(await judge(moving))).toEqual(["base", "check"]);
-    expect(await runs()).toBe(1);
+    // 検証の結果はそのコミットの結果として覚えているので、判定し直しても回さず、base は検証の前に落ちる
+    expect(failed(await judge(moving))).toEqual(["base", "verify"]);
+    expect(await lines()).toEqual(["fast"]);
   });
 
-  it("通らなければ終了コードと出力の末尾を detail に出して結果を覚えず、ほかの条件を満たさなければ回さない", async () => {
-    const { f, ctx, runs, setCode } = await withCheck();
+  it("通らなければ終了コードと出力の末尾を detail に出して結果を覚えず、後の検証は回さない。ほかの条件を満たさなければ回さない", async () => {
+    const { f, ctx, lines, setCode } = await withVerify({ ready: ["related", "fast"] });
     // 見直しがない（review を満たさない）うちは回さない
-    expect(check(await judge(ctx, "ready"))).toMatchObject({
+    expect(verify(await judge(ctx, "ready"))).toMatchObject({
       ok: false,
       detail: expect.stringContaining("was not run"),
       not_run: true,
     });
-    expect(await runs()).toBe(0);
+    expect(await lines()).toEqual([]);
     await setCode(3);
     // 新しいコミットを push して見直す（前のコミットの結果は使わない）
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "直し"]);
     await git(f.cloneA, ["push", "-q", "origin", "t1"]);
     await review(ctx, 2, 0);
     const view = await judge(ctx, "ready");
-    expect(failed(view)).toEqual(["check"]);
-    expect(check(view).not_run).toBeUndefined();
-    expect(check(view).detail).toContain("(exit 3)");
-    expect(check(view).detail).toContain("前の行\n最後の行");
-    // 通らなかった結果は覚えないので、同じコミットでも回し直す（確率で落ちる検査をコミットを足さずにやり直せる）
+    expect(failed(view)).toEqual(["verify"]);
+    expect(verify(view).not_run).toBeUndefined();
+    // 書いた順の最初（related）が落ちたところで止め、fast は回さない
+    expect(verify(view).detail).toMatch(
+      /^The verification of the ready scene did not pass on commit [0-9a-f]{8}: related \(.*\) failed \(exit 3\); fast \(.*\) was not run\. End of output:\n/,
+    );
+    expect(verify(view).detail).toContain("前の行\n最後の行");
+    expect(await lines()).toEqual(["related"]);
+    // 通らなかった結果は覚えないので、同じコミットでも回し直す（確率で落ちる検証をコミットを足さずにやり直せる）
     await setCode(0);
-    expect(check(await judge(ctx, "ready")).ok).toBe(true);
-    expect(await runs()).toBe(2);
+    expect(verify(await judge(ctx, "ready")).ok).toBe(true);
+    expect(await lines()).toEqual(["related", "related", "fast"]);
   });
 
-  it("通った後に actions.test を変えると、同じコミットでも検査を回し直す（覚えた結果はコマンドごと）", async () => {
-    const { f, ctx: first, runs } = await withCheck();
+  it("通った後に config の verify のコマンドを変えると、名前が同じでも同じコミットで回し直す（覚えた結果はコマンドごと）", async () => {
+    const { f, ctx: first, lines } = await withVerify();
     await review(first, 1, 0);
-    expect(check(await judge(first, "ready")).ok).toBe(true);
-    expect(await runs()).toBe(1);
-    // 検査のコマンドを別のスクリプトに変える。同じコミットでも、覚えた結果は使わずに回す
-    const other = path.join(f.root, "check-other.sh");
-    await writeFile(
-      other,
-      `#!/bin/sh\necho run >> '${path.join(f.root, "check-count")}'\necho 別の検査\nexit 0\n`,
-      { mode: 0o755 },
-    );
-    await runCommand(configSet, asHuman(first), { key: "actions.test", value: `sh, ${other}` });
+    expect(verify(await judge(first, "ready")).ok).toBe(true);
+    expect(await lines()).toEqual(["fast"]);
+    // fast のコマンドを別の台本に変える。同じコミットでも、覚えた結果は使わずに回す
+    const other = await scriptOf(f.root, "other");
+    await runCommand(configSet, asHuman(first), { key: "verify.fast", value: `sh, ${other}` });
     const changed = await openContext({ cwd: f.cloneA, actor: first.actor });
     const view = await judge(changed, "ready");
-    expect(check(view)).toMatchObject({
-      ok: true,
-      detail: expect.stringContaining("check-other.sh"),
-    });
-    expect(await runs()).toBe(2);
+    expect(verify(view)).toMatchObject({ ok: true, detail: expect.stringContaining("other.sh") });
+    expect(await lines()).toEqual(["fast", "other"]);
     // 変えたあとの同じコマンドの結果は覚えるので、もう一度は回さない
     await judge(changed, "ready");
-    expect(await runs()).toBe(2);
+    expect(await lines()).toEqual(["fast", "other"]);
   });
 
-  it("存在しないコマンドを指すと検査を回せないで ok が false になり、結果を覚えず、見つかるようになれば回して通る", async () => {
-    const { f, ctx: first } = await withCheck();
+  it("存在しないコマンドを指すと回せないで ok が false になり、結果を覚えず、見つかるようになれば回して通る", async () => {
+    const { f, ctx: first } = await withVerify();
     const name = "dg-t615-no-such-check";
-    await runCommand(configSet, asHuman(first), { key: "actions.test", value: name });
+    await runCommand(configSet, asHuman(first), { key: "verify.fast", value: name });
     const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
     await review(ctx, 1, 0);
     const view = await judge(ctx, "ready");
     expect(view.passed).toBe(false);
-    expect(check(view)).toMatchObject({
+    expect(verify(view)).toMatchObject({
       ok: false,
-      detail: expect.stringContaining(`Cannot run the check (actions.test: ${name})`),
+      detail: expect.stringContaining(`fast (${name}) could not be run (`),
     });
     // 回せなかった結果は覚えない（記録のファイルがない）
     const stored = await readFile(path.join(ctx.repo.localDir, "checks", "t1.json"), "utf8").catch(
@@ -652,481 +788,193 @@ describe("dg gate の検査（actions.test。t601）", () => {
     cleanups.push(() => {
       process.env["PATH"] = saved;
     });
-    expect(check(await judge(ctx, "ready")).ok).toBe(true);
+    expect(verify(await judge(ctx, "ready")).ok).toBe(true);
   });
 
-  it("worktree が最新のコミットでない・未コミットの変更があるなら回さずに満たさない", async () => {
-    const { f, ctx, runs } = await withCheck();
+  it("review・ready は、worktree が最新のコミットでない・未コミットの変更があるなら回さずに満たさない", async () => {
+    const { f, ctx, lines } = await withVerify({ review: "related", ready: "fast" });
     await review(ctx, 1, 0);
     // push していないコミットがある（worktree の HEAD がリモートの先端と違う）
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "まだ push していない"]);
-    expect(check(await judge(ctx, "ready")).detail).toContain("is not the latest commit");
+    expect(verify(await judge(ctx, "ready")).detail).toContain("is not the latest commit");
+    expect(verify(await at(ctx, "review")).detail).toContain("is not the latest commit");
     await git(f.cloneA, ["reset", "-q", "--hard", "HEAD~1"]);
     await writeFile(path.join(f.cloneA, "dirty.txt"), "x");
-    expect(check(await judge(ctx, "ready")).detail).toContain("has uncommitted changes");
-    expect(await runs()).toBe(0);
+    expect(verify(await judge(ctx, "ready")).detail).toContain("has uncommitted changes");
+    expect(verify(await at(ctx, "review")).detail).toContain("has uncommitted changes");
+    expect(await lines()).toEqual([]);
   });
 
-  it("dg gate --only check は push の前の worktree の HEAD を検査して覚え、push した後の ready は回し直さない（t741）", async () => {
-    const { f, ctx, runs } = await withCheck();
-    // push していないコミット（--only check は push の前のコミットも検査する）
+  it("push は push の前の worktree の HEAD を検証して覚え、未コミットの変更があれば回さずに拒む。push した後の同じコマンドの場面は回し直さない（t741）", async () => {
+    const { f, ctx, lines } = await withVerify({ push: "fast", ready: "fast" });
+    // push していないコミット（push の場面は push の前のコミットも検証する）
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "まだ push していない"]);
-    const only = async () =>
-      (await runCommand(gate, ctx, { ticket: "t1", only: "check" })).data as GateView;
-    const view = await only();
-    expect(view.conditions.map((c) => c.id)).toEqual(["check"]);
-    expect(view.passed).toBe(true);
-    expect(check(view).detail).toContain("passed on the latest commit");
-    expect(await runs()).toBe(1);
+    const head = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    const view = await at(ctx, "push");
+    expect(view).toMatchObject({ passed: true, sha: head });
+    expect(await lines()).toEqual(["fast"]);
     // 同じコミットで呼び直すと、覚えた結果を返して回さない
-    expect((await only()).passed).toBe(true);
-    expect(check(await only()).detail).toContain("reused the remembered result");
-    expect(await runs()).toBe(1);
-    // push した後の ready は、同じコミットの覚えた結果を使う
+    expect(verify(await at(ctx, "push")).detail).toContain("reused the result remembered");
+    expect(await lines()).toEqual(["fast"]);
+    // push した後の ready は、同じコミットと同じコマンドの覚えた結果を使う
     await git(f.cloneA, ["push", "-q", "origin", "t1"]);
     await review(ctx, 1, 0);
     expect(failed(await judge(ctx, "ready"))).toEqual([]);
-    expect(await runs()).toBe(1);
-    // 未コミットの変更があれば回さずに拒む
+    expect(await lines()).toEqual(["fast"]);
+    // 未コミットの変更があれば、覚えた結果があっても回さずに拒む
     await writeFile(path.join(f.cloneA, "dirty.txt"), "x");
-    expect(check(await only()).detail).toContain("has uncommitted changes");
-    expect(await runs()).toBe(1);
+    const dirty = await at(ctx, "push");
+    expect(dirty.passed).toBe(false);
+    expect(verify(dirty).detail).toContain("has uncommitted changes");
+    expect(await lines()).toEqual(["fast"]);
   });
 
-  // 差分から軽い検査と全体のどちらを選ぶか（判定の組み合わせと理由の文）は chooseCheck・chooseCheckSince の単体テストが見る。
-  // ここでは、git の事実を読んで選び、選んだ検査を回して覚える経路の代表（軽い検査・全体の後の軽い検査・rebase・main の merge）だけを確かめる（t1468）
-  describe("軽い検査（actions.light_test・actions.light_paths。t632）", () => {
-    /** 差分のない今のコミットで全体の検査を 1 回通し（actions.test を回す）、そのコミットの短い SHA を返す（t741） */
-    const passFull = async (ctx: CommandContext, cloneA: string, at: number) => {
-      await review(ctx, at, 0);
-      expect(check(await judge(ctx, "ready")).detail).toContain("The check (actions.test: sh ");
-      return (await git(cloneA, ["rev-parse", "HEAD"])).stdout.trim().slice(0, 8);
-    };
-
-    /**
-     * withCheck に、軽い検査の台本と対象のパス（docs/** と最上位の *.md）を足した文脈。
-     * 台本は回数のファイルに、actions.test は run、軽い検査は light を 1 行足す
-     */
-    async function withLight() {
-      const base = await withCheck();
-      const light = path.join(base.f.root, "light.sh");
-      const count = path.join(base.f.root, "check-count");
-      await writeFile(light, `#!/bin/sh\necho light >> '${count}'\necho 軽い検査\nexit 0\n`, {
-        mode: 0o755,
-      });
-      await runCommand(configSet, asHuman(base.ctx), {
-        key: "actions.light_test",
-        value: `sh, ${light}`,
-      });
-      await runCommand(configSet, asHuman(base.ctx), {
-        key: "actions.light_paths",
-        value: "docs/**, *.md",
-      });
-      const ctx = await openContext({ cwd: base.f.cloneA, actor: base.ctx.actor });
-      const lines = async () =>
-        (await readFile(count, "utf8").catch(() => "")).split("\n").filter(Boolean);
-      /** 作業ブランチにファイルを足してコミットし push する */
-      const commit = async (...files: string[]) => {
-        for (const file of files) {
-          await mkdir(path.dirname(path.join(base.f.cloneA, file)), { recursive: true });
-          await writeFile(path.join(base.f.cloneA, file), "x\n");
-        }
-        await git(base.f.cloneA, ["add", "--", ...files]);
-        await git(base.f.cloneA, ["commit", "-q", "-m", "変更"]);
-        await git(base.f.cloneA, ["push", "-q", "origin", "t1"]);
-      };
-      return { ...base, ctx, lines, commit };
+  it("覚えた結果は、回した場面・名前・コマンド・コミットを持ち、直近の件数だけを残す。読めない記録は結果なしとして回し直す", async () => {
+    const { f, ctx, lines } = await withVerify({ push: "related" });
+    const file = path.join(ctx.repo.localDir, "checks", "t1.json");
+    // 前の版の形（1 チケット 1 件のオブジェクト）は結果なしとして扱い、回して新しい形で書き直す
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify({ sha: "0".repeat(40), command: ["true"], code: 0 }));
+    const shas: string[] = [];
+    for (let i = 0; i < 14; i++) {
+      await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", `作業 ${i}`]);
+      expect((await at(ctx, "push")).passed).toBe(true);
+      shas.push((await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim());
     }
-
-    it("差分がすべて対象のパスに入れば軽い検査を回して detail に出し、同じコミットの merge では回し直さない", async () => {
-      const { ctx, lines, commit } = await withLight();
-      await commit("docs/a/b.md", "NOTE.md");
-      await review(ctx, 1, 0);
-      const view = await judge(ctx, "ready");
-      expect(view.passed).toBe(true);
-      expect(check(view).detail).toMatch(
-        /^The check \(light check actions\.light_test: sh .*light\.sh\) passed on the latest commit [0-9a-f]{8} \(Ran the light check because all 2 changed files are in actions\.light_paths\)$/,
-      );
-      expect(await lines()).toEqual(["light"]);
-      // ready で通った同じコミットの merge は、覚えた結果を使う（軽い検査も actions.test も回さない）
-      await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
-      const merged = await judge(ctx, "merge");
-      expect(merged.passed).toBe(true);
-      expect(check(merged).detail).toContain("light check actions.light_test");
-      expect(await lines()).toEqual(["light"]);
+    const record = JSON.parse(await readFile(file, "utf8")) as { results: StoredResult[] };
+    expect(record.results.map((r) => r.sha)).toEqual(shas.slice(-12));
+    expect(record.results.at(-1)).toMatchObject({
+      sha: shas.at(-1),
+      scene: "push",
+      name: "related",
+      command: ["sh", path.join(f.root, "related.sh")],
+      code: 0,
     });
+    expect(await lines()).toHaveLength(14);
+  });
 
-    it("全体の検査が通ったコミットの後に light_paths だけを足すと、そのコミットからの差分で軽い検査を選び、全体の記録は残る（t741）", async () => {
-      const { ctx, f, lines, commit } = await withLight();
-      const base = await passFull(ctx, f.cloneA, 1);
-      await commit("docs/a.md");
-      await review(ctx, 2, 0);
-      const view = await judge(ctx, "ready");
-      expect(view.passed).toBe(true);
-      expect(check(view).detail).toContain(
-        `Ran the light check because all 1 changed files since commit ${base}, the last commit whose actions.test passed, are in actions.light_paths`,
-      );
-      expect(await lines()).toEqual(["run", "light"]);
-      // 軽い検査が通っても、全体の記録（基準のコミット）は消えない。次の light_paths だけの差分も同じ基準から選ぶ
-      await commit("NOTE.md");
-      await review(ctx, 3, 0);
-      expect(check(await judge(ctx, "ready")).detail).toContain(`since commit ${base}`);
-      expect(await lines()).toEqual(["run", "light", "light"]);
-    });
-
-    it("全体の検査が通ったコミットが HEAD の祖先でなければ（rebase・force push）、差分が軽くても全体を回す（t741）", async () => {
-      const { ctx, f, lines } = await withLight();
-      await passFull(ctx, f.cloneA, 1);
-      // 1 つ前のコミットから書き直し、force push する（前のコミットは祖先に残らない）
-      await git(f.cloneA, ["reset", "-q", "--hard", "HEAD~1"]);
-      await mkdir(path.join(f.cloneA, "docs"), { recursive: true });
-      await writeFile(path.join(f.cloneA, "docs", "b.md"), "x\n");
-      await git(f.cloneA, ["add", "--", "docs/b.md"]);
-      await git(f.cloneA, ["commit", "-q", "-m", "書き直し"]);
-      await git(f.cloneA, ["push", "-q", "-f", "origin", "t1"]);
-      await review(ctx, 2, 0);
-      const view = await judge(ctx, "ready");
-      expect(check(view).detail).toContain(
-        "is not an ancestor of the latest commit (rebased or force-pushed)",
-      );
-      expect(await lines()).toEqual(["run", "run"]);
-    });
-
-    it("全体の検査が通ったあとに main を merge で取り込んだら、差分が軽くても全体を回す（t741）", async () => {
-      const { ctx, f, lines } = await withLight();
-      await passFull(ctx, f.cloneA, 1);
-      // main 側で docs だけを変えたコミットを作り、merge で取り込む
-      await git(f.cloneA, ["checkout", "-q", "-b", "main-side", "HEAD~1"]);
-      await mkdir(path.join(f.cloneA, "docs"), { recursive: true });
-      await writeFile(path.join(f.cloneA, "docs", "m.md"), "x\n");
-      await git(f.cloneA, ["add", "--", "docs/m.md"]);
-      await git(f.cloneA, ["commit", "-q", "-m", "main の変更"]);
-      await git(f.cloneA, ["checkout", "-q", "t1"]);
-      await git(f.cloneA, ["merge", "-q", "--no-ff", "-m", "main を取り込む", "main-side"]);
-      await git(f.cloneA, ["push", "-q", "origin", "t1"]);
-      await review(ctx, 2, 0);
-      const view = await judge(ctx, "ready");
-      expect(check(view).detail).toContain("because a merge commit came after commit");
-      expect(await lines()).toEqual(["run", "run"]);
-    });
-
-    it("覚える結果は直近 5 件と全体の検査の基準のコミットの結果だけを残し、古い結果は消す（t741）", async () => {
-      const { ctx, f, commit, lines } = await withLight();
-      await passFull(ctx, f.cloneA, 1);
-      const fullSha = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
-      const shas: string[] = [];
-      // 軽い検査で 6 件の通った結果を積む（基準のコミットは動かない）
-      for (let i = 0; i < 6; i++) {
-        await commit(`docs/n${i}.md`);
-        await review(ctx, 2 + i, 0);
-        expect(check(await judge(ctx, "ready")).ok).toBe(true);
-        shas.push((await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim());
-      }
-      const record = JSON.parse(
-        await readFile(path.join(ctx.repo.localDir, "checks", "t1.json"), "utf8"),
-      ) as { results: Array<{ sha: string }>; full: { sha: string } };
-      const kept = record.results.map((r) => r.sha);
-      // 基準のコミット（古い）と直近 5 件（n1〜n5）は残り、最初の n0 だけが消える
-      expect(kept).toHaveLength(6);
-      expect(kept).toContain(fullSha);
-      expect(kept).not.toContain(shas[0]);
-      expect(kept).toEqual(expect.arrayContaining(shas.slice(1)));
-      expect(record.full.sha).toBe(fullSha);
-      // 基準のコミットに戻して呼ぶと、回さずに覚えた結果を返す
-      const before = (await lines()).length;
-      await git(f.cloneA, ["reset", "-q", "--hard", fullSha]);
-      const only = (await runCommand(gate, ctx, { ticket: "t1", only: "check" })).data as GateView;
-      expect(only.passed).toBe(true);
-      expect(check(only).detail).toContain("reused the remembered result");
-      expect((await lines()).length).toBe(before);
-    });
-
-    it("dg gate --only check は見直しの前の検査（actions.pre_review_test）を回し、その結果を ready の全体の検査に数えない（t1154）", async () => {
-      const { ctx: first, f, lines, commit } = await withLight();
-      const pre = path.join(f.root, "pre.sh");
-      await writeFile(
-        pre,
-        `#!/bin/sh\necho pre >> '${path.join(f.root, "check-count")}'\necho 見直しの前の検査\nexit 0\n`,
-        { mode: 0o755 },
-      );
-      await runCommand(configSet, asHuman(first), {
-        key: "actions.pre_review_test",
-        value: `sh, ${pre}`,
-      });
-      const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
-      const only = async () =>
-        (await runCommand(gate, ctx, { ticket: "t1", only: "check" })).data as GateView;
-      // コードを変えた差分：--only check は全体の代わりに見直しの前の検査を回し、同じコミットでは回し直さない
-      await commit("src/a.ts");
-      const view = await only();
-      expect(view.passed).toBe(true);
-      expect(check(view).detail).toMatch(
-        /^The check \(pre-review check actions\.pre_review_test: sh .*pre\.sh\) passed on the latest commit [0-9a-f]{8} \(Ran actions\.pre_review_test instead of actions\.test because /,
-      );
-      expect(check(await only()).detail).toContain("reused the remembered result");
-      expect(await lines()).toEqual(["pre"]);
-      // 同じコミットの ready は、見直しの前の検査の結果を使わずに全体（actions.test）を回す
-      await review(ctx, 1, 0);
-      const ready = await judge(ctx, "ready");
-      expect(ready.passed).toBe(true);
-      expect(check(ready).detail).toContain("The check (actions.test: sh ");
-      expect(await lines()).toEqual(["pre", "run"]);
-      // 全体が通ったコミットでの --only check は、全体の結果を使って回さない
-      expect(check(await only()).detail).toContain("The check (actions.test: sh ");
-      expect(await lines()).toEqual(["pre", "run"]);
-      // 文書だけを足したあとは、--only check も軽い検査を回す
-      await commit("docs/a.md");
-      expect(check(await only()).detail).toContain("light check actions.light_test");
-      expect(await lines()).toEqual(["pre", "run", "light"]);
-    });
-
-    it("旧形式（1 チケット 1 件のオブジェクト）の記録は読めないものとして、検査を回して新しい形式で書き直す（t741）", async () => {
-      const { ctx, f, lines } = await withLight();
-      await review(ctx, 1, 0);
-      const dir = path.join(ctx.repo.localDir, "checks");
-      await mkdir(dir, { recursive: true });
-      await writeFile(
-        path.join(dir, "t1.json"),
-        JSON.stringify({
-          sha: "0".repeat(40),
-          command: ctx.config.actions.test,
-          code: 0,
-          tail: "",
-          // 旧形式は読めないものとして捨てるので、at は比べない。時計を読まずに固定の値を置く
-          at: "2026-01-01T00:00:00.000Z",
-        }),
-      );
-      expect(check(await judge(ctx, "ready")).ok).toBe(true);
-      expect(await lines()).toEqual(["run"]);
-      const record = JSON.parse(await readFile(path.join(dir, "t1.json"), "utf8")) as {
-        results: Array<{ sha: string }>;
-      };
-      expect(record.results.map((r) => r.sha)).toEqual([
-        (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim(),
-      ]);
-    });
+  it("dg pr ready は回して通った検証を、場面・名前・コマンド・コミットと合わせてチケットの verify_runs に記録し、dg gate は記録しない", async () => {
+    const { f, ctx, lines } = await withVerify({ push: "related", ready: ["related", "fast"] });
+    const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
+    // dg gate push が回した related は、チケットには書かない（dg gate は読むだけ）
+    expect((await at(ctx, "push")).passed).toBe(true);
+    expect(ctx.store.require("ticket", "t1").data.verify_runs).toBeUndefined();
+    await review(ctx, 1, 0);
+    // 偽の gh は pr ready を知らないので gh で止まるが、ゲートは通り、回した fast だけを記録する（related は覚えた結果を使った）
+    await runCommand(prReady, ctx, { ticket: "t1" }).catch(() => undefined);
+    expect(await lines()).toEqual(["related", "fast"]);
+    const after = await openContext({ cwd: f.cloneA, actor: ctx.actor });
+    expect(after.store.require("ticket", "t1").data.verify_runs).toEqual([
+      {
+        scene: "ready",
+        name: "fast",
+        command: ["sh", path.join(f.root, "fast.sh")],
+        commit: tip,
+        seconds: expect.any(Number),
+        at: expect.any(String),
+      },
+    ]);
   });
 });
 
-describe("回す検査の選び方（chooseCheck。t632）", () => {
-  const actions = {
-    test: ["full"],
-    light_test: ["light"],
-    light_paths: ["docs/**", "*.md", "packages/vscode/media/**/*.png", "a?.txt"],
-  };
-
-  it("glob は * と ? が / をまたがず、** が階層をまたぐ", () => {
-    expect(matchesAnyGlob("docs/x/y/z.md", ["docs/**"])).toBe(true);
-    expect(matchesAnyGlob("docs", ["docs/**"])).toBe(false);
-    expect(matchesAnyGlob("README.md", ["*.md"])).toBe(true);
-    expect(matchesAnyGlob("docs/README.md", ["*.md"])).toBe(false);
-    expect(matchesAnyGlob("packages/vscode/media/icon.png", actions.light_paths)).toBe(true);
-    expect(matchesAnyGlob("packages/vscode/media/a/b.png", actions.light_paths)).toBe(true);
-    expect(matchesAnyGlob("ab.txt", actions.light_paths)).toBe(true);
-    expect(matchesAnyGlob("a/b.txt", actions.light_paths)).toBe(false);
-    // . などの記号は文字のまま比べる
-    expect(matchesAnyGlob("READMExmd", ["*.md"])).toBe(false);
-  });
-
-  it("軽い検査かその対象のパスが空なら、差分によらず actions.test", () => {
-    expect(chooseCheck({ ...actions, light_test: [] }, ["docs/a.md"])).toMatchObject({
-      command: ["full"],
-      light: false,
-      why: "",
-    });
-    expect(chooseCheck({ ...actions, light_paths: [] }, ["docs/a.md"]).light).toBe(false);
-  });
-
-  it("差分を読めない・空・外のファイルがあれば actions.test、すべて対象なら軽い検査で、どれも選んだ理由を出す", () => {
-    expect(chooseCheck(actions, undefined)).toEqual({
-      command: ["full"],
-      light: false,
-      why: "Ran actions.test because the files changed from base could not be read",
-    });
-    expect(chooseCheck(actions, [])).toEqual({
-      command: ["full"],
-      light: false,
-      why: "Ran actions.test because there are no files changed from base",
-    });
-    // docs の外の md（* は / をまたがない）とコードは外のファイル
-    expect(chooseCheck(actions, ["docs/a.md", "README.md", "src/a.ts", "src/b.md"])).toEqual({
-      command: ["full"],
-      light: false,
-      why: "Ran actions.test because the diff has files outside actions.light_paths (src/a.ts, src/b.md; 2 files)",
-    });
-    expect(chooseCheck(actions, ["docs/a/b.md", "NOTE.md"])).toEqual({
-      command: ["light"],
-      light: true,
-      why: "Ran the light check because all 2 changed files are in actions.light_paths",
-    });
-  });
-
-  it("外のファイルは先頭の 3 つだけを出し、残りは and others にまとめて数は全部を出す", () => {
-    const outside = ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"];
-    expect(chooseCheck(actions, ["docs/a.md", ...outside]).why).toBe(
-      "Ran actions.test because the diff has files outside actions.light_paths (src/a.ts, src/b.ts, src/c.ts and others; 4 files)",
-    );
-    expect(chooseCheck(actions, outside.slice(0, 3)).why).toBe(
-      "Ran actions.test because the diff has files outside actions.light_paths (src/a.ts, src/b.ts, src/c.ts; 3 files)",
-    );
-  });
-});
-
-describe("全体の検査が通った後の検査の選び方（chooseCheckSince。t741）", () => {
-  const actions = { test: ["full"], light_test: ["light"], light_paths: ["docs/**", "*.md"] };
-  const sha = "0123456789abcdef0123456789abcdef01234567";
-  const full = { sha, command: ["full"] };
-  const at = "01234567";
-  /** 祖先のまま merge がなく、文書だけを変えた（軽い検査になる）変化 */
-  const light = { ancestor: true, merged: false, files: ["docs/a.md"] };
-
-  it("コマンドが変わらず、祖先のまま merge がなく、差分がすべて対象のパスなら軽い検査で、基準のコミットを出す", () => {
-    expect(chooseCheckSince(actions, full, { ...light, files: ["docs/a.md", "NOTE.md"] })).toEqual({
-      command: ["light"],
-      light: true,
-      why: `Ran the light check because all 2 changed files since commit ${at}, the last commit whose actions.test passed, are in actions.light_paths`,
-    });
-  });
-
-  it("actions.test・祖先・merge・差分のどれかが軽い検査の条件に合わなければ、全体を回して理由を出す", () => {
-    const cases: Array<[string, FullCheck, ChangesSince, string]> = [
-      [
-        "actions.test の変更",
-        { sha, command: ["other"] },
-        light,
-        `Ran actions.test because actions.test changed since commit ${at}, the last commit whose actions.test passed`,
-      ],
-      [
-        "rebase・force push",
-        full,
-        { ...light, ancestor: false },
-        `Ran actions.test because commit ${at}, the last commit whose actions.test passed, is not an ancestor of the latest commit (rebased or force-pushed)`,
-      ],
-      [
-        "main の取り込み",
-        full,
-        { ...light, merged: true },
-        `Ran actions.test because a merge commit came after commit ${at}, the last commit whose actions.test passed (for example, main was merged in)`,
-      ],
-      [
-        "差分を読めない",
-        full,
-        { ...light, files: undefined },
-        `Ran actions.test because the files changed since commit ${at} could not be read`,
-      ],
-      [
-        "差分のファイルがない",
-        full,
-        { ...light, files: [] },
-        `Ran actions.test because there are no files changed since commit ${at}, the last commit whose actions.test passed`,
-      ],
-      [
-        "コードの変更",
-        full,
-        { ...light, files: ["docs/a.md", "README.md", "src/a.ts"] },
-        `Ran actions.test because the changes since commit ${at} include files outside actions.light_paths (src/a.ts; 1 files)`,
-      ],
-      [
-        "外のファイルが 4 つ",
-        full,
-        { ...light, files: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"] },
-        `Ran actions.test because the changes since commit ${at} include files outside actions.light_paths (src/a.ts, src/b.ts, src/c.ts and others; 4 files)`,
-      ],
-    ];
-    for (const [name, last, since, why] of cases)
-      expect(chooseCheckSince(actions, last, since), name).toEqual({
-        command: ["full"],
-        light: false,
-        why,
-      });
-  });
-
-  it("合わない条件が重なれば、actions.test の変更・祖先でない・merge・差分の順に先のものを理由にする", () => {
-    const changed = { sha, command: ["other"] };
-    const all = { ancestor: false, merged: true, files: ["src/a.ts"] };
-    expect(chooseCheckSince(actions, changed, all).why).toContain("actions.test changed since");
-    expect(chooseCheckSince(actions, full, all).why).toContain("is not an ancestor");
-    expect(chooseCheckSince(actions, full, { ...all, ancestor: true }).why).toContain(
-      "a merge commit came after",
-    );
-  });
-});
-
-describe("場面ごとの検査の決め方（planCheck。t1154）", () => {
-  const actions = { test: ["full"], pre_review_test: ["pre"] };
-  const whole = { command: ["full"], light: false, why: "全体の理由" };
-  const light = { command: ["light"], light: true, why: "軽い理由" };
-
-  it("軽い検査は、場面と見直しの前の検査の設定によらず軽い検査のまま", () => {
-    for (const purpose of ["pre_review", "gate"] as const)
-      for (const pre of [["pre"], []])
-        for (const passedFull of [true, false])
-          expect(
-            planCheck({ ...actions, pre_review_test: pre }, purpose, light, passedFull),
-          ).toEqual({ command: ["light"], kind: "light", why: "軽い理由" });
-  });
-
-  it("見直しの前（dg gate --only check）で全体になったら、設定した見直しの前の検査に替える", () => {
-    const planned = planCheck(actions, "pre_review", whole, false);
-    expect(planned).toMatchObject({ command: ["pre"], kind: "pre_review" });
-    expect(planned.why).toContain("Ran actions.pre_review_test instead of actions.test");
-  });
-
-  it("見直しの前でも、未設定・actions.test と同じコマンド・このコミットで全体が通っているときは全体のまま", () => {
-    const full = { command: ["full"], kind: "full", why: "全体の理由" };
-    expect(planCheck({ ...actions, pre_review_test: [] }, "pre_review", whole, false)).toEqual(
-      full,
-    );
-    expect(
-      planCheck({ ...actions, pre_review_test: ["full"] }, "pre_review", whole, false),
-    ).toEqual(full);
-    expect(planCheck(actions, "pre_review", whole, true)).toEqual(full);
-  });
-
-  it("ready・merge の検査は、見直しの前の検査を設定していても全体のまま", () => {
-    for (const passedFull of [true, false])
-      expect(planCheck(actions, "gate", whole, passedFull)).toEqual({
-        command: ["full"],
-        kind: "full",
-        why: "全体の理由",
-      });
-  });
-});
-
-describe("全体の検査が通った 1 回を記録するかの決め方（fullCheckToRecord。t1357）", () => {
+describe("覚えた結果の使い方（planVerify。t1668）", () => {
   const sha = "a".repeat(40);
-  // 始まりと終わりはテストが決めた時刻（別に読んだ時計と比べない）
-  const startedMs = Date.UTC(2026, 0, 2, 3, 4, 5);
-  const passedRun = { startedMs, finishedMs: startedMs + 83_000, code: 0 };
-  const purposes = ["gate", "pre_review"] as const;
-  const kinds = ["full", "light", "pre_review"] as const;
-  const runs = [undefined, passedRun, { ...passedRun, code: 1 }] as const;
+  const result = (over: Partial<StoredResult> = {}): StoredResult => ({
+    sha,
+    command: ["mise", "run", "verify:fast"],
+    code: 0,
+    tail: "",
+    at: "2027-01-02T00:00:00.000Z",
+    ...over,
+  });
+  const fast = { name: "fast", command: ["mise", "run", "verify:fast"] };
+  const found = (results: StoredResult[], checks = [fast]) =>
+    planVerify(checks, results, sha).map((p) => p.found !== undefined);
 
-  it("記録するのは、ready・merge の品質ゲートが全体の検査を実際に回して通った回だけ（場面・検査の種類・回したか・結果のすべての組み合わせ）", () => {
-    for (const purpose of purposes)
-      for (const kind of kinds)
-        for (const ran of runs) {
-          const recorded = fullCheckToRecord({ purpose, kind, sha, ran });
-          const expected =
-            purpose === "gate" && kind === "full" && ran === passedRun
-              ? { seconds: 83, commit: sha, at: "2026-01-02T03:05:28Z" }
-              : undefined;
-          expect(recorded, `${purpose} ${kind} ${JSON.stringify(ran)}`).toEqual(expected);
-        }
+  it("同じコミットで同じコマンドが通った結果だけを使う（場面と名前は問わない。前の版が書いた場面のない結果も使う）", () => {
+    expect(found([])).toEqual([false]);
+    expect(found([result({ scene: "push", name: "other-name" })])).toEqual([true]);
+    expect(found([result()])).toEqual([true]);
+  });
+
+  it("コミットが違う・コマンドが違う（引数の数と順を含む）・通っていない結果は使わない", () => {
+    expect(found([result({ sha: "b".repeat(40) })])).toEqual([false]);
+    expect(found([result({ command: ["mise", "run", "verify:related"], name: "fast" })])).toEqual([
+      false,
+    ]);
+    expect(found([result({ command: ["mise", "run"] })])).toEqual([false]);
+    expect(found([result({ command: ["run", "mise", "verify:fast"] })])).toEqual([false]);
+    expect(found([result({ code: 1 })])).toEqual([false]);
+  });
+
+  it("場面の検証ごとに分けて決める（1 つは覚えた結果を使い、もう 1 つは回す）", () => {
+    const related = { name: "related", command: ["mise", "run", "verify:related"] };
+    expect(found([result()], [related, fast])).toEqual([false, true]);
+  });
+});
+
+describe("検証の結果の文と記録（verifyDetail・mergedVerifyRuns・secondsOf。t1668）", () => {
+  const sha = "0123456789abcdef".repeat(2) + "01234567";
+  const related = { name: "related", command: ["mise", "run", "verify:related"] };
+  const fast = { name: "fast", command: ["mise", "run", "verify:fast"] };
+
+  it("どの場面で、どのコミットを、どの名前とコマンドで検証し、回したか覚えた結果を使ったかを言う", () => {
+    expect(
+      verifyDetail("ready", sha, [
+        { check: related, status: "reused", from: { scene: "push" } },
+        { check: fast, status: "passed", seconds: 42 },
+      ]),
+    ).toEqual({
+      ok: true,
+      detail:
+        "The verification of the ready scene passed on commit 01234567: related (mise run verify:related) passed (reused the result remembered for this commit and command, run at the push scene); fast (mise run verify:fast) passed in 42 s",
+    });
+    // 前の版が書いた結果は場面を持たないので、場面を言わない
+    expect(verifyDetail("merge", sha, [{ check: fast, status: "reused", from: {} }]).detail).toBe(
+      "The verification of the merge scene passed on commit 01234567: fast (mise run verify:fast) passed (reused the result remembered for this commit and command)",
+    );
+  });
+
+  it("1 つでも通らない・回せない・回していないものがあれば通さず、落ちた検証の出力の末尾を添える", () => {
+    const failedOne = verifyDetail("review", sha, [
+      { check: related, status: "failed", code: 2, tail: "最後の行" },
+      { check: fast, status: "not_run" },
+    ]);
+    expect(failedOne).toEqual({
+      ok: false,
+      detail:
+        "The verification of the review scene did not pass on commit 01234567: related (mise run verify:related) failed (exit 2); fast (mise run verify:fast) was not run. End of output:\n最後の行",
+    });
+    const errored = verifyDetail("push", sha, [
+      { check: related, status: "error", reason: "spawn ENOENT" },
+    ]);
+    expect(errored.ok).toBe(false);
+    expect(errored.detail).toContain("could not be run (spawn ENOENT)");
+  });
+
+  it("verify_runs は名前ごとに最後の 1 回を持ち、ほかの名前の記録は残す。回していなければ前の記録を変えない", () => {
+    const run = (name: string, scene: string, commit: string): VerifyRun => ({
+      scene,
+      name,
+      command: ["mise", "run", `verify:${name}`],
+      commit,
+      seconds: 1,
+      at: "2027-01-02T00:00:00.000Z",
+    });
+    const readyFast = run("fast", "ready", "a".repeat(40));
+    const readyRelated = run("related", "ready", "a".repeat(40));
+    expect(mergedVerifyRuns(undefined, [readyFast])).toEqual([readyFast]);
+    const mergeFast = run("fast", "merge", "b".repeat(40));
+    expect(mergedVerifyRuns([readyRelated, readyFast], [mergeFast])).toEqual([
+      readyRelated,
+      mergeFast,
+    ]);
+    expect(mergedVerifyRuns([readyFast], [])).toEqual([readyFast]);
   });
 
   it("秒数は 1 秒の単位に丸め、時計が戻っても負にしない", () => {
-    const seconds = (ms: number) =>
-      fullCheckToRecord({
-        purpose: "gate",
-        kind: "full",
-        sha,
-        ran: { startedMs, finishedMs: startedMs + ms, code: 0 },
-      })?.seconds;
-    expect(seconds(0)).toBe(0);
-    expect(seconds(499)).toBe(0);
-    expect(seconds(500)).toBe(1);
-    expect(seconds(61_400)).toBe(61);
-    expect(seconds(-5_000)).toBe(0);
+    expect(secondsOf(0, 1499)).toBe(1);
+    expect(secondsOf(0, 1500)).toBe(2);
+    expect(secondsOf(1000, 0)).toBe(0);
   });
 });

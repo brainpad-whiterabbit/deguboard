@@ -11,7 +11,7 @@ pnpm = "12.31.0"
 # その種類の全部、コロン付き（lint:docs など）はその一部を回す。format と format:check は直すと確かめるの対なので例外。
 # test も例外で、渡したパスだけを回し、全部は test:all が回す（理由は docs/adr/ADR-008-tech-stack.md）。
 # verify だけのタスクは、どちらの検査か分からないので作らない。
-# config（actions.test など）は全員にすぐ効き、タスクは各ブランチの mise.toml にある。dg が呼ぶタスクの名前を変えるときは、
+# config（verify のコマンド）は全員にすぐ効き、タスクは各ブランチの mise.toml にある。dg が呼ぶタスクの名前を変えるときは、
 # 先に config を替えると作業中のブランチの検査が落ちるので、前の名前を alias に残し、config を切り替えてから消す
 [tasks.setup]
 description = "依存を lockfile どおりに入れ、dist をビルドする（VS Code に拡張は入れない。worktree の用意はこれ）"
@@ -136,7 +136,7 @@ run = "pnpm run lint:viewpoints"
 # 書式の検査も入れるのは、書式の崩れが見直しの後の ready で見つかると、直したコミットで先端が変わり、見直しをやり直すことになるため。
 # 1 秒かからずに終わるので最初に回す
 [tasks."verify:related"]
-description = "見直しの前の検査。書式（format:check）・lint（4 つの lint:*）・型と、変えたファイルに関わるテスト（test:related）と、変えたファイルが画面に関わるときの screen:browser・screen:vscode（screen:related）を順に回す。チケットの作業で、dg gate <id> --only check（config の actions.pre_review_test）が push の前に回す。全体のテストは回さないので、verify:fast と verify:full の代わりにはならない（verify:fast は dg pr ready・dg pr merge の検査が回し、verify:full は audit の前とリリースの前に手で回す）"
+description = "見直しの前の検査。書式（format:check）・lint（4 つの lint:*）・型と、変えたファイルに関わるテスト（test:related）と、変えたファイルが画面に関わるときの screen:browser・screen:vscode（screen:related）を順に回す。チケットの作業で、dg gate push <id> と dg gate review <id>（push と review の場面の検証）が、push の前と見直しの前に回す。全体のテストは回さないので、verify:fast と verify:full の代わりにはならない（verify:fast は dg pr ready・dg pr merge の検査が回し、verify:full は audit の前とリリースの前に手で回す）"
 run = [
   "pnpm run format:check",
   "pnpm run lint",
@@ -161,10 +161,10 @@ run = [
   "pnpm run scan",
 ]
 
-# マージ時の検査（config の actions.test）を速くするための検査。
+# マージ時の検査（ready と merge の場面の検証）を速くするための検査。
 # git を使うテストは時間のほとんどを占めるので、変えたファイルに関わる分と E2E だけにし、残りは audit の前とリリースの前の
 # verify:full に任せる。回さなかった間に base が壊れうることは引き受ける（判断は docs/adr/ADR-026-guard-pr-and-data.md）。
 # 画面のテスト（screen）と scan は入れない。テストの段は verify:full と同じ lock に入れる（理由は scripts/test-locked.sh）
 [tasks."verify:fast"]
-description = "速い検査。dg pr ready・dg pr merge の検査（config の actions.test）が回し、チケットの外の作業ではコミットの前に手で回す。書式・lint（4 つの lint:*）・型と、テストの一部（test:fast）を順に回す。回すテストは、git を使わないテストの全部・git を使うか見分けられないテスト・E2E（test/e2e/）・変えたファイルに関わるテスト（test:related が変えたファイルから選ぶものと同じで、観点のデータで足すものは含まない）で、git を使うテストのうち変えたファイルに関わらないものは回さない（verify:full が回す）。回す数と回さない数を 1 行で出し、mise exec -- node scripts/test-fast.mjs --list で、回さずにファイルごとの分け方と根拠を出す（見分け方は scripts/lib/fast-tests.mjs）。画面のテスト（screen）と依存の脆弱性の検査（scan）は含まない。テストの段は verify:full と同じ lock を取ってから回す"
+description = "速い検査。dg pr ready・dg pr merge の検査（ready と merge の場面の検証）が回し、チケットの外の作業ではコミットの前に手で回す。書式・lint（4 つの lint:*）・型と、テストの一部（test:fast）を順に回す。回すテストは、git を使わないテストの全部・git を使うか見分けられないテスト・E2E（test/e2e/）・変えたファイルに関わるテスト（test:related が変えたファイルから選ぶものと同じで、観点のデータで足すものは含まない）で、git を使うテストのうち変えたファイルに関わらないものは回さない（verify:full が回す）。回す数と回さない数を 1 行で出し、mise exec -- node scripts/test-fast.mjs --list で、回さずにファイルごとの分け方と根拠を出す（見分け方は scripts/lib/fast-tests.mjs）。画面のテスト（screen）と依存の脆弱性の検査（scan）は含まない。テストの段は verify:full と同じ lock を取ってから回す"
 run = ["pnpm run format:check", "pnpm run lint", "pnpm run typecheck", "pnpm run test:fast"]

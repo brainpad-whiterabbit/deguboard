@@ -596,7 +596,7 @@ export function approvalOf(
         "boundaries review → done",
         opts.merge,
         "Merging each PR (when approved, dg pr merge <id> --approved-by human)",
-        "Merging PRs that meet the quality gate (dg gate --for merge) with dg pr merge <id> --auto",
+        "Merging PRs that meet the quality gate (dg gate merge) with dg pr merge <id> --auto",
       );
     case "audit":
       return judged(

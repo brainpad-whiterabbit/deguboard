@@ -13,6 +13,7 @@ import {
   workflowDefinitionSchema,
   type WorkflowDefinition,
 } from "../model/workflow.js";
+import { VERIFY_NAME, VERIFY_SCENES } from "../model/verify.js";
 import type { Issue } from "../storage/issue.js";
 import { parseCondition } from "./conditions.js";
 import { resolveWorkflow, type ResolvedWorkflow } from "./resolve.js";
@@ -48,6 +49,12 @@ export function validateWorkflow(raw: unknown, path: string): WorkflowValidation
         ...flowStageProblems(raw).map((message): Issue => ({
           severity: "error",
           code: "workflow_flow_stage",
+          path,
+          message,
+        })),
+        ...verifyProblems(raw).map((message): Issue => ({
+          severity: "error",
+          code: "workflow_verify",
           path,
           message,
         })),
@@ -99,6 +106,32 @@ export function validateWorkflow(raw: unknown, path: string): WorkflowValidation
   validateFlow(def, issue);
 
   return { workflow: resolveWorkflow(def), definition: def, issues };
+}
+
+/**
+ * 形の誤りのうち、verify の誤りを名指しで返す：ない場面と、名前でない値（コマンドを書いた文字列や、空のリスト）。
+ * 形の検査（workflow_schema）の文だけでは、Workflow にコマンドを書けないことと、書ける場面が伝わらない。
+ * 名前が config の verify にあるかは、config と合わせて見る側が確かめる（model/verify.ts の unknownVerifyNames）
+ */
+function verifyProblems(raw: unknown): string[] {
+  const verify = (raw as { verify?: unknown } | null)?.verify;
+  if (verify === undefined) return [];
+  const scenes: readonly string[] = VERIFY_SCENES;
+  if (verify === null || typeof verify !== "object" || Array.isArray(verify))
+    return [
+      `verify: write the scenes (${scenes.join(", ")}), each with one or more names under verify in config.yaml`,
+    ];
+  const isName = (value: unknown) => typeof value === "string" && VERIFY_NAME.test(value);
+  const problems: string[] = [];
+  for (const [key, value] of Object.entries(verify)) {
+    if (!scenes.includes(key))
+      problems.push(`verify.${key}: unknown scene. The scenes are ${scenes.join(", ")}`);
+    else if (!(isName(value) || (Array.isArray(value) && value.length > 0 && value.every(isName))))
+      problems.push(
+        `verify.${key}: write one name under verify in config.yaml, or a list of them (a name is lowercase letters, digits, - and _). A command cannot be written in the Workflow: put it in config.yaml with dg config set verify.<name> <command>, and write the name here. To assign nothing to the scene, leave it out`,
+      );
+  }
+  return problems;
 }
 
 /** 同梱の段階に、値 1 つでない形で書ける鍵 */
@@ -175,6 +208,9 @@ function validateFlow(
   const bundled: readonly string[] = FLOW_BUNDLED_STAGES;
   const decided: readonly string[] = FLOW_DECIDED_STAGES;
   const entered: readonly string[] = FLOW_ENTER_STAGES;
+  // 検証の場面の名前は、独自の段階に使わせない：流れの段階と検証の場面を同じ名前で並べて出す画面と手順で、
+  // どちらのことかを見分けられなくなる（場面は後から足すので、足した名前の段階を持つボードはその版で指摘される）
+  const scenes: readonly string[] = VERIFY_SCENES;
   const custom = new Set<string>();
   for (const [key, value] of Object.entries(flow)) {
     if (key === FLOW_SKIP_KEY) {
@@ -201,6 +237,11 @@ function validateFlow(
       issue(
         "workflow_flow_stage",
         `flow.${key}: ${key} is a stage name that dg flow next returns itself, so your own stage cannot use it`,
+      );
+    } else if (scenes.includes(key)) {
+      issue(
+        "workflow_flow_stage",
+        `flow.${key}: ${key} is a scene of the verification (verify: ${scenes.join(", ")}), so your own stage cannot use it`,
       );
     } else if (typeof value === "string") {
       issue(

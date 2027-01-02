@@ -71,7 +71,7 @@ export function advancesPrOutsideDg(command: string): boolean {
 /** dg を経由しない gh pr ready・merge を拒む文（t545・t555） */
 export const GH_PR_DENIED =
   "Mark a PR ready and merge it with dg commands: dg pr ready <ticket> and dg pr merge <ticket> (they call gh only when the quality gate dg gate is met, and otherwise return the conditions and reasons). " +
-  "Going ahead without meeting the gate (a reviewer cannot be launched, the fix loop went over its limit, or a person set the count) is a human decision. For a merge, ask a person whether to merge it anyway, and only when the person approves, run dg pr merge <ticket> --approved-by human (the approval overrides unmet check, review, fix_rounds, and acceptance; " +
+  "Going ahead without meeting the gate (a reviewer cannot be launched, the fix loop went over its limit, or a person set the count) is a human decision. For a merge, ask a person whether to merge it anyway, and only when the person approves, run dg pr merge <ticket> --approved-by human (the approval overrides unmet verify, review, fix_rounds, and acceptance; " +
   NEVER_OVERRIDDEN +
   "); do not ask a person to run gh pr merge. For ready, ask a person to run gh pr ready (dg guide review). If the level of the ticket does not fit the change, ask a person to change it with dg ticket update <id> --gate <level> (only a person can lower it), then run dg pr ready or dg pr merge again. " +
   "This hook does not mask quotes, heredocs, or comments, and stops when the words gh, pr, and merge or ready appear anywhere. " +

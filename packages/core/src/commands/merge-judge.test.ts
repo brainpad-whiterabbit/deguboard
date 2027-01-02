@@ -51,7 +51,7 @@ describe("squash してよいか（decideSquash）", () => {
     expect(stop).toMatchObject({ kind: "stop", code: "GATE_FAILED" });
     if (stop.kind !== "stop") throw new Error("止まるはず");
     expect(stop.message).toBe(
-      "t1 stopped meeting the quality gate (dg gate t1 --for merge) between the judgment and the merge, so the work branch is not merged",
+      "t1 stopped meeting the quality gate (dg gate merge t1) between the judgment and the merge, so the work branch is not merged",
     );
     expect(stop.detail).toContain(
       "base: The latest commit of the work branch (aaaaaaaa) does not contain the current tip of base (cccccccc)",
@@ -176,11 +176,13 @@ describe("squash のコミットのメッセージと、チケットの記録", 
     };
     const plain = { commit: COMMIT, head: HEAD, at: input.at, by: "eiki/agent" };
     expect(mergeRecordOf(input)).toEqual(plain);
-    expect(mergeRecordOf({ ...input, approver: "eiki", overridden: ["check", "review"] })).toEqual({
-      ...plain,
-      approved_by: "eiki",
-      overridden: ["check", "review"],
-    });
+    expect(mergeRecordOf({ ...input, approver: "eiki", overridden: ["verify", "review"] })).toEqual(
+      {
+        ...plain,
+        approved_by: "eiki",
+        overridden: ["verify", "review"],
+      },
+    );
     expect(mergeRecordOf({ ...input, approver: "eiki/agent", auto: true })).toEqual({
       ...plain,
       approved_by: "eiki/agent",

@@ -14,6 +14,8 @@ import { openContext } from "./context.js";
 import { runCommand } from "./define.js";
 import { retroPerspective } from "./retro.js";
 import { validate } from "./setup.js";
+import { workflowSet } from "./workflow.js";
+import { writtenForm } from "../workflow/resolve.js";
 import {
   initializedFixture,
   reopenInitialized,
@@ -63,14 +65,14 @@ describe("config", () => {
     expect((n.data.git as Record<string, unknown>).depth).toBe(3);
     // リストの項目：カンマ区切りで配列に。数字だけ・true だけの要素も文字列のまま、空文字は空の配列
     const list = await runCommand(configSet, ctx, {
-      key: "actions.test",
+      key: "worktree.setup",
       value: "mise, run,2026",
     });
-    expect(list.data.actions.test).toEqual(["mise", "run", "2026"]);
-    const one = await runCommand(configSet, ctx, { key: "actions.test", value: "true" });
-    expect(one.data.actions.test).toEqual(["true"]);
-    const empty = await runCommand(configSet, ctx, { key: "actions.test", value: "" });
-    expect(empty.data.actions.test).toEqual([]);
+    expect(list.data.worktree.setup).toEqual(["mise", "run", "2026"]);
+    const one = await runCommand(configSet, ctx, { key: "worktree.setup", value: "true" });
+    expect(one.data.worktree.setup).toEqual(["true"]);
+    const empty = await runCommand(configSet, ctx, { key: "worktree.setup", value: "" });
+    expect(empty.data.worktree.setup).toEqual([]);
     // 読み直しても保存した値のまま
     const shown = (await runCommand(configShow, ctx, {})).data as ConfigShowView["config"];
     expect(shown.git).toMatchObject({ base_branch: "2026", remote: "true", depth: 3 });
@@ -188,6 +190,78 @@ describe("config", () => {
     // チームの値も変わっていない
     expect(ctx.store.config.merge.delete_branch).toBe(false);
     expect(ctx.store.config.commit.mode).toBe("batch");
+  });
+
+  it("verify.<名前> に検証のコマンドを引数の配列で書け、名前とコマンドの形・個人の設定を拒む。Workflow は config にある名前だけを指せ、指されている名前は消せない（t1668）", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    // カンマ区切りの語が引数の配列になる（シェルの 1 行としては持たない）。1 語だけのコマンドも配列
+    const set = await runCommand(configSet, ctx, {
+      key: "verify.fast",
+      value: "mise, run, verify:fast",
+    });
+    expect(set.data.verify).toEqual({ fast: ["mise", "run", "verify:fast"] });
+    await runCommand(configSet, ctx, { key: "verify.pre_review-2", value: "make" });
+    expect(ctx.store.config.verify["pre_review-2"]).toEqual(["make"]);
+    // 名前の形（大文字・空白）と空のコマンドは拒む。`.` は項目の区切りなので、名前には入らない（verify.a.b は a の下の b になって形が合わない）
+    for (const [key, value] of [
+      ["verify.Fast", "make"],
+      ["verify.a b", "make"],
+      ["verify.a.b", "make"],
+      ["verify.empty", ""],
+    ] as const)
+      await expect(runCommand(configSet, ctx, { key, value }), key).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+      });
+    // チーム専用：個人の設定には書けない
+    await expect(
+      runCommand(configSet, ctx, { key: "verify.fast", value: "make", local: true }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    // 設定画面には、今ある名前の分だけ項目を足して出す（スキーマの葉の項目にはない）
+    expect(configFields().some((field) => field.key.startsWith("verify"))).toBe(false);
+    const shown = (await runCommand(configShow, ctx, { fields: true })).data as ConfigShowView;
+    expect(shown.fields.filter((field) => field.key.startsWith("verify."))).toMatchObject([
+      { key: "verify.fast", type: "list", scope: "team", clears_to_default: false },
+      { key: "verify.pre_review-2", type: "list", scope: "team" },
+    ]);
+
+    // Workflow は config にない名前を指せない（場所を出して拒み、何も書かない）
+    const current = writtenForm(ctx.store.requireWorkflow().resolved);
+    await expect(
+      runCommand(workflowSet, ctx, {
+        definition: { ...current, verify: { ready: "fast", merge: "full" } },
+      }),
+    ).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      detail: expect.stringContaining(
+        "verify.merge: full is not a name under verify in config.yaml (the names there are fast, pre_review-2)",
+      ),
+    });
+    expect(ctx.store.requireWorkflow().resolved.verify).toEqual({});
+    // ある名前は指せる（1 つでも、複数でも）。変わった項目に verify が出る
+    const written = await runCommand(workflowSet, ctx, {
+      definition: { ...current, verify: { ready: "fast", merge: ["pre_review-2", "fast"] } },
+    });
+    expect(written.data.after.verify).toEqual({ ready: "fast", merge: ["pre_review-2", "fast"] });
+    expect(written.data.changed).toContain("verify");
+
+    // 指されている名前は消せない（verify ごと消すのも、verify ごと書き換えて落とすのも）
+    for (const key of ["verify.fast", "verify"])
+      await expect(runCommand(configUnset, ctx, { key }), key).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+        detail: expect.stringContaining("verify.ready: fast, verify.merge: fast"),
+      });
+    await expect(
+      runCommand(configSet, ctx, { key: "verify", value: { other: ["make"] } }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    // 指されている名前のコマンドは書き換えられる
+    await runCommand(configSet, ctx, { key: "verify.fast", value: "make, fast" });
+    expect(ctx.store.config.verify["fast"]).toEqual(["make", "fast"]);
+    // Workflow から外せば消せる
+    await runCommand(workflowSet, ctx, { definition: current });
+    expect((await runCommand(configUnset, ctx, { key: "verify.fast" })).data.verify).toEqual({
+      "pre_review-2": ["make"],
+    });
   });
 
   it("config.unset は --local で個人の上書きを外してチームの値に戻し、--local なしでチームの値を既定に戻す", async () => {
@@ -414,6 +488,13 @@ describe("config", () => {
             promotions: ["develop=main"],
           },
           merge: { ...merge, base_methods: ["main=merge"] },
+          // 検査の設定（t1668 でなくした）。前の版の config set は節の全体を書いたので、空の一覧も混ざる
+          actions: {
+            test: ["mise", "run", "verify:fast"],
+            light_test: ["mise", "run", "verify:light"],
+            light_paths: ["docs/**"],
+            pre_review_test: ["mise", "run", "verify:related"],
+          },
           models: { ...models, "claude-code": agentModels, codex: agentModels },
         }),
       { message: "前の版の項目を書く" },
@@ -427,6 +508,14 @@ describe("config", () => {
       REMOVED_CONFIG_KEYS.map((key) => ["warning", "removed_config_key", key]),
     );
     const texts = found.issues.map((i) => `config.yaml: ${i.message}`);
+    // なくした項目が残っていても、config の全体は既定に戻らず、ほかの項目は書ける（検証の名前も足せる）
+    expect(ctx.store.teamConfigError).toBeUndefined();
+    expect(ctx.store.config.merge.method).toBe(merge.method);
+    expect(
+      (await runCommand(configSet, ctx, { key: "verify.fast", value: "mise, run, verify:fast" }))
+        .data.verify,
+    ).toEqual({ fast: ["mise", "run", "verify:fast"] });
+    await runCommand(configUnset, ctx, { key: "verify.fast" });
     expect((await runCommand(configShow, ctx, {})).warnings).toEqual(texts);
     expect((await runCommand(configShow, ctx, { fields: true })).warnings).toEqual(texts);
     // 読めないファイルの数（VS Code の状態の表示）には数えない

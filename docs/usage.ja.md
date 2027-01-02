@@ -53,6 +53,8 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 段はチケット詳細か `dg ticket update <id> --gate <段>` で付ける。`/dgall`・`/dgwork` に `--gate-high`・`--gate-low`・`--gate-free` を付けると、対象のチケットの段を指定する（付けなければ各チケットの段のまま）。段を上げるのはその場で反映する。段を下げる（high → low → free）のは人だけができる。エージェントの呼び出しを dg が拒否するので、流れはチケットごとに `dg ticket update <id> --gate <段>` を打つよう人に頼んで待つ。条件の細部は `dg gate --help`。
 
+品質ゲートが回す検証は、自分で決める。コマンドに名前を付けて config に置き（`dg config set verify.fast mise,run,verify:fast`）、ボードの Workflow の `verify` で、その名前を場面に割り当てる。場面は `push`（push の前）・`review`（見直し役を起動する前）・`ready`（PR を ready にする前）・`merge` の 4 つ。`dg gate <場面> <チケット>` は、その場面に割り当てたコマンドだけを回す。割り当てのない場面は何も回さず、そのことを示す。config にない名前を指す場面は通らない。どちらも `/dgconfig` で変える。
+
 上の表は、GitHub の PR を使うカンバン（config の `review.mode: pr`。既定）のもの。PR を使わない場合は [PR を使わずに進める](#pr-を使わずに進める)を見る。
 
 ## PR を使わずに進める
@@ -172,7 +174,7 @@ v1.10.0 までの dg は `enter` を読めない。そのため `enter` を書�
 
 カンバンのデータ（`deguboard` ブランチ）は、既定ではコードと同じリモートに fetch・push する。コードとは別のリポジトリに置くには、そのリポジトリの URL か、そのリポジトリを指す git のリモートの名前を、config の `git.data_remote` に書く。URL なら、各クローンはホストとパスが同じリモートを使い（同じリポジトリの https の URL と ssh の URL は同じとみなす）、なければ dg が `deguboard-data` の名前で足す。config は認証情報（`user:token@`）を含む URL を拒むので、認証情報は git の credential helper に置く。作業ブランチと PR はコードのリモート（`git.remote`）のままで、クローンの中のデータの置き場所も変わらない。
 
-**データのリポジトリに書き込む権限は、コードに push してよい人にだけ渡す。** チームの config はデータの中にあり、dg は config に書かれたコマンド（`worktree.setup` と、`actions.*` の検査）を、`dg ticket claim`・`dg gate`・`dg pr ready` などで確認なしに実行する。そのため、データのブランチに push できる人は、ボードを同期するほかの人のマシンで任意のコマンドを動かせる。ボードを見るだけの人には、読む権限だけを渡す。
+**データのリポジトリに書き込む権限は、コードに push してよい人にだけ渡す。** チームの config はデータの中にあり、dg は config に書かれたコマンド（`worktree.setup` と、`verify` の検証のコマンド）を、`dg ticket claim`・`dg gate`・`dg pr ready` などで確認なしに実行する。そのため、データのブランチに push できる人は、ボードを同期するほかの人のマシンで任意のコマンドを動かせる。ボードを見るだけの人には、読む権限だけを渡す。
 
 新しくカンバンを始めるときと、新しいクローンから加わるときは、`dg init` にデータのリポジトリを渡す（リモートの名前か URL。URL なら dg がリモートを足す）。新しいボードは、渡した値を `git.data_remote` に記録する。各クローンがリモートの名前によらずにリポジトリを見つけられるように、URL を渡す。URL が認証情報を含むときは、クローンのリモートには認証情報が残り、config には認証情報を落とした URL が入る。
 
@@ -303,9 +305,9 @@ dg config set metrics.read_transcripts false
 
 設定はチームで共有されます。自分のマシンだけ止めるときは `DEGUBOARD_NO_TRANSCRIPTS=1` を設定します。
 
-検査とテストに数えるのは `actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` です。ほかのコマンドも数えるには、`metrics.check_commands` にカンマで区切って並べます（例：`dg config set metrics.check_commands "mise run test"`）。コマンドの見分け方は `metrics.check_commands` の説明（`dg config show --fields`）にあります。値は `dg metrics show` が集計します。
+検査とテストに数えるのは、`verify` のコマンドと `dg gate <場面>` です。ほかのコマンドも数えるには、`metrics.check_commands` にカンマで区切って並べます（例：`dg config set metrics.check_commands "mise run test"`）。コマンドの見分け方は `metrics.check_commands` の説明（`dg config show --fields`）にあります。値は `dg metrics show` が集計します。
 
-この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `full_check` も持ちます。品質ゲートが `actions.test` を実際に回して通った、最後の 1 回の秒数・コミット・時刻です。会話記録を読まずに記録してチームで共有します。何を数えて何を数えないかは `dg ticket show --help` にあります。
+この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `verify_runs` も持ちます。`dg pr ready`・`dg pr merge` が実際に回して通った検証ごとの、最後の 1 回の場面・名前・コマンド・コミット・秒数・時刻です。会話記録を読まずに記録してチームで共有します。何を数えて何を数えないかは `dg ticket show --help` にあります。
 
 ## 承認待ちの通知
 
@@ -424,7 +426,7 @@ dg はエージェントへの指示（`CLAUDE.md`・`AGENTS.md`）を書かず�
 - エージェントの PATH に `dg` がないときは、呼び方も書く。たとえば `~/.local/share/deguboard/dg`（拡張が入れる起動ファイル）か、[CLI で使う](#cli-で使う)の「dg コマンドを入れる」
 - `dg guide release` の手順は、リポジトリの規約（エージェントへの指示・README・開発の文書）からリリースの手順をエージェントに探させる。見つからなければ、エージェントは手順を推し量らず、リリースなしで Iteration を閉じるかを人に尋ねる
 
-dg の手順（計画・実装・見直し・マージの進め方）は、エージェントへの指示に写さない。`dg guide` はエージェントへの指示に写したものを読まず、guide は dg に同梱されるので、写しは dg を更新すると古くなる。リポジトリに合わせて手順を変えるときは、見出しのない文書を書き、そのパスを `guide.notes.<topic>`（たとえば `guide.notes.work`）に設定する。dg はそれを `dg guide <topic>` の題の直後に差し込む。検査のコマンドは `actions.test` と `actions.light_test` に置く。値は `dg config show` で見て、`/dgconfig` で変える。
+dg の手順（計画・実装・見直し・マージの進め方）は、エージェントへの指示に写さない。`dg guide` はエージェントへの指示に写したものを読まず、guide は dg に同梱されるので、写しは dg を更新すると古くなる。リポジトリに合わせて手順を変えるときは、見出しのない文書を書き、そのパスを `guide.notes.<topic>`（たとえば `guide.notes.work`）に設定する。dg はそれを `dg guide <topic>` の題の直後に差し込む。検証のコマンドは `verify` に置き、Workflow が場面に割り当てる（[品質ゲートの段](#品質ゲートの段)）。値は `dg config show` で見て、`/dgconfig` で変える。
 
 ## 他のエージェントで使う
 

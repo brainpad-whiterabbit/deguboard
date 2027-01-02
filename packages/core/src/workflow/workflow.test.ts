@@ -378,8 +378,32 @@ describe("省いた項目の既定", () => {
       "workflow.yaml",
     );
     const written = writtenForm(workflow!);
-    expect(Object.keys(written)).toEqual(WORKFLOW_ITEMS);
+    // verify は既定を持たないので、場面を書いていなければ項目ごと書かない
+    expect(Object.keys(written)).toEqual(WORKFLOW_ITEMS.filter((k) => k !== "verify"));
     expect(validateWorkflow(written, "workflow.yaml")).toMatchObject({ issues: [], workflow });
+  });
+
+  it("verify は書いた場面だけを持ち、既定はない。名前は 1 つでも複数でも書け、書く形に戻して読み直しても同じになる（t1668）", () => {
+    expect(DEFAULT_WORKFLOW.verify).toEqual({});
+    expect(writtenForm(DEFAULT_WORKFLOW)).not.toHaveProperty("verify");
+    const { workflow, issues } = validateWorkflow(
+      { verify: { merge: ["related", "fast"], push: "related", ready: ["fast"] } },
+      "workflow.yaml",
+    );
+    expect(issues).toEqual([]);
+    // 読んだ値は、場面の順（VERIFY_SCENES）に揃え、名前はいつも並び（1 つでも）で持つ
+    expect(Object.entries(workflow!.verify)).toEqual([
+      ["push", ["related"]],
+      ["ready", ["fast"]],
+      ["merge", ["related", "fast"]],
+    ]);
+    // 書く形は、名前が 1 つなら文字列、複数なら並び
+    const written = writtenForm(workflow!);
+    expect(Object.keys(written)).toEqual(WORKFLOW_ITEMS);
+    expect(written.verify).toEqual({ push: "related", ready: "fast", merge: ["related", "fast"] });
+    expect(validateWorkflow(written, "workflow.yaml")).toMatchObject({ issues: [], workflow });
+    // 場面を書かない verify（{}）は、書いていないのと同じ
+    expect(validateWorkflow({ verify: {} }, "workflow.yaml").workflow?.verify).toEqual({});
   });
 });
 
@@ -491,6 +515,45 @@ describe("定義の検証（WF-3）", () => {
         issues.map((i) => i.code),
         JSON.stringify(raw),
       ).toEqual(["workflow_schema"]);
+    }
+  });
+
+  it("verify に書けるのは 4 つの場面と config の名前だけで、ない場面とコマンド（空白や記号のある文字列・空の並び）は名指しの誤りになり Workflow を返さない（t1668）", () => {
+    const problems = (raw: unknown) => {
+      const { issues, workflow } = validateWorkflow(raw, "workflow.yaml");
+      expect(workflow, JSON.stringify(raw)).toBeUndefined();
+      expect(issues[0]?.code).toBe("workflow_schema");
+      return issues.slice(1).map((i) => `${i.code} ${i.message}`);
+    };
+    // まだない場面（audit・release）は先に受け付けない
+    expect(problems({ verify: { audit: "full" } })).toEqual([
+      "workflow_verify verify.audit: unknown scene. The scenes are push, review, ready, merge",
+    ]);
+    // Workflow にコマンドは書けない（1 つの文字列でも、並びの中でも）。空の並びも書けない（割り当てないなら場面を省く）
+    for (const command of ["mise run test", "verify:fast", "a.b", "", ["mise run test"], [], 3]) {
+      const [message, ...rest] = problems({ verify: { ready: command } });
+      expect(rest, JSON.stringify(command)).toEqual([]);
+      expect(message, JSON.stringify(command)).toContain(
+        "workflow_verify verify.ready: write one name under verify in config.yaml, or a list of them",
+      );
+      expect(message).toContain("A command cannot be written in the Workflow");
+    }
+    expect(problems({ verify: ["fast"] })).toEqual([
+      "workflow_verify verify: write the scenes (push, review, ready, merge), each with one or more names under verify in config.yaml",
+    ]);
+    // 誤りが 2 つあれば、どちらも場所つきで出す
+    expect(problems({ verify: { ready: "fast", merge: [""], release: "full" } })).toHaveLength(2);
+  });
+
+  it("場面の名前（push・review・ready・merge）は、独自の段階の名前に使えない（t1668）", () => {
+    for (const scene of ["push", "review", "ready", "merge"]) {
+      const { issues } = validateWorkflow(
+        { flow: { [scene]: { decide: "always_ask", after: "work", guide: "docs/x.md" } } },
+        "workflow.yaml",
+      );
+      expect(issues.map((i) => `${i.severity} ${i.code} ${i.message}`)).toEqual([
+        `error workflow_flow_stage flow.${scene}: ${scene} is a scene of the verification (verify: push, review, ready, merge), so your own stage cannot use it`,
+      ]);
     }
   });
 

@@ -78,7 +78,7 @@ mise run dg -- guide done      # マージ後の後始末
 
   マージで消えなかった worktree とブランチ（人が GitHub の画面でマージしたときなど）は、チケットを done にする `dg sync` が消す。未コミットの変更やマージしていないコミットが残るものは消さず、理由と消し方を warnings に出すので、要るものを退避してから手で消す
 
-- 全体の検査（`mise run verify:full`）は、マージの検査（config の `actions.test`）とは別に、次の 2 つの場面で回す。マージの検査は全体を回さず、変えたファイルに関わらないテストと画面のテストの失敗が base に入りうるので、ここで見つける（判断と引き受けるリスクは [ADR-026](adr/ADR-026-guard-pr-and-data.md) と [ADR-008](adr/ADR-008-tech-stack.md)）
+- 全体の検査（`mise run verify:full`）は、マージの検査（ready と merge の場面の検証。割り当ては `dg workflow show`）とは別に、次の 2 つの場面で回す。マージの検査は全体を回さず、変えたファイルに関わらないテストと画面のテストの失敗が base に入りうるので、ここで見つける（判断と引き受けるリスクは [ADR-026](adr/ADR-026-guard-pr-and-data.md) と [ADR-008](adr/ADR-008-tech-stack.md)）
   - audit の前：base の先端で回す。`dg guide audit` の手順が、一時の worktree で回す
   - リリースの前：公開するコードと同じ tree で回す。[「リリース」](#リリース)の手順で、版を上げる PR の先端と、tree が違うときのマージ後の main で、手で回す
 
@@ -194,7 +194,7 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 ```sh
 # 版を上げる PR の作業ブランチで
 mise run release:version -- <版>    # 版を揃え、コミットする
-mise run dg -- gate <チケット ID> --only check   # 見直しの前の検査
+mise run dg -- gate push <チケット ID>   # push の前の検証
 mise run verify:full                 # 全体の検査。画面のテストと、最後に依存の脆弱性（scan）も回る
 # PR を dg pr ready で開き（マージの検査が回る）、マージする
 
@@ -213,7 +213,7 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 公開するコードと同じ tree で、全体の検査（`verify:full`。画面のテストと `scan` を含む）が最後の段まで必ず 1 回通っているようにする。マージの検査は全体を回さないので、ここで手で回す。通さずに公開する道は作らない。
 
 - **PR の作業**：`verify:full` を手で回し、通した先端の SHA を PR の本文に書く。通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で回し直し、本文の SHA を書き換える
-- **`dg pr ready`・`dg pr merge`**：マージの検査（config の `actions.test`）を回す。全体の検査の代わりには数えない
+- **`dg pr ready`・`dg pr merge`**：マージの検査（ready と merge の場面の検証）を回す。全体の検査の代わりには数えない
 - **マージ後**：main の tree を、検査済みの先端（`verify:full` が通ったコミット）の tree と比べる。同じなら `scan` と VSIX の作成だけにする。違うとき（検査の後に base を取り込み、回し直していないときなど）と、検査済みの先端の SHA が PR の本文にないときは、タグを打つ前に main の先端で `mise run verify:full` を回す。落ちたらタグを打たず、[「チケットと作業の流れ」](#チケットと作業の流れ)の全体が落ちたときの決まりに従う
 
 `scan` を公開の直前にも手で回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。`scan` だけが落ちたときは、ほかの PR のマージは止めないが、公開は止める。直すか、人が受け入れて例外に書く PR（書き方は[「チケットと作業の流れ」](#チケットと作業の流れ)）をマージしてから、その main の先端で `mise run verify:full` を通して公開する。

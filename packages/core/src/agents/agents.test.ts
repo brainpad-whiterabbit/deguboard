@@ -210,7 +210,7 @@ describe("Claude Code の Adapter", () => {
       toolResult(8, [["u4"]]),
       bash("m4", 9, [["u5", "mise run check"]]), // 結果のない呼び出し（中断）
       // 期間の終わりの呼び出しの結果は、finished_at の後に書かれても結ぶ（Run の範囲で切るのは閉じる側）
-      bash("m5", 29, [["u6", "mise run dg -- --json gate t1 --only check"]]),
+      bash("m5", 29, [["u6", "mise run dg -- --json gate push t1"]]),
       toolResult(31, [["u6"]]),
       bash("m6", 40, [["u7", "mise run check"]]), // 期間の後
       toolResult(41, [["u7"]]),
@@ -1236,7 +1236,7 @@ describe("使用量の取り込み（MT-2）", () => {
     ]);
     const got = await collectRunUsage(config(true, ["mise run test:related"]), query());
     expect(got.checks).toEqual([{ from: ms(1), to: ms(3) }]);
-    // 既定（actions.test が空で、足したコマンドもない）では、同じコマンドを数えない。0 個の区間は「回さなかった」
+    // 既定（verify が空で、足したコマンドもない）では、同じコマンドを数えない。0 個の区間は「回さなかった」
     expect((await collectRunUsage(config(true), query())).checks).toEqual([]);
     expect((await collectRunUsage(config(false), query())).checks).toBeNull();
   });

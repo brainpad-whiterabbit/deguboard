@@ -721,10 +721,7 @@ export const EN: Readonly<Record<string, string>> = {
   その他: "Other",
   コミットの仕方: "Commit mode",
   "push の仕方": "Push mode",
-  テストのコマンド: "Test command",
-  軽い検査のコマンド: "Lighter check command",
-  軽い検査で済ませるパス: "Paths the lighter check is enough for",
-  見直しの前の検査のコマンド: "Pre-review check command",
+  "検証のコマンド（{0}）": "Verification command ({0})",
   同時に進めるチケットの上限: "Most tickets advanced at the same time",
   マージの方法: "Merge method",
   マージしたら作業ブランチを消す: "Delete the work branch after merging",
@@ -774,12 +771,8 @@ export const EN: Readonly<Record<string, string>> = {
   データの同期先のブランチが変わる: "changes the branch the kanban data is synced with",
   マージ済みの判定の基準が変わる: "changes the base for detecting merges",
   作業場所が変わる: "changes where work happens",
-  "テストとして確認なしで実行するコマンドが変わる（シェルを許すのと同じ）":
-    "changes the command run as tests without confirmation (same as allowing a shell)",
-  "軽い検査として確認なしで実行するコマンドが変わる（シェルを許すのと同じ）":
-    "changes the command run as the lighter check without confirmation (same as allowing a shell)",
-  "見直しの前の検査として確認なしで実行するコマンドが変わる（シェルを許すのと同じ）":
-    "changes the command run as the pre-review check without confirmation (same as allowing a shell)",
+  "検証として確認なしで実行するコマンドが変わる（シェルを許すのと同じ）":
+    "changes the command run as a verification without confirmation (same as allowing a shell)",
   "claim のたびに確認なしで回すコマンドが変わる（シェルを許すのと同じ）":
     "changes the command run on every claim without confirmation (same as allowing a shell)",
   空: "Empty",

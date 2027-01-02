@@ -168,10 +168,10 @@ describe("品質ゲートの段（gateLevelOf・gateScopeOf）", () => {
     expect(gateLevelOf({ gate: "free" })).toBe("free");
   });
 
-  it("段ごとに判定する条件は、見直しは high だけ、受け入れ条件と検査は free 以外", () => {
-    expect(gateScopeOf("high")).toEqual({ review: true, acceptance: true, check: true });
-    expect(gateScopeOf("low")).toEqual({ review: false, acceptance: true, check: true });
-    expect(gateScopeOf("free")).toEqual({ review: false, acceptance: false, check: false });
+  it("段ごとに判定する条件は、見直しは high だけ、受け入れ条件と検証は free 以外", () => {
+    expect(gateScopeOf("high")).toEqual({ review: true, acceptance: true, verify: true });
+    expect(gateScopeOf("low")).toEqual({ review: false, acceptance: true, verify: true });
+    expect(gateScopeOf("free")).toEqual({ review: false, acceptance: false, verify: false });
   });
 });
 

@@ -457,7 +457,7 @@ function readyTurn(facts: StageFacts, st: Stage): boolean {
 }
 
 /**
- * ready の番で、段がマージの前に base を判定するか（検査を判定する high・low。dg gate --for merge が base を読む条件を
+ * ready の番で、段がマージの前に base を判定するか（検証を判定する high・low。dg gate merge が base を読む条件を
  * gate-judge.ts の gateReads から得る）。free は base を判定しないので読まない
  */
 function readsBaseBeforeReady(facts: StageFacts, st: Stage): boolean {
@@ -467,7 +467,7 @@ function readsBaseBeforeReady(facts: StageFacts, st: Stage): boolean {
 /**
  * ready の前に base を取り込むか（純粋関数）。ready の番で段がマージの前に base を判定し（readsBaseBeforeReady）、
  * 先端が品質ゲートの base の条件を満たさないとき（base の今の先端を含まない。統合チケットは、to に from 以外の変更がなければ
- * 含まなくても満たす：gate-judge.ts の baseMet）。dg pr ready が回す全体の検査を、
+ * 含まなくても満たす：gate-judge.ts の baseMet）。dg pr ready が回す検証を、
  * マージで使える先端（base に入る形）で回すために、ready の前に取り込む（t1152 の base の条件）。
  * base を読めないときも取り込みの手にはせず、マージの前の dg gate の base に任せる
  */
@@ -844,7 +844,11 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
     case "implemented":
     case "fixed":
     case "reviewing":
+      // 見直し役を起動する前に、親が見直しの場面の検証を判定する（push 済みの先端。実装役・手直し役が push の前に同じコマンドを
+      // 通していれば、覚えた結果を使う）。落ちたら見直しに回さず、手直しへ回す：検証で見つかる誤りに見直しの 1 回を使わない
       return make("review", REVIEW_STEP, [
+        dg(`gate review ${id}`),
+        `When it does not pass, do not launch the reviewer: ask a sub-agent to fix what failed (${marker(fixStep)}, and pass it the unmet detail), and after its push run this step again`,
         marker(REVIEW_STEP),
         dg(`run review-result ${id} --findings-file <file>`),
       ]);
@@ -993,6 +997,7 @@ export const next = defineCommand({
     ". " +
     "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) that merges the base branch of the ticket's open Epic, or of its Iteration that is not closed, into config's git.base_branch, when dg created that branch (base equal to base_created.branch of dg epic show or dg iteration show, whatever config's git.branching.mode is now), every ticket of that Epic or Iteration is done (abandoned tickets and promote tickets aside, and for an Iteration also the release tickets labeled release-<S>), and the branch has changes that git.base_branch does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto), which puts the ticket in that Epic or Iteration. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be compared (a branch is missing, the fetch fails, or git fails to merge them; a conflict is not a failure and counts as changes), one whose merge would not change <to>, one whose tip is still the tip that a done promote ticket with the same branches merged (as dg epic close --help says), and one that an unfinished promote ticket already merges are not suggested. When the pull request of such a done promote ticket cannot be read (gh is missing or fails), the two tips alone decide, and ask_human names the pull request and the reason, as the rejection of dg epic close and dg iteration close does. While such a branch has changes that git.base_branch does not have, dg epic close and dg iteration close are rejected (see their help). " +
     "For a promote ticket that has a pull request, when the tip of its branch (from) conflicts with the current tip of its base (to), the step is wait_human whatever the stage after claimed: ask_human asks a person whether to file a ticket whose base is from, and commands give the steps (create it and set its base to from, merge to into its work branch and resolve the conflict there, and merge its pull request into from with a merge commit, because a squash would bring the conflict back). from is never merged into or pushed to directly. The merge_base step of a promote ticket gives the same steps with ask_human, without a conflict to resolve; it is not returned when from lacks only merge commits of to that carry no changes of their own (an earlier promote merged with a merge commit), because the gate's base condition is then met as it is (dg gate --help). With review.mode local, the conflict is not read. " +
+    "For a review step, commands start with dg gate review <id>, which the parent runs before it launches the reviewer (the verification of the review scene, on the pushed tip; dg gate --help): when it does not pass, the parent does not launch the reviewer and has the failure fixed first. " +
     "For implement, review, and fix steps it includes the text to paste into a sub-agent (brief, the same as dg brief). " +
     "For implement and fix steps it includes the model to launch (model) (the Plan's tier maps to config's models.<tier>; a ticket with no tier is standard. When the mapping is empty, and for review and other steps, it is null, meaning the parent's model). " +
     "A ticket in the waiting_human stage is wait_human. Read it after bringing in the work branch. A ticket in the awaiting_approval stage is wait_human too (a person approves its Plan). " +
