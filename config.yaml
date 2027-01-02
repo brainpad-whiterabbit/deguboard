@@ -181,6 +181,8 @@ verify:
     - run
     - verify:fast
   full:
-    - mise
-    - run
-    - verify:full
+    command:
+      - mise
+      - run
+      - verify:full
+    reuse: tree
