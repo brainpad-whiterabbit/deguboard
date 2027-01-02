@@ -3,13 +3,6 @@ rounds:
   - at: 2027-01-02T01:55:14Z
     findings:
       - severity: light
-        category: missing acceptance criteria
-        cause: ticket
-        file: scripts/lib/related-tests.mjs
-        line: 194
-        reason: test:related が示す「近くのディレクトリ」が大きいと、途中で長いテストが回る。packages/core/src/commands/ は 77 ファイルで、案内どおりに 1 回回すと 4 分 43 秒かかった（lock の外、ワーカーは全体のテストと同じ 75%）。packages/core/src/ まで上がると 133 ファイルで、全 256 の半分を超える。work.md は「示されたコマンドを回す」と指示するので、全部を途中で回さないという目的が core のコマンドでは果たしにくい。受け入れ条件はディレクトリを示すことだけを求め、大きさに触れていないので、条件の違反ではない
-        fix: ディレクトリの下のテストの数が上限を超えるときは、ディレクトリを示さず、変更を確かめるテストのファイルを選ばせる行（今の <path> の形）にする。受け入れ条件 3 にもその場合を足す。少なくとも行にファイル数を出し、work.md はファイルに絞ることを先に書く
-      - severity: light
         category: 古い記述
         cause: implementation
         file: scripts/lib/screen-tests.mjs
@@ -22,4 +15,27 @@ rounds:
         file: docs/guide-notes/work.md
         line: 2
         reason: このボードの metrics.check_commands は mise run test・mise run test:related・mise run verify:full で、語で比べるので mise run test:all は数えない（packages/core/src/agents/check-commands.ts:106）。前は mise run test として数えていた全部のテストの時間が、Run の check_seconds から抜ける
+        fix: guide.notes.work の設定と一緒に、人の承認を得て metrics.check_commands に mise run test:all を足す。この PR のファイルは変えなくてよい
+  - at: 2027-01-02T02:00:23Z
+    findings:
+      - severity: light
+        category: ワーカー数と lock
+        cause: implementation
+        file: scripts/test-paths.mjs
+        line: 24
+        reason: work.md と test:related が途中に回すよう案内する mise run test -- <パス> は、lock の外で、全体のテストと同じ 75% のワーカーで回る（DEGUBOARD_TEST_RELATED を渡さないので vitest.workers.ts の既定になる）。vitest.workers.ts の決まりは、lock の外で重なるのは 25% の test:related だけという前提で足して 100% に収めており、並列のエージェントが近くのディレクトリ（20 ファイルまで）を回すと全体のテストと合わせて CPU 数を超える。前から起こりえたが、この PR で案内する道になった。コードから読んだもので、遅れや失敗は計測していない
+        fix: test-paths.mjs から RELATED_ENV を渡して test:related と同じ上限にするか、75% のままにする理由を vitest.workers.ts のコメント（正本）に書く
+      - severity: light
+        category: 古い記述
+        cause: implementation
+        file: scripts/lib/screen-tests.mjs
+        line: 70
+        reason: 前回の指摘の残り。コメントの「mise run test が回す単体のテスト」は、全部を回すタスクが test:all に変わったので古い。scripts/lib/viewpoints.mjs:9、test/layout/*.layout.ts の 6 ファイル、test/vscode/onboarding.vscode.ts:11、test/vscode/sidebar.vscode.ts:10 も同じ。前回挙がっていない vitest.layout.config.ts:3 と vitest.vscode.config.ts:4 の「mise run test とは別に」も同じ
+        fix: これらのコメントの mise run test を mise run test:all に置き換える
+      - severity: light
+        category: 範囲の外（ボードの設定）
+        cause: plan
+        file: docs/guide-notes/work.md
+        line: 2
+        reason: 前回の指摘の残り。このボードの metrics.check_commands は mise run test:related・mise run test・mise run verify:full で、語で比べるので mise run test:all は数えない（packages/core/src/agents/check-commands.ts:106）。前は mise run test として数えていた全部のテストの時間が、Run の check_seconds から抜ける
         fix: guide.notes.work の設定と一緒に、人の承認を得て metrics.check_commands に mise run test:all を足す。この PR のファイルは変えなくてよい
