@@ -392,7 +392,7 @@ describe("dg guide の人の承認の約束", () => {
       .find((line) => line.includes("**Get approval before doing**"));
     for (const word of [
       "ask first also when `wait_merge` of `dg next` gives a command with no approval flag",
-      "or `dg merge <id>` with `review.mode: local`",
+      "gives a command with no approval flag (`dg merge <id>`) and says not to ask",
       "this bullet comes before rule 1 of the approval rule of `dg guide overview`",
     ])
       expect(approval, word).toContain(word);
@@ -412,8 +412,8 @@ describe("dg guide の人の承認の約束", () => {
     const merging = section(await readGuide("work"), "## Merging after approval");
     for (const word of [
       "only after a human approves",
-      "pr merge <id> --auto",
-      "pr merge <id> --approved-by human",
+      "merge <id> --auto",
+      "merge <id> --approved-by human",
       "When the human declines, or does not answer, do not merge",
       "Never pass `--approved-by` for a merge that no human approved",
     ])
@@ -422,11 +422,11 @@ describe("dg guide の人の承認の約束", () => {
     expect(all).toContain("merge it only when approved");
     expect(all).toContain("When declined, do not merge");
     const auto = section(all, "## Going ahead without asking with `--auto`");
-    for (const word of ["Do not pass `--approved-by`", "approval.auto_ok", "pr merge <id> --auto"])
+    for (const word of ["Do not pass `--approved-by`", "approval.auto_ok", "merge <id> --auto"])
       expect(auto, word).toContain(word);
     const done = await readGuide("done");
     expect(done).toContain(
-      "only when approved, run `dg --json --actor agent pr merge <id> --approved-by human`",
+      "only when approved, run `dg --json --actor agent merge <id> --approved-by human`",
     );
     expect(done).toContain("When declined, do not merge");
   });
@@ -459,7 +459,7 @@ describe("dg guide の人の承認の約束", () => {
     ]);
     // 承認の要らないマージの時期：ほかのチケットの終わりを待たない
     expectAll(work, "work", [
-      "merge the PR as soon as `next` returns `wait_merge`, with `dg --json --actor agent pr merge <id>`. Do not wait for other tickets to finish",
+      "merge the PR as soon as `next` returns `wait_merge`, with `dg --json --actor agent merge <id>`. Do not wait for other tickets to finish",
     ]);
     expectAll(parallel, "parallel", [
       "merge a PR that meets the quality gate as soon as `next` returns `wait_merge`. Do not wait for other tickets to finish",
@@ -496,7 +496,7 @@ describe("dg guide の人の承認の約束", () => {
       "no subagent is running",
       "no ticket has a step left that the parent can advance without a human's answer",
       "a `merge_base` or `ready` step of `next`",
-      "a `dg pr ready` that is still running",
+      "a `dg ready` that is still running",
       "a merge that needs no approval or is already approved",
     ])
       expect(definition, word).toContain(word);
@@ -557,7 +557,7 @@ describe("dg guide の人の承認の約束", () => {
       pointer,
       "When it needs no approval, merge it at once without asking",
       "When it needs approval, ask a human whether to merge it, and only when approved",
-      "the same applies with `dg merge` in place of `dg pr merge`",
+      "the work branch waits for its merge instead, and the same applies to it",
     ])
       expect(waiting, word).toContain(word);
     expect(waiting).not.toContain("do not merge it on your own");

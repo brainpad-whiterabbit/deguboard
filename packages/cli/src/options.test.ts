@@ -208,13 +208,18 @@ describe("オプションの説明", () => {
       expect(text.match(abutted), text).toHaveLength(1);
   });
 
-  it("dg pr ready・dg pr merge の --override と --approved-by は、残す先をコミットメッセージでなく PR のコメントと案内する（t1519）", () => {
-    for (const name of ["pr.ready", "pr.merge"]) {
+  it("dg ready・dg merge の --override と --approved-by は、残す先を、PR を使う形は PR のコメント、使わない形だけコミットメッセージと案内する（t1519・t1670）", () => {
+    for (const name of ["ready", "merge"]) {
       const shapes = shapesOf(findCommand(name)!);
       const text = (key: string) => shapes.find((s) => s.key === key)!.description;
-      expect(text("override"), name).toContain("recorded as a comment on the PR");
-      for (const key of ["override", "approved_by"])
-        expect(text(key), `${name} ${key}`).not.toContain("commit message");
+      expect(text("override"), name).toContain(
+        "recorded as a comment on the PR, or, when config's review.mode is local, in the commit message",
+      );
     }
+    expect(
+      shapesOf(findCommand("ready")!).find((s) => s.key === "approved_by")!.description,
+    ).toContain(
+      "recorded as a comment on the PR, or, when config's review.mode is local, in the commit message",
+    );
   });
 });

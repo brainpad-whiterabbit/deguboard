@@ -1,8 +1,8 @@
 // マージの後の片付け（作業ブランチの worktree・ローカルとリモートのブランチを消す）。
-// dg pr merge（pr.ts。gh の --delete-branch の前後）と、dg merge（merge.ts。手元の squash の後）と、
+// dg merge の PR を使う形（pr.ts。gh の --delete-branch の前後）と、PR を使わない形（merge.ts。手元の squash の後）と、
 // 照合がチケットを done にしたとき（sync.ts の sync）が使う。
 // 積み上げた作業が base にしている作業ブランチは、マージでは消さずに、付け替えた後の sync に任せる（keptForStackedWork）。
-// 統合チケットの元のブランチは、dg が作ったと記録したものだけ消す（branchDeletionFor）。dg pr merge・dg merge は、この 2 つを
+// 統合チケットの元のブランチは、dg が作ったと記録したものだけ消す（branchDeletionFor）。dg merge は、この 2 つを
 // deletesBranchAfterMerge で合わせて決める。
 // エージェントが git を直接呼んで片付けないように、消すのも、消せない理由と消し方を伝えるのも dg が行う（t849）。
 // 残りを消してよいかの判定は、何も読まない branch-cleanup-judge.ts にある。ここは事実を読んで渡し、決まったとおりに消す
@@ -61,7 +61,7 @@ export interface MergedWork {
 }
 
 /**
- * マージの後に、チケットの作業ブランチを消すか（dg pr merge・dg merge・照合が done にしたとき）。asked は消すように言われたか
+ * マージの後に、チケットの作業ブランチを消すか（dg merge・照合が done にしたとき）。asked は消すように言われたか
  * （`--delete-branch`、省いたら config の merge.delete_branch）。決めるのは何も読まない model/promote.ts の decideBranchDeletion で、
  * ここは dg が作ったと記録したブランチ（Epic・Iteration の base_created）を索引から引いて渡す。統合チケット（TK-16）の元の
  * ブランチは、その記録があるものだけ消す
@@ -91,7 +91,7 @@ export function stackedWarningOf(
 
 /**
  * マージするチケットの作業ブランチを、積み上げた作業（このブランチを base にしている、終わっていないチケット。TK-15）のために
- * 残すか。残すなら警告を足して true を返し、dg pr merge・dg merge は worktree もブランチも消さない（ST-11）：
+ * 残すか。残すなら警告を足して true を返し、dg merge は worktree もブランチも消さない（ST-11）：
  * 付け替えは、このチケットが done になった sync が行う。その前に消すと、後のチケットは base をなくし、PR は GitHub が閉じる。
  * 残したものは、付け替えた後に sync が消す（merge.delete_branch が true のとき。false なら警告のコマンドで人が消す）。
  * 手元のデータで決める（リモートを読まない）。決めるのは reconcile-judge.ts の ticketsStackedOn。
@@ -123,7 +123,7 @@ export async function keptForStackedWork(
 }
 
 /**
- * dg pr merge・dg merge が、マージの後に作業ブランチと worktree を消すか。asked は消すように言われたか（`--delete-branch`、省いたら
+ * dg merge が、マージの後に作業ブランチと worktree を消すか。asked は消すように言われたか（`--delete-branch`、省いたら
  * config の merge.delete_branch）。統合チケット（TK-16）の元のブランチで dg が作ったと記録していないもの（branchDeletionFor）と、
  * 積み上げた作業が base にしているもの（keptForStackedWork。ST-11）は消さず、残す理由の警告を warnings に足して false を返す
  */
@@ -189,7 +189,7 @@ async function remoteBranchTip(
   return sha ? sha : null;
 }
 
-/** 作業ブランチの今の先端（ローカルとリモート）。dg pr merge が gh の前後で比べて、消えたものを結果に出す */
+/** 作業ブランチの今の先端（ローカルとリモート）。dg merge が gh の前後で比べて、消えたものを結果に出す */
 export interface BranchTips {
   local: string | undefined;
   remote: string | null | undefined;
@@ -222,7 +222,7 @@ export function removedByMerge(
 
 /**
  * 照合が done にしたチケットの、残っている worktree・ローカルとリモートのブランチを消す（config の merge.delete_branch が true のとき。ST-4）。
- * 人が GitHub の画面でマージしたときや、dg pr merge が消せなかったときの残りを拾う。消したものを返す。
+ * 人が GitHub の画面でマージしたときや、dg merge が消せなかったときの残りを拾う。消したものを返す。
  * 作業を失わないよう、コミットしていない変更やマージされていないコミットがあれば何も消さず、理由と手で消すコマンドを warnings に出す。
  * leftPrs（このブランチを向いたままの PR。ST-11）があれば、リモートのブランチだけは消さずに warnings に出す。
  * 消す対象と残す理由を決めるのは branch-cleanup-judge.ts の cleanupTargetsOf と judgeMergedCleanup（条件はそこに書く）。

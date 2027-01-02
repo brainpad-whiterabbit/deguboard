@@ -14,7 +14,7 @@ describe("judgePrBase（PR の向き先とチケットの base の一致）", ()
     if (judged.ok) return;
     expect(judged.message).toContain("PR #7 targets main, not release/1.x (the base of t12)");
     expect(judged.detail).toContain("gh pr edit 7 --base release/1.x");
-    expect(judged.detail).toContain("dg pr ready again");
+    expect(judged.detail).toContain("dg ready again");
     // PR の向き先のほうが正しいときの手（base の付け替えは人が決める）
     expect(judged.detail).toContain("dg ticket update t12 --base main");
   });

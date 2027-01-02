@@ -19,6 +19,7 @@ import {
   revOf,
   type Layout,
 } from "../../test/helpers/git-fixture.js";
+import { UsageError } from "../errors.js";
 import type { MergeRecord } from "../model/ticket.js";
 import { openContext } from "./context.js";
 import { runCommand, type CommandContext } from "./define.js";
@@ -104,14 +105,22 @@ const mergeOf = async (ctx: CommandContext, input: Record<string, unknown> = {})
   (await runCommand(merge, ctx, { ticket: "t1", ...input })).data as MergeView;
 
 describe("PR を使わない形の dg merge（review.mode: local。t1242）", () => {
-  it("pr の形のボードでは、ゲートを判定する前に REJECTED で拒み、dg pr merge を案内する", async () => {
+  it("pr の形のボードでは、同じ dg merge が手元でマージせず、PR の形のゲートで判定する。local の形の --method は何も判定せずに使い方の誤りにする（t1670）", async () => {
     const { ctx, rev } = await prepared();
+    const before = await rev("refs/heads/main");
+    // --method は PR を使う形だけ。渡した方法でマージされたと読めないように、マージの前に止める
+    const misplaced = await rejected(
+      runCommand(merge, ctx, { ticket: "t1", method: "merge", approved_by: "human" }),
+    );
+    expect(misplaced).toBeInstanceOf(UsageError);
+    expect(misplaced!.message).toContain("--method applies only when config's review.mode is pr");
+    expect(await rev("refs/heads/main")).toBe(before);
     await runCommand(configSet, asHuman(ctx), { key: "review.mode", value: "pr" });
     const pr = await openContext({ cwd: ctx.repo.topLevel, actor });
-    const before = await rev("refs/heads/main");
+    // PR がないので、PR の形のゲートの pr の条件で止まる（承認でも越えない）。手元の base は動かない
     const err = await rejected(runCommand(merge, pr, { ticket: "t1", approved_by: "human" }));
-    expect(err!.code).toBe("REJECTED");
-    expect(err!.message).toContain("use dg pr merge t1");
+    expect(err!.code).toBe("GATE_FAILED");
+    expect(err!.detail).toContain("pr:");
     expect(await rev("refs/heads/main")).toBe(before);
   });
 
@@ -208,7 +217,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     expect(await remoteMain()).toBe(commit);
   });
 
-  it("review → done の decide を dg pr merge と同じ規則で判定する：承認がなければ TRANSITION_REJECTED でマージせず、--auto は承認者にエージェントを記録する。コードのリモートがなければ push せず、ローカルの base で照合が done にする", async () => {
+  it("review → done の decide を dg merge と同じ規則で判定する：承認がなければ TRANSITION_REJECTED でマージせず、--auto は承認者にエージェントを記録する。コードのリモートがなければ push せず、ローカルの base で照合が done にする", async () => {
     const { ctx, rev, ticket, tip } = await prepared({ remote: false });
     expect(ctx.repo.codeRemote).toBeNull();
     const base = await rev("refs/heads/main");

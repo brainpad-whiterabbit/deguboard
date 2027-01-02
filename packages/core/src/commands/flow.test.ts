@@ -959,7 +959,7 @@ describe("dg flow next", () => {
       ],
       approval: {
         required: true,
-        what: "Merging each PR (when approved, dg pr merge <id> --approved-by human)",
+        what: "Merging each PR (when approved, dg merge <id> --approved-by human)",
       },
       repeated: null,
     });

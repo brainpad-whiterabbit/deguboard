@@ -81,9 +81,9 @@ sequenceDiagram
   end
 
   Note over P,D: Not in any Run
-  P->>D: pr ready (reconcile: in_progress → review)
+  P->>D: dg ready (reconcile: in_progress → review)
   H->>P: Approve the merge
-  P->>D: pr merge, clean up (review → done)
+  P->>D: dg merge, clean up (review → done)
   K->>D: Session end closes any subagent Run left open
 ```
 

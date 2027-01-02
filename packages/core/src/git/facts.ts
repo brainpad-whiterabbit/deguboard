@@ -588,7 +588,7 @@ export async function fetchPrGateFacts(
 }
 
 /**
- * PR の向き先（gh の baseRefName）を番号で読む（dg pr ready が commands/pr-base.ts の judgePrBase に渡す。t1331）。
+ * PR の向き先（gh の baseRefName）を番号で読む（dg ready が commands/pr-base.ts の judgePrBase に渡す。t1331）。
  * gh がない・読めない・PR を使わない形のときは理由を返す
  */
 export async function fetchPrBase(

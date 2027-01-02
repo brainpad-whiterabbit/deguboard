@@ -1,4 +1,4 @@
-// dg merge（PR を使わない形の手元のマージ。merge.ts、ADR-038）の決定。事実を受け取って決めるだけで、git・ファイルを読まない
+// dg merge（merge.ts、ADR-038）の決定：PR を使わない形の手元のマージと、その形では意味のないオプションの扱い。事実を受け取って決めるだけで、git・ファイルを読まない
 // （import は型と、同じく読まない gate-judge.ts の baseMet と shell-quote.ts・short-sha.ts だけ）。事実を集めて git を動かすのは merge.ts と git/squash.ts。
 // 決定の組み合わせは merge-judge.test.ts が git なしで確かめ、git を通すテスト（merge.test.ts）は経路の代表だけを見る
 
@@ -158,6 +158,31 @@ export function decideResume(f: ResumeFacts): ResumeDecision {
     message: `${f.ticket} is recorded as merged at ${short(f.commit)}, but that commit is not in ${f.baseBranch} here, so there is nothing to push from this clone`,
     detail: `It was merged with dg merge in another clone whose ${f.baseBranch} has not been pushed: run dg merge ${f.ticket} there, which pushes it, and then dg sync. If that commit is lost, tell a person: the record (merged of dg ticket show ${f.ticket}) is removed when the ticket is moved back to todo or its branch is changed, and the work is then merged again`,
   };
+}
+
+/**
+ * dg merge のオプションのうち、今の形（config の review.mode）では意味のないものを渡されたときの誤りの文。なければ undefined。
+ * --method は PR を使う形だけ（PR を使わない形はいつも squash）、--message は PR を使わない形だけ（PR を使う形のメッセージは gh が PR から作る）。
+ * 黙って捨てると、渡した方法やメッセージでマージされたと読めてしまうので、何も判定する前に使い方の誤りにする
+ * （コマンドが 2 つだったときは、その形のコマンドにないオプションとして入口が拒んでいた）
+ */
+export function misplacedMergeOption(
+  local: boolean,
+  given: { method?: unknown; message?: unknown },
+): { message: string; detail: string } | undefined {
+  if (local && given.method !== undefined)
+    return {
+      message: "--method applies only when config's review.mode is pr, and it is local here",
+      detail:
+        "With review.mode local, dg merge always merges the work branch on this machine as one squash commit. Run it again without --method",
+    };
+  if (!local && given.message !== undefined)
+    return {
+      message: "--message applies only when config's review.mode is local, and it is pr here",
+      detail:
+        "With review.mode pr, dg merge merges the pull request with gh, which takes the commit message from the pull request. Run it again without --message",
+    };
+  return undefined;
 }
 
 /**

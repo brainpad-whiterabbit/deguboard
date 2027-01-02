@@ -19,7 +19,7 @@
 - from を消すのは、消す設定があり、dg が作ったと記録したブランチ（Epic・Iteration の `base_created`）のときだけ
 - 品質ゲートの検査は、dg が from の先端に HEAD を外した一時の worktree を作って回し、終わったら消す
 - 品質ゲートの base の条件（[ADR-026](ADR-026-guard-pr-and-data.md)）は、from が to の今の先端を含まなくても、to に from にないマージコミットでないコミットがなく、from を to にマージした結果が from の先端と同じ中身なら満たす。to に自分の変更があれば、普通のチケットと同じに満たさず、下の手順で to を from に入れる（決める関数は `packages/core/src/commands/gate-judge.ts`、条件は `dg gate --help`）
-- 統合の PR は、`merge.method` に関わらずマージコミットで入れる。`--method` を省いた `dg pr merge` が統合チケットに merge を選ぶ
+- 統合の PR は、`merge.method` に関わらずマージコミットで入れる。`--method` を省いた `dg merge` が統合チケットに merge を選ぶ
 - この扱いをするかは `promote` 欄の有無だけで決める。決めるのは git を読まない関数（`packages/core/src/model/promote.ts`）で、組み合わせはそのテストが正本
 
 ### 統合の起票は dg next が勧め、競合は from を base にしたチケットで直す
@@ -72,4 +72,4 @@
 - **統合の時機に dg が統合チケットを自分で起票する（か、from を自分でマージする）**：統合はリリースの判断で、起票もマージも人の承認が要る操作のまま置く。勧めるだけなら、断っても何も残らない
 - **統合していない base があっても、`--force` や `--override` で閉じられるようにする**：急ぐ流れの中でエージェントが越え、統合を忘れたまま閉じる。統合しないと決めたなら、人が base を外せば閉じられる
 - **統合していない base があるときは、閉じるのを警告だけにする**：リリースの手順の最後の close は警告が出ても終わってしまい、変更の入っていないリリースに気づくのが遅れる
-- **`dg next` のマージの手に `--method merge` を付けて、統合の PR をマージコミットにする**：`dg next` を経ない手順（guide の承認後のマージ・人の手）が付け忘れると squash になる。`dg pr merge` が選べば、どの道でも同じになる
+- **`dg next` のマージの手に `--method merge` を付けて、統合の PR をマージコミットにする**：`dg next` を経ない手順（guide の承認後のマージ・人の手）が付け忘れると squash になる。`dg merge` が選べば、どの道でも同じになる

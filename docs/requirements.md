@@ -19,7 +19,7 @@ deguboard は、インフラなしで始められるソフトウェアファク�
 
 - **利用者**：個人、および同じ Git リポジトリを共有する小規模チーム
 - **実行環境**：Linux / macOS（Windows は WSL）。`dg` は拡張に同梱し、ターミナルから使うときは「dg コマンドを入れる」で張る。画面は VS Code 1.123 以上（デスクトップ）の拡張だけ。`dg serve` は開発用（配置の確認とスクリーンショット）で、利用者の入口ではない（[ADR-027](adr/ADR-027-screen-vscode-writes-and-asks.md)）
-- **必須ツール**：git 2.30 以上。GitHub CLI（`gh`）は、PR を使う形（5.10 の `review.mode`）の `dg pr ready`・`dg pr merge` と、PR の事実を照合に使うときに要る（ST-6・EX-6）
+- **必須ツール**：git 2.30 以上。GitHub CLI（`gh`）は、PR を使う形（5.10 の `review.mode`）の `dg ready`・`dg merge` と、PR の事実を照合に使うときに要る（ST-6・EX-6）
 - **リポジトリ**：Git リポジトリ。リモートは任意（なければ同期なしで動く）。作業ブランチの元と「マージ済み」の判定には、チケットが記録した base を使う（TK-15）。`git.base_branch` はその既定になる
 - **エージェント**：`dg` を Bash から呼べるものなら何でも。Skill は Claude Code 向けに配る
 
@@ -181,7 +181,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - RN-6 実装の Run は PR の記録（照合を含む）と PR なしで終えた作業の前進で、手直しの Run は次の開始・前進・チケットの終了で `success`。落ちたサブエージェントの残りは、次の開始が記録の最後の更新の時刻で `interrupted`。`unclaim`・`abandoned` の Run と、照合で戻った・取られたチケットの実装の Run は `failure`。照合は残りも閉じる。先に閉じられた Run は警告だけで止めない。細部は各 `--help` とテスト
 - RN-7 印 `deguboard: ticket=<id> step=<step>` で頼んだサブエージェントの Run は、フック（AG-9）が起動で開き、step を終えた事実で閉じ、なければ止まって待っている印を付け、セッションの終わりに残りを閉じる。動く間は `run finish` が中断でしか閉じない。`dg next` は落ちた残りを待たない。細部は `dg hook --help`、理由は [ADR-025](adr/ADR-025-runs-by-hooks.md)
 - RN-8 `dg run retry-reason` は、実行中の手直しの Run の `retry_reasons` に直した指摘を書き足し、回数を理由の数にする。書く先がなければ保留し、手直しの Run を閉じるときに結び付ける（細部は `dg run retry-reason --help`）
-- RN-9 `dg run review-result` は指摘の一覧を検証し、重い・軽い指摘の数と原因ごとの数、通ったかを見直しの Run に書き、一覧は RN-11 のとおり置く（細部は `dg run review-result --help`）。フックが結び付けない保留の結果は `dg next`・`dg gate` が見直しに数え、`dg sync`・`dg pr ready` が Run に書く（[ADR-025](adr/ADR-025-runs-by-hooks.md)）
+- RN-9 `dg run review-result` は指摘の一覧を検証し、重い・軽い指摘の数と原因ごとの数、通ったかを見直しの Run に書き、一覧は RN-11 のとおり置く（細部は `dg run review-result --help`）。フックが結び付けない保留の結果は `dg next`・`dg gate` が見直しに数え、`dg sync`・`dg ready` が Run に書く（[ADR-025](adr/ADR-025-runs-by-hooks.md)）
 - RN-10 見直しの Run と保留の見直しの結果は、見直した作業ブランチのローカルの先端の SHA を記録し、`dg next`・`dg gate` はそれがリモートの先端（コードのリモートがなければローカルの先端）と同じかで見直しの新しさを判定する。先端が、見直した SHA に base を自動でマージしただけのマージコミットなら、取り込みが 2 回以上続いても、前の見直しを数える（rebase は数えない。細部は `dg gate --help`）
 - RN-11 見直しの片付いていない指摘は、データのブランチの `reviews/<ticket>.yaml` に置いて共有し、担当を引き継いだ別のマシンの手直しの文・`ticket show`・PR の本文にも出す。チケットの todo・done・abandoned への移動（`unclaim` を含む）と削除で消し、担当の付け替えでは残す。指摘の文に秘密を書かない（[ADR-036](adr/ADR-036-rework-causes-and-origin.md)）
 
@@ -200,13 +200,13 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `git.data_remote` を `none` にすると、データのリモートをなしにして、データを手元だけに置く（SY-6）。データのブランチがデータのリモートにあるボードでは、チームの値を `none` にする変更を拒み、個人の設定だけ通して警告する。空か、リモートの名前か URL に戻して同期すると、それまでの履歴を push する。画面は `none` の間、カンバンの上の印で知らせる（使い方は [usage.ja.md](usage.ja.md#データを手元だけに置く)）
 - `git.data_branch`：データのリモートでのデータのブランチ名（省けば `deguboard`。5.1）。このブランチだけを取り込み・push する。取り込んだ config でこの値が変わったときは `git.data_remote` と同じく扱い、別のカンバンのブランチを指したときは取り込まずに止まる（エラーと戻し方は `dg guide overview`）
 - `git.base_branch`：チケットの base の既定（TK-15）。変える `config set`・`config unset` は、base の記録がない in_progress・review のチケットに、前の値を同じ書き込みで記録する（細部は `dg config set --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
-- `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg pr ready`・`dg pr merge`（EX-6）は `REJECTED` で拒む。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
-- `merge.method`：`--method` を省いた `dg pr merge` のマージの方法。統合チケット（TK-16）だけは、この値に関わらずマージコミットで入れる。`dg merge`（EX-12）はいつも squash で、この値を見ない（細部は `dg pr merge --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- `review.mode`：見直し・品質ゲート・マージを GitHub の PR で進める `pr`（既定）か、PR を使わない `local`（SY-6）。チームだけが持つ。`local` では dg は gh を呼ばず、`dg ready`・`dg merge` は手元で進める（EX-12）。gh が失敗しても形は変わらない（条件は `dg gate --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
+- `merge.method`：`--method` を省いた `dg merge` のマージの方法。統合チケット（TK-16）だけは、この値に関わらずマージコミットで入れる。`dg merge`（EX-12）はいつも squash で、この値を見ない（細部は `dg merge --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `git.branching.mode`：ブランチ戦略のモード。`github-flow`（既定）か、Epic か Iteration（`git.branching.unit`）ごとのブランチ（`<ID>-<値>`）にチケットを集める `feature`（EP-6・IT-5）。チームだけが持つ。claim が書いた base は、モードを戻しても残る（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - 新しいボードの `dg init --branching` は、選んだモード（github-flow か feature。feature は `--unit` で単位）の値を config に書く。省けば github-flow。base は main で、main がなくリモートの既定のブランチがわかれば、データのブランチでない限りそれを書く（`dg init --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - `dg config branching` は、config の今の値から読み取ったブランチ戦略のモードと中の値と、git のグラフのデータ（レーン・分かれ目・合流とその方法。Epic・Iteration の base を含む）を、何も書かずに返す（結果の形は `dg config branching --help`）
 - `dg config branching set <mode>` は、選んだモードと中の値（base と、feature の単位）を、チームの config に 1 回で書く。始めた作業の base は動かさず、権限と base の記録は `config set` と同じで、`--dry-run` は書かずに前後とグラフを返す（細部は `dg config branching set --help`）
-- `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
+- `merge.update_base`：`dg merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg merge --help`）
 - `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`verify` のコマンドと `dg gate <場面>` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
 - `verify`：検証のコマンドに付ける名前（名前 → 引数の配列か、結果の使い回し方 `reuse` を添えた形）。チームだけが持ち、dg が確認なしで実行する。どの場面で回すかは Workflow の `verify` が名前で指し（WF-11）、指されている名前は消せない（書き方は `dg config set --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - `models.*`：Plan の段階（PL-1）に対応するモデル名。`dg next` が implement・fix の手の `model` に返す（EX-5）
@@ -219,7 +219,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - CL-1 すべてのコマンドに `--json` があり、エージェントはそれを読む。成功は `{ ok: true, data, warnings, write }`、失敗は `{ ok: false, error: { code, message, detail } }`。終了コードは 0（成功）/ 1（失敗。`validate`・`lint` は指摘があるとき）/ 2（使い方の誤り）。`error.code` の語彙は `packages/core/src/errors.ts` が正本
 - CL-2 コマンドの一覧とオプションは `dg --help`（各コマンドは `dg <コマンド> --help`）が正本
-- CL-3 書き込むコマンドは `commit.mode` に従ってコミットする。作成・claim など採番と排他の操作（SY-3）、`--approved-by` の承認者・強制の理由・`--auto` を記録する操作（PR に記録する `dg pr ready`・`dg pr merge` を除く）、関所・Workflow・`dg merge` の記録、データの置き場所の変更は、設定によらず即座にコミットし、ためた変更も一緒に push する（正本は各コマンドの `immediate`）
+- CL-3 書き込むコマンドは `commit.mode` に従ってコミットする。作成・claim など採番と排他の操作（SY-3）、`--approved-by` の承認者・強制の理由・`--auto` を記録する操作（PR に記録する `dg ready`・`dg merge` を除く）、関所・Workflow・`dg merge` の記録、データの置き場所の変更は、設定によらず即座にコミットし、ためた変更も一緒に push する（正本は各コマンドの `immediate`）
 - CL-4 `ticket import` は下書きの配列を 1 コミットで取り込み、取り込めない下書きがあれば起票せずに拒む（形と条件は `guide import`）
 - CL-5 `dg guide <topic>` は、各手のやり方を `config.yaml` の値で埋めて出す。`guide.notes.<topic>` の文書は題名の直後（節なら見出しの直後）に差し込み、読めなければ警告を出す。`--section <節>` は節だけを出し（重ねると順につなぐ）、ない節は使い方の誤りとして一覧を添えて失敗する。段階・次の手は Core が返す（EX-3。[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - CL-6 CLI はロジックを持たず、Core のコマンド定義（`packages/core/src/commands/`）を写す
@@ -240,7 +240,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - ST-8 `abandoned` にすると claim を外し、Iteration の完了件数と Epic の進捗には数えない。todo に戻すときも claim と `pr` と、claim が決まりから記録した base を外す（TK-15。`abandoned` は `pr` と base を残す）。誰が行えるかは Workflow の `exceptions` の値で決まる（ST-2）
 - ST-9 自分（同じユーザの人と AI）が claim 済みで `pr` のある in_progress・review のチケットのもう一度の claim は手直しの開始とみなし、チケットを変えずに、フックが届かないセッションの AI の手直しの Run だけ開く（人と、フックが届くセッションの AI は開かず、後者には印で頼む方法を警告する。RN-5、細部は `ticket claim --help`）
 - ST-10 ブランチなしで着手したチケット（`claim --without-branch`）には、境目の `requires` のうちブランチと PR の事実の条件を当てない。PR の要らない作業は `decide` の値だけで done に進む（ST-2、細部は `dg ticket move --help`）
-- ST-11 照合は、done になったチケットの作業ブランチを base（TK-15）にしているチケットの base を前の base に書き換え、PR の向き先を変えて、新しい base を作業ブランチへ merge で取り込む。前の作業ブランチは、マージでも照合でも付け替えるまで消さない。競合したら取り込まずに警告する（細部は `dg sync --help`・`dg pr merge --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
+- ST-11 照合は、done になったチケットの作業ブランチを base（TK-15）にしているチケットの base を前の base に書き換え、PR の向き先を変えて、新しい base を作業ブランチへ merge で取り込む。前の作業ブランチは、マージでも照合でも付け替えるまで消さない。競合したら取り込まずに警告する（細部は `dg sync --help`・`dg merge --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 
 ### 6.3 Git 同期と排他
 
@@ -249,7 +249,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - SY-3 claim・作成・`iteration start / reopen`・Iteration に入れるか開始する `ticket move` は push の成功をもって取得とする。拒否されたらローカルのコミットを捨てて取り込み直し、判定し直す。届かなければ（fetch・push の時間切れを含む）コミットを捨てて失敗する（チケットの起票だけは DT-5 の仮番号で残す）
 - SY-4 同期は rebase で取り込み、チケット等の属性はマージドライバがフィールド単位で解く（規則は `git/merge.ts`）。同じ状態で時刻だけ違えば早い方を採り警告に出す。解けない競合は rebase を中止してコミットを残し、競合したフィールドと両側の値を報告して、解くまで push・照合と採番・排他の操作（SY-3）を止める。人が選べば `dg sync --resolve` が競合したフィールドだけその側で揃える（戻し方は `dg guide overview`）
 - SY-5 同一マシンの書き込みは `deguboard-local/locks/` のロックで直列にし、同じチケットと step の Run の二重起動も防ぐ。チーム間の排他には使わない。agent の claim は呼んだセッションを `deguboard-local/` に記録し、それが生きている間、別のセッションの agent のもう一度の claim・`unclaim` を拒む（`--take-over` で越える。細部は `dg ticket claim --help`）
-- SY-6 リモートがなくても、同期と GitHub の PR を使う操作（`dg pr ready`・`dg pr merge`・品質ゲートの PR の条件）のほかは動く。PR を使わない形（`review.mode: local`。5.10）は gh を呼ばず、品質ゲートは作業ブランチの先端で判定する。`git.data_remote: none` はデータだけを fetch・push せず、作業ブランチと PR の照合はコードのリモートで動く
+- SY-6 リモートがなくても、同期と GitHub の PR を使う操作（`dg ready`・`dg merge`・品質ゲートの PR の条件）のほかは動く。PR を使わない形（`review.mode: local`。5.10）は gh を呼ばず、品質ゲートは作業ブランチの先端で判定する。`git.data_remote: none` はデータだけを fetch・push せず、作業ブランチと PR の照合はコードのリモートで動く
 - SY-7 データのリポジトリの dg の外の変更（dg を通さない未コミットの変更・dg の印のないコミット・dg のコミットを捨てた・書き換えた履歴）を、dg がコマンドのたびに見つける。書くコマンドはデータに書かずに `OUTSIDE_CHANGES` で止め（sync は取り込み後なら照合を飛ばして警告）、読むだけのコマンドは警告し、どのファイル（とコミット）かと戻し方・取り込み方を示す（理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - SY-8 dg が作るコミットは印を持ち、dg 自身のまとめ待ちの変更、同じマシンで並べて動く dg の書きかけ、リモートから取り込んだコミットは外の変更（SY-7）とみなさない。外の変更は `dg adopt` が `dg validate` と同じ検査を通して取り込み、捨てるのは人が行う（細部は `packages/core/src/git/outside.test.ts`、戻し方は `OUTSIDE_CHANGES` の文と `dg adopt --help`）
 - SY-9 取り込みの rebase は、時間切れや例外で終わっても中止してから失敗する。途中の rebase が残っていれば、書くコマンドは書く前に dg の残したものを取り消し、人が始めたものは書かずに `SYNC_CONFLICT` で止める。どちらも外の変更（SY-7）とは報告しない（細部は `packages/core/src/git/rebase.ts`）
@@ -285,7 +285,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - AG-5 AI 製品ごとの差（使用量の取得・dg を呼んだエージェントの判定・フックの入力と設定）は Agent Adapter が吸収し、実装は Core の `agents/adapters/` に閉じる。Adapter は Claude Code だけで、ほかのエージェントは `--agent` で名乗り、その Run の使用量は取り込まない（MT-1）。エージェントの起動と権限は扱わない（EX-1、[ADR-033](adr/ADR-033-architecture.md)）
 - AG-8 `ask` は対象（複数可）・頼むこと・指示・形式から、エージェントに貼る依頼文を返す読み取りだけのコマンドで、人に限られた操作なら人が打つ `dg` のコマンドを返す。`ask-menu` は画面の場所ごとの候補を返す。候補・おすすめ・文の形は `dg ask --help` と `packages/core/src/commands/ask.ts`・そのテストが正本
 - AG-9 `dg hooks install` は追跡しない設定に `dg hook` を呼ぶフックを書き（`.gitignore` に足す）、`uninstall` は外す。届かないフック（SubagentStop だけも）と中の失敗は `check` と印で頼む操作が警告する。届かないと使用量・時間は残らない（RN-9）。主体は agent（RN-7）。細部は `dg hook --help`、理由は [ADR-025](adr/ADR-025-runs-by-hooks.md)
-- AG-10 フック（AG-9）は、データの直接の書き換えと dg を経由しない PR の ready・マージを、字句を読まずに語の有無で粗く拒み、dg の読み書きのコマンドと `dg pr ready`・`dg pr merge`（EX-6）へ案内する。応答の終わりに dg の外の変更（SY-7）があれば、止まらずに続けさせて伝える。細部は `dg hook --help` とそのテスト、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)
+- AG-10 フック（AG-9）は、データの直接の書き換えと dg を経由しない PR の ready・マージを、字句を読まずに語の有無で粗く拒み、dg の読み書きのコマンドと `dg ready`・`dg merge`（EX-6）へ案内する。応答の終わりに dg の外の変更（SY-7）があれば、止まらずに続けさせて伝える。細部は `dg hook --help` とそのテスト、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)
 - AG-11 Node 24 より古い node で dg を動かすと、PreToolUse のフック（AG-9）は、CL-1 の終了コード 2（使い方の誤り）の例外として終了コード 2 でツールを止め、守りを黙って外さない。ほかのコマンドは終了コード 1 で止まる（細部は `packages/cli/bin/node-version.mjs` とそのテスト）
 
 ### 6.6 作業の実績
@@ -306,12 +306,12 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - EX-3 段階に進める既定の手続きは Core が持つ。チケットは `dg next`・`dg gate`・`dg brief`、Iteration の流れは `dg flow next` が返す（EX-8）。段階は保存せず都度求め、`ticket show` の `stage` も同じ。ゲートは他条件が未達で検証を省いたとき `not_run: true` を返す（理由は ADR-011 と [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - EX-4 Workflow が人に限った（`human_only`）Status の動きは、エージェントからは行えない。人の承認が要る動きは、エージェントが承認者を `--approved-by` で渡して行い、承認者は履歴に残る（ST-2）
 - EX-5 `dg next` はデータを書かず、次の 1 手・開く step・呼ぶコマンド・人に聞くことを返す。委ねる手は頼む文（brief）を、implement・fix は `model` も返す。low・free の段（TK-9）は見直しを飛ばし、人の判断は人を待つ。ready の前に base を取り込む手も返す（EX-11）。PR を使わない形（5.10）は実装の Run の終わりで見直しに進む。着手順は PL-6 と `ticket list --ready` に従う（EX-3）
-- EX-6 `dg pr ready`・`dg pr merge` は段（TK-9）の条件を満たすときだけ gh を呼び、ほかは `GATE_FAILED` で返す。ready はチケットの base（TK-15）へ向かない PR を拒み、残した軽い指摘を本文に足す。PR のない形は EX-12。通すコミットは EX-11、条件の外は EX-10 と人（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
+- EX-6 `dg ready`・`dg merge` は、PR の形（5.10）では段（TK-9）の条件を満たすときだけ gh を呼び、ほかは `GATE_FAILED` で返す（ない形は EX-12）。ready は base（TK-15）へ向かない PR を拒み、残した軽い指摘を本文に足す。通すコミットは EX-11、条件の外は EX-10 と人（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-7 `--auto` は、Workflow の値が `ask_unless_auto` の場面だけを聞かずに進める。操作のコマンドが `--auto` を受け、その場面でだけ通して承認者に agent を記録し、ほかの場面の `--auto` は拒否する。`always_ask`・`human_only`・Core の固定は越えない（細部は `dg guide all`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - EX-8 `dg flow next` は流れの段階と手のやり方の節・呼ぶコマンド・関所・承認の要否を返す。`enter` を持つ段階は `anyone` でも、入る関所を通るまでそれだけを返す。段階を終えたかは、`dg checkpoint` が段階の値で判定して Iteration に足した記録と根拠で決め、根拠が変わった記録と再開前の記録は数えない。`skip` の段階は返さず、同じ段階が事実も変わらず続けば止まる手を返す（規則は `dg flow next --help`、EX-3）
 - EX-9 `dg gate <場面> <id>` と ready・merge のコマンド（EX-6・EX-12）は、Workflow の `verify` がその場面に割り当てたコマンドだけを回す。割り当てのない場面は回さずに通し、設定を読めない場面は通さない。通った結果は検証ごとの `reuse` のとおりに使い回す。audit と release の関所（EX-8）は、その場面の検証が今の先端で通っていなければ拒む（細部は `dg gate --help`）
-- EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg pr merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg pr merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
-- EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし（統合チケットの例外は [ADR-040](adr/ADR-040-promote.md)）、マージの後の検証はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
+- EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
+- EX-11 `dg merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし（統合チケットの例外は [ADR-040](adr/ADR-040-promote.md)）、マージの後の検証はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-12 PR のない形（5.10）は、同じ条件と承認（EX-10・EX-11。衝突は手元で判定する）を満たすときだけ、`dg ready` が review に進め、`dg merge` が判定したコミットを手元で base に squash し、記録（TK-14）を残して base を push する。push を拒まれてもマージと記録は残る（細部は `dg merge --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - EX-13 `dg next` は、done のチケットで、チケットがすべて done の Epic・Iteration の dg が作った base に `git.base_branch` にない変更があれば、統合チケット（TK-16）の起票を勧め、起票は人の承認で行う。統合の PR が競合したら、from を base にしたチケットで直す手順を返す（条件は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 

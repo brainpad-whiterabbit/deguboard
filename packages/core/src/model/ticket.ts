@@ -159,7 +159,7 @@ const ticketFrontmatter = z.looseObject({
     .object({ additions: z.number().int().min(0), deletions: z.number().int().min(0) })
     .optional(),
   /**
-   * ready・マージの場面の検証を、dg pr ready・dg pr merge・dg ready・dg merge が実際に回して通った記録（TK-18）。検証の名前ごとに
+   * ready・マージの場面の検証を、dg ready・dg merge が実際に回して通った記録（TK-18）。検証の名前ごとに
    * 最後の 1 回を持つ：回した場面・名前・そのときのコマンド・検証したコミット・かかった秒数・終わった時刻（決めるのは
    * commands/gate-check.ts の recordedVerifyRuns）。作業をやり直しても消さない（どのコミットの値かは commit が言う）。
    * コマンドを持つのは、名前の指すコマンドは後から変えられ、読む側（audit の手順）が別のコマンドの結果を全体の検証と

@@ -625,7 +625,7 @@ export function retargetPrWarning(
   reason: string,
   how: string,
 ): string {
-  return `${retargetLead(r)}, but PR #${pr} could not be pointed at ${r.to} (${reason}). Point it there with ${how}; dg pr ready refuses a PR whose base is not the ticket's`;
+  return `${retargetLead(r)}, but PR #${pr} could not be pointed at ${r.to} (${reason}). Point it there with ${how}; dg ready refuses a PR whose base is not the ticket's`;
 }
 
 /** マージするチケットの作業ブランチを base にしている、終わっていないチケット（積み上げた作業の、後のチケット） */
@@ -636,7 +636,7 @@ export interface StackedTicket {
 }
 
 /**
- * merging（マージするチケット）の作業ブランチを base にしている、終わっていないチケット。1 件でもあれば、マージ（dg pr merge・
+ * merging（マージするチケット）の作業ブランチを base にしている、終わっていないチケット。1 件でもあれば、マージ（dg merge・
  * dg merge）は作業ブランチを消さずに残す：付け替え（decideBaseRetargets）は、マージしたチケットが done になった sync が行うので、
  * その前に消すと、後のチケットは base をなくし、後のチケットの PR は GitHub が閉じる（向いているブランチが消えた PR は閉じられる）。
  * 残したブランチは、付け替えた後に sync が消す（ST-11）。base の記録がないチケットは既定の base を使うので、数えない。

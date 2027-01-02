@@ -23,7 +23,8 @@ import {
 import { gate, mergeableTiming } from "./gate.js";
 import type { GateView } from "./gate-judge.js";
 import { next, nextOf, stageFactsOf, stageOf, withBaseFact } from "./next.js";
-import { prMerge, prReady } from "./pr.js";
+import { merge as mergeCommand } from "./merge.js";
+import { ready as readyCommand } from "./ready.js";
 import { runFinish, runReviewResult, runStart } from "./run.js";
 import { configSet } from "./config.js";
 import { init } from "./setup.js";
@@ -380,13 +381,14 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     await runCommand(sync, ctx, {});
     await runCommand(next, ctx, { ticket: "t1" });
     expect(ctx.store.require("ticket", "t1").data.pr).toBeUndefined();
-    // dg pr ready・dg pr merge は、ゲートを判定する前に拒む
-    await expect(runCommand(prReady, ctx, { ticket: "t1" })).rejects.toMatchObject({
-      code: "REJECTED",
-    });
+    // dg ready・dg merge も gh を呼ばずに、この形の動きをする（t1670）：ready はチケットを review に進め（ready の場面は base を
+    // 判定しない）、merge は同じゲート（base を満たさない）で止まる（base は承認でも越えない）
+    expect(
+      (await runCommand(readyCommand, ctx, { ticket: "t1" })).data as { status: string },
+    ).toMatchObject({ status: "review" });
     await expect(
-      runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" }),
-    ).rejects.toMatchObject({ code: "REJECTED" });
+      runCommand(mergeCommand, ctx, { ticket: "t1", approved_by: "human" }),
+    ).rejects.toMatchObject({ code: "GATE_FAILED" });
     expect(await calls()).toBe(before);
   });
 
@@ -624,8 +626,8 @@ describe("場面の検証（config と Workflow の verify。t1668）", () => {
         expect(failed(view)).toEqual(["verify"]);
         expect(verify(view).detail).toContain(message);
       }
-      // dg pr ready も同じ判定で止まる
-      await expect(runCommand(prReady, ctx, { ticket: "t1" })).rejects.toMatchObject({
+      // dg ready も同じ判定で止まる
+      await expect(runCommand(readyCommand, ctx, { ticket: "t1" })).rejects.toMatchObject({
         code: "GATE_FAILED",
       });
       expect(await lines()).toEqual([]);
@@ -853,7 +855,7 @@ describe("場面の検証（config と Workflow の verify。t1668）", () => {
     expect(await lines()).toHaveLength(14);
   });
 
-  it("dg pr ready は回して通った検証を、場面・名前・コマンド・コミットと合わせてチケットの verify_runs に記録し、dg gate は記録しない", async () => {
+  it("dg ready は回して通った検証を、場面・名前・コマンド・コミットと合わせてチケットの verify_runs に記録し、dg gate は記録しない", async () => {
     const { f, ctx, lines } = await withVerify({ push: "related", ready: ["related", "fast"] });
     const tip = (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim();
     // dg gate push が回した related は、チケットには書かない（dg gate は読むだけ）
@@ -861,7 +863,7 @@ describe("場面の検証（config と Workflow の verify。t1668）", () => {
     expect(ctx.store.require("ticket", "t1").data.verify_runs).toBeUndefined();
     await review(ctx, 1, 0);
     // 偽の gh は pr ready を知らないので gh で止まるが、ゲートは通り、回した fast だけを記録する（related は覚えた結果を使った）
-    await runCommand(prReady, ctx, { ticket: "t1" }).catch(() => undefined);
+    await runCommand(readyCommand, ctx, { ticket: "t1" }).catch(() => undefined);
     expect(await lines()).toEqual(["related", "fast"]);
     const after = await openContext({ cwd: f.cloneA, actor: ctx.actor });
     expect(after.store.require("ticket", "t1").data.verify_runs).toEqual([

@@ -5,6 +5,7 @@ import {
   decideResume,
   decideSquash,
   mergeRecordOf,
+  misplacedMergeOption,
   pushRefused,
   squashMessage,
   type ResumeFacts,
@@ -258,5 +259,17 @@ describe("記録の済んだマージの残り（decideResume）", () => {
         reason: "x",
       }).detail,
     ).toContain("git pull --no-rebase origin 'rel/$x' in");
+  });
+});
+
+describe("その形では意味のないオプション（misplacedMergeOption。t1670）", () => {
+  it("PR を使わない形の --method と、PR を使う形の --message だけを誤りにする", () => {
+    expect(misplacedMergeOption(true, { method: "merge" })?.message).toContain("--method");
+    expect(misplacedMergeOption(false, { message: "x" })?.message).toContain("--message");
+    // その形のオプションと、どちらも渡さない呼び出しは通す
+    expect(misplacedMergeOption(true, { message: "x" })).toBeUndefined();
+    expect(misplacedMergeOption(false, { method: "merge" })).toBeUndefined();
+    expect(misplacedMergeOption(true, {})).toBeUndefined();
+    expect(misplacedMergeOption(false, {})).toBeUndefined();
   });
 });

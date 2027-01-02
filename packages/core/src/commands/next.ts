@@ -469,7 +469,7 @@ function readsBaseBeforeReady(facts: StageFacts, st: Stage): boolean {
 /**
  * ready の前に base を取り込むか（純粋関数）。ready の番で段がマージの前に base を判定し（readsBaseBeforeReady）、
  * 先端が品質ゲートの base の条件を満たさないとき（base の今の先端を含まない。統合チケットは、to に from 以外の変更がなければ
- * 含まなくても満たす：gate-judge.ts の baseMet）。dg pr ready が回す検証を、
+ * 含まなくても満たす：gate-judge.ts の baseMet）。dg ready が回す検証を、
  * マージで使える先端（base に入る形）で回すために、ready の前に取り込む（t1152 の base の条件）。
  * base を読めないときも取り込みの手にはせず、マージの前の dg gate の base に任せる
  */
@@ -881,7 +881,7 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
         );
       }
       return facts.ticket.status === "in_progress" && st.review_passed
-        ? // dg pr ready が品質ゲートを判定してから gh pr ready を呼ぶ（t545）。
+        ? // dg ready が品質ゲートを判定してから gh pr ready を呼ぶ（t545）。
           // このブランチの見直しの Run が開いたままなら、ready にせず終わりを待つ（t664）。見直しの途中で段を low・free に
           // 下げたときに当たる。見直しの Run はフックが閉じるので、置いて進むと、ready・マージの後まで開いた Run が残り、ほかの手と重なる。
           // 終われば段が見直しを判定しないので、結果によらず ready の手になる
@@ -889,7 +889,7 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
           make(
             "ready",
             null,
-            local ? [dg(`ready ${id}`)] : [dg(`pr ready ${id}`), dg("sync")],
+            [dg(`ready ${id}`), ...(local ? [] : [dg("sync")])],
             null,
             runningOf(REVIEW_STEP),
           )
@@ -909,7 +909,7 @@ export function nextOf(ctx: CommandContext, facts: StageFacts, opts: NextOptions
         pr: facts.ticket.pr,
         local,
         policy: operationPolicy(ctx.store.workflow?.resolved ?? DEFAULT_WORKFLOW, {
-          command: local ? "merge" : "pr.merge",
+          command: "merge",
           move: { from: "review", to: "done" },
         }),
       });
@@ -1004,16 +1004,16 @@ export const next = defineCommand({
     "fixed (a push after the last review, or the last review has no result), ready (the review passed and a PR was opened), merged (done), closed (abandoned), " +
     `waiting_human (a Run is waiting for a person, the fix after the last review closed with failure or interrupted, or reviews that raised heavy findings went past ${FIX_ROUNDS_LIMIT} times). Whether the PR is a draft is seen in status (a PR with in_progress is a draft). ` +
     "For a ticket whose gate level is low or free, a PR skips the review: a draft is reviewed with review_passed (the ready step), otherwise ready (wait_merge). " +
-    "When config's review.mode is local (no PR is used), the stages after claimed are judged the same way, with these differences: a ticket leaves claimed when the last implementation Run on its work branch closed with success (instead of when a PR exists), a ticket in progress counts as a draft and one in review as marked ready, the review compares with the tip of the work branch (the local tip when the code has no remote), the ready step gives dg ready <id>, and wait_merge gives dg merge <id> instead of dg pr ready and dg pr merge, followed by dg sync, which moves the merged ticket to done (there, " +
+    "When config's review.mode is local (no PR is used), the stages after claimed are judged the same way, with these differences: a ticket leaves claimed when the last implementation Run on its work branch closed with success (instead of when a PR exists), a ticket in progress counts as a draft and one in review as marked ready, the review compares with the tip of the work branch (the local tip when the code has no remote), the ready step gives dg ready <id> with no dg sync after it, and wait_merge gives dg merge <id> followed by dg sync, which moves the merged ticket to done (there, " +
     NEVER_OVERRIDDEN_LOCAL +
     "). For a ticket whose merge dg merge has already recorded (merged of dg ticket show) and that is not done yet, wait_merge asks nothing (ask_human is null): commands give dg merge <id>, which only finishes the recorded merge, and dg sync. " +
     "The stage is derived from the facts of Runs (implementation, review, and fix Runs and their results, and the mark of waiting for a person), the PR, the work branch, and Plan waits. " +
     "A review result held with no review Run counts as a review the same way as in dg gate. " +
     "It returns the kind of step (kind: implement, review, fix, merge_base, ready, wait_merge, wait_deps, wait_human, wait_session, done), the step to open, the Run in progress, the Plan's tier, scope, and approach, the commands to call (commands; delegate to a sub-agent. In a session that dg hooks have reached, implement and fix are always delegated, even when the model is the parent's and the fix is small, and the commands say so first. Only when no dg hook reaches the session (the mark opens no Run), the parent may proceed on its own: the implement claim drops --no-run and does not use the mark, and an agent that dg cannot tell from the environment (dg tells only the agents it has an Adapter for; see dg guide run) adds --agent <its name> to it and to the claim for a fix (without it the claim opens no Run). The implement claim follows the decide value of the Workflow's todo → in_progress boundary (dg workflow show gives its value): when it asks for a person's approval, the claim carries --approved-by human, with a sentence that says when to pass it and when to pass --auto instead; when only a person may start a ticket, it is a sentence asking a person to claim. For implement, review, fix, merge_base, and ready steps, if that step's Run is already running, or an implementation Run or a fix Run on this branch that has no push since it started is running (for the merge_base and ready steps, also a review Run on this branch, such as one left open when the gate level was lowered), it waits for that to end instead of starting another. For implement, review, and fix steps it does not wait for a Run left over from a crashed session: a Run opened by a sub-agent of a different session whose record has not been written for 30 minutes. It returns the steps to ask again with the mark, and says that asking again closes that Run as interrupted. A newer record, an unknown session, and a Run the parent opened itself are still waited for), and the questions to ask a person (ask_human). " +
     "Before the ready step, when the gate level is high or low and the remote tip of the work branch does not contain the current tip of base (dg fetches base to compare, only at this point), the step is merge_base instead: commands tell the parent to merge base into the work branch in its worktree and push, and, when the merge stops on a conflict, to abort it and ask a sub-agent to fix it with the mark (a merge that only brings base in keeps the review, and one resolved by hand does not). It opens no Run. At free, and when base cannot be read, the step stays ready. " +
-    "For wait_merge, commands give the gate judgment and then the merge in the form that fits the decide value of the Workflow's review → done boundary (dg workflow show gives its value). When it asks for a person's approval, it is dg pr merge <id> --approved-by human, to run only after a person approves (when declined, do not merge), and ask_human also says whether --auto skips the approval in a flow that a person started with --auto (only when the value is ask_unless_auto; dg next does not know how the flow was started). When only a person can merge, it is a sentence asking a person to run dg pr merge <id>. In both, ask_human says to tell a person in plain text that the PR can be merged and to go on with other tickets without waiting for the answer, asking with choices only when nothing is left to start or wait for " +
+    "For wait_merge, commands give the gate judgment and then the merge in the form that fits the decide value of the Workflow's review → done boundary (dg workflow show gives its value). When it asks for a person's approval, it is dg merge <id> --approved-by human, to run only after a person approves (when declined, do not merge), and ask_human also says whether --auto skips the approval in a flow that a person started with --auto (only when the value is ask_unless_auto; dg next does not know how the flow was started). When only a person can merge, it is a sentence asking a person to run dg merge <id>. In both, ask_human says to tell a person in plain text that the PR can be merged and to go on with other tickets without waiting for the answer, asking with choices only when nothing is left to start or wait for " +
     '(the "Merging after approval" section of dg guide work defines it). ' +
-    "When the value needs no approval, it is dg pr merge <id> with no approval flag, to run at once, and ask_human leaves a question only for a PR that does not meet the gate. Whatever the value, a PR that does not meet the gate is merged only when a person approves it anyway, and " +
+    "When the value needs no approval, it is dg merge <id> with no approval flag, to run at once, and ask_human leaves a question only for a PR that does not meet the gate. Whatever the value, a PR that does not meet the gate is merged only when a person approves it anyway, and " +
     NEVER_OVERRIDDEN +
     ". " +
     "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) that merges the base branch of the ticket's open Epic, or of its Iteration that is not closed, into config's git.base_branch, when dg created that branch (base equal to base_created.branch of dg epic show or dg iteration show, whatever config's git.branching.mode is now), every ticket of that Epic or Iteration is done (abandoned tickets and promote tickets aside, and for an Iteration also the release tickets labeled release-<S>), and the branch has changes that git.base_branch does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto), which puts the ticket in that Epic or Iteration. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be compared (a branch is missing, the fetch fails, or git fails to merge them; a conflict is not a failure and counts as changes), one whose merge would not change <to>, one whose tip is still the tip that a done promote ticket with the same branches merged (as dg epic close --help says), and one that an unfinished promote ticket already merges are not suggested. When the pull request of such a done promote ticket cannot be read (gh is missing or fails), the two tips alone decide, and ask_human names the pull request and the reason, as the rejection of dg epic close and dg iteration close does. While such a branch has changes that git.base_branch does not have, dg epic close and dg iteration close are rejected (see their help). " +

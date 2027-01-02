@@ -46,20 +46,6 @@ export const permissionFields = {
     ),
 };
 
-/**
- * dg pr ready・dg pr merge が受ける入力。データのコミットではなく PR のコメントに承認者と理由を残し（pr.ts の noteGranted）、
- * 境目の requires も見ないので、その 2 つの説明だけを差し替える
- */
-export const prPermissionFields = {
-  approved_by: permissionFields.approved_by.describe(
-    "The person who approved this operation: human (yourself, the user) or a user name. An agent passes it when the Workflow asks for a person's approval (always_ask, and ask_unless_auto outside a flow started with --auto); a person's instruction counts as the approval. An agent's ID is rejected. The approver is recorded as a comment on the PR",
-  ),
-  override: permissionFields.override.describe(
-    'A person forces the operation, with the reason: --override "reason". It passes a value of agent_only, but no unmet condition of the quality gate. Only a person can use it (an agent is rejected). The reason is recorded as a comment on the PR',
-  ),
-  auto: permissionFields.auto,
-};
-
 /** Iteration・Epic への出し入れの判定の案内（iteration add / remove・epic add / remove・ticket update の --help に出す） */
 export const ASSIGN_NOTE =
   "The Workflow's flow.assign judges putting tickets into and out of an Iteration or Epic (dg workflow show gives its value; see dg workflow show --help for the values): an agent passes --approved-by after a person approved it, or --auto in a flow that a person started with --auto only when the value is ask_unless_auto, and the approver is recorded in the commit message. Outside it: --iteration and --epic of dg ticket create and import (creating is judged by governance.create), and the Iteration that dg ticket claim, and dg ticket move from todo to in_progress or review, add by themselves (they follow config's lint.require_iteration)";
@@ -147,7 +133,7 @@ export function rejectAgentOverride(ctx: CommandContext, input: PermissionInput)
 /**
  * 方針を今の主体に当て、通れば承認者と強制の理由を返す。通らなければ TRANSITION_REJECTED。
  * what は操作を表す句（"moving t1 from todo to done" など）。facts は越える条件（requires）の判定に使い、
- * 渡さなければ条件は見ない（事実を作る操作：pr ready・pr merge）。
+ * 渡さなければ条件は見ない（事実を作る操作：PR を使う形の dg ready と、dg merge）。
  * --auto（聞かずに進める流れ）は、値が ask_unless_auto の場面でだけ通し、承認者に進めたエージェントを記録する。
  * ほかの場面の --auto は拒否する（always_ask・human_only・Core の固定を --auto で越えさせず、聞かない場面に付けたままにもさせない）。
  * note は、人の承認を求めて拒む文の終わりに足す、その操作だけの案内（人に伝えることと、承認の要らない別の道）

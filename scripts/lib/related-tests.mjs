@@ -2,7 +2,7 @@
 // git もファイルも読まない。振る舞いは test/scripts/related-tests.test.ts が確かめる（t1127）。
 // import をたどらず名前だけで選ぶのは、vitest の --changed が import の木をたどると、core のコマンドを 1 つ変えただけで
 // CLI・HTTP・画面のテストまで数百本を回し、作業の途中の確かめに数分かかったため。名前で選ばれないテスト（import で
-// 関わるもの）は、audit の前とリリースの前の mise run verify:full の全体のテストが見る（dg pr ready が回す verify:fast は、
+// 関わるもの）は、audit の前とリリースの前の mise run verify:full の全体のテストが見る（dg ready が回す verify:fast は、
 // git を使うテストのうち関わらないものを回さない）。
 // フレームの名前で作った結合と E2E のテストは名前で対にならないので、test:related だけは、観点のデータ（test/viewpoints.yaml）で
 // 結び付くテストを planRelatedRunWithFrames で足す。verify:fast は足す前の planRelatedRun を使う（t1607）

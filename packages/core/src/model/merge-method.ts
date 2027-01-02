@@ -1,7 +1,7 @@
-// dg pr merge のマージの方法を決める（判断は ADR-039）。git もファイルも読まない。
+// dg merge のマージの方法を決める（判断は ADR-039）。git もファイルも読まない。
 // 組み合わせは merge-method.test.ts が網羅する。dg merge（review.mode が local）は squash だけを作るので、ここを呼ばない
 
-/** gh pr merge のマージの方法。merge.method・dg pr merge がここを読む */
+/** gh pr merge のマージの方法。merge.method・dg merge がここを読む */
 export const PR_MERGE_METHODS = ["squash", "merge", "rebase"] as const;
 export type MergeMethod = (typeof PR_MERGE_METHODS)[number];
 
@@ -15,7 +15,7 @@ export type MergeMethod = (typeof PR_MERGE_METHODS)[number];
 export function decideMergeMethod(facts: {
   /** config の merge.method */
   fallback: MergeMethod;
-  /** 呼び手が渡した方法（dg pr merge の --method）。省けば下の順で決める */
+  /** 呼び手が渡した方法（dg merge の --method）。省けば下の順で決める */
   explicit?: MergeMethod | undefined;
   /** 統合チケット（promote のあるチケット）か */
   promote: boolean;

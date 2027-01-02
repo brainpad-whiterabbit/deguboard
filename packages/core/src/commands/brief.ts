@@ -128,8 +128,8 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
     f.guideText,
     "--- End of steps ---",
   ];
-  // PR を使わない形（local）では PR を作らず、作業ブランチを見直しに渡す。ready は dg ready で、dg pr ready は拒まれる（t1244）
-  const readyCommand = f.local ? "`dg ready`" : "`dg pr ready`";
+  // PR を使わない形（local）では PR を作らず、作業ブランチを見直しに渡す（t1244）。ready のコマンドはどちらの形も dg ready
+  const readyCommand = "`dg ready`";
   const target = f.local ? "the work branch" : "the PR";
 
   // 統合チケットの実装には、作るものもコミットするものもない。PR を使う形は from から to への PR を作り、
@@ -169,7 +169,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       never(
         f.local
           ? `claim, unclaim, iteration add, Plan operations, launching a reviewer, committing to or pushing ${promote.from}, making a PR, making the ticket ready (\`dg ready\`), merge (\`dg merge\`), \`ticket check\`, or work on other tickets. Report what needs a change in what you return.`
-          : `claim, unclaim, iteration add, Plan operations, launching a reviewer, committing to or pushing ${promote.from}, making the PR ready (\`dg pr ready\`), merge, \`ticket check\`, \`ticket update --pr\`, or work on other tickets. Report what needs a change in what you return.`,
+          : `claim, unclaim, iteration add, Plan operations, launching a reviewer, committing to or pushing ${promote.from}, making the PR ready (\`dg ready\`), merge, \`ticket check\`, \`ticket update --pr\`, or work on other tickets. Report what needs a change in what you return.`,
       ),
       returns(
         (f.local
@@ -212,7 +212,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       never(
         f.local
           ? "claim, unclaim, iteration add, Plan operations, launching a reviewer, making a PR, making the ticket ready (`dg ready`), merge (`dg merge`), `ticket check`, or work on other tickets. Do not fix things outside the scope; report them in what you return."
-          : "claim, unclaim, iteration add, Plan operations, launching a reviewer, making the PR ready (`dg pr ready`), merge, `ticket check`, `ticket update --pr`, or work on other tickets. Do not fix things outside the scope; report them in what you return.",
+          : "claim, unclaim, iteration add, Plan operations, launching a reviewer, making the PR ready (`dg ready`), merge, `ticket check`, `ticket update --pr`, or work on other tickets. Do not fix things outside the scope; report them in what you return.",
       ),
       returns(
         (f.local
@@ -314,7 +314,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
     never(
       f.local
         ? "claim, unclaim, making the ticket ready (`dg ready`), merge (`dg merge`), `ticket check`, or work on other tickets."
-        : "claim, unclaim, making the PR ready (`dg pr ready`), merge, `ticket update --pr`, `ticket check`, or work on other tickets.",
+        : "claim, unclaim, making the PR ready (`dg ready`), merge, `ticket update --pr`, `ticket check`, or work on other tickets.",
     ),
     returns(
       "the commits you made (hash and summary) and whether you pushed; the listed findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of `dg gate push " +
@@ -407,7 +407,7 @@ export const brief = defineCommand({
   summary:
     "Compose the text to hand to a sub-agent (it writes nothing but the mark of reported hook warnings in deguboard-local). For each role (implement, review, fix), returns text whose first line is the marker `deguboard: ticket=<id> step=<step>` (the hook opens and closes the Run from the marker). " +
     "The text includes the location (worktree and branch), the Plan's scope and approach, conventions, the role's steps (the body of the guide section), the acceptance criteria, tools (Read and Edit), how to treat the Run, what not to do, and what to return. For review it includes the call that records the result; for fix it includes the findings to fix (from the latest review record: the heavy findings, the light findings that match acceptance criteria wording, and the light findings a human asked to have fixed and the parent handed over with run handoff; the other light findings are left out; findings passed in are used instead) and the call that writes the reasons for the retry (run retry-reason). " +
-    "When config's review.mode is local (no PR is used), the text speaks of the work branch instead of a PR: the implementer commits on it and makes no PR, and the text names dg ready and dg merge instead of dg pr ready. " +
+    "When config's review.mode is local (no PR is used), the text speaks of the work branch instead of a PR: the implementer commits on it and makes no PR. " +
     "For a promote ticket (one with promote: { from, to }; it has no worktree), the implement and review texts name no worktree: they work from the main worktree, do not check out, commit to, or push from, and the review compares the remote's from with to. The implement text asks for the pull request from from into to (gh pr create --draft --base <to> --head <from>), or, when review.mode is local, only for the verification of the push scene, with nothing to commit. " +
     "For a review of a ticket whose gate level is low or free, it warns that the flow skips the review (it still returns the text). " +
     "It also warns with the dg hook warnings not reported yet, and marks them reported in deguboard-local (see dg hook --help), and with the installed dg Skills that are older than this dg, or that a dg of the same version wrote with different contents (update them with dg skill install; Skills written by a newer dg are not reported). " +

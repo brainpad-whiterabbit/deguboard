@@ -479,7 +479,7 @@ describe("from に to を入れる手順（backMergeStep）", () => {
         "dg --json --actor agent ticket create 'Merge main into develop' --base develop --created-by human --approved-by human",
       ),
       expect.stringContaining("git merge --no-ff origin/main"),
-      expect.stringContaining("pr merge <new-id> --method merge --approved-by human"),
+      expect.stringContaining("merge <new-id> --method merge --approved-by human"),
       expect.stringContaining("dg --json --actor agent next t5"),
     ]);
     expect(step.commands[0]).toMatch(/^Only after a person approves filing it: /);

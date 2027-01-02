@@ -60,7 +60,7 @@ function mayBeAdopted(
 }
 
 /**
- * チケットの持ち主のない保留を、閉じた見直しの記録として返す。dg next・dg gate が数え、dg sync・dg pr ready が書く記録はこれ。
+ * チケットの持ち主のない保留を、閉じた見直しの記録として返す。dg next・dg gate が数え、dg sync・dg ready が書く記録はこれ。
  * これから Run に結び付くかもしれない保留（mayBeAdopted）があれば空
  */
 export function countOrphanReviews(ticket: TicketId, facts: OrphanReviewFacts): Run[] {
@@ -116,7 +116,7 @@ export function orphanReviewsOf(
 
 /**
  * 前景の見直し役が返ったときに、起動のフックが新しい Run を開かずに引き取る見直しの記録（t701）。見直し役が動いている間は Run がないので、
- * 別のプロセスの dg sync・dg pr ready がその保留を持ち主のないものとして先に記録にしうる。引き取らずに開くと、結果のない Run が
+ * 別のプロセスの dg sync・dg ready がその保留を持ち主のないものとして先に記録にしうる。引き取らずに開くと、結果のない Run が
  * 失敗で閉じて最新の見直しが失敗に見え、保留が新しい Run に結び付けば同じ見直しを 2 回数える。
  * 引き取るのは、同じチケットの capture: none の見直しの記録のうち、同じセッション（結果を書いたセッション）で起動（launchedAt）より後に
  * 書かれたものだけ。セッションの分からない記録・別のセッションの記録・起動より前の記録は、この見直し役の結果でないので引き取らない。

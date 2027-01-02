@@ -1,4 +1,4 @@
-// dg pr merge のマージの方法を決める判定（model/merge-method.ts）。ファイルも git も読まない。
+// dg merge のマージの方法を決める判定（model/merge-method.ts）。ファイルも git も読まない。
 // コマンドを通す経路は commands/pr.test.ts
 
 import { describe, expect, it } from "vitest";

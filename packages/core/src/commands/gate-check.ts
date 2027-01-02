@@ -488,7 +488,7 @@ export async function judgeVerify(
             dir ??= (await findBranchWorktree(ctx.repo, branch)) ?? undefined;
             if (!dir)
               return {
-                reason: `Work branch ${branch} has no worktree and no remembered result for commit ${short(commit)}, so ${what} cannot be run (claim creates the worktree. dg pr merge deletes the worktree after the verification passes, so do not delete it earlier)`,
+                reason: `Work branch ${branch} has no worktree and no remembered result for commit ${short(commit)}, so ${what} cannot be run (claim creates the worktree. dg merge deletes the worktree after the verification passes, so do not delete it earlier)`,
               };
             const head = (await runGit(dir, ["rev-parse", "HEAD"])).stdout.trim();
             if (head !== commit)

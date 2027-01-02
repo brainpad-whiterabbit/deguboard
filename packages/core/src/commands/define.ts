@@ -78,8 +78,9 @@ export interface CommandDef<I extends z.ZodType, O> {
   storelessRemote?(input: z.output<I>, env: Readonly<Record<string, string | undefined>>): boolean;
   /**
    * dg の外の変更の検査（SY-7）を runCommand で行わない。自分で扱うコマンドだけが付ける（取り込む dg adopt と、
-   * Stop で確かめてエージェントに返し、ほかのイベントで作業を止めない dg hook、書くときだけ止めて読むだけのときは警告にする dg pr ready、
-   * 全体の検査の秒数を書くが、計測の値のためにマージを止めないので警告にする dg pr merge）
+   * Stop で確かめてエージェントに返し、ほかのイベントで作業を止めない dg hook、形（config の review.mode）で扱いの違う dg ready・dg merge：
+   * PR を使う形の dg ready は書くときだけ止めて読むだけのときは警告にし、dg merge は検証の記録のためにマージを止めないので警告にする。
+   * PR を使わない形は、ほかの書くコマンドと同じく始めに止める。advance.ts の stopOnOutsideChanges）
    */
   ownsOutsideCheck?: boolean;
   /**
@@ -195,7 +196,7 @@ export function rebaseWarning(byDg: boolean): string {
 }
 
 /**
- * 読むだけで済んだときの、dg の外の変更の警告（runCommand と、検査を自分で扱う pr ready が使う）。
+ * 読むだけで済んだときの、dg の外の変更の警告（runCommand と、検査を自分で扱う、PR を使う形の dg ready・dg merge が使う）。
  * 規則の文（outsideRemedy の先頭と同じ文）までを 1 つの文字列で書く：変更の一覧は「). 」を含みうるので、
  * 画面の訳の鍵が一覧の終わりを括弧の後ろの規則の文で見つける（packages/web の l10n-core.ts）
  */

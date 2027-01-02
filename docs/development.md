@@ -65,16 +65,16 @@ mise run dg -- guide done      # マージ後の後始末
 
   本文には、出たコミット SHA を入れた `![カンバン（ライト）](https://github.com/brainpad-whiterabbit/deguboard/blob/<SHA>/t12/board-light.png?raw=true)` で貼る（SHA で固定し、`?raw=true` で private リポジトリでも出る）。`pr-screenshots` は消さない（PR の画像が切れる）
 
-- マージは `main` の worktree から行う。エージェントは、人がマージを承認してから `dg pr merge` で行い（承認者を `--approved-by human` で渡す。品質ゲートを満たすときだけ gh を呼び、`--delete-branch` なら gh を呼ぶ前に作業ブランチの worktree を消し、マージに失敗したらそれを戻して worktree.setup を回し直す（PR がマージ済みなら戻さず、失敗は warnings に出す）。worktree は先に消さない）。`--method` を省けば、dg が [CLAUDE.md](../CLAUDE.md#ブランチprマージ) の規約の方式を選ぶ。品質ゲートを満たさないときは、満たさない条件を示して人に聞き、承認されたら同じコマンドを打つ（人に `gh` を打ってもらわない）。承認で越えられない条件と、base の今の先端を含まないときの直し方は `dg gate --help`
+- マージは `main` の worktree から行う。エージェントは、人がマージを承認してから `dg merge` で行い（承認者を `--approved-by human` で渡す。品質ゲートを満たすときだけ gh を呼び、`--delete-branch` なら gh を呼ぶ前に作業ブランチの worktree を消し、マージに失敗したらそれを戻して worktree.setup を回し直す（PR がマージ済みなら戻さず、失敗は warnings に出す）。worktree は先に消さない）。`--method` を省けば、dg が [CLAUDE.md](../CLAUDE.md#ブランチprマージ) の規約の方式を選ぶ。品質ゲートを満たさないときは、満たさない条件を示して人に聞き、承認されたら同じコマンドを打つ（人に `gh` を打ってもらわない）。承認で越えられない条件と、base の今の先端を含まないときの直し方は `dg gate --help`
 
   ```sh
-  mise run dg -- pr merge <チケット ID> --approved-by human --delete-branch
+  mise run dg -- merge <チケット ID> --approved-by human --delete-branch
   mise run build && mise run dg -- sync
   ```
 
   マージで `pnpm-lock.yaml` が変わったときは、上の `mise run build` の代わりに `mise run setup`（依存を入れ直してからビルドする）を回す。`build` だけでは古い `node_modules` が残る
 
-  config の `merge.update_base` が true のとき、`dg pr merge` はマージの後に、チケットを done にする `dg sync` は done にしたときに、ローカルの base を取り込んだリモートの先端へ早送りする（base を checkout した worktree があればその worktree を、なければ ref だけを進める）ので、`git pull` は要らない。進められなかったときは warnings に理由と手で進めるコマンドが出る（細部は `dg pr merge --help`）
+  config の `merge.update_base` が true のとき、`dg merge` はマージの後に、チケットを done にする `dg sync` は done にしたときに、ローカルの base を取り込んだリモートの先端へ早送りする（base を checkout した worktree があればその worktree を、なければ ref だけを進める）ので、`git pull` は要らない。進められなかったときは warnings に理由と手で進めるコマンドが出る（細部は `dg merge --help`）
 
   マージで消えなかった worktree とブランチ（人が GitHub の画面でマージしたときなど）は、チケットを done にする `dg sync` が消す。未コミットの変更やマージしていないコミットが残るものは消さず、理由と消し方を warnings に出すので、要るものを退避してから手で消す
 
@@ -198,7 +198,7 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 mise run release:version -- <版>    # 版を揃え、コミットする
 mise run dg -- gate push <チケット ID>   # push の前の検証
 mise run dg -- gate release <チケット ID>   # push した先端で、全体の検査（verify:full）。先端が変わったら回し直す
-# PR を dg pr ready で開き（マージの検査が回る）、リリースの関所を通して、マージする
+# PR を dg ready で開き（マージの検査が回る）、リリースの関所を通して、マージする
 
 # マージ後に（どの worktree からでもよい。dg が main の先端の一時の worktree で回す）
 mise run dg -- gate publish <Iteration>   # 全体の検査（PR の先端と tree が同じなら回し直さない）と、依存の脆弱性（scan。毎回回す）
@@ -214,7 +214,7 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 公開するコードと同じ tree で、全体の検査（`verify:full`）と `scan` が必ず通っているようにする。マージの検査は全体を回さないので、release と publish の場面の検証として dg が回す。通さずに公開する道は作らない。
 
 - **PR の作業**：`dg gate release <チケット>` を、push した先端で通す。通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で回し直す。通っていなければ、リリースの関所（`dg checkpoint release`）が拒む。関所を通す前に PR がマージされたときは、PR を作り直さず、同じコマンドを done のチケットに打つ（マージ後の base の先端で回す）
-- **`dg pr ready`・`dg pr merge`**：マージの検査（ready と merge の場面の検証）を回す。全体の検査の代わりには数えない
+- **`dg ready`・`dg merge`**：マージの検査（ready と merge の場面の検証）を回す。全体の検査の代わりには数えない
 - **マージ後**：タグを打つ前に `dg gate publish <Iteration>` を通す。main の tree が、`dg gate release` が通った先端の tree と同じなら、全体の検査は回し直さず、`scan` だけを回す。違うとき（検査の後に base を取り込み、回し直していないときなど）は、main の先端で全体の検査も回す。落ちたらタグを打たず、[「チケットと作業の流れ」](#チケットと作業の流れ)の全体が落ちたときの決まりに従う
 
 `scan` を公開の直前に毎回回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。`scan` が落ちたときは、ほかの PR のマージは止めないが、公開は止める。直すか、人が受け入れて例外に書く PR（書き方は[「チケットと作業の流れ」](#チケットと作業の流れ)）をマージしてから、その main の先端で `dg gate publish <Iteration>` を通して公開する。
