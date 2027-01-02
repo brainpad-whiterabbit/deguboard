@@ -180,3 +180,8 @@ retro:
             - "dg ticket show <ID> (body: the Target metric line)"
             - "dg config show (retro.perspectives: the definition of each target metric)"
           unmeasured: Whether the Try caused the move (the other changes of the Iteration move the value too), and the Tries that name no target metric
+verify:
+  related:
+    - mise
+    - run
+    - verify:related
