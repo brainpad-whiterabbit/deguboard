@@ -2,41 +2,6 @@ ticket: t1636
 rounds:
   - at: 2027-01-02T06:30:52Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/workflow/workflow.test.ts
-        line: 521
-        reason: VERIFY_SCENES に audit・release・publish を足したのに、場面が 4 つである前提のテストを直していない。先端 f1fb2bb3 で mise run test -- packages/core/src/workflow/workflow.test.ts を回すと 43 件中 2 件が落ちる（521 行の「verify に書けるのは 4 つの場面…」は verify.audit を未知の場面と期待、548 行の「場面の名前…」は文の場面の一覧が古い）。related はこのテストを選ばないので gate review は通るが、git を使わないテストを全部回す ready の検査か全体の検査で落ちる
-        fix: 2 件の期待を 7 つの場面に直す。未知の場面の例は audit 以外の存在しない名前にし、audit・release・publish を受けること、publish を独自の段階の名前に使えないことも確かめる
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/commands/gate-check.ts
-        line: 557
-        reason: never の検証の前の「通った」を捨てるのがメモリの中だけで、ファイルに書くのは全部の検証が終わった後（ownChanged の writeRecord）。(1) 回している途中で dg が止められると、前の「通った」がファイルに残る。(2) own は開始時に読んだ写しで、書く前に読み直さない（by-tree は読み直している）。同じ対象で dg gate を 2 つ並行に回すと、A（never を含む場面）が落ちて結果を消した後に、先に読んでいた B が古い own を書き戻し、消した「通った」が復活する。どちらも、最後の回が通っていないのに関所が通る。逆に、並行の回が通した結果を消して関所が拒むこともある。コメントの「回す前に前の結果を捨てる」とも合わない
-        fix: never のコマンドを起動する前に、その結果を除いた記録をファイルに書く。書くときは直前に読み直し、このプロセスの差分（除いたコマンドと足した結果）だけを当て、読み書きの間をロックするか、1 結果 1 ファイルにする。落ちた・止まった後に前の結果が残らないことと、ほかの回の結果を消さないことのテストを足す
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/commands/checkpoint.ts
-        line: 155
-        reason: release の関所は、作業ブランチを取り込めないとき（リモートに届かないなど）に、手元の古い追跡 ref を「今の先端」とみなす。remoteTip は「couldn't find remote ref」以外の fetch の失敗を無視して追跡 ref を返し、時間切れの例外も catch のあと latestCommit が同じ ref を読む。別の clone が新しいコミットを push していても、古い先端で通った結果で関所を記録できる。audit の関所は同じ場合に拒んでいて（readSceneBase）、扱いが食い違う。さらに、リモートで消えた統合チケットの from は、dg gate release が手元の先端を検証するのに、関所は残った追跡 ref を先に読むので、2 つが違うコミットを見て通せなくなりうる
-        fix: release の先端を読む処理を 1 つの関数にし、dg gate release と関所の両方で使う。fetch が失敗したら（ブランチがリモートにないとわかったときを除く）、audit と同じに理由を示して拒む
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/core/src/commands/checkpoint.ts
-        line: 87
-        reason: releaseTicketsOf は作業ブランチのあるチケットを統合チケットも含めて同じに数え、空かどうかだけを見る。リリースの前の統合チケット（claim で branch が付く）が終わっておらず、リリースの PR のチケットが未起票か未着手（branch なし）のとき、統合チケットの先端で dg gate release が通っていれば、リリースの PR が 1 つもないのに release の関所を記録できる。関所は 1 回通れば flow next が再び返さず、guide も通し直すなと書くので、後で作ったリリースの PR の先端は関所で確かめられない
-        fix: promote を持たないリリースのチケット（作業ブランチあり）が少なくとも 1 つあることを条件に足し、なければ拒む。統合チケットだけがある場合のテストを足す
-      - severity: heavy
-        category: bug
-        cause: ticket
-        file: packages/core/src/commands/checkpoint.ts
-        line: 146
-        reason: リリースの PR が関所より先にマージされてチケットが done になると（人が GitHub の画面でマージし、dg sync が照合したときなど）、対象のチケットが 0 件になり、release の関所は検証が通っていても通せなくなる。拒む文は「release-<S> のチケットを起票して claim し、dg gate release を回せ」と案内するので、済んだリリースの PR をもう 1 つ作らせる間違った次の手になる。flow next は閉じるまで関所のコマンドを返し続ける（iteration close は関所を見ないので、閉じることはできる）
-        fix: done になったリリースのチケット（promote なし・作業ブランチか PR あり）がある場合を分ける。覚えた結果か、マージ後の base の先端での publish の結果で通せるようにするか、少なくとも拒む文を、関所はもう通せないこと・dg gate publish <S> を通して公開と閉じる手順に進むことの案内に替える。この順のテストを足す
       - severity: light
         category: stale comment
         cause: implementation
@@ -51,3 +16,40 @@ rounds:
         line: 85
         reason: 関所が検証を回さない理由を足した項の末尾に、別の話の「チケットの記録にコマンドを残すのは…」が付いている。元は覚えた結果の引き方の項にあった文で、関所の理由の続きに読める
         fix: 「チケットの記録にコマンドを残すのは…」の文を、前の項（覚えた結果をコミットとコマンドで引く理由）の末尾に戻す
+  - at: 2027-01-02T06:54:02Z
+    findings:
+      - severity: light
+        category: stale comment
+        cause: implementation
+        file: mise.toml
+        line: 10
+        reason: （1 回目から残る）検査の名前の説明が「verify:* と、その中で回す lint・test・screen・scan」のまま。この PR で scan は verify:* の中で回さず dg が直接呼ぶようになり、同じ PR で直した ADR-008 の文と食い違う
+        fix: ADR-008 と同じ「dg が呼ぶ verify:*・scan と、verify:* の中で回す lint・test・screen」に直す
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/adr/ADR-026-guard-pr-and-data.md
+        line: 85
+        reason: （1 回目から残る）関所が検証を回さない理由の項の末尾に、別の話の「チケットの記録にコマンドを残すのは…」が付いている。手直しで同じ項に理由がさらに足され、関所の理由の続きに読めやすくなった
+        fix: 「チケットの記録にコマンドを残すのは…」の文を、前の項（覚えた結果をコミットとコマンドで引く理由）の末尾に戻す
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/gate-check.ts
+        line: 783
+        reason: 手直しで updateRecord が runPending の中で投げうるようになった（checks のロックを 10 秒取れない、ファイルを書けない）。その失敗も、一時の worktree を作れないときと同じ文「Cannot run the verification … in a temporary worktree at commit …」で返る。作業ブランチの worktree で回した push・review・ready でも一時の worktree と言い、コマンドは通ったか落ちたかが決まっているのに、その結果と出力の末尾が detail に出ない。判定は通さない側に倒れるので、誤って通ることはない
+        fix: 結果の記録の失敗を分けて受け、コマンドの結果（steps）に「結果を記録できなかった」と理由を添えて返す。一時の worktree の文は place が temporary のときだけにする
+      - severity: light
+        category: wording
+        cause: implementation
+        file: packages/core/src/commands/gate-check.ts
+        line: 367
+        reason: リリースの PR が GitHub の画面でマージされて作業ブランチがリモートから消え、dg sync がまだチケットを done にしていないとき、dg gate release と release の関所は「Work branch … is not on the remote (push it first)」で拒む。関所の hint も「Make it readable, then run …」で、済んだブランチを push し直すように読める。正しい次の手は dg sync（done になれば base の先端を見る）
+        fix: 理由の文に、PR がもうマージされているなら先に dg sync を打つことを足す
+      - severity: light
+        category: edge case
+        cause: ticket
+        file: packages/core/src/commands/checkpoint.ts
+        line: 99
+        reason: releaseTicketsOf は done のリリースのチケットを、いつ done になったかを見ずに数える。iteration reopen の後にもう一度リリースするとき、新しいリリースの PR のチケットが未起票か未着手（作業ブランチなし）のまま関所を呼ぶと、前のリリースの done のチケットを見て、base の先端で通っていれば関所を記録できる。関所は 1 回通れば返らないので、後で作る PR の先端は関所では確かめられない。guide は PR の準備を関所より先にし、dg next と dg gate publish も検証を求めるので、手順どおりなら起きない
+        fix: reopened_at より前に done になったリリースのチケットを数えないようにし、読まない関数のテストを足す
