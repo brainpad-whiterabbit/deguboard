@@ -180,3 +180,7 @@ verify:
     - mise
     - run
     - verify:fast
+  full:
+    - mise
+    - run
+    - verify:full
