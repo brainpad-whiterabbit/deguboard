@@ -66,7 +66,7 @@
 
 ### 文書の検査
 
-- `scripts/check-docs.mjs` が文書を検査する。検査する範囲は [ADR-001](ADR-001-doc-strategy.md#重複と参照の検査) のとおり。`mise run lint` に含め、どの `verify:*` も回す
+- 文書は `mise run lint:docs` が検査する。検査する範囲は [ADR-001](ADR-001-doc-strategy.md#重複と参照の検査) のとおり。`mise run lint` に含め、どの `verify:*` も回す
 
 ## 理由
 
