@@ -51,3 +51,8 @@ verify:
   review: related
   ready: fast
   merge: fast
+  audit: full
+  release: full
+  publish:
+    - full
+    - scan
