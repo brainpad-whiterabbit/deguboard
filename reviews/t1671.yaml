@@ -2,20 +2,6 @@ ticket: t1671
 rounds:
   - at: 2027-01-02T15:09:21Z
     findings:
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: CLAUDE.md
-        line: 21
-        reason: 受け入れ条件 4「画面と日本語の文書が、コードは「検証」と呼び分けている」を満たしていない。毎回読む CLAUDE.md（21〜25・53 行）と docs/development.md（22・81・87・200〜218・231・244 行など）が、verify:fast・verify:full・scan を「マージの検査」「全体の検査」「脆弱性の検査」と呼び、同じ行の「ready と merge の場面の検証」と混ざったまま。ADR-008・029・038・040 も品質ゲートのコマンドを「検査」と呼ぶ（ADR-029 の「検査とテスト」は、この PR が requirements.md で「検証とテスト」に直したものと同じ項目）。条件は「日本語の文書」で、利用者向けに限っていない
-        fix: dg gate か verify:*・scan が回すコードの検証を指す「検査」を「検証」に直す。範囲は CLAUDE.md、docs/development.md、docs/adr の 008・029・038・040（ほかの ADR も同じ意味の所だけ）。見出しを変えるならアンカーの参照も直す。残してよいのは、型検査・文書の検査（lint:docs）・スキーマや設定の形の検査・Marketplace の検査・観点の一覧の検査など、verify の検証でもチケットのデータの点検でもないもの。コードのコメントとテスト名は条件の外。mise.toml は文書ではないが、verify:* と scan の description は CLAUDE.md が正本として指すので、そろえるのが望ましい。範囲を狭めるなら、人の承認で条件の文を変える
-      - severity: heavy
-        category: missed acceptance criteria
-        cause: implementation
-        file: packages/vscode/images/flow.ja.svg
-        line: 196
-        reason: 受け入れ条件 4。README.ja.md の先頭に出る図の品質ゲートの文字（196 行）と説明（4 行）が「検査と、別のエージェント」のまま。同じ品質ゲートを usage.ja.md と how-it-works.ja.md は、この PR で「検証」に直している。PR の本文は「PNG を作り直す手順がない」を理由にするが、撮り方（Playwright の Chromium、1200×610、倍率 2）は同じ SVG の 2 行目のコメントにある
-        fix: SVG の 2 か所を「検証」に直し、2 行目のコメントの手順で flow.ja.png を作り直す
       - severity: light
         category: wording
         cause: implementation
@@ -43,4 +29,41 @@ rounds:
         file: packages/core/src/workflow/validate.ts
         line: 241
         reason: 参考にないファイルに広がっている：packages/core/src/workflow/validate.ts、packages/core/src/commands/workflow.ts、packages/core/src/git/history.ts、packages/web/src の l10n-core.ts・l10n-en.ts・pages/config.tsx・pages/config-workflow.tsx、docs/how-it-works.ja.md、README.md とテスト。どれも改名に要る変更で、範囲の外ではない。参考の packages/core/src/model/config.ts は変えていない（guide.notes の項目は topics.ts から作られる）
+        fix: 直しは要らない（記録だけ）
+  - at: 2027-01-02T15:25:36Z
+    findings:
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/development.md
+        line: 16
+        reason: 始め方のコードブロックのコメントに「画面の検査（screen:browser・Playwright MCP）」が残る。screen は ADR-008 の 31 行が検証に関わるタスクに数え、verify:full が回すもので、ほかの文書と mise.toml は「画面のテスト」と呼ぶ。PR の本文の「検査のまま残したもの」の一覧にもない。型検査と同じ個別のタスクの呼び名で、検証の場面や点検と取り違える所ではないので軽い指摘にした
+        fix: 「画面のテスト（screen:browser・Playwright MCP）」に直す
+      - severity: light
+        category: wording
+        cause: implementation
+        file: mise.toml
+        line: 10
+        reason: コードの検証を指す「検査」が、コメント（10・13・15・135・136・151・163 行）と test:all の description（50 行の「全体の検査は mise run verify:full」）に残り、この PR で「検証」に直した verify:* の description と呼び方が割れている。文書ではないので受け入れ条件 4 の外
+        fix: 同じ意味の所を「検証」にそろえる。少なくとも、mise tasks に出る test:all の description を直す
+      - severity: light
+        category: procedure
+        cause: implementation
+        file: packages/core/src/workflow/validate.ts
+        line: 248
+        reason: 1 回目の指摘の残り。PR の本文の手順に、定義の全体（verify を含む）を残すことは入った。flow.check を外し忘れて新しい dg に替えたときの直し方は書かれていない。誤りの文も flow.inspect に書くとしか言わず、workflow set がファイル全体を置き換えることに触れない
+        fix: PR の本文の手順 1 に「外し忘れたときは、残した定義から flow.check だけを除き、新しい dg の workflow set に渡す（人の承認が要る）」を 1 行足す。コードは変えなくてよい
+      - severity: light
+        category: preference
+        cause: ticket
+        file: packages/core/src/git/history.ts
+        line: 19
+        reason: 1 回目の指摘のまま。dg history と画面の履歴は記録の名前をそのまま出すので、前の記録は check、新しい記録は inspect と出る。数える側（countedCheckpoints）には影響しない
+        fix: このままでもよい（書かれた事実を出している）。そろえるなら checkpointsIn で同じ対応表を使って読み替える
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: CLAUDE.md
+        line: 21
+        reason: 手直しで、参考にないファイルに新しく広がった：CLAUDE.md、docs/development.md、docs/adr の ADR-008・026・029・033・038・039・040、mise.toml、packages/vscode/images の flow.ja.svg・flow.ja.png。どれも受け入れ条件 4 と 1 回目の指摘に応じた言い換えで、範囲の外ではない
         fix: 直しは要らない（記録だけ）
