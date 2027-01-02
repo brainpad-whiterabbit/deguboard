@@ -12,6 +12,7 @@ import {
 } from "../../test/helpers/git-fixture.js";
 import { TEST_WORKFLOW_FILE } from "../../test/helpers/workflow.js";
 import { recordBaseline } from "../git/outside.js";
+import { VERIFY_SCENES } from "../model/verify.js";
 import { DECISIONS } from "../model/workflow.js";
 import { pathExists } from "../storage/exists.js";
 import { decisionEffects, workflowDiagramKeys } from "../workflow/diagram.js";
@@ -197,7 +198,7 @@ describe("workflow show", () => {
     );
   });
 
-  it("sections は 6 つの項目を行にし、省いた値も既定で埋めて、行ごとに値の種類と既定と違うかを返す（設定画面は写すだけ。UI-14）", async () => {
+  it("sections は workflow.yaml の項目を行にし、省いた値も既定で埋めて、行ごとに値の種類と既定と違うかを返す（設定画面は写すだけ。UI-14）", async () => {
     const f = await eachFixture();
     const ctx = await openAgent(f);
     const rowsOf = async () => {
@@ -217,6 +218,7 @@ describe("workflow show", () => {
       ["wip", false],
       ["flow", false],
       ["governance", false],
+      ["verify", false],
     ]);
     expect(before.sections.map((s) => s.rows.map((r) => r.key))).toEqual([
       ["todo", "in_progress", "review", "done", "abandoned"].map((s) => `states.${s}.label`),
@@ -242,10 +244,12 @@ describe("workflow show", () => {
         "flow.skip",
       ],
       ["delete", "config", "reassign", "epic", "create", "labels"].map((o) => `governance.${o}`),
+      // 割り当てていない場面も行を持つ
+      VERIFY_SCENES.map((s) => `verify.${s}`),
     ]);
     for (const r of before.sections.flatMap((s) => s.rows))
       expect(r.value, r.key).toEqual(r.default);
-    // どの行も値の種類を持つ：表示名は name、越える条件は fact、WIP の上限は limit、skip は stage、ほかは権限の値（decision）
+    // どの行も値の種類を持つ：表示名は name、越える条件は fact、WIP の上限は limit、skip は stage、場面の検証は verification、ほかは権限の値（decision）
     const kindOf = (key: string) =>
       key.startsWith("states.")
         ? "name"
@@ -255,7 +259,9 @@ describe("workflow show", () => {
             ? "limit"
             : key === "flow.skip"
               ? "stage"
-              : "decision";
+              : key.startsWith("verify.")
+                ? "verification"
+                : "decision";
     expect(before.sections.flatMap((s) => s.rows).map((r) => [r.key, r.kind])).toEqual(
       before.sections.flatMap((s) => s.rows).map((r) => [r.key, kindOf(r.key)]),
     );
@@ -311,6 +317,7 @@ describe("workflow show", () => {
       ["wip", true],
       ["flow", true],
       ["governance", false],
+      ["verify", false],
     ]);
     expect(after.row("states.review.label")).toEqual({
       key: "states.review.label",
@@ -458,6 +465,34 @@ describe("workflow show", () => {
       "agent_auto",
     ])
       expect(workflowShow.summary, item).toContain(item);
+  });
+
+  // 名前ごとの結果の組み合わせは model/verify.test.ts が網羅する。ここは書いた 2 つのファイルが show に出る経路だけ
+  it("sections は場面に割り当てた検証の名前を行に出し、verifications は config の今のコマンドを引いて返す。config に名前がなくなっても返す", async () => {
+    const f = await eachFixture();
+    const ctx = await openAgent(f);
+    const fast = ["mise", "run", "verify:fast"];
+    await runCommand(configSet, asHuman(ctx), { key: "verify.fast", value: fast });
+    await runCommand(workflowSet, asHuman(ctx), { definition: { verify: { ready: "fast" } } });
+    const shown = (await runCommand(workflowShow, ctx, {})).data;
+    expect(shown.sections.find((s) => s.key === "verify")?.rows).toContainEqual({
+      key: "verify.ready",
+      kind: "verification",
+      value: ["fast"],
+      default: [],
+      modified: true,
+    });
+    expect(shown.verifications).toEqual([
+      { name: "fast", state: "defined", command: fast, config_key: "verify.fast" },
+    ]);
+    for (const item of ["verifications", "config_key", "scenes", "verify.push"])
+      expect(workflowShow.summary, item).toContain(item);
+
+    // 手で書き換えて名前がなくなったとき（dg は指されている名前を消さない）
+    await writeWorkflowFile(ctx, "verify:\n  ready: gone\n");
+    expect((await runCommand(workflowShow, ctx, {})).data.verifications).toEqual([
+      { name: "gone", state: "undefined", command: null, config_key: null },
+    ]);
   });
 
   it("Run の step の語彙と表示名は Core の固定で、workflow.yaml に書いても変わらない", async () => {

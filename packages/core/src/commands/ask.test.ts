@@ -1168,7 +1168,7 @@ describe("頼むことの候補", () => {
   });
 
   it("workflow.yaml の項目（workflow.<key>）は、今の Workflow の節と行だけを受ける。独自の段階は定義にあるときだけ", () => {
-    // 既定の Workflow の節（6 つの項目）と行
+    // 既定の Workflow の節と行。割り当てのない検証の場面からも頼める
     expect(WORKFLOW_KEYS).toEqual(
       expect.arrayContaining([
         "states",
@@ -1177,6 +1177,8 @@ describe("頼むことの候補", () => {
         "wip",
         "flow",
         "governance",
+        "verify",
+        "verify.push",
         "states.todo.label",
         "boundaries.review.done.decide",
         "wip.review",

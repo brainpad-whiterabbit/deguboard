@@ -240,6 +240,7 @@ export function fixture(partial: Partial<Fixture> = {}): Fixture {
       sections: workflowSections(DEFAULT_WORKFLOW),
       diagram: workflowShowDiagram(DEFAULT_WORKFLOW),
       effects: decisionEffects(),
+      verifications: [],
     },
     status: {
       ahead: 0,

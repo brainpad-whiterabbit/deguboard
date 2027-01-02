@@ -26,7 +26,7 @@ const SCREEN_SUITES = ["screen:browser", "screen:vscode"];
  *   設定画面のブランチ戦略のグラフを組むモデル（model/branching.ts・model/branching-graph.ts。t1446）と、それが直に使って
  *   レーンの名前・統合の線・マージの方法を決めるモデル（model/ticket-base.ts・promote.ts・merge-method.ts。t1455）と、
  *   Workflow のタブの図の並びと印の元を決める workflow/diagram.ts（t1480）と、それが直に使って印の元になる効き方と
- *   段階・境目・動きの並びを決める workflow/conditions.ts・model/workflow.ts（t1490）も入れる。
+ *   段階・境目・動きの並びを決める workflow/conditions.ts・model/workflow.ts（t1490）・検証の場面の一覧の model/verify.ts（t1624）も入れる。
  *   頼むことの候補（ask.ts）と履歴（history.ts）も入れる。導入のチェックリストとアンインストールの節が動かす
  *   setup-check.ts・uninstall.ts・skill-files.ts・hook-settings.ts は、VS Code の実機だけが開くので screen:vscode だけ（t1514）。
  *   準備が呼ぶコマンドや検査が画面から動かすコマンドを増やしたら、その定義のファイルをここに足す（コマンドの定義と、
@@ -46,7 +46,7 @@ export const SCREEN_PATHS = [
   },
   {
     pattern:
-      /^packages\/core\/src\/(?:workflow\/(?:resolve|diagram|conditions)\.ts|commands\/(?:ticket|ticket-claim|iteration|epic|plan|run|setup|sync|lint|lint-judge|config|shared-data-target|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge|branching|branching-set-judge|close-base|close-base-judge|ask|history)\.ts|model\/(?:branching|branching-graph|ticket-base|promote|merge-method|workflow)\.ts|run\/record\.ts|git\/write\.ts)$/,
+      /^packages\/core\/src\/(?:workflow\/(?:resolve|diagram|conditions)\.ts|commands\/(?:ticket|ticket-claim|iteration|epic|plan|run|setup|sync|lint|lint-judge|config|shared-data-target|label|retro|workflow|client|claim-judge|claim-setup|work-iteration-judge|run-close-judge|ticket-base|base-create-judge|run-open-judge|branching|branching-set-judge|close-base|close-base-judge|ask|history)\.ts|model\/(?:branching|branching-graph|ticket-base|promote|merge-method|workflow|verify)\.ts|run\/record\.ts|git\/write\.ts)$/,
     suites: ["screen:browser", "screen:vscode"],
   },
   {

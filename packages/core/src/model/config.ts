@@ -13,7 +13,7 @@ import { BRANCHING_MODES, BRANCHING_UNITS } from "./branching.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
-import { VERIFY_NAME, VERIFY_REUSES, VERIFY_SCENES } from "./verify.js";
+import { VERIFY_NAME, VERIFY_REUSES, VERIFY_SCENES, verifyCommandKey } from "./verify.js";
 import { REVIEW_MODES } from "./review-mode.js";
 import { PR_MERGE_METHODS } from "./merge-method.js";
 
@@ -822,7 +822,7 @@ export function overlayLocalConfig(
  */
 export function verifyFields(verify: Config["verify"]): ConfigField[] {
   return Object.entries(verify).map(([name, entry]) => ({
-    key: Array.isArray(entry) ? `verify.${name}` : `verify.${name}.command`,
+    key: verifyCommandKey(name, entry),
     type: "list" as const,
     summary:
       "Verification command run, without asking, at the scenes where the Workflow's verify names it",

@@ -2,7 +2,9 @@
 // 掛け合わせ、割り当てた名前のコマンドだけを回すことと、決められないときに「何も割り当てていない」と取り違えないことを固める。
 // 決めたものを回して覚える経路の代表は commands/gate.test.ts が見る
 import { describe, expect, it } from "vitest";
+import { verifyFields } from "./config.js";
 import {
+  assignedVerifications,
   isIterationScene,
   resolveScene,
   reuseOf,
@@ -54,6 +56,34 @@ describe("場面で回す検証の決まり方", () => {
     expect(verifyEntryOf(FAST, "commit")).toEqual(FAST);
     expect(verifyEntryOf(full.command, "tree")).toEqual(full);
     expect(verifyEntryOf(FAST, "never")).toEqual({ command: FAST, reuse: "never" });
+  });
+
+  it("割り当てた検証の一覧は、名前ごとに 1 つ、場面の順に、コマンドと config の項目の鍵を持つ。定義がない名前と、読めない config も、それとわかる形で返す", () => {
+    const full = { command: ["mise", "run", "verify:full"], reuse: "tree" as const };
+    const verify = { ...NAMES, full, unused: ["true"] };
+    const assignment = { publish: ["full", "scan"], ready: ["fast"], push: ["related", "fast"] };
+    expect(assignedVerifications({ kind: "read", verify }, assignment)).toEqual([
+      { name: "related", state: "defined", command: RELATED, config_key: "verify.related" },
+      { name: "fast", state: "defined", command: FAST, config_key: "verify.fast" },
+      // 使い回し方を添えた形の鍵は、config.show の項目（verifyFields）と同じく command の下
+      { name: "full", state: "defined", command: full.command, config_key: "verify.full.command" },
+      { name: "scan", state: "undefined", command: null, config_key: null },
+    ]);
+    const fields = verifyFields(verify).map((f) => f.key);
+    expect(fields).toEqual([
+      "verify.related",
+      "verify.fast",
+      "verify.full.command",
+      "verify.unused",
+    ]);
+    // オブジェクトが元から持つ名前を、定義があると取り違えない
+    expect(assignedVerifications({ kind: "read", verify }, { push: ["constructor"] })).toEqual([
+      { name: "constructor", state: "undefined", command: null, config_key: null },
+    ]);
+    expect(
+      assignedVerifications({ kind: "unreadable", reason: "x" }, { push: ["related"] }),
+    ).toEqual([{ name: "related", state: "unreadable", command: null, config_key: null }]);
+    expect(assignedVerifications({ kind: "read", verify }, {})).toEqual([]);
   });
 
   it("場面の検証は、config の 1 件の使い回し方を持つ（commit は持たず、読むと commit になる）", () => {

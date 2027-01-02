@@ -18,7 +18,7 @@ import {
   type WorkflowDefinition,
   type WorkflowDefinitionInput,
 } from "../model/workflow.js";
-import { VERIFY_SCENES, type VerifyAssignment } from "../model/verify.js";
+import { VERIFY_SCENES, type VerifyAssignment, type VerifyScene } from "../model/verify.js";
 import { judgeDecisions, type Permission } from "./conditions.js";
 
 /** 境目：越える条件（AND）と、決める人の権限の値 */
@@ -246,14 +246,22 @@ export function defaultWorkflowFile(): WorkflowDefinitionInput {
 /** workflow.yaml がないとき（どの項目も省いたとき）の Workflow */
 export const DEFAULT_WORKFLOW: ResolvedWorkflow = resolveWorkflow({});
 
-/** 行の値。表示名・権限の値は文字列、越える条件と skip はリスト、WIP の上限は数（上限のない列は null） */
+/** 行の値。表示名・権限の値は文字列、越える条件と skip と場面の検証はリスト、WIP の上限は数（上限のない列は null） */
 export type WorkflowRowValue = string | number | readonly string[] | null;
 
 /**
  * 行の値の種類。name は Status の表示名（自由な文字列）、fact は越える条件の事実のリスト（! の付いた否定も）、
- * decision は権限の値、limit は WIP の上限（数か null）、stage は流れから外す段階のリスト
+ * decision は権限の値、limit は WIP の上限（数か null）、stage は流れから外す段階のリスト、
+ * verification は場面で回す検証の名前（config の verify の名前）のリスト
  */
-export const WORKFLOW_ROW_KINDS = ["name", "fact", "decision", "limit", "stage"] as const;
+export const WORKFLOW_ROW_KINDS = [
+  "name",
+  "fact",
+  "decision",
+  "limit",
+  "stage",
+  "verification",
+] as const;
 export type WorkflowRowKind = (typeof WORKFLOW_ROW_KINDS)[number];
 
 /**
@@ -278,7 +286,7 @@ export interface WorkflowRow {
 
 /** workflow.yaml の最上位の項目 1 つと、その下の行 */
 export interface WorkflowSection {
-  /** 項目の名前（states・boundaries・exceptions・wip・flow・governance） */
+  /** 項目の名前（states・boundaries・exceptions・wip・flow・governance・verify） */
   key: string;
   /** 既定と違う行があるか */
   modified: boolean;
@@ -318,6 +326,7 @@ export const WORKFLOW_ROW_KEYS = {
   hasEnter: isEnterStage,
   skip: `flow.${FLOW_SKIP_KEY}`,
   governance: (o: GovernanceOperation) => `governance.${o}`,
+  verify: (scene: VerifyScene) => `verify.${scene}`,
 } as const;
 
 /** wip の行を持つ列：今か既定のどちらかで上限のある列（STATUSES の順） */
@@ -326,8 +335,9 @@ export function wipRowStatuses(wf: ResolvedWorkflow): Status[] {
 }
 
 /**
- * 補った Workflow を、項目ごとの行にする（writtenForm と同じ 6 つの項目、同じ順）。どの行も今の値と Core の既定と、違うかを持つ。
- * wip は今か既定のどちらかで上限のある列を行にする（書けば書いた列だけに上限が付くので、既定の列の上限を外すと null になる）
+ * 補った Workflow を、項目ごとの行にする（writtenForm と同じ項目、同じ順）。どの行も今の値と Core の既定と、違うかを持つ。
+ * wip は今か既定のどちらかで上限のある列を行にする（書けば書いた列だけに上限が付くので、既定の列の上限を外すと null になる）。
+ * verify は、writtenForm と違って書いていない場面も空のリストの行にする（何も回さない場面も読めて、そこから頼めるように）
  */
 export function workflowSections(wf: ResolvedWorkflow): WorkflowSection[] {
   const d = DEFAULT_WORKFLOW;
@@ -366,6 +376,9 @@ export function workflowSections(wf: ResolvedWorkflow): WorkflowSection[] {
     ],
     governance: GOVERNANCE_OPERATIONS.map((o) =>
       workflowRow(K.governance(o), "decision", wf.governance[o], d.governance[o]),
+    ),
+    verify: VERIFY_SCENES.map((s) =>
+      workflowRow(K.verify(s), "verification", [...(wf.verify[s] ?? [])], [...(d.verify[s] ?? [])]),
     ),
   };
   return Object.entries(rows).map(([key, list]) => ({

@@ -1037,6 +1037,31 @@ wip.in_progress
 5
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 wip.in_progress）
+push の前の検証
+変更あり
+fast
+[title] 設定のタブの verify.fast を開く
+mise run verify:fast
+検証
+verify.push
+fast
+既定は 空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 verify.push）
+見直しの前の検証
+回さない
+検証
+verify.review
+空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 verify.review）
+ready の前の検証
+回さない
+検証
+verify.ready
+空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 verify.ready）
 見直しに出す
 変更あり
 条件：否定：PR が下書き
@@ -1070,6 +1095,13 @@ wip.review
 既定は 3
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 wip.review）
+マージの前の検証
+回さない
+検証
+verify.merge
+空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 verify.merge）
 完了にする
 条件：PR がマージされた
 決める人
@@ -1116,6 +1148,14 @@ flow.audit
 always_ask
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 flow.audit）
+[aria-label] 検証
+リポジトリの見直しの前の検証
+回さない
+検証
+verify.audit
+空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 verify.audit）
 deploy-staging
 独自の段階
 入る
@@ -1158,6 +1198,28 @@ flow.release
 always_ask
 [title] エージェントに頼む（Shift+F10）
 [aria-label] エージェントに頼む（Workflow の項目 flow.release）
+[aria-label] 検証
+リリースの PR の検証
+回さない
+検証
+verify.release
+空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 verify.release）
+公開の前の検証
+変更あり
+fast
+[title] 設定のタブの verify.fast を開く
+mise run verify:fast
+gone
+config.yaml に定義がない
+検証
+verify.publish
+fast
+gone
+既定は 空
+[title] エージェントに頼む（Shift+F10）
+[aria-label] エージェントに頼む（Workflow の項目 verify.publish）
 振り返り
 retro
 変更あり

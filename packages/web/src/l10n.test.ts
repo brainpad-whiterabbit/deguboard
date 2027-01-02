@@ -1136,6 +1136,7 @@ describe("Workflow の表示名の表示（UI-11）", () => {
       sections: workflowSections(workflow!),
       diagram: workflowShowDiagram(workflow!),
       effects: decisionEffects(),
+      verifications: [],
     };
   };
 

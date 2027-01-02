@@ -8,7 +8,7 @@
 
 import type { Page } from "playwright-core";
 import { expect, it } from "vitest";
-import { openContext, runCommand, workflowSet } from "../../packages/core/src/index.js";
+import { configSet, openContext, runCommand, workflowSet } from "../../packages/core/src/index.js";
 import { useLanguage } from "./language.js";
 import { browser, fixture, server, setupServe } from "./serve.js";
 
@@ -17,7 +17,14 @@ const MAX_WIDTH = 640;
 
 setupServe(async () => {
   const ctx = await openContext({ cwd: fixture.cloneA });
-  // 5 つの権限の値・長い条件・長い名前と guide の独自の段階・外した段階を 1 つの図に出す
+  for (const [name, value] of [
+    ["related", ["mise", "run", "verify:related"]],
+    // 語の切れ目のない長い引数も、行の中で折り返す
+    ["full", ["node", "scripts/verification/run-every-check-of-the-repository.mjs", "--all"]],
+    ["scan", ["mise", "run", "scan"]],
+  ] as const)
+    await runCommand(configSet, ctx, { key: `verify.${name}`, value: [...value] });
+  // 5 つの権限の値・長い条件・長い名前と guide の独自の段階・外した段階・検証が複数の場面とない場面を 1 つの図に出す
   await runCommand(workflowSet, ctx, {
     definition: {
       states: { review: { label: "Waiting for the client review" } },
@@ -41,6 +48,7 @@ setupServe(async () => {
         },
         skip: ["retro"],
       },
+      verify: { push: "related", audit: "full", publish: ["full", "scan"] },
     },
   });
 });
@@ -105,7 +113,7 @@ it.each([
   async ({ surface, width, scheme, language }) => {
     const context = await browser.newContext({
       // 開いた図の全体が 1 枚の画像に入る高さにする（いちばん長いのは幅 240。収まらなくなると check の「下端」で落ちる）
-      viewport: { width, height: 6_500 },
+      viewport: { width, height: 8_000 },
       colorScheme: scheme,
     });
     await useLanguage(context, language);

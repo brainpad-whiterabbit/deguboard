@@ -8,9 +8,12 @@ import {
   DEFAULT_WORKFLOW,
   FACT_NAMES,
   FLOW_BUNDLED_STAGES,
+  VERIFY_SCENES,
   WORKFLOW_ROW_KINDS,
+  assignedVerifications,
   decisionEffects,
   resolveWorkflow,
+  verifyFields,
   workflowDiagramKeys,
   workflowSections,
   workflowShowDiagram,
@@ -74,6 +77,26 @@ const WIP_ROWS = [
   "exception-abandon",
 ];
 
+/** 検証のコマンドを置いた config の verify（scan は使い回し方を添えた形） */
+const CHECKS = {
+  related: ["mise", "run", "verify:related"],
+  fast: ["sh", "-c", "pnpm lint && pnpm test"],
+  full: ["mise", "run", "verify:full"],
+  scan: { command: ["mise", "run", "scan"], reuse: "never" as const },
+};
+/** 場面に検証を割り当てた Workflow。公開の前は 2 つ、review は割り当てなし、ready は config に定義のない名前も指す */
+const WITH_CHECKS = {
+  ...WRITTEN_OVER_BASE,
+  verify: {
+    push: "related",
+    ready: ["fast", "gone"],
+    merge: "fast",
+    audit: "full",
+    release: "full",
+    publish: ["full", "scan"],
+  },
+} satisfies WorkflowDefinition;
+
 function workflowView(def: WorkflowDefinition, over: Partial<WorkflowView> = {}): WorkflowView {
   const resolved = resolveWorkflow(def);
   return {
@@ -85,6 +108,7 @@ function workflowView(def: WorkflowDefinition, over: Partial<WorkflowView> = {})
     sections: workflowSections(resolved),
     diagram: workflowShowDiagram(resolved),
     effects: decisionEffects(),
+    verifications: assignedVerifications({ kind: "read", verify: CHECKS }, resolved.verify),
     ...over,
   };
 }
@@ -195,20 +219,27 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
       "status-todo",
       "boundary-todo-in_progress",
       "status-in_progress",
+      "scene-push",
+      "scene-review",
+      "scene-ready",
       "boundary-in_progress-review",
       "status-review",
+      "scene-merge",
       "boundary-review-done",
       "status-done",
       "stage-audit",
+      "scene-audit",
       "stage-deploy-staging",
       "stage-release",
+      "scene-release",
+      "scene-publish",
       "stage-retro",
       "skip",
     ]);
     // チケットの線は実装の段階の中だけにあり、その前後に分かれる線と戻る線がある
     const work = document.querySelector<HTMLElement>('[data-stage="work"]')!;
-    expect(document.querySelectorAll(".config-flow-ticket")).toHaveLength(7);
-    expect(work.querySelectorAll(".config-flow-steps .config-flow-ticket")).toHaveLength(7);
+    expect(document.querySelectorAll(".config-flow-ticket")).toHaveLength(11);
+    expect(work.querySelectorAll(".config-flow-steps .config-flow-ticket")).toHaveLength(11);
     expect(document.querySelectorAll(".config-flow-curve")).toHaveLength(2);
     expect(
       [...work.children].map((e) => (e.querySelector(".config-flow-curve") ? "curve" : e.tagName)),
@@ -290,7 +321,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
   it("実装の段階を外しても、チケットの Status と境目はそのまま出し、流れの線だけを破線にする", async () => {
     await mountFlow(client(workflowView({ ...WRITTEN_OVER_BASE, flow: { skip: ["work"] } })));
     const work = document.querySelector<HTMLElement>('[data-stage="work"]')!;
-    expect(work.querySelectorAll(".config-flow-steps [data-row]")).toHaveLength(7);
+    expect(work.querySelectorAll(".config-flow-steps [data-row]")).toHaveLength(11);
     expect(work.querySelectorAll(".config-flow-trunk:not(.cut)")).toHaveLength(0);
     expect(work.querySelectorAll(".config-flow-node.ticket.cut")).toHaveLength(0);
   });
@@ -617,6 +648,115 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     );
   });
 
+  it("検証の 7 つの場面の行に、割り当てた検証の名前とコマンドを、閉じたまま書いた順にすべて出す。割り当てのない場面は「回さない」、config に定義のない名前はそう出す", async () => {
+    await mountFlow(client(workflowView(WITH_CHECKS)));
+    const checksOf = (scene: string) =>
+      [...flowRow(`scene-${scene}`).querySelectorAll("[data-check]")].map((li) => [
+        li.getAttribute("data-check"),
+        (li.querySelector("button") ?? li.querySelector(".error"))!.textContent,
+      ]);
+    expect(Object.fromEntries(VERIFY_SCENES.map((s) => [s, checksOf(s)]))).toEqual({
+      push: [["related", "mise run verify:related"]],
+      review: [],
+      ready: [
+        // 空白を含む引数は、区切りと見分けられるよう囲む
+        ["fast", 'sh -c "pnpm lint && pnpm test"'],
+        ["gone", "config.yaml に定義がない"],
+      ],
+      merge: [["fast", 'sh -c "pnpm lint && pnpm test"']],
+      audit: [["full", "mise run verify:full"]],
+      release: [["full", "mise run verify:full"]],
+      publish: [
+        ["full", "mise run verify:full"],
+        ["scan", "mise run scan"],
+      ],
+    });
+    expect(head("scene-review").textContent).toBe("見直しの前の検証回さない");
+    expect(flowRows().filter((id) => flowRow(id!).textContent!.includes("回さない"))).toEqual([
+      "scene-review",
+    ]);
+    // どの場面の名前にも「検証」が入る
+    for (const s of VERIFY_SCENES) expect(head(`scene-${s}`).textContent, s).toContain("検証");
+    // 定義のない名前には、移る先のボタンを出さない
+    expect(flowRow("scene-ready").querySelectorAll("[data-check=gone] button")).toHaveLength(0);
+    // 検証の名前・コマンド・「検証」で探せる
+    const input = screen.getByLabelText("設定を検索");
+    for (const [query, rows] of [
+      ["mise run scan", ["scene-publish"]],
+      ["定義がない", ["scene-ready"]],
+      ["回さない", ["scene-review"]],
+      ["検証", VERIFY_SCENES.map((s) => `scene-${s}`)],
+    ] as const) {
+      fireEvent.change(input, { target: { value: query } });
+      expect(litRows(), query).toEqual(rows);
+    }
+  });
+
+  it("どの場面にも割り当てがなければ 7 つとも「回さない」と出し、config.yaml を読めなければ、名前とその理由を出す", async () => {
+    await mountFlow(client(workflowView(WRITTEN_OVER_BASE)));
+    for (const s of VERIFY_SCENES) expect(marks(`scene-${s}`), s).toEqual(["回さない"]);
+    expect(document.querySelector("[data-check]")).toBeNull();
+    cleanup();
+    await mountFlow(
+      client(
+        workflowView(WITH_CHECKS, {
+          verifications: assignedVerifications(
+            { kind: "unreadable", reason: "x" },
+            resolveWorkflow(WITH_CHECKS).verify,
+          ),
+        }),
+      ),
+    );
+    expect(flowRow("scene-push").querySelector("[data-check]")!.textContent).toBe(
+      "related config.yaml を読めないので、コマンドがわからない",
+    );
+    expect(document.querySelector("[data-check] button")).toBeNull();
+  });
+
+  it("検証のコマンドを押すと、検索を外して設定のタブへ移り、閉じた節も開いて、その検証の欄にフォーカスを移す", async () => {
+    const c = client(workflowView(WITH_CHECKS));
+    const show = c.handlers["config.show"]!;
+    c.handlers["config.show"] = (input) => ({
+      ...(show(input) as object),
+      team: { verify: CHECKS },
+      fields: verifyFields(CHECKS),
+    });
+    await mountFlow(c);
+    const input = screen.getByLabelText<HTMLInputElement>("設定を検索");
+    fireEvent.change(input, { target: { value: "scan" } });
+    fireEvent.click(
+      within(flowRow("scene-publish")).getByRole("button", { name: "mise run scan" }),
+    );
+    expect(screen.getByRole("tab", { name: "設定" }).getAttribute("aria-selected")).toBe("true");
+    expect(input.value).toBe("");
+    // 使い回し方を添えた形の検証の鍵（verify.<名前>.command）の欄
+    const field = document.querySelector('.config-field[data-key="verify.scan.command"]')!;
+    await waitFor(() => expect(field.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement!.tagName).toBe("INPUT");
+    expect(field.closest("details.config-fold")!.hasAttribute("open")).toBe(true);
+    // 移るだけで、何も書かない
+    expect(c.calls.filter((x) => /^(workflow|config)\.(set|unset)$/.test(x.name))).toEqual([]);
+  });
+
+  it("検証の場面の行を開くと、割り当ての変更を workflow.verify.<場面> で /dgconfig に頼める。割り当てのない場面からも頼める", async () => {
+    await mountFlow(client(workflowView(WITH_CHECKS)));
+    expect(openRow("scene-publish")).toEqual([["検証", "verify.publish", "fullscan既定は 空"]]);
+    expect(openRow("scene-review")).toEqual([["検証", "verify.review", "空"]]);
+    fireEvent.click(
+      within(flowRow("scene-review")).getByRole("button", {
+        name: "エージェントに頼む（Workflow の項目 verify.review）",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /設定を説明・変更する/ }));
+    const composer = await screen.findByRole("region", { name: "エージェントに頼む" });
+    fireEvent.click(within(composer).getByRole("button", { name: "全文を見る" }));
+    await waitFor(() =>
+      expect(within(composer).getByLabelText("全文", { selector: "pre" }).textContent).toBe(
+        "/dgconfig workflow.verify.review",
+      ),
+    );
+  });
+
   it("検索に当たらない行は消さずに薄くし、線と節を残す。1 つも当たらなければそう知らせる", async () => {
     await mountFlow(client());
     const input = screen.getByLabelText("設定を検索");
@@ -626,7 +766,7 @@ describe("設定画面の Workflow のタブ（workflow.yaml を読むだけで�
     const rails = () => document.querySelectorAll(".config-flow-rail").length;
     const lines = rails();
     expect(litRows()).toEqual(all);
-    search("リリース");
+    search("flow.release");
     expect(litRows()).toEqual(["stage-release"]);
     // 当たった行も閉じたまま
     expect(head("stage-release").getAttribute("aria-expanded")).toBe("false");
@@ -810,7 +950,14 @@ describe("Workflow のタブの部品", () => {
   it("core が返すどの行の値も、その行の値の種類の表で言葉を引ける（種類を足したときの漏れを防ぐ）", () => {
     const rows = workflowSections(resolveWorkflow(WRITTEN_OVER_BASE)).flatMap((s) => s.rows);
     expect(new Set(rows.map((r) => r.kind))).toEqual(new Set(WORKFLOW_ROW_KINDS));
-    const worded = { name: false, limit: false, fact: true, decision: true, stage: true };
+    const worded = {
+      name: false,
+      limit: false,
+      fact: true,
+      decision: true,
+      stage: true,
+      verification: false,
+    };
     for (const r of rows)
       for (const v of Array.isArray(r.value) ? r.value : r.value === null ? [] : [String(r.value)])
         expect(workflowValueWord(r.kind, v) !== undefined, `${r.key} ${v}`).toBe(worded[r.kind]);

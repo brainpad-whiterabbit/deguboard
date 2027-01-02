@@ -8,6 +8,7 @@ import {
   FLOW_TARGET_KINDS,
   type FlowTargetKind,
 } from "../model/workflow.js";
+import { VERIFY_SCENES } from "../model/verify.js";
 import { judgeDecision } from "./conditions.js";
 import { decisionEffects, workflowDiagram, workflowDiagramKeys } from "./diagram.js";
 import { DEFAULT_WORKFLOW, exceptionMoveOf, resolveWorkflow, workflowSections } from "./resolve.js";
@@ -30,7 +31,7 @@ const CUSTOM = resolveWorkflow({
 describe("図の並び（workflowDiagram）", () => {
   it("既定の Workflow は、同梱の段階を進む順に返し、値を持たない場所（plan の enter、work の enter と decide）は null", () => {
     const { stages } = workflowDiagram(DEFAULT_WORKFLOW, ASSIGN_KINDS);
-    expect(stages.map(({ steps: _steps, ...s }) => s)).toEqual([
+    expect(stages.map(({ steps: _steps, scenes: _scenes, ...s }) => s)).toEqual([
       {
         id: "assign",
         after: null,
@@ -83,7 +84,7 @@ describe("図の並び（workflowDiagram）", () => {
     const work = workflowDiagram(DEFAULT_WORKFLOW, ASSIGN_KINDS).stages.find(
       (s) => s.id === "work",
     );
-    expect(work?.steps).toEqual([
+    expect(work?.steps?.filter((s) => s.kind !== "scene")).toEqual([
       { kind: "status", status: "todo", label: "states.todo.label", wip: null },
       {
         kind: "boundary",
@@ -115,6 +116,41 @@ describe("図の並び（workflowDiagram）", () => {
       },
       { kind: "status", status: "done", label: "states.done.label", wip: null },
     ]);
+  });
+
+  it("検証の 7 つの場面を、どれも 1 か所だけ、回る場所に置く：push・見直し・ready は review へ越える前、マージは done へ越える前、ほかは audit とリリースの段階", () => {
+    const { stages } = workflowDiagram(CUSTOM, ASSIGN_KINDS);
+    const order = stages
+      .find((s) => s.id === "work")!
+      .steps!.map((s) =>
+        s.kind === "status" ? s.status : s.kind === "scene" ? s.verify : `→ ${s.to}`,
+      );
+    expect(order).toEqual([
+      "todo",
+      "→ in_progress",
+      "in_progress",
+      "verify.push",
+      "verify.review",
+      "verify.ready",
+      "→ review",
+      "review",
+      "verify.merge",
+      "→ done",
+      "done",
+    ]);
+    // 段階の場面は、段階を外していても独自の段階があっても、その段階にだけ付く
+    expect(
+      stages.filter((s) => s.scenes.length > 0).map((s) => [s.id, s.scenes.map((c) => c.scene)]),
+    ).toEqual([
+      ["audit", ["audit"]],
+      ["release", ["release", "publish"]],
+    ]);
+    // 場面を足したのに、置いた場所が図に出ない（Status でも段階でもない）ことがないように、一覧と突き合わせる
+    const placed = stages.flatMap((s) => [
+      ...(s.steps ?? []).flatMap((c) => (c.kind === "scene" ? c.scene : [])),
+      ...s.scenes.map((c) => c.scene),
+    ]);
+    expect(placed).toEqual([...VERIFY_SCENES]);
   });
 
   it("割り当ての targets は、渡された対象の種類を対象の種類の並びの順にしたもので、どの種類でも通るなら null。独自の段階は対象の種類を選ばない", () => {
@@ -191,7 +227,7 @@ describe("図の並び（workflowDiagram）", () => {
       enter: "flow.requires.enter",
       decide: "flow.requires",
     });
-    expect(stages.find((s) => s.id === "work")?.steps).toHaveLength(7);
+    expect(stages.find((s) => s.id === "work")?.steps).toHaveLength(11);
   });
 
   it.each([
