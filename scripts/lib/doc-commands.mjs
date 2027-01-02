@@ -52,20 +52,28 @@ function codeOf(text) {
   let fence = null;
   // 印だけの行の後ろは、かたまりが始まるまで（waiting）と、そのかたまりが空行で終わるまで（skipping）外す
   let retired = "none";
+  const closeFence = () => {
+    const { lines, line: first, markdown } = fence;
+    if (fence.retired) {
+      // 印で外したブロック
+    } else if (markdown) {
+      for (const c of codeOf(lines.join("\n"))) found.push({ ...c, line: first + c.line - 1 });
+    } else found.push({ text: lines.join("\n"), line: first, fenced: true });
+    fence = null;
+  };
   for (const [i, line] of text.split("\n").entries()) {
     if (fence) {
-      if (new RegExp(`^\\s*${fence.mark[0]}{${fence.mark.length},}\\s*$`).test(line)) {
-        const { lines, line: first } = fence;
-        if (fence.retired) {
-          // 印で外したブロック
-        } else if (fence.markdown) {
-          for (const c of codeOf(lines.join("\n"))) found.push({ ...c, line: first + c.line - 1 });
-        } else found.push({ text: lines.join("\n"), line: first, fenced: true });
-        fence = null;
-      } else fence.lines.push(line);
-      continue;
+      const quote = fence.quote.exec(line)?.[0];
+      if (quote !== undefined) {
+        const body = line.slice(quote.length);
+        if (fence.end.test(body)) closeFence();
+        else fence.lines.push(body);
+        continue;
+      }
+      // 引用が終わればブロックも終わる。この行はブロックの外の行として、下で見る
+      closeFence();
     }
-    const opening = /^\s*(?:[-*>]\s+|\d+\.\s+)*(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/.exec(line);
+    const opening = /^(\s*(?:>\s*|[-*]\s+|\d+\.\s+)*)(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/.exec(line);
     if (line.trim() === RETIRED_MARK) {
       retired = "waiting";
       continue;
@@ -76,9 +84,12 @@ function codeOf(text) {
     }
     if (retired === "waiting") retired = "skipping";
     if (opening) {
+      const [, prefix, mark, lang] = opening;
       fence = {
-        mark: opening[1],
-        markdown: /^(?:markdown|md)$/.test(opening[2]),
+        // 引用の中で開いたブロックの行に付く > （引用の外なら空に当たる）
+        quote: new RegExp(`^(?:\\s*>){${prefix.split(">").length - 1}}`),
+        end: new RegExp(`^\\s*${mark[0]}{${mark.length},}\\s*$`),
+        markdown: /^(?:markdown|md)$/.test(lang),
         line: i + 2,
         lines: [],
         retired: retired === "skipping",
@@ -92,6 +103,8 @@ function codeOf(text) {
       found.push({ text: m[2], line: i + 1, fenced: false });
     }
   }
+  // 閉じ忘れたブロックは、文書の終わりまでをブロックとして見る
+  if (fence) closeFence();
   return found;
 }
 

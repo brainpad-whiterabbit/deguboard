@@ -106,6 +106,32 @@ describe("コードブロックの dg の例", () => {
     expect(messages("- 手順\n\n  ```sh\n  dg nope\n  ```\n")).toEqual(["4: dg に nope がない"]);
   });
 
+  it.each([
+    ["> の付いた印で閉じる", "> ```sh\n> dg nope\n> ```\n\n`dg gone`", [2, 5]],
+    ["> の後ろに空白がない", ">```sh\n>dg nope\n>```\n`dg gone`", [2, 4]],
+    ["閉じる印がなく、引用が終わる", "> ```sh\n> dg nope\n`dg gone`", [2, 3]],
+    ["一覧の中の引用", "- > ```sh\n  > dg nope\n  > ```\n- `dg gone`", [2, 4]],
+  ])("引用の中のブロックも、その後ろの例も見る: %s", (_, text, [inside, after]) => {
+    expect(messages(text)).toEqual([`${inside}: dg に nope がない`, `${after}: dg に gone がない`]);
+  });
+
+  it("引用の中のブロックの続きの行（\\）は、> を除いて読む", () => {
+    expect(messages("> ```sh\n> dg ticket show t12 \\\n>   --nope\n> ```")).toEqual([
+      "3: dg ticket show に --nope がない",
+    ]);
+  });
+
+  it("引用の外のブロックは、> の付いた印では閉じない", () => {
+    expect(messages("```sh\n> ```\ndg nope\n```")).toEqual(["3: dg に nope がない"]);
+  });
+
+  it("閉じ忘れたブロックは、文書の終わりまで見る", () => {
+    expect(messages("```sh\ndg nope\n\ndg gone\n")).toEqual([
+      "2: dg に nope がない",
+      "4: dg に gone がない",
+    ]);
+  });
+
   it("markdown のブロックは、その中の文中のコードだけを見る", () => {
     const text = "```markdown\nWhen dg refuses it, run `dg nope`.\n```";
     expect(messages(text)).toEqual(["2: dg に nope がない"]);
