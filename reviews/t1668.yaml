@@ -1,0 +1,39 @@
+ticket: t1668
+rounds:
+  - at: 2027-01-02T03:26:02Z
+    findings:
+      - severity: heavy
+        category: documents left stale
+        cause: implementation
+        file: packages/core/src/guide/guide-work.md
+        line: 65
+        reason: The guide still says that after base moves on, the ticket "has to take base in and run the whole check again". This PR made dg pr ready run only the verification assigned to the ready scene (which may be a narrow command, or nothing), and guide-audit.md now uses "whole check" for the check the repository's rules name (verify:full here), so this step is now wrong. The PR fixed the same wording in brief.ts ("The whole check runs at ...") and missed this one. Line 97 also still says "The check of the quality gate".
+        fix: Say that the ticket has to take base in and run the verification of the ready scene again. In line 97, say "The verification of the quality gate". Update the guide snapshot.
+      - severity: light
+        category: help does not match behavior
+        cause: implementation
+        file: packages/core/src/commands/gate.ts
+        line: 289
+        reason: The verify help added here says that at review, ready, and merge dg fetches the work branch first, and the comments in gate-check.ts (judgeVerify) say the quality gate has already fetched for ready and merge. For a low ticket at ready, gateReads has review and latest false, so nothing fetches the work branch and latestCommit reads the existing tracking ref. If another clone pushed, dg gate ready and dg pr ready pass on the older commit. detail names that commit, and at merge the head condition stops it, so nothing unverified is merged. Not fetching is older behavior; the statement is new.
+        fix: Fetch with reviewTip in judgeVerify for the ready scene too, or limit the statement in the help and the comments to the cases that fetch.
+      - severity: light
+        category: stale code comments
+        cause: implementation
+        file: packages/core/src/model/ticket.ts
+        line: 164
+        reason: "The comment points at recordedVerifyRuns in gate-check.ts, which does not exist (it is mergedVerifyRuns and judgeVerify). Comments also left behind: commands/pr.ts line 1 names judgeGateWithCheck (now judgeGateWithVerify), commands/define.ts line 82 says dg pr merge writes the seconds of the whole check (now verify_runs), and workflow/resolve.ts line 329 says workflowSections has the same six items as writtenForm (writtenForm now also has verify)."
+        fix: Correct the names and wording in the four comments.
+      - severity: light
+        category: documents incomplete
+        cause: implementation
+        file: docs/usage.md
+        line: 133
+        reason: The "What it decides" section goes through the items of workflow.yaml (boundaries, exceptions, wip, flow, states, governance) but not verify, which this PR added as the seventh. It is explained only under "Quality gate levels". docs/usage.ja.md is the same.
+        fix: Add one sentence on verify with a link to "Quality gate levels" in both files.
+      - severity: light
+        category: ADR length
+        cause: implementation
+        file: docs/adr/ADR-026-guard-pr-and-data.md
+        line: 24
+        reason: ADR-026 (9,168 characters) and ADR-003 (8,477) are over the 8,000 guideline of ADR-001. The text added here is decisions, reasons, and rejected options, with no detail that has to move out, so this is only about length.
+        fix: File a ticket to split or tidy the two ADRs, as ADR-001 says.
