@@ -9,8 +9,12 @@
 // 先端で通したものを、マージ後の base で使う）。never は毎回回す。
 // 既定が commit なのは、base との差分でテストを選ぶコマンドは、同じ tree でも base が違えば回す中身が変わるため。
 // 通らなかった結果は覚えない（確率で落ちる検証を、コミットを足さずに回し直せるように）。
+// 結果のファイルは、1 件ずつ、ロックの中で読み直して差分だけを当てて書く（updateRecord）：同じ対象で並行に回る dg gate が、
+// 互いの結果を消したり、捨てた結果を書き戻したりしないように。
 // 流れの関所（dg checkpoint）は検証を回さず、覚えた結果があるかだけを見る（rememberedScene）。
 // push の場面は、作業ブランチの worktree の HEAD（push の前のコミットも）を検証する。チケットのほかの場面は push 済みの先端を検証する。
+// release の場面で見る先端は readReleaseTip が決め、dg gate release と release の関所（checkpoint.ts）が同じものを使う：
+// 終わっていないチケットは取り込んだ作業ブランチの先端、done のチケット（リリースの PR がもうマージされた）は base の今の先端。
 // 統合チケット（claim が worktree を作らない。TK-16）は、from の先端に一時の worktree を作って回し、終わったら消す
 // （どこで回すかは model/promote.ts の checkRunsIn）。
 // ready・merge のコマンドが検証を実際に回して通ったときは、その回を結果に載せ、呼び出し側がチケットに記録する
@@ -19,7 +23,8 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { defaultWorktreePath, withTemporaryWorktree } from "../git/branch-worktree.js";
-import { baseRef, fetchBase, localTip, reviewTip } from "../git/facts.js";
+import { baseRef, fetchBase, localTip, reviewTip, trackedBaseTip } from "../git/facts.js";
+import { withLock } from "../git/lock.js";
 import { onBase } from "../git/repo.js";
 import { runGit, runProcess } from "../git/run.js";
 import { findBranchWorktree } from "../git/worktree.js";
@@ -41,6 +46,7 @@ import { short } from "../short-sha.js";
 import { writeFileAtomic } from "../storage/atomic.js";
 import { setupFailureIn } from "./claim-setup.js";
 import type { CommandContext } from "./define.js";
+import { baseOfTicket } from "./ticket-base.js";
 
 /** 通らなかったときに detail に出す出力の末尾の行数 */
 const TAIL_LINES = 30;
@@ -111,8 +117,8 @@ export interface Remembered {
  * 検証の覚えた結果を引く。引き方は検証の使い回し方で決まる：tree は、同じ tree で同じコマンドが通った結果
  * （コミットも対象も問わない）。commit と never は、同じ対象の同じコミットで同じコマンドが通った結果
  * （場面と名前は問わない。名前が同じでもコマンドが違えば使わない）。
- * never の結果は回すときには使わない（planVerify）。覚えるのは、関所が「この先端で、最後に回した回が通った」ことを見るため
- * （回すたびに前の結果を捨てるので、落ちた後に古い結果が残らない）
+ * never の結果は回すときには使わない（planVerify）。覚えるのは、関所が「この先端で、最後に終わった回が通った」ことを見るため
+ * （起動の前と、落ちた・回せなかった後に、前の結果をファイルから除く。runScene）
  */
 export function rememberedOf(
   check: VerifyCheck,
@@ -218,9 +224,53 @@ const KEEP_TREE_RESULTS = 48;
 const recordFile = (ctx: CommandContext, key: string) =>
   path.join(ctx.repo.localDir, CHECKS_DIR, `${key}.json`);
 
-async function writeRecord(file: string, results: StoredResult[], keep: number): Promise<void> {
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFileAtomic(file, `${JSON.stringify({ results: results.slice(-keep) }, null, 2)}\n`);
+/** 結果のファイルの読み書きの間を守るロックの名前（deguboard-local/locks/。対象をまたいで 1 つ。持つのは読んで書く間だけ） */
+const CHECKS_LOCK = "checks";
+
+/** 覚えた結果から、コマンド command の結果を除く（never の検証の前の結果を捨てる）。除くものがなければ同じ配列を返す */
+export function withoutCommand(
+  results: readonly StoredResult[],
+  command: readonly string[],
+): readonly StoredResult[] {
+  const kept = results.filter((r) => !sameCommand(r.command, command));
+  return kept.length === results.length ? results : kept;
+}
+
+/**
+ * 覚えた結果に、通った結果を 1 件足す。同じ先（by が sha なら同じコミット、tree なら同じ tree）の同じコマンドの前の結果は
+ * 置き換える（並行の回が同じ結果を 2 つ足さない）。ほかの結果は残す
+ */
+export function withResult(
+  results: readonly StoredResult[],
+  result: StoredResult,
+  by: "sha" | "tree",
+): StoredResult[] {
+  return [
+    ...results.filter((r) => !(r[by] === result[by] && sameCommand(r.command, result.command))),
+    result,
+  ];
+}
+
+/**
+ * 結果のファイル（key は対象の ID か by-tree）を、ロックの中で読み直し、change の差分だけを当てて書く。
+ * 始めに読んだ写しを書き戻さない：回している間にほかの dg gate が足した結果を消さず、除いた結果を復活させない。
+ * change が同じ配列を返せば書かない
+ */
+async function updateRecord(
+  ctx: CommandContext,
+  key: string,
+  keep: number,
+  change: (results: readonly StoredResult[]) => readonly StoredResult[],
+): Promise<void> {
+  const file = recordFile(ctx, key);
+  await mkdir(path.join(ctx.repo.localDir, "locks"), { recursive: true });
+  await withLock(ctx.repo.localDir, CHECKS_LOCK, async () => {
+    const before = (await readRecord(file)).results;
+    const after = change(before);
+    if (after === before) return;
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFileAtomic(file, `${JSON.stringify({ results: after.slice(-keep) }, null, 2)}\n`);
+  });
 }
 
 /** コミットの tree。読めなければ undefined（tree で使い回す検証は、覚えた結果を使わずに回す） */
@@ -267,6 +317,95 @@ export async function latestCommit(
   return out.code === 0 ? out.stdout.trim() : undefined;
 }
 
+/** release の場面で見る先端を決める事実（releaseTipOf に渡す。読むのは readReleaseTip） */
+export interface ReleaseTipFacts {
+  /** チケットが done か（リリースの PR がもうマージされた） */
+  done: boolean;
+  /** 統合チケットか */
+  promote: boolean;
+  /** 見るブランチ：done のチケットは base、ほかは作業ブランチ（なければ undefined） */
+  branch: string | undefined;
+  /** コードのリモートがあるか */
+  remote: boolean;
+  /** branch をリモートから取り込んだ結果。missing はリモートに届いたがブランチがない、failed は取り込めなかった理由 */
+  fetch: "ok" | "missing" | { failed: string };
+  /** 取り込んだ後の追跡 ref の先端（リモートがない・ref がないときは undefined） */
+  tracked: string | undefined;
+  /** 手元のブランチの先端（なければ undefined） */
+  local: string | undefined;
+}
+
+/** release の場面で見る先端：コミットと、そのブランチ（on は作業ブランチか base か）。決められなければ理由 */
+export type ReleaseTip = { sha: string; branch: string; on: "work" | "base" } | { reason: string };
+
+/**
+ * release の場面で見る先端を、事実から決める（読まない関数）。dg gate release と release の関所が同じ先端を見るよう、ここにだけ置く。
+ * 終わっていないチケットは作業ブランチ、done のチケットは base（マージ後の先端。リリースの PR が関所より先にマージされても、
+ * dg gate release <そのチケット> で確かめられる）。
+ * リモートがあれば、取り込んだ追跡 ref の先端だけを今の先端とする：取り込めなかったとき（リモートに届かない・時間切れ）は、
+ * 手元の古い追跡 ref を今の先端とみなさずに理由を返す（audit の場面の base と同じ扱い）。リモートにないとわかったブランチは、
+ * 統合チケットの from だけ手元の先端を見る（claim が起点を読む順と同じ）。残った追跡 ref は古い名残なので見ない
+ */
+export function releaseTipOf(facts: ReleaseTipFacts): ReleaseTip {
+  const { branch } = facts;
+  const on = facts.done ? "base" : "work";
+  if (branch === undefined) return { reason: "The ticket has no work branch" };
+  const found = (sha: string | undefined): ReleaseTip =>
+    sha === undefined
+      ? {
+          reason: `Cannot read the latest commit of ${on === "base" ? "base branch" : "branch"} ${branch}`,
+        }
+      : { sha, branch, on };
+  if (!facts.remote) return found(facts.local);
+  if (facts.fetch === "ok") return found(facts.tracked);
+  if (facts.fetch === "missing") {
+    if (on === "work" && facts.promote) return found(facts.local);
+    return {
+      reason:
+        on === "base"
+          ? `Base branch ${branch} is not on the remote`
+          : `Work branch ${branch} is not on the remote (push it first)`,
+    };
+  }
+  return {
+    reason: `Cannot fetch ${branch}, so its current tip is unknown (${facts.fetch.failed})`,
+  };
+}
+
+/** release の場面で見る先端を読む：見るブランチをリモートから取り込み（リモートがあれば）、releaseTipOf で決める */
+export async function readReleaseTip(
+  ctx: CommandContext,
+  ticket: Pick<Ticket, "status" | "branch" | "base" | "promote">,
+): Promise<ReleaseTip> {
+  const done = ticket.status === "done";
+  const branch = done ? baseOfTicket(ctx, ticket) : ticket.branch;
+  const remote = Boolean(ctx.repo.codeRemote);
+  let fetch: ReleaseTipFacts["fetch"] = "ok";
+  let tracked: string | undefined;
+  let local: string | undefined;
+  if (branch !== undefined) {
+    const repo = onBase(ctx.repo, branch);
+    try {
+      const failed = await fetchBase(repo);
+      if (failed) fetch = failed.missing ? "missing" : { failed: failed.reason };
+    } catch (error) {
+      // git が見つからない・時間切れ。取り込めていないので、今の先端はわからない
+      fetch = { failed: error instanceof Error ? error.message : String(error) };
+    }
+    tracked = remote ? await trackedBaseTip(repo) : undefined;
+    local = await localTip(ctx.repo, branch);
+  }
+  return releaseTipOf({
+    done,
+    promote: ticket.promote !== undefined,
+    branch,
+    remote,
+    fetch,
+    tracked,
+    local,
+  });
+}
+
 async function hasUncommittedChanges(dir: string): Promise<boolean> {
   return (await runGit(dir, ["status", "--porcelain"])).stdout.trim() !== "";
 }
@@ -276,7 +415,8 @@ async function hasUncommittedChanges(dir: string): Promise<boolean> {
  * workflow.yaml を読めない・Workflow が config にない名前を指すときは、何も回さずに通さない。
  * push の場面は、作業ブランチの worktree の HEAD を、未コミットの変更がないことを確かめて検証する（push の前でもよい）。
  * ほかの場面は、作業ブランチの最新のコミット（リモートの先端）を checkout した、未コミットの変更のない worktree で回す
- * （review と release の場面は先に作業ブランチを取り込む。ready・merge は品質ゲートがほかの事実を読むときに取り込む）。
+ * （review の場面は先に作業ブランチを取り込む。ready・merge は品質ゲートがほかの事実を読むときに取り込む）。
+ * release の場面は readReleaseTip の先端を検証する：done のチケットは、base の今の先端を一時の worktree で回す。
  * 場面に 2 つ以上の検証があれば書いた順に回し、落ちたところで止める（後の検証は回さない）。
  * 統合チケット（作業ブランチの worktree がない）は、どの場面も from の先端に一時の worktree を作って回し、終わったら消す
  */
@@ -291,16 +431,23 @@ export async function judgeVerify(
   if (resolution.kind === "unassigned")
     return { ok: true, detail: resolution.detail, unassigned: true, passedRuns: [] };
   const what = `the verification of the ${scene} scene`;
-  if (!ticket.branch) return unmet(`There is no work branch, so ${what} cannot be run`);
-  const branch = ticket.branch;
+  // release の場面の先端（done のチケットは base の先端。作業ブランチがなくても見られる）
+  const releaseTip = scene === "release" ? await readReleaseTip(ctx, ticket) : undefined;
+  if (releaseTip && "reason" in releaseTip)
+    return unmet(`The verification of the release scene cannot be run: ${releaseTip.reason}`);
+  const branch = releaseTip?.branch ?? ticket.branch;
+  if (!branch) return unmet(`There is no work branch, so ${what} cannot be run`);
   const local = scene === "push";
   // 手元の HEAD でなく、取り込んだ先端を見る場面（ready・merge は品質ゲートが先に取り込んでいる）
-  const fetches = scene === "push" || scene === "review" || scene === "release";
+  const fetches = scene === "push" || scene === "review";
   let dir: string | undefined;
   let sha: string | undefined;
-  // 統合チケットは claim が worktree を作らないので、from の先端の一時の worktree で回す（どこで回すかは model/promote.ts の checkRunsIn）
-  const temporary = workHandlingOf(ticket).checkRunsIn === "temporary_worktree";
-  if (temporary) {
+  const onBaseTip = releaseTip?.on === "base";
+  // 統合チケットは claim が worktree を作らないので、from の先端の一時の worktree で回す（どこで回すかは model/promote.ts の checkRunsIn）。
+  // done のチケットの release の場面は、base の先端を見るので、同じに一時の worktree で回す
+  const temporary = onBaseTip || workHandlingOf(ticket).checkRunsIn === "temporary_worktree";
+  if (releaseTip) sha = releaseTip.sha;
+  else if (temporary) {
     // 取り込む場面は、取り込んだリモートの先端を、リモートにない from は手元の先端を検証する（claim が起点を読む順と同じ）
     sha = fetches
       ? ((await reviewTip(ctx.repo, branch, { fetch: true }))?.sha ??
@@ -332,7 +479,7 @@ export async function judgeVerify(
       ? {
           kind: "temporary",
           of: `commit ${short(commit)} of ${branch}`,
-          note: ` (ran in a temporary worktree at the tip of ${branch}, which dg removed afterwards: a promote ticket has no worktree)`,
+          note: ` (ran in a temporary worktree at the tip of ${branch}, which dg removed afterwards: ${onBaseTip ? `${ticket.id} is done, so the release scene looks at the tip of its base` : "a promote ticket has no worktree"})`,
         }
       : {
           kind: "worktree",
@@ -532,10 +679,9 @@ async function runScene(ctx: CommandContext, run: SceneRun): Promise<VerifyOutco
     found ? { check, status: "reused", from: found } : { check, status: "pending" },
   );
   const passedRuns: VerifyRun[] = [];
-  // 対象ごとに覚える結果（commit と never の検証）と、tree で引く結果（tree の検証）。書くのは変えたときだけ
-  let own = [...remembered.own];
-  let ownChanged = false;
-  const fresh: StoredResult[] = [];
+  // never の検証の覚えた結果を、ファイルから除く
+  const forget = (check: VerifyCheck) =>
+    updateRecord(ctx, key, KEEP_RESULTS, (results) => withoutCommand(results, check.command));
   const settled = () =>
     steps.map((s): VerifyStep => (s.status === "pending" ? { ...s, status: "not_run" } : s));
   let ran = false;
@@ -554,11 +700,10 @@ async function runScene(ctx: CommandContext, run: SceneRun): Promise<VerifyOutco
         const { check } = step;
         const [program, ...args] = check.command;
         ran = true;
-        // never の検証は、回す前に前の結果を捨てる：落ちた後に、同じコミットの古い「通った」が関所に見えないように
-        if (reuseOf(check) === "never" && own.some((r) => sameCommand(r.command, check.command))) {
-          own = own.filter((r) => !sameCommand(r.command, check.command));
-          ownChanged = true;
-        }
+        const never = reuseOf(check) === "never";
+        // never の検証は、起動の前に前の結果をファイルから除く：落ちた後にも、回している途中で dg が止められた後にも、
+        // 古い「通った」が関所に見えないように
+        if (never) await forget(check);
         const startedMs = ctx.now().getTime();
         let out: Awaited<ReturnType<typeof runProcess>>;
         try {
@@ -573,6 +718,7 @@ async function runScene(ctx: CommandContext, run: SceneRun): Promise<VerifyOutco
             status: "error",
             reason: error instanceof Error ? error.message : String(error),
           };
+          if (never) await forget(check);
           return;
         }
         const finishedMs = ctx.now().getTime();
@@ -583,6 +729,8 @@ async function runScene(ctx: CommandContext, run: SceneRun): Promise<VerifyOutco
             code: out.code,
             tail: tailOf(out.stdout, out.stderr),
           };
+          // 回している間に並行の回が足した「通った」も除く：関所が見るのは、最後に終わった回の結果
+          if (never) await forget(check);
           return;
         }
         const seconds = secondsOf(startedMs, finishedMs);
@@ -599,11 +747,15 @@ async function runScene(ctx: CommandContext, run: SceneRun): Promise<VerifyOutco
           name: check.name,
           seconds,
         };
-        if (reuseOf(check) === "tree") fresh.push(result);
-        else {
-          own.push(result);
-          ownChanged = true;
-        }
+        // 通るたびに書く（後の検証が落ちても、dg が止められても、通った結果は残る）。tree で引く結果は対象をまたぐファイルに置く
+        if (reuseOf(check) === "tree")
+          await updateRecord(ctx, TREE_RESULTS, KEEP_TREE_RESULTS, (results) =>
+            withResult(results, result, "tree"),
+          );
+        else
+          await updateRecord(ctx, key, KEEP_RESULTS, (results) =>
+            withResult(results, result, "sha"),
+          );
         passedRuns.push({ scene, name: check.name, command: check.command, commit, seconds, at });
       }
     };
@@ -627,12 +779,6 @@ async function runScene(ctx: CommandContext, run: SceneRun): Promise<VerifyOutco
     } catch (error) {
       // 一時の worktree を作れない
       failure = error instanceof Error ? error.message : String(error);
-    }
-    if (ownChanged) await writeRecord(recordFile(ctx, key), own, KEEP_RESULTS);
-    if (fresh.length > 0) {
-      // tree で引く結果はほかの対象の検証も書くので、書く直前に読み直して足す（回している間に足された結果を消さない）
-      const file = recordFile(ctx, TREE_RESULTS);
-      await writeRecord(file, [...(await readRecord(file)).results, ...fresh], KEEP_TREE_RESULTS);
     }
     if (failure !== undefined)
       return unmet(

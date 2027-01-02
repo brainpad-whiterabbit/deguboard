@@ -213,7 +213,7 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 
 公開するコードと同じ tree で、全体の検査（`verify:full`）と `scan` が必ず通っているようにする。マージの検査は全体を回さないので、release と publish の場面の検証として dg が回す。通さずに公開する道は作らない。
 
-- **PR の作業**：`dg gate release <チケット>` を、push した先端で通す。通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で回し直す。通っていなければ、リリースの関所（`dg checkpoint release`）が拒む
+- **PR の作業**：`dg gate release <チケット>` を、push した先端で通す。通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で回し直す。通っていなければ、リリースの関所（`dg checkpoint release`）が拒む。関所を通す前に PR がマージされたときは、PR を作り直さず、同じコマンドを done のチケットに打つ（マージ後の base の先端で回す）
 - **`dg pr ready`・`dg pr merge`**：マージの検査（ready と merge の場面の検証）を回す。全体の検査の代わりには数えない
 - **マージ後**：タグを打つ前に `dg gate publish <Iteration>` を通す。main の tree が、`dg gate release` が通った先端の tree と同じなら、全体の検査は回し直さず、`scan` だけを回す。違うとき（検査の後に base を取り込み、回し直していないときなど）は、main の先端で全体の検査も回す。落ちたらタグを打たず、[「チケットと作業の流れ」](#チケットと作業の流れ)の全体が落ちたときの決まりに従う
 

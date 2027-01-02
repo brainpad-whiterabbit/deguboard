@@ -27,9 +27,13 @@ import { flowNext, type FlowNext } from "./flow.js";
 import {
   notRemembered,
   planVerify,
+  releaseTipOf,
   rememberedOf,
   sceneBaseOf,
   verifyDetail,
+  withoutCommand,
+  withResult,
+  type ReleaseTipFacts,
   type Remembered,
   type StoredResult,
 } from "./gate-check.js";
@@ -182,15 +186,19 @@ describe("関所が見る場面とチケット（checkpointSceneOf・releaseTick
     }
   });
 
+  const t = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    status: "in_progress" as const,
+    labels: ["release-s1"],
+    iteration: "s1" as const,
+    branch: id,
+    ...over,
+  });
+  const PROMOTE = { promote: { from: "s1-x", to: "main" } };
+  const seenOf = (tickets: unknown[]) =>
+    (releaseTicketsOf(tickets as never[], "s1") as unknown as { id: string }[]).map((x) => x.id);
+
   it("release の関所が見るのは、その Iteration のラベル release-<S> のチケットのうち、作業ブランチがあって終わっていないもの", () => {
-    const t = (id: string, over: Record<string, unknown> = {}) => ({
-      id,
-      status: "in_progress" as const,
-      labels: ["release-s1"],
-      iteration: "s1" as const,
-      branch: id,
-      ...over,
-    });
     const tickets = [
       t("t1"),
       t("t2", { status: "review" }),
@@ -199,9 +207,113 @@ describe("関所が見る場面とチケット（checkpointSceneOf・releaseTick
       t("t5", { labels: ["release-s2"] }),
       t("t6", { labels: [] }),
       t("t7", { iteration: "s2" }),
+      t("t8", PROMOTE),
     ];
-    const seen = releaseTicketsOf(tickets as never[], "s1") as unknown as { id: string }[];
-    expect(seen.map((x) => x.id)).toEqual(["t1", "t2"]);
+    // 終わっていないリリースの PR のチケットがあれば、done のもの（t3）は見ない。統合チケット（t8）は見る
+    expect(seenOf(tickets)).toEqual(["t1", "t2", "t8"]);
+  });
+
+  it("リリースの PR のチケット（統合チケットでないもの）が 1 つもなければ、統合チケットがあっても空を返す", () => {
+    expect(seenOf([t("t1", PROMOTE)])).toEqual([]);
+    // リリースの PR のチケットが未着手（作業ブランチなし）でも同じ
+    expect(seenOf([t("t1", PROMOTE), t("t2", { status: "todo", branch: undefined })])).toEqual([]);
+    // done の統合チケットは、リリースの PR のチケットに数えない
+    expect(seenOf([t("t1", { ...PROMOTE, status: "done" })])).toEqual([]);
+    expect(seenOf([])).toEqual([]);
+  });
+
+  it("終わっていないリリースの PR のチケットがなければ、done になったリリースの PR のチケット（作業ブランチか PR を持つ）を見る", () => {
+    expect(seenOf([t("t1", { status: "done" })])).toEqual(["t1"]);
+    expect(seenOf([t("t1", { status: "done", branch: undefined, pr: 7 })])).toEqual(["t1"]);
+    // 終わっていない統合チケットも、あわせて見る
+    expect(seenOf([t("t1", { status: "done" }), t("t2", PROMOTE)])).toEqual(["t2", "t1"]);
+    // PR を持たない公開のチケット（作業ブランチも PR もない）と、abandoned のものは見ない
+    expect(seenOf([t("t1", { status: "done", branch: undefined })])).toEqual([]);
+    expect(seenOf([t("t1", { status: "abandoned" })])).toEqual([]);
+  });
+});
+
+describe("release の場面で見る先端（releaseTipOf）", () => {
+  const A = "a".repeat(40);
+  const B = "b".repeat(40);
+  const of = (over: Partial<ReleaseTipFacts> = {}) =>
+    releaseTipOf({
+      done: false,
+      promote: false,
+      branch: "t2",
+      remote: true,
+      fetch: "ok",
+      tracked: A,
+      local: B,
+      ...over,
+    });
+
+  it("終わっていないチケットは、取り込んだ作業ブランチの先端を見る。リモートがなければ手元の先端", () => {
+    expect(of()).toEqual({ sha: A, branch: "t2", on: "work" });
+    expect(of({ remote: false, tracked: undefined })).toEqual({ sha: B, branch: "t2", on: "work" });
+    expect(of({ branch: undefined })).toEqual({ reason: "The ticket has no work branch" });
+    expect(of({ tracked: undefined })).toEqual({
+      reason: "Cannot read the latest commit of branch t2",
+    });
+  });
+
+  it("取り込めなかったときは、追跡 ref が残っていても今の先端とみなさず、理由を返す（統合チケットと done のチケットも同じ）", () => {
+    const failed = { fetch: { failed: "git fetch origin t2 failed: timeout" } };
+    for (const over of [{}, { promote: true }, { done: true }])
+      expect(of({ ...failed, ...over })).toEqual({
+        reason:
+          "Cannot fetch t2, so its current tip is unknown (git fetch origin t2 failed: timeout)",
+      });
+  });
+
+  it("リモートにないとわかったブランチは、統合チケットの from だけ手元の先端を見て、残った追跡 ref は見ない", () => {
+    expect(of({ fetch: "missing", promote: true })).toEqual({ sha: B, branch: "t2", on: "work" });
+    expect(of({ fetch: "missing", promote: true, local: undefined })).toEqual({
+      reason: "Cannot read the latest commit of branch t2",
+    });
+    expect(of({ fetch: "missing" })).toEqual({
+      reason: "Work branch t2 is not on the remote (push it first)",
+    });
+  });
+
+  it("done のチケットは、base の今の先端を見る（統合チケットでも、手元の先端は見ない）", () => {
+    expect(of({ done: true, branch: "main" })).toEqual({ sha: A, branch: "main", on: "base" });
+    expect(of({ done: true, branch: "main", remote: false })).toEqual({
+      sha: B,
+      branch: "main",
+      on: "base",
+    });
+    for (const promote of [false, true])
+      expect(of({ done: true, promote, branch: "main", fetch: "missing" })).toEqual({
+        reason: "Base branch main is not on the remote",
+      });
+  });
+});
+
+describe("覚えた結果の差分（withoutCommand・withResult）", () => {
+  const r = (sha: string, command: string[], tree = "t"): StoredResult => ({
+    sha,
+    tree,
+    command,
+    code: 0,
+    tail: "",
+    at: "2027-01-02T00:00:00.000Z",
+  });
+  const scan = ["mise", "run", "scan"];
+
+  it("withoutCommand は、そのコマンドの結果だけを除き、除くものがなければ同じ配列を返す（書かない印）", () => {
+    const results = [r("a", scan), r("a", ["x"]), r("b", scan)];
+    expect(withoutCommand(results, scan)).toEqual([r("a", ["x"])]);
+    expect(withoutCommand(results, ["y"])).toBe(results);
+  });
+
+  it("withResult は、同じ先の同じコマンドの前の結果を置き換え、ほかの結果は残す", () => {
+    const results = [r("a", scan), r("a", ["x"]), r("b", scan, "u")];
+    const fresh = { ...r("a", scan), at: "2027-01-02T01:00:00.000Z" };
+    expect(withResult(results, fresh, "sha")).toEqual([r("a", ["x"]), r("b", scan, "u"), fresh]);
+    // tree で引く結果は、コミットが違っても同じ tree なら置き換える
+    const onTree = r("c", scan, "u");
+    expect(withResult(results, onTree, "tree")).toEqual([r("a", scan), r("a", ["x"]), onTree]);
   });
 });
 
@@ -253,12 +365,16 @@ async function prepareRepo(f: Layout): Promise<void> {
   await git(f.cloneA, ["push", "-q", "origin", "t2"]);
 }
 
-/** 回るたびに回数のファイルに名前を 1 行足し、exit-<名前> のファイルの値（なければ 0）で終わる台本 */
+/**
+ * 回るたびに回数のファイルに名前を 1 行足し、exit-<名前> のファイルの値（なければ 0）で終わる台本。
+ * during-<名前> のファイルがあれば、終わる前にその中身を sh で実行する（回している間のファイルを見る・書き換えるテストが置く）
+ */
 async function scriptOf(root: string, name: string): Promise<string> {
   const script = path.join(root, `${name}.sh`);
+  const during = path.join(root, `during-${name}`);
   await writeFile(
     script,
-    `#!/bin/sh\necho ${name} >> '${path.join(root, "check-count")}'\nexit $(cat '${path.join(root, `exit-${name}`)}' 2>/dev/null || echo 0)\n`,
+    `#!/bin/sh\necho ${name} >> '${path.join(root, "check-count")}'\n[ -f '${during}' ] && . '${during}'\nexit $(cat '${path.join(root, `exit-${name}`)}' 2>/dev/null || echo 0)\n`,
     { mode: 0o755 },
   );
   return script;
@@ -302,7 +418,27 @@ async function withScenes(
     runCommand(checkpoint, c, { stage, targets: ["s1"], ...input });
   const records = () =>
     (ctx.store.require("iteration", "s1").data.checkpoints ?? []).map((r) => r.name);
-  return { f, ctx, lines, setCode, audit, release, pass, records };
+  /** 検証 name を回している間に sh で実行する文を置く（空なら外す） */
+  const during = (name: string, sh: string) => writeFile(path.join(f.root, `during-${name}`), sh);
+  /** 対象 key（チケットか Iteration の ID）の覚えた結果のファイルと、その中身（名前の並び） */
+  const recordFile = (key: string) => path.join(ctx.repo.localDir, "checks", `${key}.json`);
+  const remembered = async (file: string) =>
+    (JSON.parse(await readFile(file, "utf8")) as { results: StoredResult[] }).results.map(
+      (r) => r.name ?? r.command.join(" "),
+    );
+  return {
+    f,
+    ctx,
+    lines,
+    setCode,
+    audit,
+    release,
+    pass,
+    records,
+    during,
+    recordFile,
+    remembered,
+  };
 }
 
 describe("dg gate audit・release・publish（Iteration の場面と release の場面）", () => {
@@ -387,6 +523,85 @@ describe("dg gate audit・release・publish（Iteration の場面と release の
     await pushToMainFromB(f, "b.txt", "1");
     expect((await audit("publish")).passed).toBe(true);
     expect(await lines()).toEqual(["full", "fast", "fast", "scan", "scan", "full", "fast", "scan"]);
+  });
+
+  it("done のチケットの dg gate release は、base の今の先端を一時の worktree で検証する（リリースの PR が先にマージされた後）", async () => {
+    const { f, ctx, lines, release } = await withScenes({ release: "fast" });
+    expect((await release()).passed).toBe(true);
+    const merged = await pushToMainFromB(f, "merged.txt", "1");
+    await runCommand(ticketMove, ctx, { ticket: "t2", status: "done", override: "マージ済み" });
+    const view = await release();
+    expect(view).toMatchObject({ ticket: "t2", scene: "release", sha: merged, passed: true });
+    expect(view.conditions[0]!.detail).toMatch(
+      /fast \(.*\) passed in \d+ s \(ran in a temporary worktree at the tip of main, which dg removed afterwards: t2 is done, so the release scene looks at the tip of its base\)$/,
+    );
+    expect(await lines()).toEqual(["fast", "fast"]);
+  });
+
+  it("作業ブランチを取り込めないときは、手元に追跡 ref が残っていても dg gate release を通さない（覚えた結果も使わない）", async () => {
+    const { f, lines, release } = await withScenes({ release: "fast" });
+    expect((await release()).passed).toBe(true);
+    const url = (await git(f.cloneA, ["remote", "get-url", "origin"])).stdout.trim();
+    await git(f.cloneA, ["remote", "set-url", "origin", path.join(f.root, "no-such-remote")]);
+    const view = await release();
+    expect(view).toMatchObject({ passed: false, sha: null });
+    expect(view.conditions[0]!.detail).toMatch(
+      /^The verification of the release scene cannot be run: Cannot fetch t2, so its current tip is unknown \(git fetch origin t2 failed: /,
+    );
+    await git(f.cloneA, ["remote", "set-url", "origin", url]);
+    expect((await release()).passed).toBe(true);
+    expect(await lines()).toEqual(["fast"]);
+  });
+});
+
+describe("覚えた結果のファイル（never の結果を起動の前に除き、書くときは読み直して差分だけを当てる）", () => {
+  it("never の検証は、起動の前に前の「通った」をファイルから除く：回している途中で止められても、落ちても、古い結果が残らない", async () => {
+    const s = await withScenes({ release: "scan" });
+    const file = s.recordFile("t2");
+    expect((await s.release()).passed).toBe(true);
+    expect(await s.remembered(file)).toEqual(["scan"]);
+    // 回している間のファイルを写す：ここで dg が止められたら、残るのはこの中身
+    const seen = path.join(s.f.root, "seen.json");
+    await s.during("scan", `cp '${file}' '${seen}'\n`);
+    await s.setCode("scan", 1);
+    expect((await s.release()).passed).toBe(false);
+    expect(await s.remembered(seen)).toEqual([]);
+    expect(await s.remembered(file)).toEqual([]);
+  });
+
+  it("回している間にほかの dg gate が足した結果を消さず、ほかの回が除いた結果を書き戻さない", async () => {
+    const s = await withScenes({ release: ["scan", "fast"] });
+    const file = s.recordFile("t2");
+    const tip = await revOf(s.f.cloneA, "HEAD");
+    const other: StoredResult = {
+      sha: tip,
+      command: ["other"],
+      code: 0,
+      tail: "",
+      at: "2027-01-02T00:00:00.000Z",
+      name: "other",
+    };
+    // 1 回目：scan が通り、fast が落ちる（覚えるのは scan だけ）
+    await s.setCode("fast", 1);
+    expect((await s.release()).passed).toBe(false);
+    expect(await s.remembered(file)).toEqual(["scan"]);
+    // 2 回目：fast を回している間に、並行の回が scan の結果を除き（落ちた never）、別の結果を足したことにする。
+    // この回は始めに読んだ写し（古い scan を含む）を書き戻さず、自分の fast だけを足す
+    await s.setCode("fast", 0);
+    await s.during("fast", `printf '%s' '${JSON.stringify({ results: [other] })}' > '${file}'\n`);
+    expect((await s.release()).passed).toBe(true);
+    expect(await s.remembered(file)).toEqual(["other", "fast"]);
+    // scan の結果は除かれたままなので、関所は通さない
+    expect(await rejected(s.pass(s.ctx, "release"))).toMatchObject({
+      code: "REJECTED",
+      message: expect.stringMatching(/release scene \(scan\) has no passing result/),
+    });
+    // 3 回目：never の scan が落ちるときも、回している間に足された結果は残す
+    await s.during("fast", "");
+    await s.during("scan", `printf '%s' '${JSON.stringify({ results: [other] })}' > '${file}'\n`);
+    await s.setCode("scan", 1);
+    expect((await s.release()).passed).toBe(false);
+    expect(await s.remembered(file)).toEqual(["other"]);
   });
 });
 
@@ -486,8 +701,62 @@ describe("audit と release の関所は、場面の検証が今の先端で通�
     const { ctx, pass } = await withScenes({ release: "full" });
     await runCommand(ticketMove, ctx, { ticket: "t2", status: "abandoned", override: "やめる" });
     expect(await rejected(pass(ctx, "release"))).toMatchObject(
-      refused(/has no unfinished ticket labeled release-s1 with a work branch/),
+      refused(/s1 has no release PR's ticket \(a ticket labeled release-s1 that is not a promote/),
     );
+  });
+
+  it("release の関所：作業ブランチを取り込めないときは、手元の古い追跡 ref で通さずに拒む。取り込めるようになれば通す", async () => {
+    const { f, ctx, pass, records, release } = await withScenes({ release: "full" });
+    expect((await release()).passed).toBe(true);
+    const url = (await git(f.cloneA, ["remote", "get-url", "origin"])).stdout.trim();
+    await git(f.cloneA, ["remote", "set-url", "origin", path.join(f.root, "no-such-remote")]);
+    const rejection = await rejected(pass(ctx, "release"));
+    expect(rejection).toMatchObject(
+      refused(
+        /^The release checkpoint is not passed, and nothing was recorded: the tip to look at for t2 cannot be read \(Cannot fetch t2, so its current tip is unknown /,
+      ),
+    );
+    expect(rejection!.detail).toContain("dg --json --actor agent gate release t2");
+    await git(f.cloneA, ["remote", "set-url", "origin", url]);
+    await pass(ctx, "release");
+    expect(records()).toEqual(["release"]);
+  });
+
+  it("リリースの PR が関所より先にマージされた（チケットが done）：マージ後の base の先端を見る。tree で使い回す検証は、PR の先端で通っていればそのまま通す", async () => {
+    const { f, ctx, pass, records, release, lines } = await withScenes({ release: "full" });
+    const tip = await revOf(f.cloneA, "HEAD");
+    expect((await release()).passed).toBe(true);
+    // squash マージ：base に、PR の先端と同じ tree の別のコミットができ、チケットは done になる
+    const squash = (
+      await git(f.cloneA, ["commit-tree", `${tip}^{tree}`, "-p", "origin/main", "-m", "squash"])
+    ).stdout.trim();
+    await git(f.cloneA, ["push", "-q", "origin", `${squash}:refs/heads/main`]);
+    await runCommand(ticketMove, ctx, { ticket: "t2", status: "done", override: "マージ済み" });
+    await pass(ctx, "release");
+    expect(records()).toEqual(["release"]);
+    expect(await lines()).toEqual(["full"]);
+  });
+
+  it("リリースの PR が先にマージされ、base の先端で通った結果がなければ拒み、dg gate release <done のチケット> を示す。回せば通せる", async () => {
+    const { f, ctx, pass, records, release, lines } = await withScenes({ release: "fast" });
+    const merged = await pushToMainFromB(f, "merged.txt", "1");
+    await runCommand(ticketMove, ctx, { ticket: "t2", status: "done", override: "マージ済み" });
+    const rejection = await rejected(pass(ctx, "release"));
+    expect(rejection).toMatchObject(
+      refused(
+        new RegExp(
+          `the verification of the release scene \\(fast\\) has no passing result remembered for the current tip of main, the base of t2, which is done \\(${merged.slice(0, 8)}\\)$`,
+        ),
+      ),
+    );
+    // 示すコマンドは、済んだリリースの PR を作り直させず、そのまま打てば抜けられる
+    expect(rejection!.detail).toContain("Run dg --json --actor agent gate release t2");
+    expect(rejection!.detail).not.toContain("File and claim");
+    expect(records()).toEqual([]);
+    expect(await release()).toMatchObject({ sha: merged, passed: true });
+    await pass(ctx, "release");
+    expect(records()).toEqual(["release"]);
+    expect(await lines()).toEqual(["fast"]);
   });
 
   it("never の検証は、その先端で最後に回した回が通っていれば関所が通し、回し直して落ちれば拒む", async () => {
