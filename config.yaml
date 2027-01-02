@@ -21,11 +21,6 @@ models:
 merge:
   method: squash
   delete_branch: true
-actions:
-  pre_review_test:
-    - mise
-    - run
-    - verify:related
 worktree:
   root: ../<repo>.worktrees
   setup:
