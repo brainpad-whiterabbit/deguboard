@@ -1999,8 +1999,23 @@ describe("PreToolUse（AG-10・t532）", () => {
       "gh -R o/dg pr merge 1",
       "gh --repo me/foo-dg pr ready 1",
       "gh pr -R o/dg merge 1",
+      // gh と別の区切りにある、リポジトリ名の dg（URL の一部と -R・--repo の値は、dg のコマンドの形として除かない。t1670）
+      "URL=repos/o/dg/pulls/12/merge; gh api -X PUT $URL",
+      'subprocess.run([\n  "gh", "api",\n  "repos/o/dg/pulls/12/merge",\n])',
+      "echo -R o/dg merge 1 | xargs gh pr",
+      "echo --repo=o/dg merge 1 | xargs gh pr",
+      "echo -Ro/dg merge 1 | xargs gh pr",
+      // dg の語と merge の間にオプションでない語がある形と、merge が語の一部の形は除かない
+      "echo dg x merge 1 | xargs gh pr",
+      "gh pr view 1 && mise run dg -- gate merge t1",
+      "gh pr view 1 && mise run dg -- --json --actor agent gate merge t1",
+      "gh pr view 1 && xdg merge",
+      "gh pr view 1 && dg-tool merge",
+      // dg merge を除いても、gh api の同じ操作は元の文字列で止める
+      "dg merge t1 && gh api -X PUT repos/o/r/pulls/1/merge",
       // dg の語の後でも、gh の語を越えては除かない
       "dg sync $(gh pr merge 1)",
+      "dg --x gh merge pr",
       // gh api の同じ操作
       "gh api -X PUT repos/o/r/pulls/482/merge",
       "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
@@ -2053,6 +2068,14 @@ describe("PreToolUse（AG-10・t532）", () => {
       // PR を読む gh と続けて打った dg merge（pr の語は gh の側にしかない）
       "gh pr view 5 --json state && mise run dg -- --json --actor agent merge t545 --approved-by human",
       "python3 scripts/x.py && gh pr view 5 --json mergeable",
+      // パスで呼ぶ dg と、引用符で囲んだパス
+      "gh pr view 5 && node packages/cli/bin/dg.js --json --actor=agent ready t1",
+      "gh pr view 5 && ./node_modules/.bin/dg merge t1",
+      "gh pr view 5; /usr/local/bin/dg merge t1",
+      'gh pr view 5 && node "$WT/packages/cli/bin/dg.js" -- merge t1',
+      "(gh pr view 5; dg merge)",
+      // パスとブランチ名の一部の ready・merge は語でない
+      "gh pr view 1 && git -C /x/t1670-unify-ready-merge status",
       // gh の語がなければ、pr・merge の語があっても通す
       'git commit -m "dg merge で PR を進める"',
       "git merge origin/main && echo pr",

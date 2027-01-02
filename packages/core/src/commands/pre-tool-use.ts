@@ -25,12 +25,17 @@ export function touchesDataDir(command: string): boolean {
 const GH_API_ADVANCE =
   /pulls\/[^/\s]+\/merge\b|mergePullRequest|markPullRequestReadyForReview|enablePullRequestAutoMerge/;
 /**
- * 正しい道の dg ready・dg merge（mise run dg -- merge・dg.js も。dg の語から、同じ区切りの中の最初の ready か merge の語まで）。
- * 区切り（; & | 改行）と gh の語を越えない。dg の語と ready・merge の間には --json・--actor agent のようなオプションが入るので、
- * 間の語は見ない：dg gate merge・dg guide … merge のような、ほかの dg のコマンドの ready・merge の語も除く（どれも gh を進めない）。
- * 同じ区切りの中で前に gh の語があるもの（gh -R o/dg pr merge）は、gh の引数の dg なので除かない（advancesPrOutsideDg）
+ * 正しい道の dg ready・dg merge の形（mise run dg -- merge・node …/dg.js ready も）。dg・ready・merge はどれも区切られた語で、
+ * dg（パスで呼んでもよい。1 つ目の組がそのパス）と ready・merge の間に入るのは、オプション（-- と、- で始まる語と、その値の 1 語）だけ。
+ * 間の語を問わずに除くと、URL やリポジトリ名の一部の dg から後ろの merge までが消え、gh の直接の操作を取りこぼす（t1670）。
+ * dg gate merge・dg guide … merge はこの形に当たらないので除かない（gh の読むだけのコマンドと続けて打つと止まる）。
+ * オプションが値を取るかは見分けないので、値のないオプションの直後の語（dg --json gate merge の gate）は値として読む。
+ * 区切り（; & | 改行）を越えない。この形のうち除かないものは advancesPrOutsideDg が決める
  */
-const DG_ADVANCE = /\bdg(?:\.js)?\b(?:(?!\bgh\b)[^;&|\n])*?\b(?:ready|merge)\b/g;
+const DG_ADVANCE =
+  /(?<![\w.$~{}/-])((?:[\w.$~{}/-]*\/)?)dg(?:\.js)?["']?(?:[ \t]+(?:--(?=[ \t])|-(?!-[ \t])[^\s;&|]*(?:[ \t]+[^-\s;&|][^\s;&|]*)?))*?[ \t]+(?:ready|merge)(?=$|[\s"'`)\]};&|])/g;
+/** gh の -R・--repo の値が始まる所（-R o/dg・--repo=o/dg） */
+const GH_REPO_VALUE = /(?:^|\s)(?:-R|--repo)[=\s]\s*["']?$/;
 /** 取り消しの gh pr ready --undo（-- の後の --undo はフラグでなく引数なので、-- を越えない。--undo=false も除かない） */
 const GH_READY_UNDO = /\bgh\s+pr\s+ready\b(?:(?!\s--(?:\s|$))[^;&|\n])*\s--undo(?=\s|$)/g;
 /** 語に分ける区切り（英数字・_・.・/・- のほかすべて。引用符・\・=・括弧・任意の言語の配列の記号も区切る） */
@@ -51,22 +56,23 @@ const isGh = (w: string) => /(^|\/|^-[A-Za-z]*)gh$/.test(w);
 export function advancesPrOutsideDg(command: string): boolean {
   const text = command.replace(/\\\n/g, " ");
   const words = (t: string) => t.split(WORD_SPLIT).filter((w) => w !== "");
+  // dg の形でも、dg がコマンドでなく gh の引数なら除かない：同じ区切りの中で前に gh の語がある（gh pr -R o/dg merge）、
+  // - で始まる語の一部（-Ro/dg）、-R・--repo の値（echo -R o/dg merge 1 | xargs gh pr）、形の中に gh の語がある
   const rest = text
-    .replace(DG_ADVANCE, (m: string, at: number) =>
-      words(
-        text
-          .slice(0, at)
-          .split(/[;&|\n]/)
-          .pop()!,
-      ).some(isGh)
+    .replace(DG_ADVANCE, (m: string, dgPath: string, at: number) => {
+      const before = text.slice(0, at);
+      return dgPath.startsWith("-") ||
+        GH_REPO_VALUE.test(before) ||
+        words(before.split(/[;&|\n]/).pop()!).some(isGh) ||
+        words(m).some(isGh)
         ? m
-        : " ",
-    )
+        : " ";
+    })
     .replace(GH_READY_UNDO, " ");
   const all = words(rest);
   if (!all.some(isGh)) return false;
-  // GraphQL の mutation は括弧を含むので、語に分けずに全体で見る
-  if (GH_API_ADVANCE.test(rest)) return true;
+  // GraphQL の mutation は括弧を含むので、語に分けずに全体で見る。dg の形を除く前の文字列で照らす（URL の中の dg・merge を除かない）
+  if (GH_API_ADVANCE.test(text)) return true;
   return all.includes("pr") && all.some((w) => w === "merge" || w === "ready");
 }
 
