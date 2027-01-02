@@ -2,17 +2,19 @@ ticket: t1624
 rounds:
   - at: 2027-01-02T15:54:49Z
     findings:
-      - severity: heavy
-        category: bug
-        cause: implementation
-        file: packages/web/src/store.tsx
-        line: 109
-        reason: workflow.show の形を変えた（diagram.stages[].scenes と verifications を必須で足した）のに、前回の一覧を残す鍵 SNAPSHOT_KEY が store.snapshot.v5 のまま。同じ鍵は公開済みの v2.5.0・v2.6.0 も使い、そこに残った workflow には scenes も verifications もない。更新の後に左パネルを開くと、store はその cache を読み終えた一覧として先に描く（store.tsx の 214・219 行と loaded）。読み直しが終わる前に設定画面の Workflow のタブを開くと、config-workflow.tsx の stage.scenes.map が undefined を読んで例外になり、ErrorBoundary がないので画面が消える。読み直しが失敗した場合（workflow.yaml の誤りなど）は cache のままなので、開くたびに起きる。鍵のコメントの規則（core が返す Workflow の形が変わったら番号を上げる）にも反する
-        fix: SNAPSHOT_KEY を store.snapshot.v6 に、OLD_SNAPSHOT_KEY を store.snapshot.v5 に上げる（項目を省略可能にはしない）
       - severity: light
         category: mismatch with the references section
         cause: ticket
         file: packages/core/src/commands/workflow.ts
         line: 37
         reason: 参考の節にない範囲へ広がっている：packages/core の workflow.show・diagram・resolve・model/verify・model/config・guide-config.md、packages/cli の output.ts、web の styles.css・types.ts・l10n-en.ts、scripts/lib/screen-tests.mjs、test/layout・test/vscode。参考の l10n-core.ts と ADR-027 は変えていない。表示の元を core に置く規約に沿った広がりで、範囲外の機能は見当たらない
+        fix: 直さなくてよい。チケットの参考の節を実際の範囲に合わせるなら、人の判断で直す
+  - at: 2027-01-02T16:04:35Z
+    findings:
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/web/src/store.tsx
+        line: 109
+        reason: 1 回目の手直しで、参考の節にない packages/web/src/store.tsx と store-cache.test.tsx に新しく広がった。workflow.show の形を変えたことに伴う cache の鍵の番号上げで、必要な変更
         fix: 直さなくてよい。チケットの参考の節を実際の範囲に合わせるなら、人の判断で直す
