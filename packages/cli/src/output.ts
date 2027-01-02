@@ -183,7 +183,8 @@ function rowKey(key: string | null): string {
 /**
  * dg workflow show の diagram を表にする：段階の表（進む順。外した段階も skipped: true で残る）、実装の段階の中の
  * Status と境目の表（work_steps。境目は from → to）、流れの外の動きの表、カンバンの管理の表。セルは sections の行のキー
- * （段階の targets は流れの対象の種類、流れの外の動きの from と to は Status を、", " で並べる）
+ * （段階の targets は流れの対象の種類、流れの外の動きの from と to は Status を、", " で並べる）。検証を回す場面は、段階の表では
+ * scenes の列に、実装の段階の中では work_steps の行に出す
  */
 function diagramTables(diagram: WorkflowDiagram): Row {
   return {
@@ -195,6 +196,7 @@ function diagramTables(diagram: WorkflowDiagram): Row {
       decide: rowKey(s.decide),
       // 対象の種類を選ばない段階（null）は -
       targets: s.targets?.join(", ") ?? "-",
+      scenes: s.scenes.map((c) => c.verify).join(", ") || "-",
     })),
     work_steps: diagram.stages
       .flatMap((s) => s.steps ?? [])
@@ -205,16 +207,19 @@ function diagramTables(diagram: WorkflowDiagram): Row {
               at: step.status,
               label: step.label,
               wip: rowKey(step.wip),
-              // 表の列は最初の行の鍵で決まるので、Status の行も境目の列を（空で）持つ
+              // 表の列は最初の行の鍵で決まるので、Status の行も境目と場面の列を（空で）持つ
               requires: undefined,
               decide: undefined,
+              verify: undefined,
             }
-          : {
-              kind: step.kind,
-              at: `${step.from} → ${step.to}`,
-              requires: step.requires,
-              decide: step.decide,
-            },
+          : step.kind === "scene"
+            ? { kind: step.kind, at: step.scene, verify: step.verify }
+            : {
+                kind: step.kind,
+                at: `${step.from} → ${step.to}`,
+                requires: step.requires,
+                decide: step.decide,
+              },
       ),
     exceptions: diagram.exceptions.map((e) => ({
       move: e.move,

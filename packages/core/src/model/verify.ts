@@ -78,6 +78,11 @@ export function verifyEntryOf(command: readonly string[], reuse: VerifyReuse): V
   return reuse === DEFAULT_VERIFY_REUSE ? [...command] : { command: [...command], reuse };
 }
 
+/** config の項目の鍵のうち、検証のコマンドを読み書きするもの。使い回し方を添えた形は、値を読める鍵が command の下になる */
+export function verifyCommandKey(name: string, entry: VerifyEntry): string {
+  return isCommand(entry) ? `verify.${name}` : `verify.${name}.command`;
+}
+
 /** Workflow の verify：場面 → config の verify の名前（書いた順に回す）。書いていない場面は持たない */
 export type VerifyAssignment = Partial<Record<VerifyScene, readonly string[]>>;
 
@@ -200,6 +205,39 @@ export function unknownVerifyNames(
       .filter((name) => !Object.hasOwn(verify, name))
       .map((name) => unknownNameMessage(scene, name, verify)),
   );
+}
+
+/**
+ * Workflow のどれかの場面が指している検証の 1 つ（dg workflow show の verifications。設定画面は写すだけ）。
+ * state は、defined が config の verify にある、undefined が名前がない、unreadable が config.yaml を読めず、あるかもわからない。
+ * command（引数の配列）と config_key（そのコマンドを持つ config の項目の鍵）は、defined でなければ null
+ */
+export interface AssignedVerification {
+  name: string;
+  state: "defined" | "undefined" | "unreadable";
+  command: string[] | null;
+  config_key: string | null;
+}
+
+/** Workflow の verify が指している検証を、場面の順（場面の中は書いた順）に、名前ごとに 1 つ返す */
+export function assignedVerifications(
+  config: VerifySettings["config"],
+  assignment: VerifyAssignment,
+): AssignedVerification[] {
+  const names = new Set(VERIFY_SCENES.flatMap((scene) => assignment[scene] ?? []));
+  return [...names].map((name) => {
+    if (config.kind === "unreadable")
+      return { name, state: "unreadable", command: null, config_key: null };
+    const entry = Object.hasOwn(config.verify, name) ? config.verify[name] : undefined;
+    return entry === undefined
+      ? { name, state: "undefined", command: null, config_key: null }
+      : {
+          name,
+          state: "defined",
+          command: verifyCommandOf(entry),
+          config_key: verifyCommandKey(name, entry),
+        };
+  });
 }
 
 /** config の verify の名前を指している場面（dg config unset が、指されている名前を消す前に止めるのに使う） */

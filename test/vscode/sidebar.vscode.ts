@@ -170,9 +170,11 @@ beforeAll(async () => {
       }),
     { message: "s1 の base を dg が作った記録を書く" },
   );
-  // 設定画面に検証のコマンド（verify.<名前>。名前ごとに 1 行出る）を出して撮るため、名前を 1 つ書く
+  // 設定画面に検証のコマンド（verify.<名前>。名前ごとに 1 行出る）を出して撮るため、名前を 2 つ書く
   await runCommand(configSet, ctx, { key: "verify.fast", value: ["mise", "run", "verify:fast"] });
-  // 設定画面の Workflow のタブを撮るため、既定と違う値（WIP の上限・リリースの段階）と独自の段階を workflow.yaml に書く。
+  await runCommand(configSet, ctx, { key: "verify.scan", value: ["mise", "run", "scan"] });
+  // 設定画面の Workflow のタブを撮るため、既定と違う値（WIP の上限・リリースの段階）と独自の段階と、検証が 1 つの場面と 2 つの場面を
+  // workflow.yaml に書く（ほかの場面は割り当てなし）。
   // リリースの段階は既定（packages/core/src/workflow/resolve.ts）と違う決め方にし、行に変更ありの印を出す。
   // 既定が変わってこの値と同じになると印が出ず、設定画面のテストが待ち続けるので、そのときはここを直す。
   // ほかの画面を変えないよう、Status の表示名と境目は既定のままにする
@@ -187,6 +189,7 @@ beforeAll(async () => {
           guide: "docs/flow/deploy-staging.md",
         },
       },
+      verify: { push: "fast", publish: ["fast", "scan"] },
     },
   });
   display = await ensureDisplay();
@@ -982,7 +985,8 @@ describe("VS Code の実機の左パネル", () => {
       await access(shot.sidebar);
     }
     // Workflow のタブ（読むだけ）：図の頭と、既定と違う行と独自の段階のある図の下の方と、行を開いたところと、
-    // 図の下の流れの外の動きとカンバンの管理の行と、検索で当たった行の数を出して当たらない行を薄くしたところを撮る。入力欄は検索だけ
+    // 図の下の流れの外の動きとカンバンの管理の行と、検索で当たった行の数を出して当たらない行を薄くしたところと、
+    // 検証の場面の行（割り当てのない場面と、2 つの場面）を撮る。入力欄は検索だけ
     await sidebar.locator("#config-tab-workflow").click();
     const flow = sidebar.locator('section[data-section="flow"]');
     await flow.locator('[data-row="stage-deploy-staging"] .config-custom-stage').waitFor();
@@ -1002,6 +1006,8 @@ describe("VS Code の実機の左パネル", () => {
     for (const [name, selector, block, open, query] of [
       ["config-workflow", 'section[data-section="flow"]', "start", null, ""],
       ["config-workflow-flow", '[data-row="skip"]', "end", null, ""],
+      ["config-workflow-verify", '[data-row="scene-ready"]', "center", null, ""],
+      ["config-workflow-verify-publish", '[data-row="scene-publish"]', "center", null, ""],
       ["config-workflow-open", '[data-row="stage-deploy-staging"]', "center", "stage-release", ""],
       ["config-workflow-governance", 'section[data-section="governance"]', "end", null, ""],
       ["config-workflow-search", ".config-tools", "start", null, "release"],
@@ -1021,6 +1027,21 @@ describe("VS Code の実機の左パネル", () => {
         const shot = await host.screenshot(name, theme);
         await access(shot.sidebar);
       }
+    }
+    // 検証のコマンドを押すと、検索を外して設定のタブへ移り、その検証の欄が見える場所に出てフォーカスが移る
+    await flow.locator('[data-row="scene-publish"] [data-check="scan"] button').click();
+    const scan = sidebar.locator('.config-field[data-key="verify.scan"]');
+    await expect.poll(() => scan.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    const [row, view] = await Promise.all([
+      scan.boundingBox(),
+      sidebar.locator("main.page").boundingBox(),
+    ]);
+    expect(row!.y).toBeGreaterThanOrEqual(view!.y);
+    expect(row!.y + row!.height).toBeLessThanOrEqual(view!.y + view!.height);
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-workflow-to-field", theme);
+      await access(shot.sidebar);
     }
     await sidebar.locator("body").evaluate(() => {
       location.hash = "#/board";

@@ -106,9 +106,9 @@ interface Snapshot {
  * cache の置き場の鍵。形（core が返す一覧と Workflow の形を含む）が変わったら、項目を省略可能にせず番号を上げて古いものを読まない。
  * 本番で使うのはこのファイルだけ。export するのは、テストが今の鍵で cache を用意して読むため（番号を上げてもテストを直さずに済む）
  */
-export const SNAPSHOT_KEY = "store.snapshot.v5";
+export const SNAPSHOT_KEY = "store.snapshot.v6";
 /** 公開済みの版が残した鍵。読み直しの書き込みのときに消し、保存量を増やさない */
-const OLD_SNAPSHOT_KEY = "store.snapshot.v4";
+const OLD_SNAPSHOT_KEY = "store.snapshot.v5";
 
 export interface Notice {
   kind: "error" | "info";

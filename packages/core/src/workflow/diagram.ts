@@ -3,6 +3,7 @@
 // 値は持たず、sections の行のキー（WorkflowRow の key）だけを指す：値・既定・既定と違うかは、行から引く
 
 import type { Status } from "../model/common.js";
+import { VERIFY_SCENES, type VerifyScene } from "../model/verify.js";
 import {
   BOUNDARIES,
   DECISIONS,
@@ -40,6 +41,13 @@ export interface DiagramBoundary {
   decide: string;
 }
 
+/** 検証を回す場面。verify は、その場面で回す検証の名前の行のキー */
+export interface DiagramScene {
+  kind: "scene";
+  scene: VerifyScene;
+  verify: string;
+}
+
 /** 流れの段階 1 つ */
 export interface DiagramStage {
   /** 段階の名前（同梱の段階か、独自の段階の名前） */
@@ -57,8 +65,10 @@ export interface DiagramStage {
    * 割り当ては、対象が Iteration の流れでは返らない（値は呼ぶ側が渡す。commands/flow.ts の assignTargetKinds が規則から求める）
    */
   targets: FlowTargetKind[] | null;
-  /** 実装の段階（work）だけが持つ：チケットの Status と境目を、進む順に交互に並べたもの */
-  steps?: (DiagramStatus | DiagramBoundary)[];
+  /** この段階で検証を回す場面（進む順）。実装の段階の場面は steps の中にあるので、ここは空 */
+  scenes: DiagramScene[];
+  /** 実装の段階（work）だけが持つ：チケットの Status と境目を、進む順に交互に並べ、その間に検証を回す場面を入れたもの */
+  steps?: (DiagramStatus | DiagramScene | DiagramBoundary)[];
 }
 
 /**
@@ -81,7 +91,7 @@ export interface DiagramGovernance {
 }
 
 /**
- * Workflow の図の並び。sections のどの行のキーも、stages（段階の enter・decide と、実装の steps）・exceptions・governance・skip の
+ * Workflow の図の並び。sections のどの行のキーも、stages（段階の enter・decide・scenes と、実装の steps）・exceptions・governance・skip の
  * どれか 1 か所にだけ出る（workflowDiagramKeys が並べ、テストが独自の段階と skip のある Workflow で確かめる）
  */
 export interface WorkflowDiagram {
@@ -95,6 +105,32 @@ export interface WorkflowDiagram {
 
 /** 境目がつなぐ Status を進む順に（todo → in_progress → review → done） */
 const FORWARD_STATUSES: readonly Status[] = [BOUNDARIES[0].from, ...BOUNDARIES.map((b) => b.to)];
+
+type ScenePlace = Status | (typeof FLOW_BUNDLED_STAGES)[number];
+
+/**
+ * 検証を回す場面の、図の中の場所。Status なら実装の段階の中でその Status にいる間（次の境目の前）、段階ならその段階（名前は重ならない）。
+ * dg ready は検証を通してからチケットを review に移すので、push・review・ready は in_progress、merge は review の間に回る。
+ * 同じ場所の場面は VERIFY_SCENES の順に並ぶ
+ */
+const SCENE_PLACES: Record<VerifyScene, ScenePlace> = {
+  push: "in_progress",
+  review: "in_progress",
+  ready: "in_progress",
+  merge: "review",
+  audit: "audit",
+  release: "release",
+  publish: "release",
+};
+
+/** その場所で検証を回す場面 */
+function scenesAt(place: ScenePlace): DiagramScene[] {
+  return VERIFY_SCENES.filter((scene) => SCENE_PLACES[scene] === place).map((scene) => ({
+    kind: "scene",
+    scene,
+    verify: K.verify(scene),
+  }));
+}
 
 /**
  * 補った Workflow から図の並びを作る（git・ファイルを読まない）。
@@ -111,10 +147,11 @@ export function workflowDiagram(
     label: K.label(status),
     wip: withWip.has(status) ? K.wip(status) : null,
   });
-  const steps: (DiagramStatus | DiagramBoundary)[] = FORWARD_STATUSES.flatMap((s, i) => {
+  const steps: NonNullable<DiagramStage["steps"]> = FORWARD_STATUSES.flatMap((s, i) => {
     const b = BOUNDARIES[i];
     return [
       { kind: "status" as const, ...statusOf(s) },
+      ...scenesAt(s),
       ...(b
         ? [
             {
@@ -141,6 +178,7 @@ export function workflowDiagram(
       enter: K.hasEnter(id) ? K.enter(id) : null,
       decide: K.hasDecide(id) ? K.stage(id) : null,
       targets: id === "assign" ? assignTargets : null,
+      scenes: scenesAt(id),
       ...(id === "work" ? { steps } : {}),
     },
     // 同じ after の独自の段階は書いた順（dg flow next が返す順と同じ。commands/flow.ts の flowStageOf）
@@ -153,6 +191,7 @@ export function workflowDiagram(
         enter: K.enter(c.id),
         decide: K.stage(c.id),
         targets: null,
+        scenes: [],
       })),
   ]);
   return {
@@ -184,8 +223,13 @@ export function workflowDiagramKeys(diagram: WorkflowDiagram): string[] {
       stage.enter,
       stage.decide,
       ...(stage.steps ?? []).flatMap((step) =>
-        step.kind === "status" ? ofStatus(step) : [step.requires, step.decide],
+        step.kind === "status"
+          ? ofStatus(step)
+          : step.kind === "scene"
+            ? [step.verify]
+            : [step.requires, step.decide],
       ),
+      ...stage.scenes.map((s) => s.verify),
     ]),
     diagram.skip,
     ...diagram.exceptions.flatMap((e) => [e.decide, ...(e.status ? ofStatus(e.status) : [])]),

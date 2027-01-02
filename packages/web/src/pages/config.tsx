@@ -420,14 +420,18 @@ export function ConfigPage() {
   const [query, setQuery] = useState("");
   /** 検索欄の横の絞り込み。検索と重ねて当てる（設定のタブだけ） */
   const [filter, setFilter] = useState<FieldFilter>("all");
-  /** 足した行の欄に、描いた後で移すフォーカスの先（足した項目のキー） */
-  const [noteFocus, setNoteFocus] = useState<string | null>(null);
+  /** 描いた後でフォーカスを移す先の項目のキー（足した差し込み先の行と、Workflow のタブから移る項目の欄） */
+  const [fieldFocus, setFieldFocus] = useState<string | null>(null);
   useEffect(() => {
-    if (noteFocus === null) return;
-    document.getElementById(inputId(noteFocus))?.focus();
+    // 設定を読み終える前は欄がまだないので、読めて描かれるまで待つ
+    if (fieldFocus === null || view === null) return;
+    const input = document.getElementById(inputId(fieldFocus));
+    input?.focus();
+    // focus だけだと欄が画面の下の端に出て、名前や要約が見えないことがある
+    input?.closest(".config-field")?.scrollIntoView?.({ block: "nearest" });
     // oxlint-disable-next-line react/set-state-in-effect
-    setNoteFocus(null);
-  }, [noteFocus]);
+    setFieldFocus(null);
+  }, [fieldFocus, view]);
   /** 人が開け閉めした節（見た目の状態に残す。sectionOpen） */
   const [storedOpen, setStoredOpen] = useUiState<ConfigSectionsOpen>(CONFIG_SECTIONS_KEY, {});
   const stored: ConfigSectionsOpen =
@@ -472,6 +476,16 @@ export function ConfigPage() {
     setTab(next);
     config.reset();
     setSearchClosed({ query: "", filter: "all", ids: new Set() });
+    setFieldFocus(null);
+  };
+
+  /** Workflow のタブから、設定のタブの 1 つの項目の欄へ移る。行が隠れないよう、検索と絞り込みを外し、その節を開く */
+  const openField = (key: string) => {
+    switchTab(SETTINGS_TAB);
+    setQuery("");
+    setFilter("all");
+    setStoredOpen({ ...stored, [groupOf(key, branching?.keys ?? [])]: true });
+    setFieldFocus(key);
   };
 
   /** 欄の値を変えたとき（書き先と確かめるかは config-source.ts が決める） */
@@ -651,7 +665,7 @@ export function ConfigPage() {
           </div>
         )}
         {tab === WORKFLOW_TAB ? (
-          <WorkflowPanel workflow={store.workflow} query={query} />
+          <WorkflowPanel workflow={store.workflow} query={query} onOpenField={openField} />
         ) : (
           settingsBody()
         )}
@@ -851,7 +865,7 @@ export function ConfigPage() {
               disabled={pending !== null}
               onAdd={(key) => {
                 config.addNote(key);
-                setNoteFocus(key);
+                setFieldFocus(key);
               }}
             />
           ) : null

@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  assignedVerifications,
   branchingGraphOf,
   configFields,
   decideBranchingSet,
@@ -361,6 +362,7 @@ const SCENES: Scene[] = [
             "deploy-staging": { decide: "human_only", after: "audit", guide: "docs/deploy.md" },
             skip: ["retro"],
           },
+          verify: { push: "fast", publish: ["fast", "gone"] },
         }) as WorkflowDefinition,
       );
       client.handlers["workflow.show"] = (input) => ({
@@ -369,6 +371,10 @@ const SCENES: Scene[] = [
         sections: workflowSections(resolved),
         diagram: workflowShowDiagram(resolved),
         effects: decisionEffects(),
+        verifications: assignedVerifications(
+          { kind: "read", verify: { fast: ["mise", "run", "verify:fast"] } },
+          resolved.verify,
+        ),
       });
       return client;
     },

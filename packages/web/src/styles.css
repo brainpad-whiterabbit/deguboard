@@ -3695,6 +3695,7 @@ button.row-label.label-procedure[aria-pressed="true"] {
 /* 検索に当たらない行。文字だけを薄くし、流れの線（.config-flow-rail）はつながりが読めるよう薄くしない。
    当たらない行も押せるので、キーボードで選んだ間は枠が見えるよう薄くしない */
 .config-flow-row.dim > .config-flow-head:not(:focus-visible),
+.config-flow-row.dim > .config-flow-checks:not(:focus-within),
 .config-flow-row.dim > .config-flow-values:not(:focus-within) {
   opacity: 0.35;
 }
@@ -3726,6 +3727,10 @@ button.config-flow-head:focus-visible {
 /* 列が 1 つの行は、名前が残りの幅を取る */
 .config-flow-head.wide > :first-child {
   grid-column: 1 / 3;
+}
+/* 右の列に出すもののない行（検証を割り当てた場面）は、名前が行の幅を取る */
+.config-flow-head.wide > :only-child {
+  grid-column: 1 / -1;
 }
 /* 見出しは左パネルの幅の列で 2 行に折り返しうる。分かれる曲線（Rail）は 30px なので、2 行でも行を 30px に収めて、次の行のチケットの線とつなげる */
 .config-flow-heads .config-flow-head {
@@ -3835,6 +3840,21 @@ button.config-flow-head:focus-visible {
   fill: none;
   stroke: var(--vscode-foreground);
   stroke-width: 2;
+}
+/* 場面に割り当てた検証：名前とコマンド。行の頭の下に、閉じていても出す */
+.config-flow-checks {
+  padding: 0 4px 5px 2px;
+}
+.config-flow-checks > li {
+  padding: 1px 0;
+  overflow-wrap: anywhere;
+}
+.config-flow-checks button.link {
+  text-align: left;
+}
+/* VS Code の Webview は code に文字の色を付けるので、押せるとわかるようリンクの色に戻す */
+.config-flow-checks button.link code {
+  color: inherit;
 }
 /* 開いた行の値：種類・キー・値・頼む吹き出し */
 .config-flow-values {

@@ -1037,6 +1037,31 @@ wip.in_progress
 5
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item wip.in_progress)
+Verification before a push
+Modified
+fast
+[title] Open verify.fast in the Settings tab
+mise run verify:fast
+Verification
+verify.push
+fast
+Default: Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item verify.push)
+Verification before the review
+Runs nothing
+Verification
+verify.review
+Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item verify.review)
+Verification before ready
+Runs nothing
+Verification
+verify.ready
+Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item verify.ready)
 Send to review
 Modified
 Conditions: Not: The PR is a draft
@@ -1070,6 +1095,13 @@ No limit
 Default: 3
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item wip.review)
+Verification before the merge
+Runs nothing
+Verification
+verify.merge
+Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item verify.merge)
 Finish
 Conditions: The PR is merged
 Who decides
@@ -1116,6 +1148,14 @@ Agents always ask a person
 always_ask
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item flow.audit)
+[aria-label] Verification
+Verification before the audit
+Runs nothing
+Verification
+verify.audit
+Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item verify.audit)
 deploy-staging
 Your own stage
 Enter
@@ -1158,6 +1198,28 @@ Agents always ask a person
 always_ask
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item flow.release)
+[aria-label] Verification
+Verification of the release PR
+Runs nothing
+Verification
+verify.release
+Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item verify.release)
+Verification before publishing
+Modified
+fast
+[title] Open verify.fast in the Settings tab
+mise run verify:fast
+gone
+Not defined in config.yaml
+Verification
+verify.publish
+fast
+gone
+Default: Empty
+[title] Ask Agent (Shift+F10)
+[aria-label] Ask Agent (Workflow item verify.publish)
 Retro
 retro
 Modified

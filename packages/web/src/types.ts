@@ -7,6 +7,7 @@ import type {
   AskMenu,
   AskTarget,
   AskView,
+  AssignedVerification,
   BaseSource,
   BranchingGraph,
   BranchingLane,
@@ -63,6 +64,7 @@ export type {
   AskMenu,
   AskTarget,
   AskView,
+  AssignedVerification,
   BaseSource,
   BranchingGraph,
   BranchingLane,
@@ -214,12 +216,14 @@ export interface WorkflowView {
   steps: readonly { id: string; label: string }[];
   /** workflow.yaml があるか。ないときはどの値も core の既定（設定画面の Workflow のタブが知らせる） */
   exists: boolean;
-  /** workflow.yaml の 6 つの項目と、その下の値の行（値の種類・今の値・既定・既定と違うか）。設定画面の Workflow のタブが写すだけで出す（UI-14） */
+  /** workflow.yaml の項目と、その下の値の行（値の種類・今の値・既定・既定と違うか）。設定画面の Workflow のタブが写すだけで出す（UI-14） */
   sections: readonly WorkflowSection[];
   /** 設定画面の Workflow のタブの図の並び（sections の行のキーだけを持つ） */
   diagram: WorkflowDiagram;
   /** 権限の値ごとの、人・エージェント・--auto の流れのエージェントへの効き方。図の印を決めるのに使う */
   effects: readonly DecisionEffect[];
+  /** 場面に割り当てた検証の名前ごとの、config のコマンドとその項目の鍵（定義がないことと、config.yaml を読めないことも持つ） */
+  verifications: readonly AssignedVerification[];
 }
 
 /**

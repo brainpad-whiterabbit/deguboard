@@ -2,6 +2,8 @@
 // 流れの段階とチケットの Status・境目は縦の図にし、その下に流れの外の動きとカンバンの管理を、同じ形の線のない行で置く。
 // 行の並びは workflow.show の diagram、値は sections の行（core が省いた値を既定で埋め、値の種類と既定と違うかを決めたもの）、
 // 誰が決めるかの印は effects から引くだけで、画面は Workflow を解釈しない（値の言葉をどの表で引くかも、キーの形でなく行の種類 kind で決める）。
+// 検証を回す場面も、回る場所の行にする。割り当てた検証の名前とコマンドは閉じたままでも出し（SceneChecks）、コマンドは設定のタブの
+// その項目の欄へ移るボタンにする（コマンドの編集は、保存の前に確かめる設定のタブに残す）。
 // 行は最初すべて閉じ、開くとその場所の値ごとに種類・キー・値と頼む吹き出しを出す（FlowRowBox）。
 // 検索は行を消さず、当たらない行を薄くし（図の線のつながりを残すため）、当たった行の数を図の上に 1 文で出す。
 // 値は表示言語の言葉（権限の値・条件の事実・段階）と元の値を並べて出し、既定と違う行には左の線と「変更あり」を、独自の段階には「独自の段階」の札を付ける。
@@ -12,11 +14,11 @@ import { useState, type ReactNode } from "react";
 import { msg, shownDefaultText, tr, trCore } from "../l10n.js";
 import { ASK_SECTIONS, AskSpotBox } from "../components/ask-menu.js";
 import type {
+  AssignedVerification,
   DecisionEffect,
   Status,
   WorkflowDiagram,
   WorkflowRow,
-  WorkflowSection,
   WorkflowView,
 } from "../types.js";
 
@@ -34,10 +36,11 @@ const SECTION_NAMES: Record<string, string> = {
   wip: msg("WIP の上限"),
   flow: msg("流れの段階"),
   governance: msg("カンバンの管理"),
+  verify: msg("検証"),
 };
 
 /**
- * 値の名前。鍵は core の workflowSections の行の key。流れの外の動き・カンバンの管理・流れから外す段階では画面の行の名前になり、
+ * 値の名前。鍵は core の workflowSections の行の key。流れの外の動き・カンバンの管理・流れから外す段階・検証の場面では画面の行の名前になり、
  * ほかの値（図の行が Status や境目の名前で出すもの）では検索だけが使う。段階の値（flow.<段階>）はここに置かず、STAGE_WORDS から作る
  * （core が返すどの値にも名前があることをテストが確かめる）
  */
@@ -67,6 +70,13 @@ const ROW_NAMES: Record<string, string> = {
   "governance.epic": msg("Epic を閉じる・再開する"),
   "governance.create": msg("チケットを起票する"),
   "governance.labels": msg("ラベルの語彙の変更"),
+  "verify.push": msg("push の前の検証"),
+  "verify.review": msg("見直しの前の検証"),
+  "verify.ready": msg("ready の前の検証"),
+  "verify.merge": msg("マージの前の検証"),
+  "verify.audit": msg("リポジトリの見直しの前の検証"),
+  "verify.release": msg("リリースの PR の検証"),
+  "verify.publish": msg("公開の前の検証"),
 };
 
 /** 節の名前（今の言語）。知らない節は key */
@@ -189,7 +199,7 @@ function lookup(table: Record<string, string>, value: string): string | undefine
 /**
  * 行の値 1 つの言葉（今の言語）。どの表で引くかは、値でも行の key の形でもなく、core が行に付けた値の種類（kind）で決める
  * （表示名に anyone と書いても訳さず、requires という名前の独自の段階の行も権限の値として引く）。
- * 表示名（name）と WIP の上限（limit）は言葉を持たず、undefined で、元の値だけを出す
+ * 表示名（name）・WIP の上限（limit）・検証の名前（verification）は言葉を持たず、undefined で、元の値だけを出す
  */
 export function workflowValueWord(kind: WorkflowRow["kind"], value: string): string | undefined {
   switch (kind) {
@@ -278,12 +288,15 @@ function itemMatches(item: FlowItem, query: string, effects: readonly DecisionEf
 export function WorkflowPanel({
   workflow,
   query,
+  onOpenField,
 }: {
   workflow: WorkflowView | null;
   query: string;
+  /** 設定のタブの項目（鍵）の欄へ移る */
+  onOpenField(key: string): void;
 }) {
   if (!workflow) return <p className="muted">{tr("読み込み中…")}</p>;
-  const { exists, sections, diagram, effects } = workflow;
+  const { exists } = workflow;
   return (
     <>
       {exists ? null : (
@@ -291,7 +304,7 @@ export function WorkflowPanel({
           {tr("workflow.yaml がないので、どの値も既定の値")}
         </p>
       )}
-      <WorkflowFlow sections={sections} diagram={diagram} effects={effects} query={query} />
+      <WorkflowFlow workflow={workflow} query={query} onOpenField={onOpenField} />
     </>
   );
 }
@@ -318,6 +331,9 @@ interface FlowValue {
   row: WorkflowRow;
 }
 
+/** 検証を回す場面（core の図の並びの 1 つ） */
+type DiagramScene = WorkflowDiagram["stages"][number]["scenes"][number];
+
 /** 線の 1 行分の形。trunk は流れの線、ticket は実装から分かれたチケットの線、node はその行の点 */
 interface FlowRail {
   trunk: "line" | "cut";
@@ -332,15 +348,13 @@ interface FlowRail {
  * 決まった順番のない流れの外の動きと、カンバンの管理の操作は、同じ形の線のない行にする
  */
 function WorkflowFlow({
-  sections,
-  diagram,
-  effects,
+  workflow: { sections, diagram, effects, verifications },
   query,
+  onOpenField,
 }: {
-  sections: readonly WorkflowSection[];
-  diagram: WorkflowDiagram;
-  effects: readonly DecisionEffect[];
+  workflow: WorkflowView;
   query: string;
+  onOpenField(key: string): void;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const byKey = new Map(sections.flatMap((s) => s.rows.map((r) => [r.key, r] as const)));
@@ -356,6 +370,23 @@ function WorkflowFlow({
     <GateCell title={title} row={rowOf(key)} effects={effects} />
   );
 
+  /** 検証を回す場面の行。割り当てた検証を、書いた順（回す順）に持つ */
+  const sceneItem = ({ scene, verify }: DiagramScene) => {
+    const names = rowOf(verify)?.value;
+    const checks = (Array.isArray(names) ? names : []).flatMap(
+      (name) => verifications.find((v) => v.name === name) ?? [],
+    );
+    return {
+      id: `scene-${scene}`,
+      names: [
+        workflowRowName(verify),
+        ...(checks.length === 0 ? [tr("回さない")] : checks.flatMap((c) => [c.name, checkText(c)])),
+      ],
+      values: values([tr("検証"), verify]),
+      checks,
+    };
+  };
+
   const stages = diagram.stages.map((stage) => ({
     stage,
     id: `stage-${stage.id}`,
@@ -368,6 +399,7 @@ function WorkflowFlow({
       // 外した段階は、外している値もその行から読めて頼めるようにする
       ...(stage.skipped ? [[tr("外す段階"), diagram.skip] as [string, string]] : []),
     ),
+    scenes: stage.scenes.map(sceneItem),
     steps: (stage.steps ?? []).map((step) =>
       step.kind === "status"
         ? {
@@ -376,13 +408,15 @@ function WorkflowFlow({
             names: [statusName(rowOf(step.label)), limitText(rowOf(step.wip)), tr("チケットごと")],
             values: values([tr("表示名"), step.label], [tr("上限"), step.wip]),
           }
-        : {
-            step,
-            id: `boundary-${step.from}-${step.to}`,
-            names: [boundaryName(step.from, step.to), tr("チケットごと")],
-            note: conditionText(rowOf(step.requires)),
-            values: values([tr("決める人"), step.decide], [tr("条件"), step.requires]),
-          },
+        : step.kind === "scene"
+          ? { step, ...sceneItem(step) }
+          : {
+              step,
+              id: `boundary-${step.from}-${step.to}`,
+              names: [boundaryName(step.from, step.to), tr("チケットごと")],
+              note: conditionText(rowOf(step.requires)),
+              values: values([tr("決める人"), step.decide], [tr("条件"), step.requires]),
+            },
     ),
   }));
   const skip: FlowItem = {
@@ -426,7 +460,7 @@ function WorkflowFlow({
   }));
 
   const items: FlowItem[] = [
-    ...stages.flatMap((s) => [s, ...s.steps]),
+    ...stages.flatMap((s) => [s, ...s.scenes, ...s.steps]),
     skip,
     ...exceptions,
     ...governance,
@@ -447,6 +481,19 @@ function WorkflowFlow({
         return next;
       }),
   });
+
+  /** 検証を回す場面の行。割り当てがなければ、右の列に「回さない」と出す */
+  const sceneRow = (s: ReturnType<typeof sceneItem>, rail: FlowRail) => (
+    <FlowRowBox
+      {...box(s)}
+      rail={rail}
+      name={s.names[0]}
+      end={s.checks.length === 0 ? <span className="muted">{tr("回さない")}</span> : null}
+      below={
+        s.checks.length === 0 ? null : <SceneChecks checks={s.checks} onOpenField={onOpenField} />
+      }
+    />
+  );
 
   /** 図の下の節。列の見出しと、線のない行 */
   const list = (id: string, rows: readonly (FlowItem & { decide: string })[]) => (
@@ -504,7 +551,7 @@ function WorkflowFlow({
       <FlowSection id="flow" title={tr("流れの段階とチケットの Status")} tools={tools}>
         <FlowHeads name="" enter={tr("入る")} end={tr("終わり")} />
         <ol className="config-flow-stages">
-          {stages.map(({ stage, steps, ...r }) => {
+          {stages.map(({ stage, scenes, steps, ...r }) => {
             const trunk = stage.skipped ? "cut" : "line";
             return (
               <li key={r.id} data-stage={stage.id} data-skipped={stage.skipped || undefined}>
@@ -519,6 +566,13 @@ function WorkflowFlow({
                         end: gate(tr("終わり"), stage.decide),
                       })}
                 />
+                {scenes.length > 0 ? (
+                  <ul aria-label={tr("検証")}>
+                    {scenes.map((s) => (
+                      <li key={s.id}>{sceneRow(s, { trunk })}</li>
+                    ))}
+                  </ul>
+                ) : null}
                 {steps.length > 0 ? (
                   <>
                     <FlowHeads
@@ -530,7 +584,9 @@ function WorkflowFlow({
                     <ol className="config-flow-steps" aria-label={tr("チケットごと")}>
                       {steps.map(({ step, ...s }) => (
                         <li key={s.id} data-step={s.id}>
-                          {step.kind === "status" ? (
+                          {step.kind === "scene" ? (
+                            sceneRow(sceneItem(step), { trunk, ticket: true })
+                          ) : step.kind === "status" ? (
                             <FlowRowBox
                               {...box(s)}
                               rail={{ trunk, ticket: true, node: "ticket" }}
@@ -599,7 +655,8 @@ function FlowSection({
  * 行 1 つ：左に線、名前と右の列（enter と end。enter がなければ名前が 2 列を取る）、押すと下に値を開く。
  * 値のない行は押せない。rail を渡さない行は線を引かない（流れの線に載らない行）。
  * 印は中の値から決める：既定と違う値があれば左の線と「変更あり」、独自の段階なら「独自の段階」で、どちらも閉じたまま見える。
- * dim（検索に当たらない行）は文字だけを薄くし、流れの線はそのまま残す
+ * dim（検索に当たらない行）は文字だけを薄くし、流れの線はそのまま残す。
+ * below は閉じていても名前の下に出すもの（行の頭はボタンなので、中にボタンのあるものは頭の外に置く）
  */
 function FlowRowBox({
   id,
@@ -607,6 +664,7 @@ function FlowRowBox({
   note,
   enter,
   end,
+  below,
   values,
   rail,
   dim,
@@ -619,6 +677,7 @@ function FlowRowBox({
   note?: string | undefined;
   enter?: ReactNode;
   end: ReactNode;
+  below?: ReactNode;
   values: readonly FlowValue[];
   rail?: FlowRail;
   dim: boolean;
@@ -647,7 +706,7 @@ function FlowRowBox({
         {note === undefined ? null : <small className="config-flow-note muted">{note}</small>}
       </span>
       {enter === undefined ? null : <span className="config-flow-cell">{enter}</span>}
-      <span className="config-flow-cell">{end}</span>
+      {end === null ? null : <span className="config-flow-cell">{end}</span>}
     </>
   );
   const listId = `config-flow-values-${id}`;
@@ -670,6 +729,7 @@ function FlowRowBox({
           {head}
         </button>
       )}
+      {below}
       {open && values.length > 0 ? (
         <ul className="config-flow-values" id={listId}>
           {values.map((v) => (
@@ -678,6 +738,48 @@ function FlowRowBox({
         </ul>
       ) : null}
     </div>
+  );
+}
+
+/** 検証のコマンドを 1 行にした文。コマンドがわからなければその理由。空白を含む引数は、区切りと見分けられるよう引用符で囲む */
+function checkText({ state, command }: AssignedVerification): string {
+  if (command) return command.map((w) => (/^\S+$/.test(w) ? w : JSON.stringify(w))).join(" ");
+  return state === "unreadable"
+    ? tr("config.yaml を読めないので、コマンドがわからない")
+    : tr("config.yaml に定義がない");
+}
+
+/** 場面に割り当てた検証の名前とコマンド。コマンドを押すと設定のタブのその項目の欄へ移る。移る先のない検証は理由だけを出す */
+function SceneChecks({
+  checks,
+  onOpenField,
+}: {
+  checks: readonly AssignedVerification[];
+  onOpenField(key: string): void;
+}) {
+  return (
+    <ul className="config-flow-checks">
+      {checks.map((c) => {
+        const key = c.config_key;
+        return (
+          <li key={c.name} data-check={c.name}>
+            <code className="config-key">{c.name}</code>{" "}
+            {key === null ? (
+              <span className="error">{checkText(c)}</span>
+            ) : (
+              <button
+                type="button"
+                className="link"
+                title={tr("設定のタブの {0} を開く", key)}
+                onClick={() => onOpenField(key)}
+              >
+                <code>{checkText(c)}</code>
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
