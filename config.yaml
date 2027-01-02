@@ -55,6 +55,7 @@ guide:
     retro: docs/guide-notes/retro.md
     config: ""
     all: ""
+    work: docs/guide-notes/work.md
 commit:
   mode: each
 work:
