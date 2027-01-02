@@ -1,0 +1,33 @@
+id: p232
+tickets: [t1672, t1636, t1670, t1671, t1624]
+after:
+  t1636:
+    - t1672
+  t1670:
+    - t1636
+  t1671:
+    - t1670
+  t1624:
+    - t1671
+pending_approval: true
+details:
+  t1672:
+    scope: anyone の段階でも入る関所を返して記録することだけ。検証の確認は含めない（t1636）
+    approach: 途中の Iteration とリリースで入り直しにならないことを先にテストで固め、返す条件から anyone の例外を外す
+    tier: standard
+  t1636:
+    scope: audit・release・publish の 3 場面、reuse、scan の切り出し、次の手が返すコマンド
+    approach: t1668 の場面の一覧に足し、関所は通す前に同じ判定を呼んで、落ちれば記録せずに拒む
+    tier: heavy
+  t1670:
+    scope: ready とマージのコマンド名の統一だけ。条件・承認・マージの方法は変えない
+    approach: 入口で review.mode を見て今の 2 つの処理に分け、フックと案内の文を揃えて直す
+    tier: heavy
+  t1671:
+    scope: 点検の意味の check の改名と、このボードの記録の書き換え。dg ticket check と format:check は変えない
+    approach: 定義の名前を先に変え、型とテストと文書の検査で直し漏れを洗い出す
+    tier: heavy
+  t1624:
+    scope: Workflow のタブの表示と、設定のタブへの移動と、エージェントへの頼み方だけ。タブでの編集は足さない
+    approach: 7 つの場面の位置に検証の名前とコマンドを出し、変えた画面のスクリーンショットを PR に載せる
+    tier: standard
