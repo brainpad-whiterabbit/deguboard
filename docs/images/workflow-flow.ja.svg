@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="wff" viewBox="0 0 920 310" role="img" aria-label="流れの段階は assign・check・plan・work・audit・release・retro の順に進む。work 以外の段階には誰が決めるかを書く flow の鍵があり、work は境目（boundaries）に従う。plan と work を除く段階には入る関所（ひし形の印）もあり、flow.&lt;段階&gt;.enter がその段階に入るのを誰が決めるかを決める。anyone でなければ、エージェントは段階の手順の前にそこで止まる。flow.skip に挙げた段階は飛ばす。flow に decide・after・guide（と、書くなら enter）で書いた独自の段階は、after に書いた同梱の段階の後、次の同梱の段階の前に入る">
+<svg xmlns="http://www.w3.org/2000/svg" class="wff" viewBox="0 0 920 310" role="img" aria-label="流れの段階は assign・check・plan・work・audit・release・retro の順に進む。work 以外の段階には誰が決めるかを書く flow の鍵があり、work は境目（boundaries）に従う。plan と work を除く段階には入る関所（ひし形の印）もあり、flow.&lt;段階&gt;.enter がその段階に入るのを誰が決めるかを決める。エージェントは段階の手順の前にそこを通り、anyone なら聞かずに通る。flow.skip に挙げた段階は飛ばす。flow に decide・after・guide（と、書くなら enter）で書いた独自の段階は、after に書いた同梱の段階の後、次の同梱の段階の前に入る">
   <style>
     .wff .bg { fill: #ffffff; }
     .wff text { font-size: 13px; fill: #1f2328; font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
@@ -77,5 +77,5 @@
   <path class="gate" d="M 583 186 L 590 179 L 597 186 L 590 193 z"/>
 
   <path class="gate" d="M 20 286 L 26 280 L 32 286 L 26 292 z"/>
-  <text x="40" y="290" class="lab">入る関所：flow.&lt;段階&gt;.enter が、その段階に入るのを誰が決めるかを決める。anyone でなければ、エージェントは先にここで止まる。plan と work にはない。</text>
+  <text x="40" y="290" class="lab">入る関所：flow.&lt;段階&gt;.enter が、その段階に入るのを誰が決めるかを決める。エージェントは先にここを通る（anyone なら聞かずに）。plan と work にはない。</text>
 </svg>

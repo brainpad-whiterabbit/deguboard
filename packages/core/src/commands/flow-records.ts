@@ -196,6 +196,7 @@ export function passed(records: readonly Checkpoint[], name: CheckpointStage): b
 
 /**
  * 終わりの関所の記録のある段階の名前（並べ替えて重複を除く）。根拠を持たない段階（retro・独自の段階）を終えたかを、名前があるかで決める。
+ * 根拠が今の事実に合うかは見ない（根拠を持つ段階の名前は、その段階にもう入ったかを見るのに使う。flow.ts の needsEnter）。
  * 入る関所の記録は入れない（enteredStages が数える）
  */
 export function passedStages(records: readonly Checkpoint[]): string[] {
