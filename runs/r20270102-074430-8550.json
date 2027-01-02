@@ -1,0 +1,35 @@
+{
+  "id": "r20270102-074430-8550",
+  "ticket": "t1670",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2027-01-02T07:44:30Z",
+  "finished_at": "2027-01-02T07:59:00Z",
+  "result": "success",
+  "error": null,
+  "retries": 1,
+  "retry_reasons": [
+    "フックが dg の語から ready か merge の語までを広く除くため、名前に dg を含むリポジトリへの直接の操作を取りこぼす"
+  ],
+  "usage": {
+    "input": 46,
+    "output": 15808,
+    "cache_read": 1305620,
+    "cache_write": 136791
+  },
+  "tools": {
+    "read": 3,
+    "search": 0,
+    "write": 9,
+    "bash": 17,
+    "other": 1,
+    "read_before_write": 3,
+    "search_before_write": 0,
+    "errors": 2
+  },
+  "session": "afca0cd6-6ff6-40e0-984e-15d9d7aacaff",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 248
+}
