@@ -172,6 +172,7 @@ function planByFile(changed, files) {
   if (selected.unpaired.length > 0) {
     messages.push(
       `test:related: no name-paired test for ${selected.unpaired.join(", ")} (the full tests in mise run verify:full, run before the audit and before a release, cover them)`,
+      nextCommand(selected.unpaired, files),
     );
   }
   if (selected.untested.length > 0) {
@@ -180,6 +181,46 @@ function planByFile(changed, files) {
     );
   }
   return { tests: selected.tests, byName: selected.byName, messages };
+}
+
+/**
+ * 次に打つコマンドでディレクトリを示す、テストのファイル数の上限（示すディレクトリの合計）。
+ * packages/core/src/commands/ の 77 ファイルに 4 分 43 秒かかったので、途中で待てる 1 分あまりに収まる数にする
+ */
+export const NEARBY_TEST_LIMIT = 20;
+
+/**
+ * 名前で対になるテストがないソースのファイル（unpaired）について、次に打つコマンドを 1 行で返す（t1669）。
+ * 近くにテストのあるファイルがないか、近くのテストが合わせて NEARBY_TEST_LIMIT を超えれば、パスを自分で選ぶよう示す
+ */
+function nextCommand(unpaired, files) {
+  const tests = files.filter(isTestFile);
+  const dirs = [...new Set(unpaired.flatMap((file) => nearbyTestDir(file, tests) ?? []))].sort();
+  const choose =
+    "test:related: to check them now, run the test file that covers your change: mise run test -- <path>";
+  if (dirs.length === 0) return choose;
+  // 親子のディレクトリが並んでも、同じテストを 2 度数えない
+  const count = tests.filter((test) => dirs.some((dir) => test.startsWith(dir))).length;
+  return count > NEARBY_TEST_LIMIT
+    ? `${choose} (the ${count} test files nearby take too long to run while you work)`
+    : `test:related: to check them now, run the tests nearby: mise run test -- ${dirs.join(" ")} (or only the test file that covers your change)`;
+}
+
+/**
+ * file に最も近い、テストのあるディレクトリ（/ で終わるパス）。file のディレクトリから上へ、そのディレクトリと、scripts/ のテストを
+ * test/scripts/ に置くように test/ の下の同じ名前のディレクトリを順に見る。パッケージの外まで上がると、ほとんど全部のテストを
+ * 指してしまうので、packages/<名前>/src/ とルートの直下のディレクトリまでで止め、test/ そのものも指さない
+ */
+function nearbyTestDir(file, tests) {
+  const parts = file.split("/").slice(0, -1);
+  const top = parts[0] === "packages" ? 3 : 1;
+  for (let depth = parts.length; depth >= top; depth--) {
+    const dir = `${parts.slice(0, depth).join("/")}/`;
+    if (dir === "test/") return undefined;
+    const found = [dir, `test/${dir}`].find((at) => tests.some((test) => test.startsWith(at)));
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 /**

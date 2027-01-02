@@ -9,6 +9,7 @@ import {
   DATA_FILE_TESTS,
   FALLBACK_BASE_REF,
   isTestFile,
+  NEARBY_TEST_LIMIT,
   parseRelatedArgs,
   planRelatedRun,
   planRelatedRunWithFrames,
@@ -492,6 +493,10 @@ describe("test:related の回す・知らせる・何もしない（planRelatedR
     `test:related: no name-paired test for ${names} (the full tests in mise run verify:full, run before the audit and before a release, cover them)`;
   const untestedLine = (names: string) =>
     `test:related: no test selected for ${names} (neither source nor test files; the full tests in mise run verify:full, run before the audit and before a release, cover any test that reads them)`;
+  const nextLine = (dirs: string) =>
+    `test:related: to check them now, run the tests nearby: mise run test -- ${dirs} (or only the test file that covers your change)`;
+  const nextPathLine =
+    "test:related: to check them now, run the test file that covers your change: mise run test -- <path>";
   const nothingLine = "test:related: no related tests to run";
 
   it.each([
@@ -505,7 +510,40 @@ describe("test:related の回す・知らせる・何もしない（planRelatedR
       changed: ["packages/core/src/commands/hook.ts", "packages/core/src/commands/hook-argv.ts"],
       expected: {
         tests: ["packages/core/src/commands/hook.test.ts"],
-        messages: [unpairedLine("packages/core/src/commands/hook-argv.ts")],
+        messages: [
+          unpairedLine("packages/core/src/commands/hook-argv.ts"),
+          nextLine("packages/core/src/commands/"),
+        ],
+      },
+    },
+    {
+      name: "次に打つコマンドは、近くのテストのあるディレクトリを重ねずに並べる（親のディレクトリと test/ の下の同じ名前も見る）",
+      changed: [
+        "scripts/lib/other.mjs",
+        "packages/core/src/commands/hook-argv.ts",
+        "packages/core/src/commands/deep/inner.ts",
+      ],
+      expected: {
+        tests: [],
+        messages: [
+          unpairedLine(
+            "scripts/lib/other.mjs, packages/core/src/commands/hook-argv.ts, packages/core/src/commands/deep/inner.ts",
+          ),
+          nextLine("packages/core/src/commands/ test/scripts/"),
+          nothingLine,
+        ],
+      },
+    },
+    {
+      name: "パッケージの src の外と test/ の直下までしかテストがなければ、ディレクトリを示さずパスを選ばせる",
+      changed: ["packages/vscode/vite.config.ts", "test/layout/host.ts"],
+      expected: {
+        tests: [],
+        messages: [
+          unpairedLine("packages/vscode/vite.config.ts, test/layout/host.ts"),
+          nextPathLine,
+          nothingLine,
+        ],
       },
     },
     {
@@ -513,13 +551,16 @@ describe("test:related の回す・知らせる・何もしない（planRelatedR
       changed: ["packages/web/src/l10n-core.ts"],
       expected: {
         tests: ["packages/web/src/l10n-screens.test.tsx"],
-        messages: [unpairedLine("packages/web/src/l10n-core.ts")],
+        messages: [unpairedLine("packages/web/src/l10n-core.ts"), nextLine("packages/web/src/")],
       },
     },
     {
       name: "対になるテストがないソースだけなら、知らせて何もしない",
       changed: ["vitest.workers.ts"],
-      expected: { tests: [], messages: [unpairedLine("vitest.workers.ts"), nothingLine] },
+      expected: {
+        tests: [],
+        messages: [unpairedLine("vitest.workers.ts"), nextPathLine, nothingLine],
+      },
     },
     {
       name: "文書だけを変えたら、知らせずに文書を読むテスト（check-docs.test.ts）を回す",
@@ -578,8 +619,53 @@ describe("test:related の回す・知らせる・何もしない（planRelatedR
         "SECURITY.md",
         "mise.toml",
         "packages/core/src/guide/guide-work.md",
+        "packages/core/src/commands/deep/inner.ts",
+        "packages/vscode/vite.config.ts",
+        "scripts/lib/other.mjs",
+        "test/layout/host.ts",
       ]),
     ).toEqual(expected);
+  });
+
+  describe("近くのディレクトリのテストの数の上限（t1669）", () => {
+    const testsIn = (dir: string, count: number) =>
+      Array.from({ length: count }, (_, i) => `${dir}case${i}.test.ts`);
+    const big = "packages/core/src/big/";
+    const small = "packages/core/src/small/";
+    const tooManyLine = (count: number) =>
+      `${nextPathLine} (the ${count} test files nearby take too long to run while you work)`;
+    const nextOf = (changed: string[], testFiles: string[]) =>
+      planRelatedRun(changed, [...changed, ...testFiles]).messages[1];
+
+    it("上限ちょうどならディレクトリを示す", () => {
+      expect(nextOf([`${big}a.ts`], testsIn(big, NEARBY_TEST_LIMIT))).toBe(nextLine(big));
+    });
+
+    it("上限を超えたら、上のディレクトリにも上がらず、ディレクトリを示さずにファイルを選ばせる", () => {
+      const count = NEARBY_TEST_LIMIT + 1;
+      expect(
+        nextOf([`${big}a.ts`], [...testsIn(big, count), ...testsIn("packages/core/src/", 1)]),
+      ).toBe(tooManyLine(count));
+    });
+
+    it("1 つずつは上限に収まっても、合計が超えたらディレクトリを示さない", () => {
+      expect(
+        nextOf(
+          [`${big}a.ts`, `${small}b.ts`],
+          [...testsIn(big, NEARBY_TEST_LIMIT), ...testsIn(small, 1)],
+        ),
+      ).toBe(tooManyLine(NEARBY_TEST_LIMIT + 1));
+    });
+
+    it("親子のディレクトリが並んでも、同じテストを 2 度数えない", () => {
+      const parent = "packages/core/src/";
+      expect(
+        nextOf(
+          [`${parent}a.ts`, `${big}b.ts`],
+          [...testsIn(parent, 1), ...testsIn(big, NEARBY_TEST_LIMIT - 1)],
+        ),
+      ).toBe(nextLine(`${parent} ${big}`));
+    });
   });
 });
 

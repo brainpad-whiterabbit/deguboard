@@ -1,6 +1,6 @@
 #!/bin/sh
-# mise run verify:full と verify:fast のテストの段。引数のコマンド（package.json の test:locked では vitest run、
-# test:fast では scripts/test-fast.mjs）を、worktree が共有する git-common-dir の下の lock ファイルで flock を取ってから回す（t799）。
+# mise run test:all（verify:full のテストの段も同じ）と verify:fast のテストの段。引数のコマンド（package.json の
+# test:all では vitest run、test:fast では scripts/test-fast.mjs）を、worktree が共有する git-common-dir の下の lock ファイルで flock を取ってから回す（t799）。
 # 並列のエージェントが別々の worktree で verify:full を同時に回すと、全体のテストどうしが CPU を取り合って遅くなり、
 # 時間に頼るテストが落ちる。そこで全体のテストを 1 本ずつにする。書式・lint・使わない export・型・文書の検査と、
 # test:related は軽いので lock の外で回す。
@@ -24,7 +24,7 @@ if [ -n "$lock_dir" ] && command -v flock >/dev/null 2>&1; then
   # 2>/dev/null を exec に直接付けるとこの後の stderr まで捨てるので、まとまりの外に付ける
   if { command exec 9>>"$lock"; } 2>/dev/null; then
     if ! flock -n 9; then
-      echo "Waiting for the test run of verify:full or verify:fast in another worktree to finish (lock: $lock)" >&2
+      echo "Waiting for the test run of test:all, verify:full, or verify:fast in another worktree to finish (lock: $lock)" >&2
       flock 9
     fi
   else

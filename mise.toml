@@ -7,8 +7,9 @@ pnpm = "12.31.0"
 
 # タスクは pnpm scripts を呼ぶだけにする。人もエージェントも mise run だけを使う
 #
-# 検査の名前は、dg が呼ぶ verify:* と、その中で回す lint・test・screen・scan に分ける。コロンのない名前（lint・test・screen）は
+# 検査の名前は、dg が呼ぶ verify:* と、その中で回す lint・test・screen・scan に分ける。コロンのない名前（lint・screen）は
 # その種類の全部、コロン付き（lint:docs など）はその一部を回す。format と format:check は直すと確かめるの対なので例外。
+# test も例外で、渡したパスだけを回し、全部は test:all が回す（理由は docs/adr/ADR-008-tech-stack.md）。
 # verify だけのタスクは、どちらの検査か分からないので作らない。
 # config（actions.test など）は全員にすぐ効き、タスクは各ブランチの mise.toml にある。dg が呼ぶタスクの名前を変えるときは、
 # 先に config を替えると作業中のブランチの検査が落ちるので、前の名前を alias に残し、config を切り替えてから消す
@@ -42,15 +43,19 @@ description = "tsc で型を検査する"
 run = "pnpm run typecheck"
 
 [tasks.test]
-description = "テストだけを回す（書式・lint・型も含む全体の検査は mise run verify:full）。画面のテスト（screen）を除く全部のテストを vitest で回す"
+description = "渡したパス（テストのファイルかディレクトリ）のテストだけを vitest で回す。例: mise run test -- packages/core/src/model/run.test.ts。snapshot を書き直すなら、パスの後ろに -u を付ける。最初の引数がパスでなければ、何も回さずに、使うタスクを示して失敗する（scripts/test-paths.mjs）。変えたファイルに関わるテストは test:related、全部は test:all"
 run = "pnpm run test"
 
+[tasks."test:all"]
+description = "画面のテスト（screen）を除く全部のテストを vitest で回す。数分かかるので、作業の途中には回さない（途中は test:related）。verify:full のテストの段と同じもので、同じ lock を取ってから回す（scripts/test-locked.sh）。書式・lint・型も含む全体の検査は mise run verify:full"
+run = "pnpm run test:all"
+
 [tasks."test:e2e"]
-description = "E2E のテスト（test/e2e/）だけを vitest で回す。mise run test にも入っている"
+description = "E2E のテスト（test/e2e/）だけを vitest で回す。test:all にも入っている"
 run = "pnpm run test:e2e"
 
 [tasks."test:related"]
-description = "作業の途中に、変えたファイルに関わるテストだけを vitest で回す。変えたファイルは config の <git.remote>/<git.base_branch>（ビルド済みの dg config show で読み、読めなければ origin/main）との分岐点からの差分（コミット済み・ステージ・未ステージ・未追跡）で、関わるテストは変えたテストファイルと、変えたソースと名前で対になるテスト（同じディレクトリの <名前>.test.ts(x)、同じディレクトリの <名前>-*.test.ts(x) のうち名前がより長く一致するソースのないもの、test/ の下の <名前>.test.ts）と、名前では対にできないのにテストが読むファイル（文書の検査のテストが写す CLAUDE.md・README・docs・guide の本文、guide の .md、画面の文言の表と主な画面とそのスナップショット、web の全ソースを読む訳と書き込みの検査、core と server の文を読む訳の検査など。ソースのファイルを含む）を読むテスト。これに、観点のデータ（test/viewpoints.yaml）で、変えたテストファイルか名前で対になるテストと同じフレームに属するほかのテストを足す。mise run test:related -- --viewpoint A4（A4,B1 のように並べてもよい）と観点の ID を渡せば、その観点を使うフレームのテストも足し、ない ID は失敗する。足したテストは、変えたファイルから選んだものと分けて、フレームと理由を付けて出す。画面のテスト（test/layout・test/vscode）は足さずに知らせる。import はたどらない。選ばれないテストは、audit の前とリリースの前の mise run verify:full の全体のテストが見る（dg pr ready・dg pr merge が回す verify:fast は、git を使うテストのうち関わらないものを回さない）。名前で対になるテストがないソースのファイル（テストが読むファイルとしてテストを選んだものも含む）と、テストを選べないそのほかのファイルはその旨を種類ごとに 1 行にまとめて出す（型の宣言 .d.ts・.d.mts は出さない）。関わるテストがなければ何も回さずに成功する。全体のテストの lock には入らず待たずに回る（選び方は scripts/lib/related-tests.mjs、ワーカー数の決まりは vitest.workers.ts のコメント）。全体は mise run test"
+description = "作業の途中に、変えたファイルに関わるテストだけを vitest で回す。変えたファイルは config の <git.remote>/<git.base_branch>（ビルド済みの dg config show で読み、読めなければ origin/main）との分岐点からの差分（コミット済み・ステージ・未ステージ・未追跡）で、関わるテストは変えたテストファイルと、変えたソースと名前で対になるテスト（同じディレクトリの <名前>.test.ts(x)、同じディレクトリの <名前>-*.test.ts(x) のうち名前がより長く一致するソースのないもの、test/ の下の <名前>.test.ts）と、名前では対にできないのにテストが読むファイル（文書の検査のテストが写す CLAUDE.md・README・docs・guide の本文、guide の .md、画面の文言の表と主な画面とそのスナップショット、web の全ソースを読む訳と書き込みの検査、core と server の文を読む訳の検査など。ソースのファイルを含む）を読むテスト。これに、観点のデータ（test/viewpoints.yaml）で、変えたテストファイルか名前で対になるテストと同じフレームに属するほかのテストを足す。mise run test:related -- --viewpoint A4（A4,B1 のように並べてもよい）と観点の ID を渡せば、その観点を使うフレームのテストも足し、ない ID は失敗する。足したテストは、変えたファイルから選んだものと分けて、フレームと理由を付けて出す。画面のテスト（test/layout・test/vscode）は足さずに知らせる。import はたどらない。選ばれないテストは、audit の前とリリースの前の mise run verify:full の全体のテストが見る（dg pr ready・dg pr merge が回す verify:fast は、git を使うテストのうち関わらないものを回さない）。名前で対になるテストがないソースのファイル（テストが読むファイルとしてテストを選んだものも含む）と、テストを選べないそのほかのファイルはその旨を種類ごとに 1 行にまとめて出す（型の宣言 .d.ts・.d.mts は出さない）。名前で対になるテストがないソースのファイルには、次に打つコマンド（近くのディレクトリを指す mise run test -- <パス>。近くのテストが多すぎれば、ディレクトリを示さずテストのファイルを選ばせる）も出す。関わるテストがなければ何も回さずに成功する。全体のテストの lock には入らず待たずに回る（選び方は scripts/lib/related-tests.mjs、ワーカー数の決まりは vitest.workers.ts のコメント）。パスを指すなら test、全部は test:all"
 run = "pnpm run test:related"
 
 [tasks.screen]
@@ -140,17 +145,17 @@ run = [
   "pnpm run screen:related",
 ]
 
-# テストの段（test:locked）は、別の worktree の全体のテストと重ならないように lock を取ってから回す。
+# テストの段（test:all）は、別の worktree の全体のテストと重ならないように lock を取ってから回す。
 # lock の処理と、画面のテストの段を lock の外に置く理由は scripts/test-locked.sh。
 # 画面のテストは dist を開くので、その前に build する（前の段が落ちたらビルドしないよう、depends でなくここに置く）。
 # scan を最後に置くのは、依存の脆弱性が見つかっただけのときに、ほかの検査がすべて通ったことがわかるようにするため
 [tasks."verify:full"]
-description = "全体の検査。書式・lint（4 つの lint:*）・型・テスト（test）・画面のテスト（build のあとに screen）・依存の脆弱性の検査（scan）を順に回す。audit の前とリリースの前に手で回す（dg pr ready・dg pr merge の検査と、チケットの外の作業のコミットの前に回すのは verify:fast）。Chromium（先に mise run playwright:install）と VS Code 本体（screen:vscode が初回に落とす。画面がなければ Xvfb も要る）とネットワークが要る。テストの段だけは、別の worktree の全体のテストと CPU を取り合って遅くなり落ちないように、git-common-dir の下の lock を flock で取ってから回す（取れなければ lock の場所を 1 行出して待つ。flock がないか lock を作れなければ lock なしで回す）"
+description = "全体の検査。書式・lint（4 つの lint:*）・型・テスト（test:all）・画面のテスト（build のあとに screen）・依存の脆弱性の検査（scan）を順に回す。audit の前とリリースの前に手で回す（dg pr ready・dg pr merge の検査と、チケットの外の作業のコミットの前に回すのは verify:fast）。Chromium（先に mise run playwright:install）と VS Code 本体（screen:vscode が初回に落とす。画面がなければ Xvfb も要る）とネットワークが要る。テストの段だけは、別の worktree の全体のテストと CPU を取り合って遅くなり落ちないように、git-common-dir の下の lock を flock で取ってから回す（取れなければ lock の場所を 1 行出して待つ。flock がないか lock を作れなければ lock なしで回す）"
 run = [
   "pnpm run format:check",
   "pnpm run lint",
   "pnpm run typecheck",
-  "pnpm run test:locked",
+  "pnpm run test:all",
   "pnpm run build",
   "pnpm run screen",
   "pnpm run scan",

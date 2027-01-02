@@ -67,7 +67,9 @@ describe("検査のタスクが回すもの", () => {
     ["lint:exports", ["node scripts/check-exports.mjs"]],
     ["lint:viewpoints", ["node scripts/check-viewpoints.mjs"]],
     ["lint", LINT],
-    ["test", ["vitest run"]],
+    // test はパスを渡したときだけ回す（test-paths.test.ts）。全部を回すのは test:all で、verify:full と同じ lock を取る
+    ["test", ["node scripts/test-paths.mjs"]],
+    ["test:all", ["sh scripts/test-locked.sh vitest run"]],
     ["test:e2e", ["vitest run test/e2e/"]],
     ["screen", SCREEN],
     // 画面のテストは dist を開くので build のあとに置く。scan は、それだけが落ちたことがわかるように最後に置く
