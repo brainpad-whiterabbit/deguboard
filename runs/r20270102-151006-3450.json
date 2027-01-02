@@ -1,0 +1,36 @@
+{
+  "id": "r20270102-151006-3450",
+  "ticket": "t1671",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2027-01-02T15:10:06Z",
+  "finished_at": "2027-01-02T15:23:40Z",
+  "result": "success",
+  "error": null,
+  "retries": 2,
+  "retry_reasons": [
+    "日本語の文書と mise のタスクの説明が、コードの検証を「検査」と呼んだままで、受け入れ条件 4 の呼び分けを満たしていない",
+    "README.ja の先頭の図（SVG と PNG）の品質ゲートの文字が「検査」のままで、受け入れ条件 4 を満たしていない"
+  ],
+  "usage": {
+    "input": 60,
+    "output": 32443,
+    "cache_read": 3376762,
+    "cache_write": 150830
+  },
+  "tools": {
+    "read": 19,
+    "search": 0,
+    "write": 59,
+    "bash": 22,
+    "other": 1,
+    "read_before_write": 3,
+    "search_before_write": 0,
+    "errors": 2
+  },
+  "session": "afca0cd6-6ff6-40e0-984e-15d9d7aacaff",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 180
+}
