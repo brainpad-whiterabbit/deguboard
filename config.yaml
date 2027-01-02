@@ -187,6 +187,8 @@ verify:
       - verify:full
     reuse: tree
   scan:
-    - mise
-    - run
-    - scan
+    command:
+      - mise
+      - run
+      - scan
+    reuse: never
