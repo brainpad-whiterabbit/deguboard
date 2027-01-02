@@ -1,0 +1,46 @@
+ticket: t1671
+rounds:
+  - at: 2027-01-02T15:09:21Z
+    findings:
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: CLAUDE.md
+        line: 21
+        reason: 受け入れ条件 4「画面と日本語の文書が、コードは「検証」と呼び分けている」を満たしていない。毎回読む CLAUDE.md（21〜25・53 行）と docs/development.md（22・81・87・200〜218・231・244 行など）が、verify:fast・verify:full・scan を「マージの検査」「全体の検査」「脆弱性の検査」と呼び、同じ行の「ready と merge の場面の検証」と混ざったまま。ADR-008・029・038・040 も品質ゲートのコマンドを「検査」と呼ぶ（ADR-029 の「検査とテスト」は、この PR が requirements.md で「検証とテスト」に直したものと同じ項目）。条件は「日本語の文書」で、利用者向けに限っていない
+        fix: dg gate か verify:*・scan が回すコードの検証を指す「検査」を「検証」に直す。範囲は CLAUDE.md、docs/development.md、docs/adr の 008・029・038・040（ほかの ADR も同じ意味の所だけ）。見出しを変えるならアンカーの参照も直す。残してよいのは、型検査・文書の検査（lint:docs）・スキーマや設定の形の検査・Marketplace の検査・観点の一覧の検査など、verify の検証でもチケットのデータの点検でもないもの。コードのコメントとテスト名は条件の外。mise.toml は文書ではないが、verify:* と scan の description は CLAUDE.md が正本として指すので、そろえるのが望ましい。範囲を狭めるなら、人の承認で条件の文を変える
+      - severity: heavy
+        category: missed acceptance criteria
+        cause: implementation
+        file: packages/vscode/images/flow.ja.svg
+        line: 196
+        reason: 受け入れ条件 4。README.ja.md の先頭に出る図の品質ゲートの文字（196 行）と説明（4 行）が「検査と、別のエージェント」のまま。同じ品質ゲートを usage.ja.md と how-it-works.ja.md は、この PR で「検証」に直している。PR の本文は「PNG を作り直す手順がない」を理由にするが、撮り方（Playwright の Chromium、1200×610、倍率 2）は同じ SVG の 2 行目のコメントにある
+        fix: SVG の 2 か所を「検証」に直し、2 行目のコメントの手順で flow.ja.png を作り直す
+      - severity: light
+        category: wording
+        cause: implementation
+        file: docs/requirements.md
+        line: 254
+        reason: この PR は画面の dg adopt の案内を「検査を回してから」から「点検してから」に直したが、同じ動きを書く SY-8（「dg validate と同じ検査を通して取り込み」）と ADR-026 の 56 行は「検査」のままで、呼び方が割れた
+        fix: SY-8 と ADR-026 の該当の文も「点検」にそろえる
+      - severity: light
+        category: procedure
+        cause: implementation
+        file: packages/core/src/workflow/validate.ts
+        line: 248
+        reason: flow.check が残ったボードは新しい dg の workflow set で直せるが、set はファイル全体を置き換え、workflow show は誤りのある間は NOT_FOUND で定義を返さない。誤りの文は「flow.inspect に書く」としか言わないので、定義を手元に残していない人が flow だけの定義を書くと、既定のない verify（場面の割り当て）が消え、どの場面も何も回さずに通る。PR の本文の切り替えの手順にも、外し忘れたときの直し方がない
+        fix: PR の本文の手順に「マージの前に dg workflow show の definition 全体（verify を含む）をファイルに残し、外し忘れたときは flow.check を除いたその定義を新しい dg の workflow set に渡す」を足す
+      - severity: light
+        category: preference
+        cause: implementation
+        file: packages/core/src/git/history.ts
+        line: 19
+        reason: dg history と画面の履歴は記録の名前をそのまま出すので、閉じた Iteration では「関所 check を通った」、新しい Iteration では「関所 inspect を通った」と出る。数える側（countedCheckpoints）には影響しない
+        fix: このままでもよい（書かれた事実を出している）。そろえるなら checkpointsIn で、同じ対応表を使って名前を読み替える
+      - severity: light
+        category: mismatch with the references section
+        cause: ticket
+        file: packages/core/src/workflow/validate.ts
+        line: 241
+        reason: 参考にないファイルに広がっている：packages/core/src/workflow/validate.ts、packages/core/src/commands/workflow.ts、packages/core/src/git/history.ts、packages/web/src の l10n-core.ts・l10n-en.ts・pages/config.tsx・pages/config-workflow.tsx、docs/how-it-works.ja.md、README.md とテスト。どれも改名に要る変更で、範囲の外ではない。参考の packages/core/src/model/config.ts は変えていない（guide.notes の項目は topics.ts から作られる）
+        fix: 直しは要らない（記録だけ）
