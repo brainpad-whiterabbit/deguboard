@@ -1,0 +1,39 @@
+{
+  "id": "r20270102-063135-c972",
+  "ticket": "t1636",
+  "step": "fix",
+  "agent": "claude-code",
+  "model": "claude-fable-5-2",
+  "started_at": "2027-01-02T06:31:35Z",
+  "finished_at": "2027-01-02T06:51:44Z",
+  "result": "success",
+  "error": null,
+  "retries": 5,
+  "retry_reasons": [
+    "場面が 4 つである前提の Workflow のテスト 2 件を 7 つの場面に直していない",
+    "never の検証の前の結果を起動の前にファイルから除かず、書く前に読み直さないので、止まった回や並行の回で古い「通った」が残る",
+    "release の関所が、取り込めないときに手元の古い追跡 ref を今の先端とみなし、dg gate release と違うコミットを見うる",
+    "リリースの PR のチケットがなく統合チケットだけのときも release の関所を記録できる",
+    "リリースの PR が先にマージされて done になると release の関所を通せず、拒む文が間違った次の手を案内する"
+  ],
+  "usage": {
+    "input": 92,
+    "output": 51374,
+    "cache_read": 6289986,
+    "cache_write": 385492
+  },
+  "tools": {
+    "read": 10,
+    "search": 0,
+    "write": 18,
+    "bash": 33,
+    "other": 2,
+    "read_before_write": 6,
+    "search_before_write": 0,
+    "errors": 0
+  },
+  "session": "afca0cd6-6ff6-40e0-984e-15d9d7aacaff",
+  "review": null,
+  "waited_seconds": 0,
+  "check_seconds": 201
+}
