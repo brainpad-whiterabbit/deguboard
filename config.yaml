@@ -185,3 +185,7 @@ verify:
     - mise
     - run
     - verify:related
+  fast:
+    - mise
+    - run
+    - verify:fast
