@@ -123,7 +123,7 @@ updated_at: 2026-10-31T05:10:00Z
 - TK-15 `base` はチケットの base。claim が、指定（`--base`）＞Epic＞Iteration＞feature モード（5.10）＞既定の順で決めて `base_from` と記録し、後で設定を変えても動かない（前の版の label も読む）。todo に戻すと指定だけが残る。作業ブランチの元と判定はこの base を使う（細部は `dg ticket claim --help`、理由は [ADR-039](adr/ADR-039-branching.md)）
 - TK-16 統合チケットは、ブランチどうしを統合する作業で、起票のときに `promote`（`from`・`to`）を付ける。claim は `branch` に from、`base` に to を記録し、worktree を作らない。from を消すのは dg が作った記録のあるものだけ。扱いは `promote` の有無だけで決まる。勧めは EX-13（細部は `ticket claim --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 - TK-17 `backport_of`（元のチケット）と `backport_to`（入れ先のブランチ）は、前の版が backport チケットとその元のチケットに記録した欄。dg は書かず、起票も勧めないが、記録のあるチケットは読め、ほかの書き込みで欄を失わない。`origin`（TK-12）と別で手戻りに数えない（理由は [ADR-040](adr/ADR-040-promote.md)）
-- TK-18 `full_check`（`seconds`・`commit`・`at`）は、品質ゲート（EX-6・EX-12）が全体の検査（`actions.test`）を実際に回して通った最後の 1 回の秒数・コミット・時刻。落ちた回、覚えた結果を使った回、ほかの検査は記録を変えない（意味と測れないものは `dg ticket show --help`）
+- TK-18 `verify_runs` は、ready と merge のコマンド（EX-6・EX-12）が場面の検証（EX-9）を実際に回して通った回の記録。名前ごとに最後の 1 回の場面・名前・コマンド・コミット・秒数・時刻を持つ。落ちた回、覚えた結果を使った回、`dg gate` が回した回は記録を変えない（意味と測れないものは `dg ticket show --help`）
 
 ### 5.5 Epic（`epics/e3.md`）
 
@@ -157,7 +157,7 @@ updated_at: 2026-10-31T05:10:00Z
 
 ### 5.8 Workflow（`workflow.yaml`）
 
-Workflow はカンバンに 1 つで、チケットごとには選ばない。項目は状態 `states`・境目 `boundaries`・例外の動き `exceptions`・列の上限 `wip`・流れの段階 `flow`・カンバンの管理 `governance` の 6 つ。どの項目も省け、省いた項目は Core の既定になる（ファイルがなくても同じ）。今の値は `dg workflow show`、項目と形は `packages/core/src/model/workflow.ts`、既定は `packages/core/src/workflow/resolve.ts` が正本（理由は [ADR-003](adr/ADR-003-status-and-workflow.md)）。
+Workflow はカンバンに 1 つで、チケットごとには選ばない。項目は状態 `states`・境目 `boundaries`・例外の動き `exceptions`・列の上限 `wip`・流れの段階 `flow`・カンバンの管理 `governance`・場面の検証 `verify` の 7 つ。どの項目も省け、省いた項目は Core の既定になる（ファイルがなくても同じ。`verify` は既定を持たず、省けばどの場面も検証を回さない）。今の値は `dg workflow show`、項目と形は `packages/core/src/model/workflow.ts`、既定は `packages/core/src/workflow/resolve.ts` が正本（理由は [ADR-003](adr/ADR-003-status-and-workflow.md)）。
 
 - WF-1 Status は 5 つ（3. 用語）で、増やせず、変えられるのは `states` の表示名 `label` だけ。前進の順は todo → in_progress → review → done で、`abandoned` は前進の軸の外の終端。境目は前へ進む隣どうしの 3 つ。権限の値は `human_only`・`always_ask`・`ask_unless_auto`・`anyone`・`agent_only` の 5 つ（判定は ST-2）
 - WF-2 境目の `requires`（越える条件の AND。満たしても自動では進めない）に書けるのは組み込みの事実（`deps_done`・`branch_exists`・`branch_pushed`・`branch_merged`・`pr_open`・`pr_draft`・`pr_merged`）とその否定だけで、スクリプトは実行しない。`deps_done` は `depends_on` がすべて done か abandoned のとき真。照合のきっかけは書けない（ST-4）
@@ -169,6 +169,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - WF-8 `wip` は列ごとのチケットの数の上限で、config の `work.parallel`（同時に動かすサブエージェントの数）とは別のもの。上限を超える列があると `dg next` と `dg flow next` は警告し、着手の手の前に先の列を進める手を返すが、着手は拒否しない（細部は `dg next --help`）
 - WF-9 Iteration・Epic への出し入れは `flow.assign`、Plan の承認は `flow.plan`、Iteration の開閉は `flow.release` の値で、ST-2 と同じく判定する。コマンドのない判断と段階に入ること（`enter`）は、関所 `dg checkpoint` が判定する（EX-8。既定は `dg workflow show`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - WF-10 `flow` に独自の段階を `decide`・`after`・`guide` で足せ、`dg flow next` が `after` のあとに返す。段階は値 1 つか `enter`・`decide` で書き、`enter`（WF-9）は plan と work に書けない（`dg flow next --help`・`dg workflow show --help`、[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
+- WF-11 `verify` は、場面（push・review・ready・merge）に config の `verify`（5.10）の名前を 1 つか複数割り当てる（EX-9）。コマンドは書けない。config にない名前は、読み込み時と `dg workflow validate` が場所を示して指摘し、`dg workflow set` は書かない。場面の名前は独自の段階に使えない（理由は [ADR-003](adr/ADR-003-status-and-workflow.md)）
 
 ### 5.9 Run（`runs/`）
 
@@ -206,8 +207,8 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `dg config branching` は、config の今の値から読み取ったブランチ戦略のモードと中の値と、git のグラフのデータ（レーン・分かれ目・合流とその方法。Epic・Iteration の base を含む）を、何も書かずに返す（結果の形は `dg config branching --help`）
 - `dg config branching set <mode>` は、選んだモードと中の値（base と、feature の単位）を、チームの config に 1 回で書く。始めた作業の base は動かさず、権限と base の記録は `config set` と同じで、`--dry-run` は書かずに前後とグラフを返す（細部は `dg config branching set --help`）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
-- `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
-- `actions.pre_review_test`：`dg gate --only check`（見直しの前と手直しの後）が `actions.test` の代わりに回す検査。通っても ready と merge のコマンドの検査（EX-6・EX-12）には数えず、省けば `actions.test` を回す（選び方は `dg gate --help`）
+- `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`verify` のコマンドと `dg gate <場面>` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
+- `verify`：検証のコマンドに付ける名前（名前 → 引数の配列）。チームだけが持ち、dg が確認なしで実行する。どの場面で回すかは Workflow の `verify` が名前で指し（WF-11）、指されている名前は消せない（書き方は `dg config set --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - `models.*`：Plan の段階（PL-1）に対応するモデル名。`dg next` が implement・fix の手の `model` に返す（EX-5）
 - `retro.perspectives`：振り返りの観点（MT-7）。観点ごとに名前・問い・承認した指標の定義（数え方の文と出どころ、任意で評価の基準）の入れ子で、チームだけが持つ。`config set` では書かず、`dg retro` のコマンドが検査し、`governance.config` の判定で書く。設定画面は読むだけで出す（UI-14。細部は `dg retro --help`、理由は [ADR-035](adr/ADR-035-retro-perspectives.md)）
 - `labels.axes`：ラベルの軸（名前と説明の一覧）で、チームだけが持つ。書いていない（まだ決めていない。既定）・`[]`（使わない）・一覧の 3 つの状態を読み分ける。`dg label axis` のコマンドが `governance.config` の判定で書き、設定画面は読むだけで出す（UI-14。候補と細部は `dg label axis list --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）
@@ -302,15 +303,15 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 
 - EX-1 deguboard はエージェントを起動しない。エージェントが `dg` を呼んで進める
 - EX-2 終了していない Run は一覧で見え、`interrupted` として閉じられる
-- EX-3 段階に進める既定の手続きは Core が持つ。チケットは `dg next`・`dg gate`・`dg brief`、Iteration の流れは `dg flow next` が返す（EX-8）。段階は保存せず都度求め、`ticket show` の `stage` も同じ。ゲートは他条件が未達で検査を省いたとき `not_run: true` を返す（理由は ADR-011 と [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
+- EX-3 段階に進める既定の手続きは Core が持つ。チケットは `dg next`・`dg gate`・`dg brief`、Iteration の流れは `dg flow next` が返す（EX-8）。段階は保存せず都度求め、`ticket show` の `stage` も同じ。ゲートは他条件が未達で検証を省いたとき `not_run: true` を返す（理由は ADR-011 と [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - EX-4 Workflow が人に限った（`human_only`）Status の動きは、エージェントからは行えない。人の承認が要る動きは、エージェントが承認者を `--approved-by` で渡して行い、承認者は履歴に残る（ST-2）
 - EX-5 `dg next` はデータを書かず、次の 1 手・開く step・呼ぶコマンド・人に聞くことを返す。委ねる手は頼む文（brief）を、implement・fix は `model` も返す。low・free の段（TK-9）は見直しを飛ばし、人の判断は人を待つ。ready の前に base を取り込む手も返す（EX-11）。PR を使わない形（5.10）は実装の Run の終わりで見直しに進む。着手順は PL-6 と `ticket list --ready` に従う（EX-3）
 - EX-6 `dg pr ready`・`dg pr merge` は段（TK-9）の条件を満たすときだけ gh を呼び、ほかは `GATE_FAILED` で返す。ready はチケットの base（TK-15）へ向かない PR を拒み、残した軽い指摘を本文に足す。PR のない形は EX-12。通すコミットは EX-11、条件の外は EX-10 と人（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-7 `--auto` は、Workflow の値が `ask_unless_auto` の場面だけを聞かずに進める。操作のコマンドが `--auto` を受け、その場面でだけ通して承認者に agent を記録し、ほかの場面の `--auto` は拒否する。`always_ask`・`human_only`・Core の固定は越えない（細部は `dg guide all`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - EX-8 `dg flow next` は流れの段階と手のやり方の節・呼ぶコマンド・関所・承認の要否を返す。`enter` が `anyone` でない段階は入る関所を通るまでそれだけを返す。段階を終えたかは、`dg checkpoint` が段階の値で判定して Iteration に足した記録と根拠で決め、根拠が変わった記録と再開より前の記録は数えない。`skip` の段階は返さず、同じ段階が事実も変わらず続けば止まる手を返す（規則は `dg flow next --help`、EX-3）
-- EX-9 `dg gate <id> --only check` は、作業ブランチの worktree の HEAD（push の前のコミットも）を検査し、`actions.pre_review_test` があれば `actions.test` の代わりにそれを回す。ready と merge のコマンド（EX-6・EX-12）は、同じコミットの結果が自分の回す検査のものであるときだけ、回し直さずに使う（細部は `dg gate --help`）
+- EX-9 `dg gate <場面> <id>` と ready・merge のコマンド（EX-6・EX-12）は、Workflow の `verify` がその場面に割り当てたコマンドだけを回す。割り当てのない場面は何も回さなかったと示して通し、config にない名前を指す場面と、config.yaml か workflow.yaml を読めないときは通さない。通った結果はコミットとコマンドごとに覚えて使い回す（細部は `dg gate --help`）
 - EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg pr merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg pr merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
-- EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし（統合チケットの例外は [ADR-040](adr/ADR-040-promote.md)）、マージの後の検査はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
+- EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし（統合チケットの例外は [ADR-040](adr/ADR-040-promote.md)）、マージの後の検証はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-12 PR のない形（5.10）は、同じ条件と承認（EX-10・EX-11。衝突は手元で判定する）を満たすときだけ、`dg ready` が review に進め、`dg merge` が判定したコミットを手元で base に squash し、記録（TK-14）を残して base を push する。push を拒まれてもマージと記録は残る（細部は `dg merge --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）
 - EX-13 `dg next` は、done のチケットで、チケットがすべて done の Epic・Iteration の dg が作った base に `git.base_branch` にない変更があれば、統合チケット（TK-16）の起票を勧め、起票は人の承認で行う。統合の PR が競合したら、from を base にしたチケットで直す手順を返す（条件は `dg next --help`、理由は [ADR-040](adr/ADR-040-promote.md)）
 

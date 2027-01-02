@@ -26,7 +26,7 @@ const root = spec(
   {},
   {
     sync: spec({ "--resolve": true }),
-    gate: spec({ "--only": true }, {}, true),
+    gate: spec({}, {}, true),
     ticket: spec(
       {},
       {
@@ -47,7 +47,7 @@ describe("文中のコードの dg の例", () => {
   it.each([
     "`dg ticket show t12 --full`",
     "`dg --json --actor agent ticket move t12 done --approved-by human`",
-    "`mise run dg -- gate t12 --only check`",
+    "`mise run dg -- ticket move t12 done --approved-by human`",
     "`DEGUBOARD_ACTOR=agent dg sync`",
     "`dg gate push t12`", // 位置引数は値なので見ない
     "`dg branching set <mode> --dry-run`",
@@ -71,7 +71,7 @@ describe("文中のコードの dg の例", () => {
     ["`dg ticket nope t12`", ["1: dg ticket に nope がない"]],
     ["`dg ticket show t12 --nope`", ["1: dg ticket show に --nope がない"]],
     ["`dg ticket show <id> [--nope <x>]`", ["1: dg ticket show に --nope がない"]],
-    ["`dg gate t12 --nope=x --only check`", ["1: dg gate に --nope がない"]],
+    ["`dg ticket move t12 --nope=x --approved-by human`", ["1: dg ticket move に --nope がない"]],
     ["`dg --nope sync`", ["1: dg に --nope がない"]],
     ["`mise run dg -- nope`", ["1: dg に nope がない"]],
     ["`mise run dg -- --json sync --nope`", ["1: dg sync に --nope がない"]],
@@ -80,7 +80,7 @@ describe("文中のコードの dg の例", () => {
     ["`dg sync && dg nope`", ["1: dg に nope がない"]],
     ["``dg nope``", ["1: dg に nope がない"]],
     // ほかのコマンドのオプションは、そのコマンドにはない
-    ["`dg sync --only check`", ["1: dg sync に --only がない"]],
+    ["`dg sync --approved-by human`", ["1: dg sync に --approved-by がない"]],
     ["一覧\n\n| `dg sync` |\n| `dg nope` |", ["4: dg に nope がない"]],
   ])("ない名前を行とともに出す: %s", (text, expected) => {
     expect(messages(text)).toEqual(expected);

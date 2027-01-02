@@ -9,6 +9,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { git, revOf, type Fixture } from "../../test/helpers/git-fixture.js";
 import {
+  assignVerify,
   cleanups,
   fakeGh,
   initializedFixture,
@@ -21,7 +22,7 @@ import { UsageError } from "../errors.js";
 import { resetGhCache } from "../git/facts.js";
 import { runCommand, type CommandContext } from "./define.js";
 import { epicCreate, epicUpdate } from "./epic.js";
-import { judgeCheck } from "./gate-check.js";
+import { judgeVerify } from "./gate-check.js";
 import { gate } from "./gate.js";
 import { prMerge, type PrAdvanceView } from "./pr.js";
 import { configSet } from "./config.js";
@@ -468,8 +469,8 @@ describe("統合チケットの照合と片付け（TK-16）", () => {
   });
 });
 
-describe("統合チケットの品質ゲートの検査（TK-16）", () => {
-  it("worktree のない統合チケットの検査は、from の先端に HEAD を外した一時の worktree を作って準備と検査を回し、通っても落ちても消す。同じコミットは回し直さない", async () => {
+describe("統合チケットの場面の検証（TK-16）", () => {
+  it("worktree のない統合チケットの検証は、from の先端に HEAD を外した一時の worktree を作って準備と検証を回し、通っても落ちても消す。同じコミットは回し直さない", async () => {
     const f = await initializedFixture();
     const log = path.join(f.root, "check-log");
     const code = path.join(f.root, "exit-code");
@@ -483,7 +484,8 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
       `#!/bin/sh\necho "$(pwd -P) $(git rev-parse HEAD) $(git symbolic-ref -q --short HEAD || echo detached) $(test -f prepared && echo prepared)" >> '${log}'\nexit $(cat '${code}')\n`,
     );
     const first = await reopenInitialized(f);
-    await runCommand(configSet, first, { key: "actions.test", value: `sh, ${check}` });
+    await runCommand(configSet, first, { key: "verify.fast", value: `sh, ${check}` });
+    await assignVerify(first, { push: "fast", ready: "fast" });
     await runCommand(configSet, first, { key: "worktree.setup", value: `sh, ${setup}` });
     // 設定は文脈を開いたときに読むので、書いた後に開き直す
     const ctx = await reopenInitialized(f);
@@ -504,11 +506,13 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     const lines = async () =>
       (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean);
 
-    // 見直しの前の検査（dg gate --only check）：claim の worktree がなくても回る
-    const only = await runCommand(gate, ctx, { ticket: "t1", only: "check" });
+    // push の場面の検証（dg gate push）：claim の worktree がなくても回る
+    const only = await runCommand(gate, ctx, { scene: "push", ticket: "t1" });
     expect(only.data.passed).toBe(true);
     const detail = only.data.conditions[0]!.detail;
-    expect(detail).toContain(`passed on the latest commit ${tip.slice(0, 8)}`);
+    expect(detail).toContain(
+      `The verification of the push scene passed on commit ${tip.slice(0, 8)}`,
+    );
     expect(detail).toContain("ran in a temporary worktree at the tip of develop");
     expect(detail).not.toContain("claim creates the worktree");
     const [ran] = await lines();
@@ -519,32 +523,34 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     await expect(access(dir!)).rejects.toThrow();
     expect(await worktrees()).toEqual(worktreesBefore);
 
-    // 同じコミットの ready・merge の検査は、覚えた結果を使う
+    // 同じコミットと同じコマンドの ready の場面の検証は、覚えた結果を使う
     const ticket = () => ctx.store.require("ticket", "t1").data;
-    const reused = await judgeCheck(ctx, ticket());
+    const reused = await judgeVerify(ctx, ticket(), "ready");
     expect(reused).toMatchObject({ ok: true });
-    expect(reused.detail).toContain("reused the remembered result for this commit");
+    expect(reused.detail).toContain("reused the result remembered for this commit");
     expect(await lines()).toHaveLength(1);
 
     // from が進んだら新しい先端で回し直す。落ちても一時の worktree を消し、結果は覚えない
     const next = await pushCommitOn(f.cloneA, "develop", "統合する変更 2");
     await writeFile(code, "3");
-    const failed = await judgeCheck(ctx, ticket());
+    const failed = await judgeVerify(ctx, ticket(), "ready");
     expect(failed).toMatchObject({ ok: false, ran: true });
-    expect(failed.detail).toContain(`failed on the latest commit ${next.slice(0, 8)} (exit 3)`);
+    expect(failed.detail).toContain(`did not pass on commit ${next.slice(0, 8)}`);
+    expect(failed.detail).toContain("failed (exit 3)");
     expect(failed.detail).not.toContain("claim creates the worktree");
     const second = (await lines())[1]!.split(" ");
     expect(second.slice(1)).toEqual([next, "detached", "prepared"]);
     await expect(access(second[0]!)).rejects.toThrow();
     expect(await worktrees()).toEqual(worktreesBefore);
-    await judgeCheck(ctx, ticket());
+    await judgeVerify(ctx, ticket(), "ready");
     expect(await lines()).toHaveLength(3);
   });
 
-  it("準備のコマンドが止まったら検査を回さず、理由を返して一時の worktree を消す", async () => {
+  it("準備のコマンドが止まったら検証を回さず、理由を返して一時の worktree を消す", async () => {
     const f = await initializedFixture();
     const first = await reopenInitialized(f);
-    await runCommand(configSet, first, { key: "actions.test", value: "true" });
+    await runCommand(configSet, first, { key: "verify.fast", value: "true" });
+    await assignVerify(first, { ready: "fast" });
     await runCommand(configSet, first, { key: "worktree.setup", value: "false" });
     const ctx = await reopenInitialized(f);
     await developBehindMain(f);
@@ -556,21 +562,24 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     await runCommand(ticketClaim, ctx, { ticket: "t1" });
     const listed = async () => (await git(f.cloneA, ["worktree", "list", "--porcelain"])).stdout;
     const before = (await listed()).match(/^worktree /gm)?.length;
-    const stopped = await judgeCheck(ctx, ctx.store.require("ticket", "t1").data);
+    const stopped = await judgeVerify(ctx, ctx.store.require("ticket", "t1").data, "ready");
     expect(stopped).toMatchObject({ ok: false, ran: true });
-    expect(stopped.detail).toContain("Cannot run the check (actions.test: true) in a temporary");
+    expect(stopped.detail).toContain(
+      "Cannot run the verification of the ready scene in a temporary",
+    );
     expect(stopped.detail).toContain("the worktree setup command (false) stopped with exit code 1");
     expect((await listed()).match(/^worktree /gm)?.length).toBe(before);
     expect(await listed()).not.toContain(".dg-check-");
   });
 
-  it("見直しの前の検査（local）は、リモートにない from を手元の先端で検査する", async () => {
+  it("push の場面の検証は、リモートにない from を手元の先端で検証する", async () => {
     const f = await initializedFixture();
     const log = path.join(f.root, "check-log");
     const check = path.join(f.root, "check.sh");
     await writeFile(check, `#!/bin/sh\ngit rev-parse HEAD >> '${log}'\n`);
     const first = await reopenInitialized(f);
-    await runCommand(configSet, first, { key: "actions.test", value: `sh, ${check}` });
+    await runCommand(configSet, first, { key: "verify.fast", value: `sh, ${check}` });
+    await assignVerify(first, { push: "fast" });
     const ctx = await reopenInitialized(f);
     // develop は手元にだけ作り、push しない
     await git(f.cloneA, ["branch", "develop"]);
@@ -586,9 +595,9 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     });
     await runCommand(ticketClaim, ctx, { ticket: "t1" });
 
-    const local = await judgeCheck(ctx, ctx.store.require("ticket", "t1").data, { local: true });
+    const local = await judgeVerify(ctx, ctx.store.require("ticket", "t1").data, "push");
     expect(local).toMatchObject({ ok: true, ran: true });
-    expect(local.detail).toContain(`on the latest commit ${tip.slice(0, 8)}`);
+    expect(local.detail).toContain(`passed on commit ${tip.slice(0, 8)}`);
     expect((await readFile(log, "utf8")).trim()).toBe(tip);
   });
 });

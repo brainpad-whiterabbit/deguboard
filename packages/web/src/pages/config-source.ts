@@ -104,7 +104,8 @@ export function fieldSource(
     value: teamValue,
     team: teamValue,
     sameAsTeam: false,
-    modified: isModified(teamValue, field.default),
+    // 既定のない項目（verify.<名前>。名前ごと利用者が足す）は、既定から変えたものとして数えない
+    modified: field.default !== undefined && isModified(teamValue, field.default),
   };
 }
 

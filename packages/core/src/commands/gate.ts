@@ -1,6 +1,7 @@
 // 品質ゲート（EX-3、ADR-011）。the "Quality gate" section of `dg guide review` のうち、記録と Git・PR の事実で判定できるものをコードで判定する。
 // 判定は保存せず、呼ぶたびに事実から求める。dg pr ready・dg pr merge が gh を呼ぶ前に呼ぶ（pr.ts。EX-6）
-// このファイルは事実を集めて（collectGateFacts）検査を回す（judgeCheck）。決めるのは gate-judge.ts の読まない関数
+// このファイルは事実を集めて（collectGateFacts）場面の検証を回す（gate-check.ts の judgeVerify）。決めるのは gate-judge.ts の読まない関数。
+// 場面は 4 つ（model/verify.ts の VERIFY_SCENES）：push と review は検証だけを判定し、ready と merge は検証にほかの条件を足す
 // PR を使わない形（config の review.mode が local。model/review-mode.ts）では gh を呼ばず、作業ブランチの最新のコミットを PR の先端の代わりに読み、
 // 衝突（mergeable）は手元のマージで判定する（git/squash.ts の readSquash）。dg ready と dg merge（commands/merge.ts）が同じ判定を使う
 
@@ -20,19 +21,20 @@ import { withTipMerge } from "../git/tip-merge.js";
 import { prUnused } from "../model/review-mode.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateLevelOf, parseAcceptance, type Ticket } from "../model/ticket.js";
+import { resolveScene, VERIFY_SCENES } from "../model/verify.js";
 import { readRunningRuns } from "../run/record.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import { repoOfTicket } from "./ticket-base.js";
-import { judgeCheck, latestCommit, type FullCheckRecord } from "./gate-check.js";
+import { judgeVerify, latestCommit, type VerifyRun } from "./gate-check.js";
 import {
   FIX_ROUNDS_LIMIT,
-  GATE_STAGES,
   MERGEABLE_REREAD_DELAYS_MS,
   concludeGate,
   gateReads,
   judgeBeforeCheck,
   mergeableRereadDelay,
   rereadsBase,
+  verifyCondition,
   type BaseFact,
   type GateConditionId,
   type GateFacts,
@@ -41,6 +43,7 @@ import {
   type LocalMergeFact,
   type PrFact,
   type ReviewFacts,
+  type StageGateView,
 } from "./gate-judge.js";
 import { unlinkedReviewWarning } from "./hook-sessions.js";
 import { ticketRef } from "./helpers.js";
@@ -164,7 +167,7 @@ async function withPromoteBase(
 }
 
 /**
- * 品質ゲートの判定に使う事実を集める。段と for が判定しない条件の材料（見直しの Run・push の時刻とそのための fetch・
+ * 品質ゲートの判定に使う事実を集める。段と場面が判定しない条件の材料（見直しの Run・push の時刻とそのための fetch・
  * 受け入れ条件・作業ブランチの最新のコミット・base の今の先端とそのための fetch）は読まず、空の値で渡す（どれを読むかは gate-judge.ts の gateReads）。
  * gh・Git が読めなかったことも値で持つ（判定が満たさないとする）。
  * warnings には、フックが結ばなかった見直しを数えたときの警告を足す（t702。dg gate だけが渡す）
@@ -226,7 +229,7 @@ async function collectGateFacts(
   return {
     ticket: ticket.id,
     level,
-    for: stage,
+    scene: stage,
     recordedPr: ticket.pr ?? null,
     branchAt: ticket.branch_at,
     pr,
@@ -236,104 +239,99 @@ async function collectGateFacts(
     latest,
     base,
     localMerge,
-    checkConfigured: ctx.config.actions.test.length > 0,
+    verifyRuns: resolveScene(ctx.store.verifySettings(), stage).kind === "assigned",
   };
 }
 
 /**
- * チケットの品質ゲートを判定する：事実を集め（collectGateFacts）、検査のほかの条件を決め（judgeBeforeCheck）、
- * 検査を判定すると決まったときだけ回して（judgeCheck。時間がかかるので最後）、結論を出す（concludeGate）。
+ * チケットの品質ゲートを、ready か merge の場面で判定する：事実を集め（collectGateFacts）、検証のほかの条件を決め
+ * （judgeBeforeCheck）、場面の検証を判定すると決まったときだけ回して（judgeVerify。時間がかかるので最後）、結論を出す（concludeGate）。
  * 判定する条件・読めない事実の扱い・waived（人の承認で越える条件。dg pr merge --approved-by だけが渡す）は gate-judge.ts。
- * 検査を回したときは、その間に base が進んでいないかを読み直してから結論を出す（rereadsBase。t1152）：検査の前に読んだ事実のまま
- * 通すと、検査の間に base に入った変更との組み合わせを誰も検査しないままマージしてしまう。
+ * 検証を回したときは、その間に base が進んでいないかを読み直してから結論を出す（rereadsBase。t1152）：検証の前に読んだ事実のまま
+ * 通すと、検証の間に base に入った変更との組み合わせを誰も検証しないままマージしてしまう。
  * 読み直してから gh がマージするまでの短い間に base が進むことは閉じられない（gh に base の先端を固定する引数がない）。
- * fullCheck は、全体の検査を実際に回して通ったときの記録（TK-18）。検査の後に base で落ちても、回して通った事実なので返す。
+ * verifyRuns は、この判定で実際に回して通った検証（TK-18）。検証の後に base で落ちても、回して通った事実なので返す。
  * チケットに書くのは ready・merge の入口（advance.ts の passGate）で、dg gate は読むだけなので書かない
  */
-export async function judgeGateWithCheck(
+export async function judgeGateWithVerify(
   ctx: CommandContext,
   ticket: Ticket,
   stage: GateStage,
   warnings: string[] = [],
   waived: ReadonlySet<GateConditionId> = new Set(),
-): Promise<{ view: GateView; fullCheck?: FullCheckRecord }> {
+): Promise<{ view: StageGateView; verifyRuns: VerifyRun[] }> {
   const facts = await collectGateFacts(ctx, ticket, stage, warnings);
   const draft = judgeBeforeCheck(facts, waived);
-  if (draft.check !== "judge") return { view: concludeGate(draft) };
-  const check = await judgeCheck(ctx, ticket);
+  if (draft.verify !== "judge") return { view: concludeGate(draft), verifyRuns: [] };
+  const check = await judgeVerify(ctx, ticket, stage);
   const latest = facts.latest;
   const view =
     latest !== null && rereadsBase(draft, check)
       ? concludeGate(draft, check, { latest, base: await readBaseFact(ctx, ticket, latest) })
       : concludeGate(draft, check);
-  return check.fullCheck ? { view, fullCheck: check.fullCheck } : { view };
+  return { view, verifyRuns: check.passedRuns };
 }
 
 // 要件 EX-3（品質ゲートの判定）・TK-9（段ごとに判定する条件）
 export const gate = defineCommand({
   name: "gate",
-  positionals: ["ticket"],
+  positionals: ["scene", "ticket"],
   group: "gate",
   summary:
-    "Judge the quality gate from records and the Git and PR facts, and return the result of each condition (conditions) and the reasons for any unmet one. The conditions are " +
-    "pr (the PR is open; with --for merge, not a draft) · acceptance (with --for merge, every acceptance criterion is checked) · " +
+    "Judge the quality gate of a ticket at a scene (dg gate <scene> <ticket>) from records and the Git and PR facts, and return the result of each condition (conditions) and the reasons for any unmet one. " +
+    "The scenes are push (before a push), review (before the reviewer is launched), ready (before the PR is opened), and merge (before the merge). push and review judge only verify, whatever the ticket's gate level, and do not look at the review's result or any other condition; ready and merge judge the conditions below, which include verify. It only judges: it changes neither the PR nor the ticket. The conditions are " +
+    "pr (the PR is open; at merge, not a draft) · acceptance (at merge, every acceptance criterion is checked) · " +
     "review (the latest review of the work branch's remote tip has closed with success, and the run review-result result passed. A review counts for the tip when the SHA it recorded (the local tip of the work branch when the review Run was opened, or when a held result was written) is the remote tip's SHA. It also counts when the remote tip only brought base into the reviewed SHA, once or several times in a row: from the tip back to that SHA there are only merge commits, each with two parents, one a commit of base and the other the previous commit of the work branch, and the tip's tree is the result of merging the base commit that the tip brought in into the reviewed SHA automatically (dg makes that result once, however many merges there are: with git merge-tree --write-tree on git 2.38 or later, and in a temporary worktree that it removes on older git). A merge whose conflicts were resolved by hand or that carries other changes (anywhere in that row), a commit added after a merge, and a rebase do not count, so review again; neither does a row of merges whose tree differs from that one automatic merge. A review with no recorded SHA (an earlier version's Run) counts when it started after the time of the remote tip's commit. When the code has no remote, the local tip of the work branch takes the place of the remote tip, and nothing is fetched for it) · " +
     "(a review result held with no review Run, while the ticket has no open review Run and no running sub-agent, counts as a review closed when the result was written; when several are held after the same push, only the latest counts) · " +
-    `fix_rounds (reviews that raised heavy findings on this branch are at most ${FIX_ROUNDS_LIMIT} times) · mergeable (with --for merge, gh's mergeable is MERGEABLE. While gh returns UNKNOWN for an open PR that is not a draft (GitHub is still computing it, as just after a push), dg waits and reads the PR again, up to ${MERGEABLE_REREAD_DELAYS_MS.length} times over ${MERGEABLE_REREAD_DELAYS_MS.reduce((a, b) => a + b, 0) / 1000} s in all, and judges the value it settles on; if it is still UNKNOWN after that, mergeable is unmet, and detail says how long dg waited) · ` +
-    "head (with --for merge at high and low, the PR's head commit (sha in the output, which dg pr merge pins with --match-head-commit) is the latest commit of the work branch, the commit that review and check judge) · " +
-    "base (with --for merge at high and low, the latest commit of the work branch contains the current tip of base, which dg fetches before it compares; base here and in the other conditions is the ticket's base branch, base of dg ticket show, or config's git.base_branch for a ticket with none recorded, and again after a check that it ran (not reused), since base can move while the check runs, so that the check has seen what the merge puts on base. When it is unmet, merge base into the work branch, push, and judge again: the check runs on the new tip, and a merge commit that only brings base in keeps the review. Merge base in before dg pr ready, and dg pr merge reuses the check of that tip unless base has moved since. Nothing is checked after the merge) · " +
-    "check (config's actions.test passes when run in a worktree with no uncommitted changes, checked out at the latest commit of the work branch (remote tip). When the last commit whose actions.test passed is an ancestor of the latest commit, no merge commit came after it, actions.test is unchanged, and every file changed since then falls under actions.light_paths, the lighter check actions.light_test runs instead (with no such record yet, the diff against base decides the same way). Otherwise actions.test runs. detail gives which one ran and why. When actions.test is empty, it passes without judging and detail says so. When it fails, detail gives the exit code and the tail of the output. A passing result is remembered per commit and per command in deguboard-local and is not rerun for the same commit (it still counts after the worktree is removed, e.g. after a merge. A failing result is not remembered; the next check reruns it). It takes time, so it runs only when all the other conditions are met; not_run: true marks a check skipped because they were not met). " +
+    `fix_rounds (reviews that raised heavy findings on this branch are at most ${FIX_ROUNDS_LIMIT} times) · mergeable (at merge, gh's mergeable is MERGEABLE. While gh returns UNKNOWN for an open PR that is not a draft (GitHub is still computing it, as just after a push), dg waits and reads the PR again, up to ${MERGEABLE_REREAD_DELAYS_MS.length} times over ${MERGEABLE_REREAD_DELAYS_MS.reduce((a, b) => a + b, 0) / 1000} s in all, and judges the value it settles on; if it is still UNKNOWN after that, mergeable is unmet, and detail says how long dg waited) · ` +
+    "head (at merge at high and low, the PR's head commit (sha in the output, which dg pr merge pins with --match-head-commit) is the latest commit of the work branch, the commit that review and verify judge) · " +
+    "base (at merge at high and low, the latest commit of the work branch contains the current tip of base, which dg fetches before it compares; base here and in the other conditions is the ticket's base branch, base of dg ticket show, or config's git.base_branch for a ticket with none recorded, and again after a verification that it ran (not reused), since base can move while the verification runs, so that the verification has seen what the merge puts on base. When it is unmet, merge base into the work branch, push, and judge again: the verification runs on the new tip, and a merge commit that only brings base in keeps the review. Merge base in before dg pr ready, and dg pr merge reuses the result of that tip, when it runs the same command, unless base has moved since. Nothing is verified after the merge) · " +
+    "verify (the verification assigned to the scene passes. The Workflow's verify (workflow.yaml; dg workflow show --help) assigns one or more names to a scene, and config's verify (config.yaml) gives each name its command; dg runs only the commands of the names assigned to the scene it judges, in the order written, without a shell, and stops at the first one that fails. A scene with nothing assigned runs nothing and passes: detail says that nothing was run, and the condition has unassigned: true. When the Workflow names a verification that config's verify does not have, or when config.yaml or workflow.yaml cannot be read, nothing is run and verify is unmet, with the place and the reason in detail (a file that cannot be read is not taken as nothing assigned). At push it runs on the HEAD of the work branch's worktree (a commit not pushed yet is fine; uncommitted changes refuse it). At review, ready, and merge it runs in that worktree, with no uncommitted changes, checked out at the latest commit of the work branch (the remote tip; dg fetches the work branch first). detail names the scene and the commit, and for each name its command and whether it ran or a remembered result was used; when one fails, detail gives its exit code and the tail of its output. A passing result is remembered per commit and per command in deguboard-local, with the scene and the name it ran under, and the same command is not rerun for the same commit at any scene: review reuses what push ran, and merge what ready ran, when they are assigned the same command (it still counts after the worktree is removed, e.g. after a merge). A result is never reused for another commit, even one with the same tree, because a command that chooses its tests from the diff against base runs something else there. A failing result is not remembered; the next judgment reruns it. At ready and merge the verification takes time, so it runs only when all the other conditions are met; not_run: true marks one skipped because they were not met). " +
     "A condition that gh or Git cannot read is treated as unmet. " +
     "Which conditions are judged depends on the ticket's gate level (gate in the output; a ticket with no gate is high). " +
-    "high judges all of them (--for merge: pr · acceptance · review · fix_rounds · mergeable · head · base · check; --for ready: pr · review · fix_rounds · check). " +
-    "low leaves out review and fix_rounds (merge: pr · acceptance · mergeable · head · base · check; ready: pr · check). " +
-    "free judges only pr and, with --for merge, mergeable (merge: pr · mergeable; ready: pr). At free, dg pr merge still pins the PR's head (sha), so a commit pushed after the judgment is not merged. Conditions that are not judged do not appear in conditions, and their inputs (review Runs, the push time and its fetch, the tip of base and its fetch, the check) are not read. " +
-    "When config's review.mode is local, no pull request is used and gh is not called: pr and head are not judged and do not appear in conditions (a ticket with no work branch still fails pr), and with --for merge mergeable is judged on this machine instead, at every level: the latest commit of the work branch merges into the current tip of base (which dg fetches) with no conflict, the same merge that dg merge squashes (nothing is waited for). pr in the output is the recorded number or null, and sha is the latest commit of the work branch (the remote tip, which dg fetches, or the local tip when the code has no remote; null with --for ready, which does not read it), the commit that base and check judge in place of a pull request's head and that dg merge squashes into base. " +
+    "high judges all of them (merge: pr · acceptance · review · fix_rounds · mergeable · head · base · verify; ready: pr · review · fix_rounds · verify). " +
+    "low leaves out review and fix_rounds (merge: pr · acceptance · mergeable · head · base · verify; ready: pr · verify). " +
+    "free judges only pr and, at merge, mergeable (merge: pr · mergeable; ready: pr). At free, dg pr merge still pins the PR's head (sha), so a commit pushed after the judgment is not merged. Conditions that are not judged do not appear in conditions, and their inputs (review Runs, the push time and its fetch, the tip of base and its fetch, the verification) are not read. " +
+    "When config's review.mode is local, no pull request is used and gh is not called: pr and head are not judged and do not appear in conditions (a ticket with no work branch still fails pr), and at merge mergeable is judged on this machine instead, at every level: the latest commit of the work branch merges into the current tip of base (which dg fetches) with no conflict, the same merge that dg merge squashes (nothing is waited for). pr in the output is the recorded number or null, and sha is the latest commit of the work branch (the remote tip, which dg fetches, or the local tip when the code has no remote; null at ready, which does not read it), the commit that base and verify judge in place of a pull request's head and that dg merge squashes into base. " +
     "Set the level with dg ticket create/import/update --gate; only a person can lower it (dg ticket update --gate from an agent is rejected when it lowers the level; fixed in Core). " +
-    "--only check judges only check on the HEAD of the work branch's worktree (a commit not pushed yet is fine; uncommitted changes refuse it), whatever the level. Run it before the push (before the review and after a fix). It chooses the check the same way, except that where actions.test would run it runs config's actions.pre_review_test instead when that is set (and differs from actions.test, and actions.test has not already passed on this commit). With --only, --for is not judged (the view only echoes it). The result is remembered per commit and command, so dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) after the push reuse it for the same commit when it is the check they run; a passing actions.pre_review_test does not count as actions.test, so they run actions.test. " +
-    "A promote ticket has no worktree of its branch (dg ticket claim creates none), so its check, here and with --only check, runs in a temporary worktree: dg checks out the latest commit of the ticket's branch (promote.from; with --only check, the remote tip that dg fetches, or the local tip when the branch is not on the remote) detached under config's worktree.root, runs config's worktree.setup and then the check there, and removes the worktree afterwards, also when the check fails. The result is remembered per commit in the same way, and detail says that it ran there. " +
-    "A promote ticket also meets base when its branch (promote.from) does not contain the current tip of base (promote.to) but base has nothing of its own: base has no commit that the branch lacks other than merge commits (git rev-list --no-merges <from>..<to> is empty), and merging the branch into base gives the tree of the branch's latest commit, so the check of that commit has seen what the merge puts on base. This is the state after an earlier promote was merged with a merge commit, so the next promote needs no pull request that brings base into the branch. A merge commit on base that carries changes of its own (a conflict resolved by hand, an added change, another branch's merge) changes that tree and does not count. When base has commits of its own (a hotfix, or an earlier promote that was squashed), base is unmet as for any ticket, and it is brought into the branch through a pull request (dg next gives the steps), not by merging into the branch directly; detail says which case it is. " +
-    "dg pr ready and dg pr merge make the same judgment before they call gh, and when review.mode is local so do dg ready, before it moves the ticket to review, and dg merge, before it squashes the work branch into base. Proceeding outside the conditions of the level is left to a person: for a merge, a person approves it and dg pr merge --approved-by overrides unmet check, review, fix_rounds, and acceptance (fixed in Core; " +
+    "Run dg gate push before each push (the implementer before the review, and the fixer after a fix), and dg gate review before the reviewer is launched (dg next gives it as the first command of the review step): when it does not pass, do not launch the reviewer, and have it fixed first. " +
+    "A promote ticket has no worktree of its branch (dg ticket claim creates none), so its verification, at every scene, runs in a temporary worktree: dg checks out the latest commit of the ticket's branch (promote.from; at push and review, the remote tip that dg fetches, or the local tip when the branch is not on the remote) detached under config's worktree.root, runs config's worktree.setup and then the verification there, and removes the worktree afterwards, also when it fails. The result is remembered per commit and command in the same way, and detail says that it ran there. " +
+    "A promote ticket also meets base when its branch (promote.from) does not contain the current tip of base (promote.to) but base has nothing of its own: base has no commit that the branch lacks other than merge commits (git rev-list --no-merges <from>..<to> is empty), and merging the branch into base gives the tree of the branch's latest commit, so the verification of that commit has seen what the merge puts on base. This is the state after an earlier promote was merged with a merge commit, so the next promote needs no pull request that brings base into the branch. A merge commit on base that carries changes of its own (a conflict resolved by hand, an added change, another branch's merge) changes that tree and does not count. When base has commits of its own (a hotfix, or an earlier promote that was squashed), base is unmet as for any ticket, and it is brought into the branch through a pull request (dg next gives the steps), not by merging into the branch directly; detail says which case it is. " +
+    "dg pr ready and dg pr merge make the same judgment before they call gh, and when review.mode is local so do dg ready, before it moves the ticket to review, and dg merge, before it squashes the work branch into base. Proceeding outside the conditions of the level is left to a person: for a merge, a person approves it and dg pr merge --approved-by overrides unmet verify, review, fix_rounds, and acceptance (fixed in Core; " +
     NEVER_OVERRIDDEN +
     "; dg pr merge --help. When review.mode is local it is dg merge --approved-by, and " +
     NEVER_OVERRIDDEN_LOCAL +
-    "; dg merge --help); for ready, a person runs gh (or dg ticket move when review.mode is local). dg gate does not write ticket data (it only records the results of passed checks in deguboard-local), so an actions.test run that dg gate itself makes is not recorded as the ticket's full_check (the seconds of the last passing run; dg ticket show --help): dg pr ready, dg pr merge, dg ready, and dg merge record it when they run actions.test and it passes",
+    "; dg merge --help); for ready, a person runs gh (or dg ticket move when review.mode is local). dg gate does not write ticket data (it only remembers passing results in deguboard-local), so a verification that dg gate itself runs is not recorded in the ticket's verify_runs (dg ticket show --help): dg pr ready, dg pr merge, dg ready, and dg merge record the ones that they run and that pass",
   input: z.object({
+    scene: z
+      .enum(VERIFY_SCENES)
+      .describe(
+        "The scene to judge. push: before a push, on the HEAD of the work branch's worktree (verify only). review: before the reviewer is launched, on the pushed tip (verify only). ready: before opening the PR (gh pr ready; dg ready when review.mode is local). merge: before merging (gh pr merge; dg merge when review.mode is local)",
+      ),
     ticket: ticketRef,
-    for: z
-      .enum(GATE_STAGES)
-      .optional()
-      .describe(
-        "ready is before opening the PR (gh pr ready), merge is before merging (gh pr merge). Defaults to merge when omitted",
-      ),
-    only: z
-      .enum(["check"])
-      .optional()
-      .describe(
-        "check: run only the check condition on the work branch's worktree HEAD (before the push). See the summary. With it, for is not judged: the view only echoes it, and no merge conditions are judged",
-      ),
   }),
   write: false,
   needs: "store",
   async run(ctx, input) {
     const ticket = ctx.store.require("ticket", input.ticket).data;
-    if (input.only === "check") {
-      const check = await judgeCheck(ctx, ticket, { local: true });
-      // --only check は検査の条件だけを返す（段に関係なく判定する）
+    const { scene } = input;
+    if (scene === "push" || scene === "review") {
+      // push と review の場面は、検証の条件だけを返す（段に関係なく判定する。見直しの結果などのほかの条件は含めない）
+      const outcome = await judgeVerify(ctx, ticket, scene);
       const view: GateView = {
         ticket: ticket.id,
-        for: input.for ?? "merge",
+        scene,
         gate: gateLevelOf(ticket),
         pr: ticket.pr ?? null,
-        sha: null,
-        passed: check.ok,
-        conditions: [{ id: "check", ok: check.ok, detail: check.detail }],
+        sha: outcome.commit ?? null,
+        passed: outcome.ok,
+        conditions: [verifyCondition(outcome)],
       };
       return ok(view);
     }
     const warnings: string[] = [];
-    // dg gate は読むだけなので、全体の検査の記録（fullCheck）は返さない（書くのは advance.ts の passGate）
-    const { view } = await judgeGateWithCheck(ctx, ticket, input.for ?? "merge", warnings);
+    // dg gate は読むだけなので、回して通った検証の記録（verifyRuns）は返さない（書くのは advance.ts の passGate）
+    const { view } = await judgeGateWithVerify(ctx, ticket, scene, warnings);
     return ok(view, undefined, warnings);
   },
 });

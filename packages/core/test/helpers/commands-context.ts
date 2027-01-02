@@ -8,6 +8,7 @@ import { openContext, type ContextOptions } from "../../src/commands/context.js"
 import { runCommand, type CommandContext } from "../../src/commands/define.js";
 import { init } from "../../src/commands/setup.js";
 import { ticketClaim } from "../../src/commands/ticket-claim.js";
+import { workflowSet } from "../../src/commands/workflow.js";
 import { DeguboardError } from "../../src/errors.js";
 import { resetGhCache } from "../../src/git/facts.js";
 import { recordBaseline } from "../../src/git/outside.js";
@@ -15,6 +16,7 @@ import { GitError } from "../../src/git/run.js";
 import type { RunId } from "../../src/model/run.js";
 import { pathExists } from "../../src/storage/exists.js";
 import { newYamlDocument, stringifyYaml } from "../../src/storage/yaml.js";
+import { writtenForm } from "../../src/workflow/resolve.js";
 import { linesOverTestWorkflow, TEST_WORKFLOW_FILE } from "./workflow.js";
 import {
   createFixture,
@@ -110,6 +112,20 @@ export function reopenInitialized(
  */
 export function asHuman(ctx: CommandContext): CommandContext {
   return { ...ctx, actor: { ...ctx.actor, kind: "human" } };
+}
+
+/**
+ * 場面の検証の割り当て（Workflow の verify）だけを書き換える（人の主体で書く）。dg workflow set は定義を丸ごと置き換えるので、
+ * 今の定義に重ねて渡し、テストが頼るほかの値（境目の decide など）を Core の既定に落とさない。
+ * 指す名前は、先に dg config set verify.<名前> で置いておく（ない名前を指す定義は拒まれる）
+ */
+export async function assignVerify(
+  ctx: CommandContext,
+  verify: Record<string, string | string[]>,
+): Promise<void> {
+  await runCommand(workflowSet, asHuman(ctx), {
+    definition: { ...writtenForm(ctx.store.requireWorkflow().resolved), verify },
+  });
 }
 
 /**

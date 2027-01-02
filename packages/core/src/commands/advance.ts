@@ -1,6 +1,6 @@
 // チケットの作業を ready・merge へ進める操作が共有する処理（EX-6・EX-12、ADR-026）。
 // PR を使う形の dg pr ready・dg pr merge（pr.ts）と、PR を使わない形の dg ready（ready.ts）・dg merge（merge.ts）が
-// 同じ品質ゲートの通し方（passGate。全体の検査が通った秒数の記録も。TK-18）と境目の方針（advancePolicy）で判定する。コマンドのファイルどうしで import しないように、ここに置く
+// 同じ品質ゲートの通し方（passGate。回して通った検証の記録も。TK-18）と境目の方針（advancePolicy）で判定する。コマンドのファイルどうしで import しないように、ここに置く
 
 import { errorLine, OperationError } from "../errors.js";
 import { AbortWrite, withWrite, type WriteOutcome } from "../git/write.js";
@@ -10,8 +10,8 @@ import { prUnused } from "../model/review-mode.js";
 import type { Ticket } from "../model/ticket.js";
 import { operationPolicy, type OperationPolicy } from "../workflow/resolve.js";
 import type { CommandContext } from "./define.js";
-import { judgeGateWithCheck } from "./gate.js";
-import type { FullCheckRecord } from "./gate-check.js";
+import { judgeGateWithVerify } from "./gate.js";
+import { mergedVerifyRuns, type VerifyRun } from "./gate-check.js";
 import { gateFailure, gatePassage, waivedBy, type GateStage } from "./gate-judge.js";
 
 /** PR・作業ブランチを進める操作が越える境目の方針（dg pr ready・dg pr merge と dg ready・dg merge が同じ規則で引く） */
@@ -55,14 +55,14 @@ export function rejectPrMode(ctx: CommandContext, ticketId: string, action: Gate
  * merge_over_gate。人が呼ぶときも承認者を渡し、PR に残す）。承認者（approver。merge だけ）があれば越える条件（waivedBy）を
  * 満たさなくても通し、越えた条件を overridden に返す。越えた条件と止める条件を決めるのは gate-judge.ts の gatePassage（読まない関数）。
  * PR を使わない形の dg ready・dg merge も同じ通し方をする（止めるときの文だけが gh の代わりに dg の名前になる）。
- * 全体の検査を実際に回して通ったときは、止める前にその 1 回をチケットに記録する（recordFullCheck。TK-18）：検査の後に base で
+ * 場面の検証を実際に回して通ったときは、止める前にその回をチケットに記録する（recordVerifyRuns。TK-18）：検証の後に base で
  * 止まっても回して通った事実で、次の呼び出しは覚えた結果を使うので、ここで書かないと測った値を失う。
  * recorded はその書き込み（書かなければ undefined）、warnings は書けなかったときの警告。ほかの書き込みを返す呼び出し側は、
  * recorded の警告（push を拒まれたときなど）を unreturnedRecordWarnings で出力の warnings に足す。
- * recordLater（dg pr merge だけ）を渡すと、通したときはここで書かず、まだ書いていない 1 回を pending に返す：ゲートは検査の後に
+ * recordLater（dg pr merge だけ）を渡すと、通したときはここで書かず、まだ書いていない回を pending に返す：ゲートは検証の後に
  * base を読み直す（gate-judge.ts の rereadsBase）が、gh pr merge が固定するのは PR の先端だけなので、読み直しから gh までの間に
- * データの fetch・コミット・push を挟むと、その間に base が動いても組み合わせを検査しないままマージする幅が広がる。
- * 呼び出し側が gh の後（か、gh を呼ばずに止めるとき）に recordFullCheck で書く。止める（GATE_FAILED）ときは gh を呼ばないので、ここで書く
+ * データの fetch・コミット・push を挟むと、その間に base が動いても組み合わせを検証しないままマージする幅が広がる。
+ * 呼び出し側が gh の後（か、gh を呼ばずに止めるとき）に recordVerifyRuns で書く。止める（GATE_FAILED）ときは gh を呼ばないので、ここで書く
  */
 export async function passGate(
   ctx: CommandContext,
@@ -73,13 +73,15 @@ export async function passGate(
 ) {
   const ticket = ctx.store.require("ticket", ticketId).data;
   const waived = waivedBy(stage, approver !== null);
-  const { view: gate, fullCheck } = await judgeGateWithCheck(ctx, ticket, stage, [], waived);
+  const { view: gate, verifyRuns } = await judgeGateWithVerify(ctx, ticket, stage, [], waived);
   const warnings: string[] = [];
   const local = prUnused(ctx.repo);
   const passage = gatePassage(gate, waived, { local });
   const later = options.recordLater === true && passage.proceed;
   const recorded =
-    fullCheck && !later ? await recordFullCheck(ctx, ticket.id, fullCheck, warnings) : undefined;
+    verifyRuns.length > 0 && !later
+      ? await recordVerifyRuns(ctx, ticket.id, verifyRuns, warnings)
+      : undefined;
   if (!passage.proceed) {
     const { message, detail } = gateFailure(gate, passage, { local });
     throw new OperationError("GATE_FAILED", message, detail);
@@ -91,15 +93,15 @@ export async function passGate(
     sha: passage.sha,
     overridden: passage.overridden,
     recorded,
-    pending: later ? fullCheck : undefined,
+    pending: later && verifyRuns.length > 0 ? verifyRuns : undefined,
     warnings,
   };
 }
 
 /**
- * passGate が書いた full_check の書き込み（recorded）の警告のうち、返す書き込み（returned）に入らないもの。
+ * passGate が書いた verify_runs の書き込み（recorded）の警告のうち、返す書き込み（returned）に入らないもの。
  * 出力の warnings は返す書き込みの警告しか拾わない（define.ts の ok）ので、ほかの書き込みを返すコマンドは、
- * これを出力の warnings に足して、full_check の書き込みの push が拒まれたことなども知らせる
+ * これを出力の warnings に足して、verify_runs の書き込みの push が拒まれたことなども知らせる
  */
 export function unreturnedRecordWarnings(
   recorded: WriteOutcome | undefined,
@@ -109,34 +111,38 @@ export function unreturnedRecordWarnings(
 }
 
 /**
- * 全体の検査が通った 1 回をチケットの full_check に書く（TK-18）。updated_at は変えない（チケットの中身の変更ではなく、
- * 後から足す計測の値なので、更新順を乱さない。lines と同じ）。
- * 書けなくても進める操作は止めず、警告にする：計測の値のために ready・merge を止めると、やり直しは覚えた結果を使うので
+ * 実際に回して通った検証をチケットの verify_runs に書く（TK-18。名前ごとに最後の 1 回。gate-check.ts の mergedVerifyRuns）。
+ * updated_at は変えない（チケットの中身の変更ではなく、後から足す記録なので、更新順を乱さない。lines と同じ）。
+ * 書けなくても進める操作は止めず、警告にする：記録のために ready・merge を止めると、やり直しは覚えた結果を使うので
  * 測り直せず、止めた意味がない（dg の外の変更があるときなど）
  */
-export async function recordFullCheck(
+export async function recordVerifyRuns(
   ctx: CommandContext,
   ticketId: TicketId,
-  fullCheck: FullCheckRecord,
+  runs: readonly VerifyRun[],
   warnings: string[],
 ): Promise<WriteOutcome | undefined> {
+  const what = runs
+    .map((r) => `${r.name} (${r.scene}) ${r.seconds} s at ${r.commit.slice(0, 8)}`)
+    .join(", ");
   try {
     const result = await withWrite(
       ctx,
       async () => {
-        // 検査を回していた間のほかのプロセスの書き込みを読み直す（古い内容で書き戻して他の変更を消さない。metrics lines と同じ）
+        // 検証を回していた間のほかのプロセスの書き込みを読み直す（古い内容で書き戻して他の変更を消さない。metrics lines と同じ）
         await ctx.store.rescan();
-        if (!ctx.store.tickets.has(ticketId)) throw new AbortWrite(`${ticketId} no longer exists`);
-        await ctx.store.update("ticket", ticketId, { full_check: fullCheck });
+        const current = ctx.store.tickets.get(ticketId);
+        if (!current) throw new AbortWrite(`${ticketId} no longer exists`);
+        await ctx.store.update("ticket", ticketId, {
+          verify_runs: mergedVerifyRuns(current.data.verify_runs, runs),
+        });
       },
-      {
-        message: `Record the full check of ${ticketId}: ${fullCheck.seconds} s at ${fullCheck.commit.slice(0, 8)}`,
-      },
+      { message: `Record the verification of ${ticketId}: ${what}` },
     );
     return result.write;
   } catch (error) {
     warnings.push(
-      `The full check passed in ${fullCheck.seconds} s on commit ${fullCheck.commit.slice(0, 8)}, but full_check could not be recorded on ${ticketId} (${errorLine(error)}). The gate's result is not affected; the next full check that runs and passes records it`,
+      `The verification passed (${what}), but verify_runs could not be recorded on ${ticketId} (${errorLine(error)}). The gate's result is not affected; the next verification that runs and passes records it`,
     );
     return undefined;
   }

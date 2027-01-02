@@ -340,7 +340,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(asked).toMatchObject({ kind: "review", running_run: null });
     expect(asked.commands[0]).toContain(`The review Run ${reviewing.id} was opened by a sub-agent`);
     expect(asked.commands[0]).toContain("since 2026-11-07T10:02:00Z");
-    expect(asked.commands[1]).toContain("deguboard: ticket=t1 step=review");
+    expect(asked.commands[3]).toContain("deguboard: ticket=t1 step=review");
     const fixing = run("fix", 7, open);
     const fix = nextOf(ctx, facts({ runs: [review(6, heavy), fixing] }), crashedOf(fixing));
     expect(fix).toMatchObject({ kind: "fix", running_run: null });
@@ -380,7 +380,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     const merge = kind(facts({ ticket: { status: "review" }, runs: [review(6, passed)] }));
     expect(merge).toMatchObject({ kind: "wait_merge", step: null, running_run: null, pr: 7 });
     expect(merge.commands).toEqual([
-      "dg --json --actor agent gate t1 --for merge",
+      "dg --json --actor agent gate merge t1",
       "Only after a person approves the merge: dg --json --actor agent pr merge t1 --approved-by human",
     ]);
     // すぐ文章で知らせて先へ進み、選択肢で聞くのは残りがなくなったときだけ（dg guide work と同じ時期。t1482）
@@ -449,7 +449,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
       }),
     );
     expect(reopened).toMatchObject({ kind: "review", stage: { name: "fixed" }, running_run: null });
-    expect(reopened.commands[0]).toContain("deguboard: ticket=t1 step=review");
+    expect(reopened.commands[2]).toContain("deguboard: ticket=t1 step=review");
     // 手直しが実行中で、push がまだ（最後の push が見直しより前）なら、fix の手は終わりを待つ
     const fixing = kind(
       facts({ runs: [review(6, heavy), run("fix", 7, { finished_at: null, result: null })] }),
@@ -488,7 +488,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
       stage: { name: "fixed" },
       running_run: null,
     });
-    expect(reviewPushed.commands[0]).toContain("deguboard: ticket=t1 step=review");
+    expect(reviewPushed.commands[2]).toContain("deguboard: ticket=t1 step=review");
     // 最後の見直しより前に始まった開いたままの手直しは、待たずに直す claim を返す（その claim が閉じる）
     const stale = kind(
       facts({
@@ -550,7 +550,14 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     // 実装の Run が閉じたら見直しを頼む
     const reviewStep = local();
     expect(reviewStep).toMatchObject({ kind: "review", stage: { name: "implemented" }, pr: null });
-    expect(reviewStep.commands[0]).toContain("deguboard: ticket=t1 step=review");
+    // 見直しの手の最初は dg gate review（見直しの場面の検証）。通らなければ見直し役を起動せず、手直しに回す（t1668）
+    expect(reviewStep.commands).toEqual([
+      "dg --json --actor agent gate review t1",
+      expect.stringContaining("When it does not pass, do not launch the reviewer"),
+      expect.stringContaining("deguboard: ticket=t1 step=review"),
+      "dg --json --actor agent run review-result t1 --findings-file <file>",
+    ]);
+    expect(reviewStep.commands[1]).toContain("deguboard: ticket=t1 step=fix");
     // 手直しは同じブランチにコミットし、リモートがあれば push する
     const fix = local({ runs: [review(6, heavy)] });
     expect(fix.kind).toBe("fix");
@@ -566,7 +573,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     const merge = local({ ticket: { status: "review" }, runs: [review(6, passed)] });
     expect(merge).toMatchObject({ kind: "wait_merge", pr: null });
     expect(merge.commands).toEqual([
-      "dg --json --actor agent gate t1 --for merge",
+      "dg --json --actor agent gate merge t1",
       "Only after a person approves the merge: dg --json --actor agent merge t1 --approved-by human",
       "After the merge: dg --json --actor agent sync",
     ]);
@@ -758,7 +765,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     );
     expect(merge.kind).toBe("wait_merge");
     expect(merge.commands).toEqual([
-      "dg --json --actor agent gate t1 --for merge",
+      "dg --json --actor agent gate merge t1",
       "Only after a person approves the merge: dg --json --actor agent pr merge t1 --approved-by human",
     ]);
     expect(merge.ask_human).toContain("dg pr merge t1 --approved-by human");
@@ -942,7 +949,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     expect(stageOf(high).name).toBe("implemented");
     const step = nextOf(ctx, high);
     expect(step).toMatchObject({ kind: "review", step: "review", running_run: null });
-    expect(step.commands[0]).toContain("deguboard: ticket=t1 step=review");
+    expect(step.commands[2]).toContain("deguboard: ticket=t1 step=review");
   });
 
   it("実行中の Run で置き換えるのは実装・見直し・手直し・ready の手だけ。使い回したブランチの前に始まった Run は数えない", async () => {
@@ -976,7 +983,7 @@ describe("dg next と ticket show の stage（EX-3）", () => {
     );
     expect(merge).toMatchObject({ kind: "wait_merge" });
     expect(merge.commands).toEqual([
-      expect.stringContaining("gate t1 --for merge"),
+      expect.stringContaining("gate merge t1"),
       expect.stringContaining("pr merge t1 --approved-by human"),
     ]);
     // branch_at より前に始まった実装の Run は、このブランチの作業ではないので待たない

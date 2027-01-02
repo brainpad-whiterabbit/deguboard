@@ -5,6 +5,7 @@ import {
   askCandidates,
   buildAsk,
   configFields,
+  verifyFields,
   dataRemoteMissingWarning,
   dataTargetOf,
   decideWorkAssignment,
@@ -902,7 +903,8 @@ describe("core が返すエラー・警告の文の訳（UI-11）", () => {
 describe("設定の項目の説明の訳", () => {
   it("core の項目の文（説明・要約・空のときの動き・選択肢ごとの説明）と CONFIG_DESCRIPTIONS の鍵が過不足なく揃う（core の文を書き換えたら訳の鍵と訳も直す）", () => {
     // 例（example）は値なので訳さない
-    const texts = configFields().flatMap((f) => [
+    // 検証のコマンドの項目（verify.<名前>）は、名前があるときだけ core が足すので、名前を 1 つ置いて文を拾う
+    const texts = [...configFields(), ...verifyFields({ fast: ["true"] })].flatMap((f) => [
       f.description,
       f.summary,
       ...(f.empty === undefined ? [] : [f.empty]),

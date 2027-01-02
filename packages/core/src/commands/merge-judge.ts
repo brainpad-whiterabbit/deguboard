@@ -16,7 +16,7 @@ export interface SquashFacts {
   baseBranch: string;
   /** 品質ゲートが判定した作業ブランチの先端 */
   head: string;
-  /** 段が、先端が base の今の先端を含むことを条件にするか（検査を判定する high・low。gate-judge.ts の gateReads の base） */
+  /** 段が、先端が base の今の先端を含むことを条件にするか（検証を判定する high・low。gate-judge.ts の gateReads の base） */
   requiresBase: boolean;
   /** ゲートの後に読み直した、先端を base の今の先端にマージした結果（git/squash.ts の readSquash） */
   squash: SquashRead;
@@ -41,7 +41,7 @@ export type SquashDecision =
 /**
  * ゲートを通った先端を squash するか、止めるか。ゲートの判定から squash までの間に base が進むことがあるので、squash の親にする
  * base を読み直した事実で決め直す（PR を使う形は gh に base の先端を固定する引数がなく閉じられないが、手元のマージは閉じられる）：
- *   - base を読めない・衝突する（mergeable）と、検査を判定する段で先端が base の条件を満たさない（base）は、GATE_FAILED。
+ *   - base を読めない・衝突する（mergeable）と、検証を判定する段で先端が base の条件を満たさない（base）は、GATE_FAILED。
  *     base の条件は品質ゲートと同じ関数（gate-judge.ts の baseMet）で決める：base の今の先端を含むか、統合チケットで to に
  *     from 以外の変更がない。含むかだけで決めると、ゲートを通った 2 回目からの統合チケットがここで毎回止まる
  *   - ローカルの base に、squash の親にする base（リモートがあればリモートの base）にないコミットがあれば、早送りできないので REJECTED。
@@ -51,7 +51,7 @@ export function decideSquash(f: SquashFacts): SquashDecision {
   const gateStop = (line: string, how: string): SquashDecision => ({
     kind: "stop",
     code: "GATE_FAILED",
-    message: `${f.ticket} stopped meeting the quality gate (dg gate ${f.ticket} --for merge) between the judgment and the merge, so the work branch is not merged`,
+    message: `${f.ticket} stopped meeting the quality gate (dg gate merge ${f.ticket}) between the judgment and the merge, so the work branch is not merged`,
     detail: `${line}\n${how}, then run dg merge ${f.ticket} again. Nothing was merged`,
   });
   const { squash } = f;

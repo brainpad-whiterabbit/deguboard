@@ -184,11 +184,11 @@ async function hold(
 const stepOf = async (ctx: CommandContext) =>
   (await runCommand(next, ctx, { ticket: "t1" })).data as NextStep;
 const judge = async (ctx: CommandContext) =>
-  (await runCommand(gate, ctx, { ticket: "t1", for: "ready" })).data as GateView;
+  (await runCommand(gate, ctx, { scene: "ready", ticket: "t1" })).data as GateView;
 const condition = (view: GateView, id: string) => view.conditions.find((c) => c.id === id)!;
 
 describe("dg next と dg gate が持ち主のない保留を見直しとして数える（t699）", () => {
-  it("通った保留なら next は reviewed（通った）で ready を返し、gate --for ready が通る", async () => {
+  it("通った保留なら next は reviewed（通った）で ready を返し、gate ready が通る", async () => {
     const { ctx } = await prepared();
     await hold(ctx, later(1), false);
     expect(await stepOf(ctx)).toMatchObject({
@@ -737,7 +737,7 @@ describe("フックが結ばなかった見直しの記録（capture: none）の
   const nextWarnings = async (ctx: CommandContext) =>
     (await runCommand(next, ctx, { ticket: "t1" })).warnings;
   const gateWarnings = async (ctx: CommandContext) =>
-    (await runCommand(gate, ctx, { ticket: "t1", for: "ready" })).warnings;
+    (await runCommand(gate, ctx, { scene: "ready", ticket: "t1" })).warnings;
 
   it("持ち主のない保留を数えるとき、フックを持つエージェントでは next と gate が警告し、フックを持たない環境では警告しない", async () => {
     const { ctx } = await prepared();

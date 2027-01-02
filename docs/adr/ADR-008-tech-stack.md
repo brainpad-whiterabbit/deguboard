@@ -32,7 +32,7 @@
 - `verify:full` は全体の検査で、書式・lint（コード・文書・使わない export・テストの観点の対応）・型・テスト・画面のテスト・依存の脆弱性を検査する（順は mise.toml）
 - `verify:fast` は速い検査で、書式・lint・型と、テストのうち git を使わないものの全部・E2E・変えたファイルに関わるものを検査する。git を使うかを見分けられないテストは回す（見分け方は `scripts/lib/fast-tests.mjs`）
 - CI で検査はしない。検査は作業者がローカルで通すことにとどめ、マージの条件にする
-- マージの条件にする検査（config の `actions.test`）は `verify:fast` にする。`verify:full` は、audit の前は base の先端で、リリースの前は公開するコードと同じ tree で回し、リリースは通っていることを条件にする（手順は [development.md の「リリース」](../development.md#リリース)）
+- マージの条件にする検査（ready と merge の場面の検証。割り当ては `dg workflow show`）は `verify:fast` にする。`verify:full` は、audit の前は base の先端で、リリースの前は公開するコードと同じ tree で回し、リリースは通っていることを条件にする（手順は [development.md の「リリース」](../development.md#リリース)）
 - 全体の検査が落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（マージの後に毎回は回さない判断は [ADR-026](ADR-026-guard-pr-and-data.md)）。依存の脆弱性の検査（`scan`）だけが落ちたときは、変更で base が壊れたのではないので止めない
 
 ### 拡張の公開だけ GitHub Actions を使う

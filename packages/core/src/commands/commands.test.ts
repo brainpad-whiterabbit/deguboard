@@ -146,10 +146,10 @@ describe("用意", () => {
     expect(c.data.git.remote).toBe("origin");
     // 画面は配列をそのまま渡す。config.show の fields は値と一緒に既定値と説明を返す
     const list = await runCommand(configSet, ctx, {
-      key: "actions.test",
+      key: "verify.fast",
       value: ["mise", "run", "check"],
     });
-    expect(list.data.actions.test).toEqual(["mise", "run", "check"]);
+    expect(list.data.verify["fast"]).toEqual(["mise", "run", "check"]);
     const shown = (await runCommand(configShow, ctx, { fields: true })).data as ConfigShowView;
     expect(shown.config.commit.mode).toBe("each");
     expect(shown.fields.find((x) => x.key === "commit.mode")?.default).toBe("batch");

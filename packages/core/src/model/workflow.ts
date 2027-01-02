@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { statusSchema } from "./common.js";
+import { VERIFY_NAME, VERIFY_SCENES, type VerifyScene } from "./verify.js";
 
 /** 条件に書ける組み込みの事実（WF-2） */
 export const FACT_NAMES = [
@@ -105,6 +106,10 @@ const customStageSchema = z.strictObject({
 });
 export type CustomStageDefinition = z.output<typeof customStageSchema>;
 
+const verifyNameSchema = z
+  .string()
+  .regex(VERIFY_NAME, "Write a name under verify in config.yaml, not a command");
+
 // 最上位は looseObject：未知の項目は validate.ts が警告にする（新しい版の dg が足した項目で、古い版の遷移と照合を止めない）。
 // 項目の中は strictObject と enum で、未知の鍵と値を誤りにする
 export const workflowDefinitionSchema = z.looseObject({
@@ -144,6 +149,23 @@ export const workflowDefinitionSchema = z.looseObject({
       create: decisionSchema,
       labels: decisionSchema,
     })
+    .partial()
+    .optional(),
+  // 場面 → config の verify の名前（1 つか、回す順のリスト。model/verify.ts）。書くのは名前だけで、コマンドは書けない
+  // （利用者のスクリプトを Workflow に置かない）。場面は VERIFY_SCENES から作るので、場面を足せばここも広がる。
+  // 名前が config にあるかは、config と合わせて見る側（storage/store.ts）が確かめる
+  verify: z
+    .strictObject(
+      Object.fromEntries(
+        VERIFY_SCENES.map((scene) => [
+          scene,
+          z.union([verifyNameSchema, z.array(verifyNameSchema).min(1)]),
+        ]),
+      ) as Record<
+        VerifyScene,
+        z.ZodUnion<[typeof verifyNameSchema, z.ZodArray<typeof verifyNameSchema>]>
+      >,
+    )
     .partial()
     .optional(),
   // 前の版の transitions（遷移ごとの by・requires）・fields（チケットの任意フィールド）・reconcile（照合の規則。きっかけは

@@ -170,6 +170,8 @@ beforeAll(async () => {
       }),
     { message: "s1 の base を dg が作った記録を書く" },
   );
+  // 設定画面に検証のコマンド（verify.<名前>。名前ごとに 1 行出る）を出して撮るため、名前を 1 つ書く
+  await runCommand(configSet, ctx, { key: "verify.fast", value: ["mise", "run", "verify:fast"] });
   // 設定画面の Workflow のタブを撮るため、既定と違う値（WIP の上限・リリースの段階）と独自の段階を workflow.yaml に書く。
   // リリースの段階は既定（packages/core/src/workflow/resolve.ts）と違う決め方にし、行に変更ありの印を出す。
   // 既定が変わってこの値と同じになると印が出ず、設定画面のテストが待ち続けるので、そのときはここを直す。
@@ -627,6 +629,15 @@ describe("VS Code の実機の左パネル", () => {
     for (const theme of ["dark", "light"] as const) {
       await host.setTheme(theme);
       const shot = await host.screenshot("config", theme);
+      await access(shot.sidebar);
+    }
+    // 検証のコマンド（verify.fast）：既定がないので、変更ありの印と既定に戻すボタンを出さない。行を真ん中に出して撮る
+    const verify = sidebar.locator('[data-key="verify.fast"]');
+    expect(await verify.locator(".config-list-item").count()).toBe(3);
+    await verify.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    for (const theme of ["dark", "light"] as const) {
+      await host.setTheme(theme);
+      const shot = await host.screenshot("config-verify", theme);
       await access(shot.sidebar);
     }
     // 見直しとマージの進め方（review.mode）の選択欄：行を真ん中に出して撮る

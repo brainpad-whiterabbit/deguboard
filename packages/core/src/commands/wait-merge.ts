@@ -21,14 +21,14 @@ const NOTHING_LEFT =
 
 /**
  * 出した PR（local は作業ブランチ）のマージを待つ手。値をエージェントに当て、人だけ・人の承認が要る・聞かない、に分ける。
- * dg next は品質ゲートを判定せず（検査に時間がかかる）、流れが --auto で始まったかも知らないので、満たさないときの進め方と
+ * dg next は品質ゲートを判定せず（検証に時間がかかる）、流れが --auto で始まったかも知らないので、満たさないときの進め方と
  * --auto の道は文で添える。ゲートを満たさないマージに人の承認が要るのは Core の固定で、どの値でも変わらない
  */
 export function waitMergeStepOf({ id, pr, local, policy }: WaitMergeInput): SuggestionStep {
   const merge = local ? `merge ${id}` : `pr merge ${id}`;
   const approved = `${merge} --approved-by human`;
   const item = local ? `The work branch of ${id}` : `PR #${pr}`;
-  const gate = `gate ${id} --for merge`;
+  const gate = `gate merge ${id}`;
   const values = `${policy.name}: ${policy.decisions.join(", ")}`;
   // 承認があっても越えられない条件は、その形のゲートが判定するもの（local は head を判定しない）
   const overrides = `a person's approval overrides ${APPROVAL_OVERRIDES.join(", ")} (fixed in Core), and ${local ? NEVER_OVERRIDDEN_LOCAL : NEVER_OVERRIDDEN}, so do not ask while one of those is unmet (resolve it first), and never ask a person to ${local ? "merge it with git outside dg" : "run gh pr merge"}`;

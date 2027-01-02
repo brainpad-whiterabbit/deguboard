@@ -11,7 +11,7 @@
 // カンバンの行の右端（担当の印・Plan の番号など）は、行の枠からはみ出さず、タイトルと重ならないことも確かめる
 // カンバンをスクロールしたら、見出しがまるごと上の端に貼り付き（目標は 1 行に縮める）、状態の節の見出しがそのすぐ下に貼り付くことも確かめる。
 // バックログと履歴は、スクロールしても検索の行と、その下に貼り付く見出しが残ることを確かめる
-// 設定画面（#/config）は、確認の帯を開き、長い worktree.root と actions.test のリストを入れた状態で、部品が幅からはみ出さないことを別に確かめる。
+// 設定画面（#/config）は、確認の帯を開き、長い worktree.root と verify.fast のリストを入れた状態で、部品が幅からはみ出さないことを別に確かめる。
 // 幅 420px で節をすべて開いた設定の一覧の高さが上限以下であることも確かめる（上限の根拠は CONFIG_HEIGHT_LIMIT）。
 // guide.notes.* の表の変更した行の印が 1 つだけであることも、左パネルとパネルの配置で確かめる
 // ブラウザが要るので mise run test には入れず、mise run screen:browser で回す（先に mise run build と mise run playwright:install）
@@ -191,9 +191,9 @@ setupServe(async () => {
       }
     }
   }
-  // 設定画面：長い worktree.root（区切りのない長いパス）と、項目の多い actions.test
+  // 設定画面：長い worktree.root（区切りのない長いパス）と、項目の多い verify.fast
   await call("config.set", { key: "worktree.root", value: LONG_ROOT });
-  await call("config.set", { key: "actions.test", value: TEST_COMMAND });
+  await call("config.set", { key: "verify.fast", value: TEST_COMMAND });
   // guide.notes.* の表の、変更した行（印が 1 つだけかを確かめる）
   await call("config.set", { key: "guide.notes.plan", value: "Plan の前に読む" });
 });
@@ -1736,7 +1736,7 @@ describe("エージェントに頼む吹き出し（UI-15）", () => {
 
 describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
   it.each(WIDTHS)(
-    "幅 %ipx で、確認の帯を開いても、長い worktree.root と actions.test のリストがあっても横にはみ出さない",
+    "幅 %ipx で、確認の帯を開いても、長い worktree.root と verify.fast のリストがあっても横にはみ出さない",
     async (width) => {
       const context = await browser.newContext({
         viewport: { width, height: 900 },
@@ -1767,7 +1767,7 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
           return {
             tabs: document.querySelectorAll("nav a").length,
             fields: document.querySelectorAll(".config-field").length,
-            listItems: document.querySelectorAll('[data-key="actions.test"] .config-list-item')
+            listItems: document.querySelectorAll('[data-key="verify.fast"] .config-list-item')
               .length,
             confirm: document.querySelector(".config-confirm")?.textContent ?? "",
             // 範囲の説明は一覧の先頭に流れる 1 行で、上に貼り付けない（t1390）
@@ -1788,7 +1788,7 @@ describe.each(SCHEMES)("設定画面（%s）", (scheme) => {
         // 設定画面でもサイドバーのタブ（カンバン・バックログ・履歴）は出したまま
         expect(m.tabs, "タブ").toBe(SIDEBAR_TABS);
         expect(m.fields, "設定の項目").toBeGreaterThan(10);
-        expect(m.listItems, "actions.test の項目").toBe(TEST_COMMAND.length);
+        expect(m.listItems, "verify.fast の項目").toBe(TEST_COMMAND.length);
         expect(m.confirm, "確認の帯に新しい値").toContain(`${LONG_ROOT}/next`);
         expect(m.scopePosition, "範囲の説明の位置").not.toBe("sticky");
         expect(m.outside, "幅からはみ出した部品").toEqual([]);

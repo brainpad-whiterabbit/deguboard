@@ -146,10 +146,10 @@ describe("スキーマ", () => {
 
   it("flattenConfig と nestedConfigValue は入れ子とドット区切りを行き来し、空になった入れ子は消す", () => {
     expect(
-      flattenConfig({ commit: { mode: "each" }, actions: { test: ["a", "b"] }, x: 1 }),
+      flattenConfig({ commit: { mode: "each" }, worktree: { setup: ["a", "b"] }, x: 1 }),
     ).toEqual({
       "commit.mode": "each",
-      "actions.test": ["a", "b"],
+      "worktree.setup": ["a", "b"],
       x: 1,
     });
     expect(nestedConfigValue({ mode: "batch", extra: 1 }, ["mode"], "each")).toEqual({
@@ -648,10 +648,6 @@ describe("スキーマ", () => {
       "metrics.read_transcripts",
       "metrics.check_commands",
       "notify.approvals",
-      "actions.test",
-      "actions.light_test",
-      "actions.light_paths",
-      "actions.pre_review_test",
       "work.parallel",
       "merge.method",
       "merge.delete_branch",
@@ -699,12 +695,15 @@ describe("スキーマ", () => {
       scope: "local",
     });
     expect(byKey.get("notify.approvals")).toMatchObject({ type: "boolean", default: true });
-    expect(byKey.get("actions.test")).toMatchObject({ type: "list", default: [] });
-    // 軽い検査とその対象のパスは既定で空（空ならいつも actions.test を回す。t632）
-    expect(byKey.get("actions.light_test")).toMatchObject({ type: "list", default: [] });
-    expect(byKey.get("actions.light_paths")).toMatchObject({ type: "list", default: [] });
-    // 見直しの前の検査は既定で空（空なら dg gate --only check も actions.test を回す。t1154）
-    expect(byKey.get("actions.pre_review_test")).toMatchObject({ type: "list", default: [] });
+    // 検証のコマンド（verify）は名前を利用者が決めるので、葉の項目には入らない（今ある名前の項目は config show が足す。t1668）
+    expect(fields.some((f) => f.key === "verify" || f.key.startsWith("verify."))).toBe(false);
+    expect(defaultConfig().verify).toEqual({});
+    // 検査の設定（actions.*）はなくした。前の版の config.yaml に残った値は、未知の項目として読み飛ばす（t1668）
+    expect(fields.some((f) => f.key.startsWith("actions."))).toBe(false);
+    const oldActions = configSchema.safeParse({
+      actions: { test: ["mise", "run", "check"], pre_review_test: ["a"], light_paths: ["docs/**"] },
+    });
+    expect(oldActions.success).toBe(true);
     expect(byKey.get("git.remote")).toMatchObject({ type: "string", default: "origin" });
     // 誰がどの操作をしてよいかは config に持たない（Workflow の governance と Core の固定が決める）。
     // 前の版の config.yaml に残った値は、未知の項目として読み飛ばす（読み込みを止めない）
@@ -743,9 +742,9 @@ describe("スキーマ", () => {
     const fields = configFields();
     const byKey = new Map(fields.map((f) => [f.key, f]));
     // 例は値と同じ形（配列の項目は配列）
-    expect(byKey.get("actions.test")).toMatchObject({
-      example: ["mise", "run", "check"],
-      empty: "The gate's check does not judge",
+    expect(byKey.get("worktree.setup")).toMatchObject({
+      example: ["mise", "run", "setup"],
+      empty: "Runs nothing",
     });
     expect(byKey.get("models.light")).toMatchObject({
       example: "haiku",
@@ -820,7 +819,7 @@ describe("スキーマ", () => {
     ]);
     const byKey = new Map(fields.map((f) => [f.key, f]));
     // 既定が空の文字列・選択肢・真偽値・配列は false
-    for (const key of ["models.light", "commit.mode", "merge.delete_branch", "actions.test"])
+    for (const key of ["models.light", "commit.mode", "merge.delete_branch", "worktree.setup"])
       expect(byKey.get(key)?.clears_to_default, key).toBe(false);
   });
 

@@ -341,6 +341,34 @@ describe("Store", () => {
     expect(await readFile(config, "utf8")).toBe("commit:\n  mode: each\n");
   });
 
+  it("前の版の full_check を持つチケットと actions.* を持つ config.yaml は、誤りなく読めて操作でき、チケットを書くときに full_check だけが消える（t1668）", async () => {
+    const ticket = `---\nid: t1\ntitle: 前のチケット\nstatus: done\nfull_check:\n  seconds: 212\n  commit: ${"a".repeat(40)}\n  at: ${ts}\nestimate: 3\ncreated_at: ${ts}\nupdated_at: ${ts}\n---\n\n本文\n`;
+    const config =
+      "commit:\n  mode: each\nactions:\n  test: [mise, run, verify:fast]\n  light_test: []\n  light_paths: []\n  pre_review_test: [mise, run, verify:related]\n";
+    const root = await fixture({ "tickets/t1.md": ticket, "config.yaml": config });
+    const store = await Store.open(root);
+    // どちらも誤りにしない。config の全体は既定に戻らず、ほかの値は読める（なくした項目の警告は validate と config show が出す）
+    expect(store.issues).toEqual([]);
+    expect(store.teamConfigError).toBeUndefined();
+    expect(store.config.commit.mode).toBe("each");
+    expect(store.verifySettings().config).toEqual({ kind: "read", verify: {} });
+    const read = store.tickets.get("t1")!.data;
+    expect(read).not.toHaveProperty("full_check");
+    expect(read.verify_runs).toBeUndefined();
+    // 読むだけではファイルを変えない
+    expect(await readFile(path.join(root, "tickets/t1.md"), "utf8")).toBe(ticket);
+    // config のほかの項目を書ける（残った actions.* は人が消すまで残す）
+    await store.writeConfig({ verify: { fast: ["mise", "run", "verify:fast"] } });
+    const written = await readFile(path.join(root, "config.yaml"), "utf8");
+    expect(written).toContain("pre_review_test");
+    expect(written).toContain("verify:\n  fast:");
+    // チケットを書くと full_check だけが消え、ほかのキーは残る
+    await store.update("ticket", "t1", { title: "直した" });
+    expect(await readFile(path.join(root, "tickets/t1.md"), "utf8")).toBe(
+      `---\nid: t1\ntitle: 直した\nstatus: done\nestimate: 3\ncreated_at: ${ts}\nupdated_at: ${ts}\n---\n\n本文\n`,
+    );
+  });
+
   it("project を持たないチケット・Epic・Iteration・Plan を作成・読み書きでき、project を持つ前のファイルは読めて、書くときに project が消える", async () => {
     // 前の dg が書いた形（どれも project: default を持つ）。コメントとスキーマにないキーも置く
     const legacy = {

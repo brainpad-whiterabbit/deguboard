@@ -53,6 +53,8 @@ The conditions checked before a PR becomes ready or is merged depend on the tick
 
 Set the level in the ticket details or with `dg ticket update <id> --gate <level>`. Passing `--gate-high`, `--gate-low`, or `--gate-free` to `/dgall` or `/dgwork` gives the level for the target tickets (without them, each ticket keeps its own level). Raising a level is applied at once. Lowering a level (high → low → free) can only be done by a person: dg rejects an agent's call, so the flow asks you to run `dg ticket update <id> --gate <level>` for each ticket and waits. The details of the conditions are in `dg gate --help`.
 
+The checks that the gate runs are yours to choose. Give each command a name in the config (`dg config set verify.fast mise,run,verify:fast`), and assign the names to scenes under `verify` in the board's Workflow: `push` (before a push), `review` (before the reviewer is launched), `ready` (before the PR becomes ready), and `merge`. `dg gate <scene> <ticket>` runs only the commands assigned to that scene. A scene with nothing assigned runs nothing and says so, and a scene that names a command the config does not have does not pass. `/dgconfig` changes both.
+
 The table above is for a board that uses GitHub pull requests (`review.mode: pr` in the config, the default). Without pull requests, see [Work without pull requests](#work-without-pull-requests).
 
 ## Work without pull requests
@@ -172,7 +174,7 @@ For agents, see the "When sync stops" section of `dg guide overview`. For detail
 
 By default, the kanban data (the `deguboard` branch) is fetched from and pushed to the same remote as the code. To keep it in a repository other than the code's, write that repository's URL, or the name of a git remote that points to it, in `git.data_remote` in the config. For a URL, each clone uses its remote with the same host and path (an https URL and an ssh one of the same repository count as the same), and dg adds one named `deguboard-data` when the clone has none. The config rejects a URL that carries credentials (`user:token@`); keep them in git's credential helper. Work branches and pull requests still use the code's remote (`git.remote`), and where the data sits in your clone does not change.
 
-**Give write access to the data repository only to people who may also push to the code.** The team's config is part of the data, and dg runs the commands written in it (`worktree.setup` and the checks in `actions.*`) without asking, for example in `dg ticket claim`, `dg gate`, and `dg pr ready`. Anyone who can push to the data branch can therefore run any command on the machines of the teammates who sync the board. People who only need to see the board should get read access, not write access.
+**Give write access to the data repository only to people who may also push to the code.** The team's config is part of the data, and dg runs the commands written in it (`worktree.setup` and the verification commands under `verify`) without asking, for example in `dg ticket claim`, `dg gate`, and `dg pr ready`. Anyone who can push to the data branch can therefore run any command on the machines of the teammates who sync the board. People who only need to see the board should get read access, not write access.
 
 To start a new board, or to join one from a new clone, pass the data repository to `dg init` (a remote name or a URL; for a URL, dg adds the remote). A new board records what you pass in `git.data_remote`: pass the URL, so that every clone finds the repository among its own remotes, whatever they are named. When the URL carries credentials, the clone's remote keeps them and the config gets the URL without them:
 
@@ -303,9 +305,9 @@ dg config set metrics.read_transcripts false
 
 The setting is shared with your team. To stop on your own machine only, set `DEGUBOARD_NO_TRANSCRIPTS=1`.
 
-The checks and tests counted are `actions.test`, `actions.light_test`, `actions.pre_review_test`, and `dg gate --only check`. To count more commands, list them in `metrics.check_commands`, separated by commas (for example `dg config set metrics.check_commands "mise run test"`). How a command is matched is in the description of `metrics.check_commands` (`dg config show --fields`). `dg metrics show` adds the values up.
+The checks and tests counted are the commands under `verify` and `dg gate <scene>`. To count more commands, list them in `metrics.check_commands`, separated by commas (for example `dg config set metrics.check_commands "mise run test"`). How a command is matched is in the description of `metrics.check_commands` (`dg config show --fields`). `dg metrics show` adds the values up.
 
-Those seconds add up every run of every check during a Run, so they cannot tell a check that got slower from checks that were run more often. For that, a ticket also carries `full_check`, the seconds, commit, and time of the last passing run of `actions.test` that the quality gate ran. It is recorded without reading a transcript and is shared with your team. `dg ticket show --help` says what it does and does not count.
+Those seconds add up every run of every check during a Run, so they cannot tell a check that got slower from checks that were run more often. For that, a ticket also carries `verify_runs`: for each verification that `dg pr ready` or `dg pr merge` ran and that passed, the scene, name, command, commit, seconds, and time of its last run. It is recorded without reading a transcript and is shared with your team. `dg ticket show --help` says what it does and does not count.
 
 ## Approval notifications
 
@@ -424,7 +426,7 @@ dg does not write or change your agent instructions (`CLAUDE.md`, `AGENTS.md`). 
 - If `dg` is not on the agent's PATH, also write how to call it, for example `~/.local/share/deguboard/dg` (the launcher the extension installs) or "Install dg command" in [Use the CLI](#use-the-cli).
 - The steps of `dg guide release` have the agent look for the release steps in the repository's rules (the agent instructions, README, and development docs). Without them, the agent does not guess the steps and asks you whether to close the Iteration with no release.
 
-Do not copy dg's steps (how to plan, implement, review, and merge) into the agent instructions. `dg guide` does not read such a copy, and because the guides come with dg, the copy goes stale when dg is updated. To change a step for your repository, write a document without headings and set its path in `guide.notes.<topic>` (for example `guide.notes.work`); dg inserts it just after the title of `dg guide <topic>`. The check commands go in `actions.test` and `actions.light_test`. See the values with `dg config show`, and change them with `/dgconfig`.
+Do not copy dg's steps (how to plan, implement, review, and merge) into the agent instructions. `dg guide` does not read such a copy, and because the guides come with dg, the copy goes stale when dg is updated. To change a step for your repository, write a document without headings and set its path in `guide.notes.<topic>` (for example `guide.notes.work`); dg inserts it just after the title of `dg guide <topic>`. The verification commands go under `verify`, and the Workflow assigns them to scenes ([Quality gate levels](#quality-gate-levels)). See the values with `dg config show`, and change them with `/dgconfig`.
 
 ## Use other agents
 

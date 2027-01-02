@@ -276,9 +276,9 @@ Workflow
 [placeholder] 設定を検索（名前・キー・説明）
 [aria-label] 設定を絞り込む
 すべて
-31
+27
 チームで変えた
-25
+21
 自分で変えている
 2
 自分で変えられる
@@ -335,84 +335,8 @@ manual
 push.mode
 push.mode
 エージェント
-11 項目
-変更 11
-テストのコマンド
-[title] 既定の 空 に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 空
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 actions.test）
-空
-[aria-label] 項目
-[placeholder] 例 [mise, run, check]
-足す
-[title] 品質ゲートの検査が回すコマンド
-品質ゲートの検査が回すコマンド
-詳しく
-actions.test
-空のとき: 品質ゲートの検査を判定しない
-actions.test
-空のとき: 品質ゲートの検査を判定しない
-軽い検査のコマンド
-[title] 既定の 空 に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 空
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 actions.light_test）
-空
-[aria-label] 項目
-[placeholder] 例 [mise, run, check:light]
-足す
-[title] 変更が軽いパスだけのとき、actions.test の代わりに回す検査
-変更が軽いパスだけのとき、actions.test の代わりに回す検査
-詳しく
-actions.light_test
-空のとき: 軽い検査を使わない（actions.test を回す）
-actions.light_test
-空のとき: 軽い検査を使わない（actions.test を回す）
-軽い検査で済ませるパス
-[title] 既定の 空 に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 空
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 actions.light_paths）
-空
-[aria-label] 項目
-[placeholder] 例 docs/**
-足す
-[title] 軽い検査で済ませてよいファイルの glob
-軽い検査で済ませてよいファイルの glob
-詳しく
-actions.light_paths
-空のとき: 軽い検査を使わない（actions.test を回す）
-actions.light_paths
-空のとき: 軽い検査を使わない（actions.test を回す）
-見直しの前の検査のコマンド
-[title] 既定の 空 に戻す
-[aria-label] 既定に戻す
-↺
-[title] 既定は 空
-変更あり
-[title] エージェントに頼む（Shift+F10）
-[aria-label] エージェントに頼む（設定の項目 actions.pre_review_test）
-空
-[aria-label] 項目
-[placeholder] 例 [mise, run, check:pre-review]
-足す
-[title] dg gate --only check が見直しの前に、actions.test の代わりに回す検査
-dg gate --only check が見直しの前に、actions.test の代わりに回す検査
-詳しく
-actions.pre_review_test
-空のとき: dg gate --only check は actions.test を回す
-actions.pre_review_test
-空のとき: dg gate --only check は actions.test を回す
+7 項目
+変更 7
 同時に進めるチケットの上限
 [title] 既定の 3 に戻す
 [aria-label] 既定に戻す

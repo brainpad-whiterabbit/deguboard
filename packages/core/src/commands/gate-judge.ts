@@ -1,10 +1,11 @@
 // 品質ゲートの判定（EX-3・TK-9、ADR-011）。事実（GateFacts）と判定の結果（GateView）を受け取って決めるだけで、
-// git・gh・ファイルを読まない（import は型と定数と純粋な関数だけ）。事実を集めて検査を回すのは gate.ts、gh を呼ぶのは pr.ts。
-// 判定の組み合わせ（段 × for × 事実）は gate-judge.test.ts が git なしで確かめ、git を通すテストは経路の代表だけを見る
+// git・gh・ファイルを読まない（import は型と定数と純粋な関数だけ）。事実を集めて検証を回すのは gate.ts、gh を呼ぶのは pr.ts。
+// 判定の組み合わせ（段 × 場面 × 事実）は gate-judge.test.ts が git なしで確かめ、git を通すテストは経路の代表だけを見る。
+// ここが決めるのは ready と merge の場面（検証のほかの条件も判定する場面）。push と review の場面は検証だけを判定する（gate.ts）
 //
-// 検査（actions.test）は遅いので、決める処理は 2 段に分ける：
-//   1. judgeBeforeCheck：検査のほかの条件を決め、検査を回すか（check）を返す
-//   2. concludeGate：回した検査の結果を入れて、結論（GateView）を出す
+// 場面の検証（条件 verify。Workflow の verify が割り当てたコマンド）は遅いので、決める処理は 2 段に分ける：
+//   1. judgeBeforeCheck：検証のほかの条件を決め、検証を回すか（verify）を返す
+//   2. concludeGate：回した検証の結果を入れて、結論（GateView）を出す
 // dg pr ready・dg pr merge・dg ready・dg merge（後の 2 つは PR を使わない形）は、その結論から越えた条件と止める条件を gatePassage で出す
 
 import { mergedBaseOnto } from "../git/facts-judge.js";
@@ -12,15 +13,16 @@ import type { BranchTip, PrGateFacts } from "../git/facts.js";
 import type { PromoteBaseRead } from "../git/promotion.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateScopeOf, type GateLevel } from "../model/ticket.js";
+import { type GateScene, type VerifyScene } from "../model/verify.js";
 import { short } from "../short-sha.js";
-import type { CheckOutcome } from "./gate-check.js";
+import type { VerifyOutcome } from "./gate-check.js";
 import { APPROVAL_OVERRIDES, NEVER_OVERRIDDEN, NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
 
 /** 重い指摘を直す回数の上限（見直しは最初を含めて 3 回まで。the "Limit" section of `dg guide review`） */
 export const FIX_ROUNDS_LIMIT = 2;
 
-export const GATE_STAGES = ["ready", "merge"] as const;
-export type GateStage = (typeof GATE_STAGES)[number];
+/** 品質ゲートのほかの条件も判定する場面（ready と merge。model/verify.ts の GATE_SCENES） */
+export type GateStage = GateScene;
 
 const GATE_CONDITIONS = [
   "pr",
@@ -30,7 +32,7 @@ const GATE_CONDITIONS = [
   "mergeable",
   "head",
   "base",
-  "check",
+  "verify",
 ] as const;
 export type GateConditionId = (typeof GATE_CONDITIONS)[number];
 
@@ -39,25 +41,41 @@ interface GateCondition {
   ok: boolean;
   /** 判定の材料か、満たさない理由（1 文） */
   detail: string;
-  /** ほかの条件が満たされず検査を回さなかった印。理由の文を判定に使わない */
+  /** ほかの条件が満たされず検証を回さなかった印。理由の文を判定に使わない */
   not_run?: true;
+  /** その場面に検証を何も割り当てていないので、何も回さずに通した印（verify だけ） */
+  unassigned?: true;
+}
+
+/** 場面の検証の結果を、条件 verify にする（push・review の場面の dg gate と、concludeGate が同じ形で出す） */
+export function verifyCondition(outcome: VerifyOutcome): GateCondition {
+  return {
+    id: "verify",
+    ok: outcome.ok,
+    detail: outcome.detail,
+    ...(outcome.unassigned ? { unassigned: true as const } : {}),
+  };
 }
 
 export interface GateView {
   ticket: string;
-  /** ready は PR を出す前（gh pr ready）、merge はマージの前（gh pr merge） */
-  for: GateStage;
+  /** 判定した場面。push は push の前、review は見直しの前、ready は PR を出す前（gh pr ready）、merge はマージの前（gh pr merge） */
+  scene: VerifyScene;
   /** 判定した段（チケットの gate。ないときは high。TK-9） */
   gate: GateLevel;
   pr: number | null;
   /**
    * 判定した PR の先端のコミット（gh の headRefOid）。PR を読めなければ null。dg pr merge はこの SHA を --match-head-commit で渡す（t750）。
-   * PR を使わない形では、判定した作業ブランチの最新のコミット（読まなかった・読めなければ null）
+   * PR を使わない形では、判定した作業ブランチの最新のコミット（読まなかった・読めなければ null）。
+   * push と review の場面では、検証したコミット（回すものがない・読めなければ null）
    */
   sha: string | null;
   passed: boolean;
   conditions: GateCondition[];
 }
+
+/** ready か merge の場面の結論（concludeGate が出す。止める文と進め方の案内は、この 2 つの場面にだけある） */
+export type StageGateView = GateView & { scene: GateStage };
 
 /**
  * PR の事実（gh pr view の結果）。読めなかったときも値で持つ：
@@ -108,14 +126,14 @@ export interface ReviewFacts {
 }
 
 /**
- * 品質ゲートの判定に使う事実。段と for が判定しない条件の事実は読まず（gateReads）、空の値（acceptance は []、
+ * 品質ゲートの判定に使う事実。段と場面が判定しない条件の事実は読まず（gateReads）、空の値（acceptance は []、
  * review は tip: null と runs: []、latest と base は null）で渡す。判定はその事実を見ない
  */
 export interface GateFacts {
   ticket: string;
   /** チケットの段（gate。ないときは high） */
   level: GateLevel;
-  for: GateStage;
+  scene: GateStage;
   /** チケットに記録した PR の番号（gh で読めなかったときに、結果の pr に出す） */
   recordedPr: number | null;
   /** 作業ブランチを切った時刻（修正ループの回数を数え始める時刻） */
@@ -132,31 +150,34 @@ export interface GateFacts {
   base: BaseFact | null;
   /** PR を使わない形のマージの前だけ：latest を base に手元でマージできるか。ほかの形・latest を読めないときは読まない（null か省略） */
   localMerge?: LocalMergeFact | null;
-  /** actions.test が空でないか。空なら検査は回さずに通すので、ほかの条件によらず判定する */
-  checkConfigured: boolean;
+  /**
+   * この場面の検証が、コマンドを回すものか（model/verify.ts の resolveScene が assigned）。回さない（割り当てがないので通す・
+   * 設定を読めないので通さない）なら時間がかからないので、ほかの条件によらず判定する
+   */
+  verifyRuns: boolean;
 }
 
-/** 検査のほかの条件を決めた結果（1 段目） */
+/** 検証のほかの条件を決めた結果（1 段目） */
 export interface GateDraft {
   ticket: string;
-  for: GateStage;
+  scene: GateStage;
   gate: GateLevel;
   pr: number | null;
   sha: string | null;
-  /** 検査のほかの条件（判定する順） */
+  /** 検証のほかの条件（判定する順） */
   conditions: GateCondition[];
   /**
-   * 検査の扱い。out_of_scope は段が判定しない（free）、judge は判定する（回すか、覚えた結果を使う）、
+   * 検証の扱い。out_of_scope は段が判定しない（free）、judge は判定する（回すか、覚えた結果を使う）、
    * not_run はほかの条件を満たさないので回さない
    */
-  check: "out_of_scope" | "judge" | "not_run";
+  verify: "out_of_scope" | "judge" | "not_run";
 }
 
 /**
- * 段と for が判定に使う事実（どれを読むか）。集める側（gate.ts）と決める側が同じ表を使う。
+ * 段と場面が判定に使う事実（どれを読むか）。集める側（gate.ts）と決める側が同じ表を使う。
  * 受け入れ条件は、PR を出す前は付けられない項目の理由を PR の本文に書けばよいので見ない。
- * 最新のコミット（latest）は head と base の条件に使い、見直しも検査も判定しない free では比べない。
- * base の今の先端（base）は、検査が見るのを base に入る形にするための条件なので、検査を判定する段のマージの前だけ読む。
+ * 最新のコミット（latest）は head と base の条件に使い、見直しも検証も判定しない free では比べない。
+ * base の今の先端（base）は、検証が見るのを base に入る形にするための条件なので、検証を判定する段のマージの前だけ読む。
  * PR を使わない形（local）のマージの前は、段によらず最新のコミットを読み、手元でマージできるか（localMerge）も読む：
  * dg merge がそのコミットを base に squash するので、free でも固定する先端と衝突の判定が要る（PR を使う形は gh が両方を持つ）
  */
@@ -170,8 +191,8 @@ export function gateReads(
   return {
     acceptance: stage === "merge" && scope.acceptance,
     review: scope.review,
-    latest: stage === "merge" && (scope.review || scope.check || localMerge),
-    base: stage === "merge" && scope.check,
+    latest: stage === "merge" && (scope.review || scope.verify || localMerge),
+    base: stage === "merge" && scope.verify,
     localMerge,
   };
 }
@@ -351,7 +372,7 @@ function localMergeableCondition(
 }
 
 /**
- * PR の先端は、見直しと検査が判定したブランチの最新のコミット（リモートの先端）と同じでなければならない（t750）。
+ * PR の先端は、見直しと検証が判定したブランチの最新のコミット（リモートの先端）と同じでなければならない（t750）。
  * 違えば判定していないコミットをマージすることになるので通さない
  */
 function headCondition(pr: PrGateFacts, latest: string): GateCondition {
@@ -368,10 +389,10 @@ function headCondition(pr: PrGateFacts, latest: string): GateCondition {
 }
 
 /**
- * 作業ブランチの最新のコミットは、base の今の先端を含まなければならない（t1152）。検査（check）が見るのは作業ブランチの先端だけで、
- * 先端を切った後に base に入った変更との組み合わせ（マージして base に入る形）は見ていない。含んでいれば、先端で通った検査は
- * base に入る形で通っている。含まないときの次の手は base を取り込んで push し直すことで、取り込んだ先端で検査を回し直す
- * （取り込んだだけのマージコミットなら、前の見直しは数えたまま。reviewedTip）。マージした後の検査はしない。
+ * 作業ブランチの最新のコミットは、base の今の先端を含まなければならない（t1152）。検証（verify）が見るのは作業ブランチの先端だけで、
+ * 先端を切った後に base に入った変更との組み合わせ（マージして base に入る形）は見ていない。含んでいれば、先端で通った検証は
+ * base に入る形で通っている。含まないときの次の手は base を取り込んで push し直すことで、取り込んだ先端で検証を回し直す
+ * （取り込んだだけのマージコミットなら、前の見直しは数えたまま。reviewedTip）。マージした後の検証はしない。
  * 統合チケットは、含まなくても満たす場合がある（promoteBaseMet）
  */
 function baseCondition(base: BaseFact | null, latest: string, afterCheck = false): GateCondition {
@@ -381,7 +402,7 @@ function baseCondition(base: BaseFact | null, latest: string, afterCheck = false
       ok: false,
       detail: `Cannot read the current tip of base, so it cannot be compared with the work branch${base ? ` (${base.reason})` : ""}`,
     };
-  const lacks = `The latest commit of the work branch (${short(latest)}) does not contain the current tip of base (${short(base.sha)}${afterCheck ? "; base moved while the check ran" : ""})`;
+  const lacks = `The latest commit of the work branch (${short(latest)}) does not contain the current tip of base (${short(base.sha)}${afterCheck ? "; base moved while the verification ran" : ""})`;
   if (base.contained)
     return {
       id: "base",
@@ -392,7 +413,7 @@ function baseCondition(base: BaseFact | null, latest: string, afterCheck = false
     return {
       id: "base",
       ok: false,
-      detail: `${lacks}, so the check has not seen what the merge would put on base. Merge base into the work branch, push, and judge again (the check runs on the new tip; a merge commit that only brings base in keeps the review)`,
+      detail: `${lacks}, so the verification has not seen what the merge would put on base. Merge base into the work branch, push, and judge again (the verification runs on the new tip; a merge commit that only brings base in keeps the review)`,
     };
   const { promote } = base;
   // 統合チケットの作業ブランチ（from）には直に merge も push もしない（model/promote.ts）ので、次の手は dg next の手順に任せる
@@ -402,17 +423,17 @@ function baseCondition(base: BaseFact | null, latest: string, afterCheck = false
     return {
       id: "base",
       ok: true,
-      detail: `${lacks}, but base has no commit of its own that the branch lacks (only merge commits), and merging the branch into base gives the tree of ${short(latest)}, so the check of that commit has seen what the merge puts on base (a promote ticket)`,
+      detail: `${lacks}, but base has no commit of its own that the branch lacks (only merge commits), and merging the branch into base gives the tree of ${short(latest)}, so the verification of that commit has seen what the merge puts on base (a promote ticket)`,
     };
   return {
     id: "base",
     ok: false,
     detail:
       promote.kind === "unreadable"
-        ? `${lacks}, and what base has that the branch lacks cannot be read (${promote.reason}), so the check cannot be said to have seen what the merge would put on base. ${bring}`
+        ? `${lacks}, and what base has that the branch lacks cannot be read (${promote.reason}), so the verification cannot be said to have seen what the merge would put on base. ${bring}`
         : promote.ownCommits > 0
-          ? `${lacks}, and base has ${promote.ownCommits} commit(s) of its own that the branch lacks (merge commits not counted), so the check has not seen what the merge would put on base. ${bring}`
-          : `${lacks}. Base has only merge commits that the branch lacks, but merging the branch into base ${promote.merge === "differs" ? `does not give the tree of ${short(latest)} (a merge commit on base carries changes of its own)` : "conflicts or could not be made"}, so the check has not seen what the merge would put on base. ${bring}`,
+          ? `${lacks}, and base has ${promote.ownCommits} commit(s) of its own that the branch lacks (merge commits not counted), so the verification has not seen what the merge would put on base. ${bring}`
+          : `${lacks}. Base has only merge commits that the branch lacks, but merging the branch into base ${promote.merge === "differs" ? `does not give the tree of ${short(latest)} (a merge commit on base carries changes of its own)` : "conflicts or could not be made"}, so the verification has not seen what the merge would put on base. ${bring}`,
   };
 }
 
@@ -422,8 +443,8 @@ function baseCondition(base: BaseFact | null, latest: string, afterCheck = false
  * - to に、from にないマージコミットでないコミットがない（ownCommits が 0）。前の統合がマージコミットで入った後の to は、from に
  *   ないコミットがそのマージコミットだけなので、2 回目からの統合で from が to の先端を含むことはない。to に自分の変更（hotfix など）が
  *   あれば、今までどおり to を from に入れる（dg next の手順）
- * - from を to にマージした結果の tree が、from の先端の tree と同じ（merge が same）。検査が見たのは from の先端なので、マージで
- *   to に入るものがそれと同じ中身なら、検査は to に入る形を見ている
+ * - from を to にマージした結果の tree が、from の先端の tree と同じ（merge が same）。検証が見たのは from の先端なので、マージで
+ *   to に入るものがそれと同じ中身なら、検証は to に入る形を見ている
  * コミットの種類だけで決めないのは、マージコミットが自分の変更を持てるため：競合を手で解いたマージ・手で変更を足したマージ・
  * from でないブランチのマージ（そのブランチのコミットが from から届けば、マージコミットしか残らない）は、どれも ownCommits が 0 の
  * まま to を from と違う中身にする。tree を比べれば、マージコミットの親を 1 つずつ調べなくても、そのどれも落とせる。
@@ -457,28 +478,28 @@ function unreadLatestCondition(): GateCondition {
 }
 
 /**
- * 検査の後に base の今の先端を読み直すか。検査（actions.test）を回すと分単位の時間がかかり、その間に別の PR が base に入ると、
- * 1 段目が検査の前に読んだ base の事実は古くなる（並行のチケット・--auto）。この判定で検査を回し、1 段目が base を満たすとしたときだけ
+ * 検証の後に base の今の先端を読み直すか。検証を回すと分単位の時間がかかり、その間に別の PR が base に入ると、
+ * 1 段目が検証の前に読んだ base の事実は古くなる（並行のチケット・--auto）。この判定で検証を回し、1 段目が base を満たすとしたときだけ
  * 読み直す（覚えた結果を使ったときは時間が空いていないので読み直さず、fetch を増やさない）
  */
-export function rereadsBase(draft: GateDraft, check: CheckOutcome): boolean {
+export function rereadsBase(draft: GateDraft, check: VerifyOutcome): boolean {
   return check.ran === true && draft.conditions.some((c) => c.id === "base" && c.ok);
 }
 
 /**
- * 検査のほかの条件を決め、検査を回すかを返す（1 段目）。gh・Git が読めなかった事実の条件は満たさないとする（判定できないものを通さない）。
+ * 検証のほかの条件を決め、検証を回すかを返す（1 段目）。gh・Git が読めなかった事実の条件は満たさないとする（判定できないものを通さない）。
  * 判定する条件はチケットの段（TK-9）で決まる。high はすべて、low は見直し（review・fix_rounds）を除き、
  * free は pr と（マージの前の）mergeable だけ。判定しない条件は conditions に出さない。
  * PR を使わない形は、pr と head を判定せず、マージの前の mergeable を手元のマージで判定する（段によらない）。
  * waived は、人の承認で越える条件（dg pr merge --approved-by だけが渡す。t884）。判定は変えず（満たさない条件は ok: false のまま返す）、
- * 検査を回すかだけに使う：ほかの満たさない条件がすべて越えられるなら、検査を「回さなかった」で落とさずに回す
- * （検査が一覧になければ、検査は実際に通らなければならないため。一覧にあっても、通ったかどうかを PR に残す記録を事実にするため）
+ * 検証を回すかだけに使う：ほかの満たさない条件がすべて越えられるなら、検証を「回さなかった」で落とさずに回す
+ * （検証が一覧になければ、検証は実際に通らなければならないため。一覧にあっても、通ったかどうかを PR に残す記録を事実にするため）
  */
 export function judgeBeforeCheck(
   facts: GateFacts,
   waived: ReadonlySet<GateConditionId> = new Set(),
 ): GateDraft {
-  const stage = facts.for;
+  const stage = facts.scene;
   // PR を使わない形では、PR が開いていること（pr）と PR の先端（head）を判定せず、衝突（mergeable）は手元で判定する。
   // ほかの条件は同じ事実で同じに決める
   const pr = facts.pr.kind === "not_used" ? null : facts.pr;
@@ -497,8 +518,8 @@ export function judgeBeforeCheck(
         ? mergeableCondition(pr, facts.mergeableWaitedMs)
         : localMergeableCondition(facts.latest, facts.localMerge ?? null),
     );
-    // 最新のコミットを読めないときは、見直し（review）と検査（check）が別の条件で落ちるので比べない。
-    // free は見直しも検査も判定しないので比べず、マージは判定した PR の先端（sha）に固定する
+    // 最新のコミットを読めないときは、見直し（review）と検証（verify）が別の条件で落ちるので比べない。
+    // free は見直しも検証も判定しないので比べず、マージは判定した PR の先端（sha）に固定する
     if (reads.latest && pr?.kind === "read" && facts.latest !== null)
       conditions.push(headCondition(pr.pr, facts.latest));
     // base の今の先端を含むか。最新のコミットを読めないときは head と同じく比べない。
@@ -509,53 +530,54 @@ export function judgeBeforeCheck(
         facts.latest !== null ? baseCondition(facts.base, facts.latest) : unreadLatestCondition(),
       );
   }
-  // 検査（actions.test）。free は回さない。時間がかかるので、ほかの条件をすべて満たしたときだけ回す（空なら回さずに通すので、いつでも判定する）
-  const check = !gateScopeOf(facts.level).check
+  // 場面の検証。free は回さない。時間がかかるので、ほかの条件をすべて満たしたときだけ回す
+  // （コマンドを回さない場面は時間がかからないので、いつでも判定する）
+  const verify = !gateScopeOf(facts.level).verify
     ? "out_of_scope"
-    : !facts.checkConfigured || conditions.every((c) => c.ok || waived.has(c.id))
+    : !facts.verifyRuns || conditions.every((c) => c.ok || waived.has(c.id))
       ? "judge"
       : "not_run";
   const read = pr?.kind === "read" ? pr.pr : undefined;
   return {
     ticket: facts.ticket,
-    for: stage,
+    scene: stage,
     gate: facts.level,
     pr: read?.number ?? facts.recordedPr,
     // PR を使わない形の先端は、判定した作業ブランチの最新のコミット
     sha: pr ? (read?.head ?? null) : facts.latest,
     conditions,
-    check,
+    verify,
   };
 }
 
 /**
- * 1 段目の結果に検査の結果を入れて結論を出す（2 段目）。check は、1 段目が judge を返したときに回した検査の結果
- * （ほかのときは渡さない）。baseAfterCheck は、検査の後に読み直した base の事実と比べた最新のコミット（rereadsBase が真のときだけ渡す）で、
- * 1 段目の base の条件をこれで決め直す：検査の間に base が進んでいれば満たさない（通った検査の結果は、そのコミットの結果として残す）
+ * 1 段目の結果に検証の結果を入れて結論を出す（2 段目）。check は、1 段目が judge を返したときに回した検証の結果
+ * （ほかのときは渡さない）。baseAfterCheck は、検証の後に読み直した base の事実と比べた最新のコミット（rereadsBase が真のときだけ渡す）で、
+ * 1 段目の base の条件をこれで決め直す：検証の間に base が進んでいれば満たさない（通った検証の結果は、そのコミットの結果として残す）
  */
 export function concludeGate(
   draft: GateDraft,
-  check?: CheckOutcome,
+  check?: VerifyOutcome,
   baseAfterCheck?: { latest: string; base: BaseFact },
-): GateView {
+): StageGateView {
   const conditions = draft.conditions.map((c) =>
     c.id === "base" && baseAfterCheck
       ? baseCondition(baseAfterCheck.base, baseAfterCheck.latest, true)
       : c,
   );
-  if (draft.check === "judge") {
-    if (!check) throw new Error("The check was to be judged, but no result was given");
-    conditions.push({ id: "check", ok: check.ok, detail: check.detail });
-  } else if (draft.check === "not_run")
+  if (draft.verify === "judge") {
+    if (!check) throw new Error("The verification was to be judged, but no result was given");
+    conditions.push(verifyCondition(check));
+  } else if (draft.verify === "not_run")
     conditions.push({
-      id: "check",
+      id: "verify",
       ok: false,
-      detail: "The other conditions are not met, so the check (actions.test) was not run",
+      detail: `The other conditions are not met, so the verification of the ${draft.scene} scene was not run`,
       not_run: true,
     });
   return {
     ticket: draft.ticket,
-    for: draft.for,
+    scene: draft.scene,
     gate: draft.gate,
     pr: draft.pr,
     sha: draft.sha,
@@ -601,7 +623,7 @@ export function gatePassage(
 ): GatePassage {
   const unmet = gate.conditions.filter((c) => !c.ok);
   const overridden = unmet.filter((c) => waived.has(c.id)).map((c) => c.id);
-  const unpinned = gate.for === "merge" && gate.sha === null;
+  const unpinned = gate.scene === "merge" && gate.sha === null;
   if (overridden.length === unmet.length && (gate.pr !== null || opts.local === true) && !unpinned)
     return { proceed: true, pr: gate.pr, sha: gate.sha, overridden };
   const failed = unmet.map((c) => `${c.id}: ${c.detail}`);
@@ -645,11 +667,11 @@ function proceedHint(
  * opts.local は PR を使わない形で、gh の代わりに dg ready・dg merge の名前で案内する
  */
 export function gateFailure(
-  gate: Pick<GateView, "ticket" | "for">,
+  gate: Pick<StageGateView, "ticket" | "scene">,
   stopped: { failed: readonly string[]; blocking: readonly string[] },
   opts: { local?: boolean } = {},
 ): { message: string; detail: string } {
-  const { ticket, for: stage } = gate;
+  const { ticket, scene: stage } = gate;
   const local = opts.local === true;
   const stopsWhat = local
     ? stage === "ready"
@@ -657,7 +679,7 @@ export function gateFailure(
       : "the work branch is not merged"
     : `gh pr ${stage} is not called`;
   return {
-    message: `${ticket} does not meet the quality gate (dg gate ${ticket} --for ${stage}), so ${stopsWhat}`,
+    message: `${ticket} does not meet the quality gate (dg gate ${stage} ${ticket}), so ${stopsWhat}`,
     detail: `${stopped.failed.join("\n")}\n${proceedHint(ticket, stage, stopped.blocking, local)}. If the level of the ticket does not fit the change, a person changes it with dg ticket update ${ticket} --gate <level> (only a person can lower it; an agent's call is rejected), then run ${local ? `dg ${stage}` : `dg pr ${stage}`} again`,
   };
 }

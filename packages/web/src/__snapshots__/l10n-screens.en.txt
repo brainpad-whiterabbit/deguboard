@@ -276,9 +276,9 @@ Workflow
 [placeholder] Search settings (name, key, description)
 [aria-label] Filter settings
 All
-31
+27
 Changed by the team
-25
+21
 Changed by me
 2
 I can change
@@ -335,84 +335,8 @@ Details
 push.mode
 auto: push on every commit / manual: dg sync pushes (immediate operations, listed in commit.mode, push even in manual, together with the commits not pushed yet)
 Agents
-11 settings
-11 changed
-Test command
-[title] Reset to default Empty
-[aria-label] Reset to Default
-↺
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting actions.test)
-Empty
-[aria-label] Items
-[placeholder] e.g. [mise, run, check]
-Add
-[title] Command run by the quality gate's check
-Command run by the quality gate's check
-Details
-actions.test
-When empty: The gate's check does not judge
-Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge, and dg ready and dg merge when review.mode is local) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)
-When empty: The gate's check does not judge
-Lighter check command
-[title] Reset to default Empty
-[aria-label] Reset to Default
-↺
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting actions.light_test)
-Empty
-[aria-label] Items
-[placeholder] e.g. [mise, run, check:light]
-Add
-[title] Lighter check run instead of actions.test when only light paths changed
-Lighter check run instead of actions.test when only light paths changed
-Details
-actions.light_test
-When empty: The lighter check is not used (actions.test runs)
-Argument array of the lighter check the quality gate's check runs instead of actions.test when every file changed since the last commit whose actions.test passed (the diff against base when there is none) falls under actions.light_paths (e.g. [mise, run, check:light]). When this or actions.light_paths is empty, actions.test always runs. When actions.test is empty, the lighter check does not run either
-When empty: The lighter check is not used (actions.test runs)
-Paths the lighter check is enough for
-[title] Reset to default Empty
-[aria-label] Reset to Default
-↺
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting actions.light_paths)
-Empty
-[aria-label] Items
-[placeholder] e.g. docs/**
-Add
-[title] Globs of files the lighter check is enough for
-Globs of files the lighter check is enough for
-Details
-actions.light_paths
-When empty: The lighter check is not used (actions.test runs)
-Globs of files the lighter check (actions.light_test) is enough for (relative to the repository top; * and ? do not cross /, ** crosses directories; e.g. docs/**). If even one file changed since the last commit whose actions.test passed (or against base, when there is none) falls outside, actions.test runs
-When empty: The lighter check is not used (actions.test runs)
-Pre-review check command
-[title] Reset to default Empty
-[aria-label] Reset to Default
-↺
-[title] Default: Empty
-Modified
-[title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Setting actions.pre_review_test)
-Empty
-[aria-label] Items
-[placeholder] e.g. [mise, run, check:pre-review]
-Add
-[title] Check run by dg gate --only check, before the review, instead of actions.test
-Check run by dg gate --only check, before the review, instead of actions.test
-Details
-actions.pre_review_test
-When empty: dg gate --only check runs actions.test
-Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either
-When empty: dg gate --only check runs actions.test
+7 settings
+7 changed
 Most tickets advanced at the same time
 [title] Reset to default 3
 [aria-label] Reset to Default
@@ -559,7 +483,7 @@ More commands counted as checks and tests in a Run's check_seconds
 Details
 metrics.check_commands
 When empty: Only the defaults are counted
-Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: actions.test, actions.light_test, actions.pre_review_test, and dg gate --only check. One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of claude-code, from the conversation record (metrics.read_transcripts); the command strings are not recorded
+Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: the commands under verify, and dg gate <scene> (push, review, ready, merge). One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of claude-code, from the conversation record (metrics.read_transcripts); the command strings are not recorded
 When empty: Only the defaults are counted
 Notifications
 1 setting

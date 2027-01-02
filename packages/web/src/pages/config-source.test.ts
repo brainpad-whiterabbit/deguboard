@@ -20,7 +20,7 @@ const TEAM = {
   push: { mode: "auto" },
   notify: { approvals: true },
   models: { light: "", sample: "inherit" },
-  actions: { test: ["mise", "run", "check"] },
+  worktree: { setup: ["mise", "run", "check"] },
 };
 
 const field = (key: string, defaultValue: unknown, clears = false) => ({
@@ -33,7 +33,7 @@ const PUSH = field("push.mode", "auto");
 const NOTIFY = field("notify.approvals", true);
 const LIGHT = field("models.light", "");
 const SAMPLE = field("models.sample", "inherit", true);
-const TEST = field("actions.test", []);
+const TEST = field("worktree.setup", []);
 
 afterEach(() => setLanguage("ja"));
 
@@ -88,7 +88,12 @@ describe("fieldSource（欄に出す値とその出どころ）", () => {
     });
     // リストは中身で比べる
     expect(fieldSource(TEST, TEAM, {}).modified).toBe(true);
-    expect(fieldSource(TEST, { actions: { test: [] } }, {}).modified).toBe(false);
+    expect(fieldSource(TEST, { worktree: { setup: [] } }, {}).modified).toBe(false);
+    // 既定のない項目（verify.<名前>）は、値があっても既定から変えたものとして数えない
+    const verify = { key: "verify.fast", default: undefined };
+    expect(fieldSource(verify, { verify: { fast: ["mise", "run", "check"] } }, {}).modified).toBe(
+      false,
+    );
   });
 
   it("上書きがあれば自分の値を出し、書き先は自分の設定。チームの値を並べて持ち、modified にはしない", () => {

@@ -33,6 +33,7 @@ import type { LabelEntry, Vocabulary } from "../model/labels.js";
 import { planSchema, type Plan } from "../model/plan.js";
 import { isRunId, runSchema, type Run, type RunId } from "../model/run.js";
 import { pendingDeps, RETIRED_TICKET_KEYS, ticketSchema, type Ticket } from "../model/ticket.js";
+import { unknownVerifyNames, type VerifyAssignment, type VerifySettings } from "../model/verify.js";
 import type { WorkflowDefinition } from "../model/workflow.js";
 import { DEFAULT_WORKFLOW, type ResolvedWorkflow } from "../workflow/resolve.js";
 import { validateWorkflow } from "../workflow/validate.js";
@@ -65,6 +66,22 @@ import {
   type CachedRead,
 } from "./store-cache.js";
 import { newYamlDocument, parseYamlDocument, patchYamlDocument, stringifyYaml } from "./yaml.js";
+
+const VERIFY_NAME_UNKNOWN = "workflow_verify_name_unknown";
+
+/**
+ * Workflow の verify が config の verify にない名前を指している指摘（場所は workflow.yaml の verify.<場面>）。
+ * 誤りにするが、Workflow そのものは使える形のままにする（遷移と照合は止めない）：その場面の検証が、回すものを決められないので
+ * 通らなくなる（model/verify.ts の resolveScene）。名前は個人の設定では足せないので、チームの config と比べる
+ */
+function verifyNameIssuesOf(config: Pick<Config, "verify">, assignment: VerifyAssignment): Issue[] {
+  return unknownVerifyNames(config.verify, assignment).map((message) => ({
+    severity: "error",
+    code: VERIFY_NAME_UNKNOWN,
+    path: WORKFLOW_FILE,
+    message,
+  }));
+}
 
 export interface WorkflowEntry {
   path: string;
@@ -172,6 +189,11 @@ export class Store {
   config: Config = configSchema.parse({});
   /** チームの config.yaml を既定で補った値（個人の上書きを含まない）。1 項目を書くときの元は readTeamConfigRaw（補った既定をファイルに残さない） */
   teamConfig: Config = configSchema.parse({});
+  /**
+   * チームの config.yaml を読めなかった理由（YAML として読めない・スキーマに合わない）。読めていれば undefined。
+   * 読めないとき teamConfig は既定だけの値で、検証の割り当て（verifySettings）はこれを見て、検証なしで通さない
+   */
+  teamConfigError: string | undefined;
   /** 重ねた個人の上書き（ドット区切りの項目名 → 値）。無視した項目は入らない */
   localConfig: Record<string, unknown> = {};
   /** 個人の config.yaml の中身（読めたとおり）。チームの値を書き直したときに重ね直すために持つ */
@@ -261,7 +283,9 @@ export class Store {
       this.readWorkflow(cached),
       this.readLabels(cached),
     ]);
-    this.issues = issues.flat();
+    // Workflow の verify が指す名前は、config と Workflow の 2 つのファイルにまたがるので、どちらも読んだ後に確かめる
+    // （ファイルごとに覚えた結果には入れない）
+    this.issues = [...issues.flat(), ...this.verifyNameIssues()];
     for (const key of this.readCache.keys()) {
       if (seen.has(key)) continue;
       this.readCache.delete(key);
@@ -408,8 +432,42 @@ export class Store {
     }
     await writeFileAtomic(path.join(this.root, CONFIG_FILE), stringifyYaml(doc));
     this.teamConfig = parsed.data;
+    this.teamConfigError = undefined;
     this.overlay();
+    // verify の名前を足した・消した後の指摘に合わせる（次の rescan を待たない）
+    this.issues = [
+      ...this.issues.filter((i) => i.code !== VERIFY_NAME_UNKNOWN),
+      ...this.verifyNameIssues(),
+    ];
     return this.teamConfig;
+  }
+
+  /** 今の config と Workflow で、Workflow の verify が config にない名前を指している指摘。どちらかを読めないときは出さない（読めない指摘が先） */
+  private verifyNameIssues(): Issue[] {
+    return this.workflow && this.teamConfigError === undefined
+      ? verifyNameIssuesOf(this.teamConfig, this.workflow.resolved.verify)
+      : [];
+  }
+
+  /**
+   * 場面の検証を決める材料（model/verify.ts の resolveScene に渡す）。config の verify はチーム専用なので、個人の上書きを
+   * 重ねる前のチームの値を読む。config.yaml か workflow.yaml を読めなかったことも値で渡す
+   */
+  verifySettings(): VerifySettings {
+    return {
+      config:
+        this.teamConfigError === undefined
+          ? { kind: "read", verify: this.teamConfig.verify }
+          : { kind: "unreadable", reason: this.teamConfigError },
+      workflow: this.workflow
+        ? { kind: "read", verify: this.workflow.resolved.verify }
+        : {
+            kind: "unreadable",
+            reason:
+              this.issues.find((i) => i.path === WORKFLOW_FILE && i.severity === "error")
+                ?.message ?? "the definition has errors",
+          },
+    };
   }
 
   /**
@@ -470,6 +528,9 @@ export class Store {
   ): Promise<WorkflowEntry> {
     const relPath = WORKFLOW_FILE;
     const result = validateWorkflow(definition, relPath);
+    // config の verify にない名前を指す定義は書かない（名前を config に置いてから、Workflow で指す）
+    if (result.workflow)
+      result.issues.push(...verifyNameIssuesOf(this.teamConfig, result.workflow.verify));
     if (
       !result.workflow ||
       !result.definition ||
@@ -561,6 +622,7 @@ export class Store {
       loadLocal(),
     ]);
     this.teamConfig = team.config;
+    this.teamConfigError = team.issues.find((i) => i.severity === "error")?.message;
     this.localRaw = local.raw;
     return [...team.issues, ...local.issues, ...this.overlay()];
   }

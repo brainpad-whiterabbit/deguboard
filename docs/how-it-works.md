@@ -56,7 +56,7 @@ sequenceDiagram
   Note over K,S: Run 1 — implement (usage from the subagent's transcript only)
   P->>S: Launch with the mark "deguboard: ticket=t12 step=implement"
   K->>D: Open the Run (it starts at the launch)
-  S->>D: gate --only check, draft PR
+  S->>D: gate push, draft PR
   S-->>P: Asks a question and stops
   P-->>S: Answers (the same Run goes on, the wait is counted apart)
   K->>D: On stop, a PR exists → close the Run

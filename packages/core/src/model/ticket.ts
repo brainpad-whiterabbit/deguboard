@@ -18,7 +18,7 @@ export type Priority = (typeof PRIORITIES)[number];
 /**
  * 品質ゲートの段（TK-9）。high は見直しを含むすべての条件、low は見直しを除く条件、free は PR が開いていることと
  * 衝突しないことだけを判定する。段の既定と、段ごとに何を判定するかはこのファイルの gateLevelOf・gateScopeOf で決まり、
- * 判定の手順は commands/gate.ts の judgeGateWithCheck（条件を決めるのは commands/gate-judge.ts）。チケットに gate がなければ high
+ * 判定の手順は commands/gate.ts の judgeGateWithVerify（条件を決めるのは commands/gate-judge.ts）。チケットに gate がなければ high
  */
 export const GATE_LEVELS = ["high", "low", "free"] as const;
 export type GateLevel = (typeof GATE_LEVELS)[number];
@@ -30,14 +30,14 @@ export interface GateScope {
   review: boolean;
   /** 受け入れ条件（merge の前だけ判定する。段が free なら判定しない） */
   acceptance: boolean;
-  /** 検査（actions.test）。free は回さない */
-  check: boolean;
+  /** 場面の検証（ready・マージの場面の条件 verify）。free は回さない */
+  verify: boolean;
 }
 
 const GATE_SCOPES: Record<GateLevel, GateScope> = {
-  high: { review: true, acceptance: true, check: true },
-  low: { review: false, acceptance: true, check: true },
-  free: { review: false, acceptance: false, check: false },
+  high: { review: true, acceptance: true, verify: true },
+  low: { review: false, acceptance: true, verify: true },
+  free: { review: false, acceptance: false, verify: false },
 };
 
 /** チケットの段（gate）。省いたチケットは DEFAULT_GATE_LEVEL（high）。ticket がなければ既定 */
@@ -69,9 +69,10 @@ export const BRANCH_VALUE_FORM = `in lowercase letters, digits, and hyphens, up 
 
 /**
  * チケットが前に持っていたキー。読むときは値に出さず、書くたびにファイルから消す（Store の retired）。
- * workflow はチケットごとに Workflow を選んでいたときの名前（Workflow はカンバンに 1 つ。requirements.md 5.8）
+ * workflow はチケットごとに Workflow を選んでいたときの名前（Workflow はカンバンに 1 つ。requirements.md 5.8）。
+ * full_check は、どのコマンドの結果かを持たなかった検査の記録（今は verify_runs が場面・名前・コマンドを持つ）
  */
-export const RETIRED_TICKET_KEYS = [...RETIRED_PROJECT_KEYS, "workflow"] as const;
+export const RETIRED_TICKET_KEYS = [...RETIRED_PROJECT_KEYS, "workflow", "full_check"] as const;
 
 const commitSha = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/, "a commit SHA");
 
@@ -158,17 +159,25 @@ const ticketFrontmatter = z.looseObject({
     .object({ additions: z.number().int().min(0), deletions: z.number().int().min(0) })
     .optional(),
   /**
-   * 品質ゲートが全体の検査（config の actions.test）を実際に回して通った、最後の 1 回（TK-18）：かかった秒数・検査したコミット・
-   * 終わった時刻。dg pr ready・dg pr merge・dg ready・dg merge が記録し（決めるのは commands/gate-check.ts の fullCheckToRecord）、
-   * 次に通った回が書き換える。作業をやり直しても消さない（どのコミットの値かは commit が言う）。Run の check_seconds は
-   * 「回数 × 1 回の時間」なので、検査が重くなったのか回す回数が増えたのかを分けられない。ここは 1 回の時間だけを持つ
+   * ready・マージの場面の検証を、dg pr ready・dg pr merge・dg ready・dg merge が実際に回して通った記録（TK-18）。検証の名前ごとに
+   * 最後の 1 回を持つ：回した場面・名前・そのときのコマンド・検証したコミット・かかった秒数・終わった時刻（決めるのは
+   * commands/gate-check.ts の recordedVerifyRuns）。作業をやり直しても消さない（どのコミットの値かは commit が言う）。
+   * コマンドを持つのは、名前の指すコマンドは後から変えられ、読む側（audit の手順）が別のコマンドの結果を全体の検証と
+   * 取り違えないようにするため。Run の check_seconds は「回数 × 1 回の時間」なので、検証が重くなったのか回す回数が増えたのかを
+   * 分けられない。ここは 1 回の時間だけを持つ。
+   * scene は enum にしない：場面を足した版の dg が書いた記録で、前の版がチケットを読めなくならないように
    */
-  full_check: z
-    .object({
-      seconds: z.number().int().min(0),
-      commit: z.string().min(1),
-      at: isoDateTime,
-    })
+  verify_runs: z
+    .array(
+      z.looseObject({
+        scene: z.string().min(1),
+        name: z.string().min(1),
+        command: z.array(z.string().min(1)).min(1),
+        commit: z.string().min(1),
+        seconds: z.number().int().min(0),
+        at: isoDateTime,
+      }),
+    )
     .optional(),
   /**
    * 不具合を直すチケットの、元のチケット（TK-12）。どのチケットの変更から出た不具合かを、起票する人かエージェントが付ける。
@@ -193,9 +202,9 @@ const ticketFrontmatter = z.looseObject({
   created_at: isoDateTime,
   updated_at: isoDateTime,
 });
-// やめた project・workflow は値に出さない（RETIRED_TICKET_KEYS）
+// やめた project・workflow・full_check は値に出さない（RETIRED_TICKET_KEYS）
 export const ticketSchema = ticketFrontmatter.transform(
-  ({ claimed_by, project: _project, workflow: _workflow, ...t }) => {
+  ({ claimed_by, project: _project, workflow: _workflow, full_check: _fullCheck, ...t }) => {
     const assignee = t.assignee ?? claimed_by;
     return assignee === undefined ? t : { ...t, assignee };
   },

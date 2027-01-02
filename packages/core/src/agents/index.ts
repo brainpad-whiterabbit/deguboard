@@ -143,7 +143,7 @@ function refusedOnThisMachine(env: UsageQuery["env"]): boolean {
  * 検査とテストに数えるコマンドは config から決めて Adapter に渡す（check-commands.ts）
  */
 export async function collectRunUsage(
-  config: Pick<Config, "metrics" | "actions">,
+  config: Pick<Config, "metrics" | "verify">,
   query: UsageQuery,
 ): Promise<CollectedUsage> {
   // 警告の文は場合ごとに 1 つの文字列で書く（画面が訳の表の鍵にする。packages/web の l10n-core.ts）

@@ -21,6 +21,7 @@ import {
 } from "@deguboard/core";
 import {
   CONFIRM_KEYS,
+  confirmEffectOf,
   DEFAULT_OPEN_GROUP,
   sectionOpen,
   groupOf,
@@ -111,14 +112,27 @@ const FIELDS: ConfigField[] = (
       scope: "local",
       clears_to_default: false,
     },
+    // リストの項目の代表（エージェントの節。実物にない鍵）
     {
-      key: "actions.test",
+      key: "review.sample_command",
       type: "list",
-      summary: "品質ゲートの検査が回すコマンド",
-      description: "テストのコマンドの引数配列",
+      summary: "見本のコマンド",
+      description: "見本のコマンドの引数配列",
       example: ["mise", "run", "check"],
-      empty: "検査を判定しない",
+      empty: "何も回さない",
       default: [],
+      scope: "team",
+      clears_to_default: false,
+    },
+    // 検証のコマンド（verify.<名前>）。core が今ある名前の分だけ足す項目で、既定を持たない
+    {
+      key: "verify.fast",
+      type: "list",
+      summary: "Workflow の verify が指した場面で回す検証のコマンド",
+      description: "名前を付けた検証のコマンド",
+      example: ["mise", "run", "check"],
+      empty: "空にはできない",
+      default: undefined,
       scope: "team",
       clears_to_default: false,
     },
@@ -200,9 +214,12 @@ function configClient(initialLocal: Record<string, unknown> = {}) {
     push: { mode: "auto" },
     metrics: { read_transcripts: false },
     notify: { approvals: true },
-    actions: { test: ["mise", "run", "check"] },
+    verify: { fast: ["mise", "run", "check"] },
     merge: { delete_branch: false },
-    review: { sample_choices: ["assign", "check", "plan", "audit", "accept"] },
+    review: {
+      sample_choices: ["assign", "check", "plan", "audit", "accept"],
+      sample_command: ["mise", "run", "check"],
+    },
     models: { light: "", sample: "inherit" },
     guide: { notes: { work: "docs/work-notes.md", plan: "" } },
   };
@@ -354,7 +371,7 @@ describe("設定画面", () => {
     expect(within(commit).getByRole("combobox")).toBeTruthy();
     expect(within(fieldOf("merge.delete_branch")).getByRole("checkbox")).toBeTruthy();
     expect(within(fieldOf("git.remote")).getByRole("textbox")).toBeTruthy();
-    expect(within(fieldOf("actions.test")).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(fieldOf("review.sample_command")).getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByRole("note").textContent).toContain("全員に効く");
     expect(client.calls).toContainEqual({ name: "config.show", input: { fields: true } });
   });
@@ -422,17 +439,25 @@ describe("設定画面", () => {
     await waitFor(() => expect(within(fieldOf("commit.mode")).queryByText("変更あり")).toBeNull());
   });
 
-  it("actions.test・worktree.setup も保存の前に確かめ、変わることを出し、やめると戻す", async () => {
+  it("検証のコマンド（verify.<名前>）・worktree.setup も保存の前に確かめ、変わることを出し、やめると戻す。検証のコマンドには既定がないので「変更あり」と「既定に戻す」を出さない", async () => {
     const { client } = configClient();
     mount(client);
     await screen.findByText("コミットの仕方");
-    // テストのコマンド：外した結果を確かめ、やめると元のリストに戻る
-    fireEvent.click(within(fieldOf("actions.test")).getByLabelText("check を外す"));
-    const test = within(fieldOf("actions.test")).getByRole("alertdialog");
+    // 検証のコマンド：名前を表示名に出し、エージェントの節に置く。外した結果を確かめ、やめると元のリストに戻る
+    const verify = fieldOf("verify.fast");
+    expect(within(verify).getByText("検証のコマンド（fast）")).toBeTruthy();
+    expect(groupOf("verify.fast", [])).toBe("agent");
+    expect(verify.classList.contains("modified")).toBe(false);
+    expect(within(verify).queryByText("変更あり")).toBeNull();
+    expect(within(verify).queryByRole("button", { name: "既定に戻す" })).toBeNull();
+    fireEvent.click(within(verify).getByLabelText("check を外す"));
+    const test = within(fieldOf("verify.fast")).getByRole("alertdialog");
     expect(test.textContent).toContain("[mise, run]");
-    expect(test.textContent).toContain("確認なしで実行するコマンドが変わる");
+    expect(test.textContent).toContain(
+      "検証として確認なしで実行するコマンドが変わる（シェルを許すのと同じ）",
+    );
     fireEvent.click(within(test).getByText("やめる"));
-    expect(within(fieldOf("actions.test")).getByLabelText("check を外す")).toBeTruthy();
+    expect(within(fieldOf("verify.fast")).getByLabelText("check を外す")).toBeTruthy();
     expect(setCalls(client)).toEqual([]);
 
     // claim の準備のコマンド：足してから保存する
@@ -778,7 +803,7 @@ describe("設定画面", () => {
     expect(commit.classList.contains("modified")).toBe(false);
     expect(within(commit).queryByText("変更あり")).toBeNull();
     expect(within(commit).queryByRole("button", { name: "既定に戻す" })).toBeNull();
-    const test = fieldOf("actions.test");
+    const test = fieldOf("review.sample_command");
     expect(test.classList.contains("modified")).toBe(true);
     expect(test.classList.contains("own")).toBe(false);
     // 上書きしていない項目には出さない（上書きできる項目の 2 段目は「自分だけ変える」だけ）
@@ -805,7 +830,7 @@ describe("設定画面", () => {
       within(fieldOf("commit.mode")).queryByRole("button", { name: "自分だけ変える" }),
     ).toBeNull();
     expect(
-      within(fieldOf("actions.test")).queryByRole("button", { name: "自分だけ変える" }),
+      within(fieldOf("review.sample_command")).queryByRole("button", { name: "自分だけ変える" }),
     ).toBeNull();
     // 2 段目の先頭に置き、その後ろに要約を出す
     expect(
@@ -1172,18 +1197,18 @@ describe("設定画面", () => {
     );
     expect(light.querySelector(".config-empty-now")).toBeNull();
     // リストは足す欄のプレースホルダに、例のリストを出す。値があるので欄の下には出さない
-    const test = fieldOf("actions.test");
+    const test = fieldOf("verify.fast");
     expect(within(test).getByRole<HTMLInputElement>("textbox").placeholder).toBe(
       "例 [mise, run, check]",
     );
     expect(test.querySelector("details .config-empty")?.textContent).toBe(
-      "空のとき: 検査を判定しない",
+      "空のとき: 空にはできない",
     );
-    expect(emptyNow("actions.test")).toBeNull();
+    expect(emptyNow("verify.fast")).toBeNull();
     // リストは中身を外しきると欄の下にも出る
     for (const item of ["mise", "run", "check"])
       fireEvent.click(within(test).getByLabelText(`${item} を外す`));
-    expect(emptyNow("actions.test")).toBe("空のとき: 検査を判定しない");
+    expect(emptyNow("verify.fast")).toBe("空のとき: 空にはできない");
     // 例のない項目は今までのプレースホルダのまま、空にできない項目は空のときの行を出さない
     expect(
       within(fieldOf("worktree.setup")).getByRole<HTMLInputElement>("textbox").placeholder,
@@ -1532,7 +1557,7 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     const { client } = configClient();
     mountWithState(client);
     await screen.findByText("コミットの仕方");
-    // commit.mode・actions.test・guide.notes.work を既定から変えている。計測・通知・Git・ブランチ戦略は既定のまま
+    // commit.mode・review.sample_command・guide.notes.work を既定から変えている。計測・通知・Git・ブランチ戦略は既定のまま
     expect(openOf(["commit", "agent", "metrics", "notify", "git", "branching", "guide"])).toEqual({
       commit: true,
       agent: true,
@@ -1560,7 +1585,7 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     });
     expect(headOf("notify").textContent).toBe("通知1 項目自分の値 1");
     expect(headOf("commit").textContent).toBe("コミットと push2 項目自分の値 1");
-    expect(headOf("agent").textContent).toBe("エージェント4 項目変更 1");
+    expect(headOf("agent").textContent).toBe("エージェント5 項目変更 1");
   });
 
   it("前の版が残した見た目の状態（節の ID のほかの鍵や、真偽でない値）があっても読めて、節の開け閉めは既定で出す", async () => {
@@ -1585,18 +1610,17 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     const { client } = configClient({ "notify.approvals": false });
     const state = mountWithState(client);
     await screen.findByText("コミットの仕方");
-    // エージェントの節は、変えた項目が actions.test だけなので開いている
+    // エージェントの節は、変えた項目が review.sample_command だけなので開いている
     expect(foldOf("agent").open).toBe(true);
     expect(headOf("agent").textContent).toMatch(/変更 1$/);
-    const test = fieldOf("actions.test");
+    const test = fieldOf("review.sample_command");
     fireEvent.click(within(test).getByRole("button", { name: "既定に戻す" }));
-    fireEvent.click(within(test).getByRole("button", { name: "保存する" }));
     await waitFor(() => expect(headOf("agent").textContent).not.toMatch(/変更/));
     // 節は開いたままで、保存した行と保存の知らせが見える
     expect(foldOf("agent").open).toBe(true);
-    expect(foldOf("agent").contains(fieldOf("actions.test"))).toBe(true);
+    expect(foldOf("agent").contains(fieldOf("review.sample_command"))).toBe(true);
     expect(
-      await screen.findByText(/^チームに保存した（全員に届く）: actions\.test を/),
+      await screen.findByText(/^チームに保存した（全員に届く）: review\.sample_command を/),
     ).toBeTruthy();
     // 通知の節は notify.approvals の上書きだけで開いている。外しても閉じない
     expect(foldOf("notify").open).toBe(true);
@@ -1770,7 +1794,7 @@ describe("設定画面の絞り込みと範囲の説明の行（t1390）", () =>
     expect(shownKeys().sort()).toEqual(["commit.mode", "notify.approvals"]);
     fireEvent.click(filterOf("チームで変えた"));
     await settle();
-    expect(shownKeys().sort()).toEqual(["actions.test", "guide.notes.work"]);
+    expect(shownKeys().sort()).toEqual(["guide.notes.work", "review.sample_command"]);
     fireEvent.click(filterOf("すべて"));
     await settle();
     expect(shownKeys()).toHaveLength(ROW_FIELDS.length);
@@ -1800,7 +1824,11 @@ describe("設定画面の絞り込みと範囲の説明の行（t1390）", () =>
     // 検索をやめても絞り込みは残る
     search("");
     await settle();
-    expect(shownKeys().sort()).toEqual(["actions.test", "commit.mode", "guide.notes.work"]);
+    expect(shownKeys().sort()).toEqual([
+      "commit.mode",
+      "guide.notes.work",
+      "review.sample_command",
+    ]);
   });
 
   it("範囲の説明は検索欄と絞り込みの下、一覧の先頭の 1 行（見出しだけで、説明は畳む）に出す（Workflow のタブも同じ）", async () => {
@@ -2002,9 +2030,6 @@ describe("設定画面の部品", () => {
 
   it("保存の前に確かめるのは、同期と照合・worktree・実行するコマンドを変える項目だけ", () => {
     expect([...CONFIRM_KEYS.keys()].sort()).toEqual([
-      "actions.light_test",
-      "actions.pre_review_test",
-      "actions.test",
       "git.base_branch",
       "git.data_branch",
       "git.data_remote",
@@ -2012,6 +2037,10 @@ describe("設定画面の部品", () => {
       "worktree.root",
       "worktree.setup",
     ]);
+    // 検証のコマンドは名前を利用者が決めるので、鍵の頭（verify.）で確かめる。ほかの項目は確かめない
+    expect(confirmEffectOf("verify.fast")).toContain("確認なしで実行するコマンドが変わる");
+    expect(confirmEffectOf("git.remote")).toBe(CONFIRM_KEYS.get("git.remote"));
+    expect(confirmEffectOf("commit.mode")).toBeUndefined();
   });
 
   it("入れ子の値を引き、既定との差を中身で比べる（値の短い書き方は config-source.test.ts）", () => {

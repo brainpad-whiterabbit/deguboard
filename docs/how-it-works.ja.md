@@ -56,7 +56,7 @@ sequenceDiagram
   Note over K,S: Run 1 — implement（使用量はサブエージェントの会話記録だけ）
   P->>S: 印「deguboard: ticket=t12 step=implement」を付けて起動
   K->>D: Run を開く（開始は起動の時刻）
-  S->>D: gate --only check・draft PR
+  S->>D: gate push・draft PR
   S-->>P: 質問して止まる
   P-->>S: 答える（同じ Run の続き。待った時間は別に数える）
   K->>D: 止まったとき PR がある → Run を閉じる

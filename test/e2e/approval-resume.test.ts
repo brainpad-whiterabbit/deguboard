@@ -111,7 +111,7 @@ describe("承認待ちと再開の E2E", () => {
     expect(step.ask_human).toContain("Only when the person approves");
     const commands = dgCommandsOf(step);
     expect(commands).toEqual([
-      ["--actor", "agent", "gate", "t1", "--for", "merge"],
+      ["--actor", "agent", "gate", "merge", "t1"],
       ["--actor", "agent", "merge", "t1", "--approved-by", "human"],
       ["--actor", "agent", "sync"],
     ]);
