@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="wff" viewBox="0 0 920 310" role="img" aria-label="The stages of the flow in order: assign, check, plan, work, audit, release, retro. Each stage except work has a key under flow that says who decides there; the work follows the boundaries. A stage other than plan and work also has an entry checkpoint, marked with a diamond: flow.&lt;stage&gt;.enter says who decides entering the stage, and unless it is anyone, an agent stops there before the stage's steps. Stages listed in flow.skip are passed over. A stage of your own, written under flow with decide, after, and guide (and optionally enter), comes after the bundled stage named in its after and before the next one">
+<svg xmlns="http://www.w3.org/2000/svg" class="wff" viewBox="0 0 920 310" role="img" aria-label="The stages of the flow in order: assign, check, plan, work, audit, release, retro. Each stage except work has a key under flow that says who decides there; the work follows the boundaries. A stage other than plan and work also has an entry checkpoint, marked with a diamond: flow.&lt;stage&gt;.enter says who decides entering the stage. An agent passes it before the stage's steps, and under anyone it does so without asking. Stages listed in flow.skip are passed over. A stage of your own, written under flow with decide, after, and guide (and optionally enter), comes after the bundled stage named in its after and before the next one">
   <style>
     .wff .bg { fill: #ffffff; }
     .wff text { font-size: 13px; fill: #1f2328; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -77,5 +77,5 @@
   <path class="gate" d="M 583 186 L 590 179 L 597 186 L 590 193 z"/>
 
   <path class="gate" d="M 20 286 L 26 280 L 32 286 L 26 292 z"/>
-  <text x="40" y="290" class="lab">Entry checkpoint: flow.&lt;stage&gt;.enter says who decides entering the stage. Unless it is anyone, an agent stops here first. plan and work have none.</text>
+  <text x="40" y="290" class="lab">Entry checkpoint: flow.&lt;stage&gt;.enter says who decides entering the stage. An agent passes it first (anyone: without asking). plan and work have none.</text>
 </svg>

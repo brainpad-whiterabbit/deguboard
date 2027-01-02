@@ -48,7 +48,7 @@ export interface ResolvedWorkflow {
     /** 段階の終わりの関所を誰が決めるか（workflow.yaml の値 1 つの書き方か decide） */
     stages: Record<FlowDecidedStage, Decision>;
     /**
-     * 段階に入るのを誰が決めるか（workflow.yaml の enter）。anyone でない段階は、dg flow next が中身の手より先に入る関所を返し、
+     * 段階に入るのを誰が決めるか（workflow.yaml の enter）。dg flow next は値によらず中身の手より先に入る関所を返し、
      * dg checkpoint <段階> --enter がこの値で判定する
      */
     enter: Record<FlowEnterStage, Decision>;

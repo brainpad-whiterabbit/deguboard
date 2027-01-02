@@ -36,16 +36,16 @@ In the Check stage, deletion, abandoned, and closing are confirmed one at a time
 
 Closing a Plan whose tickets are all finished is part of the Work stage. It needs no approval, so the flow closes it and goes on (the steps are in "Closing a Plan" of `dg guide done`).
 
-Apart from the decisions inside a stage, the Workflow can have an agent ask before entering a stage at all (the stage's `enter` value, `flow.<stage>.enter`). `flow next` then returns the stage's entry checkpoint first, with `enter` true, and step 2 of "Running the flow" handles it.
+Apart from the decisions inside a stage, the Workflow says who may enter a stage at all (the stage's `enter` value, `flow.<stage>.enter`; Plan and Work have none). Whatever the value, `flow next` returns the stage's entry checkpoint first, with `enter` true, and step 2 of "Running the flow" handles it. Many entries are passed without asking: the checkpoint is then there to record when the stage was entered, and by whom.
 
 ## Entering a stage
 
 When `flow next` returns `enter` true, the result is the entry checkpoint of `stage.name`, not the stage's step: `commands` is empty, `checkpoint` is the command that passes the entry checkpoint (`dg checkpoint <stage> <target> --enter`, with the flags that fit the board's value), and `approval` says whether to ask. Do nothing of the stage itself yet.
 
 - `approval.required` is true: ask a human whether to enter the stage (`approval.what`), with "Stop here" among the choices, and show `stage.reason` as the material. When the human approves, run `checkpoint` as given (it carries `--approved-by human`). When `approval.agent` is `reject`, `checkpoint` is a sentence asking a human to run the command: pass it on and wait
-- `approval.required` is false: run `checkpoint` as given, without asking (in a flow started with `--auto` it carries `--auto` where the value lets it, and records you as the approver)
+- `approval.required` is false: run `checkpoint` as given, without asking, and go on (it carries no approval flag where the board never asks; in a flow started with `--auto` it carries `--auto` where the value lets it, and records you as the approver)
 - **When the human declines, or does not answer, stop**: do not run `checkpoint`, do not start the stage, and do not go on to a later stage. The stage is not skipped: no record is added. When the flow is started again, the first `flow next` returns `stop` with `repeated` set to the stage (nothing changed), and the next call returns the same entry checkpoint (step 5 of "Running the flow"). Report where the flow stopped
-- After `checkpoint` passes, call `flow next` again: it now returns the stage's step. The entry is asked about once for the Iteration (until `dg iteration reopen`), so a stage that comes back later is not asked about again
+- After `checkpoint` passes, call `flow next` again: it now returns the stage's step. The entry is passed once for the Iteration (until `dg iteration reopen`), so a stage that comes back later does not return its entry checkpoint again
 
 ## Running the flow
 
@@ -61,7 +61,7 @@ When `flow next` returns `enter` true, the result is the entry checkpoint of `st
 
 ## Between stages
 
-- **Between stages, stop only at an entry checkpoint**: except where `approval.required` applies (inside a stage, or at a stage's entry checkpoint), do not ask, and call the next `flow next`. A declined entry checkpoint stops the flow; it never skips the stage
+- **Between stages, stop only at an entry checkpoint that needs approval**: except where `approval.required` applies (inside a stage, or at a stage's entry checkpoint), do not ask, and call the next `flow next`. A declined entry checkpoint stops the flow; it never skips the stage
 - **Starting a ticket is run as `commands` of `next` gives the claim**: the human who started this flow asked for its tickets to be advanced, so a claim with `--approved-by human` is run without asking again, and in a flow started with `--auto` the claim carries `--auto` where the board lets it go ahead (the "Before and after claim" section of `dg guide work`)
 - **Merge follows `approval` of the work stage**: when `approval.required` is false (the merge needs no approval), a PR that passes the quality gate is merged without asking as soon as `next` returns `wait_merge`, whether or not the flow was started with `--auto` (`dg pr merge <id>`, with `--auto` added only when `approval.auto_ok` is true). When `approval.required` is true (the merge needs approval), tell a human in plain text as soon as `next` returns `wait_merge` that the PR can be merged, advance the other tickets without waiting for the answer, and merge it only when approved, at once, by the "Merging after approval" section of `dg guide work` (`dg pr merge <id> --approved-by human`). That section also gives the order of merges and `dg pr ready`, and defines when nothing is left to start or wait for. When config's `review.mode` is `local` (no PR), `dg pr merge` is refused: merge the work branch with `dg merge <id>` (with `--auto`, `--approved-by human`, or neither, under the same rules), then run `sync`, as the last paragraph of that section says. When declined, do not merge, and leave the PR waiting. Ask with choices only when nothing is left to start or wait for, about all the merges that still wait for approval in one question, and stop if none is approved
 - **Handling failures**: a ticket whose implementation failed goes back to todo, as in `dg guide parallel`, and tickets that do not wait for it advance. A ticket whose review or fix returned failure, or did not return, is not put back to todo, and follows the "How to finish" section of `dg guide review`
