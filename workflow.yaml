@@ -45,3 +45,9 @@ governance:
   reassign: always_ask
   epic: always_ask
   create: always_ask
+  labels: always_ask
+verify:
+  push: related
+  review: related
+  ready: fast
+  merge: fast
