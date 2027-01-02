@@ -1,0 +1,32 @@
+ticket: t1618
+rounds:
+  - at: 2027-01-02T01:52:23Z
+    findings:
+      - severity: heavy
+        category: バグ
+        cause: implementation
+        file: scripts/lib/doc-commands.mjs
+        line: 57
+        reason: 開く側（68 行）は引用の「> ```sh」をコードブロックの始まりと認めるが、閉じる側（57 行）は「> ```」を認めない。引用の中のブロックは閉じず、後ろに引用の外の ``` がなければ、そのブロックも文書の残りも found に入らないまま終わり、ない名前があっても指摘 0 件・例 0 件で通る（「> ```sh / > dg nope / > ``` / 空行 / `dg gone`」で examples 0・findings 0 を確かめた）。閉じ忘れたブロックも同じ経路になる。受け入れ条件 1 の「コードブロックにある例で落ちる」を黙って外す。今の文書に引用の中のブロックはないので、いまは表に出ていない
+        fix: 閉じる側でも行頭の「>」を読み飛ばす（引用の中で開いたブロックは、引用が終わった行でも閉じる）。文書の終わりまで閉じなかったブロックも、捨てずに found に入れる。引用の中のブロックと、その後ろの例が落ちるテストを doc-commands.test.ts に足す
+      - severity: heavy
+        category: 文書の直し漏れ（ADR に残った誤り）
+        cause: implementation
+        file: docs/adr/ADR-008-tech-stack.md
+        line: 69
+        reason: 「scripts/check-docs.mjs が文書を検査する。検査する範囲は ADR-001 のとおり」とあるが、この PR で ADR-001 の範囲に足した「dg の例のコマンドとオプションの実在」は check-docs.mjs ではなく scripts/check-doc-commands.mjs が検査する。この PR が誤りにした記述で、PR の本文は「ADR-008 は読み、直す所はなかった」としている
+        fix: 主語をスクリプトの名前から `mise run lint:docs` に変える（例：「文書は `mise run lint:docs` が検査する」）。スクリプトの分け方の細部は ADR に足さない
+      - severity: light
+        category: 検査の抜け
+        cause: implementation
+        file: scripts/lib/doc-commands.mjs
+        line: 91
+        reason: 文中のコードを 1 行ずつ探すので、行をまたぐ文中のコード（「`dg sync」改行「--nope`」）は例に数えず、黙って通る。PR の本文には見ない所として書いてあるが、コードの冒頭の「読めない所」の一覧にはなく、後の人にはわからない。今の文書には該当がない
+        fix: 段落の単位で文中のコードを探すか、見ないままにするなら冒頭のコメントの一覧に 1 行足す
+      - severity: light
+        category: 参考の節との食い違い
+        cause: ticket
+        file: scripts/check-doc-commands.mjs
+        line: 1
+        reason: 参考の節は scripts/check-docs.mjs と test/scripts/check-docs.test.ts を挙げるが、実装は新しい scripts/check-doc-commands.mjs・scripts/lib/doc-commands.mjs とそのテスト 2 本に置かれ、check-docs.mjs はコメントだけの変更、check-docs.test.ts は変更なし。分けた理由（check-docs.mjs を依存なしのままにする）はコードと PR にある
+        fix: コードの直しは要らない。必要なら参考の節に新しいファイルを足す
