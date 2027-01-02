@@ -163,12 +163,12 @@ const FIELDS: ConfigField[] = (
       description: "聞かずに選ぶ判断",
       option_descriptions: {
         assign: "割り当て",
-        check: "直し方が 1 つの点検",
+        inspect: "直し方が 1 つの点検",
         plan: "Plan の承認",
         audit: "見直しの表",
         accept: "受け入れ条件の確認",
       },
-      default: ["assign", "check", "plan", "audit", "accept"],
+      default: ["assign", "inspect", "plan", "audit", "accept"],
       scope: "team",
       clears_to_default: false,
     },
@@ -232,7 +232,7 @@ function configClient(initialLocal: Record<string, unknown> = {}) {
     },
     merge: { delete_branch: false },
     review: {
-      sample_choices: ["assign", "check", "plan", "audit", "accept"],
+      sample_choices: ["assign", "inspect", "plan", "audit", "accept"],
       sample_command: ["mise", "run", "check"],
     },
     models: { light: "", sample: "inherit" },
@@ -1257,7 +1257,7 @@ describe("設定画面", () => {
     const decisions = fieldOf("review.sample_choices");
     expect(
       [...decisions.querySelectorAll(".config-option-hints code")].map((e) => e.textContent),
-    ).toEqual(["assign", "check", "plan", "audit", "accept"]);
+    ).toEqual(["assign", "inspect", "plan", "audit", "accept"]);
     fireEvent.click(within(decisions).getByLabelText("accept を外す"));
     expect(within(decisions).queryByText("受け入れ条件の確認")).toBeNull();
     expect(

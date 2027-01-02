@@ -477,7 +477,7 @@ describe("Skill の本文", () => {
     expect(skills.map((s) => s.name)).toEqual([
       "dgimport",
       "dgassign",
-      "dgcheck",
+      "dginspect",
       "dgplan",
       "dgwork",
       "dgaudit",

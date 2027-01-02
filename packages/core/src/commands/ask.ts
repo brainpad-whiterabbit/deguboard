@@ -48,7 +48,7 @@ export const ASK_ACTIONS = [
   "resume",
   "all",
   "done",
-  "check",
+  "inspect",
   "release",
   "close",
   "reopen",
@@ -220,9 +220,9 @@ export const SKILL_SUMMARY: Readonly<Record<string, Readonly<Record<AskLanguage,
     ja: "チケットを Iteration（スプリント）と Epic に割り当てます。",
     en: "Assigns tickets to an Iteration (sprint) and an Epic.",
   },
-  dgcheck: {
+  dginspect: {
     ja: "チケット・Epic・Iteration・Plan を点検し、直す案を示して承認を得てから直します。",
-    en: "Checks tickets, Epics, Iterations, and Plans, then fixes them after showing the proposed changes and getting approval.",
+    en: "Inspects tickets, Epics, Iterations, and Plans, then fixes them after showing the proposed changes and getting approval.",
   },
   dgplan: {
     ja: "チケットを進める順を決めて Plan に記録し、人の承認を得ます。",
@@ -831,16 +831,16 @@ const ACTIONS: Record<AskAction, ActionDef> = {
               `Reconcile the PR merges of ${idList(s, lang)}, verify the remaining acceptance criteria, and clean up.`,
             ),
   },
-  check: {
-    skill: "dgcheck",
+  inspect: {
+    skill: "dginspect",
     noTargetOk: true,
-    label: (s) => (only(s, "ticket")?.every(isWaiting) ? "Check what it's waiting on" : "Check"),
+    label: (s) => (only(s, "ticket")?.every(isWaiting) ? "Check what it's waiting on" : "Inspect"),
     text: (s, _w, lang) =>
       s.length === 0
         ? say(
             lang,
             "全体を点検し、直す案を表で示してください。",
-            "Check everything and show the proposed fixes in a table.",
+            "Inspect everything and show the proposed fixes in a table.",
           )
         : only(s, "ticket")?.every(isWaiting)
           ? say(
@@ -851,7 +851,7 @@ const ACTIONS: Record<AskAction, ActionDef> = {
           : say(
               lang,
               `${idList(s, lang)} を点検し、直す案を表で示してください。`,
-              `Check ${idList(s, lang)} and show the proposed fixes in a table.`,
+              `Inspect ${idList(s, lang)} and show the proposed fixes in a table.`,
             ),
   },
   release: {
@@ -1233,12 +1233,12 @@ const MEANING: Record<
           `${idList(s, lang)} の PR のマージを照合し、残った受け入れ条件を確かめて、Status を done にします。`,
           `Reconcile the PR merges of ${idList(s, lang)}, verify the remaining acceptance criteria, and set the Status to done.`,
         ),
-  check: (s, _w, lang) => {
+  inspect: (s, _w, lang) => {
     if (s.length === 0)
       return say(
         lang,
         "全体を点検し、直す案を表で示します。",
-        "Check everything and show the proposed fixes in a table.",
+        "Inspect everything and show the proposed fixes in a table.",
       );
     if (only(s, "ticket")?.every(isWaiting))
       return say(
@@ -1249,7 +1249,7 @@ const MEANING: Record<
     return say(
       lang,
       `${idList(s, lang)} を点検し、直す案を表で示します。`,
-      `Check ${idList(s, lang)} and show the proposed fixes in a table.`,
+      `Inspect ${idList(s, lang)} and show the proposed fixes in a table.`,
     );
   },
   release: (s, _w, lang) =>
@@ -1478,7 +1478,7 @@ function baseActions(s: Subjects, place?: AskPlace): AskAction[] {
       "create_iteration",
       "create_epic",
       "assign",
-      "check",
+      "inspect",
       "plan",
       "work",
       "status",
@@ -1498,7 +1498,7 @@ function baseActions(s: Subjects, place?: AskPlace): AskAction[] {
   const tickets = only(s, "ticket");
   if (tickets) {
     const all = (status: string) => tickets.every((t) => t.status === status);
-    if (all("review")) return ["done", "change", "check", "free"];
+    if (all("review")) return ["done", "change", "inspect", "free"];
     if (all("done")) return ["create", "undo_done", "free"];
     if (all("abandoned")) return ["create", "free"];
     if (all("in_progress"))
@@ -1508,7 +1508,7 @@ function baseActions(s: Subjects, place?: AskPlace): AskAction[] {
     if (all("todo")) {
       // Iteration に入れてから進める（todo・abandoned のほかは Iteration が要る）
       if (tickets.some((t) => t.iteration === null))
-        return ["assign", "create_iteration", "change", "split", "check", "abandon", "free"];
+        return ["assign", "create_iteration", "change", "split", "inspect", "abandon", "free"];
       // closed の Iteration に残った持ち越しは、計画より先に別の Iteration へ割り当てる
       if (tickets.some((t) => t.iteration_status === "closed"))
         return [
@@ -1517,19 +1517,19 @@ function baseActions(s: Subjects, place?: AskPlace): AskAction[] {
           "plan",
           "change",
           "split",
-          "check",
+          "inspect",
           "abandon",
           "free",
         ];
-      if (tickets.length > 1) return ["plan", "assign", "check", "abandon", "free"];
+      if (tickets.length > 1) return ["plan", "assign", "inspect", "abandon", "free"];
       // 着手可でも、planned の Iteration（バックログ）ではまず計画を立て、active の Iteration（カンバン）なら進める
       if (tickets[0]!.deps_done)
         return tickets[0]!.iteration_status === "active"
-          ? ["work", "plan", "change", "split", "check", "abandon", "free"]
-          : ["plan", "work", "change", "split", "check", "abandon", "free"];
-      return ["check", "change", "split", "plan", "abandon", "free"];
+          ? ["work", "plan", "change", "split", "inspect", "abandon", "free"]
+          : ["plan", "work", "change", "split", "inspect", "abandon", "free"];
+      return ["inspect", "change", "split", "plan", "abandon", "free"];
     }
-    return ["check", "assign", "free"];
+    return ["inspect", "assign", "free"];
   }
 
   const it = single(s, "iteration");
@@ -1537,7 +1537,7 @@ function baseActions(s: Subjects, place?: AskPlace): AskAction[] {
     // 振り返るは履歴の見出しからだけ（閉じた Iteration の詳細には出さない）
     if (it.status === "closed")
       return [...(place === "historyRow" ? (["retro"] as const) : []), "assign", "reopen", "free"];
-    const rest: AskAction[] = ["create", "assign", "change", "close", "check", "free"];
+    const rest: AskAction[] = ["create", "assign", "change", "close", "inspect", "free"];
     if (it.status === "active" && it.complete) return ["release", "plan", "all", ...rest];
     return it.status === "active" ? ["plan", "all", "release", ...rest] : ["plan", "all", ...rest];
   }
@@ -1546,17 +1546,17 @@ function baseActions(s: Subjects, place?: AskPlace): AskAction[] {
   if (ep)
     return ep.status === "closed"
       ? ["create", "reopen", "free"]
-      : ["create", "assign", "plan", "change", "close", "check", "free"];
+      : ["create", "assign", "plan", "change", "close", "inspect", "free"];
 
   const plan = single(s, "plan");
   if (plan) {
-    if (plan.status === "closed") return ["check", "free"];
+    if (plan.status === "closed") return ["inspect", "free"];
     if (plan.status === "pending_approval") return ["approve", "plan", "free"];
     return plan.complete ? ["done", "free"] : ["work", "plan", "done", "free"];
   }
 
   // 種類の混ざった対象や、複数の Iteration・Epic・Plan
-  return ["check", "plan", "free"];
+  return ["inspect", "plan", "free"];
 }
 
 /**
@@ -1895,7 +1895,7 @@ export const ask = defineCommand({
       .array(z.string().min(1))
       .default([])
       .describe(
-        "Target IDs (t12, s3, e2, p7; more than one allowed). Omit for no target: the candidates are the actions that start without a target (creating a ticket, Iteration, or Epic, assigning, checking, planning, working, reading the status of work, explaining a target, running everything, marking done, releasing, changing, discussing, closing, reopening, abandoning, explaining or changing the settings, or a free instruction), and the Skill or the agent asks for the target",
+        "Target IDs (t12, s3, e2, p7; more than one allowed). Omit for no target: the candidates are the actions that start without a target (creating a ticket, Iteration, or Epic, assigning, inspecting, planning, working, reading the status of work, explaining a target, running everything, marking done, releasing, changing, discussing, closing, reopening, abandoning, explaining or changing the settings, or a free instruction), and the Skill or the agent asks for the target",
       ),
     action: z
       .enum(ASK_ACTIONS)

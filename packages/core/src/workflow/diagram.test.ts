@@ -41,11 +41,11 @@ describe("図の並び（workflowDiagram）", () => {
         targets: ["tickets", "plan"],
       },
       {
-        id: "check",
+        id: "inspect",
         after: null,
         skipped: false,
-        enter: "flow.check.enter",
-        decide: "flow.check",
+        enter: "flow.inspect.enter",
+        decide: "flow.inspect",
         targets: null,
       },
       { id: "plan", after: null, skipped: false, enter: null, decide: "flow.plan", targets: null },
@@ -175,7 +175,7 @@ describe("図の並び（workflowDiagram）", () => {
     const { stages } = workflowDiagram(CUSTOM, ASSIGN_KINDS);
     expect(stages.map((s) => [s.id, s.after, s.skipped])).toEqual([
       ["assign", null, false],
-      ["check", null, false],
+      ["inspect", null, false],
       ["plan", null, false],
       // 同じ after の 2 つは書いた順（security より後に書いたが、after が先の段階なので先に来る）
       ["design", "plan", true],

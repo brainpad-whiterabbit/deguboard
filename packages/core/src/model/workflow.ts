@@ -48,7 +48,7 @@ export type ExceptionMove = (typeof EXCEPTION_MOVES)[number];
 /** 権限の値を持つ流れの段階 */
 export const FLOW_DECIDED_STAGES = [
   "assign",
-  "check",
+  "inspect",
   "plan",
   "audit",
   "release",
@@ -56,12 +56,12 @@ export const FLOW_DECIDED_STAGES = [
 ] as const;
 export type FlowDecidedStage = (typeof FLOW_DECIDED_STAGES)[number];
 /** 「入る」の値（enter）を持つ同梱の段階。plan と work は持たない（独自の段階はどれも持つ） */
-export const FLOW_ENTER_STAGES = ["assign", "check", "audit", "release", "retro"] as const;
+export const FLOW_ENTER_STAGES = ["assign", "inspect", "audit", "release", "retro"] as const;
 export type FlowEnterStage = (typeof FLOW_ENTER_STAGES)[number];
 /** 同梱の流れの段階。独自の段階の after と skip に書ける（work は権限の値を持たない） */
 export const FLOW_BUNDLED_STAGES = [
   "assign",
-  "check",
+  "inspect",
   "plan",
   "work",
   "audit",

@@ -50,7 +50,7 @@ export const CORE_LABELS: CoreTextTable = {
   "Run to completion": { ja: "最後まで進める" },
   "Verify and wrap up": { ja: "確かめて片付ける" },
   "Check what it's waiting on": { ja: "待ちを確かめる" },
-  Check: { ja: "点検する" },
+  Inspect: { ja: "点検する" },
   Release: { ja: "リリースする" },
   Discuss: { ja: "検討する" },
   "Undo done": { ja: "done を取り消す" },
@@ -136,7 +136,7 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   // metrics.check_commands
   "Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: the commands under verify, and dg gate <scene> (push, review, ready, merge, audit, release, publish). One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of claude-code, from the conversation record (metrics.read_transcripts); the command strings are not recorded":
     {
-      ja: "Run を閉じるときに、既定のほかに検査とテストに数えるコマンド。前景で回していた秒数を Run の check_seconds に残す（dg metrics show が足す）。既定の verify のコマンドと dg gate <場面>（push・review・ready・merge・audit・release・publish）はいつも数える。1 項目に 1 つのコマンドを、空白で区切った語で書く（例：mise run test）。Bash のコマンドの部分（&& || ; | と改行で分ける）のどれかが、先頭の VAR=value の代入を除いて、項目の語で始まれば数える。そのため mise run test は mise run test:related を数えない。数えるのは claude-code の Run だけで、会話記録から数える（metrics.read_transcripts）。コマンドの文字列は記録しない",
+      ja: "Run を閉じるときに、既定のほかに検証とテストに数えるコマンド。前景で回していた秒数を Run の check_seconds に残す（dg metrics show が足す）。既定の verify のコマンドと dg gate <場面>（push・review・ready・merge・audit・release・publish）はいつも数える。1 項目に 1 つのコマンドを、空白で区切った語で書く（例：mise run test）。Bash のコマンドの部分（&& || ; | と改行で分ける）のどれかが、先頭の VAR=value の代入を除いて、項目の語で始まれば数える。そのため mise run test は mise run test:related を数えない。数えるのは claude-code の Run だけで、会話記録から数える（metrics.read_transcripts）。コマンドの文字列は記録しない",
     },
   // notify.approvals
   "Whether the VS Code extension shows a notification when Plans awaiting approval or tickets in review increase (the count is always shown)":
@@ -270,7 +270,7 @@ export const CONFIG_DESCRIPTIONS: CoreTextTable = {
   "Read conversation transcripts to fill in usage": { ja: "会話記録を読んで使用量を補う" },
   // metrics.check_commands
   "More commands counted as checks and tests in a Run's check_seconds": {
-    ja: "Run の check_seconds で、検査とテストに数えるコマンドに足すもの",
+    ja: "Run の check_seconds で、検証とテストに数えるコマンドに足すもの",
   },
   // notify.approvals
   "Notify in VS Code when Plans awaiting approval or tickets in review increase": {
@@ -742,7 +742,7 @@ export const CORE_MESSAGES: CoreTextTable = {
   },
   'Once you have confirmed that the changes outside dg are correct, take them in with dg adopt (it makes the current state the baseline after running the checks). Changes written by an older dg (an old VS Code extension or CLI) also look like outside changes, so in that case align the versions and then take them in with dg adopt. To discard them, the human reverts the uncommitted changes in the deguboard worktree with git restore --staged --worktree (delete added files; pending dg changes are reverted too), removes the commits made outside dg with git reset --keep {0}, and then makes the current state the baseline with dg adopt (for how agents handle this, see "Changes outside dg" in dg guide overview)':
     {
-      ja: "dg の外の変更が正しいと確かめたら、dg adopt で取り込む（検査を回してから、今の状態を基準にする）。古い dg（古い VS Code 拡張か CLI）が書いた変更も外の変更に見えるので、そのときは版を揃えてから dg adopt で取り込む。捨てるときは、人が deguboard の worktree で未コミットの変更を git restore --staged --worktree で戻し（足したファイルは消す。まとめ待ちの dg の変更も戻る）、dg の外で作ったコミットを git reset --keep {0} で除いてから、dg adopt で今の状態を基準にする（エージェントの扱いは dg guide overview の「Changes outside dg」を見る）",
+      ja: "dg の外の変更が正しいと確かめたら、dg adopt で取り込む（点検してから、今の状態を基準にする）。古い dg（古い VS Code 拡張か CLI）が書いた変更も外の変更に見えるので、そのときは版を揃えてから dg adopt で取り込む。捨てるときは、人が deguboard の worktree で未コミットの変更を git restore --staged --worktree で戻し（足したファイルは消す。まとめ待ちの dg の変更も戻る）、dg の外で作ったコミットを git reset --keep {0} で除いてから、dg adopt で今の状態を基準にする（エージェントの扱いは dg guide overview の「Changes outside dg」を見る）",
     },
   "Uncommitted changes: {0}. {1}": { ja: "未コミットの変更：{0}。{1}" },
   "Uncommitted changes: {0}": { ja: "未コミットの変更：{0}" },
@@ -900,7 +900,7 @@ export const DEFAULT_VALUES: CoreTextTable = {
   // priority.high
   "User-visible bugs, documents that mislead users, exploitable vulnerabilities, license omissions, failing checks, and anything blocking other tickets":
     {
-      ja: "利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検査が通らない・ほかのチケットを止めている",
+      ja: "利用者に見える不具合・利用者を誤らせる文書・悪用できる脆弱性・ライセンスの漏れ・検証が通らない・ほかのチケットを止めている",
     },
   // priority.medium
   "New features and improvements, missing or unstable tests, inconsistencies in internal docs, convention violations that do no harm yet, and dependencies that are far out of date":

@@ -33,7 +33,7 @@ setupServe(async () => {
       wip: { in_progress: 5 },
       flow: {
         assign: { enter: "anyone", decide: "always_ask" },
-        check: { enter: "anyone", decide: "ask_unless_auto" },
+        inspect: { enter: "anyone", decide: "ask_unless_auto" },
         "deploy-to-the-staging-environment": {
           decide: "always_ask",
           after: "audit",

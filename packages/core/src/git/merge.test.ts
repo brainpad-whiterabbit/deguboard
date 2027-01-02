@@ -188,13 +188,13 @@ describe("frontmatter の 3-way マージ", () => {
         "",
       ].join("\n");
     const assign = record("assign", "2026-11-01T00:00:01Z");
-    const check = record("check", "2026-11-01T00:00:05Z", "eiki/agent");
+    const inspect = record("inspect", "2026-11-01T00:00:05Z", "eiki/agent");
     const audit = record("audit", "2026-11-01T00:00:03Z");
     const base = iteration("2026-11-01T00:00:01Z", assign);
-    const ours = iteration("2026-11-01T00:00:05Z", assign, check);
+    const ours = iteration("2026-11-01T00:00:05Z", assign, inspect);
     const theirs = iteration("2026-11-01T00:00:03Z", assign, audit);
     // 分岐点の記録（assign）は 1 件のまま、両側の記録が at の古い順に並ぶ
-    const merged = iteration("2026-11-01T00:00:05Z", assign, audit, check);
+    const merged = iteration("2026-11-01T00:00:05Z", assign, audit, inspect);
     expect(await mergeDocuments(base, ours, theirs)).toEqual({
       ok: true,
       text: merged,
@@ -217,7 +217,7 @@ describe("frontmatter の 3-way マージ", () => {
     expect(
       await mergeDocuments(
         base,
-        iteration("2026-11-01T00:00:05Z", assign, audit, check),
+        iteration("2026-11-01T00:00:05Z", assign, audit, inspect),
         iteration("2026-11-01T00:00:03Z", assign, audit),
       ),
     ).toEqual({ ok: true, text: merged, resolved: [] });
@@ -225,10 +225,10 @@ describe("frontmatter の 3-way マージ", () => {
     expect(
       await mergeDocuments(
         iteration("2026-11-01T00:00:00Z"),
-        iteration("2026-11-01T00:00:05Z", check),
+        iteration("2026-11-01T00:00:05Z", inspect),
         iteration("2026-11-01T00:00:03Z", audit),
       ),
-    ).toEqual({ ok: true, text: iteration("2026-11-01T00:00:05Z", audit, check), resolved: [] });
+    ).toEqual({ ok: true, text: iteration("2026-11-01T00:00:05Z", audit, inspect), resolved: [] });
     // 配列でない値に変えた側があれば、和集合にせず競合のまま返す
     expect(
       await mergeDocuments(
@@ -998,14 +998,14 @@ describe("同期のマージドライバ", () => {
 
     it("push が競合しても、--resolve を使わずにマージドライバが両方の記録を 1 件ずつ残して push し、もう片方も取り込めば同じ内容になる", async () => {
       const { a, b, names, file, pass } = await sharedIteration();
-      const passed = await pass({ ...a, hooks: raceWith(b, pass) }, "check");
+      const passed = await pass({ ...a, hooks: raceWith(b, pass) }, "inspect");
       expect(passed.write).toMatchObject({ committed: true, pushed: true, attempts: 2 });
       expect(passed.write?.warnings.join("\n")).not.toContain("Conflicts with remote changes");
-      // a の check は push の前に記録したので時刻が早く、その後に通した b の audit が続く。どちらも 1 件ずつ
-      expect(names(a)).toEqual(["check", "audit"]);
+      // a の inspect は push の前に記録したので時刻が早く、その後に通した b の audit が続く。どちらも 1 件ずつ
+      expect(names(a)).toEqual(["inspect", "audit"]);
       const synced = await runCommand(sync, b, {});
       expect(synced.data.conflicts).toEqual([]);
-      expect(names(b)).toEqual(["check", "audit"]);
+      expect(names(b)).toEqual(["inspect", "audit"]);
       expect(await file(b)).toBe(await file(a));
     });
 
@@ -1017,14 +1017,14 @@ describe("同期のマージドライバ", () => {
       const offline = await pass(b, "audit");
       expect(offline.write).toMatchObject({ committed: true, pushed: false });
       await git(b.repo.dataDir, ["remote", "set-url", "origin", url]);
-      // その間に a が check を通して push する
-      expect((await pass(a, "check")).write).toMatchObject({ committed: true, pushed: true });
+      // その間に a が inspect を通して push する
+      expect((await pass(a, "inspect")).write).toMatchObject({ committed: true, pushed: true });
       const synced = await runCommand(sync, b, {});
       expect(synced.data.conflicts).toEqual([]);
       expect(synced.data.pushed).toBe(true);
-      expect(names(b)).toEqual(["audit", "check"]);
+      expect(names(b)).toEqual(["audit", "inspect"]);
       await runCommand(sync, a, {});
-      expect(names(a)).toEqual(["audit", "check"]);
+      expect(names(a)).toEqual(["audit", "inspect"]);
       expect(await file(a)).toBe(await file(b));
     });
 
@@ -1039,16 +1039,16 @@ describe("同期のマージドライバ", () => {
           throw new Error("取り込み直しの後のエラー");
         };
       };
-      await expect(pass({ ...a, hooks }, "check")).rejects.toThrow("取り込み直しの後のエラー");
-      // 積み直した自分のコミット（check）だけが捨てられ、取り込んだ b の記録は残る
+      await expect(pass({ ...a, hooks }, "inspect")).rejects.toThrow("取り込み直しの後のエラー");
+      // 積み直した自分のコミット（inspect）だけが捨てられ、取り込んだ b の記録は残る
       expect(names(a)).toEqual(["audit"]);
       expect((await git(a.repo.dataDir, ["status", "--porcelain"])).stdout).toBe("");
       expect(await file(a)).toBe(await file(b));
-      // もう一度通すと push まで進み、check は 2 件にならない
-      expect((await pass(a, "check")).write).toMatchObject({ committed: true, pushed: true });
-      expect(names(a)).toEqual(["audit", "check"]);
+      // もう一度通すと push まで進み、inspect は 2 件にならない
+      expect((await pass(a, "inspect")).write).toMatchObject({ committed: true, pushed: true });
+      expect(names(a)).toEqual(["audit", "inspect"]);
       await runCommand(sync, b, {});
-      expect(names(b)).toEqual(["audit", "check"]);
+      expect(names(b)).toEqual(["audit", "inspect"]);
       expect(await file(b)).toBe(await file(a));
     });
   });

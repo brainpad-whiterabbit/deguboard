@@ -18,11 +18,11 @@
 
 ツールとコマンドは mise に統一する（[mise.toml](mise.toml)、[ADR-008](docs/adr/ADR-008-tech-stack.md)）。始め方は [development.md の「開発の始め方」](docs/development.md#開発の始め方)。
 
-- コードや文書を変更したら、コミットの前に `mise run format` で整える。検査の選び方は次のとおり（各検査の中身は mise.toml のタスクの説明）
-  - 作業の途中：`mise run test:related` で、変えたファイルに関わるテストだけを回す（ほかに確かめたい観点があれば `-- --viewpoint <観点の ID>` で足す）。パスを指すなら `mise run test -- <パス>` を使い、全部（`mise run test:all`）は途中では回さない。選ばれなかったテストは、audit の前とリリースの前の全体の検査（`mise run verify:full`）が見る
-  - チケットの作業：push の前に `dg --json --actor agent gate push <id>`（push の場面の検証。`mise run verify:related` を回す）が通ることを確かめる。段（`gate`）が free のチケットは検証は要らない（`mise run format` はする）。マージの検査（ready と merge の場面の検証。`mise run verify:fast`）は、`dg ready` が開く前の先端で 1 回だけ回す（push の前と見直しの前は回さない。ready の後に base が進んだときは、取り込んだ新しい先端で `dg merge` がもう 1 回回す）。場面への割り当ては `dg workflow show`
-  - 全体の検査（`mise run verify:full`）：マージの検査は全体を回さないので、audit の前は base の先端（`dg gate audit <Iteration>`）、リリースの前はリリースの PR の先端（`dg gate release <チケット>`）とマージ後の base の先端（`dg gate publish <Iteration>`）で通す。手では回さず、この 3 つで回す（通っていなければ audit とリリースの関所が拒む）。落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（依存の脆弱性の検査 `scan` は `dg gate publish` だけが回し、落ちたら公開を止めるがマージは止めない。手順は [development.md の「チケットと作業の流れ」](docs/development.md#チケットと作業の流れ)と[「リリース」](docs/development.md#リリース)）
-  - チケットの外の作業：コミットの前にだけ、`mise run verify:fast` が通ることを確かめる（全体の検査は、audit の前とリリースの前に上の場面で回す）
+- コードや文書を変更したら、コミットの前に `mise run format` で整える。テストと検証の選び方は次のとおり（それぞれの中身は mise.toml のタスクの説明）
+  - 作業の途中：`mise run test:related` で、変えたファイルに関わるテストだけを回す（ほかに確かめたい観点があれば `-- --viewpoint <観点の ID>` で足す）。パスを指すなら `mise run test -- <パス>` を使い、全部（`mise run test:all`）は途中では回さない。選ばれなかったテストは、audit の前とリリースの前の全体の検証（`mise run verify:full`）が見る
+  - チケットの作業：push の前に `dg --json --actor agent gate push <id>`（push の場面の検証。`mise run verify:related` を回す）が通ることを確かめる。段（`gate`）が free のチケットは検証は要らない（`mise run format` はする）。マージの検証（ready と merge の場面で回す。`mise run verify:fast`）は、`dg ready` が開く前の先端で 1 回だけ回す（push の前と見直しの前は回さない。ready の後に base が進んだときは、取り込んだ新しい先端で `dg merge` がもう 1 回回す）。場面への割り当ては `dg workflow show`
+  - 全体の検証（`mise run verify:full`）：マージの検証は全体を回さないので、audit の前は base の先端（`dg gate audit <Iteration>`）、リリースの前はリリースの PR の先端（`dg gate release <チケット>`）とマージ後の base の先端（`dg gate publish <Iteration>`）で通す。手では回さず、この 3 つで回す（通っていなければ audit とリリースの関所が拒む）。落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（依存の脆弱性の検証 `scan` は `dg gate publish` だけが回し、落ちたら公開を止めるがマージは止めない。手順は [development.md の「チケットと作業の流れ」](docs/development.md#チケットと作業の流れ)と[「リリース」](docs/development.md#リリース)）
+  - チケットの外の作業：コミットの前にだけ、`mise run verify:fast` が通ることを確かめる（全体の検証は、audit の前とリリースの前に上の場面で回す）
 - 新しいタスクは mise.toml に足し、pnpm scripts を呼ぶだけにする。`pnpm run`・`npx` を直接案内しない
 
 ## コードの規約
@@ -50,5 +50,5 @@
 - 変更はチケットの base（ふだんは `main`）から切った作業ブランチを git worktree に checkout して行う。チケットの外の作業は `main` から切り、PR も `main` に向ける。`main` に直接コミットせず、`main` の worktree で作業しない
 - コミットメッセージと PR のタイトルは日本語で、要約を 1 行目に書く
 - 画面の見た目を変える PR は、変えた画面のスクリーンショットを本文に載せる。画像は orphan ブランチ `pr-screenshots` に置き、作業ブランチに入れない（入れるとマージで base に入る）
-- PR は同じ base に向ける。ローカルの検査（選び方は[「開発環境とコマンド」](#開発環境とコマンド)）の通過と人の承認をマージの条件にする。品質ゲートを満たさない PR も、人が承認すればマージしてよい（承認で越えられる条件は `dg gate --help`）。CI で検査はしない（[ADR-008](docs/adr/ADR-008-tech-stack.md)）
+- PR は同じ base に向ける。ローカルの検証（選び方は[「開発環境とコマンド」](#開発環境とコマンド)）の通過と人の承認をマージの条件にする。品質ゲートを満たさない PR も、人が承認すればマージしてよい（承認で越えられる条件は `dg gate --help`）。CI で検証はしない（[ADR-008](docs/adr/ADR-008-tech-stack.md)）
 - マージは squash（統合チケットはマージコミット）で行い、リモートとローカルのブランチと worktree を消す

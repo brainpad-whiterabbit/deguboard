@@ -204,7 +204,7 @@ describe("依頼文の組み立て", () => {
       ["done", "done"],
       ["all", "all"],
       ["release", "release"],
-      ["check", "check"],
+      ["inspect", "inspect"],
       ["change", "change"],
       ["close", "change"],
       ["abandon", "change"],
@@ -664,7 +664,7 @@ describe("頼むことの候補", () => {
     expect(first([ticket({ iteration_status: "closed", deps_done: false })])).toBe("assign");
     expect(first([ticket(), ticket({ id: "t266", iteration_status: "closed" })])).toBe("assign");
     expect(askActions([ticket({ iteration_status: "closed" })])).toContain("plan");
-    expect(first([ticket({ deps_done: false })])).toBe("check");
+    expect(first([ticket({ deps_done: false })])).toBe("inspect");
     expect(first([ticket({ iteration: null })])).toBe("assign");
     expect(first([ticket({ status: "done" })])).toBe("create");
     expect(first([ticket({ status: "abandoned" })])).toBe("create");
@@ -749,7 +749,7 @@ describe("頼むことの候補", () => {
       "create_iteration",
       "create_epic",
       "assign",
-      "check",
+      "inspect",
       "plan",
       "work",
       "status",
@@ -809,7 +809,7 @@ describe("頼むことの候補", () => {
 
   it("対象なしの文章だけの形は、聞く対象があるものは 1 行目で対象を先に聞かせる。聞く対象がない依頼文は 1 行目がそのまま依頼文", () => {
     // 聞く対象がない依頼文（create 系・点検・設定）は ASK_FIRST を前置しない
-    const direct = new Set(["create", "create_iteration", "create_epic", "check", "config"]);
+    const direct = new Set(["create", "create_iteration", "create_epic", "inspect", "config"]);
     for (const language of ["ja", "en"] as const)
       for (const action of askActions([])) {
         if (action === "free") continue;
@@ -838,7 +838,7 @@ describe("頼むことの候補", () => {
         askGuideLine("/dgimport"),
       ].join("\n"),
     );
-    expect(buildAsk({ subjects: [], action: "check", format: "text" }).text.split("\n")[0]).toBe(
+    expect(buildAsk({ subjects: [], action: "inspect", format: "text" }).text.split("\n")[0]).toBe(
       "全体を点検し、直す案を表で示してください。",
     );
     expect(buildAsk({ subjects: [], action: "close", format: "text" }).text.split("\n")[1]).toBe(
@@ -886,7 +886,7 @@ describe("頼むことの候補", () => {
       "remove",
       "discuss",
       "split",
-      "check",
+      "inspect",
       "abandon",
       "explain",
       "free",
@@ -1434,7 +1434,7 @@ describe("ask", () => {
     });
     await runCommand(ticketCreate, ctx, { title: "A" });
     const run = async (input: Record<string, unknown>) =>
-      (await runCommand(ask, ctx, { targets: ["t1"], action: "check", ...input })).data;
+      (await runCommand(ask, ctx, { targets: ["t1"], action: "inspect", ...input })).data;
     const skill = async (base: string, name: string) => {
       await mkdir(join(base, ".claude", "skills", name), { recursive: true });
       await writeFile(join(base, ".claude", "skills", name, "SKILL.md"), "---\nname: x\n---\n");
@@ -1445,18 +1445,18 @@ describe("ask", () => {
     await skill(home, "kfplan");
     expect(await run({})).toMatchObject({ format: "text", text: textForm });
     // 人が選んだ形式は、Skill がなくてもそのまま
-    expect((await run({ format: "skill" })).text).toBe("/dgcheck t1");
+    expect((await run({ format: "skill" })).text).toBe("/dginspect t1");
 
     // HOME（~/.claude/skills）にあれば Skill の形。頼むことの Skill と別の dg の Skill でもよい
     await skill(home, "dgplan");
-    expect(await run({})).toMatchObject({ format: "skill", text: "/dgcheck t1" });
+    expect(await run({})).toMatchObject({ format: "skill", text: "/dginspect t1" });
     expect((await run({ format: "text" })).text).toBe(textForm);
 
     // リポジトリ（<リポジトリ>/.claude/skills）にあっても Skill の形
     await rm(join(home, ".claude"), { recursive: true });
     expect((await run({})).format).toBe("text");
     await skill(cwd, "dgwork");
-    expect(await run({})).toMatchObject({ format: "skill", text: "/dgcheck t1" });
+    expect(await run({})).toMatchObject({ format: "skill", text: "/dginspect t1" });
   });
 
   it("within は Iteration・Epic を引いて確かめ、ask-menu の組は @ を付けた場所を受ける", async () => {

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 610" width="1200" height="610" role="img" aria-labelledby="fig-title fig-desc">
   <!-- README.ja.md の flow.ja.png の元。Chromium（リポジトリの Playwright）で、viewBox と同じ 1200×610 の画面に倍率 2 で描いて撮った（Inter・Space Grotesk・Noto Sans JP は Google Fonts から読んだ） -->
   <title id="fig-title">deguboard の開発の流れ</title>
-  <desc id="fig-desc">あなたとチームとエージェントは繰り返しの中で働き、チームの全員が同じボードを見る。エージェントが思いつきを受け入れ条件の付いた小さなチケットにし、あなたが承認する。エージェントがチケットを依存の順に計画に並べ、あなたが承認する。Iteration では、エージェントが依存のないチケットを並列に進め、チケットごとの時間とトークンが示される。品質ゲートで検査と別のエージェントによる見直しを通し、落ちたものは直しに戻り、マージに進む。あなたは Iteration を監視する。エージェントがリポジトリ全体を見直し、リリースはあなたが承認する。エージェントが働きごとの時間・トークン・やり直しの推移を報告し、あなたが改善を選び、それがエージェントとソフトウェアの改善になる。</desc>
+  <desc id="fig-desc">あなたとチームとエージェントは繰り返しの中で働き、チームの全員が同じボードを見る。エージェントが思いつきを受け入れ条件の付いた小さなチケットにし、あなたが承認する。エージェントがチケットを依存の順に計画に並べ、あなたが承認する。Iteration では、エージェントが依存のないチケットを並列に進め、チケットごとの時間とトークンが示される。品質ゲートで検証と別のエージェントによる見直しを通し、落ちたものは直しに戻り、マージに進む。あなたは Iteration を監視する。エージェントがリポジトリ全体を見直し、リリースはあなたが承認する。エージェントが働きごとの時間・トークン・やり直しの推移を報告し、あなたが改善を選び、それがエージェントとソフトウェアの改善になる。</desc>
   <style>
     text { font-family: "Inter", "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, system-ui, sans-serif; fill: #18202B; }
     .t-title, .t-iter, .t-node, .t-chip, .t-loop, .t-actor-you, .t-actor-agent, .t-tk-id, .t-dn, .t-dn-ready, .t-kpi { font-family: "Space Grotesk", "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, system-ui, sans-serif; }
@@ -193,7 +193,7 @@
   <rect class="node" x="690" y="336" width="148" height="32" rx="16"/>
   <circle class="ab" cx="708" cy="352" r="12"/><use href="#agent" x="700" y="344" width="16" height="16"/>
   <text class="t-node" x="776" y="357" text-anchor="middle">品質ゲート</text>
-  <text class="t-small" x="764" y="388" text-anchor="middle">検査と、別のエージェント</text>
+  <text class="t-small" x="764" y="388" text-anchor="middle">検証と、別のエージェント</text>
   <text class="t-small" x="764" y="403" text-anchor="middle">による見直し</text>
 
   <rect class="node" x="410" y="336" width="128" height="32" rx="16"/>

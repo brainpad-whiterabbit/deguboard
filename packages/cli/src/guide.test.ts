@@ -301,16 +301,16 @@ describe("dg guide と config・コードの整合", () => {
     expect(criteria(written)[0]).toBe("- high: 利用者に見える不具合・ほかのチケットを止めている");
   });
 
-  it("work と check は lint.require_iteration の今の値を埋める（既定以外の値も）", async () => {
+  it("work と inspect は lint.require_iteration の今の値を埋める（既定以外の値も）", async () => {
     // snapshot は既定の false しか見ない
     const work = await readGuide("work");
-    const check = await readGuide("check");
+    const inspect = await readGuide("inspect");
     const required = { ...defaultConfig(), lint: { require_iteration: true } };
     const before = (text: string) => section(text, "## Before and after claim");
     expect(before(fillPlaceholders(work, defaultConfig()))).toContain("current setting: `false`");
     expect(before(fillPlaceholders(work, required))).toContain("current setting: `true`");
-    expect(fillPlaceholders(check, defaultConfig())).toContain("Current setting: `false`");
-    expect(fillPlaceholders(check, required)).toContain("Current setting: `true`");
+    expect(fillPlaceholders(inspect, defaultConfig())).toContain("Current setting: `false`");
+    expect(fillPlaceholders(inspect, required)).toContain("Current setting: `true`");
   });
 
   it("config の値を埋める（既定なら main と origin、空の配列と空の文字列は none）", () => {
@@ -368,7 +368,7 @@ describe("dg guide の人の承認の約束", () => {
       "import",
       "change",
       "release",
-      "check",
+      "inspect",
       "audit",
       "retro",
     ])

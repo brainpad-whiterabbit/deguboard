@@ -775,7 +775,7 @@ Choose (18)
 Overview
 Import
 Assign
-Check
+Inspect
 Work
 Run
 Parallel
@@ -960,24 +960,24 @@ Agents always ask a person
 always_ask
 [title] Ask Agent (Shift+F10)
 [aria-label] Ask Agent (Workflow item flow.assign)
-Check
-check
+Inspect
+inspect
 Enter
 No ask
 End
 Unless auto
 Enter
-flow.check.enter
+flow.inspect.enter
 Anyone
 anyone
 [title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Workflow item flow.check.enter)
+[aria-label] Ask Agent (Workflow item flow.inspect.enter)
 End
-flow.check
+flow.inspect
 Agents ask a person unless under --auto
 ask_unless_auto
 [title] Ask Agent (Shift+F10)
-[aria-label] Ask Agent (Workflow item flow.check)
+[aria-label] Ask Agent (Workflow item flow.inspect)
 Planning
 plan
 Enter
@@ -1821,8 +1821,8 @@ Change name and goal
 Discuss
 [title] /dgchange: Carries out the edit, close, reopen, abandon, or undo done that a human asked for, with one dg call after checking the preconditions.
 Close
-[title] /dgcheck: Checks tickets, Epics, Iterations, and Plans, then fixes them after showing the proposed changes and getting approval.
-Check
+[title] /dginspect: Inspects tickets, Epics, Iterations, and Plans, then fixes them after showing the proposed changes and getting approval.
+Inspect
 [title] /dgexplain: Explains what tickets, an Epic, or an Iteration are about with a summary, text diagrams, an example, and plain words, without changing any data or files.
 Explain
 [title] No Skill

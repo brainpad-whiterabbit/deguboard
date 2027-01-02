@@ -93,7 +93,7 @@ const DEFAULT_WIP: Partial<Record<Status, number>> = { in_progress: 5, review: 3
 
 const DEFAULT_FLOW_STAGES: Record<FlowDecidedStage, Decision> = {
   assign: "always_ask",
-  check: "ask_unless_auto",
+  inspect: "ask_unless_auto",
   plan: "ask_unless_auto",
   audit: "always_ask",
   release: "always_ask",
@@ -106,7 +106,7 @@ const DEFAULT_ENTER: Decision = "anyone";
 // 確定させる手順を始めるので、作業を終えた流れがそのまま入らない。人が --auto で始めた流れでは聞かずに入る
 const DEFAULT_FLOW_ENTER: Record<FlowEnterStage, Decision> = {
   assign: DEFAULT_ENTER,
-  check: DEFAULT_ENTER,
+  inspect: DEFAULT_ENTER,
   audit: "ask_unless_auto",
   release: "ask_unless_auto",
   retro: DEFAULT_ENTER,

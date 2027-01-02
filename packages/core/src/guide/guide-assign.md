@@ -54,6 +54,6 @@ Puts tickets into Iterations (a period of planning. `sprint` is an alias) and Ep
 
 After assigning, ask with these choices.
 
-- **Check**: fix the mismatches in the assigned tickets' bodies and Epics by the steps of `dg guide check` (if a Skill is available, `/dgcheck s3`)
+- **Inspect**: fix the mismatches in the assigned tickets' bodies and Epics by the steps of `dg guide inspect` (if a Skill is available, `/dginspect s3`)
 - **Make a plan** (recommended): arrange the assigned Iteration's tickets in the order of advancing by the steps of `dg guide plan` (if a Skill is available, `/dgplan s3`)
 - **Stop here**

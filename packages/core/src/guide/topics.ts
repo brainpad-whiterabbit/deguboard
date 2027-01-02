@@ -13,7 +13,7 @@ export const GUIDE_TOPICS = [
   "overview",
   "import",
   "assign",
-  "check",
+  "inspect",
   "plan",
   "work",
   "run",

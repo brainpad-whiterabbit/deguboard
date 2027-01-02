@@ -54,15 +54,15 @@ const limits = (stage: string, value: string) => ({
 describe("dg checkpoint は段階の値で判定し、通ったら Iteration の checkpoints に記録を足す", () => {
   it("既定の点検（ask_unless_auto）：エージェントは承認がなければ拒否されて何も記録されず、--approved-by で通ると名前・日時・主体・承認者・根拠が足される", async () => {
     const { agent, subject, records, pass } = await humanAndAgent();
-    expect(await rejected(pass(agent, "check"))).toMatchObject(
-      asks("check", "flow.check: ask_unless_auto"),
+    expect(await rejected(pass(agent, "inspect"))).toMatchObject(
+      asks("inspect", "flow.inspect: ask_unless_auto"),
     );
     expect(records()).toEqual([]);
 
-    const result = await pass(agent, "check", { approved_by: "human" });
-    expect(result).toMatchObject({ stage: "check", iteration: "s1", local: false });
+    const result = await pass(agent, "inspect", { approved_by: "human" });
+    expect(result).toMatchObject({ stage: "inspect", iteration: "s1", local: false });
     expect(result.checkpoint).toEqual({
-      name: "check",
+      name: "inspect",
       at: toIsoDateTime(NOW),
       by: "claude/agent",
       approved_by: "claude",
@@ -70,17 +70,17 @@ describe("dg checkpoint は段階の値で判定し、通ったら Iteration の
     });
     expect(records()).toEqual([result.checkpoint]);
     // 共有する記録なので、その場でコミットされ、承認者がコミットの題に残る
-    expect(await subject()).toBe("Checkpoint check of s1 (approved by claude)");
+    expect(await subject()).toBe("Checkpoint inspect of s1 (approved by claude)");
     // ファイルには、名前から始まる 1 つの項目として書かれる（経過は「- name:」の行で拾う）
     const yaml = await readFile(path.join(agent.repo.dataDir, "iterations", "s1.yaml"), "utf8");
-    expect(yaml).toMatch(/^checkpoints:\n {2}- name: check\n {4}at: /m);
+    expect(yaml).toMatch(/^checkpoints:\n {2}- name: inspect\n {4}at: /m);
   });
 
   it("--auto は ask_unless_auto の段階だけを聞かずに通し、承認者に進めたエージェントを記録する。always_ask の見直しと振り返りは --auto でも承認が要る", async () => {
     const { agent, subject, records, pass } = await humanAndAgent();
-    const check = await pass(agent, "check", { auto: true });
-    expect(check.checkpoint).toMatchObject({ by: "claude/agent", approved_by: "claude/agent" });
-    expect(await subject()).toBe("Checkpoint check of s1 (approved by claude/agent with --auto)");
+    const inspect = await pass(agent, "inspect", { auto: true });
+    expect(inspect.checkpoint).toMatchObject({ by: "claude/agent", approved_by: "claude/agent" });
+    expect(await subject()).toBe("Checkpoint inspect of s1 (approved by claude/agent with --auto)");
     for (const stage of ["audit", "retro"] as const) {
       expect(await rejected(pass(agent, stage, { auto: true }))).toMatchObject({
         code: "TRANSITION_REJECTED",
@@ -90,7 +90,7 @@ describe("dg checkpoint は段階の値で判定し、通ったら Iteration の
         asks(stage, `flow.${stage}: always_ask`),
       );
     }
-    expect(records().map((c) => c.name)).toEqual(["check"]);
+    expect(records().map((c) => c.name)).toEqual(["inspect"]);
     // 承認があれば通る。見直しの根拠は、そのとき done だったチケット。振り返りは根拠を持たない
     const audit = await pass(agent, "audit", { approved_by: "human" });
     expect(audit.checkpoint).toEqual({
@@ -130,9 +130,9 @@ describe("dg checkpoint は段階の値で判定し、通ったら Iteration の
 
   it("workflow.yaml の値を替えると判定が変わる：anyone は聞かずに通り、human_only は人だけ、always_ask は --auto でも承認が要る", async () => {
     const { agent, workflow, records, pass } = await humanAndAgent();
-    await workflow("flow: { check: anyone, audit: human_only, assign: always_ask }");
-    const check = await pass(agent, "check");
-    expect(check.checkpoint).not.toHaveProperty("approved_by");
+    await workflow("flow: { inspect: anyone, audit: human_only, assign: always_ask }");
+    const inspect = await pass(agent, "inspect");
+    expect(inspect.checkpoint).not.toHaveProperty("approved_by");
     expect(await rejected(pass(agent, "audit", { approved_by: "human" }))).toMatchObject(
       limits("audit", "flow.audit: human_only"),
     );
@@ -142,14 +142,14 @@ describe("dg checkpoint は段階の値で判定し、通ったら Iteration の
     // 割り当ての根拠は、そのときの候補（チケットの指定の、Iteration に入っていない対象）。記録は対象の Iteration s1 に足す
     const assign = await pass(agent, "assign", { approved_by: "human", targets: ["t2", "t3"] });
     expect(assign.checkpoint.basis).toEqual({ candidates: ["t3"] });
-    expect(records().map((c) => c.name)).toEqual(["check", "assign"]);
+    expect(records().map((c) => c.name)).toEqual(["inspect", "assign"]);
   });
 
   it("記録は消さずに足す：同じ段階をもう一度通っても、前の記録はそのまま残り、後ろに足される", async () => {
     const { human, records, pass } = await humanAndAgent();
-    const first = await pass(human, "check");
+    const first = await pass(human, "inspect");
     const audit = await pass(human, "audit");
-    const second = await pass(human, "check");
+    const second = await pass(human, "inspect");
     expect(records()).toEqual([first.checkpoint, audit.checkpoint, second.checkpoint]);
     // ほかのプロセスが読んでも同じ並び（ファイルに書かれている）
     const reread = await openContext({ cwd: human.repo.topLevel, actor: { kind: "human" } });
@@ -275,7 +275,7 @@ describe("dg checkpoint は段階の値で判定し、通ったら Iteration の
     expect(await rejected(pass(human, "deploy"))).toMatchObject({
       code: "INVALID_INPUT",
       message:
-        "No stage deploy has a checkpoint. Use one of: assign / check / audit / release / retro / deploy-staging / notify",
+        "No stage deploy has a checkpoint. Use one of: assign / inspect / audit / release / retro / deploy-staging / notify",
     });
   });
 });

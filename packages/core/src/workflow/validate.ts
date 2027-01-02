@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { STATUSES } from "../model/common.js";
+import { FORMER_INSPECT_STAGE } from "../model/iteration.js";
 import {
   BOUNDARIES,
   DECISIONS,
@@ -237,6 +238,13 @@ function validateFlow(
       issue(
         "workflow_flow_stage",
         `flow.${key}: ${key} is a stage name that dg flow next returns itself, so your own stage cannot use it`,
+      );
+    } else if (key === FORMER_INSPECT_STAGE) {
+      // 前の名前の記録は点検として数える（model/iteration.ts の countedCheckpoints）ので、独自の段階の名前にすると記録を取り違える。
+      // 前の版の書いた flow.check が残ったボードにも、ここで書き直す先を伝える
+      issue(
+        "workflow_flow_stage",
+        `flow.${key}: ${key} is the former name of the inspect stage, and checkpoint records under that name count as inspect. Write the value under flow.inspect, or give your own stage another name`,
       );
     } else if (scenes.includes(key)) {
       issue(

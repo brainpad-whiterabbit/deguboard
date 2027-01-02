@@ -8,6 +8,7 @@ import {
   runCleanups,
 } from "../../test/helpers/commands-context.js";
 import { git } from "../../test/helpers/git-fixture.js";
+import { withWrite } from "../git/write.js";
 import { composeGuide } from "../guide/guide.js";
 import { findGuideSection, guideSections } from "../guide/sections.js";
 import { configSchema } from "../model/config.js";
@@ -57,7 +58,7 @@ const facts = (over: Partial<FlowFacts> = {}): FlowFacts => ({
   releaseScope: [{ id: "t1", status: "in_progress" }],
   candidates: [],
   asked: [],
-  checked: true,
+  inspected: true,
   audited: false,
   releasePassed: false,
   passedStages: [],
@@ -115,13 +116,13 @@ describe("割り当ての候補（assignCandidatesOf）と、割り当てを通�
 
 describe("flowStageOf（流れの 8 つの規則）", () => {
   it("規則 1 割り当て：割り当ての関所の記録が見ていない候補があり、見直し済みでなく、--no-assign がない", () => {
-    const f = facts({ candidates: ["t2"], checked: false });
+    const f = facts({ candidates: ["t2"], inspected: false });
     expect(flowStageOf(f)).toMatchObject({ name: "assign", rule: 1, tickets: ["t2"] });
     // どれか 1 つが欠ければ割り当てでなく点検
-    expect(flowStageOf({ ...f, asked: ["t2"] }).name).toBe("check");
-    expect(flowStageOf({ ...f, noAssign: true }).name).toBe("check");
-    expect(flowStageOf({ ...f, audited: true }).name).toBe("check");
-    expect(flowStageOf(facts({ checked: false })).name).toBe("check");
+    expect(flowStageOf({ ...f, asked: ["t2"] }).name).toBe("inspect");
+    expect(flowStageOf({ ...f, noAssign: true }).name).toBe("inspect");
+    expect(flowStageOf({ ...f, audited: true }).name).toBe("inspect");
+    expect(flowStageOf(facts({ inspected: false })).name).toBe("inspect");
   });
 
   it("規則 1 割り当て：記録のあとに増えた候補だけを聞き直す（人が入れないと決めた候補は聞き直さない）", () => {
@@ -130,8 +131,8 @@ describe("flowStageOf（流れの 8 つの規則）", () => {
   });
 
   it("規則 2 点検：今のチケットの事実で通った点検の記録がなければ、Plan や終わりの状態によらず点検", () => {
-    expect(flowStageOf(facts({ ...finished(), checked: false }))).toMatchObject({
-      name: "check",
+    expect(flowStageOf(facts({ ...finished(), inspected: false }))).toMatchObject({
+      name: "inspect",
       rule: 2,
     });
   });
@@ -220,7 +221,12 @@ describe("flowStageOf（流れの 8 つの規則）", () => {
   });
 
   it("Iteration が 1 つに決まらない流れ：割り当て（Iteration を決める）だけを返し、決まらなければ点検にも進まずに止まる", () => {
-    const loose = facts({ iteration: null, releaseScope: [], candidates: ["t1"], checked: false });
+    const loose = facts({
+      iteration: null,
+      releaseScope: [],
+      candidates: ["t1"],
+      inspected: false,
+    });
     const assign = flowStageOf(loose);
     expect(assign).toMatchObject({ name: "assign", rule: 1, tickets: ["t1"] });
     expect(assign.reason).toContain("the flow needs one Iteration");
@@ -245,7 +251,7 @@ describe("flowStageOf（流れの 8 つの規則）", () => {
     expect(stage).toMatchObject({ name: "stop", rule: 8 });
     expect(stage.reason).toBe("s1 is closed, and the flow is finished");
     expect(flowStageOf({ ...closed, audited: false }).name).toBe("stop");
-    expect(flowStageOf({ ...closed, checked: false }).name).toBe("check");
+    expect(flowStageOf({ ...closed, inspected: false }).name).toBe("inspect");
   });
 
   it("チケットの指定：対象が終わっても、Iteration のほかのチケットが残れば見直さない", () => {
@@ -283,10 +289,10 @@ describe("flow next のヘルプの文（summary）", () => {
 
 describe("flowStageOf の flow.skip（飛ばした段階は返さない）", () => {
   it("割り当て・点検・計画・作業を飛ばすと、その規則を読まずに次の規則に進む", () => {
-    const f = facts({ candidates: ["t2"], unplanned: ["t1"], checked: false });
-    expect(flowStageOf(f, ["assign"]).name).toBe("check");
-    expect(flowStageOf(f, ["assign", "check"]).name).toBe("plan");
-    expect(flowStageOf({ ...f, checked: true, asked: ["t2"] }, ["plan"]).name).toBe("stop");
+    const f = facts({ candidates: ["t2"], unplanned: ["t1"], inspected: false });
+    expect(flowStageOf(f, ["assign"]).name).toBe("inspect");
+    expect(flowStageOf(f, ["assign", "inspect"]).name).toBe("plan");
+    expect(flowStageOf({ ...f, inspected: true, asked: ["t2"] }, ["plan"]).name).toBe("stop");
     const pending = facts({ pendingPlans: [{ id: "p1", tickets: ["t1"] }] });
     expect(flowStageOf(pending).name).toBe("plan");
     expect(flowStageOf(pending, ["plan"]).name).toBe("stop");
@@ -330,17 +336,17 @@ describe("flowStageOf の独自の段階（after の位置で返す）", () => {
     passedStages: [...f.passedStages, ...names],
   });
 
-  it("after の同梱の段階を終えたところで、次の同梱の段階の前に返す（assign・check・plan・work・audit）", () => {
+  it("after の同梱の段階を終えたところで、次の同梱の段階の前に返す（assign・inspect・plan・work・audit）", () => {
     const custom = [
       stage("on-assign", "assign"),
-      stage("on-check", "check"),
+      stage("on-inspect", "inspect"),
       stage("on-plan", "plan"),
       stage("on-work", "work"),
       stage("on-audit", "audit"),
     ];
     const of = (f: FlowFacts) => flowStageOf(f, [], custom).name;
     // 割り当ての候補が残るうちは割り当て。終えると、点検の前に assign のあとの段階
-    const start = facts({ candidates: ["t2"], checked: false, unplanned: ["t1"] });
+    const start = facts({ candidates: ["t2"], inspected: false, unplanned: ["t1"] });
     expect(of(start)).toBe("assign");
     const assigned = { ...start, asked: ["t2"] };
     expect(flowStageOf(assigned, [], custom)).toEqual({
@@ -352,12 +358,12 @@ describe("flowStageOf の独自の段階（after の位置で返す）", () => {
       plan: null,
       tickets: [],
     });
-    // 関所を通ると次へ：点検 → check のあとの段階 → 計画（Plan に入っていない todo が残るうちは plan のあとの段階を返さない）
+    // 関所を通ると次へ：点検 → inspect のあとの段階 → 計画（Plan に入っていない todo が残るうちは plan のあとの段階を返さない）
     let f = passing(assigned, "on-assign");
-    expect(of(f)).toBe("check");
-    f = { ...f, checked: true };
-    expect(of(f)).toBe("on-check");
-    f = passing(f, "on-check");
+    expect(of(f)).toBe("inspect");
+    f = { ...f, inspected: true };
+    expect(of(f)).toBe("on-inspect");
+    f = passing(f, "on-inspect");
     expect(of(f)).toBe("plan");
     f = { ...f, unplanned: [], pendingPlans: [{ id: "p1", tickets: ["t1"] }] };
     expect(of(f)).toBe("plan");
@@ -427,7 +433,7 @@ const DEFAULT_DECISIONS: FlowDecisions = {
   flow: TEST_WORKFLOW.flow.stages,
   merge: TEST_WORKFLOW.boundaries.find((b) => b.to === "done")!.decide,
 };
-const STAGES = ["assign", "check", "plan", "work", "audit", "release"] as const;
+const STAGES = ["assign", "inspect", "plan", "work", "audit", "release"] as const;
 
 describe("approvalOf（承認の要否は Workflow の値から決まる）", () => {
   it("--auto がなければ、値が always_ask か ask_unless_auto の段階はどれも承認を求め、止まるときは求めない", () => {
@@ -469,7 +475,7 @@ describe("approvalOf（承認の要否は Workflow の値から決まる）", ()
       value: "boundaries review → done: ask_unless_auto",
     });
     // 点検の値が決めるのは直す行だけ。削除・abandoned・閉じるはいつも聞く場所に残る
-    expect(auto("check")).toMatchObject({
+    expect(auto("inspect")).toMatchObject({
       required: true,
       what: "Deletions, abandoned, and closing",
       auto: "Fix rows that have exactly one way to fix",
@@ -570,12 +576,12 @@ describe("approvalOf（承認の要否は Workflow の値から決まる）", ()
       });
     }
     // 点検は、直す行を聞かずに進める値でも、削除・abandoned・閉じるを聞く
-    expect(withValue("check", "anyone", false)).toMatchObject({
+    expect(withValue("inspect", "anyone", false)).toMatchObject({
       required: true,
       what: "Deletions, abandoned, and closing",
       auto_ok: false,
     });
-    expect(withValue("check", "always_ask", true)).toMatchObject({
+    expect(withValue("inspect", "always_ask", true)).toMatchObject({
       required: true,
       what: "Rows to fix, and deletions, abandoned, and closing",
       auto_ok: false,
@@ -587,7 +593,7 @@ describe("needsEnter・enterApprovalOf（入る関所を返すかと、その承
   const stage = (name: string, after: string | null = null) => ({ name, after });
   /** enter の値を書いた流れの定義。独自の段階 verify は audit のあと */
   const flowOf = (
-    enter: Partial<Record<"assign" | "check" | "audit" | "release", Decision>>,
+    enter: Partial<Record<"assign" | "inspect" | "audit" | "release", Decision>>,
     verify: Decision = "anyone",
   ) => ({
     enter: { ...TEST_WORKFLOW.flow.enter, ...enter },
@@ -607,7 +613,7 @@ describe("needsEnter・enterApprovalOf（入る関所を返すかと、その承
   });
 
   it("enter を持つ段階は、どの値でも（anyone でも）、数える入る関所の記録があるまで入る関所を返す", () => {
-    for (const name of ["assign", "check", "audit", "release"] as const) {
+    for (const name of ["assign", "inspect", "audit", "release"] as const) {
       for (const value of VALUES) {
         const flow = flowOf({ [name]: value });
         expect(needsEnter(stage(name), none, flow), `${name} ${value}`).toBe(true);
@@ -620,7 +626,7 @@ describe("needsEnter・enterApprovalOf（入る関所を返すかと、その承
 
   it("enter を持たない段階（plan・work・close・stop）は、どの値でも入る関所を返さない", () => {
     const strict = flowOf(
-      { assign: "human_only", check: "human_only", audit: "human_only", release: "human_only" },
+      { assign: "human_only", inspect: "human_only", audit: "human_only", release: "human_only" },
       "human_only",
     );
     for (const name of ["plan", "work", "close", "stop"])
@@ -650,7 +656,7 @@ describe("needsEnter・enterApprovalOf（入る関所を返すかと、その承
   });
 
   it("終わりの関所の記録だけがある段階は、anyone なら入ったものとし、ほかの値なら入る関所を返す（人に聞かずに入ったことにしない）", () => {
-    for (const name of ["assign", "check", "audit"] as const) {
+    for (const name of ["assign", "inspect", "audit"] as const) {
       const passed = { ...none, passedStages: [name] };
       for (const value of VALUES)
         expect(needsEnter(stage(name), passed, flowOf({ [name]: value })), `${name} ${value}`).toBe(
@@ -661,7 +667,7 @@ describe("needsEnter・enterApprovalOf（入る関所を返すかと、その承
 
   it("既定は、見直しとリリースに入る前に聞き（--auto の流れでは聞かずに入る）、割り当てと点検には聞かずに入る", () => {
     const d = DEFAULT_WORKFLOW.flow;
-    for (const name of ["assign", "check"] as const)
+    for (const name of ["assign", "inspect"] as const)
       expect(enterApprovalOf(name, d.enter[name], false)).toMatchObject({
         required: false,
         auto_ok: false,
@@ -722,13 +728,13 @@ describe("入る関所の記録の数え方（flow-records）", () => {
     at: "2026-01-01T00:00:00Z",
     by: "eiki",
   });
-  const records = ["check", "audit.enter", "audit", "verify.enter", "audit.enter", "retro"].map(
+  const records = ["inspect", "audit.enter", "audit", "verify.enter", "audit.enter", "retro"].map(
     record,
   );
 
   it("入る関所の記録（<段階>.enter）は入った段階に数え、終わりの関所の記録には数えない", () => {
     expect(enteredStages(records)).toEqual(["audit", "verify"]);
-    expect(passedStages(records)).toEqual(["audit", "check", "retro"]);
+    expect(passedStages(records)).toEqual(["audit", "inspect", "retro"]);
     expect(enterCheckpointName("audit")).toBe("audit.enter");
   });
 
@@ -740,6 +746,26 @@ describe("入る関所の記録の数え方（flow-records）", () => {
     const checkpoints = [before, same];
     expect(enteredStages(countedCheckpoints({ checkpoints }))).toEqual(["audit", "release"]);
     expect(enteredStages(countedCheckpoints({ checkpoints, reopened_at }))).toEqual(["release"]);
+  });
+
+  it("点検の前の名前の記録（check・check.enter）は今の名前にして数え、ほかの名前と記録の中身は変えない（t1671）", () => {
+    const basis = { facts: "abc" };
+    const checkpoints = [
+      { ...record("check"), basis },
+      record("check.enter"),
+      record("audit"),
+      record("checks"),
+      record("constructor"),
+    ];
+    expect(countedCheckpoints({ checkpoints })).toEqual([
+      { ...record("inspect"), basis },
+      record("inspect.enter"),
+      record("audit"),
+      record("checks"),
+      record("constructor"),
+    ]);
+    // 渡した記録は書き換えない
+    expect(checkpoints[0]!.name).toBe("check");
   });
 });
 
@@ -887,7 +913,7 @@ describe("dg flow next", () => {
     // 割り当ての候補はチケットの指定の、Iteration にない対象（t2）。Iteration の指定の流れは下で点検から始まる
     const pair = { targets: ["t1", "t2"] };
     // 中身の手を確かめるので、どの段階にも先に入っておく（入る関所は下の別のテスト）
-    for (const stage of ["assign", "check", "audit", "release"]) await enterStage(ctx, stage);
+    for (const stage of ["assign", "inspect", "audit", "release"]) await enterStage(ctx, stage);
     const assign = await flow(ctx, pair);
     expect(assign).toMatchObject({
       target: { iteration: "s1", tickets: ["t1", "t2"] },
@@ -908,19 +934,19 @@ describe("dg flow next", () => {
       "dg --json --actor agent checkpoint assign t1 t2 --approved-by human",
     );
     await pass(ctx, "assign", pair);
-    expect((await flow(ctx, pair)).stage).toMatchObject({ name: "check", rule: 2 });
+    expect((await flow(ctx, pair)).stage).toMatchObject({ name: "inspect", rule: 2 });
     // Iteration の指定は、Iteration にない t2 を候補にせず、割り当てを返さずに点検から始まる
-    const check = await flow(ctx, {});
-    expect(check.stage).toMatchObject({ name: "check", rule: 2 });
-    expect(check.commands).toEqual([
+    const inspect = await flow(ctx, {});
+    expect(inspect.stage).toMatchObject({ name: "inspect", rule: 2 });
+    expect(inspect.commands).toEqual([
       "dg --json --actor agent sync",
       "dg --json --actor agent validate",
       "dg --json --actor agent lint",
     ]);
-    expect(check.checkpoint).toBe(
-      "dg --json --actor agent checkpoint check s1 --approved-by human",
+    expect(inspect.checkpoint).toBe(
+      "dg --json --actor agent checkpoint inspect s1 --approved-by human",
     );
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
 
     const plan5 = await flow(ctx, {});
     expect(plan5.stage).toMatchObject({ name: "plan", rule: 5, tickets: ["t1"] });
@@ -1025,19 +1051,19 @@ describe("dg flow next", () => {
     await runCommand(iterationCreate, ctx, { name: "S1" });
     await runCommand(ticketCreate, ctx, { title: "A" });
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
-    for (const stage of ["check", "audit"]) await enterStage(ctx, stage);
+    for (const stage of ["inspect", "audit"]) await enterStage(ctx, stage);
     // 点検の手順を行っても、関所を呼ばなければ記録が足されない：次の呼び出しは同じ点検で、事実も変わらないので止まる
-    expect((await flow(ctx, {})).stage.name).toBe("check");
+    expect((await flow(ctx, {})).stage.name).toBe("inspect");
     const stopped = await flow(ctx, {});
-    expect(stopped).toMatchObject({ stage: { name: "stop", rule: null }, repeated: "check" });
+    expect(stopped).toMatchObject({ stage: { name: "stop", rule: null }, repeated: "inspect" });
     expect(stopped.ask_human).toContain(
-      "The check checkpoint is not passed (dg checkpoint check s1)",
+      "The inspect checkpoint is not passed (dg checkpoint inspect s1)",
     );
     // 止まった後に呼び直しても、点検を飛ばさない（安全側に倒れる）
-    expect((await flow(ctx, {})).stage.name).toBe("check");
-    expect((await flow(ctx, {})).repeated).toBe("check");
+    expect((await flow(ctx, {})).stage.name).toBe("inspect");
+    expect((await flow(ctx, {})).repeated).toBe("inspect");
     // 関所を通すと、次の段階に進む
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     expect((await flow(ctx, {})).stage).toMatchObject({ name: "plan", rule: 5 });
 
     // 見直しも同じ：関所を呼ばなければ見直しを返し続けて止まり、リリースには進まない
@@ -1069,13 +1095,13 @@ describe("dg flow next", () => {
     expect(remembered.last?.facts).toMatch(/^[0-9a-f]{16}$/);
     expect(Object.keys(remembered)).toEqual(["last"]);
     // 止まると返したら忘れる
-    expect((await flow(ctx, {})).repeated).toBe("check");
+    expect((await flow(ctx, {})).repeated).toBe("inspect");
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({});
     // 別の対象（チケットの指定）は別のファイルに覚えるので、Iteration の指定の続きと混ざらない
     expect((await flow(ctx, { targets: ["t1"] })).repeated).toBeNull();
     expect(
       JSON.parse(await readFile(flowLocalPath(ctx.repo.localDir, "t1"), "utf8")),
-    ).toMatchObject({ last: { stage: "check" } });
+    ).toMatchObject({ last: { stage: "inspect" } });
     // データのブランチにはコミットもまとめ待ちの変更も増えない
     expect(await data()).toBe(before);
   });
@@ -1088,26 +1114,54 @@ describe("dg flow next", () => {
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
     await pass(ctx, "assign");
     const stageName = async () => (await flow(ctx, {})).stage.name;
-    expect(await stageName()).toBe("check");
-    await pass(ctx, "check");
+    expect(await stageName()).toBe("inspect");
+    await pass(ctx, "inspect");
     expect(await stageName()).toBe("plan");
     // 流れが進むと変わるもの：着手（Status・担当）・受け入れ条件の印・段
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "in_progress" });
     await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1] });
     await runCommand(ticketUpdate, ctx, { ticket: "t1", gate: "high" });
-    expect(await stageName()).not.toBe("check");
+    expect(await stageName()).not.toBe("inspect");
     // 題を直すと、前の点検は今のチケットを見ていない
     await runCommand(ticketUpdate, ctx, { ticket: "t1", title: "A（直した）" });
-    expect(await stageName()).toBe("check");
-    await pass(ctx, "check");
-    expect(await stageName()).not.toBe("check");
+    expect(await stageName()).toBe("inspect");
+    await pass(ctx, "inspect");
+    expect(await stageName()).not.toBe("inspect");
     // Iteration にチケットが入ると、そのチケットはまだ点検していない
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t2"] });
-    expect(await stageName()).toBe("check");
+    expect(await stageName()).toBe("inspect");
     // 記録は消さずに足す（数えなくなった記録も残る）
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     const names = ctx.store.require("iteration", "s1").data.checkpoints?.map((c) => c.name);
-    expect(names).toEqual(["assign", "check", "check", "check"]);
+    expect(names).toEqual(["assign", "inspect", "inspect", "inspect"]);
+  });
+
+  it("前の名前（check・check.enter）で足した点検の記録は、ファイルを書き換えずに点検として数える（t1671）", async () => {
+    const ctx = await ready();
+    await runCommand(iterationCreate, ctx, { name: "S1" });
+    await runCommand(ticketCreate, ctx, { title: "A" });
+    await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
+    await enterStage(ctx, "inspect");
+    await pass(ctx, "inspect");
+    // 前の版の dg が書いた形にする：同じ記録（根拠も同じ）の名前だけが前の名前
+    const former = { "inspect.enter": "check.enter", inspect: "check" } as Record<string, string>;
+    const written = (ctx.store.require("iteration", "s1").data.checkpoints ?? []).map((c) => ({
+      ...c,
+      name: former[c.name] ?? c.name,
+    }));
+    await withWrite(ctx, () => ctx.store.update("iteration", "s1", { checkpoints: written }), {
+      message: "前の名前の記録にする",
+    });
+    expect(written.map((c) => c.name)).toEqual(["check.enter", "check"]);
+    // 入る関所も終わりの関所も通ったまま（点検からやり直しにならない）
+    const next = await flow(ctx, {});
+    expect(next).toMatchObject({ stage: { name: "plan" }, enter: false });
+    // 読むだけで、ファイルの名前は書き換えない
+    const kept = ctx.store.require("iteration", "s1").data.checkpoints?.map((c) => c.name);
+    expect(kept).toEqual(["check.enter", "check"]);
+    // チケットが変われば、今の名前の記録と同じく数えない
+    await runCommand(ticketUpdate, ctx, { ticket: "t1", title: "A（直した）" });
+    expect((await flow(ctx, {})).stage.name).toBe("inspect");
   });
 
   it("Iteration の指定は、Iteration にない todo を割り当ての候補にせず、割り当てを返さない", async () => {
@@ -1117,7 +1171,7 @@ describe("dg flow next", () => {
     await runCommand(ticketCreate, ctx, { title: "Iteration にない todo" });
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
     // 割り当ての関所の記録がなくても、点検から始まる。関所の根拠の候補も空
-    expect((await flow(ctx, {})).stage).toMatchObject({ name: "check", rule: 2 });
+    expect((await flow(ctx, {})).stage).toMatchObject({ name: "inspect", rule: 2 });
     expect((await pass(ctx, "assign")).checkpoint.basis).toEqual({ candidates: [] });
   });
 
@@ -1131,13 +1185,13 @@ describe("dg flow next", () => {
     expect((await flow(ctx, pair)).stage).toMatchObject({ name: "assign", tickets: ["t2"] });
     const record = await pass(ctx, "assign", pair);
     expect(record.checkpoint.basis).toEqual({ candidates: ["t2"] });
-    expect((await flow(ctx, pair)).stage.name).toBe("check");
+    expect((await flow(ctx, pair)).stage.name).toBe("inspect");
     // 対象に新しい候補が増えたら、その分だけを聞き直す（記録は s1 にあるので、対象を変えても見た候補は数える）
     await runCommand(ticketCreate, ctx, { title: "新しい候補" });
     const three = { targets: ["t1", "t2", "t3"] };
     expect((await flow(ctx, three)).stage).toMatchObject({ name: "assign", tickets: ["t3"] });
     await pass(ctx, "assign", three);
-    expect((await flow(ctx, three)).stage.name).toBe("check");
+    expect((await flow(ctx, three)).stage.name).toBe("inspect");
   });
 
   it("見直しの記録は、あとからマージされたチケットがあると数えない。見直しの直し（audit-<S>）とリリースのチケット（release-<S>）は数に入れない", async () => {
@@ -1149,7 +1203,7 @@ describe("dg flow next", () => {
       runCommand(ticketMove, ctx, { ticket, status: "done", override: "PR なし" });
     /** 点検の関所を通してから段階を求める（チケットの出入りで点検に戻るので） */
     const stageName = async () => {
-      await pass(ctx, "check");
+      await pass(ctx, "inspect");
       return (await flow(ctx, {})).stage.name;
     };
     await done("t1");
@@ -1187,17 +1241,17 @@ describe("dg flow next", () => {
     await runCommand(ticketCreate, ctx, { title: "A" });
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "PR なし" });
-    for (const stage of ["check", "audit", "release"] as const) await pass(ctx, stage);
+    for (const stage of ["inspect", "audit", "release"] as const) await pass(ctx, stage);
     expect(await flow(ctx, {})).toMatchObject({ stage: { name: "release" }, checkpoint: null });
     await runCommand(iterationClose, ctx, { iteration: "s1" });
     await runCommand(iterationReopen, ctx, { iteration: "s1" });
     const reopened = ctx.store.require("iteration", "s1").data;
     // 記録は 3 つとも残り、どれも再開より前
-    expect(reopened.checkpoints?.map((c) => c.name)).toEqual(["check", "audit", "release"]);
+    expect(reopened.checkpoints?.map((c) => c.name)).toEqual(["inspect", "audit", "release"]);
     expect(reopened.checkpoints!.every((c) => c.at < reopened.reopened_at!)).toBe(true);
     // 点検からやり直す。関所を通すたびに進み、リリースの関所ももう一度求める
-    expect((await flow(ctx, {})).stage.name).toBe("check");
-    await pass(ctx, "check");
+    expect((await flow(ctx, {})).stage.name).toBe("inspect");
+    await pass(ctx, "inspect");
     expect((await flow(ctx, {})).stage.name).toBe("audit");
     await pass(ctx, "audit");
     expect(await flow(ctx, {})).toMatchObject({
@@ -1220,7 +1274,7 @@ describe("dg flow next", () => {
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "PR なし" });
     // 再開の 1 秒前に点検の関所を通して閉じ、次の秒に再開する
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     await runCommand(iterationClose, ctx, { iteration: "s1" });
     clock = reopenAt;
     await runCommand(iterationReopen, ctx, { iteration: "s1" });
@@ -1229,9 +1283,9 @@ describe("dg flow next", () => {
     // 期待値は、テストが書いた記録と再開の時刻から求める（1 秒ずれている）
     expect(Date.parse(reopened.reopened_at!) - Date.parse(before.at)).toBe(1_000);
     // 1 秒前の記録は数えないので、点検からやり直す
-    expect((await flow(ctx, {})).stage.name).toBe("check");
+    expect((await flow(ctx, {})).stage.name).toBe("inspect");
     // 再開と同じ秒に通った点検は数えるので、見直しに進む
-    const same = await pass(ctx, "check");
+    const same = await pass(ctx, "inspect");
     expect(same.checkpoint.at).toBe(reopened.reopened_at);
     expect((await flow(ctx, {})).stage.name).toBe("audit");
   });
@@ -1251,9 +1305,11 @@ describe("dg flow next", () => {
       checkpoint: "dg --json --actor agent checkpoint assign t1 t2 --approved-by human",
     });
     // Iteration が決まらないうちは、点検などの関所は通せない（記録を書く場所がない）
-    await expect(runCommand(checkpoint, ctx, { stage: "check", ...loose })).rejects.toMatchObject({
-      code: "REJECTED",
-    });
+    await expect(runCommand(checkpoint, ctx, { stage: "inspect", ...loose })).rejects.toMatchObject(
+      {
+        code: "REJECTED",
+      },
+    );
     // 入れないと決めた：割り当ての記録はこのマシンにだけ書かれ、データには何も書かれない
     const head = () => headOf(ctx);
     const before = await head();
@@ -1276,19 +1332,22 @@ describe("dg flow next", () => {
     expect(stopped.stage.reason).toContain("No single Iteration is determined");
     // 割り当てで Iteration を決めると、そこから先の記録はその Iteration に書かれる
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1", "t2"] });
-    expect(await enterStage(ctx, "check", loose)).toMatchObject({ iteration: "s1", local: false });
-    const check = await flow(ctx, loose);
-    expect(check).toMatchObject({
-      target: { iteration: "s1" },
-      stage: { name: "check" },
-      checkpoint: "dg --json --actor agent checkpoint check t1 t2 --approved-by human",
+    expect(await enterStage(ctx, "inspect", loose)).toMatchObject({
+      iteration: "s1",
+      local: false,
     });
-    const passedCheck = (await runCommand(checkpoint, ctx, { stage: "check", ...loose }))
+    const inspect = await flow(ctx, loose);
+    expect(inspect).toMatchObject({
+      target: { iteration: "s1" },
+      stage: { name: "inspect" },
+      checkpoint: "dg --json --actor agent checkpoint inspect t1 t2 --approved-by human",
+    });
+    const passedCheck = (await runCommand(checkpoint, ctx, { stage: "inspect", ...loose }))
       .data as CheckpointResult;
     expect(passedCheck).toMatchObject({ iteration: "s1", local: false });
     expect(ctx.store.require("iteration", "s1").data.checkpoints?.map((c) => c.name)).toEqual([
-      "check.enter",
-      "check",
+      "inspect.enter",
+      "inspect",
     ]);
     expect((await flow(ctx, loose)).stage.name).toBe("plan");
   });
@@ -1339,7 +1398,7 @@ describe("dg flow next", () => {
     expect(human.commands[0]).toMatch(/^Ask a person to run dg iteration add s1 /);
     // skip に入れた段階は返さず、次の規則へ進む
     await runCommand(workflowSet, ctx, { definition: { flow: { skip: ["assign"] } } });
-    expect(await flow(ctx, { ...pair, auto: true })).toMatchObject({ stage: { name: "check" } });
+    expect(await flow(ctx, { ...pair, auto: true })).toMatchObject({ stage: { name: "inspect" } });
   });
 
   it("ラベル release-<S> のチケットだけが残れば、リリースを返し続け、点検にも計画にも見直しにも戻らない（Iteration とチケットの指定）", async () => {
@@ -1348,7 +1407,7 @@ describe("dg flow next", () => {
     await runCommand(ticketCreate, ctx, { title: "A" });
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "PR なし" });
-    for (const stage of ["check", "audit"] as const) await pass(ctx, stage);
+    for (const stage of ["inspect", "audit"] as const) await pass(ctx, stage);
     expect((await flow(ctx, {})).stage.name).toBe("release");
     // リリースの手順が 2 つのチケットを起票しても（Iteration のチケットが増えても）、点検にも見直しにも戻らない
     await runCommand(ticketCreate, ctx, {
@@ -1373,8 +1432,8 @@ describe("dg flow next", () => {
     expect((await flow(ctx, { targets: ["t1"] })).stage.name).toBe("release");
     // release-<S> でない todo が入れば、点検してから今までどおり計画する
     await runCommand(ticketCreate, ctx, { title: "B", iteration: "s1" });
-    expect((await flow(ctx, {})).stage.name).toBe("check");
-    await pass(ctx, "check");
+    expect((await flow(ctx, {})).stage.name).toBe("inspect");
+    await pass(ctx, "inspect");
     expect((await flow(ctx, {})).stage).toMatchObject({ name: "plan", rule: 5, tickets: ["t4"] });
   });
 
@@ -1386,10 +1445,10 @@ describe("dg flow next", () => {
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1", "t2"] });
     const byTicket = await flow(ctx, { targets: ["t1"] });
     expect(byTicket.target).toEqual({ iteration: "s1", tickets: ["t1"] });
-    expect(byTicket.stage.name).toBe("check");
+    expect(byTicket.stage.name).toBe("inspect");
     expect(byTicket.warnings).toEqual([]);
     // Iteration の指定で通した点検の記録は、チケットの指定の流れでも数える（会話・人・マシンをまたいで続きから進む）
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     expect((await flow(ctx, { targets: ["t1"] })).stage.name).toBe("plan");
     // チケットの並びが違っても同じ対象。解決した ID を並べ替えた鍵で、止まる判定を覚える
     expect((await flow(ctx, { targets: ["t1", "t2"] })).repeated).toBeNull();
@@ -1408,11 +1467,11 @@ describe("dg flow next", () => {
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1", "t2", "t3"] });
     await runCommand(planCreate, ctx, { tickets: ["t1", "t2", "t3"] });
     await runCommand(planApprove, ctx, { plan: "p1" });
-    const checked = await flow(ctx, { gate: "free" });
-    expect(checked.stage.name).toBe("check");
+    const inspected = await flow(ctx, { gate: "free" });
+    expect(inspected.stage.name).toBe("inspect");
     // 点検の段階には段を付ける行を入れない
-    expect(checked.commands.join(" ")).not.toContain("--gate");
-    await pass(ctx, "check");
+    expect(inspected.commands.join(" ")).not.toContain("--gate");
+    await pass(ctx, "inspect");
     const work = await flow(ctx, { gate: "free" });
     expect(work.stage.name).toBe("work");
     // 段を下げるのは Core の固定で人だけなので、エージェントが打つコマンドでなく、人に頼む文を返す
@@ -1450,11 +1509,11 @@ describe("dg flow next", () => {
     await runCommand(planApprove, ctx, { plan: "p1" });
     await runCommand(workflowSet, ctx, { definition: { wip: { in_progress: 1 } } });
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "in_progress" });
-    const check = await flow(ctx, { no_assign: true });
-    expect(check.stage.name).toBe("check");
+    const inspect = await flow(ctx, { no_assign: true });
+    expect(inspect.stage.name).toBe("inspect");
     // 着手しない段階では、上限ちょうどの列は超えていない
-    expect(check.warnings.some((w) => w.includes("WIP limit"))).toBe(false);
-    await pass(ctx, "check");
+    expect(inspect.warnings.some((w) => w.includes("WIP limit"))).toBe(false);
+    await pass(ctx, "inspect");
     const work = await flow(ctx, { no_assign: true });
     expect(work.stage.name).toBe("work");
     expect(work.warnings).toContain(
@@ -1479,7 +1538,7 @@ describe("dg flow next", () => {
     for (const ticket of ["t1", "t2"]) {
       await runCommand(ticketMove, ctx, { ticket, status: "in_progress" });
     }
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     const work = await flow(ctx, { no_assign: true });
     expect(work.stage.name).toBe("work");
     expect(work.warnings.some((w) => w.includes("WIP limit"))).toBe(false);
@@ -1500,10 +1559,10 @@ describe("dg flow next", () => {
         flow: {
           "verify-staging": {
             decide: "always_ask",
-            after: "check",
+            after: "inspect",
             guide: "docs/flow/verify-staging.md",
           },
-          notify: { decide: "ask_unless_auto", after: "check", guide: "docs/flow/missing.md" },
+          notify: { decide: "ask_unless_auto", after: "inspect", guide: "docs/flow/missing.md" },
         },
       },
     });
@@ -1512,13 +1571,13 @@ describe("dg flow next", () => {
       path.join(ctx.repo.topLevel, "docs/flow/verify-staging.md"),
       "# Verify on staging\n\nDeploy {{git.base_branch}} and ask a person to look.\n",
     );
-    // 点検を終えるまでは点検。終えると、計画の前に check のあとの段階を書いた順に返す
-    expect((await flow(ctx, {})).stage.name).toBe("check");
-    await pass(ctx, "check");
+    // 点検を終えるまでは点検。終えると、計画の前に inspect のあとの段階を書いた順に返す
+    expect((await flow(ctx, {})).stage.name).toBe("inspect");
+    await pass(ctx, "inspect");
     for (const stage of ["verify-staging", "notify"]) await enterStage(ctx, stage);
     const verify = await flow(ctx, { auto: true });
     expect(verify).toMatchObject({
-      stage: { name: "verify-staging", rule: null, after: "check", plan: null, tickets: [] },
+      stage: { name: "verify-staging", rule: null, after: "inspect", plan: null, tickets: [] },
       repeated: null,
       // 手順の文書は書いたまま返す（config の値は埋めない）。読み直すのは path のファイル
       guide: {
@@ -1553,7 +1612,7 @@ describe("dg flow next", () => {
     await pass(ctx, "verify-staging");
     const notify = await flow(ctx, { auto: true });
     expect(notify).toMatchObject({
-      stage: { name: "notify", after: "check" },
+      stage: { name: "notify", after: "inspect" },
       guide: { topic: "notify", text: "", command: null, path: "docs/flow/missing.md" },
       // ask_unless_auto は --auto なら聞かずに通す
       checkpoint: "dg --json --actor agent checkpoint notify s1 --auto",
@@ -1566,7 +1625,7 @@ describe("dg flow next", () => {
     expect((await flow(ctx, {})).stage).toMatchObject({ name: "plan", rule: 5 });
     // 独自の段階の記録も、同梱の段階と同じ Iteration の checkpoints に足される
     expect(ctx.store.require("iteration", "s1").data.checkpoints?.map((c) => c.name)).toEqual([
-      "check",
+      "inspect",
       "verify-staging.enter",
       "notify.enter",
       "verify-staging",
@@ -1588,7 +1647,7 @@ describe("dg flow next", () => {
       },
     });
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "PR なし" });
-    for (const stage of ["check", "audit", "release"] as const) await pass(ctx, stage);
+    for (const stage of ["inspect", "audit", "release"] as const) await pass(ctx, stage);
     // 閉じるまではリリースを返し続け、release のあとの段階を返さない
     expect((await flow(ctx, {})).stage.name).toBe("release");
     await runCommand(iterationClose, ctx, { iteration: "s1" });
@@ -1607,7 +1666,7 @@ describe("dg flow next", () => {
     const s1 = ctx.store.require("iteration", "s1").data;
     expect(s1.status).toBe("closed");
     expect(s1.checkpoints?.map((c) => c.name)).toEqual([
-      "check",
+      "inspect",
       "audit",
       "release",
       "announce",
@@ -1623,24 +1682,28 @@ describe("dg flow next", () => {
     await runCommand(iterationAdd, base, { iteration: "s1", tickets: ["t1"] });
     await runCommand(workflowSet, base, {
       definition: {
-        flow: { verify: { decide: "anyone", after: "check", guide: "docs/verify.md" } },
+        flow: { verify: { decide: "anyone", after: "inspect", guide: "docs/verify.md" } },
       },
     });
     await mkdir(path.join(base.repo.topLevel, "docs"), { recursive: true });
     await writeFile(path.join(base.repo.topLevel, "docs/verify.md"), "Verify it.\n");
-    await writeFile(path.join(base.repo.topLevel, "docs/check-notes.md"), "点検の補足\n");
+    await writeFile(path.join(base.repo.topLevel, "docs/inspect-notes.md"), "点検の補足\n");
     const ctx: CommandContext = {
       ...base,
-      config: configSchema.parse({ guide: { notes: { check: "docs/check-notes.md" } } }),
+      config: configSchema.parse({ guide: { notes: { inspect: "docs/inspect-notes.md" } } }),
     };
-    for (const stage of ["check", "verify"]) await enterStage(ctx, stage);
+    for (const stage of ["inspect", "verify"]) await enterStage(ctx, stage);
     // 同梱の段階：手順の節の見出しの直後に補足が入る
-    const check = await flow(ctx, {});
-    expect(check.stage.name).toBe("check");
-    expect(check.guide.text.split("\n").slice(0, 3)).toEqual(["## Check steps", "", "点検の補足"]);
-    expect(check.warnings).toEqual([]);
+    const inspect = await flow(ctx, {});
+    expect(inspect.stage.name).toBe("inspect");
+    expect(inspect.guide.text.split("\n").slice(0, 3)).toEqual([
+      "## Inspect steps",
+      "",
+      "点検の補足",
+    ]);
+    expect(inspect.warnings).toEqual([]);
     // 独自の段階：文書の本文だけ
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     const verify = await flow(ctx, {});
     expect(verify.stage.name).toBe("verify");
     expect(verify.guide.text).toBe("Verify it.");
@@ -1670,16 +1733,16 @@ describe("dg flow next", () => {
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "PR なし" });
     // enter が anyone の点検も入る関所を返す。承認は求めず、--auto の流れでもコマンドに何も付かない
     const open = {
-      stage: { name: "check" },
+      stage: { name: "inspect" },
       enter: true,
       guide: { topic: "all", sections: ["Entering a stage"] },
       commands: [],
-      checkpoint: "dg --json --actor agent checkpoint check s1 --enter",
+      checkpoint: "dg --json --actor agent checkpoint inspect s1 --enter",
       approval: {
         required: false,
         what: null,
         auto_ok: false,
-        value: "flow.check.enter: anyone",
+        value: "flow.inspect.enter: anyone",
         agent: "allow",
       },
       ask_human: null,
@@ -1691,15 +1754,15 @@ describe("dg flow next", () => {
       ...ctx,
       actor: { ...ctx.actor, kind: "agent", id: "eiki/agent" },
     };
-    const entered = (await pass(agent, "check", { enter: true })).checkpoint;
-    expect(entered).toMatchObject({ name: "check.enter", by: "eiki/agent" });
+    const entered = (await pass(agent, "inspect", { enter: true })).checkpoint;
+    expect(entered).toMatchObject({ name: "inspect.enter", by: "eiki/agent" });
     expect(entered).not.toHaveProperty("approved_by");
     expect(await flow(ctx, {})).toMatchObject({
-      stage: { name: "check" },
+      stage: { name: "inspect" },
       enter: false,
-      guide: { topic: "check" },
+      guide: { topic: "inspect" },
     });
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
 
     // 見直し（always_ask）：中身の手（手順・コマンド・終わりの関所）でなく、入る関所だけを返す。--auto でも聞く
     const entering = await flow(ctx, { auto: true });
@@ -1799,8 +1862,8 @@ describe("dg flow next", () => {
       checkpoint: "dg --json --actor agent checkpoint release s1 --approved-by human",
     });
     expect(ctx.store.require("iteration", "s1").data.checkpoints?.map((c) => c.name)).toEqual([
-      "check.enter",
-      "check",
+      "inspect.enter",
+      "inspect",
       "audit.enter",
       "audit",
       "verify.enter",
@@ -1821,16 +1884,16 @@ describe("dg flow next", () => {
       definition: { flow: { audit: { enter: "always_ask", decide: "always_ask" } } },
     });
     await runCommand(ticketMove, ctx, { ticket: "t1", status: "done", override: "PR なし" });
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     await pass(ctx, "audit", { enter: true });
     expect(await flow(ctx, {})).toMatchObject({ stage: { name: "audit" }, enter: false });
     await runCommand(iterationClose, ctx, { iteration: "s1" });
     await runCommand(iterationReopen, ctx, { iteration: "s1" });
     const reopened = ctx.store.require("iteration", "s1").data;
     // 記録は残り、どれも再開より前（期待値は、書かれた記録と再開の時刻から求める）
-    expect(reopened.checkpoints?.map((c) => c.name)).toEqual(["check", "audit.enter"]);
+    expect(reopened.checkpoints?.map((c) => c.name)).toEqual(["inspect", "audit.enter"]);
     expect(reopened.checkpoints!.every((c) => c.at < reopened.reopened_at!)).toBe(true);
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     expect(await flow(ctx, {})).toMatchObject({ stage: { name: "audit" }, enter: true });
     await pass(ctx, "audit", { enter: true });
     expect(await flow(ctx, {})).toMatchObject({ stage: { name: "audit" }, enter: false });
@@ -1882,7 +1945,7 @@ describe("dg flow next", () => {
       definition: {
         flow: {
           assign: { enter: "anyone", decide: "always_ask" },
-          check: { enter: "anyone", decide: "always_ask" },
+          inspect: { enter: "anyone", decide: "always_ask" },
           audit: { enter: "anyone", decide: "always_ask" },
           release: { enter: "anyone", decide: "always_ask" },
           verify: {
@@ -1899,17 +1962,17 @@ describe("dg flow next", () => {
 
     // 割り当て：終えた割り当てに戻らない。あとから増えた候補で戻るときも、中身の手を返す
     await pass(ctx, "assign", { targets: ["t1", "t2"] });
-    expect((await flow(ctx, { targets: ["t1", "t2"] })).stage.name).toBe("check");
+    expect((await flow(ctx, { targets: ["t1", "t2"] })).stage.name).toBe("inspect");
     expect(await flow(ctx, { targets: ["t1", "t2", "t3"] })).toMatchObject({
       stage: { name: "assign", tickets: ["t3"] },
       enter: false,
     });
     // 点検：終えた点検に戻らない。チケットが変わって戻るときも、中身の手を返す
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     expect((await flow(ctx, {})).stage.name).toBe("plan");
     await runCommand(ticketUpdate, ctx, { ticket: "t1", title: "A（直した）" });
-    expect(await flow(ctx, {})).toMatchObject({ stage: { name: "check" }, enter: false });
-    await pass(ctx, "check");
+    expect(await flow(ctx, {})).toMatchObject({ stage: { name: "inspect" }, enter: false });
+    await pass(ctx, "inspect");
     // 見直しと独自の段階：終えた段階に戻らない。あとからマージされて見直しに戻るときも、中身の手を返す
     await done("t1");
     await pass(ctx, "audit");
@@ -1918,7 +1981,7 @@ describe("dg flow next", () => {
     expect((await flow(ctx, {})).stage.name).toBe("release");
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t4"] });
     await done("t4");
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     expect(await flow(ctx, {})).toMatchObject({ stage: { name: "audit" }, enter: false });
     await pass(ctx, "audit");
     // リリース：関所を通した後は、閉じるまで中身の手を返す
@@ -1964,7 +2027,7 @@ describe("dg flow next", () => {
     await runCommand(iterationCreate, ctx, { name: "S1" });
     await runCommand(ticketCreate, ctx, { title: "A" });
     await runCommand(iterationAdd, ctx, { iteration: "s1", tickets: ["t1"] });
-    await pass(ctx, "check");
+    await pass(ctx, "inspect");
     await pass(ctx, "audit", { enter: true });
     await pass(ctx, "audit");
     const log = (await runCommand(history, ctx, { iteration: "s1" })).data;
@@ -1974,7 +2037,7 @@ describe("dg flow next", () => {
         e.changes.filter((c) => c.field === "checkpoint").map((c) => [c.to, e.subject]),
       );
     expect(passedStages).toEqual([
-      ["check", "Checkpoint check of s1"],
+      ["inspect", "Checkpoint inspect of s1"],
       // 入る関所の記録は <段階>.enter の名前で出る
       ["audit.enter", "Checkpoint audit.enter of s1"],
       ["audit", "Checkpoint audit of s1"],

@@ -12,7 +12,7 @@ Skill は Claude Code 向けです。普通の言葉で頼むか、コマンド�
 | ----------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ----------------------- |
 | `dgimport`  | 会話・計画・設計書を、承認を得てチケットにする                                                                           | 「この検討をチケットにして」      | `/dgimport`             |
 | `dgassign`  | チケットを Iteration か Epic に入れる（承認を得てから）                                                                  | 「これをスプリントに入れて」      | `/dgassign s3`          |
-| `dgcheck`   | チケット・Epic・Iteration・Plan の食い違いを見つけ、直す                                                                 | 「s3 のチケットを点検して」       | `/dgcheck s3`           |
+| `dginspect` | チケット・Epic・Iteration・Plan の食い違いを見つけ、直す                                                                 | 「s3 のチケットを点検して」       | `/dginspect s3`         |
 | `dgplan`    | チケットの進める順を決め、承認待ちの Plan に記録する                                                                     | 「s3 を計画して」                 | `/dgplan s3`            |
 | `dgwork`    | 承認した Plan を ready・承認後のマージ・片付けまで進める（PR を使わない形は[PR を使わずに進める](#pr-を使わずに進める)） | 「p3 を進めて」                   | `/dgwork p3`            |
 | `dgall`     | Iteration かチケットを、割り当てからリリースまで一つの流れで進める                                                       | 「s3 を自動でリリースまで進めて」 | `/dgall s3 --auto`      |
@@ -47,8 +47,8 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 | 段             | 判定する条件                                              |
 | -------------- | --------------------------------------------------------- |
-| `high`（既定） | 検査と独立した見直しを含むすべて                          |
-| `low`          | 見直しと手直しの回数の上限を除く（検査はする）            |
+| `high`（既定） | 検証と独立した見直しを含むすべて                          |
+| `low`          | 見直しと手直しの回数の上限を除く（検証はする）            |
 | `free`         | PR が開いていることだけ（マージのときは衝突しないことも） |
 
 段はチケット詳細か `dg ticket update <id> --gate <段>` で付ける。`/dgall`・`/dgwork` に `--gate-high`・`--gate-low`・`--gate-free` を付けると、対象のチケットの段を指定する（付けなければ各チケットの段のまま）。段を上げるのはその場で反映する。段を下げる（high → low → free）のは人だけができる。エージェントの呼び出しを dg が拒否するので、流れはチケットごとに `dg ticket update <id> --gate <段>` を打つよう人に頼んで待つ。条件の細部は `dg gate --help`。
@@ -124,9 +124,9 @@ PR を使わない（`review.mode: local`）ボードでは、`dg merge` が統�
 
 **図 2.** 流れの段階（`flow`）
 
-![流れの段階は assign・check・plan・work・audit・release・retro の順に進む。work 以外の段階には誰が決めるかを書く flow の鍵があり、work は境目に従う。plan と work を除く段階には入る関所もあり、enter がその段階に入るのを誰が決めるかを決める。flow.skip に挙げた段階は飛ばす。独自の段階は after に書いた同梱の段階の後に入る](images/workflow-flow.ja.svg)
+![流れの段階は assign・inspect・plan・work・audit・release・retro の順に進む。work 以外の段階には誰が決めるかを書く flow の鍵があり、work は境目に従う。plan と work を除く段階には入る関所もあり、enter がその段階に入るのを誰が決めるかを決める。flow.skip に挙げた段階は飛ばす。独自の段階は after に書いた同梱の段階の後に入る](images/workflow-flow.ja.svg)
 
-`flow` の同梱の段階には、段階の終わりの関所を誰が決めるかの値を 1 つ書く（`release: human_only`）か、`enter` と `decide` の 2 つの鍵を書く（`release: { enter: always_ask, decide: human_only }`）。値 1 つの書き方は `decide` の省略形。`enter` は、その段階に入るのを誰が決めるかを表す。`enter` を書けるのは `assign`・`check`・`audit`・`release`・`retro` と独自の段階で、`plan` と `work` には書けず、書くと `dg workflow validate` が指摘する。
+`flow` の同梱の段階には、段階の終わりの関所を誰が決めるかの値を 1 つ書く（`release: human_only`）か、`enter` と `decide` の 2 つの鍵を書く（`release: { enter: always_ask, decide: human_only }`）。値 1 つの書き方は `decide` の省略形。`enter` は、その段階に入るのを誰が決めるかを表す。`enter` を書けるのは `assign`・`inspect`・`audit`・`release`・`retro` と独自の段階で、`plan` と `work` には書けず、書くと `dg workflow validate` が指摘する。
 
 v1.10.0 までの dg は `enter` を読めない。そのため `enter` を書く前に、そのボードを読むすべての `dg` を更新する。dg がいつ `enter` を書くかは `dg workflow show --help` にある。
 
@@ -274,7 +274,7 @@ dg init --data-remote git@github.com:acme/kanban.git --data-branch deguboard-api
 
 ラベルは、チームが軸を決めるまでは自由な文字列。軸は、チケットのラベルが従う見方で、`area`（触る部分）や `kind`（変更の種類）のように決める。語彙は、軸ごとのラベルの一覧で、ラベルごとに説明を持つ。どちらも使わなくてよく、軸のないカンバンは今までどおりに動く。
 
-- **軸**：チームの `config.yaml` の `labels.axes` に置き、個人の上書きはない。`dg label axis set <名前> --description "<説明>"` で軸を足すか説明を変え、`dg label axis remove <名前>` で語彙の残っていない軸を消す。`dg label axis list --candidates` が dg の持つ候補を出す。`/dgcheck` は、軸を決めていないカンバンに一度だけ軸を勧める。使わないと決めたことは `dg label axis remove --all` で残す。`dg config set` と設定画面では書けない
+- **軸**：チームの `config.yaml` の `labels.axes` に置き、個人の上書きはない。`dg label axis set <名前> --description "<説明>"` で軸を足すか説明を変え、`dg label axis remove <名前>` で語彙の残っていない軸を消す。`dg label axis list --candidates` が dg の持つ候補を出す。`/dginspect` は、軸を決めていないカンバンに一度だけ軸を勧める。使わないと決めたことは `dg label axis remove --all` で残す。`dg config set` と設定画面では書けない
 - **語彙**：データのブランチの `labels.yaml` に置くので、2 台で同時に足したラベルは競合せずにマージされる。`dg label add <名前> --axis <軸> --description "<説明>"` でラベルを足し、`dg label update <名前> --description "<説明>"` で説明を変え、`dg label remove <名前>` でどのチケットにも付いていないラベルを消す
 - **統合と改名**：`dg label merge <元>... <行き先>` で、ラベルを最後の名前にまとめ、元の名前を持つチケットを done・abandoned も含めてすべて、1 回の書き込みで書き換える。最後の名前が新しければ `--axis` と `--description` で作るので、改名は新しい名前への統合として行う。元の名前は統合の記録として `labels.yaml` に残る（`dg label list --merged`）
 - **名前**：名前は 1 つの軸だけに属し、日本語など ASCII のほかの文字も使える。小文字にそろえる規則、拒む名前、手順が付ける名前（語彙ではない）は `dg label add --help` にある
@@ -295,7 +295,7 @@ Run のいくつかの値は、エージェントの会話記録から数えま�
 | 使用量（トークン）とモデル                 | Claude Code                    |
 | ツールの回数（失敗した呼び出しの数を含む） | Claude Code                    |
 | 親の依頼を待った秒数                       | Claude Code                    |
-| 検査とテストを前景で回した秒数             | Claude Code                    |
+| 検証とテストを前景で回した秒数             | Claude Code                    |
 
 ほかのエージェントの Run も記録します。使用量（トークン）は空のままです。モデルは `dg run start` か `dg run finish` に `--model` で渡したときだけ記録し、渡さなければ空のままです。Run を閉じるときに、取り込めなかった値があると警告します。
 
@@ -307,9 +307,9 @@ dg config set metrics.read_transcripts false
 
 設定はチームで共有されます。自分のマシンだけ止めるときは `DEGUBOARD_NO_TRANSCRIPTS=1` を設定します。
 
-検査とテストに数えるのは、`verify` のコマンドと `dg gate <場面>` です。ほかのコマンドも数えるには、`metrics.check_commands` にカンマで区切って並べます（例：`dg config set metrics.check_commands "mise run test"`）。コマンドの見分け方は `metrics.check_commands` の説明（`dg config show --fields`）にあります。値は `dg metrics show` が集計します。
+検証とテストに数えるのは、`verify` のコマンドと `dg gate <場面>` です。ほかのコマンドも数えるには、`metrics.check_commands` にカンマで区切って並べます（例：`dg config set metrics.check_commands "mise run test"`）。コマンドの見分け方は `metrics.check_commands` の説明（`dg config show --fields`）にあります。値は `dg metrics show` が集計します。
 
-この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `verify_runs` も持ちます。`dg ready`・`dg merge` が実際に回して通った検証ごとの、最後の 1 回の場面・名前・コマンド・コミット・秒数・時刻です。会話記録を読まずに記録してチームで共有します。何を数えて何を数えないかは `dg ticket show --help` にあります。
+この秒数は、Run の間に回した検証のすべての回を足したものなので、検証が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `verify_runs` も持ちます。`dg ready`・`dg merge` が実際に回して通った検証ごとの、最後の 1 回の場面・名前・コマンド・コミット・秒数・時刻です。会話記録を読まずに記録してチームで共有します。何を数えて何を数えないかは `dg ticket show --help` にあります。
 
 ## 承認待ちの通知
 
