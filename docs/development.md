@@ -19,7 +19,7 @@ mise run dg -- hooks install   # .claude/settings.local.json に、mise の node
 mise run dg -- hooks check     # 新しいセッションで、フックが入っていて dg が受け取っていることを確かめる
 ```
 
-`screen:vscode`（全体の検査と、画面か依存を変えるときの見直しの前の検査が回す）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `screen:vscode` の説明。
+`screen:vscode`（全体の検証と、画面か依存を変えるときの見直しの前の検証が回す）は、VS Code 本体を初回に `.vscode-test/` へ自分で落とす。画面のない機（SSH 先など）では Xvfb が要る（Debian/Ubuntu は `apt install xvfb`）。細部は [mise.toml](../mise.toml) の `screen:vscode` の説明。
 
 Skill とフックは各自のマシンで入れ、追跡しない（`.claude/.gitignore`）。フックは `.claude/settings.local.json` に書く。命令は node と `dg.js` の絶対パスなので、Claude Code の環境の PATH に node や `dg` がなくても動く。mise.toml の node の版を上げたら、`mise run dg -- hooks install` をやり直す（古い node のパスは `dg hooks check` が gone と警告する）。clone を移したときもやり直す。
 
@@ -78,13 +78,13 @@ mise run dg -- guide done      # マージ後の後始末
 
   マージで消えなかった worktree とブランチ（人が GitHub の画面でマージしたときなど）は、チケットを done にする `dg sync` が消す。未コミットの変更やマージしていないコミットが残るものは消さず、理由と消し方を warnings に出すので、要るものを退避してから手で消す
 
-- 全体の検査（`mise run verify:full`）は、マージの検査（ready と merge の場面の検証）とは別に、audit・release・publish の場面の検証として dg が回す（割り当ては `dg workflow show`。`scan` は publish にだけ足す）。マージの検査は全体を回さず、変えたファイルに関わらないテストと画面のテストの失敗が base に入りうるので、ここで見つける（判断と引き受けるリスクは [ADR-026](adr/ADR-026-guard-pr-and-data.md) と [ADR-008](adr/ADR-008-tech-stack.md)）
+- 全体の検証（`mise run verify:full`）は、マージの検証（ready と merge の場面で回す）とは別に、audit・release・publish の場面で dg が回す（割り当ては `dg workflow show`。`scan` は publish にだけ足す）。マージの検証は全体を回さず、変えたファイルに関わらないテストと画面のテストの失敗が base に入りうるので、ここで見つける（判断と引き受けるリスクは [ADR-026](adr/ADR-026-guard-pr-and-data.md) と [ADR-008](adr/ADR-008-tech-stack.md)）
   - audit の前：`mise run dg -- gate audit <Iteration>` が base の先端で回す。通るまで、audit の関所（入る関所と終わりの関所）は拒まれる
   - リリースの前：`mise run dg -- gate release <チケット>` が版を上げる PR の先端で、`mise run dg -- gate publish <Iteration>` がマージ後の base の先端で回す（[「リリース」](#リリース)）
 
   dg は検証を base の先端か PR の先端の worktree で回し、通った結果をこのマシンに覚える（`verify:full` は tree が同じなら使い回し、`scan` は毎回回す。細部は `dg gate --help`）。手で `mise run verify:full` を回しても、関所は通らない。
 
-  全体が落ちたら、人に報告して起票し、直す PR か、原因のマージを戻す PR だけを先に進める。その PR は、マージの検査に加えて `mise run dg -- gate release <チケット>` を通す。base の先端で全体が通るまで、その base へのほかの PR はマージしない（壊れた base に重ねると、どのマージが原因かを絞りにくくなり、戻すのも難しくなる）
+  全体が落ちたら、人に報告して起票し、直す PR か、原因のマージを戻す PR だけを先に進める。その PR は、マージの検証に加えて `mise run dg -- gate release <チケット>` を通す。base の先端で全体が通るまで、その base へのほかの PR はマージしない（壊れた base に重ねると、どのマージが原因かを絞りにくくなり、戻すのも難しくなる）
 
   `scan`（依存の脆弱性）が落ちたときは、マージは止めず、公開を止める。コードが同じでも新しい脆弱性が公開されれば落ちるもので、base が壊れたのではないため。人に報告して起票し、直した版があれば依存を上げる（手順は[「ビルドとテスト」](#ビルドとテスト)）。直した版がなく、人が受け入れると決めた脆弱性だけは、`pnpm-workspace.yaml` の `audit.ignore` に GHSA の ID を足し、受け入れた理由と外す条件（直した版が出たら、など）をその行のコメントに書く。エージェントは、人の承認なしに例外を足さない
 
@@ -197,11 +197,11 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 # 版を上げる PR の作業ブランチで
 mise run release:version -- <版>    # 版を揃え、コミットする
 mise run dg -- gate push <チケット ID>   # push の前の検証
-mise run dg -- gate release <チケット ID>   # push した先端で、全体の検査（verify:full）。先端が変わったら回し直す
-# PR を dg ready で開き（マージの検査が回る）、リリースの関所を通して、マージする
+mise run dg -- gate release <チケット ID>   # push した先端で、全体の検証（verify:full）。先端が変わったら回し直す
+# PR を dg ready で開き（マージの検証が回る）、リリースの関所を通して、マージする
 
 # マージ後に（どの worktree からでもよい。dg が main の先端の一時の worktree で回す）
-mise run dg -- gate publish <Iteration>   # 全体の検査（PR の先端と tree が同じなら回し直さない）と、依存の脆弱性（scan。毎回回す）
+mise run dg -- gate publish <Iteration>   # 全体の検証（PR の先端と tree が同じなら回し直さない）と、依存の脆弱性（scan。毎回回す）
 
 # 通ったら、マージ後の main の先端を checkout した clean な worktree で
 git tag v<版> && git push origin v<版>
@@ -211,24 +211,24 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 # 人が GitHub の Actions の画面で承認すると、ワークフローが Marketplace に出す
 ```
 
-公開するコードと同じ tree で、全体の検査（`verify:full`）と `scan` が必ず通っているようにする。マージの検査は全体を回さないので、release と publish の場面の検証として dg が回す。通さずに公開する道は作らない。
+公開するコードと同じ tree で、全体の検証（`verify:full`）と `scan` が必ず通っているようにする。マージの検証は全体を回さないので、release と publish の場面で dg が回す。通さずに公開する道は作らない。
 
 - **PR の作業**：`dg gate release <チケット>` を、push した先端で通す。通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で回し直す。通っていなければ、リリースの関所（`dg checkpoint release`）が拒む。関所を通す前に PR がマージされたときは、PR を作り直さず、同じコマンドを done のチケットに打つ（マージ後の base の先端で回す）
-- **`dg ready`・`dg merge`**：マージの検査（ready と merge の場面の検証）を回す。全体の検査の代わりには数えない
-- **マージ後**：タグを打つ前に `dg gate publish <Iteration>` を通す。main の tree が、`dg gate release` が通った先端の tree と同じなら、全体の検査は回し直さず、`scan` だけを回す。違うとき（検査の後に base を取り込み、回し直していないときなど）は、main の先端で全体の検査も回す。落ちたらタグを打たず、[「チケットと作業の流れ」](#チケットと作業の流れ)の全体が落ちたときの決まりに従う
+- **`dg ready`・`dg merge`**：マージの検証（ready と merge の場面に割り当てたもの）を回す。全体の検証の代わりには数えない
+- **マージ後**：タグを打つ前に `dg gate publish <Iteration>` を通す。main の tree が、`dg gate release` が通った先端の tree と同じなら、全体の検証は回し直さず、`scan` だけを回す。違うとき（検証の後に base を取り込み、回し直していないときなど）は、main の先端で全体の検証も回す。落ちたらタグを打たず、[「チケットと作業の流れ」](#チケットと作業の流れ)の全体が落ちたときの決まりに従う
 
 `scan` を公開の直前に毎回回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。`scan` が落ちたときは、ほかの PR のマージは止めないが、公開は止める。直すか、人が受け入れて例外に書く PR（書き方は[「チケットと作業の流れ」](#チケットと作業の流れ)）をマージしてから、その main の先端で `dg gate publish <Iteration>` を通して公開する。
 
 `mise run scan`（`pnpm audit --prod`）は lockfile に入った依存だけを見る。MCP の SDK が中に束ねて配るパッケージ（`packages/vscode/inlined-licenses.txt` の `## ` の一覧。ajv など）は lockfile に入らないので、対象に入らない。確かめるには、その一覧の名前と版を一時のディレクトリで lockfile にして `npm audit` を回す（`npm install --package-lock-only --ignore-scripts <名前>@<版> …` のあとで `npm audit`。pnpm のままでは見えない）。直すのは束ねている SDK を上げること（依存を上げる手順は「[ビルドとテスト](#ビルドとテスト)」の節）で、上げて一覧と違う版になったら、ビルドが止まるので、一覧も同じ PR で直す。
 
-GitHub Release の本文（`<本文>`）は利用者向けに書く（言語は [CLAUDE.md の「コードの規約」](../CLAUDE.md#コードの規約)）。内部の識別子（チケット・Iteration・Epic・Plan の ID、要件番号、ADR 番号）と、利用者に効果のない変更（テスト、検査の結果、内部の作り替え、開発ツール、貢献者向けの文書）は書かない。残すのは、利用者に見える変化、互換性を壊す変更と移行の手順、セキュリティの修正、動かす条件の変化、利用者向け文書の変更、導入の方法と SHA256 の確かめ方。内部の変更でも利用者に効果があれば、その効果として書く。
+GitHub Release の本文（`<本文>`）は利用者向けに書く（言語は [CLAUDE.md の「コードの規約」](../CLAUDE.md#コードの規約)）。内部の識別子（チケット・Iteration・Epic・Plan の ID、要件番号、ADR 番号）と、利用者に効果のない変更（テスト、検証の結果、内部の作り替え、開発ツール、貢献者向けの文書）は書かない。残すのは、利用者に見える変化、互換性を壊す変更と移行の手順、セキュリティの修正、動かす条件の変化、利用者向け文書の変更、導入の方法と SHA256 の確かめ方。内部の変更でも利用者に効果があれば、その効果として書く。
 
 リリースのチケットを 2 つに分けて起票し進める手順（起票の時期は Iteration の確認である `dg guide release` の手順 1「Check that all are done」のあと、分け方と進め方は手順 3）は `dg guide release` に従う。ここには、このリポジトリで受け入れ条件に入れるものだけを書く。
 
 - **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、PR の先端で `dg gate release <チケット>` が通る。
 - **タグと公開のチケット**（PR を持たない）：タグを打つ前に `dg gate publish <Iteration>` が通った、マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が上の Release の本文の規約（言語を含む）に沿う、人がワークフローの実行を承認し、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。前の Release のタグから `publish-extension.yml` が変わっているとき（`git diff v<前の版> -- .github/workflows/publish-extension.yml` で見る。mise や action の版を上げたときなど）は、変えた後の公開が通ることも、ここで初めて確かめることとして受け入れ条件に書く。
 
-VSIX を添付してから公開する。公開したときだけ `.github/workflows/publish-extension.yml` が走り、人の承認を待ってから、その Release に添付した `deguboard-vscode.vsix` を落として、版がタグと合えば Marketplace に出す（`vsce publish --oidc`）。build と検査はしないので、上の検査を通した VSIX を添付する（判断は [ADR-008](adr/ADR-008-tech-stack.md)）。pre-release の Release は出さず、あとで正式な Release に変えても出ない（出すなら、その Release を消して下書きから作り直して公開する）。
+VSIX を添付してから公開する。公開したときだけ `.github/workflows/publish-extension.yml` が走り、人の承認を待ってから、その Release に添付した `deguboard-vscode.vsix` を落として、版がタグと合えば Marketplace に出す（`vsce publish --oidc`）。build と検証はしないので、上の検証を通した VSIX を添付する（判断は [ADR-008](adr/ADR-008-tech-stack.md)）。pre-release の Release は出さず、あとで正式な Release に変えても出ない（出すなら、その Release を消して下書きから作り直して公開する）。
 
 承認は、人が GitHub の画面でする（承認者は公開した本人でもよい。エージェントは `gh` で代わりに承認しない）。リポジトリの Actions で `publish-extension` の実行を開き、Release のタグと添付の VSIX が出すつもりのものか確かめてから、Review deployments で `marketplace` を選んで Approve and deploy を押す。違っていたら Reject を押す（ワークフローは失敗で終わり、Marketplace には出ない。公開した Release は残るので、別に片付ける）。待てるのは 30 日まで。この承認が防ぐものと防がないものは、ワークフローのコメントに書いてある。
 
@@ -241,4 +241,4 @@ VSIX を添付してから公開する。公開したときだけ `.github/workf
 
 Marketplace の publisher `deguboard` を作り、`mise run vsix` の VSIX を publisher の管理画面（`https://marketplace.visualstudio.com/manage/publishers/deguboard`）の New extension から手で上げて拡張のページを作る。New extension の上げが「Your extension has suspicious content」で拒否されたら、README と説明文（`description`）を最小にした VSIX を New extension から上げ、その検査（Verifying）が終わってから、本物の VSIX をその拡張の Update から上げる（最小の VSIX のための変更はコミットしない）。次に、その拡張の trusted publishing の policy にこのリポジトリとワークフローのファイル `publish-extension.yml` と Environment `marketplace` を登録する（PAT は作らない。GitHub の environment は、上の承認の設定の 1 のとおりに先に作る）。試しの版や要らない版を外すときは Unpublish にし、Remove しない（Remove した拡張の名前は同じ publisher でも二度と使えず、表示名（`displayName`）も押さえられたままになって「This extension display name is taken」で拒否される。表示名が `deguboard for VS Code` なのはこのため）。
 
-手で上げる VSIX は、`mise run vsix` で作った今の版（`packages/vscode/package.json` の version）のもので、上の「マージ後」の検査を済ませた main から作る。初回の版は GitHub の Release もタグも作らない。Release を公開するとワークフローが同じ版を出そうとして失敗するため。Release で出す版は、それより後の版にして、上のコードブロックの手順で作る（同じ版は Marketplace に二度出せず、ワークフローが失敗するため）。
+手で上げる VSIX は、`mise run vsix` で作った今の版（`packages/vscode/package.json` の version）のもので、上の「マージ後」の検証を済ませた main から作る。初回の版は GitHub の Release もタグも作らない。Release を公開するとワークフローが同じ版を出そうとして失敗するため。Release で出す版は、それより後の版にして、上のコードブロックの手順で作る（同じ版は Marketplace に二度出せず、ワークフローが失敗するため）。

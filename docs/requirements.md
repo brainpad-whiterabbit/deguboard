@@ -251,7 +251,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - SY-5 同一マシンの書き込みは `deguboard-local/locks/` のロックで直列にし、同じチケットと step の Run の二重起動も防ぐ。チーム間の排他には使わない。agent の claim は呼んだセッションを `deguboard-local/` に記録し、それが生きている間、別のセッションの agent のもう一度の claim・`unclaim` を拒む（`--take-over` で越える。細部は `dg ticket claim --help`）
 - SY-6 リモートがなくても、同期と GitHub の PR を使う操作（`dg ready`・`dg merge`・品質ゲートの PR の条件）のほかは動く。PR を使わない形（`review.mode: local`。5.10）は gh を呼ばず、品質ゲートは作業ブランチの先端で判定する。`git.data_remote: none` はデータだけを fetch・push せず、作業ブランチと PR の照合はコードのリモートで動く
 - SY-7 データのリポジトリの dg の外の変更（dg を通さない未コミットの変更・dg の印のないコミット・dg のコミットを捨てた・書き換えた履歴）を、dg がコマンドのたびに見つける。書くコマンドはデータに書かずに `OUTSIDE_CHANGES` で止め（sync は取り込み後なら照合を飛ばして警告）、読むだけのコマンドは警告し、どのファイル（とコミット）かと戻し方・取り込み方を示す（理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
-- SY-8 dg が作るコミットは印を持ち、dg 自身のまとめ待ちの変更、同じマシンで並べて動く dg の書きかけ、リモートから取り込んだコミットは外の変更（SY-7）とみなさない。外の変更は `dg adopt` が `dg validate` と同じ検査を通して取り込み、捨てるのは人が行う（細部は `packages/core/src/git/outside.test.ts`、戻し方は `OUTSIDE_CHANGES` の文と `dg adopt --help`）
+- SY-8 dg が作るコミットは印を持ち、dg 自身のまとめ待ちの変更、同じマシンで並べて動く dg の書きかけ、リモートから取り込んだコミットは外の変更（SY-7）とみなさない。外の変更は `dg adopt` が `dg validate` と同じ点検を通して取り込み、捨てるのは人が行う（細部は `packages/core/src/git/outside.test.ts`、戻し方は `OUTSIDE_CHANGES` の文と `dg adopt --help`）
 - SY-9 取り込みの rebase は、時間切れや例外で終わっても中止してから失敗する。途中の rebase が残っていれば、書くコマンドは書く前に dg の残したものを取り消し、人が始めたものは書かずに `SYNC_CONFLICT` で止める。どちらも外の変更（SY-7）とは報告しない（細部は `packages/core/src/git/rebase.ts`）
 - SY-10 コミットしていない変更（`commit.mode: manual`）が残る間、`dg sync` はリモートの新しい変更を取り込まず、何も変えずに `UNCOMMITTED_CHANGES` で止まる（先に `dg commit`）。解いていない競合がデータに残る間、dg は push せず `SYNC_CONFLICT` で止まる（細部は `packages/core/src/git/unresolved-judge.ts`、戻し方は `dg guide overview`）
 
