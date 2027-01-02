@@ -29,7 +29,8 @@
 #   viewpoints    組み合わせる観点の ID。入るコンテナかテストタイプが受け持つものに限る
 #   varies        変えるもの。「×」で区切った組み合わせ
 #   priority      優先度。高・中・低のどれか
-#   tests         対応するテストファイル（リポジトリのルートからのパス）。まだ移していないフレームは空
+#   tests         対応するテストファイル（リポジトリのルートからのパス）。まだ移していないフレームは空か、新しく足したテストだけを
+#                 並べ、今あるテストとの突き合わせがまだなことをフレームの所にコメントで書く
 
 viewpoints:
   A1:
@@ -121,7 +122,7 @@ viewpoints:
     group: 同期と競合
     name: 項目の競合
     examples: 自動で統合・人が選ぶ
-    requirements: [SY-4]
+    requirements: [SY-4, SY-10]
   D5:
     group: 同期と競合
     name: dg の外の変更
@@ -419,9 +420,12 @@ frames:
     name: 変更の統合
     container: git-integration
     viewpoints: [C4, D4, D5]
-    varies: 両側の変更（同じ項目・違う項目）× dg の版 × 外の変更 × 取り込み方（自動・人の操作）
+    varies: 両側の変更（同じ項目・違う項目）× 手元の変更の状態（コミット済み・未コミット・未追跡）× dg の版 × 外の変更 × 取り込み方（自動・人の操作）
     priority: 高
-    tests: []
+    # まだ移していない：下は SY-10（t1635）で足したテストだけ。今あるテスト（packages/core/src/git/merge.test.ts・renumber.test.ts・
+    # git.test.ts など）との突き合わせはまだしていない
+    tests:
+      - packages/cli/src/sync-uncommitted-conflict.test.ts
   reconcile-facts:
     name: 照合の事実
     container: git-integration
@@ -465,6 +469,7 @@ frames:
     priority: 高
     tests:
       - packages/cli/src/guidance-run.test.ts
+      - packages/cli/src/sync-uncommitted-conflict.test.ts
   actor-hooks:
     name: 主体とフック
     container: agent-integration

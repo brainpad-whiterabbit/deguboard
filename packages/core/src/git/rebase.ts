@@ -86,8 +86,8 @@ export const REBASE_REMEDY =
   'Do not continue or abort it yourself; tell the human. If the human is resolving a conflict by the steps in "When sync stops" in dg guide overview, they finish it with git rebase --continue in the deguboard worktree and make the current state the baseline with dg adopt. Otherwise they cancel it with git rebase --abort';
 
 /**
- * 書き込みの入口（write のロックの中）で、途中の rebase を片付ける。dg の残したものは中止して元の HEAD と作業ツリーに戻す
- * （--autostash で退けた変更も戻る）。人が始めたものと中止できなかったものは、書かずに SYNC_CONFLICT で止める（外の変更とは報告しない）
+ * 書き込みの入口（write のロックの中）で、途中の rebase を片付ける。dg の残したものは中止して元の HEAD と作業ツリーに戻す。
+ * 人が始めたものと中止できなかったものは、書かずに SYNC_CONFLICT で止める（外の変更とは報告しない）
  */
 export async function settleRebase(repo: GitRepo): Promise<void> {
   const left = await rebaseLeftByDg(repo);

@@ -7,7 +7,8 @@ import path from "node:path";
 import { idNumber, nextNumber } from "../model/id.js";
 import { dataRemoteRef, type GitRepo } from "./repo.js";
 import { runGit } from "./run.js";
-import { commitAll, integrateLogged, type ResolvedFile, resetHard } from "./sync.js";
+import { OperationError } from "../errors.js";
+import { commitAll, HALFWAY_TEXT, integrateLogged, type ResolvedFile, resetHard } from "./sync.js";
 
 export interface Renumbered {
   from: string;
@@ -90,12 +91,17 @@ export async function renumberProvisional(
   };
   let r: Awaited<ReturnType<typeof integrateLogged>>;
   try {
-    r = await integrateLogged(repo, { autostash: pending.size > 0 });
+    // dg sync は、コミットしていない変更が残るときはここへ来ない（取り込みの前に止まるか、取り込まない）。pending は、その後に
+    // 人が作業ツリーを変えたときだけ残る。そのときは rebase が始まらずに失敗するので、下で元の先端と pending に戻る
+    r = await integrateLogged(repo);
   } catch (e) {
     await restore();
     throw e;
   }
   if (r.result.ok) return { renumbered, conflicts: [], resolved: r.resolved };
+  // 途中の状態が残った取り込みは、競合のファイルがなくても成功にしない。途中の rebase の上では戻せないので、振り直したコミットは
+  // 残す（次の書き込みの入口が rebase を取り消し、次の同期が続きから取り込む）
+  if ("halfway" in r.result) throw new OperationError("GIT_ERROR", HALFWAY_TEXT);
   // 振り直した番号のパスは、戻した後の番号に読み替えて返す
   const back = new Map(renumbered.map(({ from, to }) => [to, from]));
   await restore();

@@ -12,7 +12,9 @@ import {
   outsideError,
   recordBaseline,
   type WorktreeState,
+  worktreeChanges,
 } from "./outside.js";
+import { committedMarkersError, unresolvedError } from "./unresolved-judge.js";
 import { settleRebase } from "./rebase.js";
 import { displayRemoteUrl } from "../model/remote-url.js";
 import {
@@ -27,12 +29,16 @@ import {
   describeAutoResolved,
   dropRebasedTip,
   fetchData,
+  HALFWAY_TEXT,
   headSha,
   integrateLogged,
   isDirty,
   push,
+  requireUnpushedUnmarked,
   type ResolvedFile,
+  KeepRefused,
   resetHard,
+  resetKeep,
 } from "./sync.js";
 
 /**
@@ -201,6 +207,13 @@ export async function withWriteLock<T>(
     await settleRebase(repo);
     // 入口（runCommand）もロックの外で同じことを確かめているが、ロックを待つ間にほかの dg が書きうるので、ここで読み直す
     const before = await inspectOutsideLocked(repo);
+    // 解いていない競合の残るファイルがあれば、外の変更より先に、書かずに止める（コミットすると、競合の印が共有のリモートまで届く）。
+    // config.yaml に印が残ると設定は既定の値で読まれるので、設定の値（commit.mode・リモート）に頼る前のここで見る。
+    // 入口で作業ツリーを読まなかったとき（基準がまだない）だけ読む
+    const { unresolved, committed } = before.state ?? (await worktreeChanges(repo));
+    if (unresolved.length > 0) throw unresolvedError(unresolved);
+    // 競合の印ごとコミットされた config.yaml（前の版の dg が残した）も、同じ理由で先に止める
+    if (committed.length > 0) throw committedMarkersError(committed, "writes");
     if (before.check.kind === "found") throw outsideError(before.check.changes);
     const entry: LockEntry = { state: before.state, untouched: false, headKept: false };
     try {
@@ -240,17 +253,41 @@ export interface LockEntry {
  * push が拒否された後の取り込み直しが例外で止まったときに、このコマンドのコミット（mine）だけを手元から捨てる。
  * 取り込んだリモートのコミットと、前からある手元のコミット（before 以前）は残す。
  * 先頭が mine のまま（rebase が始まらなかったか、中止して戻ったか、積み直すものがなかった）なら、変更の前（before）へ戻す。
- * rebase で積み直した後なら SHA が変わっているので、dropRebasedTip が積み直した自分のコミットを見分けて捨てる
+ * rebase で積み直した後なら SHA が変わっているので、dropRebasedTip が積み直した自分のコミットを見分けて捨てる。
+ * どちらも、コミットしていない変更は残す（resetKeep）：push の拒否から rebase までの間に人が deguboard worktree で書き換えた
+ * ファイルを消さない（その変更があると git は rebase を始めずに失敗し、ここへ来る）。
+ * 自分のコミットが変えたファイルにその変更が重なると、git は何も変えずに断る。このときはコミットも変更も残し、true を返す
+ * （呼び出し側が、コミットが残ったことをエラーに書く）。ほかは false
  */
 async function dropOwnCommit(
   ctx: Pick<WriteContext, "repo" | "store">,
   before: string,
   mine: string,
-): Promise<void> {
+): Promise<boolean> {
   // 先頭は読み直す：mine を読んだ後に、取り込み直しの rebase（成功・中止・途中で止まる）が先頭を動かしうる
-  if ((await headSha(ctx.repo)) === mine) await resetHard(ctx.repo, before);
-  else if (!(await dropRebasedTip(ctx.repo, mine))) return;
+  const atMine = (await headSha(ctx.repo)) === mine;
+  try {
+    if (atMine) await resetKeep(ctx.repo, before);
+    else if (!(await dropRebasedTip(ctx.repo, mine))) return false;
+  } catch (e) {
+    if (e instanceof KeepRefused) return true;
+    throw e;
+  }
   await ctx.store.rescan();
+  return false;
+}
+
+/**
+ * dropOwnCommit が自分のコミットを捨てられなかったときに、止まった理由のエラーに、コミットが手元に残っていることを足す
+ * （変更はもう入っているので、同じコマンドをもう一度実行すると二重に入る）
+ */
+function withKeptCommit(e: unknown): unknown {
+  if (!(e instanceof OperationError)) return e;
+  return new OperationError(
+    e.code,
+    `${e.message}. The commit of this command could not be discarded and is kept locally (not pushed), because files it changed were edited in the deguboard worktree meanwhile: its change is already applied, so do not run the same command again. Tell the human about the edits; once they are committed or reverted, dg sync sends the commit`,
+    e.detail,
+  );
 }
 
 async function writeLocked<T>(
@@ -302,6 +339,8 @@ async function writeLocked<T>(
     attempts += 1;
     // この回の fetch の後に、取り込み（rebase）が読んだ HEAD。rebase を始めなかったとき・fetch に失敗したときは undefined
     let rebased: string | undefined;
+    // この回の取り込みが、取り込む前の HEAD にまだ送っていないコミットがないと確かめたか（ふだんはこれ）
+    let nothingUnpushed = false;
     if (repo.dataRemote) {
       const fetched = await fetchData(repo);
       if (!fetched.ok) {
@@ -316,8 +355,11 @@ async function writeLocked<T>(
         // 競合で中止したときは、中止できずに途中の状態が残ることがあるので、読み直す
         head = integrated.ok ? (integrated.head ?? head) : undefined;
         rebased = integrated.ok ? integrated.head : undefined;
+        nothingUnpushed = integrated.ok && integrated.unpushed === false;
         warnings.push(...autoResolvedWarnings(resolved));
         if (!integrated.ok) {
+          // 途中の rebase の上には書かない（まだ何も書いていないので、そのまま失敗にする）
+          if ("halfway" in integrated) throw new OperationError("GIT_ERROR", HALFWAY_TEXT);
           const detail = `Conflicts: ${integrated.conflicts.join(", ")}`;
           if (opts.cas)
             throw new OperationError(
@@ -342,6 +384,9 @@ async function writeLocked<T>(
     // fetch の間に dg の外で積まれたコミットを reset が消すので、使わない：fetch の後に読んだ値（rebased）がなければ読み直す。
     // push しない操作は before へ戻さないので、入口の値でよい
     const before = (shouldPush ? rebased : head) ?? (await headSha(repo));
+    // 前からあるまだ送っていないコミットに競合の印が残っていれば、書く前に止める（push すると、印が共有のリモートまで届く。SY-10）。
+    // 送っていないコミットがないと分かっているとき（ふだん）は、何も読まない
+    if (shouldPush && !nothingUnpushed) await requireUnpushedUnmarked(repo);
     // この後の mutate とコミットが先頭を動かす
     head = undefined;
     const value = await mutate().catch((e: unknown) => {
@@ -433,8 +478,11 @@ async function writeLocked<T>(
         const remedy = warnings.some((w) => w.includes(CONFLICT_REMEDY))
           ? ""
           : `. ${CONFLICT_REMEDY}`;
+        // 途中の状態が残ったときは競合ではない。自分のコミットはブランチに残っていて、次の書き込みの入口が rebase を取り消す
         warnings.push(
-          `Conflicts with remote changes, so it cannot push (${integrated.conflicts.join(", ")})${remedy}`,
+          "halfway" in integrated
+            ? HALFWAY_TEXT
+            : `Conflicts with remote changes, so it cannot push (${integrated.conflicts.join(", ")})${remedy}`,
         );
         return {
           value,
@@ -445,9 +493,9 @@ async function writeLocked<T>(
       stopIfDataRemoteChanged(ctx, nameBefore);
       await ctx.hooks?.beforePush?.();
     } catch (e) {
-      // 戻しが失敗しても、止まった理由（元のエラー）を投げる
-      await dropOwnCommit(ctx, before, mine).catch(() => undefined);
-      throw e;
+      // 戻しが失敗しても、止まった理由（元のエラー）を投げる。自分のコミットが残ったと分かるときは、そのことを文に足す
+      const kept = await dropOwnCommit(ctx, before, mine).catch(() => false);
+      throw kept ? withKeptCommit(e) : e;
     }
     const again = await push(repo);
     if (again.ok)

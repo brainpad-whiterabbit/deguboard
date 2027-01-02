@@ -14,10 +14,16 @@ import {
   type ResolvedField,
 } from "./merge.js";
 import { DG_COMMIT_TRAILER, inspectOutsideLocked, recordBaseline } from "./outside.js";
-import { abortRebase, markRebase, unmarkRebase } from "./rebase.js";
+import { abortRebase, markRebase, rebaseInProgress, unmarkRebase } from "./rebase.js";
 import { dataRemoteRef, type GitRepo } from "./repo.js";
 import { type ExecResult, GitError, runGit } from "./run.js";
 import { nextSyncCountStep, type SyncCountAttempt, type SyncCountFacts } from "./sync-judge.js";
+import {
+  committedMarkersError,
+  hasConflictMarkers,
+  judgeIntegration,
+  type NonEmpty,
+} from "./unresolved-judge.js";
 import { LOCAL_DATA_BRANCH } from "./worktree.js";
 
 export interface SyncStatus {
@@ -39,8 +45,21 @@ export type FetchResult = { ok: true; remoteBranch: boolean } | { ok: false; det
  * 呼び出し側は、次に HEAD を動かすまで rev-parse HEAD の代わりに使える（t1075）
  */
 export type IntegrateResult =
-  | { ok: true; changed: boolean; head?: string }
-  | { ok: false; conflicts: string[] };
+  /** unpushed は、取り込む前の HEAD に、まだ送っていないコミットがあったか。分岐点を読んだときだけ入る */
+  | { ok: true; changed: boolean; head?: string; unpushed?: boolean }
+  /** conflicts は 1 件以上（競合のファイルが空の失敗は、成功と取り違えるので作れない）。HEAD は取り込む前に戻っている */
+  | { ok: false; conflicts: NonEmpty<string> }
+  /**
+   * rebase が競合ではなく止まり（git が殺された、など）、中止もできずに途中の状態が残った。HEAD は途中のもので、手元のコミットは
+   * ブランチに残っている。次の書き込みの入口が取り消す（SY-9）。競合ではないので、呼び出し側は halfway を見て、成功とも競合とも
+   * 別に扱う（文は HALFWAY_TEXT）
+   */
+  | { ok: false; conflicts: []; halfway: true };
+
+/** 取り込みの rebase が途中の状態のまま残ったときの文（書き込みと sync の警告・失敗に使う） */
+export const HALFWAY_TEXT =
+  "The remote changes could not be taken in: git rebase was stopped and is left halfway in the deguboard worktree. Local commits are kept and nothing was pushed. The next dg command that writes aborts the rebase, so run dg sync again";
+
 /** 取り込みでドライバが解いた 1 件と、そのファイル（integrateLogged の結果） */
 export type ResolvedFile = ResolvedField & { file: string };
 export type PushResult =
@@ -130,19 +149,21 @@ export async function requireRelatedHistory(repo: GitRepo): Promise<void> {
 }
 
 /**
- * requireRelatedHistory の本体。追跡 ref があって取り込めると確かめたら true。merge-base が判定できなかった
- * （追跡 ref がない・ほかの失敗）ときは false で、追跡 ref があるかは呼び出し側が要るときに確かめる
+ * requireRelatedHistory の本体。追跡 ref があって取り込めると確かめたら related が true。merge-base が判定できなかった
+ * （追跡 ref がない・ほかの失敗）ときは false で、追跡 ref があるかは呼び出し側が要るときに確かめる。
+ * base は、共通の祖先があったときの分岐点
  */
-async function relatedHistory(repo: GitRepo): Promise<boolean> {
-  if (!repo.dataRemote) return false;
+async function relatedHistory(repo: GitRepo): Promise<{ related: boolean; base?: string }> {
+  if (!repo.dataRemote) return { related: false };
   const remote = dataRemoteRef(repo);
   // merge-base は、共通の祖先がないときだけ 1 で終わる（ほかの失敗は rebase に任せる）。追跡 ref がないときは 1 でない失敗で
   // 終わるので、ref があるかを先に聞かない（t1046）
   const base = await git(repo, ["merge-base", "HEAD", remote], { allowFailure: true });
-  if (base.code !== 1) return base.code === 0;
+  if (base.code !== 1)
+    return base.code === 0 ? { related: true, base: base.stdout.trim() } : { related: false };
   const empty = async (rev: string) =>
     (await git(repo, ["ls-tree", "--name-only", rev])).stdout.trim().length === 0;
-  if ((await empty("HEAD")) || (await empty(remote))) return true;
+  if ((await empty("HEAD")) || (await empty(remote))) return { related: true };
   const target = `${repo.dataRemote}/${repo.dataBranch}`;
   throw new OperationError(
     "DATA_HISTORY_UNRELATED",
@@ -152,6 +173,11 @@ async function relatedHistory(repo: GitRepo): Promise<boolean> {
 
 /**
  * データのリモートのデータのブランチ（dataRemoteRef）に rebase する。競合したら中止してローカルのコミットを残す（SY-4）。
+ * コミットしていない変更は退けない（--no-autostash。git の設定 rebase.autoStash にもよらない）：取り込んだ変更とぶつかると、
+ * git は競合の印をファイルに書いて終了コード 0 で終わるため。取り込むものがあるのに未コミットの変更が残るときは、
+ * 呼び出し側が rebase の前に止める（SY-10）。その後に作業ツリーが変わっていれば、git は rebase を始めずに失敗する。
+ * rebase が競合でない理由で失敗したら、成功にも競合にもせず、GIT_ERROR を投げるか、途中の状態が残ったこと（halfway）を返す
+ * （unresolved-judge.ts の judgeIntegration）。
  * 共通の祖先がなく両側がデータを持つときは、rebase の前に requireRelatedHistory が止める。
  * frontmatter の別々のフィールドの変更はマージドライバ（merge.ts）が解く。.gitattributes がまだリモートにない間も効くよう、
  * deguboard-local/ の属性ファイルを core.attributesFile で渡す。
@@ -161,23 +187,28 @@ async function relatedHistory(repo: GitRepo): Promise<boolean> {
  */
 export async function integrate(
   repo: GitRepo,
-  opts: { autostash?: boolean; resolve?: ResolveSide; log?: string; known?: IntegrateKnown } = {},
+  opts: { resolve?: ResolveSide; log?: string; known?: IntegrateKnown } = {},
 ): Promise<IntegrateResult> {
   if (!repo.dataRemote) return { ok: true, changed: false };
-  if (!opts.known?.related && !(await relatedHistory(repo))) {
-    // merge-base が判定できなかったときだけ、追跡 ref があるかを聞く（なければ取り込むものがない。あれば rebase に任せる）
-    const has = await git(repo, ["show-ref", "--verify", "--quiet", dataRemoteRef(repo)], {
-      allowFailure: true,
-    });
-    if (has.code !== 0) return { ok: true, changed: false };
+  // 分岐点（読んだときだけ）
+  let base: string | undefined;
+  if (!opts.known?.related) {
+    const relation = await relatedHistory(repo);
+    base = relation.base;
+    if (!relation.related) {
+      // merge-base が判定できなかったときだけ、追跡 ref があるかを聞く（なければ取り込むものがない。あれば rebase に任せる）
+      const has = await git(repo, ["show-ref", "--verify", "--quiet", dataRemoteRef(repo)], {
+        allowFailure: true,
+      });
+      if (has.code !== 0) return { ok: true, changed: false };
+    }
   }
-  const before = opts.known?.head ?? (await headSha(repo));
   const args = [
     "-c",
     `core.attributesFile=${attributesFile(repo)}`,
     "rebase",
     "--no-keep-empty",
-    ...(opts.autostash ? ["--autostash"] : []),
+    "--no-autostash",
     dataRemoteRef(repo),
   ];
   // rebase はリモートの先端にローカルのコミットを積み直すので、ドライバの ours（%A）がリモート、theirs（%B）がローカルになる。
@@ -194,6 +225,9 @@ export async function integrate(
   // dg ごと殺されたときに備えて印を置き、次の書き込みの入口（settleRebase）が取り消せるようにする（t753）
   await markRebase(repo);
   try {
+    const before = opts.known?.head ?? (await headSha(repo));
+    // 分岐点が取り込む前の HEAD と同じなら、まだ送っていないコミットはない
+    const unpushed = base === undefined ? {} : { unpushed: base !== before };
     const result = await git(repo, args, { allowFailure: true, ...(env ? { env } : {}) }).catch(
       async (e: unknown) => {
         await abortRebase(repo);
@@ -203,21 +237,75 @@ export async function integrate(
     // rebase が先頭を動かしたかは、終わった後に読み直さないと分からない
     if (result.code === 0) {
       const head = await headSha(repo);
-      return { ok: true, changed: head !== before, head };
+      return { ok: true, changed: head !== before, head, ...unpushed };
     }
+    let unmerged: string[];
     try {
-      const conflicts = (
+      unmerged = (
         await git(repo, ["diff", "--name-only", "--diff-filter=U"], { allowFailure: true })
       ).stdout
         .split("\n")
         .filter(Boolean);
-      return { ok: false, conflicts };
     } finally {
       await abortRebase(repo);
     }
+    const outcome = judgeIntegration({ unmerged, halfway: await rebaseInProgress(repo) });
+    if (outcome.kind === "conflict") return { ok: false, conflicts: outcome.files };
+    if (outcome.kind === "halfway") return { ok: false, conflicts: [], halfway: true };
+    throw new OperationError(
+      "GIT_ERROR",
+      "The remote changes could not be taken in: git rebase failed, and it is not a conflict. Nothing was taken in or pushed, and the failed rebase left the local commits and uncommitted changes as they were",
+      result.stderr.trim(),
+    );
   } finally {
     await unmarkRebase(repo);
   }
+}
+
+/**
+ * まだ送っていないコミットが変えたファイルのうち、HEAD の中身に競合の印が残るもの（SY-10）。前の版の dg は、解いていない競合を
+ * コミットすることがあった。作業ツリーはきれいなので、書き込みの入口の確かめ（outside.ts の worktreeChanges）には出ない。
+ * push の前に、まだ送っていないコミットがある（か、ないと分かっていない）ときだけ呼ぶ。追跡 ref がなければ HEAD の全部を見る。
+ * git grep で印の始まりの行があるファイルに絞ってから、中身を hasConflictMarkers で確かめる
+ */
+async function markedInUnpushed(repo: GitRepo): Promise<string[]> {
+  if (!repo.dataRemote) return [];
+  const changed = await git(
+    repo,
+    [
+      "diff",
+      "--name-only",
+      "-z",
+      "--no-renames",
+      "--diff-filter=d",
+      `${dataRemoteRef(repo)}...HEAD`,
+    ],
+    { allowFailure: true },
+  );
+  const files =
+    changed.code === 0 ? new Set(changed.stdout.split("\0").filter(Boolean)) : undefined;
+  if (files?.size === 0) return [];
+  // パスを並べるのは少ないときだけ（引数の長さの上限）。多いときは全体から探して、変えたファイルだけを残す
+  const narrowed = files !== undefined && files.size <= 200 ? ["--", ...files] : [];
+  const found = await git(
+    repo,
+    ["--literal-pathspecs", "grep", "-l", "-z", "-e", "^<<<<<<<", "HEAD", ...narrowed],
+    { allowFailure: true },
+  );
+  const marked: string[] = [];
+  for (const entry of found.stdout.split("\0").filter(Boolean)) {
+    const file = entry.slice("HEAD:".length);
+    if (files && !files.has(file)) continue;
+    const shown = await git(repo, ["show", `HEAD:${file}`], { allowFailure: true });
+    if (shown.code === 0 && hasConflictMarkers(file, shown.stdout)) marked.push(file);
+  }
+  return marked.sort();
+}
+
+/** まだ送っていないコミットに競合の印が残っていれば、push の前に止める（markedInUnpushed） */
+export async function requireUnpushedUnmarked(repo: GitRepo): Promise<void> {
+  const marked = await markedInUnpushed(repo);
+  if (marked.length > 0) throw committedMarkersError(marked, "push");
 }
 
 /**
@@ -240,6 +328,26 @@ async function aheadBehind(repo: GitRepo): Promise<{ ahead: number; behind: numb
     if (e instanceof GitError && e.kind === "exit") return e;
     throw e;
   }
+}
+
+/**
+ * リモートの側の、まだ取り込んでいない変更：コミット数（behind）と、分岐点から変えたファイル（remoteChanged）。
+ * dg sync が、コミットしていない変更が残るときにだけ、取り込みの前に読む（unresolved-judge.ts の judgeUncommitted に渡す）。
+ * 読めなかったものは undefined
+ */
+export async function incomingChanges(
+  repo: GitRepo,
+): Promise<{ behind: number | undefined; remoteChanged: string[] | undefined }> {
+  const counted = await aheadBehind(repo);
+  const changed = await git(
+    repo,
+    ["diff", "--name-only", "-z", "--no-renames", `HEAD...${dataRemoteRef(repo)}`],
+    { allowFailure: true },
+  );
+  return {
+    behind: counted instanceof GitError ? undefined : counted.behind,
+    remoteChanged: changed.code === 0 ? changed.stdout.split("\0").filter(Boolean) : undefined,
+  };
 }
 
 /**
@@ -282,7 +390,7 @@ const RESOLVE_LOG = "resolve-log.jsonl";
  */
 export async function integrateLogged(
   repo: GitRepo,
-  opts: { autostash?: boolean; resolve?: ResolveSide; known?: IntegrateKnown } = {},
+  opts: { resolve?: ResolveSide; known?: IntegrateKnown } = {},
 ): Promise<{ result: IntegrateResult; resolved: ResolvedFile[] }> {
   const log = path.join(repo.localDir, RESOLVE_LOG);
   await writeFile(log, "");
@@ -483,13 +591,26 @@ export async function resetHard(repo: GitRepo, sha: string): Promise<void> {
 }
 
 /**
+ * sha へ戻すが、コミットしていない変更は残す（git reset --keep）。取り込み直しが止まった後に自分のコミットを捨てるときに使う：
+ * その間に人が deguboard worktree で書き換えたファイルを消さない。捨てるコミットが変えたファイルに未コミットの変更が重なると、
+ * git は何も変えずに断り、コミットも変更も残る（KeepRefused を投げる）
+ */
+export async function resetKeep(repo: GitRepo, sha: string): Promise<void> {
+  const r = await git(repo, ["reset", "--keep", "--quiet", sha], { allowFailure: true });
+  if (r.code !== 0) throw new KeepRefused(r.stderr.trim());
+}
+
+/** resetKeep を git が断った（何も変わっていない） */
+export class KeepRefused extends Error {}
+
+/**
  * rebase で積み直した後の先頭が original（積み直す前のコミット）を積み直したものなら、捨てて true を返す。
  * rebase は SHA を変えるので、変えない作者・作者の時刻・メッセージで見分ける。積み直しで空になって落とされたとき
  * （同じ変更がリモートにあった）は先頭が別のコミットなので、何も捨てずに false。
  * 落とされた後の先頭が、original と同じ秒・同じメッセージの前からの手元のコミット（同じ操作を続けて実行して push できなかったもの）
  * だと、それだけでは original の積み直しと見分けられない。積み直す前（リモートの先端..original）と後（リモートの先端..HEAD）で
  * 同じ見分けのコミットの数が減っていたら、どれが落ちたか分からないので捨てない（利用者の変更を捨てるより、もう一度の実行で
- * 変更が重なる方を選ぶ）
+ * 変更が重なる方を選ぶ）。捨てるときも、コミットしていない変更は残す（resetKeep。重なって戻せなければ KeepRefused を投げる）
  */
 export async function dropRebasedTip(repo: GitRepo, original: string): Promise<boolean> {
   const identities = async (...revs: string[]) =>
@@ -508,7 +629,7 @@ export async function dropRebasedTip(repo: GitRepo, original: string): Promise<b
       (await identities(`${dataRemoteRef(repo)}..${rev}`)).filter((i) => i === mine).length;
     if ((await twins("HEAD")) < (await twins(original))) return false;
   }
-  await resetHard(repo, "HEAD~1");
+  await resetKeep(repo, "HEAD~1");
   return true;
 }
 

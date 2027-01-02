@@ -531,6 +531,71 @@ describe("rebase の途中と時間切れ", () => {
     expect(log.slice(0, 2)).toEqual(["t1 を作成", "a2"]);
   });
 
+  // push が拒否された後の取り込み直しは、作業ツリーに変更があると git が rebase を始めずに失敗し、書き込みの経路が自分のコミットを
+  // 捨てる（write.ts の dropOwnCommit）。その間に人が deguboard worktree で書き換えたファイルは、捨てるときにも消さない
+  describe("push の拒否の後、取り込み直しの前に、人が追跡しているファイルを書き換えたとき", () => {
+    /** A が x.yaml を変えてコミットした後、push の直前に、B が先に push し、人が A の worktree の edited を書き換える */
+    async function rejectedWithEdit(edited: string) {
+      const f = await fixture();
+      const a = await openRepo(f.cloneA);
+      const x = path.join(a.repo.dataDir, "x.yaml");
+      await writeFile(x, "a: 1\n");
+      await writeFile(path.join(a.repo.dataDir, "z.yaml"), "z: 1\n");
+      await git(a.repo.dataDir, ["add", "-A"]);
+      await git(a.repo.dataDir, ["commit", "-qm", "a1"]);
+      await push(a.repo);
+      const b = await openRepo(f.cloneB);
+      const before = (await git(a.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
+      const hooks = {
+        beforePush: async () => {
+          hooks.beforePush = async () => {};
+          await writeFile(path.join(b.repo.dataDir, "y.yaml"), "b: 1\n");
+          await git(b.repo.dataDir, ["add", "-A"]);
+          await git(b.repo.dataDir, ["commit", "-qm", "b1"]);
+          await push(b.repo);
+          await writeFile(path.join(a.repo.dataDir, edited), "人の書き換え\n");
+        },
+      };
+      const error: unknown = await withWrite(ctxOf(a, hooks), () => writeFile(x, "a: 3\n"), {
+        message: "a2",
+        immediate: true,
+      }).catch((e: unknown) => e);
+      const head = (await git(a.repo.dataDir, ["rev-parse", "HEAD"])).stdout.trim();
+      return { a, x, before, error, head };
+    }
+
+    it("別のファイルなら、自分のコミットだけを捨てて、人の書き換えを残す", async () => {
+      const { a, x, before, error, head } = await rejectedWithEdit("z.yaml");
+      expect(error).toMatchObject({ code: "GIT_ERROR" });
+      expect((error as Error).message).not.toContain("kept locally");
+      expect(head).toBe(before);
+      expect(await readFile(x, "utf8")).toBe("a: 1\n");
+      expect(await readFile(path.join(a.repo.dataDir, "z.yaml"), "utf8")).toBe("人の書き換え\n");
+    });
+
+    it("自分のコミットと同じファイルなら、コミットも人の書き換えも残し、コミットが残ったことをエラーで知らせる", async () => {
+      const { a, x, before, error, head } = await rejectedWithEdit("x.yaml");
+      expect(error).toMatchObject({
+        code: "GIT_ERROR",
+        message: expect.stringContaining(
+          "The commit of this command could not be discarded and is kept locally",
+        ),
+      });
+      expect(head).not.toBe(before);
+      expect((await git(a.repo.dataDir, ["log", "-1", "--format=%s"])).stdout.trim()).toBe("a2");
+      expect((await git(a.repo.dataDir, ["show", "HEAD:x.yaml"])).stdout).toBe("a: 3\n");
+      expect(await readFile(x, "utf8")).toBe("人の書き換え\n");
+      // 示したとおり、書き換えがコミットされれば、残ったコミットも一緒に送られる（次の即時の操作は、まとめ待ちとして先にコミットする）
+      const next = await withWrite(ctxOf(a), () => a.store.create("ticket", ticketData("t1")), {
+        message: "t1 を作成",
+        immediate: true,
+      });
+      expect(next.write).toMatchObject({ committed: true, pushed: true });
+      const log = (await git(a.repo.dataDir, ["log", "--format=%s"])).stdout.trim().split("\n");
+      expect(log.slice(0, 4)).toEqual(["t1 を作成", "Commit batched changes", "a2", "b1"]);
+    });
+  });
+
   it("1 回の書き込みが rebase の途中かを何度確かめても、置き場所を聞く git の起動は 1 回だけ", async () => {
     const f = await fixture();
     const a = await openRepo(f.cloneA);
