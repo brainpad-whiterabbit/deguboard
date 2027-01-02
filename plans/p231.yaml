@@ -1,0 +1,44 @@
+id: p231
+tickets: [t1618, t1669, t1668, t1636, t1670, t1671, t1624]
+after:
+  t1668:
+    - t1618
+    - t1669
+  t1636:
+    - t1668
+  t1670:
+    - t1636
+  t1671:
+    - t1670
+  t1624:
+    - t1671
+pending_approval: true
+details:
+  t1618:
+    scope: 文書の dg の例にあるコマンド名とオプション名が実在するかの検査だけ。値の正しさは見ない
+    approach: コマンド定義から名前の一覧を一度に得て lint:docs で照らす。後の改名の直し漏れをこれで見つける
+    tier: standard
+  t1669:
+    scope: mise の test・test:all・test:related の案内と、途中のテストの使い方の文書。テストの選び方は変えない（t1638）
+    approach: 引数のない test を案内つきで失敗させ、使い方は guide.notes.work の文書に置いて依頼文に差し込む
+    tier: standard
+  t1668:
+    scope: push・見直し・ready・マージの 4 場面と dg gate <場面> の形。audit・リリース・公開と、Workflow のタブの画面は含めない
+    approach: 設定を読めないときに通さないことと、場面とコマンドの記録を先にテストで固める。t1623 のブランチから使える部品を移す
+    tier: heavy
+  t1636:
+    scope: audit・release・publish の 3 場面、reuse、scan の切り出し、次の手が返すコマンド
+    approach: t1668 の場面の一覧に足し、関所は通す前に同じ判定を呼んで、落ちれば記録せずに拒む
+    tier: heavy
+  t1670:
+    scope: ready とマージのコマンド名の統一だけ。条件・承認・マージの方法は変えない
+    approach: 入口で review.mode を見て今の 2 つの処理に分け、フックと案内の文を揃えて直す
+    tier: heavy
+  t1671:
+    scope: 点検の意味の check の改名と、このボードの記録の書き換え。dg ticket check と format:check は変えない
+    approach: 定義の名前を先に変え、型とテストと文書の検査で直し漏れを洗い出す
+    tier: heavy
+  t1624:
+    scope: Workflow のタブの表示と、設定のタブへの移動と、エージェントへの頼み方だけ。タブでの編集は足さない
+    approach: 7 つの場面の位置に検証の名前とコマンドを出し、変えた画面のスクリーンショットを PR に載せる
+    tier: standard
