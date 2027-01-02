@@ -55,6 +55,31 @@ Set the level in the ticket details or with `dg ticket update <id> --gate <level
 
 The table above is for a board that uses GitHub pull requests (`review.mode: pr` in the config, the default). Without pull requests, see [Work without pull requests](#work-without-pull-requests).
 
+## Choose what the quality gate runs
+
+The quality gate runs a verification (whatever your repository's command checks: format, lint, types, tests) at three scenes: before the review (`dg gate <id> --only verify`, which the agent runs before it pushes), before a PR becomes ready, and before a merge. Give each command a name in the settings, and point each scene at a name in the Workflow.
+
+```yaml
+# config.yaml: dg config set verify.related mise,run,verify:related
+verify:
+  related: [mise, run, verify:related]
+  fast: [mise, run, verify:fast]
+```
+
+```yaml
+# workflow.yaml: dg workflow set
+verify:
+  pre_review: related
+  ready: fast
+  merge: fast
+```
+
+A command is an argument array and runs without a shell. The Workflow holds only names, never a command. `dg workflow set` refuses a name that the settings do not have, so write the settings first, and `dg config unset` refuses to remove a name while a scene points at it. Scenes that point at the same name share one run for a commit: in the example, `dg pr merge` does not run `fast` again on the commit that `dg pr ready` verified. A name that no scene points at runs nowhere.
+
+A scene left out of the Workflow follows `actions.*` in the settings, as on a board written before `verify`: `actions.test`, or `actions.pre_review_test` before the review, or the lighter `actions.light_test` when only files under `actions.light_paths` changed. A scene with a name runs only that name's command, with no lighter replacement. A scene with neither passes the condition without running anything. In the output of `dg gate` the condition is named `verify`. It was `check` before, and `--only check` still works. The details are in `dg gate --help`.
+
+**Update every `dg` before you write `verify`.** dg v2.6.0 and earlier does not read it and gives no error. It keeps running what `actions.*` says, so when `actions.test` is empty its gate passes without running anything, and a `workflow.yaml` it rewrites loses `verify`. Update the CLI and the VS Code extension of everyone who works on the board first, then write `verify`, and remove `actions.*` only after that.
+
 ## Work without pull requests
 
 With `review.mode: local` in the config, the board uses no pull requests, so GitHub and `gh` are not needed. `dg gate` judges the latest commit of the work branch without the conditions on a PR (that it is open, and its head), and before a merge it checks on your machine that the commit merges into the base branch with no conflict (so `free` judges only that). `dg pr ready` and `dg pr merge` are refused (`REJECTED`). Instead, `dg ready <id>` judges the same gate and moves the ticket to review, and `dg merge <id>` judges the same gate and asks for the same approval as `dg pr merge`, squashes the work branch into the base branch on your machine, records the merge on the ticket (the squash commit, who approved it, and the conditions an approval overrode), and pushes the base branch when the code has a remote; `dg sync` then moves the ticket to done. The Skills follow the same path on such a board: the agent commits on the work branch instead of opening a PR, and advances it with `dg ready` and `dg merge`. `dg merge` always squashes; `merge.method` applies only to `dg pr merge`.
@@ -128,7 +153,7 @@ dg v1.10.0 and earlier cannot read an `enter`, so before you write one, update e
 
 A stage whose `enter` is not `anyone` has an entry checkpoint. `dg flow next` returns it before the stage's steps, and an agent passes it with `dg checkpoint <stage> --enter` only as the value allows: after you approve, or without asking in a flow you started with `--auto` when the value is `ask_unless_auto`. If you decline, the flow stops there. It does not skip the stage, and a flow started again comes back to the same checkpoint. Once passed, the entry is recorded on the Iteration and is not asked about again until the Iteration is reopened. `dg workflow show` gives the value in effect for each stage.
 
-`states` gives the display names of the five Statuses, which cannot be added or removed. `governance` says who may delete tickets (`delete`), change the team's settings (`config`), change another person's assignee or claim (`reassign`), close or reopen an Epic (`epic`), create tickets (`create`), and change the vocabulary of the labels (`labels`).
+`states` gives the display names of the five Statuses, which cannot be added or removed. `governance` says who may delete tickets (`delete`), change the team's settings (`config`), change another person's assignee or claim (`reassign`), close or reopen an Epic (`epic`), create tickets (`create`), and change the vocabulary of the labels (`labels`). `verify` says which verification the quality gate runs at each scene (see [Choose what the quality gate runs](#choose-what-the-quality-gate-runs)).
 
 The facts for `requires` are `deps_done` (the tickets it depends on are done), `branch_exists`, `branch_pushed`, `branch_merged`, `pr_open`, `pr_draft`, and `pr_merged`. A `!` in front, such as `!pr_draft`, requires the fact to be false.
 
@@ -303,9 +328,9 @@ dg config set metrics.read_transcripts false
 
 The setting is shared with your team. To stop on your own machine only, set `DEGUBOARD_NO_TRANSCRIPTS=1`.
 
-The checks and tests counted are `actions.test`, `actions.light_test`, `actions.pre_review_test`, and `dg gate --only check`. To count more commands, list them in `metrics.check_commands`, separated by commas (for example `dg config set metrics.check_commands "mise run test"`). How a command is matched is in the description of `metrics.check_commands` (`dg config show --fields`). `dg metrics show` adds the values up.
+The checks and tests counted are the commands under `verify`, `actions.test`, `actions.light_test`, `actions.pre_review_test`, and `dg gate --only verify`. To count more commands, list them in `metrics.check_commands`, separated by commas (for example `dg config set metrics.check_commands "mise run test"`). How a command is matched is in the description of `metrics.check_commands` (`dg config show --fields`). `dg metrics show` adds the values up.
 
-Those seconds add up every run of every check during a Run, so they cannot tell a check that got slower from checks that were run more often. For that, a ticket also carries `full_check`, the seconds, commit, and time of the last passing run of `actions.test` that the quality gate ran. It is recorded without reading a transcript and is shared with your team. `dg ticket show --help` says what it does and does not count.
+Those seconds add up every run of every check during a Run, so they cannot tell a check that got slower from checks that were run more often. For that, a ticket also carries `full_check`, the seconds, commit, and time of the last passing run of the verification of the ready or merge scene (the command of a `verify` name, or `actions.test`) that the quality gate ran. It is recorded without reading a transcript and is shared with your team. `dg ticket show --help` says what it does and does not count.
 
 ## Approval notifications
 

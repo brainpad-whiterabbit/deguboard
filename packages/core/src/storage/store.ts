@@ -33,6 +33,7 @@ import type { LabelEntry, Vocabulary } from "../model/labels.js";
 import { planSchema, type Plan } from "../model/plan.js";
 import { isRunId, runSchema, type Run, type RunId } from "../model/run.js";
 import { pendingDeps, RETIRED_TICKET_KEYS, ticketSchema, type Ticket } from "../model/ticket.js";
+import { unknownVerifyNames, type VerifyAssignment } from "../model/verify.js";
 import type { WorkflowDefinition } from "../model/workflow.js";
 import { DEFAULT_WORKFLOW, type ResolvedWorkflow } from "../workflow/resolve.js";
 import { validateWorkflow } from "../workflow/validate.js";
@@ -65,6 +66,22 @@ import {
   type CachedRead,
 } from "./store-cache.js";
 import { newYamlDocument, parseYamlDocument, patchYamlDocument, stringifyYaml } from "./yaml.js";
+
+const VERIFY_NAME_UNKNOWN = "workflow_verify_name_unknown";
+
+/**
+ * Workflow の verify が config の verify にない名前を指している指摘（場所は workflow.yaml の verify.<場面>）。
+ * 誤りにするが、Workflow そのものは使える形のままにする（遷移と照合は止めない）：その場面の検証が、回すものがないので
+ * 品質ゲートで満たさなくなる（model/verify.ts の resolveSceneVerify）。名前は個人の設定では足せないので、チームの config と比べる
+ */
+function verifyNameIssuesOf(config: Pick<Config, "verify">, assignment: VerifyAssignment): Issue[] {
+  return unknownVerifyNames(config, assignment).map((message) => ({
+    severity: "error",
+    code: VERIFY_NAME_UNKNOWN,
+    path: WORKFLOW_FILE,
+    message,
+  }));
+}
 
 export interface WorkflowEntry {
   path: string;
@@ -261,7 +278,9 @@ export class Store {
       this.readWorkflow(cached),
       this.readLabels(cached),
     ]);
-    this.issues = issues.flat();
+    // Workflow の verify が指す名前は、config と Workflow の 2 つのファイルにまたがるので、どちらも読んだ後に確かめる
+    // （ファイルごとに覚えた結果には入れない）
+    this.issues = [...issues.flat(), ...this.verifyNameIssues()];
     for (const key of this.readCache.keys()) {
       if (seen.has(key)) continue;
       this.readCache.delete(key);
@@ -409,7 +428,17 @@ export class Store {
     await writeFileAtomic(path.join(this.root, CONFIG_FILE), stringifyYaml(doc));
     this.teamConfig = parsed.data;
     this.overlay();
+    // verify の名前を足した・消した後の指摘に合わせる（次の rescan を待たない）
+    this.issues = [
+      ...this.issues.filter((i) => i.code !== VERIFY_NAME_UNKNOWN),
+      ...this.verifyNameIssues(),
+    ];
     return this.teamConfig;
+  }
+
+  /** 今の config と Workflow で、Workflow の verify が config にない名前を指している指摘 */
+  private verifyNameIssues(): Issue[] {
+    return this.workflow ? verifyNameIssuesOf(this.teamConfig, this.workflow.resolved.verify) : [];
   }
 
   /**
@@ -470,6 +499,9 @@ export class Store {
   ): Promise<WorkflowEntry> {
     const relPath = WORKFLOW_FILE;
     const result = validateWorkflow(definition, relPath);
+    // config の verify にない名前を指す定義は書かない（名前を config に置いてから、Workflow で指す）
+    if (result.workflow)
+      result.issues.push(...verifyNameIssuesOf(this.teamConfig, result.workflow.verify));
     if (
       !result.workflow ||
       !result.definition ||

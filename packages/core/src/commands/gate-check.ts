@@ -1,11 +1,14 @@
-// 品質ゲートの検査の条件（EX-6）：config の actions.test（か下の軽い検査）を、作業ブランチの worktree で回す。
-// actions.test は確認なしで実行する（config.yaml に書ける人の権限をシェルの許可と同等とみなす。ADR-033）。
+// 品質ゲートの検証の条件（verify。EX-6）：場面（見直しの前・ready・マージ）に割り当てたコマンドを、作業ブランチの worktree で回す。
+// 場面で回すものは model/verify.ts の resolveSceneVerify が決める（Workflow の verify が指す config の verify の名前か、
+// 前からの actions.* の形）。ここはその形（SceneVerify）だけを見る。下の「全体の検査（actions.test）」「軽い検査」「見直しの前の検査」は
+// actions.* の形の呼び名で、verify の形の場面は、その場面のコマンドが「全体の検査」に当たる（軽い検査と見直しの前の検査はない）。
+// コマンドは確認なしで実行する（config.yaml に書ける人の権限をシェルの許可と同等とみなす。ADR-033）。
 // 通った結果はコミットとコマンドごとに deguboard-local/checks/ に置き、同じコミットの ready の後の merge で回し直さない。Git には入れない。
 // 通らなかった結果は覚えない（確率で落ちる検査を、コミットを足さずに回し直せるように）
 // 最後に全体の検査（actions.test）が通ったコミットも別に覚える（full）。その後の差分が actions.light_paths に入るだけなら、
 // 軽い検査（actions.light_test）を回す（t632・t741）。軽い検査が通っても full は消さない。
 // 全体を回し直すのは、コードを変えた・祖先でない（rebase・force push）・merge を含む（main の取り込み）・コマンドを変えた、のとき（t741）
-// dg gate --only check は、作業ブランチの worktree の HEAD（push の前のコミットも）を検査する（t741）。見直しの前と手直しの後に回すので、
+// dg gate --only verify は、作業ブランチの worktree の HEAD（push の前のコミットも）を検査する（t741）。見直しの前と手直しの後に回すので、
 // 軽い検査で済まないときは、全体の代わりに見直しの前の検査（actions.pre_review_test）を回す。未設定なら全体。見直しの前の検査が通っても
 // full は動かさず、ready・merge の検査はその結果を使わない（全体の検査は ready の前の 1 回で足りる。選び方は planCheck。t1154）
 // 統合チケット（claim が worktree を作らない。TK-16）は、from の先端に一時の worktree を作って回し、終わったら消す（どこで回すかは model/promote.ts の checkRunsIn）
@@ -21,6 +24,12 @@ import { findBranchWorktree } from "../git/worktree.js";
 import { toIsoDateTime } from "../model/common.js";
 import { ACTIONS_TEST_TIMEOUT_MS, type Config } from "../model/config.js";
 import { workHandlingOf } from "../model/promote.js";
+import {
+  resolveSceneVerify,
+  type SceneResolution,
+  type SceneVerify,
+  type VerifyScene,
+} from "../model/verify.js";
 import type { Ticket } from "../model/ticket.js";
 import { short } from "../short-sha.js";
 import { writeFileAtomic } from "../storage/atomic.js";
@@ -67,7 +76,7 @@ export type FullCheckRecord = NonNullable<Ticket["full_check"]>;
 
 /** 検査を 1 回判定した事実（fullCheckToRecord が読む） */
 export interface CheckRunFacts {
-  /** 検査を回す場面。gate は ready・merge の品質ゲート、pre_review は dg gate --only check */
+  /** 検査を回す場面。gate は ready・merge の品質ゲート、pre_review は dg gate --only verify */
   purpose: CheckPurpose;
   /** 回すと決めた検査 */
   kind: PlannedCheck["kind"];
@@ -82,7 +91,7 @@ export interface CheckRunFacts {
  * （actions.test）を実際に回して通った回だけ。
  * 全体の検査だけにするのは、Iteration をまたいで同じものを比べるため：軽い検査（actions.light_test）と見直しの前の検査
  * （actions.pre_review_test）は、差分のファイルで回す中身が変わるので、秒数が変わっても検査が重くなったのかを言えない。
- * dg gate --only check（pre_review）は、見直しの前の検査が未設定で全体を回したときも記録しない（見直しの前と手直しの後に
+ * dg gate --only verify（pre_review）は、見直しの前の検査が未設定で全体を回したときも記録しない（見直しの前と手直しの後に
  * 何度も回す場面で、dg gate はチケットを書かない）。
  * 覚えた結果を使った回は測っていない。落ちた回は途中で止まるので、通った回と比べられない。どちらも前の記録を残す。
  * 測れないものは値に入ったままになる：マシンの違いと、並べて回したほかの検査の負荷（読む側が commit と at から見分ける）
@@ -255,7 +264,7 @@ export function chooseCheckSince(
   };
 }
 
-/** 検査を回す場面。pre_review は dg gate --only check（見直しの前と手直しの後）、gate は ready・merge の品質ゲート */
+/** 検査を回す場面。pre_review は dg gate --only verify（見直しの前と手直しの後）、gate は ready・merge の品質ゲート */
 export type CheckPurpose = "pre_review" | "gate";
 
 /** 回すと決めた検査。kind は全体（actions.test）・軽い検査（actions.light_test）・見直しの前の検査（actions.pre_review_test） */
@@ -267,7 +276,7 @@ export interface PlannedCheck {
 
 /**
  * 場面に合わせて回す検査を決める（t1154）。choice は差分から選んだ検査（chooseCheck・chooseCheckSince）。
- * 軽い検査はどの場面でもそのまま。全体になったときは、見直しの前（dg gate --only check）で actions.pre_review_test が設定してあれば
+ * 軽い検査はどの場面でもそのまま。全体になったときは、見直しの前（dg gate --only verify）で actions.pre_review_test が設定してあれば
  * それに替える。替えないのは、未設定のとき、actions.test と同じコマンドのとき（全体の検査そのもの）、このコミットで全体の検査が
  * すでに通っているとき（passedFull。覚えた結果を使えるので回さない）。ready・merge（gate）はいつも choice のまま
  */
@@ -284,16 +293,21 @@ export function planCheck(
   return {
     command: actions.pre_review_test,
     kind: "pre_review",
-    why: "Ran actions.pre_review_test instead of actions.test because dg gate --only check is the check before the review and after a fix; the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test, and this result does not count for it",
+    why: "Ran actions.pre_review_test instead of actions.test because dg gate --only verify is the check before the review and after a fix; the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test, and this result does not count for it",
   };
 }
 
-/** detail に出す検査の呼び名 */
-const KIND_LABELS: Record<PlannedCheck["kind"], string> = {
-  full: "actions.test",
-  light: "light check actions.light_test",
-  pre_review: "pre-review check actions.pre_review_test",
-};
+/** detail に出す検査の呼び名。全体は場面の検証の呼び名（verify.<名前> か actions.test）、ほかの 2 つは actions.* の形だけ */
+function kindLabel(kind: PlannedCheck["kind"], verify: SceneVerify): string {
+  if (kind === "light") return "light check actions.light_test";
+  if (kind === "pre_review") return "pre-review check actions.pre_review_test";
+  return verify.label;
+}
+
+/** 場面で回すもの（今の config と Workflow から）。Workflow を読めないボードは、verify を書いていないものとして actions.* で決める */
+export function sceneVerifyOf(ctx: CommandContext, scene: VerifyScene): SceneResolution {
+  return resolveSceneVerify(ctx.config, ctx.store.workflow?.resolved.verify ?? {}, scene);
+}
 
 /** チケットの base（リモートがあればリモートの追跡ブランチ）と sha の分岐点からの差分のファイル。改名は元と先の両方を数える。読めなければ undefined */
 async function changedFiles(
@@ -338,10 +352,15 @@ async function chooseFor(
   ticket: Pick<Ticket, "base">,
   sha: string,
   full: FullCheck | undefined,
+  verify: SceneVerify,
 ): Promise<CheckChoice> {
-  const { actions } = ctx.config;
-  if (actions.light_test.length === 0 || actions.light_paths.length === 0)
-    return { command: actions.test, light: false, why: "" };
+  // 軽い検査を持つのは actions.* の形だけ。持たない場面は、差分を読まずにその場面のコマンドを回す
+  if (!verify.light) return { command: verify.command, light: false, why: "" };
+  const actions = {
+    test: verify.command,
+    light_test: verify.light.command,
+    light_paths: verify.light.paths,
+  };
   if (full) return chooseCheckSince(actions, full, await changesSince(ctx, full.sha, sha));
   return chooseCheck(actions, await changedFiles(ctx, ticket, sha));
 }
@@ -351,23 +370,25 @@ async function hasUncommittedChanges(dir: string): Promise<boolean> {
 }
 
 /**
- * 検査の条件を判定する。actions.test が空なら判定しない（通す）。既定では、作業ブランチの最新のコミット（リモートの先端）を
- * checkout した、未コミットの変更のない作業ブランチの worktree で回す。local（dg gate --only check）は worktree の HEAD を、
- * 未コミットの変更がないことを確かめて検査する（push の前でもよい）。どちらも結果はコミットとコマンドごとに覚える。
- * local は見直しの前の検査の場面でもあり、全体の代わりに actions.pre_review_test を回す（planCheck）。
- * 統合チケット（作業ブランチの worktree がない）は、どちらの場面も from の先端に一時の worktree を作って回し、終わったら消す
+ * 検証の条件を判定する。場面に何も割り当てていなければ判定しない（通す）。Workflow が config にない名前を指していれば、
+ * 回すものがないので満たさない（黙って通さず、別のコマンドにも替えない）。ready と merge の場面は、作業ブランチの最新のコミット
+ * （リモートの先端）を checkout した、未コミットの変更のない作業ブランチの worktree で回す。見直しの前の場面（pre_review。
+ * dg gate --only verify）は worktree の HEAD を、未コミットの変更がないことを確かめて検査する（push の前でもよい）。
+ * どの場面も結果はコミットとコマンドごとに覚えるので、同じコマンドを指す場面どうし（ready と merge など）は同じコミットの結果を
+ * 使い回し、違うコマンドを指す場面は、名前や場面が何であっても使い回さない。
+ * actions.* の形の見直しの前の場面は、全体の代わりに actions.pre_review_test を回す（planCheck）。
+ * 統合チケット（作業ブランチの worktree がない）は、どの場面も from の先端に一時の worktree を作って回し、終わったら消す
  */
 export async function judgeCheck(
   ctx: CommandContext,
   ticket: Ticket,
-  options: { local?: boolean } = {},
+  scene: VerifyScene,
 ): Promise<CheckOutcome> {
-  if (ctx.config.actions.test.length === 0)
-    return {
-      ok: true,
-      detail:
-        "actions.test is empty, so the check is not judged (confirm it with the repository's check)",
-    };
+  const resolution = sceneVerifyOf(ctx, scene);
+  if (resolution.kind === "unassigned") return { ok: true, detail: resolution.detail };
+  if (resolution.kind === "unknown_name") return { ok: false, detail: resolution.detail };
+  const verify = resolution.verify;
+  const options = { local: scene === "pre_review" };
   if (!ticket.branch)
     return { ok: false, detail: "There is no work branch, so the check cannot be run" };
   let dir: string | undefined;
@@ -402,16 +423,15 @@ export async function judgeCheck(
   }
   const file = path.join(ctx.repo.localDir, CHECKS_DIR, `${ticket.id}.json`);
   const record = await readRecord(file);
-  const { actions } = ctx.config;
   const choice = planCheck(
-    actions,
+    { test: verify.command, pre_review_test: verify.instead ?? [] },
     options.local ? "pre_review" : "gate",
-    await chooseFor(ctx, ticket, sha, record.full),
-    record.results.some((r) => r.sha === sha && sameCommand(r.command, actions.test)),
+    await chooseFor(ctx, ticket, sha, record.full, verify),
+    record.results.some((r) => r.sha === sha && sameCommand(r.command, verify.command)),
   );
   const command = choice.command;
-  // detail には、どの検査を回したか（actions.test・actions.light_test・actions.pre_review_test）と、選んだ理由を出す
-  const shown = `${KIND_LABELS[choice.kind]}: ${command.join(" ")}`;
+  // detail には、どの検査を回したか（verify.<名前>・actions.test・actions.light_test・actions.pre_review_test）と、選んだ理由を出す
+  const shown = `${kindLabel(choice.kind, verify)}: ${command.join(" ")}`;
   const why = choice.why ? ` (${choice.why})` : "";
   const found = record.results.find((r) => r.sha === sha && sameCommand(r.command, command));
   let result: { code: number; tail: string };

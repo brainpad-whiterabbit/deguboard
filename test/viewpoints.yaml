@@ -52,7 +52,7 @@ viewpoints:
     group: チケットの進行
     name: 品質ゲートとマージ
     examples: 段・判定した先端・進んだ base・見直しの結果
-    requirements: [EX-6, EX-9, EX-11, EX-12, RN-9, RN-10, RN-11, TK-9, TK-18]
+    requirements: [EX-6, EX-9, EX-11, EX-12, RN-9, RN-10, RN-11, TK-9, TK-18, WF-11]
   A5:
     group: チケットの進行
     name: 計画と流れの関所
@@ -307,6 +307,7 @@ frames:
     tests:
       - packages/core/src/commands/gate-judge.test.ts
       - packages/core/src/commands/merge-judge.test.ts
+      - packages/core/src/model/verify.test.ts
   claim-eligibility:
     name: 着手の可否
     container: decision-rules

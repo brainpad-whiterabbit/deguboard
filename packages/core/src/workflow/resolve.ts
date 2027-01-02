@@ -18,6 +18,7 @@ import {
   type WorkflowDefinition,
   type WorkflowDefinitionInput,
 } from "../model/workflow.js";
+import { VERIFY_SCENES, type VerifyAssignment } from "../model/verify.js";
 import { judgeDecisions, type Permission } from "./conditions.js";
 
 /** 境目：越える条件（AND）と、決める人の権限の値 */
@@ -55,6 +56,11 @@ export interface ResolvedWorkflow {
     skip: readonly string[];
   };
   governance: Record<GovernanceOperation, Decision>;
+  /**
+   * 場面 → config の verify の名前（書いた場面だけ。model/verify.ts）。既定は持たない：書いていない場面は config の actions.* が
+   * 決める（resolveSceneVerify）。名前が config にあるかはここでは見ない
+   */
+  verify: VerifyAssignment;
 }
 
 // ---- Core の既定（省いた項目の値。dg init が置く既定の workflow.yaml も同じ値を書く） ----
@@ -172,6 +178,9 @@ export function resolveWorkflow(def: WorkflowDefinition): ResolvedWorkflow {
     wip: def.wip ?? DEFAULT_WIP,
     flow: { stages, enter, custom, skip },
     governance: withDefaults(GOVERNANCE_OPERATIONS, DEFAULT_GOVERNANCE, def.governance),
+    verify: Object.fromEntries(
+      VERIFY_SCENES.flatMap((s) => (def.verify?.[s] === undefined ? [] : [[s, def.verify[s]]])),
+    ),
   };
 }
 
@@ -183,7 +192,8 @@ function isEnterStage(stage: string): stage is FlowEnterStage {
  * 補った Workflow を workflow.yaml に書く形に戻す（dg workflow show の definition、dg init が置く既定のファイル）。
  * enter だけは、Core の既定と同じなら書かない。enter を知らない版の dg（v1.10.0 まで）は、同梱の段階の {enter, decide} も
  * 独自の段階の enter も形の誤りにして Workflow を使えなくなるので、enter を変えていないボードのファイルをその版でも読める形にする。
- * 既定と違う enter は書くしかなく、そのファイルは enter を知らない版では読めない
+ * 既定と違う enter は書くしかなく、そのファイルは enter を知らない版では読めない。
+ * verify は書いた場面だけを書く（既定がない）
  */
 export function writtenForm(wf: ResolvedWorkflow): WorkflowDefinitionInput {
   return {
@@ -210,6 +220,8 @@ export function writtenForm(wf: ResolvedWorkflow): WorkflowDefinitionInput {
       [FLOW_SKIP_KEY]: [...wf.flow.skip],
     },
     governance: wf.governance,
+    // 場面を 1 つも書いていなければ項目ごと書かない（verify を読めない版の dg が、変えていないボードのファイルで警告を出さないように）
+    ...(Object.keys(wf.verify).length > 0 ? { verify: { ...wf.verify } } : {}),
   };
 }
 

@@ -84,7 +84,7 @@ describe("マージ待ちの手（waitMergeStepOf。t1488）", () => {
         const unmet = ask.slice(ask.indexOf("If it does not meet the gate"));
         expect(unmet).toMatch(/merge it anyway/);
         expect(unmet).toContain(
-          "a person's approval overrides check, review, fix_rounds, acceptance (fixed in Core)",
+          "a person's approval overrides verify, review, fix_rounds, acceptance (fixed in Core)",
         );
         expect(ask).toContain(`dg ${merge} --approved-by human`);
         expect(unmet).toContain(

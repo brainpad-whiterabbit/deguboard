@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { asHuman, openForInit } from "../../test/helpers/commands-context.js";
+import { asHuman, openForInit, writeWorkflowYaml } from "../../test/helpers/commands-context.js";
 import {
   createFixtureFrom,
   git,
@@ -31,6 +31,7 @@ import { init } from "./setup.js";
 import { sync } from "./sync.js";
 import { ticketClaim } from "./ticket-claim.js";
 import { ticketCheck, ticketCreate, ticketUpdate } from "./ticket.js";
+import { workflowValidate } from "./workflow.js";
 import type { Run } from "../model/run.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -182,10 +183,10 @@ describe("dg gate（品質ゲート。t532）", () => {
       "mergeable",
       "head",
       "base",
-      "check",
+      "verify",
     ]);
     // actions.test が空なら検査は判定せずに通し、そう detail に出す
-    expect(view.conditions.find((c) => c.id === "check")).toMatchObject({
+    expect(view.conditions.find((c) => c.id === "verify")).toMatchObject({
       ok: true,
       detail: expect.stringContaining("actions.test is empty, so the check is not judged"),
     });
@@ -358,7 +359,7 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
       "fix_rounds",
       "mergeable",
       "base",
-      "check",
+      "verify",
     ]);
     expect(view.conditions.find((c) => c.id === "mergeable")!.detail).toContain(
       `The latest commit of the work branch (${tip.slice(0, 8)}) merges into the current tip of base`,
@@ -366,7 +367,7 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     expect(view.conditions.find((c) => c.id === "base")!.detail).toContain(
       `The latest commit of the work branch (${tip.slice(0, 8)}) contains the current tip of base`,
     );
-    expect(view.conditions.find((c) => c.id === "check")!.detail).toContain(
+    expect(view.conditions.find((c) => c.id === "verify")!.detail).toContain(
       `The check (actions.test: true) passed on the latest commit ${tip.slice(0, 8)}`,
     );
     // base が進めば、PR がなくても base で落ちる
@@ -374,7 +375,7 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     await git(f.cloneB, ["checkout", "-q", "--detach", "origin/main"]);
     await git(f.cloneB, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
     await git(f.cloneB, ["push", "-q", "origin", "HEAD:main"]);
-    expect(failed(await judge(ctx))).toEqual(["base", "check"]);
+    expect(failed(await judge(ctx))).toEqual(["base", "verify"]);
     // 照合と dg next も gh を呼ばない（照合は Git の事実だけで動き、PR の番号を記録しない）
     await runCommand(sync, ctx, {});
     await runCommand(next, ctx, { ticket: "t1" });
@@ -406,12 +407,12 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     const tip = (await git(f.cloneA, ["rev-parse", "refs/heads/t1"])).stdout.trim();
     const view = await judge(ctx);
     expect(view).toMatchObject({ pr: null, sha: tip, passed: true });
-    expect(view.conditions.map((c) => c.id)).toEqual(["acceptance", "mergeable", "base", "check"]);
+    expect(view.conditions.map((c) => c.id)).toEqual(["acceptance", "mergeable", "base", "verify"]);
     // ローカルの base が進めば base で落ちる
     await git(f.cloneA, ["checkout", "-q", "main"]);
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "main を進める"]);
     await git(f.cloneA, ["checkout", "-q", "t1"]);
-    expect(failed(await judge(ctx))).toEqual(["base", "check"]);
+    expect(failed(await judge(ctx))).toEqual(["base", "verify"]);
     expect(await calls()).toBe(0);
   });
 
@@ -448,7 +449,7 @@ describe("PR を使わない形（review.mode: local。t1238）", () => {
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "見直しの後"]);
     const stale = await judge(ctx, "ready");
     // 検査はほかの条件を満たさないので回さない（not_run で満たさない）
-    expect(failed(stale)).toEqual(["review", "check"]);
+    expect(failed(stale)).toEqual(["review", "verify"]);
     expect(stale.conditions.find((c) => c.id === "review")!.detail).toContain(
       "No review of the latest commit (local tip",
     );
@@ -479,7 +480,7 @@ describe("dg gate の検査（actions.test。t601）", () => {
     const setCode = (n: number) => writeFile(code, String(n));
     return { ...base, ctx, runs, setCode };
   }
-  const check = (view: GateView) => view.conditions.find((c) => c.id === "check")!;
+  const check = (view: GateView) => view.conditions.find((c) => c.id === "verify")!;
 
   it("最新のコミットの worktree で actions.test を回して判定し、同じコミットでは回し直さない", async () => {
     const { ctx, runs } = await withCheck();
@@ -505,7 +506,7 @@ describe("dg gate の検査（actions.test。t601）", () => {
     const base = (view: GateView) => view.conditions.find((c) => c.id === "base")!;
     await advanceMain("main-1.txt");
     const stale = await judge(ctx);
-    expect(failed(stale)).toEqual(["base", "check"]);
+    expect(failed(stale)).toEqual(["base", "verify"]);
     expect(base(stale).detail).toContain("Merge base into the work branch, push, and judge again");
     expect(check(stale).not_run).toBe(true);
     expect(await runs()).toBe(0);
@@ -534,7 +535,7 @@ describe("dg gate の検査（actions.test。t601）", () => {
     expect(await runs()).toBe(1);
     // main がまた進めば、取り込み直すまで通らない
     await advanceMain("main-2.txt");
-    expect(failed(await judge(ctx))).toEqual(["base", "check"]);
+    expect(failed(await judge(ctx))).toEqual(["base", "verify"]);
     expect(await runs()).toBe(1);
   });
 
@@ -572,7 +573,7 @@ describe("dg gate の検査（actions.test。t601）", () => {
       "base moved while the check ran",
     );
     // 検査の結果はそのコミットの結果として覚えているので、判定し直しても回さず、base は検査の前に落ちる
-    expect(failed(await judge(moving))).toEqual(["base", "check"]);
+    expect(failed(await judge(moving))).toEqual(["base", "verify"]);
     expect(await runs()).toBe(1);
   });
 
@@ -591,7 +592,7 @@ describe("dg gate の検査（actions.test。t601）", () => {
     await git(f.cloneA, ["push", "-q", "origin", "t1"]);
     await review(ctx, 2, 0);
     const view = await judge(ctx, "ready");
-    expect(failed(view)).toEqual(["check"]);
+    expect(failed(view)).toEqual(["verify"]);
     expect(check(view).not_run).toBeUndefined();
     expect(check(view).detail).toContain("(exit 3)");
     expect(check(view).detail).toContain("前の行\n最後の行");
@@ -667,14 +668,14 @@ describe("dg gate の検査（actions.test。t601）", () => {
     expect(await runs()).toBe(0);
   });
 
-  it("dg gate --only check は push の前の worktree の HEAD を検査して覚え、push した後の ready は回し直さない（t741）", async () => {
+  it("dg gate --only verify は push の前の worktree の HEAD を検査して覚え、push した後の ready は回し直さない（t741）", async () => {
     const { f, ctx, runs } = await withCheck();
-    // push していないコミット（--only check は push の前のコミットも検査する）
+    // push していないコミット（--only verify は push の前のコミットも検査する）
     await git(f.cloneA, ["commit", "-q", "--allow-empty", "-m", "まだ push していない"]);
     const only = async () =>
-      (await runCommand(gate, ctx, { ticket: "t1", only: "check" })).data as GateView;
+      (await runCommand(gate, ctx, { ticket: "t1", only: "verify" })).data as GateView;
     const view = await only();
-    expect(view.conditions.map((c) => c.id)).toEqual(["check"]);
+    expect(view.conditions.map((c) => c.id)).toEqual(["verify"]);
     expect(view.passed).toBe(true);
     expect(check(view).detail).toContain("passed on the latest commit");
     expect(await runs()).toBe(1);
@@ -835,13 +836,13 @@ describe("dg gate の検査（actions.test。t601）", () => {
       // 基準のコミットに戻して呼ぶと、回さずに覚えた結果を返す
       const before = (await lines()).length;
       await git(f.cloneA, ["reset", "-q", "--hard", fullSha]);
-      const only = (await runCommand(gate, ctx, { ticket: "t1", only: "check" })).data as GateView;
+      const only = (await runCommand(gate, ctx, { ticket: "t1", only: "verify" })).data as GateView;
       expect(only.passed).toBe(true);
       expect(check(only).detail).toContain("reused the remembered result");
       expect((await lines()).length).toBe(before);
     });
 
-    it("dg gate --only check は見直しの前の検査（actions.pre_review_test）を回し、その結果を ready の全体の検査に数えない（t1154）", async () => {
+    it("dg gate --only verify は見直しの前の検査（actions.pre_review_test）を回し、その結果を ready の全体の検査に数えない（t1154）", async () => {
       const { ctx: first, f, lines, commit } = await withLight();
       const pre = path.join(f.root, "pre.sh");
       await writeFile(
@@ -855,8 +856,8 @@ describe("dg gate の検査（actions.test。t601）", () => {
       });
       const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
       const only = async () =>
-        (await runCommand(gate, ctx, { ticket: "t1", only: "check" })).data as GateView;
-      // コードを変えた差分：--only check は全体の代わりに見直しの前の検査を回し、同じコミットでは回し直さない
+        (await runCommand(gate, ctx, { ticket: "t1", only: "verify" })).data as GateView;
+      // コードを変えた差分：--only verify は全体の代わりに見直しの前の検査を回し、同じコミットでは回し直さない
       await commit("src/a.ts");
       const view = await only();
       expect(view.passed).toBe(true);
@@ -871,10 +872,10 @@ describe("dg gate の検査（actions.test。t601）", () => {
       expect(ready.passed).toBe(true);
       expect(check(ready).detail).toContain("The check (actions.test: sh ");
       expect(await lines()).toEqual(["pre", "run"]);
-      // 全体が通ったコミットでの --only check は、全体の結果を使って回さない
+      // 全体が通ったコミットでの --only verify は、全体の結果を使って回さない
       expect(check(await only()).detail).toContain("The check (actions.test: sh ");
       expect(await lines()).toEqual(["pre", "run"]);
-      // 文書だけを足したあとは、--only check も軽い検査を回す
+      // 文書だけを足したあとは、--only verify も軽い検査を回す
       await commit("docs/a.md");
       expect(check(await only()).detail).toContain("light check actions.light_test");
       expect(await lines()).toEqual(["pre", "run", "light"]);
@@ -904,6 +905,148 @@ describe("dg gate の検査（actions.test。t601）", () => {
       expect(record.results.map((r) => r.sha)).toEqual([
         (await git(f.cloneA, ["rev-parse", "HEAD"])).stdout.trim(),
       ]);
+    });
+  });
+
+  // 場面で回すものの決まり方（場面 × Workflow の verify × config の verify × actions.*）は model/verify.test.ts が網羅する。
+  // ここでは、決めたものを回して覚える経路の代表だけを確かめる
+  describe("場面ごとの検証（config の verify と Workflow の verify。t1623）", () => {
+    /**
+     * config の verify に related・fast・full の 3 つの名前（回るたびに回数のファイルに自分の名前を 1 行足す台本）を置き、
+     * Workflow の verify に assignment の行を書いた文脈。actions.* は withCheck のまま（actions.test は run を 1 行足す）
+     */
+    async function withVerify(assignment: string[]) {
+      const base = await withCheck();
+      const count = path.join(base.f.root, "check-count");
+      for (const name of ["related", "fast", "full"]) {
+        const script = path.join(base.f.root, `${name}.sh`);
+        await writeFile(script, `#!/bin/sh\necho ${name} >> '${count}'\nexit 0\n`, { mode: 0o755 });
+        await runCommand(configSet, asHuman(base.ctx), {
+          key: `verify.${name}`,
+          value: `sh, ${script}`,
+        });
+      }
+      const ctx = await openContext({ cwd: base.f.cloneA, actor: base.ctx.actor });
+      if (assignment.length > 0)
+        await writeWorkflowYaml(ctx, ["verify:", ...assignment.map((l) => `  ${l}`)]);
+      const lines = async () =>
+        (await readFile(count, "utf8").catch(() => "")).split("\n").filter(Boolean);
+      const only = async (value: "verify" | "check" = "verify") =>
+        (await runCommand(gate, ctx, { ticket: "t1", only: value })).data as GateView;
+      return { ...base, ctx, lines, only };
+    }
+
+    it("見直しの前・ready・merge が、Workflow が指した名前のコマンドをそれぞれ回し、同じ名前を指す ready と merge は同じコミットの結果を使い回す", async () => {
+      const { ctx, lines, only } = await withVerify([
+        "pre_review: related",
+        "ready: fast",
+        "merge: fast",
+      ]);
+      // 見直しの前（dg gate --only verify）：related を回す。actions.test（run）は回らない
+      const before = await only();
+      expect(before.conditions.map((c) => c.id)).toEqual(["verify"]);
+      expect(check(before).detail).toMatch(
+        /^The check \(verify\.related: sh .*related\.sh\) passed on the latest commit [0-9a-f]{8}$/,
+      );
+      expect(await lines()).toEqual(["related"]);
+      // ready：同じコミットでも、違うコマンド（fast）なので related の結果を使わずに回す
+      await review(ctx, 1, 0);
+      expect(check(await judge(ctx, "ready")).detail).toContain("The check (verify.fast: sh ");
+      expect(await lines()).toEqual(["related", "fast"]);
+      // merge：ready と同じ名前を指すので、同じコミットの結果を使って回さない
+      await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
+      const merge = await judge(ctx, "merge");
+      expect(failed(merge)).toEqual([]);
+      expect(check(merge).detail).toContain("reused the remembered result");
+      expect(await lines()).toEqual(["related", "fast"]);
+    });
+
+    it("ready と merge が違う名前を指せば、merge は同じコミットでも自分のコマンドを回す", async () => {
+      const { ctx, lines } = await withVerify(["ready: fast", "merge: full"]);
+      await review(ctx, 1, 0);
+      await runCommand(ticketCheck, ctx, { ticket: "t1", items: [1, 2] });
+      expect(check(await judge(ctx, "ready")).detail).toContain("verify.fast");
+      expect(check(await judge(ctx, "merge")).detail).toContain("The check (verify.full: sh ");
+      expect(await lines()).toEqual(["fast", "full"]);
+    });
+
+    it("--only check は --only verify の別名で、同じ場面の検証を回し、条件名は verify で返す", async () => {
+      const { lines, only } = await withVerify(["pre_review: related"]);
+      const view = await only("check");
+      expect(view.conditions.map((c) => c.id)).toEqual(["verify"]);
+      expect(check(view).detail).toContain("verify.related");
+      // 別名で回した結果を、同じコミットの --only verify が使う
+      expect(check(await only("verify")).detail).toContain("reused the remembered result");
+      expect(await lines()).toEqual(["related"]);
+    });
+
+    it("Workflow が書いていない場面は actions.* のまま回り、名前だけが config にあるボードは今までどおり actions.test を回す", async () => {
+      const partial = await withVerify(["merge: full"]);
+      await review(partial.ctx, 1, 0);
+      expect(check(await judge(partial.ctx, "ready")).detail).toContain("The check (actions.test:");
+      expect(await partial.lines()).toEqual(["run"]);
+      const unused = await withVerify([]);
+      expect(check(await unused.only()).detail).toContain("The check (actions.test:");
+      expect(await unused.lines()).toEqual(["run"]);
+    });
+
+    it("Workflow が config にない名前を指す場面は、何も回さずに満たさず、場所を出す。dg workflow validate も同じ場所を指摘する", async () => {
+      const { ctx, lines, only } = await withVerify([]);
+      // 名前を config から消した後の状態を、ファイルを直に置いて作る（dg workflow set と dg config unset は、この形を書かせない）
+      await writeWorkflowYaml(ctx, ["verify:", "  pre_review: gone", "  ready: fast"]);
+      const view = await only();
+      expect(view.passed).toBe(false);
+      expect(check(view).detail).toContain(
+        "verify.pre_review: gone is not a name under verify in config.yaml",
+      );
+      expect(await lines()).toEqual([]);
+      const validated = (await runCommand(workflowValidate, ctx, {})).data as {
+        ok: boolean;
+        issues: Array<{ code: string; path: string; message: string }>;
+      };
+      expect(validated.ok).toBe(false);
+      expect(validated.issues).toEqual([
+        expect.objectContaining({
+          code: "workflow_verify_name_unknown",
+          path: "workflow.yaml",
+          message: expect.stringContaining("verify.pre_review: gone is not a name"),
+        }),
+      ]);
+      // 名前のある場面と、Workflow のほかの判定（遷移）は止まらない
+      await review(ctx, 1, 0);
+      expect(check(await judge(ctx, "ready")).detail).toContain("verify.fast");
+    });
+
+    it("軽い検査の基準（最後に全体が通ったコミット）は、場面のコマンドが変わると使わない：verify で通った後に actions.* へ戻しても、文書だけの差分で軽い検査に替えない", async () => {
+      const { ctx: first, f, lines } = await withVerify(["ready: fast"]);
+      const light = path.join(f.root, "light.sh");
+      await writeFile(
+        light,
+        `#!/bin/sh\necho light >> '${path.join(f.root, "check-count")}'\nexit 0\n`,
+        { mode: 0o755 },
+      );
+      await runCommand(configSet, asHuman(first), {
+        key: "actions.light_test",
+        value: `sh, ${light}`,
+      });
+      await runCommand(configSet, asHuman(first), { key: "actions.light_paths", value: "docs/**" });
+      const ctx = await openContext({ cwd: f.cloneA, actor: first.actor });
+      // verify の形の ready で fast が通る（基準のコミットは fast のコマンドで覚える）
+      await review(ctx, 1, 0);
+      expect(check(await judge(ctx, "ready")).detail).toContain("verify.fast");
+      // Workflow の verify を外して actions.* の形に戻し、文書だけを足す
+      await writeWorkflowYaml(ctx, ["verify: {}"]);
+      await mkdir(path.join(f.cloneA, "docs"), { recursive: true });
+      await writeFile(path.join(f.cloneA, "docs/a.md"), "x\n");
+      await git(f.cloneA, ["add", "--", "docs/a.md"]);
+      await git(f.cloneA, ["commit", "-q", "-m", "文書"]);
+      await git(f.cloneA, ["push", "-q", "origin", "t1"]);
+      await review(ctx, 2, 0);
+      // 基準は fast のコマンドの結果で、actions.test が通った記録ではないので、全体（actions.test）を回す
+      const view = check(await judge(ctx, "ready"));
+      expect(view.detail).toContain("The check (actions.test:");
+      expect(view.detail).toContain("actions.test changed since commit");
+      expect(await lines()).toEqual(["fast", "run"]);
     });
   });
 });
@@ -1066,7 +1209,7 @@ describe("場面ごとの検査の決め方（planCheck。t1154）", () => {
           ).toEqual({ command: ["light"], kind: "light", why: "軽い理由" });
   });
 
-  it("見直しの前（dg gate --only check）で全体になったら、設定した見直しの前の検査に替える", () => {
+  it("見直しの前（dg gate --only verify）で全体になったら、設定した見直しの前の検査に替える", () => {
     const planned = planCheck(actions, "pre_review", whole, false);
     expect(planned).toMatchObject({ command: ["pre"], kind: "pre_review" });
     expect(planned.why).toContain("Ran actions.pre_review_test instead of actions.test");

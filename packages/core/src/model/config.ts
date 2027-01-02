@@ -12,6 +12,7 @@ import { GUIDE_TOPICS } from "../guide/topics.js";
 import { BRANCHING_MODES, BRANCHING_UNITS } from "./branching.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
+import { VERIFY_NAME } from "./verify.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
 import { REVIEW_MODES } from "./review-mode.js";
 import { PR_MERGE_METHODS } from "./merge-method.js";
@@ -137,6 +138,17 @@ const EMPTY_RETURNS_TO_DEFAULT =
 
 const LIGHT_CHECK_UNUSED = "The lighter check is not used (actions.test runs)";
 const PARENT_MODEL = "The parent's model";
+
+/**
+ * verify を読めない版の dg（v2.6.0 まで）が混ざるボードの注意。config の verify と Workflow の verify のヘルプが同じ文を使う。
+ * 読めない版は、config の verify を黙って読み飛ばし、Workflow の verify を未知の項目の警告にして（dg workflow validate にだけ出て、
+ * 品質ゲートの結果には出ない）、actions.* のとおりに回す（最上位が looseObject のため。actions.test が空なら、検証を回さずに通す）。
+ * v2.6.0 の dg を、この版で verify を書いたボードに当てて確かめた
+ */
+export const VERIFY_OLD_VERSIONS_NOTE =
+  "A dg that cannot read verify (v2.6.0 and earlier) gives no error: it skips config's verify without a word, reports the Workflow's verify only as an unknown item in dg workflow validate, and keeps running what actions.* says at every scene, so with actions.test empty its quality gate passes without running anything. Its dg workflow show leaves verify out of definition, so a workflow.yaml written from that with dg workflow set loses verify, and it refuses dg gate --only verify (--only check works in both). So update every dg that works on the board (each person's CLI and VS Code extension) before you write verify, and remove actions.* only after that";
+
+const VERIFY_DESCRIPTION = `Verification commands by name: each name (lowercase letters, digits, - and _) holds the argument array of one command, which dg runs without a shell (e.g. fast: [mise, run, verify:fast]). A name alone runs nowhere: the Workflow's verify (workflow.yaml) points a scene (before the review, ready, merge) at a name, and the quality gate runs that name's command there (dg gate --help). Write a name with dg config set verify.<name> <the words, separated by commas>, and remove it with dg config unset verify.<name> (refused while the Workflow points at it). Team-only. ${VERIFY_OLD_VERSIONS_NOTE}`;
 
 /** guide.notes.<topic> の項目。どの topic も同じ実体なので、要約と詳しい説明をここ 1 か所で持つ */
 const noteField = described(z.string().default(""), {
@@ -413,7 +425,7 @@ export const configSchema = z.looseObject({
       // 検査とテストに数えるコマンドに足すもの（MT-1。見分け方は agents/check-commands.ts）
       check_commands: described(z.array(z.string().min(1)).default([]), {
         summary: "More commands counted as checks and tests in a Run's check_seconds",
-        description: `Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: actions.test, actions.light_test, actions.pre_review_test, and dg gate --only check. One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of ${checkAgentNames().join(", ")}, from the conversation record (metrics.read_transcripts); the command strings are not recorded`,
+        description: `Commands counted, besides the defaults, as checks and tests when a Run is closed: the seconds they ran in the foreground are recorded in the Run's check_seconds (dg metrics show adds them up). The defaults are always counted: the commands under verify, actions.test, actions.light_test, actions.pre_review_test, and dg gate --only verify. One command per entry, as its words separated by spaces (e.g. mise run test). A Bash command counts when one of its parts (split at && || ; | and newlines), after leading VAR=value assignments, starts with the words of an entry, so mise run test does not count mise run test:related. Counted only for Runs of ${checkAgentNames().join(", ")}, from the conversation record (metrics.read_transcripts); the command strings are not recorded`,
         example: ["mise run test"],
         empty: "Only the defaults are counted",
       }),
@@ -433,7 +445,7 @@ export const configSchema = z.looseObject({
       test: described(z.array(z.string().min(1)).default([]), {
         summary: "Command run by the quality gate's check",
         description:
-          "Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge, and dg ready and dg merge when review.mode is local) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead)",
+          "Argument array of the command that the quality gate's check (dg gate, dg pr ready, dg pr merge, and dg ready and dg merge when review.mode is local) runs (e.g. [mise, run, check]). When empty, the gate's check does not judge (the repo's own checks are confirmed instead). A scene that the Workflow's verify points at a name under verify runs that name's command instead, and actions.* is not read for that scene (dg gate --help)",
         example: ["mise", "run", "check"],
         empty: "The gate's check does not judge",
       }),
@@ -451,16 +463,27 @@ export const configSchema = z.looseObject({
         example: ["docs/**"],
         empty: LIGHT_CHECK_UNUSED,
       }),
-      // 見直しの前と手直しの後の検査（dg gate --only check）。選び方は commands/gate-check.ts の planCheck
+      // 見直しの前と手直しの後の検査（dg gate --only verify）。選び方は commands/gate-check.ts の planCheck
       pre_review_test: described(z.array(z.string().min(1)).default([]), {
-        summary: "Check run by dg gate --only check, before the review, instead of actions.test",
+        summary: "Check run by dg gate --only verify, before the review, instead of actions.test",
         description:
-          "Argument array of the check that dg gate --only check (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test. When empty, dg gate --only check runs actions.test. When actions.test is empty, this check does not run either",
+          "Argument array of the check that dg gate --only verify (run before the push: before the review and after a fix) runs instead of actions.test (e.g. [mise, run, check:pre-review]). When only files under actions.light_paths changed, actions.light_test still runs instead. Passing it does not count as actions.test: the check of dg pr ready and dg pr merge (dg ready and dg merge when review.mode is local) runs actions.test. When empty, dg gate --only verify runs actions.test. When actions.test is empty, this check does not run either",
         example: ["mise", "run", "check:pre-review"],
-        empty: "dg gate --only check runs actions.test",
+        empty: "dg gate --only verify runs actions.test",
       }),
     })
     .prefault({}),
+  // 検証のコマンドに付ける名前（名前 → 引数の配列）。どの場面で回すかは Workflow の verify が名前で指す（model/verify.ts）。
+  // 名前が利用者の決める入れ子なので、configFields（設定画面の項目）には出ない。dg config set verify.<名前> で書く
+  verify: z
+    .record(
+      z
+        .string()
+        .regex(VERIFY_NAME, "A verify name is lowercase letters, digits, - and _ (no dots)"),
+      z.array(z.string().min(1)).min(1, "A verify command needs at least its program"),
+    )
+    .default({})
+    .describe(VERIFY_DESCRIPTION),
   work: z
     .looseObject({
       parallel: described(z.number().int().min(1).max(10).default(3), {

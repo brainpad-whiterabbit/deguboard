@@ -499,7 +499,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
       return at;
     };
     const view = await mergeOf(ctx, { approved_by: "human" });
-    expect(view.gate!.conditions.find((c) => c.id === "check")).toMatchObject({ ok: true });
+    expect(view.gate!.conditions.find((c) => c.id === "verify")).toMatchObject({ ok: true });
     const recorded = await ticket();
     expect(recorded.full_check).toEqual({ seconds: 9, commit: tip, at: expect.any(String) });
     expect(handed).toContain(recorded.full_check!.at);
@@ -556,7 +556,7 @@ describe("PR を使わない形の dg merge（review.mode: local。t1242）", ()
     const err = await rejected(runCommand(merge, ctx, { ticket: "t1", approved_by: "human" }));
     expect(err!.code).toBe("GATE_FAILED");
     expect(err!.detail).toContain("base: ");
-    expect(err!.detail).not.toContain("check: ");
+    expect(err!.detail).not.toContain("verify: ");
     expect(await remoteMain()).toBe(moved);
     const recorded = await ticket();
     expect(recorded.merged).toBeUndefined();

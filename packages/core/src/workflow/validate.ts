@@ -13,6 +13,7 @@ import {
   workflowDefinitionSchema,
   type WorkflowDefinition,
 } from "../model/workflow.js";
+import { VERIFY_NAME, VERIFY_SCENES } from "../model/verify.js";
 import type { Issue } from "../storage/issue.js";
 import { parseCondition } from "./conditions.js";
 import { resolveWorkflow, type ResolvedWorkflow } from "./resolve.js";
@@ -48,6 +49,12 @@ export function validateWorkflow(raw: unknown, path: string): WorkflowValidation
         ...flowStageProblems(raw).map((message): Issue => ({
           severity: "error",
           code: "workflow_flow_stage",
+          path,
+          message,
+        })),
+        ...verifyProblems(raw).map((message): Issue => ({
+          severity: "error",
+          code: "workflow_verify",
           path,
           message,
         })),
@@ -99,6 +106,31 @@ export function validateWorkflow(raw: unknown, path: string): WorkflowValidation
   validateFlow(def, issue);
 
   return { workflow: resolveWorkflow(def), definition: def, issues };
+}
+
+/**
+ * 形の誤りのうち、verify の誤りを名指しで返す：ない場面と、名前でない値（コマンドを書いた配列や、空白・記号を含む文字列）。
+ * 形の検査（workflow_schema）の文だけでは、Workflow にコマンドを書けないことと、書ける場面が伝わらない。
+ * 名前が config の verify にあるかは、config と合わせて見る側が確かめる（model/verify.ts の unknownVerifyNames）
+ */
+function verifyProblems(raw: unknown): string[] {
+  const verify = (raw as { verify?: unknown } | null)?.verify;
+  if (verify === undefined) return [];
+  if (verify === null || typeof verify !== "object" || Array.isArray(verify))
+    return [
+      `verify: write the scenes (${VERIFY_SCENES.join(", ")}), each with a name under verify in config.yaml`,
+    ];
+  const scenes: readonly string[] = VERIFY_SCENES;
+  const problems: string[] = [];
+  for (const [key, value] of Object.entries(verify)) {
+    if (!scenes.includes(key))
+      problems.push(`verify.${key}: unknown scene. The scenes are ${scenes.join(", ")}`);
+    else if (typeof value !== "string" || !VERIFY_NAME.test(value))
+      problems.push(
+        `verify.${key}: write one name under verify in config.yaml (lowercase letters, digits, - and _). A command cannot be written in the Workflow: put it in config.yaml with dg config set verify.<name> <command>, and write the name here`,
+      );
+  }
+  return problems;
 }
 
 /** 同梱の段階に、値 1 つでない形で書ける鍵 */

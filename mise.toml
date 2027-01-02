@@ -131,7 +131,7 @@ run = "pnpm run lint:viewpoints"
 # 書式の検査も入れるのは、書式の崩れが見直しの後の ready で見つかると、直したコミットで先端が変わり、見直しをやり直すことになるため。
 # 1 秒かからずに終わるので最初に回す
 [tasks."verify:related"]
-description = "見直しの前の検査。書式（format:check）・lint（4 つの lint:*）・型と、変えたファイルに関わるテスト（test:related）と、変えたファイルが画面に関わるときの screen:browser・screen:vscode（screen:related）を順に回す。チケットの作業で、dg gate <id> --only check（config の actions.pre_review_test）が push の前に回す。全体のテストは回さないので、verify:fast と verify:full の代わりにはならない（verify:fast は dg pr ready・dg pr merge の検査が回し、verify:full は audit の前とリリースの前に手で回す）"
+description = "見直しの前の検査。書式（format:check）・lint（4 つの lint:*）・型と、変えたファイルに関わるテスト（test:related）と、変えたファイルが画面に関わるときの screen:browser・screen:vscode（screen:related）を順に回す。チケットの作業で、dg gate <id> --only verify（config の actions.pre_review_test）が push の前に回す。全体のテストは回さないので、verify:fast と verify:full の代わりにはならない（verify:fast は dg pr ready・dg pr merge の検査が回し、verify:full は audit の前とリリースの前に手で回す）"
 run = [
   "pnpm run format:check",
   "pnpm run lint",

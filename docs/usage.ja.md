@@ -55,6 +55,31 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 上の表は、GitHub の PR を使うカンバン（config の `review.mode: pr`。既定）のもの。PR を使わない場合は [PR を使わずに進める](#pr-を使わずに進める)を見る。
 
+## 品質ゲートで回す検証を決める
+
+品質ゲートは、3 つの場面で検証（書式・lint・型・テストなど、リポジトリのコマンドが確かめるもの）を回す。見直しの前（エージェントが push の前に回す `dg gate <id> --only verify`）、PR を ready にする前、マージの前。コマンドには設定で名前を付け、Workflow で場面ごとに名前を指す。
+
+```yaml
+# config.yaml：dg config set verify.related mise,run,verify:related
+verify:
+  related: [mise, run, verify:related]
+  fast: [mise, run, verify:fast]
+```
+
+```yaml
+# workflow.yaml：dg workflow set
+verify:
+  pre_review: related
+  ready: fast
+  merge: fast
+```
+
+コマンドは引数の配列で、シェルを通さずに回す。Workflow に書けるのは名前だけで、コマンドは書けない。`dg workflow set` は設定にない名前を拒むので、先に設定を書く。`dg config unset` は、場面が指している名前を消すのを拒む。同じ名前を指す場面どうしは、1 つのコミットにつき 1 回の結果を使い回す。上の例では、`dg pr ready` が確かめたコミットで、`dg pr merge` は `fast` を回し直さない。どの場面も指していない名前は、どこでも回らない。
+
+Workflow に書いていない場面は、`verify` より前に書いたカンバンと同じく、設定の `actions.*` で決まる。`actions.test` か、見直しの前は `actions.pre_review_test`、変えたファイルが `actions.light_paths` に入るものだけなら軽い `actions.light_test`。名前を指した場面は、その名前のコマンドだけを回し、軽い検査には替えない。どちらもない場面は、何も回さずにこの条件を通す。`dg gate` の出力での条件の名前は `verify`。前の名前は `check` で、`--only check` も今までどおり使える。細部は `dg gate --help`。
+
+**`verify` を書く前に、すべての `dg` を更新する。** v2.6.0 までの dg は `verify` を読まず、エラーも出さない。`actions.*` のとおりに回し続けるので、`actions.test` が空なら何も回さずに品質ゲートを通し、その dg が書き直した `workflow.yaml` からは `verify` が消える。先に、カンバンで作業する全員の CLI と VS Code 拡張を更新し、それから `verify` を書き、`actions.*` を消すのはその後にする。
+
 ## PR を使わずに進める
 
 `review.mode: local` を config に書くと、カンバンは PR を使わず、GitHub と `gh` は要らない。`dg gate` は PR の条件（PR が開いていること・PR の先端）なしで作業ブランチの最新のコミットを判定し、マージの前は、そのコミットが base のブランチに衝突なしでマージできることを手元で確かめる（`free` が判定するのはこれだけ）。`dg pr ready` と `dg pr merge` は拒む（`REJECTED`）。代わりに `dg ready <id>` が同じゲートを判定してチケットを review に進め、`dg merge <id>` が同じゲートと `dg pr merge` と同じ承認で判定して、作業ブランチを手元で base のブランチに squash でマージし、マージの記録（squash のコミット・承認者・承認で越えた条件）をチケットに残して、コードのリモートがあれば base のブランチを push する。その後の `dg sync` がチケットを done に進める。Skill もこの形では同じ道で進める：エージェントは PR を作らずに作業ブランチにコミットし、`dg ready` と `dg merge` で進める。`dg merge` はいつも squash する。`merge.method` が効くのは `dg pr merge` だけ。
@@ -128,7 +153,7 @@ v1.10.0 までの dg は `enter` を読めない。そのため `enter` を書�
 
 `enter` が `anyone` でない段階には、入る関所がある。`dg flow next` は段階の手順より先に入る関所を返し、エージェントは値が許すときだけ `dg checkpoint <段階> --enter` で通る（人が承認した後か、値が `ask_unless_auto` で人が `--auto` で始めた流れのとき）。人が断ると流れはそこで止まる。段階は飛ばさず、始め直した流れは同じ関所に戻る。通った記録は Iteration に残り、Iteration を再開するまで聞き直さない。段階ごとの今の値は `dg workflow show` が出す。
 
-`states` は 5 つの Status の表示名で、Status は増やせず、減らせない。`governance` は、チケットの削除（`delete`）、チームの設定の変更（`config`）、ほかの人の担当と claim の変更（`reassign`）、Epic を閉じる・再開する（`epic`）、起票（`create`）、ラベルの語彙の変更（`labels`）を誰が行えるかを決める。
+`states` は 5 つの Status の表示名で、Status は増やせず、減らせない。`governance` は、チケットの削除（`delete`）、チームの設定の変更（`config`）、ほかの人の担当と claim の変更（`reassign`）、Epic を閉じる・再開する（`epic`）、起票（`create`）、ラベルの語彙の変更（`labels`）を誰が行えるかを決める。`verify` は、品質ゲートが場面ごとに回す検証を決める（[品質ゲートで回す検証を決める](#品質ゲートで回す検証を決める)）。
 
 `requires` に書ける事実は、`deps_done`（依存するチケットが done）、`branch_exists`、`branch_pushed`、`branch_merged`、`pr_open`、`pr_draft`、`pr_merged`。`!pr_draft` のように前に `!` を付けると、その事実が偽であることを求める。
 
@@ -303,9 +328,9 @@ dg config set metrics.read_transcripts false
 
 設定はチームで共有されます。自分のマシンだけ止めるときは `DEGUBOARD_NO_TRANSCRIPTS=1` を設定します。
 
-検査とテストに数えるのは `actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only check` です。ほかのコマンドも数えるには、`metrics.check_commands` にカンマで区切って並べます（例：`dg config set metrics.check_commands "mise run test"`）。コマンドの見分け方は `metrics.check_commands` の説明（`dg config show --fields`）にあります。値は `dg metrics show` が集計します。
+検査とテストに数えるのは `verify` の下のコマンド・`actions.test`・`actions.light_test`・`actions.pre_review_test`・`dg gate --only verify` です。ほかのコマンドも数えるには、`metrics.check_commands` にカンマで区切って並べます（例：`dg config set metrics.check_commands "mise run test"`）。コマンドの見分け方は `metrics.check_commands` の説明（`dg config show --fields`）にあります。値は `dg metrics show` が集計します。
 
-この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `full_check` も持ちます。品質ゲートが `actions.test` を実際に回して通った、最後の 1 回の秒数・コミット・時刻です。会話記録を読まずに記録してチームで共有します。何を数えて何を数えないかは `dg ticket show --help` にあります。
+この秒数は、Run の間に回した検査のすべての回を足したものなので、検査が重くなったのか、回す回数が増えたのかを分けられません。そのために、チケットは `full_check` も持ちます。品質ゲートが ready かマージの場面の検証（`verify` の名前のコマンドか `actions.test`）を実際に回して通った、最後の 1 回の秒数・コミット・時刻です。会話記録を読まずに記録してチームで共有します。何を数えて何を数えないかは `dg ticket show --help` にあります。
 
 ## 承認待ちの通知
 

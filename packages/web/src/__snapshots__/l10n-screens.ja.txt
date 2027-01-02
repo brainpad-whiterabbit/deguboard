@@ -406,13 +406,13 @@ actions.light_paths
 [aria-label] 項目
 [placeholder] 例 [mise, run, check:pre-review]
 足す
-[title] dg gate --only check が見直しの前に、actions.test の代わりに回す検査
-dg gate --only check が見直しの前に、actions.test の代わりに回す検査
+[title] dg gate --only verify が見直しの前に、actions.test の代わりに回す検査
+dg gate --only verify が見直しの前に、actions.test の代わりに回す検査
 詳しく
 actions.pre_review_test
-空のとき: dg gate --only check は actions.test を回す
+空のとき: dg gate --only verify は actions.test を回す
 actions.pre_review_test
-空のとき: dg gate --only check は actions.test を回す
+空のとき: dg gate --only verify は actions.test を回す
 同時に進めるチケットの上限
 [title] 既定の 3 に戻す
 [aria-label] 既定に戻す

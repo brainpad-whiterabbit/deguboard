@@ -423,7 +423,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     // 人に gh を打ってもらう案内は出さず、人に聞いて承認者を渡す道を案内する
     expect(unapproved!.detail).toContain("ask whether to merge anyway");
     expect(unapproved!.detail).toContain("dg pr merge t1 --approved-by human");
-    expect(unapproved!.detail).toContain("check, review, fix_rounds, acceptance");
+    expect(unapproved!.detail).toContain("verify, review, fix_rounds, acceptance");
     expect(unapproved!.detail).not.toContain("ask a human to run gh pr merge");
     expect(await calls()).toEqual([]);
     const merged = await runCommand(prMerge, ctx, { ticket: "t1", approved_by: "human" });
@@ -684,7 +684,7 @@ describe("dg pr ready・dg pr merge（t545）", () => {
     const err = await rejected(runCommand(prMerge, ctx, { ticket: "t1", delete_branch: true }));
     expect(err).toBeInstanceOf(OperationError);
     expect(err!.code).toBe("GATE_FAILED");
-    expect(err!.detail).toContain("check: The check");
+    expect(err!.detail).toContain("verify: The check");
     expect(err!.detail).toContain("exit 1");
     expect(err!.detail).toContain("落ちたテスト");
     expect(await calls()).toEqual([]);
@@ -1299,7 +1299,7 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     return { ctx, runs, setCode, stored };
   }
 
-  it("dg pr ready・dg pr merge は、全体の検査を実際に回して通った回の秒数・コミット・時刻をチケットに記録し、ほかの clone の ticket show・ticket list でも読める。覚えた結果を使った回・dg gate --only check・落ちた回は記録を変えない", async () => {
+  it("dg pr ready・dg pr merge は、全体の検査を実際に回して通った回の秒数・コミット・時刻をチケットに記録し、ほかの clone の ticket show・ticket list でも読める。覚えた結果を使った回・dg gate --only verify・落ちた回は記録を変えない", async () => {
     const p = await prepared();
     const { ctx, runs, setCode, stored } = await withCheck(p.ctx, p.f.root);
     await passedReview(ctx);
@@ -1336,9 +1336,9 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(await runs()).toBe(1);
     expect((await stored()).full_check).toEqual(first);
 
-    // 新しいコミット。dg gate --only check は、全体の検査を回して通っても（見直しの前の検査は未設定）記録を変えない
+    // 新しいコミット。dg gate --only verify は、全体の検査を回して通っても（見直しの前の検査は未設定）記録を変えない
     await git(p.f.cloneA, ["commit", "-q", "--allow-empty", "-m", "直し"]);
-    const only = (await runCommand(gate, ctx, { ticket: "t1", only: "check" })).data as GateView;
+    const only = (await runCommand(gate, ctx, { ticket: "t1", only: "verify" })).data as GateView;
     expect(only.passed).toBe(true);
     expect(only.conditions[0]!.detail).toContain("The check (actions.test:");
     expect(await runs()).toBe(2);
@@ -1520,7 +1520,7 @@ describe("全体の検査が通った秒数の記録（full_check。TK-18。t135
     expect(failed!.code).toBe("GATE_FAILED");
     expect(failed!.detail).toContain("base: ");
     expect(failed!.detail).toContain("acceptance: ");
-    expect(failed!.detail).not.toContain("check: ");
+    expect(failed!.detail).not.toContain("verify: ");
     expect(await runs()).toBe(1);
     expect((await git(p.f.cloneA, ["ls-remote", "origin", "refs/heads/main"])).stdout).toContain(
       moved,

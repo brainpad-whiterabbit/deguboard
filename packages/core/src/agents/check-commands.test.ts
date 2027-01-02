@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { defaultConfig } from "../model/config.js";
 import { checkCommandsOf, commandParts, isCheckCommand } from "./check-commands.js";
 
-/** このリポジトリの設定と同じ形：actions.test・actions.light_test・actions.pre_review_test と、足したコマンド */
+/** verify の名前・actions.test・actions.light_test・actions.pre_review_test と、足したコマンドをすべて書いた設定 */
 const counted = checkCommandsOf({
+  verify: { full: ["mise", "run", "verify:full"] },
   actions: {
     ...defaultConfig().actions,
     test: ["mise", "run", "check"],
@@ -17,18 +18,20 @@ const counted = checkCommandsOf({
 });
 
 describe("検査とテストに数えるコマンド（MT-1）", () => {
-  it("数えるコマンドは actions.test・actions.light_test・actions.pre_review_test と、metrics.check_commands の各行を空白で分けた語。空の項目は入れない", () => {
+  it("数えるコマンドは verify の名前のコマンド・actions.test・actions.light_test・actions.pre_review_test と、metrics.check_commands の各行を空白で分けた語。空の項目は入れない", () => {
     expect(counted).toEqual([
+      ["mise", "run", "verify:full"],
       ["mise", "run", "check"],
       ["mise", "run", "check:light"],
       ["mise", "run", "check:pre-review"],
       ["mise", "run", "test:related"],
       ["mise", "run", "test"],
     ]);
-    // 既定は actions.test も足したコマンドも空で、語の並びで数えるコマンドはない（dg gate --only check だけを数える）
+    // 既定は verify も actions.test も足したコマンドも空で、語の並びで数えるコマンドはない（dg gate --only verify だけを数える）
     expect(checkCommandsOf(defaultConfig())).toEqual([]);
     expect(
       checkCommandsOf({
+        verify: {},
         actions: { ...defaultConfig().actions, test: ["make", "check"] },
         metrics: { read_transcripts: true, check_commands: ["   "] },
       }),
@@ -37,6 +40,9 @@ describe("検査とテストに数えるコマンド（MT-1）", () => {
 
   it.each([
     ["数えるコマンドそのもの", "mise run check"],
+    ["verify の名前のコマンド", "mise run verify:full"],
+    ["dg gate --only verify", "mise run dg -- --json --actor agent gate t12 --only verify"],
+    ["node で呼ぶ dg gate --only=verify", "node packages/cli/bin/dg.js gate 12 --only=verify"],
     ["軽い検査", "mise run check:light"],
     ["見直しの前の検査", "mise run check:pre-review"],
     ["足したコマンド", "mise run test:related"],
@@ -104,8 +110,10 @@ describe("検査とテストに数えるコマンド（MT-1）", () => {
     expect(isCheckCommand(command, counted)).toBe(false);
   });
 
-  it("数えるコマンドがなくても、dg gate --only check は数える", () => {
+  it("数えるコマンドがなくても、dg gate --only verify と、前の名前の --only check は数える", () => {
+    expect(isCheckCommand("dg gate t1 --only verify", [])).toBe(true);
     expect(isCheckCommand("dg gate t1 --only check", [])).toBe(true);
+    expect(isCheckCommand("dg gate t1 --only verifying", [])).toBe(false);
     expect(isCheckCommand("mise run check", [])).toBe(false);
   });
 

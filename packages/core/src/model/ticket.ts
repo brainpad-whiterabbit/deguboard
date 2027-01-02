@@ -30,7 +30,7 @@ export interface GateScope {
   review: boolean;
   /** 受け入れ条件（merge の前だけ判定する。段が free なら判定しない） */
   acceptance: boolean;
-  /** 検査（actions.test）。free は回さない */
+  /** 検査（条件 verify。場面の検証）。free は回さない */
   check: boolean;
 }
 
@@ -158,7 +158,7 @@ const ticketFrontmatter = z.looseObject({
     .object({ additions: z.number().int().min(0), deletions: z.number().int().min(0) })
     .optional(),
   /**
-   * 品質ゲートが全体の検査（config の actions.test）を実際に回して通った、最後の 1 回（TK-18）：かかった秒数・検査したコミット・
+   * 品質ゲートが ready・マージの場面の検証（Workflow の verify が指すコマンドか config の actions.test）を実際に回して通った、最後の 1 回（TK-18）：かかった秒数・検査したコミット・
    * 終わった時刻。dg pr ready・dg pr merge・dg ready・dg merge が記録し（決めるのは commands/gate-check.ts の fullCheckToRecord）、
    * 次に通った回が書き換える。作業をやり直しても消さない（どのコミットの値かは commit が言う）。Run の check_seconds は
    * 「回数 × 1 回の時間」なので、検査が重くなったのか回す回数が増えたのかを分けられない。ここは 1 回の時間だけを持つ

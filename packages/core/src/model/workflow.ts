@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { statusSchema } from "./common.js";
+import { VERIFY_NAME, type VerifyScene } from "./verify.js";
 
 /** 条件に書ける組み込みの事実（WF-2） */
 export const FACT_NAMES = [
@@ -105,6 +106,10 @@ const customStageSchema = z.strictObject({
 });
 export type CustomStageDefinition = z.output<typeof customStageSchema>;
 
+const verifyNameSchema = z
+  .string()
+  .regex(VERIFY_NAME, "Write a name under verify in config.yaml, not a command");
+
 // 最上位は looseObject：未知の項目は validate.ts が警告にする（新しい版の dg が足した項目で、古い版の遷移と照合を止めない）。
 // 項目の中は strictObject と enum で、未知の鍵と値を誤りにする
 export const workflowDefinitionSchema = z.looseObject({
@@ -144,6 +149,16 @@ export const workflowDefinitionSchema = z.looseObject({
       create: decisionSchema,
       labels: decisionSchema,
     })
+    .partial()
+    .optional(),
+  // 場面 → config の verify の名前（model/verify.ts）。書くのは名前だけで、コマンドは書けない（利用者のスクリプトを Workflow に
+  // 置かない）。名前が config にあるかは、config と合わせて見る側（storage/store.ts）が確かめる
+  verify: z
+    .strictObject({
+      pre_review: verifyNameSchema,
+      ready: verifyNameSchema,
+      merge: verifyNameSchema,
+    } satisfies Record<VerifyScene, z.ZodType>)
     .partial()
     .optional(),
   // 前の版の transitions（遷移ごとの by・requires）・fields（チケットの任意フィールド）・reconcile（照合の規則。きっかけは

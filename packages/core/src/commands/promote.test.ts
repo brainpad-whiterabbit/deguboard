@@ -504,8 +504,8 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     const lines = async () =>
       (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean);
 
-    // 見直しの前の検査（dg gate --only check）：claim の worktree がなくても回る
-    const only = await runCommand(gate, ctx, { ticket: "t1", only: "check" });
+    // 見直しの前の検査（dg gate --only verify）：claim の worktree がなくても回る
+    const only = await runCommand(gate, ctx, { ticket: "t1", only: "verify" });
     expect(only.data.passed).toBe(true);
     const detail = only.data.conditions[0]!.detail;
     expect(detail).toContain(`passed on the latest commit ${tip.slice(0, 8)}`);
@@ -521,7 +521,7 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
 
     // 同じコミットの ready・merge の検査は、覚えた結果を使う
     const ticket = () => ctx.store.require("ticket", "t1").data;
-    const reused = await judgeCheck(ctx, ticket());
+    const reused = await judgeCheck(ctx, ticket(), "merge");
     expect(reused).toMatchObject({ ok: true });
     expect(reused.detail).toContain("reused the remembered result for this commit");
     expect(await lines()).toHaveLength(1);
@@ -529,7 +529,7 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     // from が進んだら新しい先端で回し直す。落ちても一時の worktree を消し、結果は覚えない
     const next = await pushCommitOn(f.cloneA, "develop", "統合する変更 2");
     await writeFile(code, "3");
-    const failed = await judgeCheck(ctx, ticket());
+    const failed = await judgeCheck(ctx, ticket(), "merge");
     expect(failed).toMatchObject({ ok: false, ran: true });
     expect(failed.detail).toContain(`failed on the latest commit ${next.slice(0, 8)} (exit 3)`);
     expect(failed.detail).not.toContain("claim creates the worktree");
@@ -537,7 +537,7 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     expect(second.slice(1)).toEqual([next, "detached", "prepared"]);
     await expect(access(second[0]!)).rejects.toThrow();
     expect(await worktrees()).toEqual(worktreesBefore);
-    await judgeCheck(ctx, ticket());
+    await judgeCheck(ctx, ticket(), "merge");
     expect(await lines()).toHaveLength(3);
   });
 
@@ -556,7 +556,7 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     await runCommand(ticketClaim, ctx, { ticket: "t1" });
     const listed = async () => (await git(f.cloneA, ["worktree", "list", "--porcelain"])).stdout;
     const before = (await listed()).match(/^worktree /gm)?.length;
-    const stopped = await judgeCheck(ctx, ctx.store.require("ticket", "t1").data);
+    const stopped = await judgeCheck(ctx, ctx.store.require("ticket", "t1").data, "merge");
     expect(stopped).toMatchObject({ ok: false, ran: true });
     expect(stopped.detail).toContain("Cannot run the check (actions.test: true) in a temporary");
     expect(stopped.detail).toContain("the worktree setup command (false) stopped with exit code 1");
@@ -586,7 +586,7 @@ describe("統合チケットの品質ゲートの検査（TK-16）", () => {
     });
     await runCommand(ticketClaim, ctx, { ticket: "t1" });
 
-    const local = await judgeCheck(ctx, ctx.store.require("ticket", "t1").data, { local: true });
+    const local = await judgeCheck(ctx, ctx.store.require("ticket", "t1").data, "pre_review");
     expect(local).toMatchObject({ ok: true, ran: true });
     expect(local.detail).toContain(`on the latest commit ${tip.slice(0, 8)}`);
     expect((await readFile(log, "utf8")).trim()).toBe(tip);

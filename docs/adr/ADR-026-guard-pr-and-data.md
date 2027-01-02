@@ -20,6 +20,7 @@ PR を進めるのは dg のコマンド（`dg pr ready`・`dg pr merge`）だ�
 ### PR を進める正しい道は dg のコマンド
 
 - エージェントが PR を ready にするのは `dg pr ready <ticket>`、マージするのは `dg pr merge <ticket>` で行う。どちらも `dg gate` と同じ判定を満たすときだけ gh を引数配列で呼び、満たさなければ gh を呼ばずに `GATE_FAILED` で満たさない条件と理由を返す。PR の番号はチケットから引く
+- 検査の条件 `verify` が場面ごとに回す検証は、Workflow の `verify` が決める（[ADR-003](ADR-003-status-and-workflow.md)）。config にない名前を指す場面は、検証が黙って回らないまま通らないよう、条件を満たさない扱いにする。パスで切り替える軽い検査は `actions.*` にだけ持つ
 - 判定する条件はチケットの `gate`（品質ゲートの段、TK-9）で決める。`high`（既定）はすべての条件、`low` は見直しを除く条件、`free` は PR が開いていることと衝突しないことだけを判定する。判定しない条件の材料は読まない
 - 検査を回す段（`high`・`low`）のマージは、作業ブランチの先端が base の今の先端を含むことも条件にする（統合チケットが含まなくても満たす場合は [ADR-040](ADR-040-promote.md)）。base が進んでいたら、base を取り込んで push し直した先端で検査を回し直す。取り込みは ready の前に済ませ、base が進んでいなければ、マージは ready で通った検査の結果を同じ先端で使う。マージした後の検査はしない
 - 品質ゲートを通った PR のマージは、review → done の境目の値で判定する。承認を求める値なら、人が承認したときだけ agent が `dg pr merge` に承認者を渡して行い、承認者を PR に残す。断られたらマージせずに待つ。聞かずにマージするのは、値が承認を求めないときと、値が `ask_unless_auto` で人が `--auto` で始めた流れのときだけで、後者は承認者にエージェントを残す（[ADR-030](ADR-030-flow-and-guide-in-core.md)）。リリースの PR は `flow.release` の値で判定する（既定を決める原則は [ADR-003](ADR-003-status-and-workflow.md)、値の正本は `core/workflow/resolve.ts`）
@@ -53,12 +54,12 @@ PR を進めるのは dg のコマンド（`dg pr ready`・`dg pr merge`）だ�
 
 ### 細部の正本
 
-止める語と除く形・gh や git の引数・検査の条件と確かめない場面・基準の形・拒む文と戻し方は、次のコードとテストが正本で、「なぜ」はそのコメントとテスト名にある。
+止める語と除く形・gh や git の引数・検査の条件・基準の形・拒む文と戻し方は、次のコードとテストが正本で、「なぜ」はそのコメントとテスト名にある。
 
-- `packages/core/src/commands/pr.ts`（`dg pr ready`・`dg pr merge`）・`packages/core/src/commands/advance.ts`（`passGate`）・`packages/core/src/commands/gate.ts`（`judgeGateWithCheck`）・`packages/core/src/commands/gate-judge.ts`（条件の判定と、越える条件・止める条件）
-- `packages/core/src/workflow/resolve.ts`（`CORE_FIXED`）・`packages/core/src/commands/permission.ts`（`requireOperation`）・`packages/core/src/commands/governance.test.ts`・`packages/core/src/commands/uninstall.ts`（`dg uninstall`）とそのテスト
-- `packages/core/src/commands/pre-tool-use.ts`（`advancesPrOutsideDg`・`touchesDataDir`・`toolDenyReason`）・`packages/core/src/commands/turn-stopped.ts`（Stop の処理。`runTurnStopped`）
-- `packages/core/src/git/outside.ts`（基準と比べ方・戻し方）・`packages/core/src/git/write.ts`（`withWriteLock`）・`packages/core/src/commands/define.ts`（`runCommand` の検査）
+- `packages/core/src/commands/pr.ts`・`packages/core/src/commands/advance.ts`・`packages/core/src/commands/gate.ts`・`gate-check.ts`・`packages/core/src/commands/gate-judge.ts`
+- `packages/core/src/workflow/resolve.ts`・`packages/core/src/commands/permission.ts`・`packages/core/src/commands/governance.test.ts`・`packages/core/src/commands/uninstall.ts`
+- `packages/core/src/commands/pre-tool-use.ts`・`packages/core/src/commands/turn-stopped.ts`
+- `packages/core/src/git/outside.ts`・`packages/core/src/git/write.ts`・`packages/core/src/commands/define.ts`
 - `packages/core/src/commands/pr.test.ts`・`gate.test.ts`・`gate-judge.test.ts`・`hook.test.ts` の「PreToolUse」・`packages/core/src/git/outside.test.ts`
 
 ## 理由

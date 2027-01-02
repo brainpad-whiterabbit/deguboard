@@ -194,7 +194,7 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 ```sh
 # 版を上げる PR の作業ブランチで
 mise run release:version -- <版>    # 版を揃え、コミットする
-mise run dg -- gate <チケット ID> --only check   # 見直しの前の検査
+mise run dg -- gate <チケット ID> --only verify   # 見直しの前の検査
 mise run verify:full                 # 全体の検査。画面のテストと、最後に依存の脆弱性（scan）も回る
 # PR を dg pr ready で開き（マージの検査が回る）、マージする
 

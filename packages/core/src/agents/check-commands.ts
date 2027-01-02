@@ -7,11 +7,16 @@ import type { Config } from "../model/config.js";
 export type CheckCommands = ReadonlyArray<readonly string[]>;
 
 /**
- * config から数えるコマンドを決める：actions.test・actions.light_test・actions.pre_review_test（空でなければ）と、metrics.check_commands の各行を空白で分けた語。
- * dg gate --only check は呼び方（mise run dg --、node …/dg.js）がリポジトリごとに違い、語の並びで書けないので、isCheckCommand がいつも数える
+ * config から数えるコマンドを決める：verify のどの名前のコマンドも（Workflow が指していなくても、検証のコマンドとして置いたもの）、
+ * actions.test・actions.light_test・actions.pre_review_test（空でなければ）と、metrics.check_commands の各行を空白で分けた語。
+ * dg gate --only verify（前の名前の --only check も）は呼び方（mise run dg --、node …/dg.js）がリポジトリごとに違い、語の並びで
+ * 書けないので、isCheckCommand がいつも数える
  */
-export function checkCommandsOf(config: Pick<Config, "metrics" | "actions">): CheckCommands {
+export function checkCommandsOf(
+  config: Pick<Config, "metrics" | "actions" | "verify">,
+): CheckCommands {
   return [
+    ...Object.values(config.verify),
     config.actions.test,
     config.actions.light_test,
     config.actions.pre_review_test,
@@ -89,7 +94,10 @@ function isDgLauncher(before: readonly string[]): boolean {
   );
 }
 
-/** dg gate の --only check か。部分が dg の語か呼び出しの形で始まり、dg の語の後に gate があり、--only の値（, 区切り）に check がある */
+/**
+ * dg gate の --only verify（前の名前の --only check も）か。部分が dg の語か呼び出しの形で始まり、dg の語の後に gate があり、
+ * --only の値（, 区切り）に verify か check がある
+ */
 function isGateCheck(words: readonly string[]): boolean {
   const dg = words.findIndex(isDgWord);
   if (dg < 0 || !isDgLauncher(words.slice(0, dg))) return false;
@@ -97,13 +105,13 @@ function isGateCheck(words: readonly string[]): boolean {
   if (!rest.includes("gate")) return false;
   return rest.some((w, i) => {
     const value = w === "--only" ? rest[i + 1] : w.startsWith("--only=") ? w.slice(7) : undefined;
-    return value?.split(",").includes("check") === true;
+    return value?.split(",").some((v) => v === "verify" || v === "check") === true;
   });
 }
 
 /**
  * コマンドの文字列を検査とテストに数えるか。部分（commandParts）のどれかが、先頭の代入を除いて、数えるコマンドの語の並びで始まるか、
- * dg gate --only check なら数える。語で比べるので、`mise run test` は `mise run test:related` に当たらない。
+ * dg gate --only verify（--only check）なら数える。語で比べるので、`mise run test` は `mise run test:related` に当たらない。
  * 後ろに引数やリダイレクトが続いても数え、前に別のコマンド（timeout など）が付いた部分は数えない（dg gate も同じ。
  * dg の語の前に置けるのは isDgLauncher の呼び出しの形だけ）
  */

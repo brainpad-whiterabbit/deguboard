@@ -2,7 +2,7 @@
 // git・gh・ファイルを読まない（import は型と定数と純粋な関数だけ）。事実を集めて検査を回すのは gate.ts、gh を呼ぶのは pr.ts。
 // 判定の組み合わせ（段 × for × 事実）は gate-judge.test.ts が git なしで確かめ、git を通すテストは経路の代表だけを見る
 //
-// 検査（actions.test）は遅いので、決める処理は 2 段に分ける：
+// 検査（条件 verify。場面に割り当てたコマンド）は遅いので、決める処理は 2 段に分ける：
 //   1. judgeBeforeCheck：検査のほかの条件を決め、検査を回すか（check）を返す
 //   2. concludeGate：回した検査の結果を入れて、結論（GateView）を出す
 // dg pr ready・dg pr merge・dg ready・dg merge（後の 2 つは PR を使わない形）は、その結論から越えた条件と止める条件を gatePassage で出す
@@ -30,9 +30,19 @@ const GATE_CONDITIONS = [
   "mergeable",
   "head",
   "base",
-  "check",
+  "verify",
 ] as const;
 export type GateConditionId = (typeof GATE_CONDITIONS)[number];
+
+/**
+ * 検証の条件の ID（場面に割り当てたコマンドが通る）。前の名前は check で、名前を変えたのは、型や lint も回すので test とは呼べず、
+ * check は Workflow の流れの段階（flow.check）と同じ語になるため。前の版が記録に残した check（チケットの merged.overridden・
+ * PR のコメント）は文字列のまま読める（model/ticket.ts。判定には使わない）
+ */
+export const VERIFY_CONDITION = "verify" satisfies GateConditionId;
+
+/** dg gate --only に渡せる値。check は前の名前で、verify の別名として受ける（前の版の手順・Skill・フックの文を動かしたままにする） */
+export const GATE_ONLY_VALUES = [VERIFY_CONDITION, "check"] as const;
 
 interface GateCondition {
   id: GateConditionId;
@@ -132,8 +142,11 @@ export interface GateFacts {
   base: BaseFact | null;
   /** PR を使わない形のマージの前だけ：latest を base に手元でマージできるか。ほかの形・latest を読めないときは読まない（null か省略） */
   localMerge?: LocalMergeFact | null;
-  /** actions.test が空でないか。空なら検査は回さずに通すので、ほかの条件によらず判定する */
-  checkConfigured: boolean;
+  /**
+   * 場面（for）に割り当てた検証の呼び名（verify.<名前> か actions.test。model/verify.ts）。何も割り当てていなければ null で、
+   * 検査は回さずに通すので、ほかの条件によらず判定する
+   */
+  verifyLabel: string | null;
 }
 
 /** 検査のほかの条件を決めた結果（1 段目） */
@@ -150,6 +163,8 @@ export interface GateDraft {
    * not_run はほかの条件を満たさないので回さない
    */
   check: "out_of_scope" | "judge" | "not_run";
+  /** 回さなかった検証の呼び名（not_run の理由の文に出す。GateFacts の verifyLabel） */
+  verifyLabel: string | null;
 }
 
 /**
@@ -509,10 +524,11 @@ export function judgeBeforeCheck(
         facts.latest !== null ? baseCondition(facts.base, facts.latest) : unreadLatestCondition(),
       );
   }
-  // 検査（actions.test）。free は回さない。時間がかかるので、ほかの条件をすべて満たしたときだけ回す（空なら回さずに通すので、いつでも判定する）
+  // 検証（場面に割り当てたコマンド）。free は回さない。時間がかかるので、ほかの条件をすべて満たしたときだけ回す
+  // （何も割り当てていなければ回さずに通すので、いつでも判定する）
   const check = !gateScopeOf(facts.level).check
     ? "out_of_scope"
-    : !facts.checkConfigured || conditions.every((c) => c.ok || waived.has(c.id))
+    : facts.verifyLabel === null || conditions.every((c) => c.ok || waived.has(c.id))
       ? "judge"
       : "not_run";
   const read = pr?.kind === "read" ? pr.pr : undefined;
@@ -525,6 +541,7 @@ export function judgeBeforeCheck(
     sha: pr ? (read?.head ?? null) : facts.latest,
     conditions,
     check,
+    verifyLabel: facts.verifyLabel,
   };
 }
 
@@ -545,12 +562,12 @@ export function concludeGate(
   );
   if (draft.check === "judge") {
     if (!check) throw new Error("The check was to be judged, but no result was given");
-    conditions.push({ id: "check", ok: check.ok, detail: check.detail });
+    conditions.push({ id: VERIFY_CONDITION, ok: check.ok, detail: check.detail });
   } else if (draft.check === "not_run")
     conditions.push({
-      id: "check",
+      id: VERIFY_CONDITION,
       ok: false,
-      detail: "The other conditions are not met, so the check (actions.test) was not run",
+      detail: `The other conditions are not met, so the check (${draft.verifyLabel ?? "none assigned"}) was not run`,
       not_run: true,
     });
   return {

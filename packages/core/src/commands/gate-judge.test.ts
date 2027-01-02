@@ -85,7 +85,7 @@ const facts = (over: Partial<GateFacts> = {}): GateFacts => ({
   review: { tip: TIP, runs: [run()] },
   latest: TIP.sha,
   base: { kind: "read", sha: BASE, contained: true },
-  checkConfigured: true,
+  verifyLabel: "actions.test",
   ...over,
 });
 
@@ -116,12 +116,12 @@ type PerScope = Record<GateLevel, Record<GateStage, GateConditionId[]>>;
 describe("段と for が判定する条件（TK-9）", () => {
   const judged: PerScope = {
     high: {
-      ready: ["pr", "review", "fix_rounds", "check"],
-      merge: ["pr", "acceptance", "review", "fix_rounds", "mergeable", "head", "base", "check"],
+      ready: ["pr", "review", "fix_rounds", "verify"],
+      merge: ["pr", "acceptance", "review", "fix_rounds", "mergeable", "head", "base", "verify"],
     },
     low: {
-      ready: ["pr", "check"],
-      merge: ["pr", "acceptance", "mergeable", "head", "base", "check"],
+      ready: ["pr", "verify"],
+      merge: ["pr", "acceptance", "mergeable", "head", "base", "verify"],
     },
     free: { ready: ["pr"], merge: ["pr", "mergeable"] },
   };
@@ -280,7 +280,7 @@ describe("事実を 1 つずつ崩したときに満たさない条件（段 × 
         it(`${c.name}：${level} の ${stage} は ${unmet.length > 0 ? `${unmet.join("・")} を満たさない` : "通る"}`, () => {
           const view = judge({ level, for: stage, ...c.broken });
           // 検査は、ほかの条件を満たさないと回さないので満たさない条件に入る（free は検査を判定しない）
-          const check: GateConditionId[] = unmet.length > 0 && level !== "free" ? ["check"] : [];
+          const check: GateConditionId[] = unmet.length > 0 && level !== "free" ? ["verify"] : [];
           expect(failed(view)).toEqual([...unmet, ...check]);
           expect(view.passed).toBe(unmet.length === 0);
         });
@@ -323,20 +323,20 @@ describe("PR の条件（pr・mergeable）と結果の pr・sha", () => {
     expect(detail(judge(), "mergeable")).toBe("No conflict with base");
     for (const value of ["CONFLICTING", "UNKNOWN"]) {
       const view = judge({ pr: openPr({ mergeable: value }) });
-      expect(failed(view)).toEqual(["mergeable", "check"]);
+      expect(failed(view)).toEqual(["mergeable", "verify"]);
       expect(detail(view, "mergeable")).toContain(`mergeable is ${value}`);
     }
   });
 
   it("UNKNOWN のまま待ちきったときは、待った時間を detail に添えて満たさない", () => {
     const view = judge({ pr: openPr({ mergeable: "UNKNOWN" }), mergeableWaitedMs: 10_000 });
-    expect(failed(view)).toEqual(["mergeable", "check"]);
+    expect(failed(view)).toEqual(["mergeable", "verify"]);
     expect(detail(view, "mergeable")).toContain("still UNKNOWN after waiting 10 s");
   });
 
   it("待つ間に CONFLICTING に決まったときは、待った時間を添えない（「まだ」とは書かない）", () => {
     const view = judge({ pr: openPr({ mergeable: "CONFLICTING" }), mergeableWaitedMs: 10_000 });
-    expect(failed(view)).toEqual(["mergeable", "check"]);
+    expect(failed(view)).toEqual(["mergeable", "verify"]);
     expect(detail(view, "mergeable")).toContain("mergeable is CONFLICTING");
     expect(detail(view, "mergeable")).not.toContain("after waiting");
   });
@@ -435,7 +435,7 @@ describe("見直し（review）", () => {
   it("見直した SHA が先端と同じ見直しだけを数える。見直しの後に push された先端は見直していない（t763）", () => {
     // 見直しの開始が先端のコミットの時刻より後でも、SHA が違えば見直していない（見直しの前に作って後で push したコミット）
     const stale = review([run({ head: OTHER })]);
-    expect(failed(stale)).toEqual(["review", "check"]);
+    expect(failed(stale)).toEqual(["review", "verify"]);
     expect(detail(stale, "review")).toBe(
       `No review of the last push (remote tip aaaaaaaa, committed at ${TIP.at})`,
     );
@@ -445,7 +445,7 @@ describe("見直し（review）", () => {
 
   it("SHA を持たない見直し（前の版の Run）は、開始が先端のコミットの時刻より前なら数えず、同じか後なら数える（t763）", () => {
     const at = (started_at: string) => withoutHead(run({ started_at }));
-    expect(failed(review([at(BEFORE_TIP)]))).toEqual(["review", "check"]);
+    expect(failed(review([at(BEFORE_TIP)]))).toEqual(["review", "verify"]);
     expect(failed(review([at(TIP.at)]))).toEqual([]);
     expect(failed(review([at(AFTER_TIP)]))).toEqual([]);
     expect(reviewedTip({ started_at: BEFORE_TIP }, TIP)).toBe(false);
@@ -527,7 +527,7 @@ describe("見直し（review）", () => {
         review([before], TIP),
       ];
       for (const view of unmet) {
-        expect(failed(view)).toEqual(["review", "check"]);
+        expect(failed(view)).toEqual(["review", "verify"]);
         expect(detail(view, "review")).toContain("No review of the last push");
       }
     });
@@ -564,7 +564,7 @@ describe("見直し（review）", () => {
     });
 
     it("SHA を持たない見直しは、取り込みの先端でも時刻で比べる。先端そのものの見直しがあれば後のものを使う", () => {
-      expect(failed(review([withoutHead(before)], merged()))).toEqual(["review", "check"]);
+      expect(failed(review([withoutHead(before)], merged()))).toEqual(["review", "verify"]);
       const after = heavy("r2", AFTER_TIP);
       expect(detail(review([before, after], merged()), "review")).toBe(
         "Review r2 did not pass (1 heavy findings)",
@@ -579,7 +579,7 @@ describe("見直し（review）", () => {
     // 通った見直しの後に、重い指摘の出た見直しがあれば満たさない
     expect(failed(review([second, heavy("r3", "2026-01-02T00:03:00Z")]))).toEqual([
       "review",
-      "check",
+      "verify",
     ]);
     // 別のコミットを見た後の見直しは、先端の見直しではない
     const elsewhere = run({ id: "r3", head: OTHER, started_at: "2026-01-02T00:03:00Z" });
@@ -594,14 +594,14 @@ describe("修正ループの回数（fix_rounds）", () => {
 
   it("重い指摘の出た見直しが上限（2 回）までは満たし、3 回で満たさない", () => {
     const two = rounds([heavy("r1", "2026-01-02T00:01:00Z"), heavy("r2", "2026-01-02T00:02:00Z")]);
-    expect(failed(two)).toEqual(["review", "check"]);
+    expect(failed(two)).toEqual(["review", "verify"]);
     expect(detail(two, "fix_rounds")).toBe("2 review rounds found heavy findings (limit 2)");
     const three = rounds([
       heavy("r1", "2026-01-02T00:01:00Z"),
       heavy("r2", "2026-01-02T00:02:00Z"),
       heavy("r3", "2026-01-02T00:03:00Z"),
     ]);
-    expect(failed(three)).toEqual(["review", "fix_rounds", "check"]);
+    expect(failed(three)).toEqual(["review", "fix_rounds", "verify"]);
     expect(detail(three, "fix_rounds")).toContain("exceeds the limit of 2");
   });
 
@@ -650,10 +650,10 @@ describe("PR を使わない形（review.mode: local。PrFact の not_used）", 
   /** PR のある形の条件から、pr と head を除いたもの。mergeable は、マージの前に段によらず手元のマージで判定する（t1242） */
   const judged: PerScope = {
     high: {
-      ready: ["review", "fix_rounds", "check"],
-      merge: ["acceptance", "review", "fix_rounds", "mergeable", "base", "check"],
+      ready: ["review", "fix_rounds", "verify"],
+      merge: ["acceptance", "review", "fix_rounds", "mergeable", "base", "verify"],
     },
-    low: { ready: ["check"], merge: ["acceptance", "mergeable", "base", "check"] },
+    low: { ready: ["verify"], merge: ["acceptance", "mergeable", "base", "verify"] },
     free: { ready: [], merge: ["mergeable"] },
   };
 
@@ -753,28 +753,28 @@ describe("PR を使わない形（review.mode: local。PrFact の not_used）", 
 
   it("base と check は PR のある形と同じ事実で落ちる：base を含まない先端は base で落として検査を回さず、落ちた検査は check で落ちる", () => {
     const stale = judge({ ...local, base: { kind: "read", sha: BASE, contained: false } });
-    expect(failed(stale)).toEqual(["base", "check"]);
-    expect(stale.conditions.find((c) => c.id === "check")).toMatchObject({ not_run: true });
-    expect(failed(judge(local, { check: FAILED }))).toEqual(["check"]);
+    expect(failed(stale)).toEqual(["base", "verify"]);
+    expect(stale.conditions.find((c) => c.id === "verify")).toMatchObject({ not_run: true });
+    expect(failed(judge(local, { check: FAILED }))).toEqual(["verify"]);
     // 見直しと受け入れ条件も同じ
     expect(failed(judge({ ...local, review: { tip: TIP, runs: [] } }))).toEqual([
       "review",
-      "check",
+      "verify",
     ]);
     expect(failed(judge({ ...local, acceptance: [{ index: 1, checked: false }] }))).toEqual([
       "acceptance",
-      "check",
+      "verify",
     ]);
   });
 
   it("merge で最新のコミットを読めなければ、base を満たさないとして理由を出す（PR の条件がないので、ここで落とさなければ low が通ってしまう）", () => {
     const view = judge({ ...local, level: "low", latest: null, base: null, localMerge: null });
-    expect(failed(view)).toEqual(["mergeable", "base", "check"]);
+    expect(failed(view)).toEqual(["mergeable", "base", "verify"]);
     expect(detail(view, "base")).toBe(
       "Cannot read the latest commit of the work branch, so it cannot be compared with the current tip of base",
     );
     // ready は base を判定しない（検査が最新のコミットを読めずに落ちる）
-    expect(ids(judge({ ...local, level: "low", for: "ready", latest: null }))).toEqual(["check"]);
+    expect(ids(judge({ ...local, level: "low", for: "ready", latest: null }))).toEqual(["verify"]);
   });
 
   it("dg ready（gatePassage の local）は PR の番号がなくても通った ready に進み、作業ブランチのないチケットは pr で止める。止める文は gh でなく dg ready と ticket move を案内する（t1241）", () => {
@@ -835,7 +835,7 @@ describe("base の今の先端を含むか（base。t1152）", () => {
     expect(detail(unread, "base")).toBe(
       "Cannot read the current tip of base, so it cannot be compared with the work branch (git fetch origin main failed)",
     );
-    expect(failed(unread)).toEqual(["base", "check"]);
+    expect(failed(unread)).toEqual(["base", "verify"]);
   });
 
   it("high と low の merge だけが判定し、ready と free は base が進んでいても判定しない", () => {
@@ -849,7 +849,7 @@ describe("base の今の先端を含むか（base。t1152）", () => {
   });
 
   it("actions.test が空でも判定する（検査は規約の検査を手で回して確かめるので、見る先端は同じ）", () => {
-    expect(failed(judge({ ...stale, checkConfigured: false }))).toEqual(["base"]);
+    expect(failed(judge({ ...stale, verifyLabel: null }))).toEqual(["base"]);
   });
 
   it("含まない先端では検査を回さない（取り込んだ先端で回し直すので）。見直しは満たしたまま", () => {
@@ -947,7 +947,7 @@ describe("base の今の先端を含むか（base。t1152）", () => {
         // 先端が to の先端を含めば、to の側の事実によらず満たす
         expect(baseMet({ contained: true, promote: fact })).toBe(true);
         const view = judge(behind(fact));
-        expect(failed(view), JSON.stringify(fact)).toEqual(met ? [] : ["base", "check"]);
+        expect(failed(view), JSON.stringify(fact)).toEqual(met ? [] : ["base", "verify"]);
         expect(view.passed).toBe(met);
       }
     });
@@ -956,7 +956,7 @@ describe("base の今の先端を含むか（base。t1152）", () => {
       expect(baseMet({ contained: true })).toBe(true);
       expect(baseMet({ contained: false })).toBe(false);
       expect(baseMet({ contained: false, promote: undefined })).toBe(false);
-      expect(failed(judge(behind()))).toEqual(["base", "check"]);
+      expect(failed(judge(behind()))).toEqual(["base", "verify"]);
     });
 
     it("満たすときは理由を、満たさないときは to にあるものと、PR で取り込む次の手を detail に出す（from に直に merge する手は出さない）", () => {
@@ -1005,7 +1005,7 @@ describe("base の今の先端を含むか（base。t1152）", () => {
         localMerge: { kind: "read", base: BASE, clean: true },
       };
       expect(judge({ ...local, ...behind(read(0, "same")) }).passed).toBe(true);
-      expect(failed(judge({ ...local, ...behind(read(1, null)) }))).toEqual(["base", "check"]);
+      expect(failed(judge({ ...local, ...behind(read(1, null)) }))).toEqual(["base", "verify"]);
     });
   });
 });
@@ -1017,7 +1017,7 @@ describe("検査を回すか（1 段目の check）と結論（2 段目）", () 
 
   it("1 段目は検査のほかの条件だけを返し、すべて満たせば検査を判定する", () => {
     const draft = judgeBeforeCheck(facts());
-    expect(draft.conditions.map((c) => c.id)).not.toContain("check");
+    expect(draft.conditions.map((c) => c.id)).not.toContain("verify");
     expect(draft.check).toBe("judge");
   });
 
@@ -1025,7 +1025,7 @@ describe("検査を回すか（1 段目の check）と結論（2 段目）", () 
     expect(draftCheck(unreviewed)).toBe("not_run");
     const view = judge(unreviewed, { check: PASSED });
     expect(view.conditions.at(-1)).toEqual({
-      id: "check",
+      id: "verify",
       ok: false,
       detail: "The other conditions are not met, so the check (actions.test) was not run",
       not_run: true,
@@ -1033,16 +1033,14 @@ describe("検査を回すか（1 段目の check）と結論（2 段目）", () 
   });
 
   it("actions.test が空なら、ほかの条件を満たさなくても検査を判定する（回さずに通すので）", () => {
-    expect(draftCheck({ ...unreviewed, checkConfigured: false })).toBe("judge");
+    expect(draftCheck({ ...unreviewed, verifyLabel: null })).toBe("judge");
   });
 
   it("low は見直しがなくても検査を判定し、free はどの事実でも検査を判定しない", () => {
     for (const stage of STAGES) {
       expect(draftCheck({ ...unreviewed, level: "low", for: stage })).toBe("judge");
       expect(draftCheck({ level: "free", for: stage })).toBe("out_of_scope");
-      expect(draftCheck({ level: "free", for: stage, checkConfigured: false })).toBe(
-        "out_of_scope",
-      );
+      expect(draftCheck({ level: "free", for: stage, verifyLabel: null })).toBe("out_of_scope");
     }
     // free は検査が落ちる設定でも、検査の条件を出さずに通る
     const free = judge({
@@ -1071,11 +1069,11 @@ describe("検査を回すか（1 段目の check）と結論（2 段目）", () 
 
   it("回した検査の結果を最後の条件に入れ、落ちた検査は detail をそのまま出して通さない", () => {
     const passed = judge({}, { check: PASSED });
-    expect(passed.conditions.at(-1)).toEqual({ id: "check", ok: true, detail: PASSED.detail });
+    expect(passed.conditions.at(-1)).toEqual({ id: "verify", ok: true, detail: PASSED.detail });
     expect(passed.passed).toBe(true);
     const low = judge({ level: "low", ...unreviewed }, { check: FAILED });
-    expect(failed(low)).toEqual(["check"]);
-    expect(low.conditions.at(-1)).toEqual({ id: "check", ok: false, detail: FAILED.detail });
+    expect(failed(low)).toEqual(["verify"]);
+    expect(low.conditions.at(-1)).toEqual({ id: "verify", ok: false, detail: FAILED.detail });
     expect(low.passed).toBe(false);
   });
 
@@ -1084,7 +1082,7 @@ describe("検査を回すか（1 段目の check）と結論（2 段目）", () 
     const free = concludeGate(judgeBeforeCheck(facts({ level: "free" })), FAILED);
     expect(free.passed).toBe(true);
     const skipped = concludeGate(judgeBeforeCheck(facts(unreviewed)), PASSED);
-    expect(skipped.conditions.at(-1)).toMatchObject({ id: "check", ok: false, not_run: true });
+    expect(skipped.conditions.at(-1)).toMatchObject({ id: "verify", ok: false, not_run: true });
   });
 });
 
@@ -1102,8 +1100,8 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
     return { ...passage, ...gateFailure(view, passage) };
   };
 
-  it("人の承認で越えるのは merge の check・review・fix_rounds・acceptance だけで、承認がない・ready は何も越えない", () => {
-    expect([...approved].sort()).toEqual(["acceptance", "check", "fix_rounds", "review"]);
+  it("人の承認で越えるのは merge の verify・review・fix_rounds・acceptance だけで、承認がない・ready は何も越えない", () => {
+    expect([...approved].sort()).toEqual(["acceptance", "fix_rounds", "review", "verify"]);
     expect([...none]).toEqual([]);
     expect([...waivedBy("ready", true)]).toEqual([]);
     expect([...waivedBy("ready", false)]).toEqual([]);
@@ -1126,7 +1124,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
     const stop = stopped(view, waivedBy("ready", false));
     expect(stop.failed).toEqual([
       `review: No review of the last push (remote tip aaaaaaaa, committed at ${TIP.at})`,
-      "check: The other conditions are not met, so the check (actions.test) was not run",
+      "verify: The other conditions are not met, so the check (actions.test) was not run",
     ]);
     expect(stop.message).toBe(
       "t1 does not meet the quality gate (dg gate t1 --for ready), so gh pr ready is not called",
@@ -1147,7 +1145,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
   it("検査が落ちれば止め、終了コードと出力の末尾を持つ検査の detail を理由に出す（t601）", () => {
     for (const stage of STAGES) {
       const stop = stopped(judge({ for: stage }, { check: FAILED }), waivedBy(stage, false));
-      expect(stop.failed).toEqual([`check: ${FAILED.detail}`]);
+      expect(stop.failed).toEqual([`verify: ${FAILED.detail}`]);
       expect(stop.detail).toContain("exit 1");
       expect(stop.detail).toContain("落ちたテスト");
     }
@@ -1155,13 +1153,13 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
 
   it("merge で承認がなければ越えず、人に聞いて --approved-by を渡す道を案内する（人に gh を打たせない）", () => {
     const stop = stopped(judge(unreviewed), none);
-    expect(stop.failed.map((l) => l.split(":")[0])).toEqual(["acceptance", "review", "check"]);
+    expect(stop.failed.map((l) => l.split(":")[0])).toEqual(["acceptance", "review", "verify"]);
     expect(stop.blocking).toEqual([]);
     expect(stop.detail).toContain("the check (actions.test) was not run");
     expect(stop.detail).toContain("it always needs a person's approval (fixed in Core");
     expect(stop.detail).toContain("ask whether to merge anyway");
     expect(stop.detail).toContain("dg pr merge t1 --approved-by human");
-    expect(stop.detail).toContain("check, review, fix_rounds, acceptance");
+    expect(stop.detail).toContain("verify, review, fix_rounds, acceptance");
     expect(stop.detail).not.toContain("ask a human to run gh pr merge");
     expect(stop.detail).not.toContain("does not override");
   });
@@ -1196,10 +1194,10 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
     expect(stop.detail).not.toContain("does not override");
     // 承認があれば検査を回し（結果を事実として残す）、落ちた検査も越える
     const view = judge(all, { waived: approved, check: FAILED });
-    expect(view.conditions.find((c) => c.id === "check")).toMatchObject({ ok: false });
+    expect(view.conditions.find((c) => c.id === "verify")).toMatchObject({ ok: false });
     expect(gatePassage(view, approved)).toMatchObject({
       proceed: true,
-      overridden: ["acceptance", "review", "fix_rounds", "check"],
+      overridden: ["acceptance", "review", "fix_rounds", "verify"],
     });
   });
 
@@ -1234,7 +1232,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
 
   // PR を使う形の high と、PR を使わない形の free は、この describe のほかの件と「PR を使わない形」の件が見る
   describe("承認のある merge で、条件を 1 つだけ満たさないとき（段 × PR を使うか）", () => {
-    const OVERRIDABLE: GateConditionId[] = ["acceptance", "review", "fix_rounds", "check"];
+    const OVERRIDABLE: GateConditionId[] = ["acceptance", "review", "fix_rounds", "verify"];
     const local: Partial<GateFacts> = {
       pr: { kind: "not_used" },
       recordedPr: null,
@@ -1260,7 +1258,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
       // free は head の条件を判定しないが、先端を読めなければ固定できないので、承認があっても止める
       head: { pr: openPr({ head: undefined }) },
       base: { base: { kind: "read", sha: BASE, contained: false } },
-      check: {},
+      verify: {},
     };
     const conflictLocal: Partial<GateFacts> = {
       localMerge: { kind: "read", base: BASE, clean: false },
@@ -1278,7 +1276,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
         name: "PR を使う形の low",
         level: "low",
         form: {},
-        overridden: ["acceptance", "check"],
+        overridden: ["acceptance", "verify"],
         blocking: ["pr", "mergeable", "head", "base"],
         ignored: ["review", "fix_rounds"],
       },
@@ -1302,7 +1300,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
         name: "PR を使わない形の low",
         level: "low",
         form: local,
-        overridden: ["acceptance", "check"],
+        overridden: ["acceptance", "verify"],
         blocking: ["mergeable", "base"],
         ignored: ["review", "fix_rounds"],
       },
@@ -1314,7 +1312,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
         const unmet = opts.local && id === "mergeable" ? conflictLocal : broken[id];
         const view = judge(
           { level, ...form, ...unmet },
-          { waived: approved, check: id === "check" ? FAILED : PASSED },
+          { waived: approved, check: id === "verify" ? FAILED : PASSED },
         );
         return gatePassage(view, approved, opts);
       };
@@ -1339,7 +1337,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
       "acceptance",
       "review",
       "mergeable",
-      "check",
+      "verify",
     ]);
   });
 
@@ -1366,7 +1364,7 @@ describe("dg pr ready・dg pr merge が越える条件と止める条件（gateP
     expect(gatePassage(judge({ ...unmarked, for: "ready" }), none).proceed).toBe(true);
     expect(stopped(judge(unmarked), none).failed).toEqual([
       "acceptance: Acceptance criteria 1 are not marked",
-      "check: The other conditions are not met, so the check (actions.test) was not run",
+      "verify: The other conditions are not met, so the check (actions.test) was not run",
     ]);
     expect(gatePassage(judge(low), none).proceed).toBe(true);
   });

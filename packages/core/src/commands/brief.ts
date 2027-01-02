@@ -138,7 +138,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
     const gateLine =
       "the result of the check before the review, `dg gate " +
       id +
-      " --only check` (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know.";
+      " --only verify` (passed or not, which check ran (the name the verify detail gives), and the SHA); and anything the human should know.";
     return [
       marker,
       f.local
@@ -220,7 +220,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
           : "the draft PR's URL and number; the acceptance criteria you checked (by number) and those you could not (with reasons); the sources you reread and what you changed there") +
           "; the result of the check before the review, `dg gate " +
           id +
-          " --only check` before the push (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know.",
+          " --only verify` before the push (passed or not, which check ran (the name the verify detail gives), and the SHA); and anything the human should know.",
       ),
     ].join("\n");
   }
@@ -246,7 +246,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
         "Conventions",
         "Follow the agent instruction file at the repository root, and the steps below. On the latest commit, run `dg --json --actor agent gate " +
           id +
-          " --only check` (the check before the review; it reuses the result remembered for the same commit) and use its result.",
+          " --only verify` (the check before the review; it reuses the result remembered for the same commit) and use its result.",
       ),
       ...steps,
       tools,
@@ -264,7 +264,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       returns(
         `a list of findings split into heavy (missed acceptance criteria, bugs, docs left stale by a promise, procedure, or rule ${f.local ? "this change" : "this PR"} changed, details added to an ADR or requirements, rule violations) and light (wording, preference, older drift from the docs), each with file and line, reason, and how to fix it; and the result of \`dg gate ` +
           id +
-          " --only check` on the latest commit (passed or not, which check ran (light, pre-review, or full), and the SHA). Report mismatches with the references section (`## References` or `## 参考` in the body) under the light findings, and do not count them as heavy. Do not report again a mismatch that an earlier review already reported (it is in `review_findings` of `ticket show`); report only the files that the fixes since then newly spread to.",
+          " --only verify` on the latest commit (passed or not, which check ran (the name the verify detail gives), and the SHA). Report mismatches with the references section (`## References` or `## 参考` in the body) under the light findings, and do not count them as heavy. Do not report again a mismatch that an earlier review already reported (it is in `review_findings` of `ticket show`); report only the files that the fixes since then newly spread to.",
       ),
     ].join("\n");
   }
@@ -303,7 +303,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
       "Conventions",
       "Follow the agent instruction file at the repository root, and the steps below. Before you push, run `dg --json --actor agent gate " +
         id +
-        ` --only check\` and confirm it passes (the check before the review, on the latest commit; it also remembers the result for that commit. The whole check runs at ${readyCommand}).`,
+        ` --only verify\` and confirm it passes (the check before the review, on the latest commit; it also remembers the result for that commit. The verification of the ready scene runs at ${readyCommand}).`,
     ),
     ...steps,
     ...acceptance,
@@ -319,7 +319,7 @@ export function composeBrief(role: BriefRole, f: BriefFacts, findings?: string):
     returns(
       "the commits you made (hash and summary) and whether you pushed; the listed findings you did not fix, with reasons; the acceptance criteria you checked (by number) and those you could not (with reasons); the result of `dg gate " +
         id +
-        " --only check` before the push (passed or not, which check ran (light, pre-review, or full), and the SHA); and anything the human should know.",
+        " --only verify` before the push (passed or not, which check ran (the name the verify detail gives), and the SHA); and anything the human should know.",
     ),
   ].join("\n");
 }
