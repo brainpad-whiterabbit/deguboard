@@ -22,10 +22,6 @@ merge:
   method: squash
   delete_branch: true
 actions:
-  test:
-    - mise
-    - run
-    - verify:fast
   pre_review_test:
     - mise
     - run
