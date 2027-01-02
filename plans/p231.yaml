@@ -12,7 +12,7 @@ after:
     - t1670
   t1624:
     - t1671
-pending_approval: true
+pending_approval: false
 details:
   t1618:
     scope: 文書の dg の例にあるコマンド名とオプション名が実在するかの検査だけ。値の正しさは見ない
@@ -42,3 +42,5 @@ details:
     scope: Workflow のタブの表示と、設定のタブへの移動と、エージェントへの頼み方だけ。タブでの編集は足さない
     approach: 7 つの場面の位置に検証の名前とコマンドを出し、変えた画面のスクリーンショットを PR に載せる
     tier: standard
+approved_by: maji
+approved_at: 2027-01-02T01:43:31Z
