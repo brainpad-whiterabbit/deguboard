@@ -1,0 +1,25 @@
+ticket: t1669
+rounds:
+  - at: 2027-01-02T01:55:14Z
+    findings:
+      - severity: light
+        category: missing acceptance criteria
+        cause: ticket
+        file: scripts/lib/related-tests.mjs
+        line: 194
+        reason: test:related が示す「近くのディレクトリ」が大きいと、途中で長いテストが回る。packages/core/src/commands/ は 77 ファイルで、案内どおりに 1 回回すと 4 分 43 秒かかった（lock の外、ワーカーは全体のテストと同じ 75%）。packages/core/src/ まで上がると 133 ファイルで、全 256 の半分を超える。work.md は「示されたコマンドを回す」と指示するので、全部を途中で回さないという目的が core のコマンドでは果たしにくい。受け入れ条件はディレクトリを示すことだけを求め、大きさに触れていないので、条件の違反ではない
+        fix: ディレクトリの下のテストの数が上限を超えるときは、ディレクトリを示さず、変更を確かめるテストのファイルを選ばせる行（今の <path> の形）にする。受け入れ条件 3 にもその場合を足す。少なくとも行にファイル数を出し、work.md はファイルに絞ることを先に書く
+      - severity: light
+        category: 古い記述
+        cause: implementation
+        file: scripts/lib/screen-tests.mjs
+        line: 70
+        reason: コメントの「mise run test が回す単体のテスト」は、全部を回すタスクが test:all に変わったので古い。scripts/lib/viewpoints.mjs:9、test/layout/*.layout.ts の 6 ファイル、test/vscode/onboarding.vscode.ts:11、test/vscode/sidebar.vscode.ts:10 の「mise run test には入れず」も同じ。development.md の同じ文は test:all に直している
+        fix: これらのコメントの mise run test を mise run test:all に置き換える
+      - severity: light
+        category: 範囲の外（ボードの設定）
+        cause: ticket
+        file: docs/guide-notes/work.md
+        line: 2
+        reason: このボードの metrics.check_commands は mise run test・mise run test:related・mise run verify:full で、語で比べるので mise run test:all は数えない（packages/core/src/agents/check-commands.ts:106）。前は mise run test として数えていた全部のテストの時間が、Run の check_seconds から抜ける
+        fix: guide.notes.work の設定と一緒に、人の承認を得て metrics.check_commands に mise run test:all を足す。この PR のファイルは変えなくてよい
