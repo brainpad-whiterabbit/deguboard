@@ -40,7 +40,7 @@ Apart from the decisions inside a stage, the Workflow says who may enter a stage
 
 ## Entering a stage
 
-When `flow next` returns `enter` true, the result is the entry checkpoint of `stage.name`, not the stage's step: `commands` is empty, `checkpoint` is the command that passes the entry checkpoint (`dg checkpoint <stage> <target> --enter`, with the flags that fit the board's value), and `approval` says whether to ask. Do nothing of the stage itself yet.
+When `flow next` returns `enter` true, the result is the entry checkpoint of `stage.name`, not the stage's step: `commands` is empty (except for the audit on a board that assigns a verification to the audit scene: it then holds `dg gate audit <S>`, which you run first, because the entry checkpoint is refused until it passes; when it fails, tell a human what failed and stop), `checkpoint` is the command that passes the entry checkpoint (`dg checkpoint <stage> <target> --enter`, with the flags that fit the board's value), and `approval` says whether to ask. Do nothing of the stage itself yet.
 
 - `approval.required` is true: ask a human whether to enter the stage (`approval.what`), with "Stop here" among the choices, and show `stage.reason` as the material. When the human approves, run `checkpoint` as given (it carries `--approved-by human`). When `approval.agent` is `reject`, `checkpoint` is a sentence asking a human to run the command: pass it on and wait
 - `approval.required` is false: run `checkpoint` as given, without asking, and go on (it carries no approval flag where the board never asks; in a flow started with `--auto` it carries `--auto` where the value lets it, and records you as the approver)

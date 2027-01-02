@@ -21,8 +21,8 @@
 - コードや文書を変更したら、コミットの前に `mise run format` で整える。検査の選び方は次のとおり（各検査の中身は mise.toml のタスクの説明）
   - 作業の途中：`mise run test:related` で、変えたファイルに関わるテストだけを回す（ほかに確かめたい観点があれば `-- --viewpoint <観点の ID>` で足す）。パスを指すなら `mise run test -- <パス>` を使い、全部（`mise run test:all`）は途中では回さない。選ばれなかったテストは、audit の前とリリースの前の全体の検査（`mise run verify:full`）が見る
   - チケットの作業：push の前に `dg --json --actor agent gate push <id>`（push の場面の検証。`mise run verify:related` を回す）が通ることを確かめる。段（`gate`）が free のチケットは検証は要らない（`mise run format` はする）。マージの検査（ready と merge の場面の検証。`mise run verify:fast`）は、`dg pr ready` が開く前の先端で 1 回だけ回す（push の前と見直しの前は回さない。ready の後に base が進んだときは、取り込んだ新しい先端で `dg pr merge` がもう 1 回回す）。場面への割り当ては `dg workflow show`
-  - 全体の検査（`mise run verify:full`）：マージの検査は全体を回さないので、audit の前は base の先端で、リリースの前は公開するコードと同じ tree で回す。落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（最後の段の `scan` だけが落ちたときは止めない。手順は [development.md の「チケットと作業の流れ」](docs/development.md#チケットと作業の流れ)と[「リリース」](docs/development.md#リリース)）
-  - チケットの外の作業：コミットの前にだけ、`mise run verify:fast` が通ることを確かめる（`verify:full` は、変更と関係のない脆弱性の公開だけでも落ちるため）
+  - 全体の検査（`mise run verify:full`）：マージの検査は全体を回さないので、audit の前は base の先端（`dg gate audit <Iteration>`）、リリースの前はリリースの PR の先端（`dg gate release <チケット>`）とマージ後の base の先端（`dg gate publish <Iteration>`）で通す。手では回さず、この 3 つで回す（通っていなければ audit とリリースの関所が拒む）。落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（依存の脆弱性の検査 `scan` は `dg gate publish` だけが回し、落ちたら公開を止めるがマージは止めない。手順は [development.md の「チケットと作業の流れ」](docs/development.md#チケットと作業の流れ)と[「リリース」](docs/development.md#リリース)）
+  - チケットの外の作業：コミットの前にだけ、`mise run verify:fast` が通ることを確かめる（全体の検査は、audit の前とリリースの前に上の場面で回す）
 - 新しいタスクは mise.toml に足し、pnpm scripts を呼ぶだけにする。`pnpm run`・`npx` を直接案内しない
 
 ## コードの規約

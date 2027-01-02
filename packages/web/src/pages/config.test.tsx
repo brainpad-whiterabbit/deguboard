@@ -136,6 +136,18 @@ const FIELDS: ConfigField[] = (
       scope: "team",
       clears_to_default: false,
     },
+    // 使い回し方を添えた形の検証（command と reuse）。core は、値を読める鍵（verify.<名前>.command）でコマンドの項目を返す
+    {
+      key: "verify.full.command",
+      type: "list",
+      summary: "Workflow の verify が指した場面で回す検証のコマンド",
+      description: "名前を付けた検証のコマンド",
+      example: ["mise", "run", "check"],
+      empty: "空にはできない",
+      default: undefined,
+      scope: "team",
+      clears_to_default: false,
+    },
     {
       key: "merge.delete_branch",
       type: "boolean",
@@ -214,7 +226,10 @@ function configClient(initialLocal: Record<string, unknown> = {}) {
     push: { mode: "auto" },
     metrics: { read_transcripts: false },
     notify: { approvals: true },
-    verify: { fast: ["mise", "run", "check"] },
+    verify: {
+      fast: ["mise", "run", "check"],
+      full: { command: ["mise", "run", "full"], reuse: "tree" },
+    },
     merge: { delete_branch: false },
     review: {
       sample_choices: ["assign", "check", "plan", "audit", "accept"],
@@ -459,6 +474,12 @@ describe("設定画面", () => {
     fireEvent.click(within(test).getByText("やめる"));
     expect(within(fieldOf("verify.fast")).getByLabelText("check を外す")).toBeTruthy();
     expect(setCalls(client)).toEqual([]);
+    // 使い回し方を添えた形の検証も、同じ名前の付け方でコマンドのリストを出す（使い回し方の欄は出さない）
+    const full = fieldOf("verify.full.command");
+    expect(within(full).getByText("検証のコマンド（full）")).toBeTruthy();
+    expect(within(full).getByLabelText("full を外す")).toBeTruthy();
+    expect(full.classList.contains("modified")).toBe(false);
+    expect(groupOf("verify.full.command", [])).toBe("agent");
 
     // claim の準備のコマンド：足してから保存する
     const add = within(fieldOf("worktree.setup")).getByPlaceholderText("項目を足す");
@@ -1585,7 +1606,7 @@ describe("設定画面の節の開け閉め（t1387）", () => {
     });
     expect(headOf("notify").textContent).toBe("通知1 項目自分の値 1");
     expect(headOf("commit").textContent).toBe("コミットと push2 項目自分の値 1");
-    expect(headOf("agent").textContent).toBe("エージェント5 項目変更 1");
+    expect(headOf("agent").textContent).toBe("エージェント6 項目変更 1");
   });
 
   it("前の版が残した見た目の状態（節の ID のほかの鍵や、真偽でない値）があっても読めて、節の開け閉めは既定で出す", async () => {
@@ -2039,6 +2060,9 @@ describe("設定画面の部品", () => {
     ]);
     // 検証のコマンドは名前を利用者が決めるので、鍵の頭（verify.）で確かめる。ほかの項目は確かめない
     expect(confirmEffectOf("verify.fast")).toContain("確認なしで実行するコマンドが変わる");
+    // 使い回し方を添えた形の検証は、コマンドの項目の鍵が verify.<名前>.command になる。名前と確かめは同じに出す
+    expect(confirmEffectOf("verify.full.command")).toContain("確認なしで実行するコマンドが変わる");
+    expect(nameOf("verify.full.command")).toBe(nameOf("verify.full"));
     expect(confirmEffectOf("git.remote")).toBe(CONFIRM_KEYS.get("git.remote"));
     expect(confirmEffectOf("commit.mode")).toBeUndefined();
   });

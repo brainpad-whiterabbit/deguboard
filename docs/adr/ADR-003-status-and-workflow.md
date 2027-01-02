@@ -35,7 +35,7 @@
 - `wip`：列ごとの上限。人の見直しや承認を待つ列が埋まるだけで作業が止まらないよう、着手は拒否せず、先の列を進める案内にとどめる（WF-8）。config の `work.parallel` とは目的が違うので別に持つ
 - `flow`：流れの段階ごとの権限の値と、プロジェクト独自の段階（[ADR-030](ADR-030-flow-and-guide-in-core.md)）
 - `governance`：カンバンの管理の操作ごとの権限の値（操作は WF-7）
-- `verify`：場面（push・review・ready・merge）ごとに回す検証の名前（WF-11）。書くのは config の `verify` が持つ名前だけで、コマンドは書かせない。既定は持たず、書いていない場面は何も回さない。場面の一覧は Core が持つ（`core/model/verify.ts`）
+- `verify`：場面（チケットの push・review・ready・merge・release、Iteration の audit・publish）ごとに回す検証の名前（WF-11）。書くのは config の `verify` が持つ名前だけで、コマンドは書かせない。既定は持たず、書いていない場面は何も回さない。場面の一覧は Core が持つ（`core/model/verify.ts`）
 
 権限の値は、どの場面も同じ 1 つの語彙で書く（下の節）。条件は組み込みの事実とその否定だけ（WF-2）。手続き（順・分岐・失敗時の処理。Core が持つ、ADR-011）、利用者のスクリプト、Run の step の語彙と Run を開く操作、照合のきっかけは書かない。
 

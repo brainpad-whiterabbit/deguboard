@@ -23,6 +23,7 @@ import {
   type FlowDecidedStage,
   type FlowTargetKind,
 } from "../model/workflow.js";
+import { resolveScene } from "../model/verify.js";
 import { autoApplies, judgeDecisions, type Permission } from "../workflow/conditions.js";
 import { DEFAULT_WORKFLOW, type CustomStage, type ResolvedWorkflow } from "../workflow/resolve.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
@@ -662,8 +663,19 @@ function judgedCommand(command: string, approval: FlowApproval): string {
 }
 
 /**
+ * audit の場面の検証を回すコマンド（dg gate audit <S>）。audit の場面に検証を割り当てたボード（verifies）でだけ返す。
+ * audit の入る関所の前と、段階の中身の手の最初の両方に置く：関所（入る関所と終わりの関所）は、base の今の先端で通った結果を
+ * 覚えていなければ拒む（checkpoint.ts）。中身の手にも置くのは、入る関所が返らない経路（やり直しの audit、入る関所の記録なしで
+ * 進んだ Iteration）で、検証を回さないまま終わりの関所まで進ませないため
+ */
+function auditVerifyCommands(s: string | null, verifies: boolean): string[] {
+  return verifies && s !== null ? [dg(`gate audit ${s}`)] : [];
+}
+
+/**
  * 段階で親が呼ぶ dg のコマンド（順に）。手のやり方は guide の節。Plan の承認は聞かずに進められるときだけ呼ぶ
  * （承認を求めるときは guide の手順が承認の後に呼ぶ）。
+ * verifies.audit は、audit の場面に検証を割り当てたボードか（audit の手の最初に dg gate audit を置く）。
  * gate（--gate の段）があれば、作業の段階で段の違うチケットにだけ next の前に段を付ける（TK-9。下げるときは人に頼む文を返す）。
  * 同じ段のチケットに入れないのは、呼ぶたびに更新が出て止まる判定（fingerprint の updated_at）を揺らさないため
  */
@@ -672,6 +684,7 @@ function commandsOf(
   s: string | null,
   approval: FlowApproval,
   gate?: { level: GateLevel; of: (id: string) => GateLevel },
+  verifies: { audit: boolean } = { audit: false },
 ): string[] {
   // 独自の段階の手は手順の文書が持つ（dg が呼ぶと決まったコマンドはない）
   if (stage.after !== null) return [];
@@ -705,7 +718,7 @@ function commandsOf(
         ]),
       ];
     case "audit":
-      return [dg(`ticket list --label audit-${s}`)];
+      return [...auditVerifyCommands(s, verifies.audit), dg(`ticket list --label audit-${s}`)];
     case "release":
       return [dg(`iteration show ${s}`)];
     case "close":
@@ -821,7 +834,8 @@ export interface FlowNext {
   stage: FlowStage;
   /**
    * この返しが段階の入る関所か（enter を持つ段階で、まだ入っていない。needsEnter）。true のとき、段階の中身の手は返さない：
-   * guide は入る関所のやり方（guide all の節）、commands は空、checkpoint は入る関所を通すコマンド（dg checkpoint <段階> … --enter）、
+   * guide は入る関所のやり方（guide all の節）、commands は空（audit の場面に検証を割り当てたボードの audit だけは dg gate audit <S>）、
+   * checkpoint は入る関所を通すコマンド（dg checkpoint <段階> … --enter）、
    * approval は enter の値をエージェントに当てた結果（approval.value は flow.<段階>.enter: <値>）。通った後の呼び出しが段階の中身を返す
    */
   enter: boolean;
@@ -868,7 +882,8 @@ export const flowNext = defineCommand({
     "Check: a record holds a hash of the tickets (which tickets there are, and each one's title, body without the acceptance marks, priority, labels, dependencies, Epic, and Iteration; not its Status, assignee, branch, PR, or gate level), and it stops counting when they change. " +
     "Audit (audited): a record holds the done tickets, and it stops counting when a ticket that it did not see is done (tickets labeled audit-<S> or release-<S> are not looked at, so merging the audit's own fixes does not ask for another audit). " +
     "The stage's steps pass the checkpoint with the command in checkpoint (null when the stage has none, and for release once it is passed). If it is not passed, the same stage is returned again. " +
-    "Entering a stage: a stage that has an enter value (flow.<stage>.enter in dg workflow show; assign, check, audit, release, and a stage of your own have one) is returned first as its entry checkpoint, with enter true: guide is how to pass it (a section of dg guide all), commands is empty, checkpoint is dg checkpoint <stage> <target> --enter with the flags that fit the value, and approval comes from the enter value (approval.value is flow.<stage>.enter: <value>). The value says only who may pass it: with anyone, an agent runs checkpoint without asking, and the record still tells when the stage was entered and by whom. The stage's own guide, commands, and checkpoint are returned only once an entry record of the stage counts; the record has no basis, so it counts until dg iteration reopen, and a stage that comes back (a check after the tickets changed, an audit after a merge) is not asked about again. While a person has not approved, or has declined, no record is added, so the same entry checkpoint is returned and the stage is not skipped. The entry checkpoint of release is not returned once the release checkpoint is passed, nor that of a stage whose enter is anyone once the stage's own checkpoint is passed (earlier versions of dg did not return an entry checkpoint for anyone, so an Iteration in progress has no entry record). " +
+    "Entering a stage: a stage that has an enter value (flow.<stage>.enter in dg workflow show; assign, check, audit, release, and a stage of your own have one) is returned first as its entry checkpoint, with enter true: guide is how to pass it (a section of dg guide all), commands is empty (but see the audit scene below), checkpoint is dg checkpoint <stage> <target> --enter with the flags that fit the value, and approval comes from the enter value (approval.value is flow.<stage>.enter: <value>). The value says only who may pass it: with anyone, an agent runs checkpoint without asking, and the record still tells when the stage was entered and by whom. The stage's own guide, commands, and checkpoint are returned only once an entry record of the stage counts; the record has no basis, so it counts until dg iteration reopen, and a stage that comes back (a check after the tickets changed, an audit after a merge) is not asked about again. While a person has not approved, or has declined, no record is added, so the same entry checkpoint is returned and the stage is not skipped. The entry checkpoint of release is not returned once the release checkpoint is passed, nor that of a stage whose enter is anyone once the stage's own checkpoint is passed (earlier versions of dg did not return an entry checkpoint for anyone, so an Iteration in progress has no entry record). " +
+    "When the Workflow's verify assigns a verification to the audit scene (dg workflow show), commands of the audit stage start with dg gate audit <S>, both in the return of its entry checkpoint and in the return of its steps (so also for an audit that comes back after a merge, which has no entry checkpoint): run it first, because the audit checkpoints are refused until that verification has passed on the current tip of base (dg checkpoint --help). A board that assigns nothing to the audit scene gets no such command. " +
     "For a ticket or Plan target, <S> is the ticket's Iteration (only when it is a single one), and audit and release apply only when all tickets in that Iteration are finished. The records are kept on an Iteration, so when no single Iteration is determined, only rule 1 applies (the assign stage decides the Iteration, and its checkpoint is recorded on this machine only), and otherwise the flow stops. " +
     "Stages in skip under flow of workflow.yaml are skipped without reading their rules. " +
     "A stage of your own (a stage in flow of workflow.yaml with decide, after, and guide) is returned once the bundled stage in its after is finished or skipped, before the next bundled stage, until its checkpoint is passed (dg checkpoint <its name>; the record has no basis, so it counts until dg iteration reopen); stages with the same after come one at a time in the order written. " +
@@ -978,6 +993,8 @@ export const flowNext = defineCommand({
               merge: workflow.boundaries.find((b) => b.from === "review" && b.to === "done")!
                 .decide,
             });
+    // audit の場面に検証を割り当てたボードか。読めない設定（blocked）も割り当てありとして、コマンドが理由を言う
+    const verifiesAudit = resolveScene(ctx.store.verifySettings(), "audit").kind !== "unassigned";
     // 続いた段階の関所の名前（関所を持つ同梱の段階か、独自の段階）
     const repeatedCheckpoint =
       repeated === null
@@ -992,8 +1009,11 @@ export const flowNext = defineCommand({
       repeated,
       guide: guide.guide,
       approval,
+      // 入る関所の返しは、段階の中身の手を持たない。audit だけは、入る関所が見る検証を回すコマンドを置く
       commands: enter
-        ? []
+        ? stage.name === "audit" && stage.after === null
+          ? auditVerifyCommands(facts.iteration, verifiesAudit)
+          : []
         : [
             // WIP の上限を超えた列があれば、作業の段階で着手する前に先の列を進める手を置く（要件 WF-8。拒否はしない。dg next と同じ判定）
             ...(stage.name === "work" && wip.step !== null ? [wip.step] : []),
@@ -1007,6 +1027,7 @@ export const flowNext = defineCommand({
                     level: input.gate,
                     of: (id) => gateLevelOf(ctx.store.tickets.get(id as Ticket["id"])?.data),
                   },
+              { audit: verifiesAudit },
             ),
           ],
       checkpoint: enter

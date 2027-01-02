@@ -518,17 +518,28 @@ describe("定義の検証（WF-3）", () => {
     }
   });
 
-  it("verify に書けるのは 4 つの場面と config の名前だけで、ない場面とコマンド（空白や記号のある文字列・空の並び）は名指しの誤りになり Workflow を返さない（t1668）", () => {
+  it("verify に書けるのは 7 つの場面と config の名前だけで、ない場面とコマンド（空白や記号のある文字列・空の並び）は名指しの誤りになり Workflow を返さない（t1668・t1636）", () => {
     const problems = (raw: unknown) => {
       const { issues, workflow } = validateWorkflow(raw, "workflow.yaml");
       expect(workflow, JSON.stringify(raw)).toBeUndefined();
       expect(issues[0]?.code).toBe("workflow_schema");
       return issues.slice(1).map((i) => `${i.code} ${i.message}`);
     };
-    // まだない場面（audit・release）は先に受け付けない
-    expect(problems({ verify: { audit: "full" } })).toEqual([
-      "workflow_verify verify.audit: unknown scene. The scenes are push, review, ready, merge",
+    // ない場面は受け付けない
+    expect(problems({ verify: { deploy: "full" } })).toEqual([
+      "workflow_verify verify.deploy: unknown scene. The scenes are push, review, ready, merge, audit, release, publish",
     ]);
+    // Iteration の流れの場面（audit・release・publish）は受ける
+    const iterationScenes = validateWorkflow(
+      { verify: { audit: "full", release: ["full", "scan"], publish: "scan" } },
+      "workflow.yaml",
+    );
+    expect(iterationScenes.issues).toEqual([]);
+    expect(iterationScenes.workflow?.verify).toEqual({
+      audit: ["full"],
+      release: ["full", "scan"],
+      publish: ["scan"],
+    });
     // Workflow にコマンドは書けない（1 つの文字列でも、並びの中でも）。空の並びも書けない（割り当てないなら場面を省く）
     for (const command of ["mise run test", "verify:fast", "a.b", "", ["mise run test"], [], 3]) {
       const [message, ...rest] = problems({ verify: { ready: command } });
@@ -539,20 +550,21 @@ describe("定義の検証（WF-3）", () => {
       expect(message).toContain("A command cannot be written in the Workflow");
     }
     expect(problems({ verify: ["fast"] })).toEqual([
-      "workflow_verify verify: write the scenes (push, review, ready, merge), each with one or more names under verify in config.yaml",
+      "workflow_verify verify: write the scenes (push, review, ready, merge, audit, release, publish), each with one or more names under verify in config.yaml",
     ]);
     // 誤りが 2 つあれば、どちらも場所つきで出す
-    expect(problems({ verify: { ready: "fast", merge: [""], release: "full" } })).toHaveLength(2);
+    expect(problems({ verify: { ready: "fast", merge: [""], deploy: "full" } })).toHaveLength(2);
   });
 
-  it("場面の名前（push・review・ready・merge）は、独自の段階の名前に使えない（t1668）", () => {
-    for (const scene of ["push", "review", "ready", "merge"]) {
+  it("場面の名前のうち同梱の段階でないもの（push・review・ready・merge・publish）は、独自の段階の名前に使えない（t1668・t1636）", () => {
+    // audit と release は同梱の段階の名前でもあるので、段階の値として読む
+    for (const scene of ["push", "review", "ready", "merge", "publish"]) {
       const { issues } = validateWorkflow(
         { flow: { [scene]: { decide: "always_ask", after: "work", guide: "docs/x.md" } } },
         "workflow.yaml",
       );
       expect(issues.map((i) => `${i.severity} ${i.code} ${i.message}`)).toEqual([
-        `error workflow_flow_stage flow.${scene}: ${scene} is a scene of the verification (verify: push, review, ready, merge), so your own stage cannot use it`,
+        `error workflow_flow_stage flow.${scene}: ${scene} is a scene of the verification (verify: push, review, ready, merge, audit, release, publish), so your own stage cannot use it`,
       ]);
     }
   });

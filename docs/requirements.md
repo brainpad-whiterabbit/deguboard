@@ -169,7 +169,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - WF-8 `wip` は列ごとのチケットの数の上限で、config の `work.parallel`（同時に動かすサブエージェントの数）とは別のもの。上限を超える列があると `dg next` と `dg flow next` は警告し、着手の手の前に先の列を進める手を返すが、着手は拒否しない（細部は `dg next --help`）
 - WF-9 Iteration・Epic への出し入れは `flow.assign`、Plan の承認は `flow.plan`、Iteration の開閉は `flow.release` の値で、ST-2 と同じく判定する。コマンドのない判断と段階に入ること（`enter`）は、関所 `dg checkpoint` が判定する（EX-8。既定は `dg workflow show`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - WF-10 `flow` に独自の段階を `decide`・`after`・`guide` で足せ、`dg flow next` が `after` のあとに返す。段階は値 1 つか `enter`・`decide` で書き、`enter`（WF-9）は plan と work に書けない（`dg flow next --help`・`dg workflow show --help`、[ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
-- WF-11 `verify` は、場面（push・review・ready・merge）に config の `verify`（5.10）の名前を 1 つか複数割り当てる（EX-9）。コマンドは書けない。config にない名前は、読み込み時と `dg workflow validate` が場所を示して指摘し、`dg workflow set` は書かない。場面の名前は独自の段階に使えない（理由は [ADR-003](adr/ADR-003-status-and-workflow.md)）
+- WF-11 `verify` は、場面（チケットの 5 つと Iteration の audit・publish）に config の `verify`（5.10）の名前を割り当てる（EX-9）。コマンドは書けない。config にない名前は `dg workflow validate` が場所を示し、`workflow set` は書かない。場面の名前は独自の段階に使えない（理由は [ADR-003](adr/ADR-003-status-and-workflow.md)）
 
 ### 5.9 Run（`runs/`）
 
@@ -208,7 +208,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - `dg config branching set <mode>` は、選んだモードと中の値（base と、feature の単位）を、チームの config に 1 回で書く。始めた作業の base は動かさず、権限と base の記録は `config set` と同じで、`--dry-run` は書かずに前後とグラフを返す（細部は `dg config branching set --help`）
 - `merge.update_base`：`dg pr merge` の後と、照合がチケットを done にしたとき（ST-4）に、ローカルの base を取り込んだリモートの base の先端へ早送りする（既定は `true`。個人でも上書きできる）。早送りにならなければ何も変えずに警告し、マージと照合は成功のまま（細部は `dg pr merge --help`）
 - `metrics.check_commands`：検査とテストに数えるコマンド（MT-1）に足すコマンド。`verify` のコマンドと `dg gate <場面>` は足さなくても数える（見分け方は `packages/core/src/agents/check-commands.test.ts`）
-- `verify`：検証のコマンドに付ける名前（名前 → 引数の配列）。チームだけが持ち、dg が確認なしで実行する。どの場面で回すかは Workflow の `verify` が名前で指し（WF-11）、指されている名前は消せない（書き方は `dg config set --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
+- `verify`：検証のコマンドに付ける名前（名前 → 引数の配列か、結果の使い回し方 `reuse` を添えた形）。チームだけが持ち、dg が確認なしで実行する。どの場面で回すかは Workflow の `verify` が名前で指し（WF-11）、指されている名前は消せない（書き方は `dg config set --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - `models.*`：Plan の段階（PL-1）に対応するモデル名。`dg next` が implement・fix の手の `model` に返す（EX-5）
 - `retro.perspectives`：振り返りの観点（MT-7）。観点ごとに名前・問い・承認した指標の定義（数え方の文と出どころ、任意で評価の基準）の入れ子で、チームだけが持つ。`config set` では書かず、`dg retro` のコマンドが検査し、`governance.config` の判定で書く。設定画面は読むだけで出す（UI-14。細部は `dg retro --help`、理由は [ADR-035](adr/ADR-035-retro-perspectives.md)）
 - `labels.axes`：ラベルの軸（名前と説明の一覧）で、チームだけが持つ。書いていない（まだ決めていない。既定）・`[]`（使わない）・一覧の 3 つの状態を読み分ける。`dg label axis` のコマンドが `governance.config` の判定で書き、設定画面は読むだけで出す（UI-14。候補と細部は `dg label axis list --help`、理由は [ADR-037](adr/ADR-037-label-axes.md)）
@@ -309,7 +309,7 @@ Workflow はカンバンに 1 つで、チケットごとには選ばない。�
 - EX-6 `dg pr ready`・`dg pr merge` は段（TK-9）の条件を満たすときだけ gh を呼び、ほかは `GATE_FAILED` で返す。ready はチケットの base（TK-15）へ向かない PR を拒み、残した軽い指摘を本文に足す。PR のない形は EX-12。通すコミットは EX-11、条件の外は EX-10 と人（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-7 `--auto` は、Workflow の値が `ask_unless_auto` の場面だけを聞かずに進める。操作のコマンドが `--auto` を受け、その場面でだけ通して承認者に agent を記録し、ほかの場面の `--auto` は拒否する。`always_ask`・`human_only`・Core の固定は越えない（細部は `dg guide all`、理由は [ADR-030](adr/ADR-030-flow-and-guide-in-core.md)）
 - EX-8 `dg flow next` は流れの段階と手のやり方の節・呼ぶコマンド・関所・承認の要否を返す。`enter` を持つ段階は `anyone` でも、入る関所を通るまでそれだけを返す。段階を終えたかは、`dg checkpoint` が段階の値で判定して Iteration に足した記録と根拠で決め、根拠が変わった記録と再開前の記録は数えない。`skip` の段階は返さず、同じ段階が事実も変わらず続けば止まる手を返す（規則は `dg flow next --help`、EX-3）
-- EX-9 `dg gate <場面> <id>` と ready・merge のコマンド（EX-6・EX-12）は、Workflow の `verify` がその場面に割り当てたコマンドだけを回す。割り当てのない場面は何も回さなかったと示して通し、config にない名前を指す場面と、config.yaml か workflow.yaml を読めないときは通さない。通った結果はコミットとコマンドごとに覚えて使い回す（細部は `dg gate --help`）
+- EX-9 `dg gate <場面> <id>` と ready・merge のコマンド（EX-6・EX-12）は、Workflow の `verify` がその場面に割り当てたコマンドだけを回す。割り当てのない場面は回さずに通し、設定を読めない場面は通さない。通った結果は検証ごとの `reuse` のとおりに使い回す。audit と release の関所（EX-8）は、その場面の検証が今の先端で通っていなければ拒む（細部は `dg gate --help`）
 - EX-10 品質ゲートを満たさない PR は、人が承認したときだけ、承認者を渡した `dg pr merge` がマージし、越えた条件と承認者を PR に残す。この承認は `--auto` でも設定でも省けない（WF-7）。PR の状態・衝突・判定した先端・base の取り込みは承認があっても越えられない（細部は `dg pr merge --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-11 `dg pr merge` は判定したコミットに固定してマージし、gh が失敗してもマージ済みなら成功。段が high・low なら、そのコミットが base の今の先端を含むことも条件にし（統合チケットの例外は [ADR-040](adr/ADR-040-promote.md)）、マージの後の検証はしない（細部は `dg gate --help`、理由は [ADR-026](adr/ADR-026-guard-pr-and-data.md)）
 - EX-12 PR のない形（5.10）は、同じ条件と承認（EX-10・EX-11。衝突は手元で判定する）を満たすときだけ、`dg ready` が review に進め、`dg merge` が判定したコミットを手元で base に squash し、記録（TK-14）を残して base を push する。push を拒まれてもマージと記録は残る（細部は `dg merge --help`、理由は [ADR-038](adr/ADR-038-review-mode.md)）

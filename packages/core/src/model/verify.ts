@@ -4,14 +4,33 @@
 // ここは値を受け取って決めるだけで、git・ファイルを読まない
 
 /**
- * 検証を回す場面。push は push の前（手元の HEAD）、review は見直し役を起動する前、ready は PR を出す前（dg pr ready・dg ready）、
- * merge はマージの前（dg pr merge・dg merge）。どれも dg gate <場面> <チケット> が判定する。
+ * 検証を回す場面。チケットの場面は、push が push の前（手元の HEAD）、review が見直し役を起動する前、ready が PR を出す前
+ * （dg pr ready・dg ready）、merge がマージの前（dg pr merge・dg merge）、release がリリースの PR の先端。
+ * Iteration の場面は、audit が audit の前の base の先端、publish が公開の直前（リリースの PR をマージした後）の base の先端。
+ * どれも dg gate <場面> <対象> が判定する。audit と release は、流れの関所（dg checkpoint）が覚えた結果を見る（回さない）。
  * 場面を足すときはここに足す（Workflow の形・独自の段階に使えない名前・ヘルプがここから引く）
  */
-export const VERIFY_SCENES = ["push", "review", "ready", "merge"] as const;
+export const VERIFY_SCENES = [
+  "push",
+  "review",
+  "ready",
+  "merge",
+  "audit",
+  "release",
+  "publish",
+] as const;
 export type VerifyScene = (typeof VERIFY_SCENES)[number];
 
-/** 品質ゲートのほかの条件（PR・見直しなど）も判定する場面。push と review は検証だけを判定する */
+/** Iteration を対象にする場面（base の先端を検証する）。ほかの場面はチケットを対象にする（作業ブランチの先端） */
+const ITERATION_SCENES = ["audit", "publish"] as const satisfies readonly VerifyScene[];
+export type IterationScene = (typeof ITERATION_SCENES)[number];
+export type TicketScene = Exclude<VerifyScene, IterationScene>;
+
+export function isIterationScene(scene: VerifyScene): scene is IterationScene {
+  return (ITERATION_SCENES as readonly string[]).includes(scene);
+}
+
+/** 品質ゲートのほかの条件（PR・見直しなど）も判定する場面。ほかの場面は検証だけを判定する */
 const GATE_SCENES = ["ready", "merge"] as const satisfies readonly VerifyScene[];
 export type GateScene = (typeof GATE_SCENES)[number];
 
@@ -24,12 +43,39 @@ export const VERIFY_TIMEOUT_MS = 30 * 60_000;
  */
 export const VERIFY_NAME = /^[a-z0-9][a-z0-9_-]*$/;
 
-/** config の verify の 1 件：コマンドの引数の配列。検証ごとの設定を足すときは、この型と verifyCommandOf に足す */
-export type VerifyEntry = readonly string[];
+/**
+ * 覚えた結果の使い回し方（検証ごと）。commit は、同じコミットで同じコマンドが通っていれば回し直さない。
+ * tree は、コミットが違っても tree（中身）が同じなら回し直さない（squash マージの後の base は、PR の先端と tree が同じ）。
+ * never は、dg gate が毎回回す（コードが同じでも結果が変わる検証。依存の脆弱性など）。
+ * tree は、base との差分で回す中身を決めるコマンドには選べない：同じ tree でも base が違えば、回す中身が変わる
+ */
+export const VERIFY_REUSES = ["commit", "tree", "never"] as const;
+export type VerifyReuse = (typeof VERIFY_REUSES)[number];
+export const DEFAULT_VERIFY_REUSE: VerifyReuse = "commit";
+
+/**
+ * config の verify の 1 件：コマンドの引数の配列か、使い回し方を添えた形（command と reuse）。
+ * 配列は reuse が commit の短い書き方で、dg が書くときは commit なら配列にする（verifyEntryOf）
+ */
+export type VerifyEntry =
+  | readonly string[]
+  | { readonly command: readonly string[]; readonly reuse?: VerifyReuse | undefined };
+
+const isCommand = (entry: VerifyEntry): entry is readonly string[] => Array.isArray(entry);
 
 /** config の verify の 1 件から、回すコマンド（引数の配列）を取り出す */
 export function verifyCommandOf(entry: VerifyEntry): string[] {
-  return [...entry];
+  return [...(isCommand(entry) ? entry : entry.command)];
+}
+
+/** config の verify の 1 件の、結果の使い回し方（書いていなければ commit） */
+export function verifyReuseOf(entry: VerifyEntry): VerifyReuse {
+  return isCommand(entry) ? DEFAULT_VERIFY_REUSE : (entry.reuse ?? DEFAULT_VERIFY_REUSE);
+}
+
+/** コマンドと使い回し方から、config に書く 1 件を作る（commit は配列の形にして、前からの書き方を変えない） */
+export function verifyEntryOf(command: readonly string[], reuse: VerifyReuse): VerifyEntry {
+  return reuse === DEFAULT_VERIFY_REUSE ? [...command] : { command: [...command], reuse };
 }
 
 /** Workflow の verify：場面 → config の verify の名前（書いた順に回す）。書いていない場面は持たない */
@@ -46,10 +92,16 @@ export interface VerifySettings {
   workflow: { kind: "read"; verify: VerifyAssignment } | { kind: "unreadable"; reason: string };
 }
 
-/** 場面で回す検証の 1 つ：config の verify の名前と、そのコマンド */
+/** 場面で回す検証の 1 つ：config の verify の名前と、そのコマンドと、結果の使い回し方（省くと commit） */
 export interface VerifyCheck {
   name: string;
   command: string[];
+  reuse?: VerifyReuse;
+}
+
+/** 検証の使い回し方（VerifyCheck の reuse を、省いた値を補って読む） */
+export function reuseOf(check: Pick<VerifyCheck, "reuse">): VerifyReuse {
+  return check.reuse ?? DEFAULT_VERIFY_REUSE;
 }
 
 /**
@@ -122,7 +174,16 @@ export function resolveScene(settings: VerifySettings, scene: VerifyScene): Scen
   return {
     kind: "assigned",
     scene,
-    checks: names.map((name) => ({ name, command: verifyCommandOf(config.verify[name]!) })),
+    checks: names.map((name) => {
+      const entry = config.verify[name]!;
+      const reuse = verifyReuseOf(entry);
+      return {
+        name,
+        command: verifyCommandOf(entry),
+        // 既定（commit）は持たせない：前からの形のままにして、使い回し方を選んだ検証だけが持つ
+        ...(reuse === DEFAULT_VERIFY_REUSE ? {} : { reuse }),
+      };
+    }),
   };
 }
 
@@ -146,7 +207,7 @@ export function scenesAssigned(assignment: VerifyAssignment, name: string): Veri
   return VERIFY_SCENES.filter((scene) => (assignment[scene] ?? []).includes(name));
 }
 
-/** コマンド（引数の配列）が同じか。覚えた結果と記録は、コミットとこの比べ方で引く */
+/** コマンド（引数の配列）が同じか。覚えた結果と記録は、コミット（か tree）とこの比べ方で引く */
 export function sameCommand(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((word, i) => word === b[i]);
 }

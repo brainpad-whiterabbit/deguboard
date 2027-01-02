@@ -55,6 +55,8 @@ Set the level in the ticket details or with `dg ticket update <id> --gate <level
 
 The checks that the gate runs are yours to choose. Give each command a name in the config (`dg config set verify.fast mise,run,verify:fast`), and assign the names to scenes under `verify` in the board's Workflow: `push` (before a push), `review` (before the reviewer is launched), `ready` (before the PR becomes ready), and `merge`. `dg gate <scene> <ticket>` runs only the commands assigned to that scene. A scene with nothing assigned runs nothing and says so, and a scene that names a command the config does not have does not pass. `/dgconfig` changes both.
 
+Three more scenes cover the checks that are too slow for every merge: `audit` (the tip of the base branch, before the audit), `release` (the tip of the release PR), and `publish` (the base branch after the release PR is merged). `dg gate audit <Iteration>`, `dg gate release <ticket>`, and `dg gate publish <Iteration>` run them, and the audit and release checkpoints are refused until the `audit` and `release` scenes have passed on the current tip. A command can also say how its passing result is reused (`dg config set verify.full.reuse tree`): for the same commit (when unset), for any commit with the same tree, or `never`. `dg gate --help` has the details.
+
 The table above is for a board that uses GitHub pull requests (`review.mode: pr` in the config, the default). Without pull requests, see [Work without pull requests](#work-without-pull-requests).
 
 ## Work without pull requests

@@ -13,7 +13,7 @@ import { BRANCHING_MODES, BRANCHING_UNITS } from "./branching.js";
 import { isSafeBranchName, slugSchema } from "./common.js";
 import { NO_DATA_REMOTE } from "./data-remote.js";
 import { DATA_REMOTE_NAME, looksLikeRemoteUrl } from "./remote-url.js";
-import { VERIFY_NAME, VERIFY_SCENES } from "./verify.js";
+import { VERIFY_NAME, VERIFY_REUSES, VERIFY_SCENES } from "./verify.js";
 import { REVIEW_MODES } from "./review-mode.js";
 import { PR_MERGE_METHODS } from "./merge-method.js";
 
@@ -133,8 +133,13 @@ function described<T extends z.ZodType>(schema: T, texts: FieldTexts): T {
 const EMPTY_RETURNS_TO_DEFAULT =
   "Returns to the default (in personal settings, to the team's value)";
 
+/** config の verify の 1 件のコマンド（引数の配列） */
+const verifyCommandSchema = z
+  .array(z.string().min(1))
+  .min(1, "A verify command needs at least its program");
+
 /** config の verify の説明。config.show が足す verify.<名前> の項目（verifyFields）も同じ文を使う */
-const VERIFY_DESCRIPTION = `Verification commands by name: each name (lowercase letters, digits, - and _) holds the argument array of one command, which dg runs without a shell and without asking (e.g. fast: [mise, run, verify:fast]). A name alone runs nowhere: the Workflow's verify (workflow.yaml) points a scene (${VERIFY_SCENES.join(", ")}) at one or more names, and dg gate <scene> <ticket> runs those names' commands there (dg gate --help). Write a name with dg config set verify.<name> <the words, separated by commas>, and remove it with dg config unset verify.<name> (refused while the Workflow points at it). Team-only`;
+const VERIFY_DESCRIPTION = `Verification commands by name: each name (lowercase letters, digits, - and _) holds the argument array of one command, which dg runs without a shell and without asking (e.g. fast: [mise, run, verify:fast]). A name alone runs nowhere: the Workflow's verify (workflow.yaml) points a scene (${VERIFY_SCENES.join(", ")}) at one or more names, and dg gate <scene> <target> runs those names' commands there (dg gate --help). Write a name with dg config set verify.<name> <the words, separated by commas>, and remove it with dg config unset verify.<name> (refused while the Workflow points at it). A name can also say how a passing result is reused, with dg config set verify.<name>.reuse <value> (the file then holds command and reuse under the name): commit (when unset) reuses it for the same commit, tree for any commit with the same tree, and never reruns it every time. Do not choose tree for a command that picks what it runs from the diff against base: the same tree with another base runs something else. Team-only`;
 const PARENT_MODEL = "The parent's model";
 
 /** guide.notes.<topic> の項目。どの topic も同じ実体なので、要約と詳しい説明をここ 1 か所で持つ */
@@ -427,15 +432,18 @@ export const configSchema = z.looseObject({
       }),
     })
     .prefault({}),
-  // 検証のコマンドに付ける名前（名前 → 引数の配列）。どの場面で回すかは Workflow の verify が名前で指す（model/verify.ts）。
-  // 名前は利用者が決めるので、葉の項目の一覧（configFields）には入らない。dg config set verify.<名前> で書き、
-  // 設定画面には config.show が今ある名前の項目を足して出す（commands/config.ts の verifyFields）
+  // 検証のコマンドに付ける名前（名前 → 引数の配列か、使い回し方を添えた command と reuse）。どの場面で回すかは Workflow の verify が
+  // 名前で指す（model/verify.ts）。名前は利用者が決めるので、葉の項目の一覧（configFields）には入らない。
+  // dg config set verify.<名前>（と verify.<名前>.reuse）で書き、設定画面には config.show が今ある名前の項目を足して出す（verifyFields）
   verify: z
     .record(
       z
         .string()
         .regex(VERIFY_NAME, "A verify name is lowercase letters, digits, - and _ (no dots)"),
-      z.array(z.string().min(1)).min(1, "A verify command needs at least its program"),
+      z.union([
+        verifyCommandSchema,
+        z.strictObject({ command: verifyCommandSchema, reuse: z.enum(VERIFY_REUSES).optional() }),
+      ]),
     )
     .default({})
     .describe(VERIFY_DESCRIPTION),
@@ -806,13 +814,15 @@ export function overlayLocalConfig(
 }
 
 /**
- * チームの config の verify にある名前ごとの項目（verify.<名前>）。名前は利用者が決めるのでスキーマの葉の項目（configFields）には
+ * チームの config の verify にある名前ごとの項目。名前は利用者が決めるのでスキーマの葉の項目（configFields）には
  * なく、config.show が今ある名前の分だけを足して、設定画面がほかの項目と同じ欄で出して書き換えられるようにする（書くのは config.set）。
+ * 鍵は、値を読める場所にする：配列の形は verify.<名前>、使い回し方を添えた形は verify.<名前>.command
+ * （config.set はどちらの鍵でもコマンドを書き、使い回し方を残す）。使い回し方（verify.<名前>.reuse）の欄は出さない。
  * 既定はない（default は undefined。画面は既定のない項目に「変更あり」と「既定に戻す」を出さない）：名前を消すのは config.unset
  */
 export function verifyFields(verify: Config["verify"]): ConfigField[] {
-  return Object.keys(verify).map((name) => ({
-    key: `verify.${name}`,
+  return Object.entries(verify).map(([name, entry]) => ({
+    key: Array.isArray(entry) ? `verify.${name}` : `verify.${name}.command`,
     type: "list" as const,
     summary:
       "Verification command run, without asking, at the scenes where the Workflow's verify names it",

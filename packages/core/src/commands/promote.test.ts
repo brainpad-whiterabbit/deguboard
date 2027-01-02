@@ -507,7 +507,7 @@ describe("統合チケットの場面の検証（TK-16）", () => {
       (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean);
 
     // push の場面の検証（dg gate push）：claim の worktree がなくても回る
-    const only = await runCommand(gate, ctx, { scene: "push", ticket: "t1" });
+    const only = await runCommand(gate, ctx, { scene: "push", target: "t1" });
     expect(only.data.passed).toBe(true);
     const detail = only.data.conditions[0]!.detail;
     expect(detail).toContain(
