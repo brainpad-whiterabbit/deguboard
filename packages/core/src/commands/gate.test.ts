@@ -150,7 +150,7 @@ async function review(ctx: CommandContext, at: number | Date, heavy: number) {
 }
 
 const judge = async (ctx: CommandContext, stage: "ready" | "merge" = "merge") =>
-  (await runCommand(gate, ctx, { scene: stage, ticket: "t1" })).data as GateView;
+  (await runCommand(gate, ctx, { scene: stage, target: "t1" })).data as GateView;
 
 const failed = (view: GateView) => view.conditions.filter((c) => !c.ok).map((c) => c.id);
 
@@ -496,7 +496,7 @@ describe("場面の検証（config と Workflow の verify。t1668）", () => {
   const DEFAULT_ASSIGN = { ready: "fast", merge: "fast" };
   const verify = (view: GateView) => view.conditions.find((c) => c.id === "verify")!;
   const at = async (ctx: CommandContext, scene: "push" | "review") =>
-    (await runCommand(gate, ctx, { scene, ticket: "t1" })).data as GateView;
+    (await runCommand(gate, ctx, { scene, target: "t1" })).data as GateView;
 
   it("4 つの場面は、Workflow がその場面に割り当てた名前のコマンドだけを回し、同じコミットの同じコマンドは場面が違っても回し直さない", async () => {
     const { ctx, f, lines } = await withVerify({
@@ -889,7 +889,7 @@ describe("覚えた結果の使い方（planVerify。t1668）", () => {
   });
   const fast = { name: "fast", command: ["mise", "run", "verify:fast"] };
   const found = (results: StoredResult[], checks = [fast]) =>
-    planVerify(checks, results, sha).map((p) => p.found !== undefined);
+    planVerify(checks, { own: results, byTree: [] }, { sha }).map((p) => p.found !== undefined);
 
   it("同じコミットで同じコマンドが通った結果だけを使う（場面と名前は問わない。前の版が書いた場面のない結果も使う）", () => {
     expect(found([])).toEqual([false]);

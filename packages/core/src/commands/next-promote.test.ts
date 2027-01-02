@@ -207,7 +207,7 @@ describe("2 回目からの統合の base の条件（dg gate・withBaseFact。t
     await runCommand(ticketClaim, ctx, { ticket: "t1" });
     const baseOfGate = async () =>
       (
-        (await runCommand(gate, ctx, { scene: "merge", ticket: "t1" })).data as GateView
+        (await runCommand(gate, ctx, { scene: "merge", target: "t1" })).data as GateView
       ).conditions.find((c) => c.id === "base")!;
     /** ready の番（見直しが通った PR つきの統合チケット）の事実に、dg next と同じ読みで base の事実を足す */
     const baseOfNext = async () =>

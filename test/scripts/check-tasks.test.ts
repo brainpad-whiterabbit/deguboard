@@ -72,7 +72,7 @@ describe("検査のタスクが回すもの", () => {
     ["test:all", ["sh scripts/test-locked.sh vitest run"]],
     ["test:e2e", ["vitest run test/e2e/"]],
     ["screen", SCREEN],
-    // 画面のテストは dist を開くので build のあとに置く。scan は、それだけが落ちたことがわかるように最後に置く
+    // 画面のテストは dist を開くので build のあとに置く。scan は入れない（コードが同じでも結果が変わるので、公開の直前に別に回す）
     [
       "verify:full",
       [
@@ -82,9 +82,9 @@ describe("検査のタスクが回すもの", () => {
         "sh scripts/test-locked.sh vitest run",
         ...expand("pnpm run build"),
         ...SCREEN,
-        "pnpm audit --prod",
       ],
     ],
+    ["scan", ["pnpm audit --prod"]],
     // テストの段は全体のテストと同じ lock に入れ、画面のテストと依存の脆弱性の検査は入れない
     [
       "verify:fast",

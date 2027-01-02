@@ -1357,7 +1357,7 @@ describe("回して通った検証の記録（verify_runs。TK-18。t1357・t166
     await git(p.f.cloneA, ["commit", "-q", "--allow-empty", "-m", "直し"]);
     await git(p.f.cloneA, ["push", "-q", "origin", "t1"]);
     await passedReview(ctx);
-    const only = (await runCommand(gate, ctx, { scene: "ready", ticket: "t1" })).data as GateView;
+    const only = (await runCommand(gate, ctx, { scene: "ready", target: "t1" })).data as GateView;
     expect(only.passed).toBe(true);
     expect(only.conditions.at(-1)!.detail).toContain("The verification of the ready scene passed");
     expect(await runs()).toBe(2);

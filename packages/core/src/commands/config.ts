@@ -26,7 +26,16 @@ import {
   type LabelAxisCandidate,
 } from "../model/label-axes.js";
 import { displayRemoteUrl, remoteUrlHasCredentials } from "../model/remote-url.js";
-import { scenesAssigned } from "../model/verify.js";
+import {
+  DEFAULT_VERIFY_REUSE,
+  scenesAssigned,
+  VERIFY_REUSES,
+  verifyCommandOf,
+  verifyEntryOf,
+  verifyReuseOf,
+  type VerifyEntry,
+  type VerifyReuse,
+} from "../model/verify.js";
 import { REMOVED_CONFIG_KEYS, removedConfigIssues } from "../storage/removed-config-keys.js";
 import { decideDataRemoteNone } from "./data-remote-none.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
@@ -215,6 +224,69 @@ function resolveLeaf(
   );
 }
 
+/** config の verify の 1 件の中の場所（verify.<名前>.command・verify.<名前>.reuse） */
+const VERIFY_PARTS = ["command", "reuse"] as const;
+
+/**
+ * verify.<名前>・verify.<名前>.command・verify.<名前>.reuse への書き込みを、名前の 1 件（verify.<名前> に書く値）に直す。
+ * verify のほかの鍵（verify ごと）は undefined（ほかの項目と同じ道で書く）。
+ * コマンドを書くときは今の使い回し方を残し、使い回し方を書くときは今のコマンドを残す。書く形は verifyEntryOf が決める
+ * （commit は配列。前からの書き方を変えない）。value の undefined は消す操作（config.unset）：名前は 1 件ごと消し、
+ * 使い回し方は既定に戻し、コマンドだけは消せない
+ */
+function verifyEntryWrite(
+  key: string,
+  rest: readonly string[],
+  value: unknown,
+  team: Config,
+): { rest: string[]; leaf: VerifyEntry | undefined } | undefined {
+  const [name, part, ...more] = rest;
+  if (name === undefined) return undefined;
+  const invalid = (hint: string) =>
+    new OperationError("VALIDATION_FAILED", `Invalid value for ${key}`, hint);
+  if (
+    more.length > 0 ||
+    (part !== undefined && !(VERIFY_PARTS as readonly string[]).includes(part))
+  )
+    throw invalid(
+      `Under verify.${name} there are only ${VERIFY_PARTS.join(" and ")} (verify.${name} itself takes the command)`,
+    );
+  const current = Object.hasOwn(team.verify, name) ? team.verify[name] : undefined;
+  if (part === "reuse") {
+    if (current === undefined)
+      throw invalid(
+        `There is no verify.${name} yet. Write its command first: dg config set verify.${name} <the words, separated by commas>`,
+      );
+    const reuse = value === undefined ? DEFAULT_VERIFY_REUSE : value;
+    if (!(VERIFY_REUSES as readonly unknown[]).includes(reuse))
+      throw invalid(`Options: ${VERIFY_REUSES.join(", ")}`);
+    return { rest: [name], leaf: verifyEntryOf(verifyCommandOf(current), reuse as VerifyReuse) };
+  }
+  if (value === undefined) {
+    if (part === "command")
+      throw invalid(
+        `A verification needs its command. Remove the whole name with dg config unset verify.${name}`,
+      );
+    return { rest: [name], leaf: undefined };
+  }
+  const command = typeof value === "string" ? splitList(value) : value;
+  if (
+    !Array.isArray(command) ||
+    command.length === 0 ||
+    !command.every((word) => typeof word === "string" && word.length > 0)
+  )
+    throw invalid(
+      "A verify command needs at least its program: write its words separated by commas",
+    );
+  return {
+    rest: [name],
+    leaf: verifyEntryOf(
+      command as string[],
+      current === undefined ? DEFAULT_VERIFY_REUSE : verifyReuseOf(current),
+    ),
+  };
+}
+
 const LOCAL_FILE_NOTE =
   "Personal settings are in <git-common-dir>/deguboard-local/config.yaml (not put into Git, and never committed or pushed). Only items that can be overridden personally (scope is local in config show --fields) are read there, and values are read in the order personal > team > default";
 const LOCAL_SET_DESCRIPTION = `Write to personal settings instead of the team's config.yaml. ${LOCAL_FILE_NOTE}`;
@@ -266,7 +338,7 @@ export const configSet = defineCommand({
   positionals: ["key", "value"],
   group: "setup",
   summary:
-    "Change one item of config.yaml (point to it with dots, like commit.mode). Separate array items with commas, and set an empty string to empty the list. For a non-empty string default (such as priority.*; clears_to_default is true in config show --fields), an empty string returns it to the default. For items with choices (such as commit.mode), empty, null, and omitted values are rejected. For number items (such as work.parallel), a string of digits is turned into a number, and values out of range are rejected. --local writes to personal settings. The perspectives of the retrospective (retro.perspectives) are not written here but with dg retro perspective and dg retro metric, and the axes of the labels (labels.axes) with dg label axis set. A verification command is written under verify by a name of your choice (lowercase letters, digits, - and _), as the words of one command separated by commas: dg config set verify.fast mise,run,verify:fast. It is run without a shell and without asking, and only at the scenes where the Workflow's verify names it (dg gate --help; team-only). Returns the value that was written: the team value, or the value layered with personal settings. " +
+    "Change one item of config.yaml (point to it with dots, like commit.mode). Separate array items with commas, and set an empty string to empty the list. For a non-empty string default (such as priority.*; clears_to_default is true in config show --fields), an empty string returns it to the default. For items with choices (such as commit.mode), empty, null, and omitted values are rejected. For number items (such as work.parallel), a string of digits is turned into a number, and values out of range are rejected. --local writes to personal settings. The perspectives of the retrospective (retro.perspectives) are not written here but with dg retro perspective and dg retro metric, and the axes of the labels (labels.axes) with dg label axis set. A verification command is written under verify by a name of your choice (lowercase letters, digits, - and _), as the words of one command separated by commas: dg config set verify.fast mise,run,verify:fast. It is run without a shell and without asking, and only at the scenes where the Workflow's verify names it (dg gate --help; team-only). dg config set verify.<name>.reuse <commit, tree, or never> says how a passing result of that name is reused (commit when it is not written: the same commit; tree: any commit with the same tree, which must not be chosen for a command that picks what it runs from the diff against base; never: run every time), and writing the command again keeps it. Returns the value that was written: the team value, or the value layered with personal settings. " +
     BASE_PIN_NOTE +
     TEAM_CONFIG_NOTE,
   input: z.object({
@@ -314,6 +386,23 @@ export const configSet = defineCommand({
         // 値はチームの値に当てて確かめる（個人の上書きを重ねた値だと、上書きしだいで通るかどうかが変わる）。
         // 戻りも書いたチームの値（writeConfig）。重ねた値を返すと、個人の上書きがある項目で保存が効かなかったように見える
         const team = ctx.store.teamConfig;
+        // 検証の 1 件（verify.<名前> とその中）は、コマンドと使い回し方を揃えた 1 件に直してから書く
+        const entry =
+          top === "verify" ? verifyEntryWrite(input.key, rest, input.value, team) : undefined;
+        if (entry !== undefined) {
+          const probe = configSchema.safeParse({
+            ...team,
+            verify: { ...team.verify, [entry.rest[0]!]: entry.leaf },
+          });
+          if (!probe.success)
+            throw new OperationError(
+              "VALIDATION_FAILED",
+              `Invalid value for ${input.key}`,
+              z.prettifyError(probe.error),
+            );
+          requireTeamConfig(ctx, "config.set", input);
+          return writeTeamItem(ctx, top, entry.rest, entry.leaf);
+        }
         const leaf = resolveLeaf(input.key, input.value, field, rest, team);
         rejectRemoteCredentials(input.key, leaf);
         rejectAssignedVerify(ctx, top, rest, leaf ?? null);
@@ -447,7 +536,7 @@ export const configUnset = defineCommand({
   positionals: ["key"],
   group: "setup",
   summary:
-    "Remove one item from config.yaml and return it to the default (point to it with dots, like commit.mode). With --local, remove the personal override and return to the team value. dg config unset verify.<name> removes one verification command; it is refused while the Workflow's verify points a scene at that name (change the Workflow first). Returns the value that was written: the team value, or the value layered with personal settings. " +
+    "Remove one item from config.yaml and return it to the default (point to it with dots, like commit.mode). With --local, remove the personal override and return to the team value. dg config unset verify.<name> removes one verification command; it is refused while the Workflow's verify points a scene at that name (change the Workflow first). dg config unset verify.<name>.reuse returns that name to reusing a result for the same commit. Returns the value that was written: the team value, or the value layered with personal settings. " +
     BASE_PIN_NOTE +
     TEAM_CONFIG_NOTE,
   input: z.object({
@@ -472,6 +561,15 @@ export const configUnset = defineCommand({
       ctx,
       async () => {
         const { top, rest } = splitKey(input.key, false);
+        // 検証の 1 件の中（verify.<名前>.reuse）を消すのは、名前を消さずに使い回し方を既定に戻す書き込み
+        const entry =
+          top === "verify"
+            ? verifyEntryWrite(input.key, rest, undefined, ctx.store.teamConfig)
+            : undefined;
+        if (entry?.leaf !== undefined) {
+          requireTeamConfig(ctx, "config.unset", input);
+          return writeTeamItem(ctx, top, entry.rest, entry.leaf);
+        }
         rejectAssignedVerify(ctx, top, rest);
         requireTeamConfig(ctx, "config.unset", input);
         // 既定に戻すのも git.base_branch を変える書き込み（config.set と同じ）

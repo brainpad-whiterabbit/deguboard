@@ -3,12 +3,17 @@
 // 決めたものを回して覚える経路の代表は commands/gate.test.ts が見る
 import { describe, expect, it } from "vitest";
 import {
+  isIterationScene,
   resolveScene,
+  reuseOf,
   sameCommand,
   scenesAssigned,
   unknownVerifyNames,
   VERIFY_NAME,
   VERIFY_SCENES,
+  verifyCommandOf,
+  verifyEntryOf,
+  verifyReuseOf,
   type VerifyAssignment,
   type VerifyEntry,
   type VerifySettings,
@@ -26,8 +31,51 @@ function settings(
 }
 
 describe("場面で回す検証の決まり方", () => {
-  it("場面は push・review・ready・merge の 4 つで、この順に並ぶ", () => {
-    expect(VERIFY_SCENES).toEqual(["push", "review", "ready", "merge"]);
+  it("場面は、チケットの push・review・ready・merge・release と、Iteration の audit・publish で、流れの順に並ぶ", () => {
+    expect(VERIFY_SCENES).toEqual([
+      "push",
+      "review",
+      "ready",
+      "merge",
+      "audit",
+      "release",
+      "publish",
+    ]);
+    expect(VERIFY_SCENES.filter(isIterationScene)).toEqual(["audit", "publish"]);
+  });
+
+  it("config の 1 件は、引数の配列（reuse は commit）か、command と reuse の形。書くときは commit を配列にする", () => {
+    expect(verifyCommandOf(FAST)).toEqual(FAST);
+    expect(verifyReuseOf(FAST)).toBe("commit");
+    const full = { command: ["mise", "run", "verify:full"], reuse: "tree" as const };
+    expect(verifyCommandOf(full)).toEqual(full.command);
+    expect(verifyReuseOf(full)).toBe("tree");
+    expect(verifyReuseOf({ command: FAST })).toBe("commit");
+    expect(verifyEntryOf(FAST, "commit")).toEqual(FAST);
+    expect(verifyEntryOf(full.command, "tree")).toEqual(full);
+    expect(verifyEntryOf(FAST, "never")).toEqual({ command: FAST, reuse: "never" });
+  });
+
+  it("場面の検証は、config の 1 件の使い回し方を持つ（commit は持たず、読むと commit になる）", () => {
+    const s = settings(
+      {
+        fast: FAST,
+        full: { command: ["mise", "run", "verify:full"], reuse: "tree" },
+        scan: { command: ["mise", "run", "scan"], reuse: "never" },
+      },
+      { publish: ["full", "scan", "fast"] },
+    );
+    const r = resolveScene(s, "publish");
+    expect(r).toEqual({
+      kind: "assigned",
+      scene: "publish",
+      checks: [
+        { name: "full", command: ["mise", "run", "verify:full"], reuse: "tree" },
+        { name: "scan", command: ["mise", "run", "scan"], reuse: "never" },
+        { name: "fast", command: FAST },
+      ],
+    });
+    if (r.kind === "assigned") expect(r.checks.map(reuseOf)).toEqual(["tree", "never", "commit"]);
   });
 
   it("Workflow がその場面に書いた名前のコマンドだけを、書いた順に回す。ほかの場面の名前と、指されていない名前は回さない", () => {

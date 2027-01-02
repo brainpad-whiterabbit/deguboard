@@ -244,9 +244,14 @@ export const CONFIRM_KEYS: ReadonlyMap<string, string> = new Map([
 /** 検証のコマンドの項目（verify.<名前>）の鍵の頭。名前は利用者が決めるので、core が今ある名前の分だけ項目を返す（config.show の fields） */
 const VERIFY_PREFIX = "verify.";
 
-/** 検証のコマンドの項目なら、その名前 */
+/** 使い回し方を添えた形（command と reuse）の検証の、コマンドの項目の鍵の尾（core の verifyFields が付ける） */
+const VERIFY_COMMAND_SUFFIX = ".command";
+
+/** 検証のコマンドの項目なら、その名前（名前に `.` は入らないので、尾の .command は項目の中の場所） */
 function verifyNameOf(key: string): string | undefined {
-  return key.startsWith(VERIFY_PREFIX) ? key.slice(VERIFY_PREFIX.length) : undefined;
+  if (!key.startsWith(VERIFY_PREFIX)) return undefined;
+  const name = key.slice(VERIFY_PREFIX.length);
+  return name.endsWith(VERIFY_COMMAND_SUFFIX) ? name.slice(0, -VERIFY_COMMAND_SUFFIX.length) : name;
 }
 
 const VERIFY_CONFIRM = msg("検証として確認なしで実行するコマンドが変わる（シェルを許すのと同じ）");

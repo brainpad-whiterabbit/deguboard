@@ -53,7 +53,9 @@ PR を ready にする・マージするときに判定する条件は、チケ�
 
 段はチケット詳細か `dg ticket update <id> --gate <段>` で付ける。`/dgall`・`/dgwork` に `--gate-high`・`--gate-low`・`--gate-free` を付けると、対象のチケットの段を指定する（付けなければ各チケットの段のまま）。段を上げるのはその場で反映する。段を下げる（high → low → free）のは人だけができる。エージェントの呼び出しを dg が拒否するので、流れはチケットごとに `dg ticket update <id> --gate <段>` を打つよう人に頼んで待つ。条件の細部は `dg gate --help`。
 
-品質ゲートが回す検証は、自分で決める。コマンドに名前を付けて config に置き（`dg config set verify.fast mise,run,verify:fast`）、ボードの Workflow の `verify` で、その名前を場面に割り当てる。場面は `push`（push の前）・`review`（見直し役を起動する前）・`ready`（PR を ready にする前）・`merge` の 4 つ。`dg gate <場面> <チケット>` は、その場面に割り当てたコマンドだけを回す。割り当てのない場面は何も回さず、そのことを示す。config にない名前を指す場面は通らない。どちらも `/dgconfig` で変える。
+品質ゲートが回す検証は、自分で決める。コマンドに名前を付けて config に置き（`dg config set verify.fast mise,run,verify:fast`）、ボードの Workflow の `verify` で、その名前を場面に割り当てる。場面は `push`（push の前）・`review`（見直し役を起動する前）・`ready`（PR を ready にする前）・`merge`。`dg gate <場面> <チケット>` は、その場面に割り当てたコマンドだけを回す。割り当てのない場面は何も回さず、そのことを示す。config にない名前を指す場面は通らない。どちらも `/dgconfig` で変える。
+
+マージのたびに回すには遅い検証のために、場面がもう 3 つある。`audit`（audit の前の base ブランチの先端）・`release`（リリースの PR の先端）・`publish`（リリースの PR をマージした後の base ブランチ）。`dg gate audit <Iteration>`・`dg gate release <チケット>`・`dg gate publish <Iteration>` が回し、audit とリリースの関所は、`audit` と `release` の場面が今の先端で通るまで拒まれる。通った結果の使い回し方も、コマンドごとに決められる（`dg config set verify.full.reuse tree`）。同じコミットで使い回す（書いていないとき）・tree が同じならどのコミットでも使い回す・使い回さない（`never`）の 3 つ。細部は `dg gate --help`。
 
 上の表は、GitHub の PR を使うカンバン（config の `review.mode: pr`。既定）のもの。PR を使わない場合は [PR を使わずに進める](#pr-を使わずに進める)を見る。
 

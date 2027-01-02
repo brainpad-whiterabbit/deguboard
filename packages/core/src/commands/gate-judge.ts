@@ -13,7 +13,7 @@ import type { BranchTip, PrGateFacts } from "../git/facts.js";
 import type { PromoteBaseRead } from "../git/promotion.js";
 import { REVIEW_STEP, type Run } from "../model/run.js";
 import { gateScopeOf, type GateLevel } from "../model/ticket.js";
-import { type GateScene, type VerifyScene } from "../model/verify.js";
+import { type GateScene, type IterationScene, type TicketScene } from "../model/verify.js";
 import { short } from "../short-sha.js";
 import type { VerifyOutcome } from "./gate-check.js";
 import { APPROVAL_OVERRIDES, NEVER_OVERRIDDEN, NEVER_OVERRIDDEN_LOCAL } from "./pr-approval.js";
@@ -59,8 +59,8 @@ export function verifyCondition(outcome: VerifyOutcome): GateCondition {
 
 export interface GateView {
   ticket: string;
-  /** 判定した場面。push は push の前、review は見直しの前、ready は PR を出す前（gh pr ready）、merge はマージの前（gh pr merge） */
-  scene: VerifyScene;
+  /** 判定した場面。push は push の前、review は見直しの前、ready は PR を出す前（gh pr ready）、merge はマージの前（gh pr merge）、release はリリースの PR の先端 */
+  scene: TicketScene;
   /** 判定した段（チケットの gate。ないときは high。TK-9） */
   gate: GateLevel;
   pr: number | null;
@@ -69,6 +69,18 @@ export interface GateView {
    * PR を使わない形では、判定した作業ブランチの最新のコミット（読まなかった・読めなければ null）。
    * push と review の場面では、検証したコミット（回すものがない・読めなければ null）
    */
+  sha: string | null;
+  passed: boolean;
+  conditions: GateCondition[];
+}
+
+/** Iteration の場面（audit・publish）の dg gate の出力。検証の条件だけを持つ */
+export interface IterationGateView {
+  iteration: string;
+  scene: IterationScene;
+  /** 検証した base のブランチ（読めなかった・回すものがないときは null） */
+  base: string | null;
+  /** 検証した base の先端のコミット（回すものがない・読めなければ null） */
   sha: string | null;
   passed: boolean;
   conditions: GateCondition[];

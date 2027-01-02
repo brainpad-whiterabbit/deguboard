@@ -43,6 +43,8 @@ import {
   reviewedTip,
 } from "./gate-judge.js";
 import { agentDg as dg, openPlanOf, ticketRef, type SuggestionStep } from "./helpers.js";
+import { releaseLabeled } from "../model/labels.js";
+import { resolveScene } from "../model/verify.js";
 import { planReadiness } from "./plan.js";
 import { readBoardPromotion } from "./close-base.js";
 import {
@@ -954,6 +956,25 @@ async function promoteSuggestionOf(
 }
 
 /**
+ * リリースのチケット（ラベル release-<S> で作業ブランチを持つ）の、PR を出す手（ready）とマージを待つ手（wait_merge）の最初に、
+ * release の場面の検証を回すコマンド（dg gate release <id>）を置く。release の場面に検証を割り当てたボードでだけ呼ぶ。
+ * リリースの関所（dg checkpoint release <S>）は、そのチケットの今の先端で通った結果を覚えていなければ拒む（checkpoint.ts）ので、
+ * 先端が決まる手（PR を出す前と、マージを頼む前）で回させる。実行中の Run を待つ手とほかの手は変えない
+ */
+export function withReleaseGate(step: NextStep, iteration: string): NextStep {
+  if ((step.kind !== "ready" && step.kind !== "wait_merge") || step.running_run !== null)
+    return step;
+  return {
+    ...step,
+    commands: [
+      dg(`gate release ${step.ticket}`),
+      `${step.ticket} is a release ticket of ${iteration}: the release checkpoint (dg checkpoint release ${iteration}) is refused until the verification of the release scene has passed on the pushed tip of this ticket, so run the command above first, and again after any new commit`,
+      ...step.commands,
+    ],
+  };
+}
+
+/**
  * 別のセッションが予約して進めているチケットの手（PL-7。t1149）。進める手（コマンド・サブエージェントに頼む文・モデル）を
  * 返さず、どのセッションが進めているかと越え方（拒否の文。claim-judge.ts の decideSessionClaim）だけを返す。段階はそのまま出す
  */
@@ -997,6 +1018,7 @@ export const next = defineCommand({
     ". " +
     "For a done ticket (kind done), it suggests filing a promote ticket (dg ticket create --promote-from <from> --promote-to <to>) that merges the base branch of the ticket's open Epic, or of its Iteration that is not closed, into config's git.base_branch, when dg created that branch (base equal to base_created.branch of dg epic show or dg iteration show, whatever config's git.branching.mode is now), every ticket of that Epic or Iteration is done (abandoned tickets and promote tickets aside, and for an Iteration also the release tickets labeled release-<S>), and the branch has changes that git.base_branch does not have: ask_human asks a person whether to file it, and commands give the dg ticket create to run only after the person approves (also in a flow started with --auto), which puts the ticket in that Epic or Iteration. dg fetches the two branches to compare them, only for a done ticket; a pair that cannot be compared (a branch is missing, the fetch fails, or git fails to merge them; a conflict is not a failure and counts as changes), one whose merge would not change <to>, one whose tip is still the tip that a done promote ticket with the same branches merged (as dg epic close --help says), and one that an unfinished promote ticket already merges are not suggested. When the pull request of such a done promote ticket cannot be read (gh is missing or fails), the two tips alone decide, and ask_human names the pull request and the reason, as the rejection of dg epic close and dg iteration close does. While such a branch has changes that git.base_branch does not have, dg epic close and dg iteration close are rejected (see their help). " +
     "For a promote ticket that has a pull request, when the tip of its branch (from) conflicts with the current tip of its base (to), the step is wait_human whatever the stage after claimed: ask_human asks a person whether to file a ticket whose base is from, and commands give the steps (create it and set its base to from, merge to into its work branch and resolve the conflict there, and merge its pull request into from with a merge commit, because a squash would bring the conflict back). from is never merged into or pushed to directly. The merge_base step of a promote ticket gives the same steps with ask_human, without a conflict to resolve; it is not returned when from lacks only merge commits of to that carry no changes of their own (an earlier promote merged with a merge commit), because the gate's base condition is then met as it is (dg gate --help). With review.mode local, the conflict is not read. " +
+    "For a ticket labeled release-<S> that has a work branch (the release PR's ticket of the Iteration <S>, or a promote ticket of the release), when the Workflow's verify assigns a verification to the release scene, commands of the ready and wait_merge steps start with dg gate release <id> and a sentence that says why: the release checkpoint is refused until it has passed on the ticket's pushed tip (dg checkpoint --help). A board that assigns nothing to the release scene gets the usual steps. " +
     "For a review step, commands start with dg gate review <id>, which the parent runs before it launches the reviewer (the verification of the review scene, on the pushed tip; dg gate --help): when it does not pass, the parent does not launch the reviewer and has the failure fixed first. " +
     "For implement, review, and fix steps it includes the text to paste into a sub-agent (brief, the same as dg brief). " +
     "For implement and fix steps it includes the model to launch (model) (the Plan's tier maps to config's models.<tier>; a ticket with no tier is standard. When the mapping is empty, and for review and other steps, it is null, meaning the parent's model). " +
@@ -1047,11 +1069,21 @@ export const next = defineCommand({
     // 新しく着手する手（todo の implement）にだけ、先の列を進める手を前に置く。ほかの手はそのチケット自身を先へ進める
     const starting = !held && found.kind === "implement" && found.stage.name === "todo";
     const wip = wipCheckOf(ctx, starting);
+    // リリースのチケットには、release の場面に検証を割り当てたボードでだけ、その検証を回す手を足す（EX-9）
+    const releaseOf =
+      ticket.iteration !== undefined &&
+      ticket.branch !== undefined &&
+      releaseLabeled(ticket.iteration)(ticket) &&
+      resolveScene(ctx.store.verifySettings(), "release").kind !== "unassigned"
+        ? ticket.iteration
+        : null;
     const step = held
       ? heldStepOf(found, held.message)
       : starting && wip.step !== null && found.running_run === null
         ? { ...found, commands: [wip.step, ...found.commands] }
-        : found;
+        : releaseOf !== null
+          ? withReleaseGate(found, releaseOf)
+          : found;
     const role = BRIEF_ROLE_OF[step.kind];
     // フックが結ばなかった見直しを数えたときは知らせる。段階の手によらず出す（t702）
     const unlinked = unlinkedReviewWarning(env, ticket.id, facts.runs, ticket.branch_at);

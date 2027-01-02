@@ -192,6 +192,57 @@ describe("config", () => {
     expect(ctx.store.config.commit.mode).toBe("batch");
   });
 
+  it("verify.<名前>.reuse に使い回し方を書け、コマンドを書き直しても残る。commit は配列の形に戻し、ない名前・ない値・ない場所は拒む（t1636）", async () => {
+    const f = await initializedFixture();
+    const ctx = await reopenInitialized(f);
+    const verifyOf = () => ctx.store.teamConfig.verify;
+    await runCommand(configSet, ctx, { key: "verify.full", value: "mise, run, verify:full" });
+    await runCommand(configSet, ctx, { key: "verify.full.reuse", value: "tree" });
+    expect(verifyOf()).toEqual({
+      full: { command: ["mise", "run", "verify:full"], reuse: "tree" },
+    });
+    // 使い回し方を添えた形の項目は、値を読める鍵（verify.<名前>.command）で出す
+    const shown = (await runCommand(configShow, ctx, { fields: true })).data as ConfigShowView;
+    expect(shown.fields.filter((f) => f.key.startsWith("verify.")).map((f) => f.key)).toEqual([
+      "verify.full.command",
+    ]);
+    // コマンドは verify.<名前> でも verify.<名前>.command でも書け、使い回し方は残る
+    await runCommand(configSet, ctx, { key: "verify.full", value: "make, full" });
+    expect(verifyOf()).toEqual({ full: { command: ["make", "full"], reuse: "tree" } });
+    await runCommand(configSet, ctx, { key: "verify.full.command", value: ["make", "all"] });
+    expect(verifyOf()).toEqual({ full: { command: ["make", "all"], reuse: "tree" } });
+    await runCommand(configSet, ctx, { key: "verify.full.reuse", value: "never" });
+    expect(verifyOf()).toEqual({ full: { command: ["make", "all"], reuse: "never" } });
+    // commit にする・reuse を消すと、配列の形に戻る。Workflow が指していても、使い回し方は戻せる
+    await runCommand(workflowSet, ctx, {
+      definition: {
+        ...writtenForm(ctx.store.requireWorkflow().resolved),
+        verify: { publish: "full" },
+      },
+    });
+    await runCommand(configUnset, ctx, { key: "verify.full.reuse" });
+    expect(verifyOf()).toEqual({ full: ["make", "all"] });
+    await runCommand(configSet, ctx, { key: "verify.full.reuse", value: "tree" });
+    await runCommand(configSet, ctx, { key: "verify.full.reuse", value: "commit" });
+    expect(verifyOf()).toEqual({ full: ["make", "all"] });
+    for (const [key, value] of [
+      ["verify.ghost.reuse", "tree"],
+      ["verify.full.reuse", "always"],
+      ["verify.full.other", "x"],
+      ["verify.full.reuse.more", "tree"],
+      ["verify.full.command", ""],
+    ] as const)
+      await expect(
+        runCommand(configSet, ctx, { key, value }),
+        `${key}=${value}`,
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    // コマンドだけは消せない（名前ごと消す）
+    await expect(
+      runCommand(configUnset, ctx, { key: "verify.full.command" }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    expect(verifyOf()).toEqual({ full: ["make", "all"] });
+  });
+
   it("verify.<名前> に検証のコマンドを引数の配列で書け、名前とコマンドの形・個人の設定を拒む。Workflow は config にある名前だけを指せ、指されている名前は消せない（t1668）", async () => {
     const f = await initializedFixture();
     const ctx = await reopenInitialized(f);

@@ -28,12 +28,12 @@
 - 作業のコマンドは `mise run <task>` を唯一の入口にする。タスクの一覧は mise.toml が正本（`mise tasks`）
 - タスクは pnpm scripts を呼ぶだけにし、同じ内容を 2 か所に書かない。pnpm scripts は mise から呼ばれる前提で、人は `mise run` だけ覚える
 - 依存の追加・更新・削除は、pnpm の選択肢をそのまま使えるようタスクにせず、mise の固定した pnpm で行い、lockfile をコミットする。版は固定する（コマンドと `savePrefix` は [development.md の「ビルドとテスト」](../development.md#ビルドとテスト)）
-- 検査のタスクは、dg が呼ぶ `verify:*` と、その中で回す `lint`・`test`・`screen`・`scan` に分ける。コロンのない名前はその種類の全部、コロン付きはその一部にする。何を回すかと、どれがどれを含むかが、名前から分かるようにするため。`test` だけは例外で、渡したパスのテストだけを回し、パスがなければ何も回さずに失敗する。全部は `test:all` が回す
-- `verify:full` は全体の検査で、書式・lint（コード・文書・使わない export・テストの観点の対応）・型・テスト・画面のテスト・依存の脆弱性を検査する（順は mise.toml）
+- 検査のタスクは、dg が呼ぶ `verify:*`・`scan` と、`verify:*` の中で回す `lint`・`test`・`screen` に分ける。コロンのない名前はその種類の全部、コロン付きはその一部にする。何を回すかと、どれがどれを含むかが、名前から分かるようにするため。`test` だけは例外で、渡したパスのテストだけを回し、パスがなければ何も回さずに失敗する。全部は `test:all` が回す
+- `verify:full` は全体の検査で、書式・lint（コード・文書・使わない export・テストの観点の対応）・型・テスト・画面のテストを検査する（順は mise.toml）。`scan` は入れない。コードが同じでも結果が変わるので分け、公開の直前に毎回回す
 - `verify:fast` は速い検査で、書式・lint・型と、テストのうち git を使わないものの全部・E2E・変えたファイルに関わるものを検査する。git を使うかを見分けられないテストは回す（見分け方は `scripts/lib/fast-tests.mjs`）
 - CI で検査はしない。検査は作業者がローカルで通すことにとどめ、マージの条件にする
-- マージの条件にする検査（ready と merge の場面の検証。割り当ては `dg workflow show`）は `verify:fast` にする。`verify:full` は、audit の前は base の先端で、リリースの前は公開するコードと同じ tree で回し、リリースは通っていることを条件にする（手順は [development.md の「リリース」](../development.md#リリース)）
-- 全体の検査が落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（マージの後に毎回は回さない判断は [ADR-026](ADR-026-guard-pr-and-data.md)）。依存の脆弱性の検査（`scan`）だけが落ちたときは、変更で base が壊れたのではないので止めない
+- マージの条件にする検査（ready と merge の場面の検証。割り当ては `dg workflow show`）は `verify:fast` にする。`verify:full` は audit・release・publish の場面に割り当て、audit の前は base の先端、リリースの前は PR の先端とマージ後の base の先端で通っていることを dg が確かめる（[ADR-026](ADR-026-guard-pr-and-data.md)）。`scan` は publish にだけ足す（手順は [development.md の「リリース」](../development.md#リリース)）
+- 全体の検査が落ちたら、直すか原因の変更を戻して全体が通るまで、その base への次のマージを止める（マージの後に毎回は回さない判断は [ADR-026](ADR-026-guard-pr-and-data.md)）。`scan` が落ちたときは、変更で base が壊れたのではないのでマージは止めず、公開だけを止める
 
 ### 拡張の公開だけ GitHub Actions を使う
 

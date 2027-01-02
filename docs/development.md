@@ -78,13 +78,15 @@ mise run dg -- guide done      # マージ後の後始末
 
   マージで消えなかった worktree とブランチ（人が GitHub の画面でマージしたときなど）は、チケットを done にする `dg sync` が消す。未コミットの変更やマージしていないコミットが残るものは消さず、理由と消し方を warnings に出すので、要るものを退避してから手で消す
 
-- 全体の検査（`mise run verify:full`）は、マージの検査（ready と merge の場面の検証。割り当ては `dg workflow show`）とは別に、次の 2 つの場面で回す。マージの検査は全体を回さず、変えたファイルに関わらないテストと画面のテストの失敗が base に入りうるので、ここで見つける（判断と引き受けるリスクは [ADR-026](adr/ADR-026-guard-pr-and-data.md) と [ADR-008](adr/ADR-008-tech-stack.md)）
-  - audit の前：base の先端で回す。`dg guide audit` の手順が、一時の worktree で回す
-  - リリースの前：公開するコードと同じ tree で回す。[「リリース」](#リリース)の手順で、版を上げる PR の先端と、tree が違うときのマージ後の main で、手で回す
+- 全体の検査（`mise run verify:full`）は、マージの検査（ready と merge の場面の検証）とは別に、audit・release・publish の場面の検証として dg が回す（割り当ては `dg workflow show`。`scan` は publish にだけ足す）。マージの検査は全体を回さず、変えたファイルに関わらないテストと画面のテストの失敗が base に入りうるので、ここで見つける（判断と引き受けるリスクは [ADR-026](adr/ADR-026-guard-pr-and-data.md) と [ADR-008](adr/ADR-008-tech-stack.md)）
+  - audit の前：`mise run dg -- gate audit <Iteration>` が base の先端で回す。通るまで、audit の関所（入る関所と終わりの関所）は拒まれる
+  - リリースの前：`mise run dg -- gate release <チケット>` が版を上げる PR の先端で、`mise run dg -- gate publish <Iteration>` がマージ後の base の先端で回す（[「リリース」](#リリース)）
 
-  全体が落ちたら、人に報告して起票し、直す PR か、原因のマージを戻す PR だけを先に進める。その PR は、マージの検査に加えて `mise run verify:full` を手で回し、通った先端の SHA を本文に書く。base の先端で全体が通るまで、その base へのほかの PR はマージしない（壊れた base に重ねると、どのマージが原因かを絞りにくくなり、戻すのも難しくなる）
+  dg は検証を base の先端か PR の先端の worktree で回し、通った結果をこのマシンに覚える（`verify:full` は tree が同じなら使い回し、`scan` は毎回回す。細部は `dg gate --help`）。手で `mise run verify:full` を回しても、関所は通らない。
 
-  最後の段の `scan`（依存の脆弱性）だけが落ちたときは、ほかの検査はすべて通っているので、マージは止めない。コードが同じでも新しい脆弱性が公開されれば落ちるもので、base が壊れたのではないため。人に報告して起票し、直した版があれば依存を上げる（手順は[「ビルドとテスト」](#ビルドとテスト)）。直した版がなく、人が受け入れると決めた脆弱性だけは、`pnpm-workspace.yaml` の `audit.ignore` に GHSA の ID を足し、受け入れた理由と外す条件（直した版が出たら、など）をその行のコメントに書く。エージェントは、人の承認なしに例外を足さない
+  全体が落ちたら、人に報告して起票し、直す PR か、原因のマージを戻す PR だけを先に進める。その PR は、マージの検査に加えて `mise run dg -- gate release <チケット>` を通す。base の先端で全体が通るまで、その base へのほかの PR はマージしない（壊れた base に重ねると、どのマージが原因かを絞りにくくなり、戻すのも難しくなる）
+
+  `scan`（依存の脆弱性）が落ちたときは、マージは止めず、公開を止める。コードが同じでも新しい脆弱性が公開されれば落ちるもので、base が壊れたのではないため。人に報告して起票し、直した版があれば依存を上げる（手順は[「ビルドとテスト」](#ビルドとテスト)）。直した版がなく、人が受け入れると決めた脆弱性だけは、`pnpm-workspace.yaml` の `audit.ignore` に GHSA の ID を足し、受け入れた理由と外す条件（直した版が出たら、など）をその行のコメントに書く。エージェントは、人の承認なしに例外を足さない
 
 - `dg` 自体の不具合でチケットを動かせないときは、人が `.git/deguboard/` のファイルを直接直し、`mise run dg -- adopt` で取り込んでから（取り込まないと dg の外の変更として書き込みが止まる）、その不具合を起票する
 
@@ -195,14 +197,13 @@ README の GIF（`packages/vscode/images/`）は、画面を変えたら `mise r
 # 版を上げる PR の作業ブランチで
 mise run release:version -- <版>    # 版を揃え、コミットする
 mise run dg -- gate push <チケット ID>   # push の前の検証
-mise run verify:full                 # 全体の検査。画面のテストと、最後に依存の脆弱性（scan）も回る
-# PR を dg pr ready で開き（マージの検査が回る）、マージする
+mise run dg -- gate release <チケット ID>   # push した先端で、全体の検査（verify:full）。先端が変わったら回し直す
+# PR を dg pr ready で開き（マージの検査が回る）、リリースの関所を通して、マージする
 
-# マージ後の main の先端を checkout した clean な worktree で
-git fetch origin pull/<PR の番号>/head   # 検査済みの先端のコミットを手元に置く
-git rev-parse '<検査済みの先端の SHA>^{tree}' 'HEAD^{tree}'   # 2 行が同じなら、下の scan に進む。違えば全体の検査を回す
-mise run verify:full                 # tree が違うときと、検査済みの先端の SHA が PR の本文にないときだけ
-mise run scan                        # 公開の直前に、手でもう一度
+# マージ後に（どの worktree からでもよい。dg が main の先端の一時の worktree で回す）
+mise run dg -- gate publish <Iteration>   # 全体の検査（PR の先端と tree が同じなら回し直さない）と、依存の脆弱性（scan。毎回回す）
+
+# 通ったら、マージ後の main の先端を checkout した clean な worktree で
 git tag v<版> && git push origin v<版>
 mise run vsix                        # 出た SHA256 の文を Release の本文に貼る
 gh release create v<版> --draft --notes-file <本文> packages/vscode/deguboard-vscode.vsix   # 下書きの Release に VSIX を添付する
@@ -210,13 +211,13 @@ gh release edit v<版> --draft=false  # 公開すると、ワークフローが�
 # 人が GitHub の Actions の画面で承認すると、ワークフローが Marketplace に出す
 ```
 
-公開するコードと同じ tree で、全体の検査（`verify:full`。画面のテストと `scan` を含む）が最後の段まで必ず 1 回通っているようにする。マージの検査は全体を回さないので、ここで手で回す。通さずに公開する道は作らない。
+公開するコードと同じ tree で、全体の検査（`verify:full`）と `scan` が必ず通っているようにする。マージの検査は全体を回さないので、release と publish の場面の検証として dg が回す。通さずに公開する道は作らない。
 
-- **PR の作業**：`verify:full` を手で回し、通した先端の SHA を PR の本文に書く。通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で回し直し、本文の SHA を書き換える
+- **PR の作業**：`dg gate release <チケット>` を、push した先端で通す。通した後に、手直しや base の取り込みで先端が変わったら、新しい先端で回し直す。通っていなければ、リリースの関所（`dg checkpoint release`）が拒む
 - **`dg pr ready`・`dg pr merge`**：マージの検査（ready と merge の場面の検証）を回す。全体の検査の代わりには数えない
-- **マージ後**：main の tree を、検査済みの先端（`verify:full` が通ったコミット）の tree と比べる。同じなら `scan` と VSIX の作成だけにする。違うとき（検査の後に base を取り込み、回し直していないときなど）と、検査済みの先端の SHA が PR の本文にないときは、タグを打つ前に main の先端で `mise run verify:full` を回す。落ちたらタグを打たず、[「チケットと作業の流れ」](#チケットと作業の流れ)の全体が落ちたときの決まりに従う
+- **マージ後**：タグを打つ前に `dg gate publish <Iteration>` を通す。main の tree が、`dg gate release` が通った先端の tree と同じなら、全体の検査は回し直さず、`scan` だけを回す。違うとき（検査の後に base を取り込み、回し直していないときなど）は、main の先端で全体の検査も回す。落ちたらタグを打たず、[「チケットと作業の流れ」](#チケットと作業の流れ)の全体が落ちたときの決まりに従う
 
-`scan` を公開の直前にも手で回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。`scan` だけが落ちたときは、ほかの PR のマージは止めないが、公開は止める。直すか、人が受け入れて例外に書く PR（書き方は[「チケットと作業の流れ」](#チケットと作業の流れ)）をマージしてから、その main の先端で `mise run verify:full` を通して公開する。
+`scan` を公開の直前に毎回回すのは、コードが同じでも、新しい脆弱性が公開されると結果が変わるため。`scan` が落ちたときは、ほかの PR のマージは止めないが、公開は止める。直すか、人が受け入れて例外に書く PR（書き方は[「チケットと作業の流れ」](#チケットと作業の流れ)）をマージしてから、その main の先端で `dg gate publish <Iteration>` を通して公開する。
 
 `mise run scan`（`pnpm audit --prod`）は lockfile に入った依存だけを見る。MCP の SDK が中に束ねて配るパッケージ（`packages/vscode/inlined-licenses.txt` の `## ` の一覧。ajv など）は lockfile に入らないので、対象に入らない。確かめるには、その一覧の名前と版を一時のディレクトリで lockfile にして `npm audit` を回す（`npm install --package-lock-only --ignore-scripts <名前>@<版> …` のあとで `npm audit`。pnpm のままでは見えない）。直すのは束ねている SDK を上げること（依存を上げる手順は「[ビルドとテスト](#ビルドとテスト)」の節）で、上げて一覧と違う版になったら、ビルドが止まるので、一覧も同じ PR で直す。
 
@@ -224,8 +225,8 @@ GitHub Release の本文（`<本文>`）は利用者向けに書く（言語は 
 
 リリースのチケットを 2 つに分けて起票し進める手順（起票の時期は Iteration の確認である `dg guide release` の手順 1「Check that all are done」のあと、分け方と進め方は手順 3）は `dg guide release` に従う。ここには、このリポジトリで受け入れ条件に入れるものだけを書く。
 
-- **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、PR の先端で `verify:full` が手で回して通り、その先端の SHA が PR の本文にある。
-- **タグと公開のチケット**（PR を持たない）：マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が上の Release の本文の規約（言語を含む）に沿う、人がワークフローの実行を承認し、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。前の Release のタグから `publish-extension.yml` が変わっているとき（`git diff v<前の版> -- .github/workflows/publish-extension.yml` で見る。mise や action の版を上げたときなど）は、変えた後の公開が通ることも、ここで初めて確かめることとして受け入れ条件に書く。
+- **版を上げる PR のチケット**（`release:version` の PR）：全パッケージの版が揃い VSIX の版が `packages/vscode/package.json` と一致する、PR の先端で `dg gate release <チケット>` が通る。
+- **タグと公開のチケット**（PR を持たない）：タグを打つ前に `dg gate publish <Iteration>` が通った、マージ後の main の SHA にタグ `v<版>` を push した、VSIX を添付した Release を公開した、公開した Release の本文が上の Release の本文の規約（言語を含む）に沿う、人がワークフローの実行を承認し、Marketplace に版が出た（ワークフローが成功した）。PR のマージのあとでしか確かめられないので、PR のチケットに入れない。前の Release のタグから `publish-extension.yml` が変わっているとき（`git diff v<前の版> -- .github/workflows/publish-extension.yml` で見る。mise や action の版を上げたときなど）は、変えた後の公開が通ることも、ここで初めて確かめることとして受け入れ条件に書く。
 
 VSIX を添付してから公開する。公開したときだけ `.github/workflows/publish-extension.yml` が走り、人の承認を待ってから、その Release に添付した `deguboard-vscode.vsix` を落として、版がタグと合えば Marketplace に出す（`vsce publish --oidc`）。build と検査はしないので、上の検査を通した VSIX を添付する（判断は [ADR-008](adr/ADR-008-tech-stack.md)）。pre-release の Release は出さず、あとで正式な Release に変えても出ない（出すなら、その Release を消して下書きから作り直して公開する）。
 

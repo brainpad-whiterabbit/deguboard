@@ -1,10 +1,15 @@
 // 流れの段階の関所（EX-8、ADR-030）。コマンドで止められない段階の判断（点検の指摘を直す・見直しの指摘を起票する・
 // リリースの手順・振り返りの改善を起票する・独自の段階の判断）と割り当ての終わりを、手順がここを呼んで段階の値で判定し、通った記録を Iteration に足す。
 // 記録は消さずに足し、dg flow next が根拠と合わせて段階を終えたかを決める（flow-records.ts）。
-// 段階に入ること（--enter。入る関所）も、段階の enter の値で同じに判定して記録し、dg flow next は記録があるまで段階の中身の手を返さない
+// 段階に入ること（--enter。入る関所）も、段階の enter の値で同じに判定して記録し、dg flow next は記録があるまで段階の中身の手を返さない。
+// audit の関所（入る関所と終わりの関所）と release の関所は、通す前に、場面の検証（Workflow の verify の audit・release）が今の先端で
+// 通ったと覚えているかを見る（EX-9）。関所は検証を回さない：回すのは dg gate <場面> <対象> で、覚えていなければ記録せずに拒み、
+// 打つコマンドを示す。終わりの関所でも見るのは、入る関所が段階ごとに 1 回しか返らないため：やり直しの audit（audit の後に
+// チケットがマージされた）と、入る関所の記録なしで進んだ Iteration は、入る関所を通らずに終わりの関所へ来る
 
 import { z } from "zod";
 import { OperationError, UsageError } from "../errors.js";
+import { localTip, reviewTip } from "../git/facts.js";
 import { withWrite } from "../git/write.js";
 import type { IterationId } from "../model/id.js";
 import {
@@ -13,6 +18,11 @@ import {
   type Checkpoint,
   type CheckpointStage,
 } from "../model/iteration.js";
+import { isTerminal } from "../model/common.js";
+import { releaseLabeled } from "../model/labels.js";
+import type { Ticket } from "../model/ticket.js";
+import { resolveScene, type VerifyCheck } from "../model/verify.js";
+import { short } from "../short-sha.js";
 import { DEFAULT_WORKFLOW } from "../workflow/resolve.js";
 import { defineCommand, ok, type CommandContext } from "./define.js";
 import {
@@ -22,7 +32,8 @@ import {
   writeFlowLocal,
   type FlowTarget,
 } from "./flow-records.js";
-import { nowIso } from "./helpers.js";
+import { latestCommit, readSceneBase, rememberedScene } from "./gate-check.js";
+import { agentDg, nowIso } from "./helpers.js";
 import { grantedNote, permissionFields, requireOperation, type Granted } from "./permission.js";
 
 /** dg checkpoint の出力 */
@@ -60,6 +71,105 @@ function recordOf(
   };
 }
 
+/**
+ * 関所を通す前に見る検証の場面。audit は入る関所と終わりの関所の両方、release は終わりの関所（リリースの PR のマージの前）。
+ * release の入る関所は見ない（まだリリースの PR がない）。ほかの段階と独自の段階は見ない
+ */
+export function checkpointSceneOf(stage: string, enter: boolean): "audit" | "release" | undefined {
+  if (stage === "audit") return "audit";
+  return stage === "release" && !enter ? "release" : undefined;
+}
+
+/**
+ * release の関所が見るチケット：Iteration のラベル release-<S> のチケットのうち、作業ブランチがあって終わっていないもの
+ * （リリースの PR のチケットと、リリースの前に統合する統合チケット）。マージ済みのものと、PR を持たない公開のチケットは見ない
+ */
+export function releaseTicketsOf<
+  T extends Pick<Ticket, "status" | "labels" | "iteration" | "branch">,
+>(tickets: readonly T[], iteration: string): T[] {
+  const labeled = releaseLabeled(iteration);
+  return tickets.filter(
+    (t) =>
+      t.iteration === iteration && labeled(t) && t.branch !== undefined && !isTerminal(t.status),
+  );
+}
+
+const namesOf = (checks: readonly VerifyCheck[]) => checks.map((c) => c.name).join(", ");
+
+/**
+ * 関所の場面の検証が、今の先端で通ったと覚えていなければ拒む（何も記録しない）。割り当てのない場面は見ない。
+ * audit は Iteration の base の今の先端（取り込んで読む）、release は releaseTicketsOf のチケットの作業ブランチの今の先端を見る。
+ * 覚えた結果はこのマシンのもの（deguboard-local）なので、別のマシンで通した検証は、関所を通すマシンで dg gate を回し直す
+ */
+async function requireVerified(
+  ctx: CommandContext,
+  stage: string,
+  enter: boolean,
+  iterationId: IterationId,
+  gate: string,
+): Promise<void> {
+  const scene = checkpointSceneOf(stage, enter);
+  if (scene === undefined) return;
+  const resolution = resolveScene(ctx.store.verifySettings(), scene);
+  if (resolution.kind === "unassigned") return;
+  const refuse = (message: string, hint: string): never => {
+    throw new OperationError(
+      "REJECTED",
+      `The ${gate} is not passed, and nothing was recorded: ${message}`,
+      hint,
+    );
+  };
+  const again = "When it passes, run this checkpoint again";
+  if (resolution.kind === "blocked")
+    return refuse(resolution.detail, "Fix the setting first (dg validate shows what is wrong)");
+  if (scene === "audit") {
+    const iteration = ctx.store.require("iteration", iterationId).data;
+    const command = agentDg(`gate audit ${iteration.id}`);
+    const base = await readSceneBase(ctx, iteration, "audit");
+    if ("reason" in base)
+      return refuse(
+        `the tip of the base branch cannot be read (${base.reason}), so whether the verification of the audit scene passed on it is unknown`,
+        `Make the base branch readable, then run ${command}. ${again}`,
+      );
+    const seen = await rememberedScene(ctx, "audit", iteration.id, base.sha);
+    if (seen.kind === "assigned" && seen.missing.length > 0)
+      refuse(
+        `the verification of the audit scene (${namesOf(seen.missing)}) has no passing result remembered for the current tip of ${base.branch} (${short(base.sha)})`,
+        `Run ${command} (it runs the verification on that tip). ${again}`,
+      );
+    return;
+  }
+  const tickets = releaseTicketsOf(
+    [...ctx.store.tickets.values()].map((d) => d.data),
+    iterationId,
+  );
+  if (tickets.length === 0)
+    return refuse(
+      `the release scene has a verification assigned (${namesOf(resolution.checks)}), but ${iterationId} has no unfinished ticket labeled release-${iterationId} with a work branch, so there is no release PR whose tip it could have passed on`,
+      `File and claim the release PR's ticket with the label release-${iterationId}, and run ${agentDg("gate release <its ID>")} before this checkpoint (dg guide release). A board that releases with no PR takes the release scene out of the Workflow's verify`,
+    );
+  for (const ticket of tickets) {
+    const branch = ticket.branch!;
+    const command = agentDg(`gate release ${ticket.id}`);
+    // ほかの clone が push した先端も見る。リモートにないブランチ（統合チケットの from など）は手元の先端
+    const tip =
+      (await reviewTip(ctx.repo, branch, { fetch: true }).catch(() => undefined))?.sha ??
+      (await latestCommit(ctx, branch)) ??
+      (await localTip(ctx.repo, branch));
+    if (!tip)
+      return refuse(
+        `the latest commit of ${branch} (${ticket.id}) cannot be read, so whether the verification of the release scene passed on it is unknown`,
+        `Push the branch, then run ${command}. ${again}`,
+      );
+    const seen = await rememberedScene(ctx, "release", ticket.id, tip);
+    if (seen.kind === "assigned" && seen.missing.length > 0)
+      refuse(
+        `the verification of the release scene (${namesOf(seen.missing)}) has no passing result remembered for the current tip of ${branch} (${short(tip)}, ${ticket.id})`,
+        `Run ${command} (it runs the verification on that tip). ${again}`,
+      );
+  }
+}
+
 export const checkpoint = defineCommand({
   name: "checkpoint",
   positionals: ["stage", "targets"],
@@ -71,6 +181,7 @@ export const checkpoint = defineCommand({
     "dg flow next reads the records to decide whether a stage is finished, and counts a record only while its basis holds and only if it is not from before dg iteration reopen (see dg flow next --help). dg history --iteration shows the passed checkpoints. " +
     "A stage of your own (a stage in flow of workflow.yaml with decide, after, and guide) has a checkpoint under its name: its decide judges the call, its steps (the document in guide) say when to call it, and its record has no basis. " +
     "With --enter it passes the entry checkpoint of the stage instead: the stage's enter value judges the call in the same way (flow.<stage>.enter in dg workflow show), and the record's name is <stage>.enter, with no basis. dg flow next returns this command before the stage's steps whatever the value is (with anyone, an agent passes it without asking, and the record tells when the stage was entered and by whom), and returns the steps only once such a record counts (it counts until dg iteration reopen; see dg flow next --help). A rejected call records nothing, so when a person declines, the flow stays at the entry checkpoint. The retrospective is not a stage that dg flow next returns, so nothing asks for the entry checkpoint of retro. " +
+    "The checkpoints of audit (the entry checkpoint and the one at its end) and the release checkpoint also look at the verification that the Workflow's verify assigns to the audit and release scenes (dg gate --help): they run nothing, and pass only when dg remembers a passing result for the current tip, which is the tip of base for audit (dg gate audit <Iteration>) and the tip of each unfinished ticket labeled release-<S> that has a work branch for release (dg gate release <ticket>). Otherwise the call is refused (REJECTED), for a person too, nothing is recorded, and the hint gives the dg gate command to run first. The checkpoint at the end of the audit looks too because the entry checkpoint is asked only once per stage: an audit that comes back after a merge goes straight to it. A scene with nothing assigned is not looked at. " +
     "The target is the same as for dg flow next (one Iteration, one Plan, or one or more tickets), and the record goes to the target's Iteration. The plan stage has no checkpoint (dg plan approve records the approval). When the tickets have no single Iteration, only assign can be passed, and its record is kept on this machine only (deguboard-local/flow/, not shared)",
   input: z.object({
     // 独自の段階の名前は workflow.yaml で決まるので、文字列で受けて run で確かめる
@@ -139,6 +250,8 @@ export const checkpoint = defineCommand({
         local: true,
       });
     }
+    // 場面の検証を見るのは、書き込みのロックの外（ブランチを取り込むので時間がかかりうる）。拒めば何も記録しない
+    await requireVerified(ctx, stage, enter, first.iteration as IterationId, gate);
     const result = await withWrite(
       ctx,
       async () => {
