@@ -65,7 +65,7 @@ ADR の書き方（本文の中身、判断を変える PR での直し方、採
 
 ### 重複と参照の検査
 
-文書の重複・参照の切れ・要件の 1 項の上限・ADR の字数は `mise run lint:docs` が機械で検査する。検査の中身は `scripts/check-docs.mjs` の冒頭が正本。
+文書の重複・参照の切れ・`dg` の例のコマンドとオプションの実在・要件の 1 項の上限・ADR の字数は `mise run lint:docs` が機械で検査する。検査の中身は `scripts/check-docs.mjs` の冒頭が正本。
 
 ### 言語
 

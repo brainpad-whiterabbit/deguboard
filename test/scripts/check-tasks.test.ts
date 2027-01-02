@@ -43,9 +43,13 @@ function commandsOf(name: string): string[] {
   return [...run.matchAll(/"([^"]*)"/g)].flatMap((match) => expand(match[1] ?? ""));
 }
 
+const LINT_DOCS = [
+  "node scripts/check-docs.mjs",
+  "node --disable-warning=ExperimentalWarning scripts/check-doc-commands.mjs",
+];
 const LINT = [
   "oxlint",
-  "node scripts/check-docs.mjs",
+  ...LINT_DOCS,
   "node scripts/check-exports.mjs",
   "node scripts/check-viewpoints.mjs",
 ];
@@ -59,7 +63,7 @@ const SCREEN = [
 describe("検査のタスクが回すもの", () => {
   it.each([
     ["lint:code", ["oxlint"]],
-    ["lint:docs", ["node scripts/check-docs.mjs"]],
+    ["lint:docs", LINT_DOCS],
     ["lint:exports", ["node scripts/check-exports.mjs"]],
     ["lint:viewpoints", ["node scripts/check-viewpoints.mjs"]],
     ["lint", LINT],
