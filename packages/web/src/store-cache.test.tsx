@@ -73,10 +73,10 @@ describe("前回の一覧の cache", () => {
     expect(saved.tickets.map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
   });
 
-  it("公開済みの版が残した前の鍵（store.snapshot.v4）は読まずに読み込み中を出し、読み直しで cache を書くときに消す", async () => {
+  it("公開済みの版が残した前の鍵（store.snapshot.v5）は読まずに読み込み中を出し、読み直しで cache を書くときに消す", async () => {
     const before = boardFixture();
     const backend = memoryBackend({
-      "store.snapshot.v4": {
+      "store.snapshot.v5": {
         tickets: [ticket({ id: "t9", title: "前回の題", iteration: "s0" })],
         epics: before.epics,
         iterations: before.iterations,
@@ -93,7 +93,7 @@ describe("前回の一覧の cache", () => {
     release();
     await screen.findByText("ログイン");
     const saved = backend.getState() as Record<string, unknown>;
-    expect("store.snapshot.v4" in saved).toBe(false);
+    expect("store.snapshot.v5" in saved).toBe(false);
     expect(saved[SNAPSHOT_KEY]).toBeTruthy();
     expect(saved["other"]).toBe(1);
   });
